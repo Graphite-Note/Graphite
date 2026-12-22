@@ -359,6 +359,9 @@ private struct PDFPaneContent: View {
                     #endif
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showsPages = false } } }
             }
+            // The pane under this sheet cannot present anything until the sheet closes, so the pages' menus ask from here.
+            .modifier(PDFPageCommandDialogs(commands: commands))
+            .modifier(PDFTemplateDraftPresentation(commands: commands))
             .presentationDetents([.medium, .large])
         }
         // Go to Page, from the More menu: a sheet rather than a popover from the menu, which
@@ -391,8 +394,8 @@ private struct PDFPaneContent: View {
         // The page shown sits under the title rather than in the toolbar, which leaves the
         // title room; a phone shows it in More, beside Go to Page.
         .modifier(PDFPageSubtitle(session: session, viewer: viewer, isShown: isFocused && !isCompactWidthOnAnyPlatform))
-        .modifier(PDFPageCommandDialogs(commands: commands))
-        .modifier(PDFTemplateDraftPresentation(commands: commands))
+        .modifier(PDFPageCommandDialogs(commands: commands, isPresenting: !(showsPages && presentsPagesAsSheet)))
+        .modifier(PDFTemplateDraftPresentation(commands: commands, isPresenting: !(showsPages && presentsPagesAsSheet)))
         .confirmationDialog(session.hasExternalConflict ? "Reload the PDF and discard the unsaved edits in this editor?" : "Discard the edits that could not be saved and reload the PDF?",
                             isPresented: $showsReloadConfirmation, titleVisibility: .visible) {
             Button(session.hasExternalConflict ? "Reload External Version" : "Discard Edits", role: .destructive) { resolveConflict(session.location) }
@@ -870,31 +873,44 @@ private func perform(_ session: PDFSession, _ operation: () throws -> Void) {
     do { try operation() } catch { session.errorMessage.report(error) }
 }
 
+extension Binding {
+    /// This value while `isPresenting`, and `absent` otherwise, when it is not changed either: of two views that could
+    /// present the same thing, a pane and the sheet over it, only one does.
+    func presented(if isPresenting: Bool, otherwise absent: Value) -> Binding<Value> where Value: Sendable {
+        Binding(get: { isPresenting ? wrappedValue : absent }, set: { newValue in if isPresenting { wrappedValue = newValue } })
+    }
+}
+
 /// Confirmations, file import and export for page operations.
 struct PDFPageCommandDialogs: ViewModifier {
     @Bindable var commands: PDFPageCommands
+    /// Off for the pane while its Pages sheet, which has these dialogs too, covers it.
+    var isPresenting = true
 
     func body(content: Content) -> some View {
         content
             .confirmationDialog(commands.pagesPendingDeletion.count == 1 ? "Delete this page?" : "Delete \(commands.pagesPendingDeletion.count) pages?",
-                                isPresented: $commands.isConfirmingDeletion, titleVisibility: .visible) {
+                                isPresented: $commands.isConfirmingDeletion.presented(if: isPresenting, otherwise: false), titleVisibility: .visible) {
                 Button(commands.pagesPendingDeletion.count == 1 ? "Delete Page" : "Delete Pages", role: .destructive) { commands.confirmDeletion() }
             } message: {
                 Text("The page and its annotations are removed from the PDF. Undo puts them back while the PDF stays open.")
             }
-            .confirmationDialog("Change the pages of this PDF?", isPresented: $commands.isConfirmingStructureRewrite, titleVisibility: .visible) {
+            .confirmationDialog("Change the pages of this PDF?",
+                                isPresented: $commands.isConfirmingStructureRewrite.presented(if: isPresenting, otherwise: false),
+                                titleVisibility: .visible) {
                 Button("Continue") { commands.confirmStructureRewrite() }
                 Button("Cancel", role: .cancel) { commands.cancelStructureRewrite() }
             } message: {
                 Text(commands.structureRewriteMessage)
             }
-            .fileImporter(isPresented: $commands.isImporting, allowedContentTypes: [.pdf]) { result in
+            .fileImporter(isPresented: $commands.isImporting.presented(if: isPresenting, otherwise: false), allowedContentTypes: [.pdf]) { result in
                 switch result {
                 case .success(let location): commands.importPages(from: location)
                 case .failure(let error): commands.session.errorMessage.report(error)
                 }
             }
-            .fileExporter(isPresented: $commands.isExporting, document: commands.exportDocument, contentType: .pdf, defaultFilename: commands.exportFilename) { result in
+            .fileExporter(isPresented: $commands.isExporting.presented(if: isPresenting, otherwise: false), document: commands.exportDocument,
+                          contentType: .pdf, defaultFilename: commands.exportFilename) { result in
                 if case .failure(let error) = result { commands.session.errorMessage.report(error) }
                 commands.exportDocument = nil
             }

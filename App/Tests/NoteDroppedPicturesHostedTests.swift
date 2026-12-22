@@ -7,8 +7,8 @@
  *              workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -98,6 +98,44 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
         XCTAssertLessThan(lastEmbed.lowerBound, try XCTUnwrap(text.range(of: "End")).lowerBound, "Between the lines the drop was let go: \(text)")
     }
 
+    /// Let go on a drawn table, whose source is hidden under it, texts and pictures went into one of its rows (HUNT-521).
+    func testWhatIsDroppedOnADrawnTableLandsBelowIt() async throws {
+        let table = "| a | b |\n| --- | --- |\n| 1 | 2 |"
+        let original = "Trip\n\n\(table)\n\nEnd\n"
+        let (session, editor) = try await openEditor(noteText: original, viewMode: .livePreview)
+        let coordinator = try XCTUnwrap(editor.textDropDelegate as? NativeMarkdownEditor.Coordinator)
+        let tableRange = (original as NSString).range(of: table)
+        let isTableDrawn = { coordinator.concealedEntries(in: editor).contains { entry in entry.range.location == tableRange.location } }
+        try await waitUntil("the table is drawn", isTableDrawn)
+        let link = NSItemProvider(object: URL(string: "https://example.org/thermodynamics")! as NSURL)
+        for (providers, inserted) in [([NSItemProvider(object: "First" as NSString), NSItemProvider(object: "Second" as NSString)], "First\nSecond"),
+                                      ([link], "https://example.org/thermodynamics")] {
+            coordinator.noteDrop(at: NSMaxRange(tableRange) - 2, isOwnText: false, in: editor)
+            let items = providers.map { provider in DroppedTextItem(provider) }
+            for item in items { coordinator.textPasteConfigurationSupporting(editor, transform: item) }
+            coordinator.endIncomingDrop()
+
+            XCTAssertEqual(items.map(\.result), Array(repeating: .noResult, count: items.count), "UIKit puts nothing into the table's source.")
+            try await waitUntil("the text is below the table") { session.text == "Trip\n\n\(table)\n\n\(inserted)\n\nEnd\n" }
+            editor.undoManager?.undo()
+            try await waitUntil("one undo takes it away") { session.text == original && isTableDrawn() }
+        }
+
+        let photo = NSItemProvider()
+        let photoData = try XCTUnwrap(picture(color: .systemRed).jpegData(compressionQuality: 0.8))
+        photo.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { completion in
+            completion(photoData, nil)
+            return nil
+        }
+        photo.suggestedName = "IMG_0007"
+        coordinator.noteDrop(at: tableRange.location + 3, isOwnText: false, in: editor)
+        coordinator.textPasteConfigurationSupporting(editor, transform: DroppedTextItem(photo))
+        coordinator.endIncomingDrop()
+        try await waitUntil("the picture is embedded") { session.text.contains("![[") }
+        XCTAssertTrue(session.text.hasPrefix("Trip\n\n\(table)\n\n![["), "Set apart from the table by a blank line: \(session.text)")
+        XCTAssertTrue(session.text.hasSuffix("End\n"))
+    }
+
     func testSeveralCopiedPhotosPasteAsSeveralPictures() async throws {
         let (session, editor) = try await openEditor(noteText: "Board\n")
         let first = try XCTUnwrap(picture(color: .systemOrange).pngData())
@@ -126,26 +164,6 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
 
     // MARK: Fixtures
 
-    /// An item of a drop as UIKit's text drop hands it to the paste delegate, which records what it was told to insert.
-    private final class DroppedTextItem: NSObject, UITextPasteItem {
-        enum Result: Equatable { case none, string, attributedString, attachment, noResult, defaultResult }
-
-        let itemProvider: NSItemProvider
-        private(set) var result = Result.none
-        var localObject: Any? { nil }
-        var defaultAttributes: [NSAttributedString.Key: Any] { [:] }
-
-        init(_ provider: NSItemProvider) {
-            itemProvider = provider
-        }
-
-        func setResult(string: String) { result = .string }
-        func setResult(attributedString: NSAttributedString) { result = .attributedString }
-        func setResult(attachment: NSTextAttachment) { result = .attachment }
-        func setNoResult() { result = .noResult }
-        func setDefaultResult() { result = .defaultResult }
-    }
-
     private func fileAddressProvider(_ location: URL) -> NSItemProvider {
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier, visibility: .all) { completion in
@@ -173,7 +191,7 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
 
     // MARK: Hosting
 
-    private func openEditor(noteText: String) async throws -> (MarkdownSession, MarkdownTextView) {
+    private func openEditor(noteText: String, viewMode: NoteViewMode = .source) async throws -> (MarkdownSession, MarkdownTextView) {
         let directory = try TemporaryVault.make(prefix: "NoteDroppedPictures", files: ["Trip.md": noteText], for: self).root
         vaultRoot = directory
         let workspace = WorkspaceModel()
@@ -184,7 +202,7 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
         await workspace.open(path, placement: .currentTab)
         let tab = try XCTUnwrap(workspace.layout.tabID(showing: path))
         let session = try XCTUnwrap(workspace.document(for: tab).markdownSession)
-        session.viewMode = .source
+        session.viewMode = viewMode
 
         let controller = UIHostingController(rootView: AnyView(NavigationStack {
             WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})

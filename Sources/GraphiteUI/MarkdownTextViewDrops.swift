@@ -8,8 +8,8 @@
  *              of them first.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -68,6 +68,11 @@ extension MarkdownTextView {
             gatherDroppedAttachment(provider, request: request)
             return
         }
+        if kind == .text, let insertTextBesideDrawnBlock {
+            item.setNoResult()
+            gatherDroppedText(provider, request: request, insertText: insertTextBesideDrawnBlock)
+            return
+        }
         guard kind == .text, provider.registeredContentTypes.contains(where: { type in type.conforms(to: .url) }) else {
             item.setDefaultResult()
             return
@@ -78,12 +83,43 @@ extension MarkdownTextView {
                 return
             }
             item.setNoResult()
-            guard let attachment = await PastedContentImporter.attachment(atFileAddress: location, suggestedStem: nil) else {
-                self.reportUnreadableItem?()
-                return
+            await self.insertFile(atAddress: location, request: request)
+        }
+    }
+
+    /// Saves and embeds the file at the address an item offers as its text.
+    private func insertFile(atAddress location: URL, request: InsertionRequest) async {
+        guard let attachment = await PastedContentImporter.attachment(atFileAddress: location, suggestedStem: nil) else {
+            reportUnreadableItem?()
+            return
+        }
+        insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, request)
+        playInsertionHaptic()
+    }
+
+    /// The texts let go on a drawn block, gathered as the attachments are, go in together beside it, a line each. A file
+    /// offered by its address is embedded there, as anywhere else in the note.
+    private func gatherDroppedText(_ provider: NSItemProvider, request: InsertionRequest, insertText: @escaping (String, InsertionRequest) -> Void) {
+        if var awaiting = droppedTextsAwaiting {
+            awaiting.providers.append(provider)
+            droppedTextsAwaiting = awaiting
+            return
+        }
+        droppedTextsAwaiting = (providers: [provider], request: request)
+        Task { @MainActor [weak self] in
+            guard let awaiting = self?.droppedTextsAwaiting else { return }
+            self?.droppedTextsAwaiting = nil
+            var texts: [String] = []
+            for provider in awaiting.providers {
+                if let location = await PastedContentImporter.address(of: provider), location.isFileURL {
+                    await self?.insertFile(atAddress: location, request: awaiting.request)
+                } else if let text = await PastedContentImporter.text(of: provider) {
+                    texts.append(text)
+                } else {
+                    self?.reportUnreadableItem?()
+                }
             }
-            self.insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, request)
-            self.playInsertionHaptic()
+            if !texts.isEmpty { insertText(texts.joined(separator: "\n"), awaiting.request) }
         }
     }
 

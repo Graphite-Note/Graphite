@@ -4,11 +4,11 @@
  * Layer: Tests
  * Description: On the iPad, a page with Graphite's own ink under its canvas and a long run of another app's strokes after
  *              it shows the run's picture alone in the page's overlay: the canvas shows Graphite's group, whose picture
- *              stays hidden.
+ *              stays hidden. On a page turned by a quarter the picture lies over the page as shown.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -62,6 +62,39 @@ final class PDFOtherAppsInkHostedTests: XCTestCase {
         let runPicture = try XCTUnwrap(runHolder.combinedInkGroup?.picture?.image)
         XCTAssertEqual(overlay.shownCombinedInk.count, 1, "Only the run's picture shows.")
         XCTAssertTrue(overlay.shownCombinedInk.first === runPicture)
+    }
+
+    /// PDFKit turns the overlay with its page, so the picture, drawn of the page as shown, was turned twice and squeezed
+    /// on a page turned by a quarter.
+    func testTheRunsPictureLiesOverThePageAsShownOnATurnedPage() async throws {
+        let location = hostedTemporaryLocation(named: "TurnedInk").appendingPathExtension("pdf")
+        temporaryLocations.append(location)
+        try DenseHandwritingNotebook.write(pageCount: 1, strokesPerPage: 0, otherAppsStrokesPerPage: Self.otherAppsStrokeCount, to: location)
+        let document = try XCTUnwrap(PDFDocument(url: location))
+        try XCTUnwrap(document.page(at: 0)).rotation = 90
+        XCTAssertTrue(document.write(to: location))
+        let session = try await PDFSession.open(location)
+        let page = try XCTUnwrap(session.document.page(at: 0))
+
+        let pdfView = try await show(session)
+        let coordinator = try XCTUnwrap(pdfView.annotationCoordinator)
+        try await waitUntil("the run's picture is drawn") {
+            coordinator.canvasesByPage[ObjectIdentifier(page)]?.overlayView?.shownCombinedInk.isEmpty == false
+        }
+        let overlay = try XCTUnwrap(coordinator.canvasesByPage[ObjectIdentifier(page)]?.overlayView)
+        let pictureLayer = try XCTUnwrap(overlay.shownCombinedInkLayers.first)
+        let rootLayer = try XCTUnwrap(pdfView.window?.layer)
+        let topLeft = rootLayer.convert(CGPoint.zero, from: pictureLayer)
+        let bottomRight = rootLayer.convert(CGPoint(x: pictureLayer.bounds.maxX, y: pictureLayer.bounds.maxY), from: pictureLayer)
+        let pageInView = pdfView.convert(page.bounds(for: .cropBox), from: page)
+        let pageInWindow = pdfView.convert(pageInView, to: nil)
+        XCTAssertEqual(topLeft.x, pageInWindow.minX, accuracy: 1, "The picture's top left is the page's as shown.")
+        XCTAssertEqual(topLeft.y, pageInWindow.minY, accuracy: 1)
+        XCTAssertEqual(bottomRight.x, pageInWindow.maxX, accuracy: 1)
+        XCTAssertEqual(bottomRight.y, pageInWindow.maxY, accuracy: 1)
+        let picture = try XCTUnwrap(overlay.shownCombinedInk.first)
+        XCTAssertEqual(CGFloat(picture.width) / CGFloat(picture.height), pictureLayer.bounds.width / pictureLayer.bounds.height, accuracy: 0.01,
+                       "The picture keeps its shape.")
     }
 
     private func show(_ session: PDFSession) async throws -> GraphitePDFDisplayView {

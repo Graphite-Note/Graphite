@@ -118,6 +118,15 @@ final class WorkspaceRecordingDestinationTests: XCTestCase {
         XCTAssertNil(fixture.workspace.recordingNotePath)
     }
 
+    func testARecordingFollowsItsNoteWhenTheNoteIsRenamed() async throws {
+        let fixture = try await makeFixture(attachmentFolderPath: "Recordings")
+        await fixture.workspace.startRecording(.video)
+        _ = await fixture.workspace.move(try VaultPath("Course/Lecture.md"), to: try VaultPath("Course/Lecture 5.md"))
+        XCTAssertEqual(fixture.workspace.recordingNotePath, try VaultPath("Course/Lecture 5.md"))
+        _ = await fixture.workspace.move(try VaultPath("Course"), to: try VaultPath("Archive"))
+        XCTAssertEqual(fixture.workspace.recordingNotePath, try VaultPath("Archive/Lecture 5.md"), "A folder renamed around it too.")
+    }
+
     func testTheRecoveryManifestNamesTheDestinationAndTheNoteTheRecordingStartedFrom() async throws {
         let fixture = try await makeFixture(attachmentFolderPath: "./attachments")
 

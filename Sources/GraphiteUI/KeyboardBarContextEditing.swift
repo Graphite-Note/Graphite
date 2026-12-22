@@ -28,8 +28,13 @@ struct KeyboardBarTableContext {
         let blockSource = text.substring(with: blockRange)
         guard let table = cache?.table(for: blockSource) ?? MarkdownTable.parse(blockSource), table.columnCount > 0 else { return nil }
         cache?.remember(table, for: blockSource)
-        let lineIndex = text.substring(with: NSRange(location: blockRange.location, length: lineRange.location - blockRange.location))
-            .reduce(0) { count, character in character == "\n" ? count + 1 : count }
+        // Counted as the text finds its lines: a Windows line break is one character to Swift, and not "\n".
+        var lineIndex = 0
+        var lineStart = blockRange.location
+        while lineStart < lineRange.location {
+            lineStart = NSMaxRange(text.lineRange(for: NSRange(location: lineStart, length: 0)))
+            lineIndex += 1
+        }
         // Line 0 is the header, line 1 the delimiter row (taken as the header), then one row per line.
         let row = min(max(lineIndex - 1, 0), table.rows.count - 1)
         let column = min(max(separatorCount(before: location, in: text, lineRange: lineRange) - 1, 0), table.columnCount - 1)
@@ -55,13 +60,17 @@ struct KeyboardBarTableContext {
         return blockRange
     }
 
-    /// The command's edit of the table, the cursor kept where it was inside the new source.
+    /// The command's edit of the table, the cursor in the cell the command leaves it in, so the same command given again
+    /// goes on with the same row or column.
     func edit(_ command: TableCellCommand, selection: NSRange, in text: NSString) -> MarkdownTextEdit? {
         guard command.isAvailable(at: position, in: table),
               let newSource = command.edit(at: position, in: table)(text.substring(with: blockRange)) else { return nil }
-        let newLength = (newSource as NSString).length
-        let cursor = min(selection.location, blockRange.location + newLength)
-        return MarkdownTextEdit(range: blockRange, replacement: newSource, selectionAfter: NSRange(location: cursor, length: 0))
+        let editedCell = command.cellEdited(after: position)
+        let editedRows = MarkdownTable.parse(newSource)?.rows ?? []
+        let editedRow = editedRows.indices.contains(editedCell.row) ? editedRows[editedCell.row] : []
+        let cursorInTable = editedRow.indices.contains(editedCell.column) ? editedRow[editedCell.column].sourceRange.location
+            : min(selection.location - blockRange.location, (newSource as NSString).length)
+        return MarkdownTextEdit(range: blockRange, replacement: newSource, selectionAfter: NSRange(location: blockRange.location + cursorInTable, length: 0))
     }
 
     private static func isTableLine(_ lineRange: NSRange, in text: NSString) -> Bool {

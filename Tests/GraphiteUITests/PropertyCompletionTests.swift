@@ -31,10 +31,10 @@ final class PropertyCompletionTests: XCTestCase {
     ]
 
     /// The suggestions and, for the first, the note's text after choosing it, with the cursor where `|` is in `marked`.
-    private func suggestions(typing marked: String) async throws -> (titles: [String], subtitles: [String?], symbols: [String], textAfterFirst: String?) {
+    private func suggestions(typing marked: String, besides otherNotes: [String: String] = [:]) async throws -> (titles: [String], subtitles: [String?], symbols: [String], textAfterFirst: String?) {
         let cursor = (marked as NSString).range(of: "|").location
         let text = (marked as NSString).replacingCharacters(in: NSRange(location: cursor, length: 1), with: "")
-        var files = Self.vault
+        var files = Self.vault.merging(otherNotes) { _, otherNote in otherNote }
         files["Editing.md"] = text
         let (workspace, _) = try await testBed.openedWorkspace(files: files)
         try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
@@ -48,6 +48,17 @@ final class PropertyCompletionTests: XCTestCase {
             textAfterFirst = edits.reduce(text) { written, edit in (written as NSString).replacingCharacters(in: edit.range, with: edit.replacement) }
         }
         return (items.map(\.title), items.map(\.subtitle), items.map(\.systemImage), textAfterFirst)
+    }
+
+    func testAValueThatPlainYAMLWouldChangeIsWrittenInQuotes() async throws {
+        let title = try await suggestions(typing: "---\nbook: Dune|\n---\n", besides: ["Books.md": "---\nbook: \"Dune: Part Two\"\n---\n"])
+        XCTAssertEqual(title.textAfterFirst, "---\nbook: \"Dune: Part Two\"\n---\n")
+        let quoted = try await suggestions(typing: "---\nbook: \"Dune|\"\n---\n", besides: ["Books.md": "---\nbook: \"Dune: Part Two\"\n---\n"])
+        XCTAssertEqual(quoted.textAfterFirst, "---\nbook: \"Dune: Part Two\"\n---\n", "Inside quotes already typed, no second pair.")
+        let list = try await suggestions(typing: "---\nbook: [a, Dune|]\n---\n", besides: ["Books.md": "---\nbook: \"Dune, Part Two\"\n---\n"])
+        XCTAssertEqual(list.textAfterFirst, "---\nbook: [a, \"Dune, Part Two\"]\n---\n")
+        let date = try await suggestions(typing: "---\nread: 2026|\n---\n", besides: ["Books.md": "---\nread: 2026-10-01\n---\n"])
+        XCTAssertEqual(date.textAfterFirst, "---\nread: 2026-10-01\n---\n", "A date stays a date.")
     }
 
     func testANewNameSuggestsTheVaultsNamesWithTheirTypesAndWritesTheKey() async throws {

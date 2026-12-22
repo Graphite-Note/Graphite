@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 19/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -50,10 +50,13 @@ public enum HighlightColorEditing {
         if let highlight = highlight(around: selection, in: text) {
             if highlight.color == color { return removing(highlight, in: text, selection: selection) }
             let shift = opening.utf16.count - highlight.openingMarkerRange.length
-            let textStart = NSMaxRange(highlight.openingMarkerRange)
-            let location = max(selection.location, textStart) + shift
+            // Both ends stay on the highlighted text: an end that was in a marker goes to the text's nearest edge, so
+            // choosing a second colour finds this highlight again instead of wrapping what follows it.
+            let content = highlight.contentRange
+            let start = min(max(selection.location, content.location), NSMaxRange(content))
+            let end = min(max(NSMaxRange(selection), start), NSMaxRange(content))
             return MarkdownTextEdit(range: highlight.openingMarkerRange, replacement: opening,
-                                    selectionAfter: NSRange(location: location, length: selection.length))
+                                    selectionAfter: NSRange(location: start + shift, length: end - start))
         }
         let highlightedRange = selection.length > 0 ? selection : (MarkdownEditing.wordRange(at: selection.location, in: text) ?? selection)
         let innerText = textWithoutHighlights(in: highlightedRange, of: text)

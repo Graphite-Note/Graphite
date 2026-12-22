@@ -3,11 +3,12 @@
  * -------------------------------------
  * Layer: Tests
  * Description: Text dragged within a note on the iPad and dropped back into it moves to the place it was let go as
- *              one step of the note's history (HUNT-377), in the hosted workspace.
+ *              one step of the note's history (HUNT-377), beside a table or diagram it is dropped on (HUNT-521), in the
+ *              hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -74,9 +75,35 @@ final class EditorTextMoveHostedTests: XCTestCase {
         XCTAssertFalse(coordinator.moveTextDraggedWithinNote(to: 0, in: editor))
     }
 
+    /// A drawn block's source is hidden under its view, so a drop on it lands on one of the source's characters: the
+    /// text went there, which split the table or cut the diagram's closing fence from its line.
+    func testTextDroppedOnADrawnBlockMovesBelowItOnLinesOfItsOwn() async throws {
+        for block in ["| a | b |\n| --- | --- |\n| 1 | 2 |", "```mermaid\ngraph TD\nA --> B\n```"] {
+            let original = "Heat flows from hot to cold.\n\n\(block)\n\nAfter.\n"
+            let (session, editor, coordinator) = try await openEditor(noteText: original, viewMode: .livePreview)
+            let blockRange = (original as NSString).range(of: block)
+            try await waitUntil("the block is drawn") { coordinator.concealedEntries(in: editor).contains { entry in entry.range.location == blockRange.location } }
+            for location in [blockRange.location + 3, NSMaxRange(blockRange) - 2] {
+                coordinator.recordTextDraggedWithinNote((original as NSString).range(of: "Heat "), in: editor)
+                coordinator.noteDrop(at: location, isOwnText: true, in: editor)
+                let item = DroppedTextItem(NSItemProvider(object: "Heat " as NSString))
+                coordinator.textPasteConfigurationSupporting(editor, transform: item)
+
+                XCTAssertEqual(item.result, .noResult, "UIKit inserts no copy.")
+                XCTAssertEqual(editor.text, "flows from hot to cold.\n\n\(block)\n\nHeat \n\nAfter.\n")
+                editor.undoManager?.undo()
+                XCTAssertEqual(editor.text, original, "One undo puts the text back.")
+                try await waitUntil("the note follows, its block drawn again") {
+                    session.text == original
+                        && coordinator.concealedEntries(in: editor).contains { entry in entry.range.location == blockRange.location }
+                }
+            }
+        }
+    }
+
     // MARK: Hosting
 
-    private func openEditor(noteText: String) async throws -> (MarkdownSession, MarkdownTextView, NativeMarkdownEditor.Coordinator) {
+    private func openEditor(noteText: String, viewMode: NoteViewMode = .source) async throws -> (MarkdownSession, MarkdownTextView, NativeMarkdownEditor.Coordinator) {
         let directory = try TemporaryVault.make(prefix: "EditorTextMove", files: ["Thermodynamics.md": noteText], for: self).root
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: directory)
@@ -86,7 +113,7 @@ final class EditorTextMoveHostedTests: XCTestCase {
         await workspace.open(path, placement: .currentTab)
         let tab = try XCTUnwrap(workspace.layout.tabID(showing: path))
         let session = try XCTUnwrap(workspace.document(for: tab).markdownSession)
-        session.viewMode = .source
+        session.viewMode = viewMode
 
         let controller = UIHostingController(rootView: AnyView(NavigationStack {
             WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})

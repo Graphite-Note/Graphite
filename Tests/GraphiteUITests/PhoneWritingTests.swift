@@ -129,5 +129,17 @@ final class PhoneWritingTests: XCTestCase {
         XCTAssertEqual(edit.selectionAfter, NSRange(location: 11, length: 0), "Between the brackets.")
         XCTAssertEqual(NoteAddEntryRunner.linkAtTheEndEdit(in: "Shopping\n").replacement, "[[]]")
         XCTAssertEqual(NoteAddEntryRunner.linkAtTheEndEdit(in: "").replacement, "[[]]")
+        XCTAssertEqual(NoteAddEntryRunner.linkAtTheEndEdit(in: "a\r\nb\r\n").replacement, "[[]]", "A Windows note's last line has ended too.")
+        let windowsEdit = NoteAddEntryRunner.linkAtTheEndEdit(in: "a\r\nb")
+        XCTAssertEqual(windowsEdit.replacement, "\r\n[[]]")
+        XCTAssertEqual(windowsEdit.selectionAfter, NSRange(location: 8, length: 0))
+    }
+
+    func testATemplateWithPropertiesAddedFromTheReadingViewStartsOnALineOfItsOwn() {
+        let edit = TemplateInsertion.endOfNoteEdit(inserting: "---\ntags: [x]\n---\n## Notes", into: "Last sentence", declaredTypes: [:])
+        let result = ("Last sentence" as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+        XCTAssertTrue(result.hasSuffix("---\nLast sentence\n## Notes"), result)
+        XCTAssertEqual(edit.selectionAfter.location, (result as NSString).length)
+        XCTAssertEqual(TemplateInsertion.endOfNoteEdit(inserting: "## Notes", into: "a\r\n", declaredTypes: [:]).replacement, "## Notes")
     }
 }

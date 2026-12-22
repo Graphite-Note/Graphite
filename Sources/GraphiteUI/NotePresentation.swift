@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 18/12/2026
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -118,7 +118,8 @@ final class NotePresentation: Identifiable {
         case .previous where shownPart > 0:
             requestedPart = shownPart - 1
         case .next, .previous, .first, .last:
-            guard position.apply(move) else { return }
+            let returnsToTop = (move == .first || move == .last) && shownPart > 0
+            guard position.apply(move) || returnsToTop else { return }
             requestedPart = move == .previous ? Int.max : 0
         }
         moveCount += 1

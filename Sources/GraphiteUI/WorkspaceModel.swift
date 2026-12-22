@@ -1896,6 +1896,8 @@ final class WorkspaceModel {
         followMoveInConflictVersions(from: oldPath, to: newPath)
         changingTabsForFileManagement { layout.replacePrefix(oldPath, with: newPath) }
         recentFiles.replacePrefix(oldPath, with: newPath)
+        // A recording under way goes into its note under the note's new name.
+        recordingNotePath = recordingNotePath.map { notePath in (try? notePath.replacingPrefix(oldPath, with: newPath)) ?? notePath } // No path: as it was.
         followMoveInUsage(from: oldPath, to: newPath)
         // A PDF unlocked before the move opens at its new place without asking again.
         movePDFPasswords(from: oldPath, to: newPath)
@@ -2084,14 +2086,9 @@ final class WorkspaceModel {
                 // Reading a large PDF takes a while, and the old session stays on screen.
                 // Another file may have opened in the tab by now, and it stays.
                 guard document.pdfSession === pdfSession else { continue }
-                pdfSession.writePendingInkRecords()
                 // Strokes, typing or page changes made meanwhile are kept, and shown as a conflict
                 // with the other app's version, as when they were made before the change.
-                guard !pdfSession.hasUnsavedChanges else {
-                    pdfSession.hasExternalConflict = true
-                    pdfSession.errorMessage = GraphiteError.conflict.localizedDescription
-                    continue
-                }
+                guard !pdfSession.keepsOwnEditsAsConflict() else { continue }
                 // Ink and markup written on another device: the session on screen takes the pages that changed.
                 if pdfSession.takePagesChanged(in: reloadedSession, change: change) { continue }
                 // The reader stays on the page it was reading, at the same place on it, on each side that shows it.

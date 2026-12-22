@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 12/11/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -81,13 +81,14 @@ public enum CalendarTemplateVariable {
     /// variable is followed by one already, so a template line holding only the variable leaves no empty line.
     public static func filled(_ rendered: String, eventList: String) -> String {
         let source = rendered as NSString
+        let events = NoteLineBreaks.rewriting(eventList, asIn: rendered)
         var result = ""
         var location = 0
         for match in variablePattern.matches(in: rendered, range: NSRange(location: 0, length: source.length)) {
             result += source.substring(with: NSRange(location: location, length: match.range.location - location))
             location = NSMaxRange(match.range)
-            let followedByLineBreak = location < source.length && source.substring(with: NSRange(location: location, length: 1)) == "\n"
-            result += followedByLineBreak && eventList.hasSuffix("\n") ? String(eventList.dropLast()) : eventList
+            let followedByLineBreak = location < source.length && BlockInsertion.isLineBreak(source.character(at: location))
+            result += followedByLineBreak && NoteLineBreaks.endsWithLineBreak(events) ? String(events.dropLast()) : events
         }
         return result + source.substring(from: location)
     }
@@ -167,15 +168,16 @@ public enum BlockInsertion {
         let frontmatterLength = FrontmatterLocator.length(in: source)
         let location = min(max(selection.location, frontmatterLength), source.length)
         let endLocation = min(max(location, NSMaxRange(selection)), source.length)
-        let startsLine = location == 0 || source.character(at: location - 1) == lineFeed
-        var insertion = (startsLine ? "" : "\n") + block
-        if !insertion.hasSuffix("\n") { insertion += "\n" }
+        let startsLine = location == 0 || isLineBreak(source.character(at: location - 1))
+        var insertion = NoteLineBreaks.rewriting((startsLine ? "" : "\n") + block, asIn: text)
+        if !NoteLineBreaks.endsWithLineBreak(insertion) { insertion += NoteLineBreaks.lineBreak(in: text) }
         // A line break after the cursor ends the block's last line already.
-        if endLocation < source.length, source.character(at: endLocation) == lineFeed { insertion.removeLast() }
+        if endLocation < source.length, isLineBreak(source.character(at: endLocation)) { insertion.removeLast() }
         let insertionLength = (insertion as NSString).length
         return MarkdownTextEdit(range: NSRange(location: location, length: endLocation - location), replacement: insertion,
                                 selectionAfter: NSRange(location: location + insertionLength, length: 0))
     }
 
-    private static let lineFeed = unichar(10)
+    /// Whether a UTF-16 unit is a line feed or a carriage return, either half of a Windows note's "\r\n".
+    static func isLineBreak(_ unit: unichar) -> Bool { unit == 0x0A || unit == 0x0D }
 }

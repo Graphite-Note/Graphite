@@ -7,11 +7,12 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 16/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
 import PDFKit
+import GraphiteCore
 import GraphiteApple
 
 /// A PDF open on two devices (the iPad and the Mac, over iCloud) is saved whole by the device written on, and the other
@@ -57,6 +58,17 @@ extension PDFSession {
             textBoxesDidChange()
         }
         takeReading(of: reloaded, pagesReplaced: !replacements.isEmpty)
+        return true
+    }
+
+    /// Whether this session has edits that another version of the file must not replace, asked right before its pages are
+    /// taken: ink and text a view has not written yet are written, and with the other edits kept and shown as a conflict,
+    /// both versions staying until the person chooses.
+    func keepsOwnEditsAsConflict() -> Bool {
+        writePendingInkRecords()
+        guard hasUnsavedChanges else { return false }
+        hasExternalConflict = true
+        errorMessage = GraphiteError.conflict.localizedDescription
         return true
     }
 }

@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 17/11/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -18,7 +18,8 @@ extension MarkdownEditing {
     /// number. Each numbered item touched, and the one after them, takes the number after the
     /// item above it at its level; an item that starts a nested list counts from 1; the first
     /// item of a list takes the list's smallest number. The siblings after a renumbered item
-    /// follow. A list numbered all alike, such as every item `1.`, is left as written.
+    /// follow. A list numbered all alike, such as every item `1.`, is left as written, and so
+    /// are a list right after the edit that no item precedes, and numbers in code or properties.
     static func renumberingLists(after edit: MarkdownTextEdit, in text: NSString, tabSize: Int) -> MarkdownTextEdit {
         guard NSMaxRange(edit.range) <= text.length else { return edit }
         var renumbering = ListRenumbering(text: text, edit: edit, tabSize: tabSize)
@@ -28,7 +29,8 @@ extension MarkdownEditing {
 
     /// Replacing `range` with `replacement`, with the numbered lists it touched counted again,
     /// as Obsidian's smart lists count them after every change: a deleted item's followers
-    /// move up a number, and pasted items take the numbers of their place. Only an edit that
+    /// move up a number, and pasted items take the numbers of their place; a list pasted on its
+    /// own, with no list right above or below, keeps its numbers. Only an edit that
     /// adds or removes a line break can change a list's numbers; nil for any other, and when
     /// the numbers stay as they are, so the text view makes the plain edit itself.
     public static func renumberingLists(replacing range: NSRange, with replacement: String, in text: NSString, tabSize: Int) -> MarkdownTextEdit? {
@@ -37,7 +39,10 @@ extension MarkdownEditing {
         guard changesLines else { return nil }
         let plainEdit = MarkdownTextEdit(range: range, replacement: replacement,
                                          selectionAfter: NSRange(location: range.location + replacement.utf16.count, length: 0))
-        let renumbered = renumberingLists(after: plainEdit, in: text, tabSize: tabSize)
+        var renumbering = ListRenumbering(text: text, edit: plainEdit, tabSize: tabSize)
+        guard renumbering.touchesAList else { return nil }
+        renumbering.run()
+        let renumbered = renumbering.combinedEdit(of: plainEdit, in: text)
         return renumbered == plainEdit ? nil : renumbered
     }
 }
@@ -63,8 +68,42 @@ private struct ListRenumbering {
         selectionEnd = NSMaxRange(edit.selectionAfter)
     }
 
+    /// Whether the closest line with text above or below the edited lines is part of a list.
+    var touchesAList: Bool {
+        func isInAList(_ lineRange: NSRange) -> Bool? {
+            guard let line = MarkdownEditing.lineContents(in: working, range: lineRange).first?.content,
+                  !line.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            // An indented line may continue an item.
+            return MarkdownListSyntax.listLine(line)?.isListItem == true || line.first == " " || line.first == "\t"
+        }
+        var above = regionStart
+        while above > 0 {
+            let lineRange = working.lineRange(for: NSRange(location: above - 1, length: 0))
+            above = lineRange.location
+            guard let isListAbove = isInAList(lineRange) else { continue }
+            if isListAbove { return true }
+            break
+        }
+        // A line the edit ends inside of is one of the edited lines.
+        var below = regionEnd
+        if below > regionStart, below < working.length {
+            let lastLine = working.lineRange(for: NSRange(location: below, length: 0))
+            if lastLine.location < below { below = NSMaxRange(lastLine) }
+        }
+        while below < working.length {
+            let lineRange = working.lineRange(for: NSRange(location: below, length: 0))
+            below = NSMaxRange(lineRange)
+            if let isListBelow = isInAList(lineRange) { return isListBelow }
+        }
+        return false
+    }
+
     /// Renumbers the items of the edited lines and the first item after them.
     mutating func run() {
+        // Without a fence among the edited lines they are all in code, or none is.
+        let editedText = working.substring(with: NSRange(location: regionStart, length: max(0, min(regionEnd, working.length) - regionStart)))
+        let holdsFence = editedText.contains("```") || editedText.contains("~~~") || editedText.contains("---")
+        if !holdsFence, MarkdownEditing.isInCodeOrFrontmatter(lineStart: regionStart, in: working) { return }
         var location = regionStart
         var hasPassedRegion = false
         while location < working.length {
@@ -77,15 +116,18 @@ private struct ListRenumbering {
                 }
                 hasPassedRegion = true
             }
-            renumberItem(atLineStart: location)
+            if !holdsFence || !MarkdownEditing.isInCodeOrFrontmatter(lineStart: location, in: working) {
+                renumberItem(atLineStart: location, isAfterEdit: hasPassedRegion)
+            }
             location = NSMaxRange(working.lineRange(for: NSRange(location: location, length: 0)))
             if hasPassedRegion { break }
         }
     }
 
     /// The numbered item at `lineStart` takes its number, and its following siblings theirs.
-    private mutating func renumberItem(atLineStart lineStart: Int) {
-        guard let item = numberedItem(atLineStart: lineStart), let expected = expectedNumber(of: item, atLineStart: lineStart) else { return }
+    private mutating func renumberItem(atLineStart lineStart: Int, isAfterEdit: Bool) {
+        guard let item = numberedItem(atLineStart: lineStart),
+              let expected = expectedNumber(of: item, atLineStart: lineStart, isAfterEdit: isAfterEdit) else { return }
         setNumber(expected, of: item, atLineStart: lineStart)
         var previousNumber = expected
         var location = NSMaxRange(working.lineRange(for: NSRange(location: lineStart, length: 0)))
@@ -111,7 +153,7 @@ private struct ListRenumbering {
     }
 
     /// The number the item should have; nil to leave the item and its list as written.
-    private func expectedNumber(of item: MarkdownListSyntax.ListLine, atLineStart lineStart: Int) -> Int? {
+    private func expectedNumber(of item: MarkdownListSyntax.ListLine, atLineStart lineStart: Int, isAfterEdit: Bool) -> Int? {
         guard let current = item.orderedNumber else { return nil }
         let width = MarkdownEditing.indentationWidth(item.indentation, tabSize: tabSize)
         if let above = MarkdownEditing.orderedNumber(ofItemAbove: lineStart, quotePrefix: item.quotePrefix, indentationWidth: width,
@@ -123,6 +165,8 @@ private struct ListRenumbering {
             return isNumberedAlike ? nil : above + 1
         }
         if hasParentItem(above: lineStart, item: item, width: width) { return 1 }
+        // The list below the edited lines starts here, as it did before or because the items above it went.
+        if isAfterEdit { return nil }
         let numbers = [current] + followingSiblingNumbers(after: lineStart, item: item, width: width)
         guard numbers.count > 1, Set(numbers).count > 1 else { return nil }
         return numbers.min()

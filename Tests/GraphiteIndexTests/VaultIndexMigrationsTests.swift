@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.5
- * Date: 23/11/2026
+ * Date: 21/12/2026
  */
 
 import XCTest
@@ -32,6 +32,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "vault-path-markdown-link-targets-4", "base-properties-and-creation-dates-5", "unicode-name-keys-6",
         "search-whole-note-text-7", "case-folded-link-keys-8", "markdown-link-written-targets-9", "unreadable-canvas-state-10",
         "finished-scan-fact-11", "natural-file-name-order-12", "pdf-section-links-13", "code-in-link-aliases-14",
+        "trimmed-link-targets-18",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {
@@ -59,6 +60,39 @@ final class VaultIndexMigrationsTests: XCTestCase {
         let reopenedSchema = try await schemaDescription(of: reopened)
         XCTAssertEqual(reopenedMigrations, Self.migrationIdentifiers)
         XCTAssertEqual(reopenedSchema, firstSchema)
+    }
+
+    /// An index made by the version before holds `[[Note | shown]]` with the target "Note ", which reaches no file: those
+    /// notes, and no others, are read again.
+    func testAnIndexFromTheVersionBeforeReadsNotesWithSpacedLinkTargetsAgain() async throws {
+        let vault = directory.appendingPathComponent("Vault", isDirectory: true)
+        try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
+        for (name, text) in ["Note.md": "a note", "Spaced.md": "[[Note | shown]]", "Plain.md": "[[Note]]",
+                             "Property.md": "---\nrelated: \"[[Note | shown]]\"\n---\n"] {
+            try Data(text.utf8).write(to: vault.appendingPathComponent(name))
+        }
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let previous = try VaultIndex(databaseURL: databaseURL)
+        _ = try await previous.reconcile(root: vault)
+        try await previous.databasePool.write { database in
+            try database.execute(sql: """
+                UPDATE links SET target = 'Note ', folded_target = 'note ' WHERE source = 'Spaced.md';
+                UPDATE property_links SET target = 'Note ', folded_target = 'note ' WHERE path = 'Property.md';
+                DELETE FROM grdb_migrations WHERE identifier = 'trimmed-link-targets-18';
+                """)
+        }
+
+        let index = try VaultIndex(databaseURL: databaseURL)
+        let marked = try await index.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(marked, ["Property.md", "Spaced.md"])
+
+        _ = try await index.reconcile(root: vault)
+        let backlinks = try await index.backlinks(to: VaultPath("Note.md"))
+        XCTAssertEqual(backlinks.map(\.rawValue), ["Plain.md", "Spaced.md"])
+        let propertyTargets = try await index.databasePool.read { database in try String.fetchAll(database, sql: "SELECT target FROM property_links") }
+        XCTAssertEqual(propertyTargets, ["Note"])
     }
 
     func testTheSearchTableUsesTheDiacriticFoldingUnicodeTokenizer() async throws {

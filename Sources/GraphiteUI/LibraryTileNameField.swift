@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 09/12/2026
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -75,6 +75,7 @@ struct LibraryTileNameField: View {
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.center)
                     .font(.subheadline)
+                    .literalTextEntry()
                     .focused($isFocused)
                     .onSubmit { end(.returnKey) }
                     .onKeyPress(.escape) {

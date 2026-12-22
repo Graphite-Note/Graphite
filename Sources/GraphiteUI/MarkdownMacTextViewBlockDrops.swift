@@ -6,8 +6,8 @@
  *              block, not into its hidden source.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -30,18 +30,9 @@ extension MarkdownMacTextView {
 }
 
 extension NativeMarkdownEditor.Coordinator {
-    /// Where something dropped at `characterIndex` goes when a drawn block's source is there: after the block, or before
-    /// a block of one line, whose line it is dropped at the start of. Nil outside the drawn blocks, and on the properties.
+    /// Where something dropped at `characterIndex` goes when a drawn block's source is there; see `LivePreviewBlockDropPlace`.
     func placeBesideDrawnBlock(at characterIndex: Int, in textView: NSTextView) -> Int? {
-        let entries = concealedEntries(in: textView)
-        guard let index = LivePreviewBlockLookup.index(ofElementContaining: characterIndex, in: entries, range: \.range),
-              entries[index].block.kind != .frontmatter else { return nil }
-        let blockRange = entries[index].range
-        guard characterIndex > blockRange.location else { return characterIndex }
-        let source = currentSource(of: textView)
-        var contentsEnd = 0
-        source.getLineStart(nil, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: NSMaxRange(blockRange) - 1, length: 0))
-        return contentsEnd
+        LivePreviewBlockDropPlace.place(forDropAt: characterIndex, amongDrawnBlocks: concealedEntries(in: textView), in: currentSource(of: textView))
     }
 }
 #endif

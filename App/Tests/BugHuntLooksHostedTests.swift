@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.3
- * Date: 05/12/2026
+ * Date: 21/12/2026
  */
 
 #if os(iOS)
@@ -76,6 +76,52 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         let touches = SynthesizedTouches(window: shownWindow)
         touches.begin(at: [CGPoint(x: frame.midX, y: frame.midY)])
         touches.end()
+    }
+
+    /// Opens the menu of the button `label` shows, without a touch: the button of a sheet that is still settling is not
+    /// where its accessibility frame says, and a tap beside it closes the sheet.
+    private func openMenu(_ label: String, in view: UIView) async throws {
+        var menuButtons: [UIButton] = []
+        try await waitUntil("the menu button \(label)", timeoutSeconds: 15) {
+            guard self.accessibilityElements(in: view).contains(where: { object in object.accessibilityLabel == label }) else { return false }
+            menuButtons = Self.menuButtons(in: view)
+            return !menuButtons.isEmpty
+        }
+        XCTAssertEqual(menuButtons.count, 1, "One menu button shows: \(menuButtons.map { button in button.accessibilityLabel ?? "no label" })")
+        menuButtons.last?.performPrimaryAction()
+    }
+
+    private static func menuButtons(in view: UIView) -> [UIButton] {
+        if let button = view as? UIButton, button.showsMenuAsPrimaryAction, button.window != nil, !button.isHidden { return [button] }
+        return view.subviews.flatMap { subview in menuButtons(in: subview) }
+    }
+
+    /// Taps an item of the open menu once a touch at its middle reaches the menu, which it does not while the menu opens.
+    private func tapMenuItem(_ label: String) async throws {
+        var target: (point: CGPoint, window: UIWindow)?
+        try await waitUntil("\(label) in the open menu", timeoutSeconds: 15) {
+            for shown in self.window?.windowScene?.windows ?? [] {
+                for object in self.accessibilityElements(in: shown) where object.accessibilityLabel == label {
+                    let frame = shown.convert(object.accessibilityFrame, from: shown.screen.coordinateSpace)
+                    let point = CGPoint(x: frame.midX, y: frame.midY)
+                    guard !frame.isEmpty, Self.isInMenu(shown.hitTest(point, with: nil)) else { continue }
+                    let isSettled = target?.point == point
+                    target = (point, shown)
+                    return isSettled
+                }
+            }
+            return false
+        }
+        let (point, shownWindow) = try XCTUnwrap(target, label)
+        let touches = SynthesizedTouches(window: shownWindow)
+        touches.begin(at: [point])
+        touches.end()
+    }
+
+    private static func isInMenu(_ view: UIView?) -> Bool {
+        sequence(first: view, next: { shown in shown?.superview }).contains { shown in
+            shown.map { shown in String(describing: type(of: shown)).contains("ContextMenu") } ?? false
+        }
     }
 
     /// Opens the More menu of the document in front as a finger does.
@@ -209,6 +255,33 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         try await waitUntil("choosing page 3 closes the sheet", timeoutSeconds: 10) { controller.presentedViewController == nil }
         try await waitUntil("the PDF is on page 3", timeoutSeconds: 10) { session.currentPageIndex == 2 }
         try await requestLook(named: "Phone PDF on page 3 after the sheet")
+    }
+
+    /// HUNT-505: the page's menu in the sheet asked from the pane under it, which cannot present over its own sheet, so
+    /// Delete Page… did nothing until the sheet was closed.
+    func testOnAPhoneDeletingAPageInThePagesSheetAsksOverTheSheet() async throws {
+        let directory = try makeVault(files: [:])
+        try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .ruled), pageCount: 3).write(to: directory.appendingPathComponent("Paper.pdf"))
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(directory)
+        await workspace.open(try VaultPath("Paper.pdf"))
+        let session = try XCTUnwrap(workspace.pdfSession)
+        let controller = try hostAsOnAPhone(GraphiteRootView(workspace: workspace))
+        try await openMoreMenu(in: controller)
+        let showPages = try await elementInAnyWindow("Show Pages in the More menu") { object in object.accessibilityLabel == "Show Pages" }
+        await tapAsAFinger(on: showPages.element, in: showPages.window)
+        try await waitUntil("the pages show in a sheet", timeoutSeconds: 10) { controller.presentedViewController != nil }
+        let sheet = try XCTUnwrap(controller.presentedViewController)
+        let select = try await elementInAnyWindow("Select in the sheet") { object in object.accessibilityLabel == "Select" }
+        if !select.element.accessibilityActivate() { await tapAsAFinger(on: select.element, in: select.window) }
+        try await openMenu("1 Selected", in: sheet.view)
+        try await tapMenuItem("Delete Page…")
+
+        let confirm = try await elementInAnyWindow("the question over the sheet") { object in object.accessibilityLabel == "Delete Page" }
+        XCTAssertNotNil(sheet.presentingViewController, "The sheet stays open while it asks.")
+        XCTAssertEqual(session.pageCount, 3, "Nothing is deleted before the answer.")
+        if !confirm.element.accessibilityActivate() { await tapAsAFinger(on: confirm.element, in: confirm.window) }
+        try await waitUntil("the page is deleted", timeoutSeconds: 10) { session.pageCount == 2 }
     }
 
     // MARK: HUNT-247: Settings at the largest text on a phone

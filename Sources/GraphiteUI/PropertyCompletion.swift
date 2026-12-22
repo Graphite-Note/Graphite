@@ -122,12 +122,24 @@ extension CompletionProvider {
         return values.filter { value in value.text != query }.map { value in
             CompletionItem(id: "value-" + value.text, title: value.text,
                            titleHighlights: FuzzyMatcher.match(query, in: value.text)?.matchedRanges ?? [],
-                           subtitle: value.countText, systemImage: value.systemImage) { context in
-                guard case .propertyValue(_, _, let range, _) = context else { return [] }
-                return [MarkdownTextEdit(range: range, replacement: value.text,
-                                         selectionAfter: NSRange(location: range.location + value.text.utf16.count, length: 0))]
+                           subtitle: value.countText, systemImage: value.systemImage) { [weak session] context in
+                guard case .propertyValue(_, _, let range, _) = context, let session else { return [] }
+                let written = Self.writtenValue(value.text, replacing: range, in: session.text as NSString)
+                return [MarkdownTextEdit(range: range, replacement: written,
+                                         selectionAfter: NSRange(location: range.location + written.utf16.count, length: 0))]
             }
         }
+    }
+
+    /// `value` as the YAML at `range` needs it: in quotes where plain text would be read as something else, without a
+    /// second pair inside quotes already typed.
+    nonisolated static func writtenValue(_ value: String, replacing range: NSRange, in text: NSString) -> String {
+        guard NSMaxRange(range) <= text.length else { return value }
+        let lineStart = text.lineRange(for: NSRange(location: range.location, length: 0)).location
+        let before = text.substring(with: NSRange(location: lineStart, length: range.location - lineStart))
+        let openQuote = before.last.flatMap { character in character == "\"" || character == "'" ? character : nil }
+        let writtenBefore = before.firstIndex(of: ":").map { colon in before[before.index(after: colon)...].trimmingCharacters(in: .whitespaces) } ?? ""
+        return NoteProperties.writtenValue(value, isInInlineList: writtenBefore.hasPrefix("["), openQuote: openQuote)
     }
 
     /// A name as a YAML key: quoted when it holds a character that would end or change the key.

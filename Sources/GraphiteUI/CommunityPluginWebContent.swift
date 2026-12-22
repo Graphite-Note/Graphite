@@ -112,10 +112,8 @@ final class CommunityPluginSchemeHandler: NSObject, WKURLSchemeHandler {
 @MainActor
 final class CommunityPluginMessageReceiver: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     weak var host: CommunityPluginHost?
-    #if os(macOS)
     /// Asks the person what the page asks; a test answers itself, so nothing is shown.
-    var showDialog: @MainActor (CommunityPluginPageDialog, WKWebView) async -> Bool = CommunityPluginPageDialog.show
-    #endif
+    var showDialog: @MainActor (CommunityPluginPageDialog, WKWebView) async -> Bool = { dialog, webView in await dialog.show(orIn: webView.window) }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
         guard let host else { return (["failure": ["kind": "unavailable", "message": "Graphite closed this vault's plugins."]], nil) }
@@ -168,11 +166,11 @@ enum ExternalLinkOpener {
     }
 }
 
-// MARK: A plugin's file input
+// MARK: A plugin's file input and dialogs
 
-/// The plugin web view's interface delegate. Its methods are all optional: on the iPad and the iPhone WebKit's own
-/// behavior stays, the system's document picker for a file input. WebKit on the Mac asks the delegate for the files
-/// and acts as if nothing was chosen without one.
+/// The plugin web view's interface delegate: what the page says and asks, and on the Mac the files of a file input, where
+/// WebKit acts as if nothing was chosen without it. On the iPad and the iPhone WebKit shows the system's document picker
+/// by itself.
 extension CommunityPluginMessageReceiver: WKUIDelegate {
     #if os(macOS)
     /// The open panel for an `<input type="file">` a plugin's page clicked, over the window showing the plugin panel.
@@ -194,6 +192,7 @@ extension CommunityPluginMessageReceiver: WKUIDelegate {
             panel.begin(completionHandler: finish)
         }
     }
+    #endif
 
     /// A plugin's `alert()`; the page waits until it is closed.
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
@@ -204,26 +203,4 @@ extension CommunityPluginMessageReceiver: WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
         await showDialog(CommunityPluginPageDialog(message: message, offersCancel: true), webView)
     }
-    #endif
 }
-
-#if os(macOS)
-/// What a plugin says with `alert()` or asks with `confirm()`.
-struct CommunityPluginPageDialog {
-    let message: String
-    let offersCancel: Bool
-
-    /// Shows the dialog as a sheet of the window in use and answers whether OK was chosen; false with no window open.
-    /// The plugins' web view may be parked in another window, so its own comes last.
-    @MainActor static func show(_ dialog: CommunityPluginPageDialog, for webView: WKWebView) async -> Bool {
-        let application = NSApplication.shared
-        guard let window = application.keyWindow ?? application.mainWindow ?? webView.window else { return false }
-        let alert = NSAlert()
-        alert.messageText = "Community Plugin"
-        alert.informativeText = dialog.message
-        alert.addButton(withTitle: "OK")
-        if dialog.offersCancel { alert.addButton(withTitle: "Cancel") }
-        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
-    }
-}
-#endif

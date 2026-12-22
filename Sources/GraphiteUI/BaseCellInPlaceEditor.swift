@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 01/12/2026
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -124,7 +124,7 @@ struct BaseCellInPlaceEditor: View {
         TextField(prompt, text: $draft.text, axis: request.kind == .list ? .vertical : .horizontal)
             .textFieldStyle(.roundedBorder)
             .keyboardType(keyboard)
-            .textInputAutocapitalization(.never)
+            .literalTextEntry()
             .lineLimit(request.kind == .list ? 1...6 : 1...1)
             .focused($isFieldFocused)
             .submitLabel(.done)

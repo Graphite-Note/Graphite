@@ -492,6 +492,14 @@ public enum LinkRewriter {
         }
     }
 
+    /// Spaces around a wikilink's path (`[[Note | alias]]`) are no part of it and stay as written.
+    private static func outerSpaces(of writtenPath: Substring) -> (leading: String, trailing: String) {
+        let isSpace: (Character) -> Bool = { character in character == " " || character == "\t" }
+        let leading = writtenPath.prefix(while: isSpace)
+        let trailing = writtenPath.dropFirst(leading.count).reversed().prefix(while: isSpace).reversed()
+        return (String(leading), String(trailing))
+    }
+
     /// The path part of a link to `target` from the vault's root, which names that file whatever other files are called;
     /// the extension is written when the link had it, and for files that are not notes.
     public static func pathPartFromRoot(linkingTo target: VaultPath, writtenPath: String) -> String {
@@ -559,10 +567,15 @@ public enum LinkRewriter {
             let pathText = subpathSeparator.map { separator in String(targetText[..<separator]) } ?? targetText
             // In a table, `[[Note\|alias]]` escapes the pipe; the backslash stays with the path.
             var trailingEscape = ""
-            if subpath.isEmpty, pathText.hasSuffix("\\") { trailingEscape = "\\" }
+            var writtenPath = Substring(pathText)
+            if subpath.isEmpty, writtenPath.hasSuffix("\\") {
+                trailingEscape = "\\"
+                writtenPath = writtenPath.dropLast()
+            }
+            let spaces = outerSpaces(of: writtenPath)
             if subpath.hasSuffix("\\") && alias.hasPrefix("|") { subpath = String(subpath.dropLast()); trailingEscape = "\\" }
-            return text.substring(to: opening.location) + "[[" + escapedForValue(newPathPart) + subpath + trailingEscape + alias + "]]"
-                + text.substring(from: NSMaxRange(closing))
+            return text.substring(to: opening.location) + "[[" + spaces.leading + escapedForValue(newPathPart) + spaces.trailing + subpath
+                + trailingEscape + alias + "]]" + text.substring(from: NSMaxRange(closing))
         }
         guard let destinationRange = MarkdownLinkSyntax.destinationRange(inLinkText: text) else { return nil }
         let destination = text.substring(with: destinationRange)

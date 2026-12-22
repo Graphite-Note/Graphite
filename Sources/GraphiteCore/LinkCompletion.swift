@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash, felixchvl
  * Version: 0.10
- * Date: 14/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -430,7 +430,7 @@ public enum LinkLocator {
         let contains = { (range: NSRange) in NSLocationInRange(index, range) || (includesEnd && index == NSMaxRange(range)) }
         if let match = wikilinkPattern.matches(in: line, range: wholeLine).first(where: { match in contains(match.range) }) {
             guard match.range(at: 1).length == 0 else { return nil }
-            return LocatedLinkInText(link: .note(target: (line as NSString).substring(with: match.range(at: 2)), isWiki: true), range: match.range)
+            return LocatedLinkInText(link: .note(target: wikilinkTarget(of: match, in: line as NSString), isWiki: true), range: match.range)
         }
         if let match = markdownLinkPattern.matches(in: line, range: wholeLine).first(where: { match in contains(match.range) }) {
             let destination = linkDestination(writtenAs: (line as NSString).substring(with: match.range(at: 1)))
@@ -442,6 +442,11 @@ public enum LinkLocator {
               !linkOrEmbedPattern.matches(in: line, range: wholeLine).contains(where: { match in NSIntersectionRange(match.range, address.range).length > 0 })
         else { return nil }
         return LocatedLinkInText(link: .web(address.location), range: address.range)
+    }
+
+    /// What a wikilink names, without the spaces around it and the backslash before a table's pipe.
+    private static func wikilinkTarget(of match: NSTextCheckingResult, in text: NSString) -> String {
+        WikiLinkResolver.targetAndLabel(of: String(text.substring(with: match.range).dropFirst(2).dropLast(2))).target
     }
 
     /// What a Markdown link's parentheses hold, without what only the syntax needs: a title
@@ -464,7 +469,7 @@ extension LinkLocator {
         let wholeText = NSRange(location: 0, length: source.length)
         let linksAndEmbeds = linkOrEmbedPattern.matches(in: text, range: wholeText).map(\.range)
         var links = wikilinkPattern.matches(in: text, range: wholeText).filter { match in match.range(at: 1).length == 0 }.map { match in
-            LocatedLinkInText(link: .note(target: source.substring(with: match.range(at: 2)), isWiki: true), range: match.range)
+            LocatedLinkInText(link: .note(target: wikilinkTarget(of: match, in: source), isWiki: true), range: match.range)
         }
         for match in markdownLinkPattern.matches(in: text, range: wholeText)
         where !links.contains(where: { wikilink in NSIntersectionRange(wikilink.range, match.range).length > 0 }) {

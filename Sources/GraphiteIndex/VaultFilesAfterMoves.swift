@@ -90,4 +90,14 @@ extension VaultIndex {
             return nil
         }
     }
+
+    /// Link targets are stored without the spaces around them (`[[Note | shown]]`): notes read before that are read again.
+    static func registerTrimmedLinkTargetsMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("trimmed-link-targets-18") { database in
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE path IN (SELECT source FROM links WHERE target <> trim(target)
+                                                          UNION SELECT path FROM property_links WHERE target <> trim(target))
+                """)
+        }
+    }
 }

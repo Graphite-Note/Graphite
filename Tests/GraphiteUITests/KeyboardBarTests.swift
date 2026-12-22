@@ -184,6 +184,29 @@ final class KeyboardBarTests: XCTestCase {
         XCTAssertNil(KeyboardBarSelectionState.state(in: text, selection: NSRange(location: 2, length: 0)).tableCell, "Outside the table: nothing.")
     }
 
+    func testATableCommandInAWindowsNoteActsOnTheCursorsRow() throws {
+        let text = "| A | B |\r\n| --- | --- |\r\n| 1 | 2 |\r\n| 3 | 4 |" as NSString
+        let cursor = NSRange(location: text.range(of: "3").location, length: 0)
+        XCTAssertEqual(KeyboardBarSelectionState.state(in: text, selection: cursor).tableCell, TableCellPosition(row: 2, column: 0))
+        let deleted = try XCTUnwrap(MarkdownEditing.edit(for: .tableCell(.deleteRow), in: text, selection: cursor, indentUnit: "\t"))
+        XCTAssertEqual(applying(deleted, to: text), "| A | B |\r\n| --- | --- |\r\n| 1 | 2 |")
+    }
+
+    func testMovingARowTwiceMovesItTwoPlaces() throws {
+        var text = "| A | B |\n| - | - |\n| 1 | long |\n| 2 | x |\n| 3 | y |" as NSString
+        var cursor = NSRange(location: text.range(of: "1").location, length: 0)
+        for _ in 0..<2 {
+            let edit = try XCTUnwrap(MarkdownEditing.edit(for: .tableCell(.moveRowDown), in: text, selection: cursor, indentUnit: "\t"))
+            text = applying(edit, to: text) as NSString
+            cursor = edit.selectionAfter
+        }
+        XCTAssertEqual(text, "| A | B |\n| - | - |\n| 2 | x |\n| 3 | y |\n| 1 | long |")
+        XCTAssertEqual(KeyboardBarSelectionState.state(in: text, selection: cursor).tableCell, TableCellPosition(row: 3, column: 0), "The cursor goes with its row.")
+        let moved = try XCTUnwrap(MarkdownEditing.edit(for: .tableCell(.moveColumnRight), in: text, selection: cursor, indentUnit: "\t"))
+        XCTAssertEqual(KeyboardBarSelectionState.state(in: applying(moved, to: text) as NSString, selection: moved.selectionAfter).tableCell,
+                       TableCellPosition(row: 3, column: 1))
+    }
+
     // MARK: Templates
 
     func testInsertingATemplateWhileReadingSwitchesTheNoteToEditing() async throws {

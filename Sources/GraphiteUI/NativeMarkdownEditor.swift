@@ -734,7 +734,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// The blocks whose source is concealed under their views, in note order: every block
         /// the cursor is not in, all of them while the note is only read, and none that a
         /// folded section hides.
-        private func concealedEntries(in textView: UITextView) -> [LivePreviewBlockEntry] {
+        func concealedEntries(in textView: UITextView) -> [LivePreviewBlockEntry] {
             styling.concealedEntries(in: textView)
         }
 

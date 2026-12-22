@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 03/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -158,10 +158,10 @@ extension MarkdownEditing {
         let following = text.substring(from: insertionPoint)
         let body = text.substring(to: insertionPoint) + label + following
         // A blank line sets the definitions apart from the text; a definition already last keeps the new one beside it.
-        let trailingLineBreaks = body.reversed().prefix { character in character == "\n" }.count
-        let lastLine = body.dropLast(trailingLineBreaks).split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+        let trailingLineBreaks = body.reversed().prefix(while: NoteLineBreaks.isLineBreak).count
+        let lastLine = body.dropLast(trailingLineBreaks).split(omittingEmptySubsequences: false, whereSeparator: NoteLineBreaks.isLineBreak).last ?? ""
         let followsDefinition = lastLine.hasPrefix("[^") && lastLine.contains("]:")
-        let separator = String(repeating: "\n", count: max((followsDefinition ? 1 : 2) - trailingLineBreaks, 0))
+        let separator = String(repeating: NoteLineBreaks.lineBreak(in: body), count: max((followsDefinition ? 1 : 2) - trailingLineBreaks, 0))
         let replacement = label + following + separator + label + ": "
         let replacedRange = NSRange(location: insertionPoint, length: text.length - insertionPoint)
         return MarkdownTextEdit(range: replacedRange, replacement: replacement,

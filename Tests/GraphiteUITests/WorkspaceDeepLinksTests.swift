@@ -48,6 +48,19 @@ final class WorkspaceDeepLinksTests: XCTestCase {
         XCTAssertEqual(workspace.linkedFileShowRequest, requests + 1, "A link that opens nothing asks for nothing to be shown.")
     }
 
+    /// `C# notes` was read as the heading "notes" of a note called C.
+    func testAnOpenLinkToAFileWhoseNameHoldsANumberSignOpensThatFile() async throws {
+        let vault = try makeVault(files: ["C.md": "# notes\n", "C# notes.md": "Generics."])
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+
+        await workspace.handle(try XCTUnwrap(URL(string: "graphite://open?file=C%23%20notes")))
+        XCTAssertEqual(workspace.markdownSession?.path, try VaultPath("C# notes.md"))
+
+        await workspace.handle(try XCTUnwrap(URL(string: "graphite://open?file=C%23other")))
+        XCTAssertEqual(workspace.markdownSession?.path, try VaultPath("C.md"), "With no such file it is still a heading.")
+    }
+
     func testReadLinkToAMissingFileDoesNotReadTheNoteThatIsOpen() async throws {
         let vault = try makeVault(files: ["Open.md": "The note that is already open."])
         let workspace = device.makeWorkspace()

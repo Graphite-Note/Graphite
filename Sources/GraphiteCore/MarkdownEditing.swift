@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 1.1
- * Date: 17/11/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -170,7 +170,7 @@ public enum MarkdownEditing {
     /// written in a quote or callout (`> ```) is code as the editor styles it: it runs to its
     /// closing fence or to the first line outside the quote, whichever comes first. A fence
     /// opens within the indentation limit of its list item, as the editor styles it.
-    private static func isInCodeOrFrontmatter(lineStart: Int, in text: NSString) -> Bool {
+    static func isInCodeOrFrontmatter(lineStart: Int, in text: NSString) -> Bool {
         codeQuoteDepth(lineStart: lineStart, in: text) != nil
     }
 
@@ -412,16 +412,34 @@ public enum MarkdownEditing {
             guard let parsed = MarkdownListSyntax.listLine(line.content), parsed.isListItem else { return false }
             return (parsed.orderedNumber != nil) == numbered
         }
-        var number = 0
+        var numbers = NestedListNumbers()
         return transformingLines(in: text, selection: selection) { line in
             guard !line.trimmingCharacters(in: .whitespaces).isEmpty || lines.count == 1 else { return nil }
             let parsed = MarkdownListSyntax.listLine(line)
-            let markerStart = leadingWhitespaceEnd(in: line, after: parsed?.quotePrefix.utf16.count ?? 0)
+            let quoteLength = parsed?.quotePrefix.utf16.count ?? 0
+            let markerStart = leadingWhitespaceEnd(in: line, after: quoteLength)
             let markerLength = parsed.map { parsed in parsed.isListItem ? (parsed.marker + parsed.spacing).utf16.count : 0 } ?? 0
             let markerRange = NSRange(location: markerStart, length: markerLength)
             if removes { return LineChange(range: markerRange, replacement: "") }
-            number += 1
-            return LineChange(range: markerRange, replacement: numbered ? "\(number). " : "- ")
+            guard numbered else { return LineChange(range: markerRange, replacement: "- ") }
+            let indentation = (line as NSString).substring(with: NSRange(location: quoteLength, length: markerStart - quoteLength))
+            let number = numbers.next(quotePrefix: parsed?.quotePrefix ?? "", width: indentationWidth(indentation, tabSize: 4))
+            return LineChange(range: markerRange, replacement: "\(number). ")
+        }
+    }
+
+    /// The numbers of a list being made: each level counts on its own, and a level nested under a new item starts again.
+    private struct NestedListNumbers {
+        private var quotePrefix = ""
+        /// The levels open at the last line, the outermost first.
+        private var levels: [(width: Int, number: Int)] = []
+
+        mutating func next(quotePrefix: String, width: Int) -> Int {
+            if quotePrefix != self.quotePrefix { levels = [] }
+            self.quotePrefix = quotePrefix
+            while let last = levels.last, last.width > width { levels.removeLast() }
+            if levels.last?.width == width { levels[levels.count - 1].number += 1 } else { levels.append((width, 1)) }
+            return levels[levels.count - 1].number
         }
     }
 
@@ -495,6 +513,8 @@ public enum MarkdownEditing {
     public static func togglingWrap(_ marker: String, closingMarker: String? = nil, in text: NSString, selection: NSRange) -> MarkdownTextEdit {
         let closing = closingMarker ?? marker
         let openingLength = marker.utf16.count, closingLength = closing.utf16.count
+        // Markdown's inline markup ends with its paragraph, so over several lines each line's text gets its own.
+        if selection.length > 0, closing == marker, let lineByLine = togglingWrapLineByLine(marker, in: text, selection: selection) { return lineByLine }
         // The cursor inside a phrase in this markup, `**hello wo|rld**`, takes the markup off
         // the whole phrase, not only the word under the cursor.
         if selection.length == 0, closing == marker, let unwrapped = removingEnclosingMarkup(marker, at: selection.location, in: text) { return unwrapped }
@@ -545,24 +565,49 @@ public enum MarkdownEditing {
         case "*", "_": .emphasis
         case "~~": .strikethrough
         case "==": .highlight
+        case "`": .inlineCode
+        case "$": .math
         default: nil
         }
     }
 
     /// Removes the markers of the span written with `marker` around `location` on its line.
     private static func removingEnclosingMarkup(_ marker: String, at location: Int, in text: NSString) -> MarkdownTextEdit? {
-        guard let style = delimitedStyle(of: marker), location <= text.length else { return nil }
+        guard location <= text.length else { return nil }
         let markerLength = marker.utf16.count
+        if marker == "%%" {
+            return enclosingComment(at: location, in: text).map { comment in
+                removingMarkers(ofLength: markerLength, from: comment, cursor: location, in: text)
+            }
+        }
+        guard let style = delimitedStyle(of: marker) else { return nil }
         let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
         let enclosing = MarkdownStyleScanner.spans(in: text, range: lineRange).first { span in
             guard span.style == style, let whole = span.inlineElementRange, whole.length >= 2 * markerLength,
                   location > whole.location, location < NSMaxRange(whole) else { return false }
-            return text.substring(with: NSRange(location: whole.location, length: markerLength)) == marker
+            guard text.substring(with: NSRange(location: whole.location, length: markerLength)) == marker else { return false }
+            // Code in two backticks and `$$` display math are written with other markers than the command's.
+            let isCodeOrMath = style == .inlineCode || style == .math
+            return !isCodeOrMath || text.character(at: whole.location + markerLength) != text.character(at: whole.location)
         }
         guard let enclosing, let whole = enclosing.inlineElementRange else { return nil }
+        return removingMarkers(ofLength: markerLength, from: whole, cursor: location, in: text)
+    }
+
+    /// The phrase at `whole` without its markers, the cursor kept on its text.
+    private static func removingMarkers(ofLength markerLength: Int, from whole: NSRange, cursor: Int, in text: NSString) -> MarkdownTextEdit {
         let content = text.substring(with: NSRange(location: whole.location + markerLength, length: whole.length - 2 * markerLength))
-        let cursor = min(max(location - markerLength, whole.location), whole.location + content.utf16.count)
-        return MarkdownTextEdit(range: whole, replacement: content, selectionAfter: NSRange(location: cursor, length: 0))
+        let cursorAfter = min(max(cursor - markerLength, whole.location), whole.location + content.utf16.count)
+        return MarkdownTextEdit(range: whole, replacement: content, selectionAfter: NSRange(location: cursorAfter, length: 0))
+    }
+
+    /// The `%%` comment written on the line around `location`, markers included.
+    private static func enclosingComment(at location: Int, in text: NSString) -> NSRange? {
+        let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
+        guard !isInCodeOrFrontmatter(lineStart: lineRange.location, in: text) else { return nil }
+        return ObsidianComments.commentRanges(in: text.substring(with: lineRange))
+            .map { comment in NSRange(location: lineRange.location + comment.location, length: comment.length) }
+            .first { comment in location > comment.location && location < NSMaxRange(comment) }
     }
 
     /// The UTF-16 unit a marker such as `*`, `**` or `==` repeats, or nil for other markers.
@@ -695,6 +740,12 @@ public enum MarkdownEditing {
         // Selected text that is itself an address is replaced as usual. Words such as
         // `Note: hello` are not one, though URL(string:) gives them a scheme of `Note`.
         guard selectedText.rangeOfCharacter(from: .newlines) == nil, !isLinkableAddress(selectedText) else { return nil }
+        // A link means nothing in code or a property's value: there the address replaces the text, as a plain paste does.
+        let lineRange = text.lineRange(for: NSRange(location: selection.location, length: 0))
+        guard !isInCodeOrFrontmatter(lineStart: lineRange.location, in: text),
+              !MarkdownCodeRanges.codeSpans(in: text, range: lineRange).contains(where: { codeSpan in
+                  selection.length < codeSpan.range.length && NSUnionRange(codeSpan.range, selection) == codeSpan.range
+              }) else { return nil }
         let label = selectedText.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
         let destination = address.contains("(") || address.contains(")") ? "<\(address)>" : address
         let replacement = "[\(label)](\(destination))"

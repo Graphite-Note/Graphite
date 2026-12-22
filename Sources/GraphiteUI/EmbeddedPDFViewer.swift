@@ -524,7 +524,7 @@ struct EmbeddedPDFViewer: View {
         let readSession = try await sessions.openSession(at: shownSession.location)
         let change = await shownSession.change(toReadingOf: readSession)
         // Released, replaced or written on meanwhile: what the embed shows now stays.
-        guard session === shownSession, !shownSession.hasUnsavedChanges else { return }
+        guard session === shownSession, !shownSession.keepsOwnEditsAsConflict() else { return }
         if shownSession.takePagesChanged(in: readSession, change: change) { return }
         reload(showing: readSession)
     }

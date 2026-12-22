@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 03/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -92,10 +92,11 @@ public enum DailyNoteCapture {
     }
 
     /// `existing` with `line` after it: on a line of its own whether or not the note ended with a line break, and the note
-    /// ending with one, as a text file does.
+    /// ending with one, as a text file does. The line breaks added are the note's own.
     public static func text(appending line: String, to existing: String) -> String {
         guard !existing.isEmpty else { return line + "\n" }
-        return (existing.hasSuffix("\n") ? existing : existing + "\n") + line + "\n"
+        let addition = NoteLineBreaks.rewriting(line + "\n", asIn: existing)
+        return (NoteLineBreaks.endsWithLineBreak(existing) ? existing : existing + NoteLineBreaks.lineBreak(in: existing)) + addition
     }
 
     /// What the daily note at `path` starts with when it is made: the template rendered for the note's own day, or nothing

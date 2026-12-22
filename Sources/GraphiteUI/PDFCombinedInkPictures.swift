@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.4
- * Date: 19/12/2026
+ * Date: 21/12/2026
  */
 #if os(iOS)
 import UIKit
@@ -42,13 +42,13 @@ final class PDFCombinedInkPictures {
     private let changeVersion: () -> Int
     /// Shows a page's pictures in its overlay, each shown or hidden as its annotation is (hidden while the page's canvas
     /// shows that ink).
-    private let showPictures: (_ page: PDFPage, _ pictures: [CGImage], _ shown: [Bool]) -> Void
+    private let showPictures: (_ page: PDFPage, _ pictures: [PDFCombinedInkGroup.Picture], _ shown: [Bool]) -> Void
     private let renderer = PDFPageInkRenderer(clock: LiveApplicationClock())
     private var shownPages: [ObjectIdentifier: ShownPage] = [:]
     private var redrawTimer: Timer?
 
     init(view: PDFView, changeVersion: @escaping () -> Int,
-         showPictures: @escaping (_ page: PDFPage, _ pictures: [CGImage], _ shown: [Bool]) -> Void) {
+         showPictures: @escaping (_ page: PDFPage, _ pictures: [PDFCombinedInkGroup.Picture], _ shown: [Bool]) -> Void) {
         self.view = view
         self.changeVersion = changeVersion
         self.showPictures = showPictures
@@ -85,7 +85,7 @@ final class PDFCombinedInkPictures {
     /// stays in its layer: shown again, as the canvas is let go, it costs no new commit of the picture.
     func updateShownPictures(of page: PDFPage) {
         guard shownPages[ObjectIdentifier(page)] != nil else { return }
-        var pictures: [CGImage] = []
+        var pictures: [PDFCombinedInkGroup.Picture] = []
         var shown: [Bool] = []
         for holder in page.annotations {
             guard let picture = holder.combinedInkGroup.flatMap(Self.upToDatePicture(of:)) else { continue }
@@ -95,8 +95,8 @@ final class PDFCombinedInkPictures {
         showPictures(page, pictures, shown)
     }
 
-    private static func upToDatePicture(of combinedGroup: PDFCombinedInkGroup) -> CGImage? {
-        combinedGroup.picture.flatMap { picture in picture.version == combinedGroup.version ? picture.image : nil }
+    private static func upToDatePicture(of combinedGroup: PDFCombinedInkGroup) -> PDFCombinedInkGroup.Picture? {
+        combinedGroup.picture.flatMap { picture in picture.version == combinedGroup.version ? picture : nil }
     }
 
     /// Pages whose groups' pictures are all drawn and up to date, which a test asks.

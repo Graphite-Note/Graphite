@@ -106,6 +106,17 @@ enum PastedContentImporter {
         }.value
     }
 
+    /// The text of an item, or the address of a web link that offers no text; nil when it offers neither.
+    static func text(of provider: NSItemProvider) async -> String? {
+        if provider.canLoadObject(ofClass: String.self) {
+            let text = await withCheckedContinuation { continuation in
+                _ = provider.loadObject(ofClass: String.self) { text, _ in continuation.resume(returning: text) }
+            }
+            if let text { return text }
+        }
+        return await address(of: provider)?.absoluteString
+    }
+
     /// The address an item offers as a link, which can be a file's: nil when it offers none. An
     /// app that offers a file's address as the plain text of its address is read too.
     static func address(of provider: NSItemProvider) async -> URL? {

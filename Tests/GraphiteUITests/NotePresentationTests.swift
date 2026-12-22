@@ -230,6 +230,24 @@ final class NotePresentationTests: XCTestCase {
         XCTAssertEqual(presentation.moveCount, 7, "Each part counts as a move, so the number shows after it.")
     }
 
+    func testFirstAndLastGoBackToTheTopOfATallSlideAlreadyShown() throws {
+        let presentation = try presentation(of: Self.lecture)
+        let threeParts = SlideParts(contentHeight: 1_600, columnHeight: 624)
+        presentation.record(threeParts, ofSlideAt: 0)
+        presentation.move(.next)
+        presentation.move(.first)
+        XCTAssertEqual(presentation.shownPart, 0, "Home on the first slide shows its top.")
+        let moveCount = presentation.moveCount
+        presentation.move(.first)
+        XCTAssertEqual(presentation.moveCount, moveCount, "At the top already: nothing moves.")
+        presentation.move(.last)
+        presentation.record(threeParts, ofSlideAt: presentation.position.index)
+        presentation.move(.next)
+        XCTAssertEqual(presentation.shownPart, 1)
+        presentation.move(.last)
+        XCTAssertEqual(presentation.shownPart, 0, "End on the last slide shows its top.")
+    }
+
     func testAnUprightScreenShowingTheSlideAloneGetsAnUprightCanvas() {
         let iPhone = CGSize(width: 402, height: 874)
         XCTAssertEqual(SlideCanvasShape.widescreen.canvasSize(in: iPhone), NotePresentation.canvasSize)

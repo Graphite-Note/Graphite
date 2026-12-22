@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 12/11/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -17,8 +17,8 @@ import GraphiteApple
 /// The Calendar core plugin's events in the open vault. Calendar access is asked only by what needs events, at its
 /// first use: showing a day's events, inserting them, filling `{{events}}`, or making a note of the current event.
 extension WorkspaceModel {
-    /// The person's own calendar: their time zone, region and first weekday.
-    var personalCalendar: Calendar { .autoupdatingCurrent }
+    /// The calendar of the vault's days: Gregorian, with the person's time zone, region and first weekday.
+    var personalCalendar: Calendar { .vaultDays }
 
     /// Whether Graphite may read the person's calendars or reminders, asking when they never answered and `asking` is true.
     func calendarAccess(to entity: CalendarStoreEntity, asking: Bool) async -> CalendarAccess {
@@ -240,5 +240,22 @@ extension WorkspaceModel {
                 Task { await self?.insertReminders(into: session) }
             },
         ]
+    }
+}
+
+extension Calendar {
+    /// The calendar the vault's days are counted in, everywhere the Calendar panel, event notes and tasks need one.
+    static var vaultDays: Calendar { vaultDays(following: .autoupdatingCurrent) }
+
+    /// Gregorian, as daily notes, properties and task dates are written, with the time zone, region and week of
+    /// `personal`. A device set to the Buddhist or the Japanese calendar counts other years: its event notes were named
+    /// and dated 2569 or 0008, and no daily note was found for a day.
+    static func vaultDays(following personal: Calendar) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = personal.timeZone
+        calendar.locale = personal.locale
+        calendar.firstWeekday = personal.firstWeekday
+        calendar.minimumDaysInFirstWeek = personal.minimumDaysInFirstWeek
+        return calendar
     }
 }

@@ -8,10 +8,11 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.7
- * Date: 19/12/2026
+ * Date: 21/12/2026
  */
 #if canImport(UIKit)
 import UIKit
+import GraphiteApple
 import GraphiteCore
 
 /// What PDFKit places over a page: the page's canvas, and the writing guides under it.
@@ -75,14 +76,19 @@ final class PDFPageOverlayView: UIView {
 
     required init?(coder: NSCoder) { nil }
 
-    /// Shows the pictures of the page's combined ink groups as the page is shown, over each other, each hidden while
-    /// `shown` says so (while the canvas shows that ink).
-    func showCombinedInk(_ pictures: [CGImage], shown: [Bool]) {
+    /// Shows the pictures of the page's combined ink groups, over each other, each hidden while `shown` says so (while the
+    /// canvas shows that ink).
+    func showCombinedInk(_ pictures: [PDFCombinedInkGroup.Picture], shown: [Bool]) {
         combinedInkView.show(pictures, shown: shown)
     }
 
     /// The pictures shown, which a test asks.
-    var shownCombinedInk: [CGImage] { combinedInkView.isHidden ? [] : combinedInkView.shownPictures }
+    var shownCombinedInk: [CGImage] { combinedInkView.isHidden ? [] : combinedInkView.shownPictures.map(\.image) }
+
+    /// The layers of the pictures shown, whose place on the page a test asks.
+    var shownCombinedInkLayers: [CALayer] {
+        combinedInkView.isHidden ? [] : (combinedInkView.layer.sublayers ?? []).filter { pictureLayer in !pictureLayer.isHidden }
+    }
 
     /// Writing guides under the ink, which the page's file never gets.
     var writingGuides: DrawingPaper {
@@ -184,9 +190,14 @@ final class PDFPageOverlayView: UIView {
         return touchedView === self ? nil : touchedView
     }
 }
-/// The pictures of a page's combined ink groups, each a layer filling the page, as the page is shown.
+
+/// The pictures of a page's combined ink groups, each a layer filling the page.
+///
+/// PDFKit turns the overlay with its page, so the overlay is the page before its turn, and a picture is the page as shown,
+/// turned already: its layer is turned back by the picture's own turn, or the ink of a page turned by a quarter would lie
+/// turned twice and squeezed into the page's other shape.
 private final class PDFCombinedInkView: UIView {
-    private(set) var pictures: [CGImage] = []
+    private var pictures: [PDFCombinedInkGroup.Picture] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -196,18 +207,18 @@ private final class PDFCombinedInkView: UIView {
 
     required init?(coder: NSCoder) { nil }
 
-    func show(_ pictures: [CGImage], shown: [Bool]) {
+    func show(_ pictures: [PDFCombinedInkGroup.Picture], shown: [Bool]) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if pictures.map(ObjectIdentifier.init) != self.pictures.map(ObjectIdentifier.init) {
+        if !pictures.elementsEqual(self.pictures, by: { newPicture, oldPicture in newPicture.image === oldPicture.image }) {
             self.pictures = pictures
             layer.sublayers?.forEach { sublayer in sublayer.removeFromSuperlayer() }
             for picture in pictures {
                 let pictureLayer = CALayer()
-                pictureLayer.contents = picture
+                pictureLayer.contents = picture.image
                 // The picture is the whole page as shown; magnified while a zoom settles, as PDFKit's tiles are.
                 pictureLayer.contentsGravity = .resize
-                pictureLayer.frame = bounds
+                place(pictureLayer, showing: picture)
                 layer.addSublayer(pictureLayer)
             }
         }
@@ -216,8 +227,16 @@ private final class PDFCombinedInkView: UIView {
         CATransaction.commit()
     }
 
+    /// Fills the page with the picture's layer, turned back by the page's turn the picture was drawn with.
+    private func place(_ pictureLayer: CALayer, showing picture: PDFCombinedInkGroup.Picture) {
+        let isOnItsSide = picture.rotation % 180 != 0
+        pictureLayer.bounds = CGRect(origin: .zero, size: isOnItsSide ? CGSize(width: bounds.height, height: bounds.width) : bounds.size)
+        pictureLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        pictureLayer.setAffineTransform(CGAffineTransform(rotationAngle: -CGFloat(picture.rotation) * .pi / 180))
+    }
+
     /// The pictures whose layers show.
-    var shownPictures: [CGImage] {
+    var shownPictures: [PDFCombinedInkGroup.Picture] {
         zip(pictures, layer.sublayers ?? []).compactMap { picture, pictureLayer in pictureLayer.isHidden ? nil : picture }
     }
 
@@ -225,7 +244,7 @@ private final class PDFCombinedInkView: UIView {
         super.layoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.sublayers?.forEach { sublayer in sublayer.frame = bounds }
+        for (picture, pictureLayer) in zip(pictures, layer.sublayers ?? []) { place(pictureLayer, showing: picture) }
         CATransaction.commit()
     }
 }

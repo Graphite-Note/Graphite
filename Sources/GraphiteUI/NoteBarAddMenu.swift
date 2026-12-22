@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 02/12/2026
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -110,8 +110,8 @@ struct NoteAddEntryRunner {
     /// The edit that starts a link at the note's end, on a line of its own: `[[` and `]]` with the
     /// cursor between them, where the link suggestions open.
     nonisolated static func linkAtTheEndEdit(in source: NSString) -> MarkdownTextEdit {
-        let needsLineBreak = source.length > FrontmatterLocator.length(in: source) && !(source as String).hasSuffix("\n")
-        let replacement = (needsLineBreak ? "\n" : "") + "[[]]"
+        let needsLineBreak = source.length > FrontmatterLocator.length(in: source) && !NoteLineBreaks.endsWithLineBreak(source as String)
+        let replacement = (needsLineBreak ? NoteLineBreaks.lineBreak(in: source as String) : "") + "[[]]"
         return MarkdownTextEdit(range: NSRange(location: source.length, length: 0), replacement: replacement,
                                 selectionAfter: NSRange(location: source.length + (replacement as NSString).length - 2, length: 0))
     }

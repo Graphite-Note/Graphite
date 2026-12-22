@@ -26,7 +26,7 @@ struct CalendarPanel: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var captureFieldIsFocused: Bool
 
-    private var calendar: Calendar { .autoupdatingCurrent }
+    private var calendar: Calendar { .vaultDays }
     private var today: CalendarDay { model.today }
 
     var body: some View {

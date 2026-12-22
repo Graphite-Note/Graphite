@@ -6,24 +6,32 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.3
- * Date: 01/11/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
 
 public enum WikiLinkResolver {
     /// Splits a Wikilink's content at its first `|`. Inside a table the pipe is written
-    /// `\|`, and that backslash is not part of the target.
+    /// `\|`, and that backslash is not part of the target; neither are spaces around the
+    /// target (`[[Note | shown]]`), as in Obsidian.
     public static func targetAndLabel(of content: String) -> (target: String, label: String?) {
         let parts = content.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
         var target = String(parts.first ?? "")
         if parts.count > 1, target.hasSuffix("\\") { target.removeLast() }
-        return (target, parts.count > 1 ? String(parts[1]) : nil)
+        return (withoutOuterSpaces(target), parts.count > 1 ? String(parts[1]) : nil)
     }
 
+    /// The path of a link's target, without its heading or block and without spaces around it.
     public static func pathPart(_ target: String) -> String {
-        String(target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+        withoutOuterSpaces(target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
     }
+
+    private static func withoutOuterSpaces(_ text: some StringProtocol) -> String {
+        guard text.first == " " || text.last == " " || text.first == "\t" || text.last == "\t" else { return String(text) }
+        return text.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+    }
+
     /// Whether a link target is a web or app address (`https://example.com/page#top`,
     /// `mailto:a@b.c`) and not the name of a file: no file of the vault matches it, and following
     /// it must never create a note. The path part counts, as the lookups read it; a Markdown

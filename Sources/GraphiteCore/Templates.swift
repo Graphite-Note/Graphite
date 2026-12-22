@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.6
- * Date: 11/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -245,9 +245,10 @@ public enum TemplateInsertion {
         return merged
     }
 
-    /// The edit that inserts a rendered template into `text` at `selection`.
+    /// The edit that inserts a rendered template into `text` at `selection`. `bodyPrefix`, a line break where the
+    /// template starts a line of its own, goes before the template's text, not before its properties.
     public static func edit(inserting renderedTemplate: String, into text: String, at selection: NSRange,
-                            declaredTypes: [String: PropertyType] = [:]) -> MarkdownTextEdit {
+                            declaredTypes: [String: PropertyType] = [:], bodyPrefix: String = "") -> MarkdownTextEdit {
         let source = text as NSString
         let frontmatterLength = FrontmatterLocator.length(in: source)
         // The body never goes inside the note's frontmatter.
@@ -262,16 +263,24 @@ public enum TemplateInsertion {
         guard let templateProperties, !templateProperties.isEmpty, let noteProperties else {
             // Without properties to merge, or with note frontmatter Graphite cannot read,
             // the template goes in as it is.
-            let insertion = templateProperties == nil ? renderedTemplate : body
+            let insertion = bodyPrefix + (templateProperties == nil ? renderedTemplate : body)
             return MarkdownTextEdit(range: NSRange(location: location, length: length), replacement: insertion,
                                     selectionAfter: NSRange(location: location + (insertion as NSString).length, length: 0))
         }
         // One edit from the start of the note to the cursor, so it can be undone at once.
         let merged = mergedProperties(note: noteProperties, template: templateProperties)
         let lineEnding = text.contains("\r\n") ? "\r\n" : "\n"
-        let newFrontmatter = "---" + lineEnding + NoteProperties.serialize(merged, lineEnding: lineEnding) + "---" + lineEnding
+        let newFrontmatter: String
+        if frontmatterLength > 0 {
+            // The note's own properties keep their YAML: comments, quotes, the spelling of numbers.
+            let written = source.substring(to: frontmatterLength)
+            let rewritten = NoteProperties.replacingFrontmatter(in: written, with: merged, declaredTypes: declaredTypes)
+            newFrontmatter = rewritten + (NoteLineBreaks.endsWithLineBreak(rewritten) ? "" : lineEnding)
+        } else {
+            newFrontmatter = "---" + lineEnding + NoteProperties.serialize(merged, lineEnding: lineEnding) + "---" + lineEnding
+        }
         let between = source.substring(with: NSRange(location: frontmatterLength, length: location - frontmatterLength))
-        let replacement = newFrontmatter + between + body
+        let replacement = newFrontmatter + between + (between.isEmpty || body.isEmpty ? "" : bodyPrefix) + body
         return MarkdownTextEdit(range: NSRange(location: 0, length: location + length), replacement: replacement,
                                 selectionAfter: NSRange(location: (replacement as NSString).length, length: 0))
     }

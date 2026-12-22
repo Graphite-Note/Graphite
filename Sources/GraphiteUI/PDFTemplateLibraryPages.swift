@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.3
- * Date: 11/12/2026
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -121,16 +121,20 @@ struct PDFSavePageAsTemplateMenu: View {
 /// made larger to hold their writing.
 struct PDFTemplateDraftPresentation: ViewModifier {
     @Bindable var commands: PDFPageCommands
+    /// Off for the pane while its Pages sheet, which has these too, covers it.
+    var isPresenting = true
     @Environment(TemplateLibraryModel.self) private var templateLibrary: TemplateLibraryModel?
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $commands.templateDraftRequest) { request in
+            .sheet(item: $commands.templateDraftRequest.presented(if: isPresenting, otherwise: nil)) { request in
                 if let templateLibrary { MyTemplateDraftSheet(draft: request.draft, kind: request.kind, model: templateLibrary) }
             }
-            .sheet(item: $commands.changeTemplateRequest) { request in PDFChangeTemplateSheet(commands: commands, request: request) }
-            .alert(commands.grownPagesReport?.title ?? "", isPresented: Binding(get: { commands.grownPagesReport != nil }, set: { isShown in
-                if !isShown { commands.grownPagesReport = nil }
+            .sheet(item: $commands.changeTemplateRequest.presented(if: isPresenting, otherwise: nil)) { request in
+                PDFChangeTemplateSheet(commands: commands, request: request)
+            }
+            .alert(commands.grownPagesReport?.title ?? "", isPresented: Binding(get: { isPresenting && commands.grownPagesReport != nil }, set: { isShown in
+                if !isShown, isPresenting { commands.grownPagesReport = nil }
             })) {
                 Button("OK", role: .cancel) {}
             } message: {

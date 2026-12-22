@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.3
- * Date: 04/11/2026
+ * Date: 22/12/2026
  */
 import XCTest
 import PDFKit
@@ -122,6 +122,35 @@ final class EmbeddedPDFSessionsAnnotationClaimTests: XCTestCase {
         _ = try await sessions.prepareToAnnotate(second)
         XCTAssertFalse(first.hasUnsavedChanges)
         XCTAssertEqual(PDFDocument(url: location)?.page(at: 0)?.rotation, 90)
+    }
+
+    /// The page typed on was taken from the file another device had saved, and the text had nowhere to go (HUNT-503).
+    func testTextTypedWhileTheFileIsReadAgainStaysWithItsEmbed() async throws {
+        let location = try makePDF(named: "Slides.pdf")
+        let sessions = EmbeddedPDFSessions()
+        let shown = try await PDFSession.open(location), otherDevice = try await PDFSession.open(location)
+        sessions.add(shown)
+        try otherDevice.apply(.addMarkup(page: 1, markup: markup()))
+        try await otherDevice.save()
+        // The check of the file asks first, before anything is typed; the text is there once the file was read.
+        let typed = markup()
+        var timesAsked = 0
+        shown.registerPendingInkRecordWriter(for: self) {
+            timesAsked += 1
+            guard timesAsked == 2 else { return }
+            do { try shown.apply(.addMarkup(page: 1, markup: typed)) } catch { XCTFail("\(error)") }
+        }
+        defer { shown.unregisterPendingInkRecordWriter(for: self) }
+
+        let annotated = try await sessions.prepareToAnnotate(shown)
+
+        XCTAssertTrue(annotated === shown)
+        XCTAssertTrue(shown.document.page(at: 1)?.annotations.contains { annotation in annotation.persistentName == typed.name } == true)
+        XCTAssertTrue(shown.hasExternalConflict, "The other device's version is offered beside what was typed here.")
+    }
+
+    private func markup() -> PDFMarkup {
+        PDFMarkup(name: UUID().uuidString, kind: .highlight, color: .yellow, lineBounds: [CGRect(x: 40, y: 300, width: 100, height: 14)])
     }
 
     // MARK: Sessions whose closing save failed

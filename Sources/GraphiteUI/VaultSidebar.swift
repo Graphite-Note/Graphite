@@ -101,7 +101,7 @@ struct VaultSidebar: View {
     @AppStorage(SidebarPanelSettingKey.panel) private var storedPanel = SidebarPanel.files
     @State private var overview = VaultOverviewModel()
     /// The calendar panel's month and chosen day, kept while the sidebar lives.
-    @State private var calendarPanel = CalendarPanelModel(today: CalendarDay(.now, in: .autoupdatingCurrent))
+    @State private var calendarPanel = CalendarPanelModel(today: CalendarDay(.now, in: .vaultDays))
     @Environment(LibraryModel.self) private var library: LibraryModel?
     /// Read rather than the library's presentation, which changes one update before the column folds (`SidebarFilesPlace`).
     @Environment(\.sidebarFilesPlace) private var filesPlace
@@ -301,7 +301,7 @@ struct VaultSidebar: View {
     }
 
     private func showCalendarToday() {
-        Task { await calendarPanel.showToday(CalendarDay(.now, in: .autoupdatingCurrent), actions: workspace.calendarPanelActions()) }
+        Task { await calendarPanel.showToday(CalendarDay(.now, in: .vaultDays), actions: workspace.calendarPanelActions()) }
     }
 
     private func revealOpenNoteOnPhone() {

@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash, Félix Chevalier
  * Version: 0.4
- * Date: 04/12/2026
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -141,7 +141,8 @@ struct BasePropertyEditorSheet: View {
                 TextField("Number", text: $draft.text)
                     .literalTextEntry()
                 #if canImport(UIKit)
-                    .keyboardType(.decimalPad)
+                    // The iPhone's decimal pad has no minus key and no Return.
+                    .keyboardType(.numbersAndPunctuation)
                 #endif
                 if numberIsInvalid { Text("Enter a number, or leave it empty.").font(.caption).foregroundStyle(.red) }
             case .checkbox:

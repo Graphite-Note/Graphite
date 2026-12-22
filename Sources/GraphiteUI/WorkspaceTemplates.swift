@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.9
- * Date: 11/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -282,9 +282,8 @@ extension TemplateInsertion {
     /// The template inserted at the note's end, after a line break when the note's last line has text.
     static func endOfNoteEdit(inserting renderedTemplate: String, into text: String, declaredTypes: [String: PropertyType]) -> MarkdownTextEdit {
         let end = NSRange(location: (text as NSString).length, length: 0)
-        let edit = edit(inserting: renderedTemplate, into: text, at: end, declaredTypes: declaredTypes)
-        guard !text.isEmpty, !text.hasSuffix("\n"), edit.range.location == end.location else { return edit }
-        return MarkdownTextEdit(range: edit.range, replacement: "\n" + edit.replacement,
-                                selectionAfter: NSRange(location: edit.selectionAfter.location + 1, length: edit.selectionAfter.length))
+        let startsALine = text.isEmpty || NoteLineBreaks.endsWithLineBreak(text)
+        return edit(inserting: renderedTemplate, into: text, at: end, declaredTypes: declaredTypes,
+                    bodyPrefix: startsALine ? "" : NoteLineBreaks.lineBreak(in: text))
     }
 }

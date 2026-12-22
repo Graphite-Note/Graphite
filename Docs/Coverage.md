@@ -13,6 +13,17 @@ Last updated: 2026-12-22.
 - **Checked:** the iOS and the Mac app build with their hosted tests, which were not run.
 - **Not established:** the editors by eye. A Ruby `%w[…]` over several lines may still get a space after a comma, and text between JSX tags is recognised by the tags alone. A list in brackets still becomes one item on each line, and removing an anchored item another property refers to writes all properties anew.
 
+## iOS bug hunt: 2026-12-22
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 24 ([#474](https://github.com/Graphite-Note/Graphite/issues/474)): HUNT-500 to 521. Most of the faults were found by reading the source, and most are in code the Mac shares.
+
+- **Built:** 22 fixes. The parts with a type of their own: `MarkdownEditingOverLines`, `LivePreviewBlockDropPlace` and `CommunityPluginPageDialog`.
+- **Automated tests, passing on macOS:** the whole package suite (3,445 tests of the targets other than `GraphiteUITests`, 4,059 of `GraphiteUITests`, 0 failures), without the test classes that record, speak or play.
+- **Hosted tests, passing in an iPhone and an iPad simulator (iOS 27.2):** 16 on each: `CommunityPluginPageDialogHostedTests` (3), `EditorTextMoveHostedTests` (3), `NoteDroppedPicturesHostedTests` (5), `PDFOtherAppsInkHostedTests` (2), `TypedPropertyHostedTests` (2) and the page deletion of `BugHuntLooksHostedTests`. The other hosted tests were built and not run.
+- **Checked:** `check-rules.py`, `check-imports.py`, `check-defect-tests.py`, `check-invariant-pins.py`, `check-test-registration.py` and `size-report.py`.
+- **Checked by eye:** nothing. No fix was tried by hand in the running app.
+- **Not established:** HUNT-517 and 519, which have no test; Insert, Export and Change Template of HUNT-505; a real drag onto a drawn block (521); the Calendar panel on a device with another calendar (513); a real iPhone, iPad or Pencil.
+
 ## Mac bug hunt, three rounds: 2026-12-22
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) sections 23, 25 and 26 ([#473](https://github.com/Graphite-Note/Graphite/issues/473), [#483](https://github.com/Graphite-Note/Graphite/issues/483), [#484](https://github.com/Graphite-Note/Graphite/issues/484)). Most of the faults were found by reading the source; the todo says for each what was traced and what was measured.

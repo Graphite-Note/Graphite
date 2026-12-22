@@ -293,9 +293,25 @@ public enum NoteProperties {
         }
     }
 
+    /// A value of the vault as it is written where one is typed in the YAML: a date, a number and a checkbox plain, so
+    /// they keep their type, other text in quotes only when plain YAML would change it.
+    /// - Parameters:
+    ///   - isInInlineList: Whether it is an item of `[a, b]`, where a comma or a bracket ends an item.
+    ///   - openQuote: The quote already typed before the value, inside which the value only needs its escapes.
+    public static func writtenValue(_ text: String, isInInlineList: Bool, openQuote: Character?) -> String {
+        if openQuote == "'" { return text.replacingOccurrences(of: "'", with: "''") }
+        if openQuote == "\"" { return String(quoted(text).dropFirst().dropLast()) }
+        if looksLikeDate(text) || Double(text) != nil || coreSchemaNumber(text) != nil || ["true", "false"].contains(text) { return text }
+        let endsAnItem = isInInlineList && text.contains { character in ",[]{}".contains(character) }
+        return needsQuotes(text) || endsAnItem ? quoted(text) : text
+    }
+
     /// Quotes only when plain YAML would change the meaning, as Obsidian does.
     static func quotedIfNeeded(_ text: String) -> String {
-        guard needsQuotes(text) else { return text }
+        needsQuotes(text) ? quoted(text) : text
+    }
+
+    private static func quoted(_ text: String) -> String {
         var quoted = "\""
         for scalar in text.unicodeScalars {
             switch scalar {

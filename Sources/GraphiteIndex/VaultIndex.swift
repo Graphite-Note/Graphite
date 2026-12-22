@@ -267,6 +267,7 @@ public actor VaultIndex {
         Self.registerNaturalFileNameOrderMigration(in: &migrator)
         Self.registerPDFSectionLinksMigration(in: &migrator)
         Self.registerCodeInAliasesMigration(in: &migrator)
+        Self.registerTrimmedLinkTargetsMigration(in: &migrator)
         try migrator.migrate(databasePool)
     }
 

@@ -104,6 +104,14 @@ extension WorkspaceModel {
     func openLinkedFile(_ file: String) async -> VaultPath? {
         guard let index, let topLevelSource = try? VaultPath("Link.md") else { return nil }
         do {
+            // A file whose own name holds a `#` (`C# notes.md`) is opened as it is, not at a heading of a note called `C`.
+            if file.contains("#"), let store {
+                for name in [file, file + ".md"] {
+                    guard let path = try? VaultPath(name), try await store.regularFileExists(path) else { continue } // Not a path: a link with a heading.
+                    await open(path)
+                    return path
+                }
+            }
             var isIndexComplete = hasCompletedIndexScan
             var matches = try await index.resolve(file, from: topLevelSource)
             // A link that starts Graphite may arrive before the vault is read: it looks again each time the scan has read more.

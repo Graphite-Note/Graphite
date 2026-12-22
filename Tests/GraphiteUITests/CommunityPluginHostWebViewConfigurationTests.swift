@@ -66,7 +66,6 @@ final class CommunityPluginHostWebViewConfigurationTests: XCTestCase {
         XCTAssertNotEqual(dataStore.identifier, WKWebsiteDataStore.default().identifier, "The vault does not share the app's default store.")
     }
 
-    #if os(macOS)
     /// WebKit answers `confirm()` with "Cancel" by itself, so a plugin that asks before it deletes something never did.
     func testAPluginsConfirmIsAskedOfThePerson() async throws {
         let running = try await runningHost()
@@ -80,7 +79,6 @@ final class CommunityPluginHostWebViewConfigurationTests: XCTestCase {
         XCTAssertEqual(answer as? Bool, true)
         XCTAssertEqual(asked, ["Ready", "Delete the board?"])
     }
-    #endif
 
     /// WebKit gives a page no list of its handlers (`Object.keys` of `messageHandlers` is empty),
     /// so the one handler is found by name, and the names Graphite uses elsewhere are checked absent.

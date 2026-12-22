@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 19/12/2026
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -128,8 +128,11 @@ final class EmbeddedPDFSessions {
             }
             guard !session.hasUnsavedChanges, try await session.hasChangedExternally() else { return session }
             let refreshedSession = try await openSession(at: session.location)
+            let change = await session.change(toReadingOf: refreshedSession)
+            // Text typed, or ink written, while the file was read stays with this session.
+            if session.keepsOwnEditsAsConflict() { return session }
             // Ink written elsewhere: the session takes the pages it is on, and its view and ink stay.
-            if session.takePagesChanged(in: refreshedSession, change: await session.change(toReadingOf: refreshedSession)) { return session }
+            if session.takePagesChanged(in: refreshedSession, change: change) { return session }
             refreshedSession.currentPageIndex = min(session.currentPageIndex, max(0, refreshedSession.pageCount - 1))
             let isStillClaimed = annotatingSession(at: session.location) == ObjectIdentifier(session)
             remove(session)

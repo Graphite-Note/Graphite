@@ -163,6 +163,20 @@ final class FileOperationTests: XCTestCase {
         return files
     }
 
+    func testALinkWithSpacesAroundItsPipeReachesItsNoteAndFollowsARename() async throws {
+        try write("Other/Spaced.md", "[[Old name | shown]] and [[ Old name ]]")
+        _ = try await index.reconcile(root: vault)
+        let source = try VaultPath("Other/Spaced.md")
+        for target in ["Old name ", " Old name "] {
+            let reached = try await index.resolve(target, from: source)
+            XCTAssertEqual(reached.first?.rawValue, "Notes/Old name.md", "“\(target)”")
+        }
+        _ = try await move("Notes/Old name.md", "Notes/New name.md")
+        let written = try read("Other/Spaced.md")
+        XCTAssertFalse(written.contains("Old name"), written)
+        XCTAssertTrue(written.contains("| shown]]"), written)
+    }
+
     func testANoteChangedAfterPlanningIsLeftAlone() async throws {
         let plan = try await operations.linkUpdates(forMoving: VaultPath("Notes/Old name.md"), to: VaultPath("Notes/New name.md"))
         try write("Other/Deep.md", "edited elsewhere [[Old name]]")
