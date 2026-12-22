@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-22 12:17
+
+- Changed: A note with many bases loads them sooner in a large vault, and they use less memory.
+- Changed: The graph opens quicker, and its filters answer almost at once in a large vault.
+- Changed: The file tree's filter is ready sooner the first time you use it in a large vault.
+- Changed: Folders with thousands of notes and long lists of tags are sorted quicker, in the same order as before.
+
 ### 2026-12-22 10:16
 
 - Added: Base formulas know earliest(), latest(), stddev(), .timestamp and list[-1].
