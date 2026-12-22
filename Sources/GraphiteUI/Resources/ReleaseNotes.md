@@ -2,6 +2,25 @@
 
 ## 1.0.3
 
+### 2026-12-22 08:38
+
+- Changed: Large vaults are quicker: backlinks, bases, the graph and the notes' icons load sooner, and typing in a list item with a formula no longer lags in a long note.
+- Changed: The first time you open a vault, Graphite reorganizes its index once. In a very large vault that takes a moment.
+- Fixed: A picture, a comment or a table typed after other text on a line shows at once.
+- Fixed: Links written with spaces inside their brackets, such as [[Note | shown]], reach their note, count as backlinks and follow a rename.
+- Fixed: Text typed in a PDF embedded in a note is kept when another device saves the same PDF.
+- Fixed: Numbered lists keep their numbers when you press Return in a code block or in the properties, or paste a list.
+- Fixed: Code, math and comment commands take their markers off again, and Bold over several list items makes each of them bold.
+- Fixed: Values chosen for a property are written so that Obsidian reads them as you chose them, also with a colon or a comma in them.
+- Fixed: Adding a template with properties leaves the note's own properties as you wrote them.
+- Fixed: The daily notes and the calendar's event notes keep their dates on a device set to the Buddhist or the Japanese calendar.
+- Fixed: Notes with Windows line breaks keep them, and the table commands change the row the cursor is in.
+- Fixed: Handwriting from other apps is drawn in its place on PDF pages that are turned.
+- Fixed [iPhone]: Delete, Insert, Export and Change Template in a PDF's Pages sheet no longer close the sheet when they ask.
+- Fixed [iPhone]: Negative numbers can be typed in a base embedded in a note.
+- Fixed [iPhone, iPad]: Community plugins that ask before they do something get your answer.
+- Fixed [iPhone, iPad]: What is dropped on a table or a diagram in Live Preview goes below it instead of breaking it.
+
 ### 2026-12-22 07:21
 
 - Changed [iPhone, iPad]: Scrolling a note in Reading is smoother, most of all in notes with tables.
