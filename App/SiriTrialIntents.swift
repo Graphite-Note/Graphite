@@ -27,13 +27,14 @@ struct SiriTrialError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { "\(message)" }
 }
 
-/// A folder of the vault, as the Notes schema describes it. Its identifier is the vault's identifier and the folder's path.
+/// A vault, as the Notes schema describes the account that owns folders. Its identifier is the vault's identifier.
 @available(macOS 27, *)
-@AppEntity(schema: .notes.folder)
-struct FolderEntity: IndexedEntity {
-    static let defaultQuery = FolderEntityQuery()
+@AppEntity(schema: .notes.account)
+struct VaultEntity {
+    static let defaultQuery = VaultEntityQuery()
 
     let id: String
+    @Property(indexingKey: \.displayName)
     var name: String
 
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
@@ -45,28 +46,64 @@ struct FolderEntity: IndexedEntity {
 }
 
 @available(macOS 27, *)
-struct FolderEntityQuery: EntityQuery {
-    func entities(for identifiers: [String]) async throws -> [FolderEntity] {
-        identifiers.map { identifier in FolderEntity(id: identifier, name: identifier.split(separator: "/").last.map(String.init) ?? identifier) }
+struct VaultEntityQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [VaultEntity] {
+        identifiers.map { identifier in VaultEntity(id: identifier, name: identifier) }
     }
 }
 
-/// A note, as the Notes schema describes it. Its text carries the key Spotlight searches (`textContent`): without it the
-/// index holds little more than the name, and the test would answer the wrong question.
+/// A folder of the vault, as the Notes schema describes it. Its identifier is the vault's identifier and the folder's
+/// path; the vault's own folder, which holds the notes outside every folder, has the vault's identifier alone.
+@available(macOS 27, *)
+@AppEntity(schema: .notes.folder)
+struct FolderEntity: IndexedEntity {
+    static let defaultQuery = FolderEntityQuery()
+
+    let id: String
+    @Property(indexingKey: \.displayName)
+    var name: String
+    var parentFolder: FolderEntity?
+    var account: VaultEntity?
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+    init(vault: VaultEntity, pathComponents: [String]) {
+        id = ([vault.id] + pathComponents).joined(separator: "/")
+        name = pathComponents.last ?? vault.name
+        parentFolder = pathComponents.isEmpty ? nil : FolderEntity(vault: vault, pathComponents: pathComponents.dropLast())
+        account = vault
+    }
+}
+
+@available(macOS 27, *)
+struct FolderEntityQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [FolderEntity] {
+        identifiers.compactMap { identifier in
+            let components = identifier.split(separator: "/").map(String.init)
+            guard let vaultIdentifier = components.first else { return nil }
+            return FolderEntity(vault: VaultEntity(id: vaultIdentifier, name: vaultIdentifier), pathComponents: Array(components.dropFirst()))
+        }
+    }
+}
+
+/// A note, as the Notes schema describes it, with the search keys the schema names. The text carries `textContent`:
+/// without it the index holds little more than the name, and the test would answer the wrong question.
 @available(macOS 27, *)
 @AppEntity(schema: .notes.note)
 struct NoteEntity: IndexedEntity {
     static let defaultQuery = NoteEntityQuery()
 
     let id: String
-    @Property(indexingKey: \.title)
+    @Property(indexingKey: \.displayName)
     var name: String
     @Property(indexingKey: \.textContent)
     var content: AttributedString?
     var attachments: [IntentFile]
     var isPinned: Bool
-    var creationDate: Date
-    var modificationDate: Date
+    @Property(indexingKey: \.contentCreationDate)
+    var creationDate: Date?
+    @Property(indexingKey: \.contentModificationDate)
+    var modificationDate: Date?
     var folder: FolderEntity?
 
     var displayRepresentation: DisplayRepresentation {
@@ -82,9 +119,9 @@ struct NoteEntity: IndexedEntity {
         creationDate = note.creationDate
         modificationDate = note.modificationDate
         let vaultIdentifier = note.identifier.split(separator: "/").first.map(String.init) ?? ""
-        folder = note.folderPath.isEmpty
-            ? FolderEntity(id: vaultIdentifier, name: note.vaultName)
-            : FolderEntity(id: vaultIdentifier + "/" + note.folderPath, name: note.vaultName + "/" + note.folderPath)
+        folder = FolderEntity(
+            vault: VaultEntity(id: vaultIdentifier, name: note.vaultName),
+            pathComponents: note.folderPath.split(separator: "/").map(String.init))
     }
 }
 
@@ -186,7 +223,8 @@ struct OpenNoteIntent: OpenIntent {
             throw SiriTrialError(message: "Graphite could not open this note.")
         }
         #if os(macOS)
-        NSWorkspace.shared.open(link)
+        // To this app by its place: with two copies of Graphite on the Mac, the system would pick one for the scheme.
+        _ = try await NSWorkspace.shared.open([link], withApplicationAt: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration())
         #else
         await UIApplication.shared.open(link)
         #endif
