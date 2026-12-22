@@ -167,9 +167,9 @@ final class WorkspaceRecordingDestinationTests: XCTestCase {
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("video".utf8).write(to: destination)
         let session = try XCTUnwrap(fixture.workspace.markdownSession)
-        let oldPath = try VaultPath("Course/Lecture.md"), newPath = try VaultPath("Course/Fourier series.md")
-        try FileManager.default.moveItem(at: oldPath.url(in: fixture.vault), to: newPath.url(in: fixture.vault))
-        fixture.workspace.followMoveInNavigation(from: oldPath, to: newPath)
+        let newPath = try VaultPath("Course/Fourier series.md")
+        _ = await fixture.workspace.move(try VaultPath("Course/Lecture.md"), to: newPath)
+        XCTAssertEqual(session.path, newPath)
 
         await fixture.workspace.recordingDidFinish(at: destination)
 
