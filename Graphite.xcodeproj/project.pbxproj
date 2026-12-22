@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A00000000000000000000010 /* GraphiteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000005 /* GraphiteApp.swift */; };
 		A00000000000000000000600 /* TodaysNoteIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000601 /* TodaysNoteIntent.swift */; };
+		A00000000000000000000602 /* SiriTrialIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000603 /* SiriTrialIntents.swift */; };
 		A00000000000000000000022 /* GraphiteUI in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000021 /* GraphiteUI */; };
 		A00000000000000000000060 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000050 /* AppIcon.icon */; };
 		A00000000000000000000061 /* AppIconRed.icon in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000051 /* AppIconRed.icon */; };
@@ -60,6 +61,7 @@
 /* Begin PBXFileReference section */
 		A00000000000000000000005 /* GraphiteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphiteApp.swift; sourceTree = "<group>"; };
 		A00000000000000000000601 /* TodaysNoteIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodaysNoteIntent.swift; sourceTree = "<group>"; };
+		A00000000000000000000603 /* SiriTrialIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriTrialIntents.swift; sourceTree = "<group>"; };
 		A00000000000000000000006 /* Graphite.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Graphite.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000033 /* GraphiteIntegrationTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GraphiteIntegrationTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000050 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -254,6 +256,7 @@
 				A00000000000000000000207 /* Graphite.entitlements */,
 				A00000000000000000000005 /* GraphiteApp.swift */,
 				A00000000000000000000601 /* TodaysNoteIntent.swift */,
+				A00000000000000000000603 /* SiriTrialIntents.swift */,
 				A00000000000000000000055 /* IconPreviews.xcassets */,
 				A00000000000000000000206 /* Info.plist */,
 				A00000000000000000000056 /* PrivacyInfo.xcprivacy */,
@@ -440,6 +443,7 @@
 			files = (
 				A00000000000000000000010 /* GraphiteApp.swift in Sources */,
 				A00000000000000000000600 /* TodaysNoteIntent.swift in Sources */,
+				A00000000000000000000602 /* SiriTrialIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

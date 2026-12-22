@@ -109,7 +109,8 @@ MODULE_ROWS = {
         "folders": ["App"],
         "exclude_folders": ["App/Tests"],
         "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphiteVoices", "GraphiteUI"},
-        "frameworks": {"SwiftUI", "UIKit", "AppKit", "AppIntents"},  # AppIntents: the Add to Today's Note shortcut (App/TodaysNoteIntent.swift).
+        # AppIntents: the Add to Today's Note shortcut (App/TodaysNoteIntent.swift). CoreSpotlight: the Siri device test (App/SiriTrialIntents.swift).
+        "frameworks": {"SwiftUI", "UIKit", "AppKit", "AppIntents", "CoreSpotlight"},
         "allows_runtime": True,
     },
 }
