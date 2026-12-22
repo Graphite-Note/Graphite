@@ -5,7 +5,7 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
+ * Version: 0.18
  * Date: 22/12/2026
  */
 
@@ -105,7 +105,9 @@ public actor VaultIndex {
     /// A write batch is flushed once it holds this much note text, as well as after
     /// `maximumBatchFileCount` files, so a folder of large notes keeps memory bounded.
     static let maximumBatchContentBytes = 4 * 1_048_576
-    static let maximumBatchFileCount = 64
+    /// Every batch ends with a commit, which writes the pages it changed to SQLite's log, much the same ones each time:
+    /// small batches write them more often. A save made during a scan waits for the batch being written.
+    static let maximumBatchFileCount = 256
     /// Readers at the same time beside the writer: long reads such as a graph or a base leave
     /// a link tap or the quick switcher a reader of its own.
     static let maximumReaderCount = 4

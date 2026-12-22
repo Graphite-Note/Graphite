@@ -6,7 +6,7 @@
  *              writes batch after batch, as SQLite does by itself otherwise.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -18,7 +18,7 @@ extension VaultIndex {
     /// much to write. Each move waits for the disk, which was a third of the first scan of a vault. A commit is in the
     /// log as before, so nothing more is lost if the app is stopped.
     private static let usualCheckpointPageCount = 1_000
-    static let scanCheckpointPageCount = 4_000
+    static let scanCheckpointPageCount = 8_000
 
     static func spaceCheckpoints(of databasePool: DatabasePool) throws {
         try databasePool.writeWithoutTransaction { database in try database.execute(sql: "PRAGMA wal_autocheckpoint = \(scanCheckpointPageCount)") }

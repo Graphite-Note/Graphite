@@ -6,7 +6,7 @@
  *              with its own text and links, and SQLite's log as it found it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -19,7 +19,7 @@ import GraphiteTestSupport
 final class ScanBatchesTests: XCTestCase {
     func testAScanOfManyBatchesKeepsEachNotesOwnTextAndLinks() async throws {
         let vault = try TemporaryVault.make(prefix: "ScanBatches", for: self).root
-        let noteCount = VaultIndex.maximumBatchFileCount * 5 + 3, brokenNote = 130
+        let noteCount = VaultIndex.maximumBatchFileCount * 5 + 3, brokenNote = VaultIndex.maximumBatchFileCount * 2 + 2
         for number in 0..<noteCount {
             let text = number == brokenNote ? Data([0xFF, 0xFE, 0x00]) : Data("---\naliases: [Alias \(number)]\n---\n# Title \(number)\nword\(number) [[Note \((number + 1) % noteCount)]]".utf8)
             try text.write(to: vault.appendingPathComponent("Note \(number).md"))
