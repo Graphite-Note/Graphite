@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.10
- * Date: 21/12/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -226,6 +226,11 @@ final class MarkdownMacTextView: NSTextView {
     var willLeaveWindow: (() -> Void)?
     var willChangeWidth: (() -> Void)?
     var didChangeWidth: (() -> Void)?
+    /// AppKit scrolled the view by this distance while it changed its size or laid itself out; nobody scrolled.
+    var didScrollItself: ((CGFloat) -> Void)?
+    /// The view and those around it have their places at a new width, and nothing has been drawn at it yet.
+    var didLayOutAtNewWidth: (() -> Void)?
+    private var isWaitingForLayoutAtNewWidth = false
     /// Called when the person scrolls with the wheel or trackpad; set by the coordinator.
     var didScrollByWheel: (() -> Void)?
     /// Called once TextKit has laid out the viewport, as the view scrolls or its text
@@ -264,14 +269,30 @@ final class MarkdownMacTextView: NSTextView {
     override func setFrameSize(_ newSize: NSSize) {
         let previousWidth = frame.width
         if newSize.width != previousWidth { willChangeWidth?() }
-        super.setFrameSize(newSize)
+        reportingOwnScroll { super.setFrameSize(newSize) }
         updateReadableInset()
         // The view grows taller with its text; only a new width moves the column.
         if newSize.width != previousWidth {
             didMoveTextColumn?()
             didChangeWidth?()
+            isWaitingForLayoutAtNewWidth = true
+            needsLayout = true
         }
         if previousWidth <= 0, newSize.width > 0 { didBecomeMeasurable?(self) }
+    }
+
+    private func reportingOwnScroll(during change: () -> Void) {
+        let previousOffset = visibleRect.minY
+        change()
+        let distance = visibleRect.minY - previousOffset
+        if distance != 0 { didScrollItself?(distance) }
+    }
+
+    override func layout() {
+        reportingOwnScroll { super.layout() }
+        guard isWaitingForLayoutAtNewWidth else { return }
+        isWaitingForLayoutAtNewWidth = false
+        didLayOutAtNewWidth?()
     }
 
     override func viewDidEndLiveResize() {

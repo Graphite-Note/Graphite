@@ -7,7 +7,7 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.64
+ * Version: 0.65
  * Date: 22/12/2026
  */
 
@@ -33,6 +33,11 @@ struct WorkspacePanes: View {
     @Environment(\.isSidebarBesideDocuments) private var isSidebarBesideDocuments
     /// The divider drag in progress, whose split the layout takes when it ends.
     @State private var dividerDrag = SplitDividerDrag()
+    /// The part of the area the first side takes when the divider sits on a display's fold; nil on every other display.
+    @State private var foldFraction: Double?
+    /// The area's length along the split, read when the divider is dragged. Kept outside the view's state: it changes at
+    /// every step of the window being resized, which the panes need not be updated for.
+    @State private var splitLength = SplitLength()
     /// Where each side is in the window, to focus the side a touch lands on.
     @State private var groupFrames: [UUID: CGRect] = [:]
     /// The documents area's width, which decides where documents put Write, Undo and Redo:
@@ -71,49 +76,41 @@ struct WorkspacePanes: View {
             #endif
     }
 
-    @ViewBuilder private var panes: some View {
-        if showsBothGroups {
-            GeometryReader { geometry in
-                // Read again here: the reader's content can update after a side closes and
-                // before the check above does.
-                let groups = workspace.layout.groups
-                let direction = workspace.layout.splitDirection
-                let splitLength = direction == .sideBySide ? geometry.size.width : geometry.size.height
-                let availableLength = max(splitLength - SplitDivider.thickness, 1)
-                // On a partly folded display the divider sits on the fold, as a split view's
-                // columns do, so neither side's document runs across it.
-                let foldFraction = DisplayFoldLayout.splitFraction(dividingAt: DisplayFolds.activeDivisions(in: geometry),
-                                                                   splitLengthPoints: splitLength,
-                                                                   dividerThicknessPoints: SplitDivider.thickness,
-                                                                   direction: direction,
-                                                                   allowedRange: TabLayout.splitFractionRange)
-                let fraction = foldFraction ?? dividerDrag.fraction ?? workspace.layout.splitFraction
-                let firstSideLength = availableLength * fraction
-                if groups.count > 1 {
-                    // One layout that changes axis, not a stack of each kind: turning the split
-                    // keeps both sides' views, so their editors and PDFs are not built again.
-                    let sidesLayout = direction == .sideBySide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-                    sidesLayout {
-                        pane(for: groups[0])
-                            .frame(width: direction == .sideBySide ? firstSideLength : nil,
-                                   height: direction == .aboveAndBelow ? firstSideLength : nil)
-                        SplitDivider(direction: direction, fraction: fraction, isHeldByFold: foldFraction != nil) { translation in
-                            _ = dividerDrag.change(translation: translation, availableLength: availableLength, layoutFraction: workspace.layout.splitFraction,
-                                                   overshoot: .current)
-                        } endDrag: { velocity in
-                            releaseDivider(velocity: velocity, availableLength: availableLength, groups: groups)
-                        } setFraction: { fraction in
-                            workspace.layout.splitFraction = fraction
-                        }
-                        pane(for: groups[1])
-                    }
-                    .coordinateSpace(.named(SplitDivider.coordinateSpaceName))
-                } else {
-                    pane(for: workspace.layout.focusedGroup)
-                }
+    private var panes: some View {
+        let sides = showsBothGroups ? workspace.layout.groups : [workspace.layout.focusedGroup]
+        let direction = workspace.layout.splitDirection
+        let fraction = foldFraction ?? dividerDrag.fraction ?? workspace.layout.splitFraction
+        // One layout for one side and for two, and for both directions, and each side known by its group: opening or
+        // closing the other side, or turning the split, keeps a side's views, so its editor, its PDF and its toolbar are
+        // not built again.
+        return SplitSidesLayout(direction: direction, fraction: fraction, dividerThickness: SplitDivider.thickness) {
+            ForEach(sides) { group in
+                if group.id != sides.first?.id { divider(between: sides, direction: direction, fraction: fraction) }
+                pane(for: group)
             }
-        } else {
-            pane(for: workspace.layout.focusedGroup)
+        }
+        .coordinateSpace(.named(SplitDivider.coordinateSpaceName))
+        .onGeometryChange(for: CGFloat.self) { geometry in
+            direction == .sideBySide ? geometry.size.width : geometry.size.height
+        } action: { length in splitLength.points = length }
+        // On a partly folded display the divider sits on the fold, as a split view's
+        // columns do, so neither side's document runs across it.
+        .onGeometryChange(for: Double?.self) { geometry in
+            DisplayFoldLayout.splitFraction(dividingAt: DisplayFolds.activeDivisions(in: geometry),
+                                            splitLengthPoints: direction == .sideBySide ? geometry.size.width : geometry.size.height,
+                                            dividerThicknessPoints: SplitDivider.thickness, direction: direction,
+                                            allowedRange: TabLayout.splitFractionRange)
+        } action: { fraction in foldFraction = fraction }
+    }
+
+    private func divider(between groups: [TabGroup], direction: SplitDirection, fraction: Double) -> some View {
+        SplitDivider(direction: direction, fraction: fraction, isHeldByFold: foldFraction != nil) { translation in
+            _ = dividerDrag.change(translation: translation, availableLength: splitLength.shared, layoutFraction: workspace.layout.splitFraction,
+                                   overshoot: .current)
+        } endDrag: { velocity in
+            releaseDivider(velocity: velocity, availableLength: splitLength.shared, groups: groups)
+        } setFraction: { fraction in
+            workspace.layout.splitFraction = fraction
         }
     }
 
@@ -162,6 +159,14 @@ struct WorkspacePanes: View {
             .onDisappear { groupFrames[group.id] = nil }
             #endif
     }
+}
+
+/// The length of the documents area along its split, in points.
+@MainActor
+private final class SplitLength {
+    var points: CGFloat = 0
+    /// What the divider leaves the two sides.
+    var shared: CGFloat { SplitSidesLayout.availableLength(of: points, dividerThickness: SplitDivider.thickness) }
 }
 
 /// One side of the split: its tabs, and the active tab's document.

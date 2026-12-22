@@ -5,8 +5,8 @@
  * Description: The Mac note editor keeps the line at its top when its width changes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -57,11 +57,39 @@ final class MacMarkdownEditorWidthChangeTests: XCTestCase {
         let fixture = try await editorScrolledToParagraph200()
 
         setWidth(420, of: fixture)
-        // TextKit has re-estimated the note, so the view shows another passage until the width settles.
-        XCTAssertNotEqual(fixture.coordinator.topCharacter(of: fixture.textView), location(ofParagraph: 200))
+        XCTAssertEqual(fixture.coordinator.topCharacter(of: fixture.textView), location(ofParagraph: 200), "A split that opens shows no other passage first.")
         try await waitUntilTheWidthHasSettled(fixture)
 
         XCTAssertEqual(fixture.coordinator.topCharacter(of: fixture.textView), location(ofParagraph: 200))
+    }
+
+    /// The lines above were sometimes laid out only a second after a split had opened, which moved the view several sections on.
+    func testTheLinesAboveAreLaidOutOnceTheWidthHasSettled() async throws {
+        let fixture = try await editorScrolledToParagraph200()
+        let textLayoutManager = try XCTUnwrap(fixture.textView.textLayoutManager)
+
+        for width: CGFloat in [420, 600, 420, 600] {
+            setWidth(width, of: fixture)
+            try await waitUntilTheWidthHasSettled(fixture)
+            textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
+            textLayoutManager.textViewportLayoutController.layoutViewport()
+            XCTAssertEqual(fixture.coordinator.topCharacter(of: fixture.textView), location(ofParagraph: 200), "At a width of \(width) points.")
+        }
+    }
+
+    /// A line that starts above the view's top stays there, rather than moving down to it.
+    func testALinePartlyScrolledOffStaysWhereItIs() async throws {
+        let fixture = try await editorScrolledToParagraph200()
+        fixture.textView.scroll(NSPoint(x: 0, y: fixture.textView.visibleRect.minY + 30))
+        let place = try XCTUnwrap(fixture.coordinator.topLine(of: fixture.textView))
+        XCTAssertLessThan(place.distanceBelowTop, 0)
+
+        setWidth(420, of: fixture)
+        try await waitUntilTheWidthHasSettled(fixture)
+
+        let shown = try XCTUnwrap(fixture.coordinator.topLine(of: fixture.textView))
+        XCTAssertEqual(shown.location, place.location)
+        XCTAssertEqual(shown.distanceBelowTop, place.distanceBelowTop, accuracy: 1)
     }
 
     /// A window drag or the sidebar's animation is many changes: the first says what the line was.

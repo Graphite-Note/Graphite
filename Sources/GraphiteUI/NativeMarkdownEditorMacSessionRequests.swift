@@ -6,7 +6,7 @@
  *              and the place in the note it is told.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -119,9 +119,12 @@ extension NativeMarkdownEditor.Coordinator {
         }
     }
 
+    /// How far below the view's top a line brought there starts.
+    static let distanceOfTopLine: CGFloat = 12
+
     /// Brings a character's line to the top of the view, or as near as the note's end allows.
     /// - Parameter distanceBelowTop: How far below the view's top the line's top goes.
-    func scrollToTop(of characterLocation: Int, distanceBelowTop: CGFloat = 12, in textView: NSTextView) {
+    func scrollToTop(of characterLocation: Int, distanceBelowTop: CGFloat = distanceOfTopLine, in textView: NSTextView) {
         guard let textLayoutManager = textView.textLayoutManager, let contentManager = textLayoutManager.textContentManager,
               let location = contentManager.location(contentManager.documentRange.location, offsetBy: characterLocation),
               let precedingRange = NSTextRange(location: contentManager.documentRange.location, end: location) else { return }
@@ -178,10 +181,10 @@ extension NativeMarkdownEditor.Coordinator {
     func topLine(of textView: NSTextView) -> (location: Int, distanceBelowTop: CGFloat)? {
         let visibleTop = textView.visibleRect.minY
         guard visibleTop > 1 else { return nil }
-        // `scrollToTop` puts a line 12 points below the top, but the clip view then aligns its
+        // `scrollToTop` puts a line `distanceOfTopLine` below the top, but the clip view then aligns its
         // origin to whole device pixels: up to a point earlier on a display of one pixel to the
         // point, which would put the probe in the line above. The allowance keeps it in the line.
-        let probeY = visibleTop + 12 + Self.scrollAlignmentAllowance - textView.textContainerOrigin.y
+        let probeY = visibleTop + Self.distanceOfTopLine + Self.scrollAlignmentAllowance - textView.textContainerOrigin.y
         guard let textLayoutManager = textView.textLayoutManager, let contentManager = textLayoutManager.textContentManager,
               let fragment = textLayoutManager.textLayoutFragment(for: CGPoint(x: 0, y: probeY)) else { return nil }
         let location = contentManager.offset(from: contentManager.documentRange.location, to: fragment.rangeInElement.location)

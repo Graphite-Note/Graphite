@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1). Each fix is a numbered section with its times before and after.
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), and that side keeps its reading place (section 3). Each fix is a numbered section with its times before and after.
 
 ## Request
 
@@ -104,3 +104,34 @@ Measured with `testMacLaunchingWithTheLastVault`, four runs of each build in tur
 | First launch of the process: the window with the root view | 411 | 373 |
 | First launch: from there until the last note is shown | 701 | 536 |
 | Later launches: until the last note is shown | 465 | 398 |
+
+## 2. A split keeps the side that was open
+
+Issue: [#503](https://github.com/Graphite-Note/Graphite/issues/503)
+
+- [x] Opening or closing the other side of a split keeps this side's views. Done 2026-12-22: `WorkspacePanes` lays out one side or two with the same `SplitSidesLayout` and knows each side by its group. Tests: `SplitSidesLayoutTests` (Mac: the row of tabs stays the same view when the other side opens and when it closes, which fails on the code before; and the lengths of a split), and `SplitDownTests` and the hosted split tests still pass.
+
+With one side open the documents area was a pane, and with two a geometry reader around a stack, so SwiftUI took down the side that stayed, its tab bar and its toolbar included, and made them again. The scroll position of its row of tabs went with them.
+
+Measured with `testMacSplitsAndPanels` on main 2b07d631, three runs of each build in turns, 15 openings and 15 closings each (load average 18 to 133 from other builds), medians in milliseconds:
+
+| Step | Before | After |
+| --- | --- | --- |
+| Opening a split, until it is shown | 142 | 99 |
+| Closing it, until the other side is alone | 186 | 122 |
+| Closing it, work on the main thread | 209 | 171 |
+
+The work on the main thread for an opening is the same within the noise (246 and 267 ms). Steps of 12 to 16 ms in the 0.4 seconds after an opening are waits of the measurement: they take 1 to 2 ms of processor time, and no layer of the window changes.
+
+## 3. The reading place stays when a split opens or closes
+
+Issue: [#504](https://github.com/Graphite-Note/Graphite/issues/504)
+
+- [x] The line at the top of a long note stays there from the first picture on when a split opens or closes. Done 2026-12-22: the editor goes back to its line in the layout of the first new width, before anything is drawn, and once more when the width has settled. Tests: `MacMarkdownEditorWidthChangeTests.testANewWidthKeepsTheLineAtTheTop` (now at once), `.testTheLinesAboveAreLaidOutOnceTheWidthHasSettled` and `.testALinePartlyScrolledOffStaysWhereItIs`, which fail on the code before. Checked in a whole window with a made-up long lecture, eight openings and closings: the same line at the top in every frame.
+
+Four faults:
+
+- The editor waited 0.35 seconds for the width to settle and showed another passage until then. Only the steps of a live resize (the window's edge, a panel sliding) wait now.
+- With the line still found at the top, the editor took the lines above it for laid out. They were laid out about a second later, and the view stood several sections further on (seen in a 40 KB lecture read in its middle).
+- In a wider column a note becomes shorter, and AppKit scrolls up to its new end. The editor took that for the person's own scrolling and gave the line up. A scroll while the text view changes its size or lays itself out is now AppKit's.
+- After the whole note had been laid out in the narrow column, TextKit kept those heights for the lines above in the wide one, so the view stopped at the note's end, 19 paragraphs from its line in the test. That layout is discarded when the line does not land in its place.
