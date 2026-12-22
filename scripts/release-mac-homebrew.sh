@@ -7,11 +7,11 @@
 # source is exported from the commit (origin/main unless --commit names another), so uncommitted edits never ship.
 #
 # Without --publish nothing public changes: the app goes to Apple's notary service, which keeps it private.
-# --dry-run sends nothing anywhere. It also works before the Developer ID certificate exists; its zip is then signed for
-# development, opens on this Mac only and must not be given to anyone.
+# --dry-run sends nothing anywhere. Its zip keeps the development signature, opens on this Mac only and must not be given
+# to anyone.
 #
-# Needed once (Docs/Homebrew.md): a "Developer ID Application" certificate of team JDP856P5D5 in the keychain, and
-# notary credentials saved in the keychain as the profile "graphite-notary" (GRAPHITE_NOTARY_PROFILE names another).
+# Signing and notarizing use the Apple account Xcode is signed in to, which must be the team's Account Holder. Apple keeps
+# the Developer ID certificate and its private key, so the keychain needs neither them nor a notary password.
 #
 # A second run with the same folder and commit reuses the archive. If the release exists but the cask was not pushed,
 # --publish only updates the cask.
@@ -29,7 +29,6 @@ application_repository=Graphite-Note/Graphite
 tap_repository=Graphite-Note/homebrew-tap
 # The accepted 87.9 MB and the 1 % scripts/app-size-budget.py tolerates.
 first_release_megabytes=88.8
-notary_profile=${GRAPHITE_NOTARY_PROFILE:-graphite-notary}
 
 show_usage() { sed -n '2,23p' "$0"; }
 stop() { echo "Stopped: $*" >&2; exit 1; }
@@ -143,22 +142,6 @@ if [ "$allow_size_growth" = yes ]; then
   [ -z "$earlier_releases" ] || stop "--allow-size-growth was for the first Homebrew release only, and there is one already: $(echo $earlier_releases)"
 fi
 
-announce "Checking the certificate and the notary credentials"
-has_certificate=no
-installed_identities=$(security find-identity -v -p codesigning)
-if grep -q "\"Developer ID Application: .*($team_identifier)\"" <<< "$installed_identities"; then has_certificate=yes; fi
-if [ "$has_certificate" = yes ]; then
-  echo "Developer ID Application certificate: found"
-elif [ "$mode" = dry-run ]; then
-  echo "Developer ID Application certificate: missing; this dry run keeps the development signature"
-else
-  stop "no Developer ID Application certificate of team $team_identifier in the keychain (Docs/Homebrew.md)"
-fi
-if [ "$mode" != dry-run ]; then
-  xcrun notarytool history --keychain-profile "$notary_profile" > /dev/null || stop "the notary profile \"$notary_profile\" does not work (Docs/Homebrew.md)"
-  echo "Notary credentials: working"
-fi
-
 announce "Archiving Graphite $version from ${commit:0:8}"
 archive_record="$release_folder/archive-path"
 if [ -f "$archive_record" ] && [ -d "$(cat "$archive_record")" ]; then
@@ -174,16 +157,25 @@ archive_path=$(cat "$archive_record")
 # The archive script lets --archive-only pass over the budget; a release does not.
 check_app_size "$archive_path"
 
-announce "Signing"
-export_folder="$run_folder/export"
-if [ "$has_certificate" = yes ]; then
-  xcodebuild -exportArchive -archivePath "$archive_path" -exportPath "$export_folder" \
-    -exportOptionsPlist "$repository_root/App/ExportOptions-DeveloperID.plist" -allowProvisioningUpdates
+if [ "$mode" = dry-run ]; then
+  announce "Keeping the development signature (dry run)"
+  application_path="$run_folder/export/Graphite.app"
+  mkdir -p "$run_folder/export"
+  ditto "$archive_path/Products/Applications/Graphite.app" "$application_path"
 else
-  mkdir -p "$export_folder"
-  ditto "$archive_path/Products/Applications/Graphite.app" "$export_folder/Graphite.app"
+  announce "Signing with Developer ID and notarizing (Apple usually answers within minutes)"
+  xcodebuild -exportArchive -archivePath "$archive_path" -exportPath "$run_folder/upload" \
+    -exportOptionsPlist "$repository_root/App/ExportOptions-DeveloperID.plist" -allowProvisioningUpdates
+  # Xcode gives the app back, stapled, once Apple has accepted it. Until then it says that the archive is processing.
+  notarization_log="$run_folder/notarization.log"
+  notarization_deadline=$((SECONDS + 1800))
+  until xcodebuild -exportNotarizedApp -archivePath "$archive_path" -exportPath "$run_folder/notarized" > "$notarization_log" 2>&1; do
+    grep -q "is processing" "$notarization_log" || { cat "$notarization_log" >&2; stop "Apple did not notarize the app; see $notarization_log and Xcode's Organizer"; }
+    [ "$SECONDS" -lt "$notarization_deadline" ] || stop "Apple has not answered within 30 minutes; run the same command again"
+    sleep 15
+  done
+  application_path="$run_folder/notarized/Graphite.app"
 fi
-application_path="$export_folder/Graphite.app"
 
 announce "Checking the signed app"
 check_app_size "$application_path"
@@ -202,30 +194,13 @@ requested_entitlements=$(plutil -convert json -o - "$repository_root/App/Graphit
 while read -r entitlement; do
   [ -n "$(read_entitlement "$entitlement")" ] || stop "signing dropped the entitlement $entitlement"
 done <<< "$requested_entitlements"
-if [ "$has_certificate" = yes ]; then
-  grep -q "^Authority=Developer ID Application: .*($team_identifier)$" <<< "$signature" || stop "the app is not signed with Developer ID"
-  [ "$(read_entitlement com.apple.security.get-task-allow)" != true ] || stop "the app allows debuggers (get-task-allow), which notarization refuses"
-fi
-echo "Bundle identifier, version, hardened runtime, sandbox and entitlements are as expected."
-
 if [ "$mode" != dry-run ]; then
-  announce "Notarizing (Apple usually answers within minutes)"
-  submission_path="$run_folder/notarization-upload.zip"
-  result_path="$run_folder/notarization-result.json"
-  log_path="$run_folder/notarization-log.json"
-  ditto -c -k --keepParent "$application_path" "$submission_path"
-  # Its exit status says too little: the answer is read from the result, and the log says why when it is a refusal.
-  xcrun notarytool submit "$submission_path" --keychain-profile "$notary_profile" --wait --output-format json > "$result_path" || true
-  notarization_status=$(plutil -extract status raw -o - "$result_path" 2> /dev/null || echo "no answer")
-  if submission_identifier=$(plutil -extract id raw -o - "$result_path" 2> /dev/null); then
-    xcrun notarytool log "$submission_identifier" --keychain-profile "$notary_profile" "$log_path" || true
-  fi
-  [ "$notarization_status" = Accepted ] || stop "Apple's notary service: $notarization_status; see $result_path and $log_path"
-  # A zip cannot carry the ticket, so the app itself is stapled and zipped again below.
-  xcrun stapler staple "$application_path"
+  grep -q "^Authority=Developer ID Application: .*($team_identifier)$" <<< "$signature" || stop "the app is not signed with Developer ID"
+  [ "$(read_entitlement com.apple.security.get-task-allow)" != true ] || stop "the app allows debuggers (get-task-allow)"
   xcrun stapler validate "$application_path"
   spctl --assess --type execute --verbose=2 "$application_path"
 fi
+echo "Bundle identifier, version, hardened runtime, sandbox and entitlements are as expected."
 
 announce "Zipping and filling in the cask"
 zip_path="$run_folder/$archive_name"
@@ -251,7 +226,7 @@ if [ "$mode" != publish ]; then
   announce "Nothing was published"
   echo "--publish would create the release $tag of $application_repository at ${commit:0:8} with $archive_name,"
   echo "then push the cask above to $tap_repository."
-  if [ "$has_certificate" = no ]; then echo "This zip is signed for development: do not give it to anyone."; fi
+  if [ "$mode" = dry-run ]; then echo "This zip is signed for development: do not give it to anyone."; fi
   exit 0
 fi
 

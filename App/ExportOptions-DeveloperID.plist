@@ -5,7 +5,7 @@
 	<key>method</key>
 	<string>developer-id</string>
 	<key>destination</key>
-	<string>export</string>
+	<string>upload</string>
 	<key>teamID</key>
 	<string>JDP856P5D5</string>
 	<key>signingStyle</key>
