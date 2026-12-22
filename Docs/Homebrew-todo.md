@@ -19,7 +19,7 @@ Issue: [#512](https://github.com/Graphite-Note/Graphite/issues/512)
 - ~~Notary credentials saved in the keychain as `graphite-notary`.~~ Dropped 2026-12-22: Xcode's sign-in notarizes, see Decisions.
 - [x] A build signed with Developer ID keeps every entitlement of `App/Graphite.entitlements`, iCloud Drive's included, and `spctl -a -vv` and `stapler validate` accept it.
   Done 2026-12-22 with a stand-in: an empty program with Graphite's bundle identifier and entitlements, signed, notarized and stapled by the script. `spctl` answers "accepted, source=Notarized Developer ID". Graphite itself passed the same day (section 2).
-- [ ] The notarized app opens, and its iCloud Drive folder works.
+- [ ] The notarized app opens, and its iCloud Drive folder works. The first half is tried in a second macOS account (`Homebrew.md`, "Trying a build without touching the installed Graphite").
 
 ### 2. The release script and the cask
 
@@ -31,6 +31,8 @@ Issue: [#513](https://github.com/Graphite-Note/Graphite/issues/513)
   Done 2026-12-22, with Homebrew 7.0.22 in a separate copy and a separate `--appdir`: `brew style` and `brew audit --cask --strict` pass. A stand-in app was installed, upgraded from 1.0.3 to 1.0.4 with `brew upgrade --cask graphite`, and removed. `--zap` moved the listed folders to the Trash and left a made-up vault in `Data/Documents`, a draft in `Application Support` and a vault in the iCloud folder. The development-signed Graphite was installed and removed the same way, and its signature was still valid. It was not opened, because it shares its bundle identifier, and so its settings, with the installed copy.
 - [x] A complete run with the certificate: signed, notarized, stapled and zipped.
   Done 2026-12-22: Graphite 1.0.3 from main b91f7267 with this script, in 9 minutes. The signed app has 87.9 MB, the zip 34 MB. Unzipped, it is accepted as "Notarized Developer ID", its ticket validates, and the cask has the zip's checksum. It was not opened and not published.
+- [x] The filled-in cask installs the notarized app.
+  Done 2026-12-22 in a separate Homebrew and `--appdir`, with only the download address changed to the local zip: the checksum matched, the installed app carries the download mark, and `spctl` and `stapler validate` accept it. It was not opened. It was not removed with Homebrew either, because the cask's `quit:` would have closed the Graphite in use.
 - [ ] `brew uninstall --zap` against the app's real container. macOS protects containers, so it may ask to let the terminal at the data. The trial used made-up folders.
 
 ### 3. The tap and the first release

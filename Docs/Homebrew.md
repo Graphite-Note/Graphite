@@ -53,6 +53,25 @@ The first release is over the size budget, and that is accepted for it alone (de
 
 Do not replace the zip of a published release: everybody's checksum check would fail. Release a new version instead.
 
+## Trying a build without touching the installed Graphite
+
+Do not open the Homebrew build in the account that uses Graphite: it has the same bundle identifier, so it would read and write the same settings, drafts and Guide vault. A second macOS account on the same Mac has a container of its own and never had Graphite, so it also shows what a new person sees.
+
+1. In System Settings › Users & Groups, add a Standard user named "Graphite Test".
+2. Put the zip where both accounts can read it. The zip has to carry the mark a browser gives a download, so that macOS checks it as it would for anyone (`xattr -p com.apple.quarantine <zip>` prints it):
+
+```bash
+cp <release folder>/run-…/Graphite-1.0.3.zip /Users/Shared/
+```
+
+3. Change to the new user (Apple menu › Lock Screen, or the fast user switching menu). Skip the Apple Account during setup: with the usual account signed in, iCloud Drive would show the real vaults.
+4. In Finder, choose Go › Go to Folder, enter `/Users/Shared`, copy the zip to Downloads and open it. Open the Graphite that appears in Downloads, not the one in Applications, which is the installed copy.
+5. Expected: macOS says that Graphite was downloaded from the internet and that Apple checked it for malicious software, and offers Open. A message without Open, or one about an unidentified developer, is a failure.
+6. In Graphite: Create New Vault in Documents, write a note, close Graphite and open it again. The vault and the note are back. Then open the Guide and a PDF.
+7. Log out, delete the user in Users & Groups with its home folder, and remove `/Users/Shared/Graphite-1.0.3.zip`.
+
+This does not try iCloud Drive, or the change from TestFlight to Homebrew.
+
 ## The recipe
 
 `Homebrew/Casks/graphite.rb` is the template, with version 0.0.0, and `Homebrew/README.md` is the tap's README. Both are copied to the tap at each release, so edit them here.
