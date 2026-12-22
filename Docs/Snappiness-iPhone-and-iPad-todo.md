@@ -70,18 +70,35 @@ Steady work, frame by frame (measured 2026-12-22 at load 17 to 39; *main* is a f
 | typing-live-preview | main 0.3/15.1/18.6, late 8/240 | main 0.3/17.6/22.2, late 40/240 |
 | typing-source | main 0.3/13.1/16.2, late 3/240 | main 0.6/11.4/13.2, late 1/240 |
 
-Over the open long lecture, at load 10 to 20, *settled* the first time, then the median (main in brackets):
+Over the open long lecture, *settled* the first time, then the median (main in brackets), two rounds at load 9 to 18:
 
 | Shown | iPhone | iPad |
 | --- | --- | --- |
-| Quick switcher | 916 (461), 66 (41) | 783 (365), 265 (51) |
-| Command palette | 152 (143), 152 (52) | 160 (137), 617 (231) |
-| Settings | 498 (374), 498 (212) | 564 (525), 350 (337) |
-| New note's sheet | 631 (243), 632 (246) | 716 (293), 700 (280) |
+| Quick switcher | 833 (430), 33 (28); 933 (548), 349 (239) | 749 (353), 249 (42); 497 (377), 497 (219) |
+| Command palette | 133 (124), 217 (188); 140 (129), 141 (50) | 133 (124), 617 (223); 131 (124), 616 (219) |
+| Settings | 299 (276), 533 (137); 515 (364), 515 (170) | 881 (394), 232 (205); 915 (429), 227 (227) |
+| New note's sheet | 616 (237), 617 (249); 348 (268), 484 (319) | 749 (303), 749 (278); 731 (315), 700 (291) |
+
+This table replaces the first one, whose numbers were too high: a hosted run has the app's own empty window behind the one that is measured, and the measuring hook opened every sheet in both.
 
 Cold launch to the last note, the long lecture, in its window (load 10 to 15, process start to the editor in the window, median of six): iPhone 2,220 ms, iPad 2,265 ms, most of it the simulator's loading of the system's libraries (`Docs/Memory-and-speed-iPhone-todo.md`, Baseline).
 
 The ways back to the list are left out: this first round cut the opening slide short by going back while it was still ending, which alone cost about 250 ms of the main thread. Section 1 has them measured properly.
+
+A second round after section 3, with the Mac calm (load 6 to 27), longest wait between two frames and main-thread time in brackets, medians:
+
+| Interaction | iPhone | iPad |
+| --- | --- | --- |
+| Open a short note, the long note | 115 (293), 89 (219) | 54 (100), 79 (197) |
+| Open tables, formulas, pictures | 206 (541), 166 (428), 152 (444) | 132 (337), 75 (191), 138 (228) |
+| Open a base, a canvas, a PDF | 187 (412), 161 (389), 264 (368) | 142 (232), 212 (276), 184 (368) |
+| To Reading, back to Live Preview | 104 (103), 50 (43) | 150 to 233 (143 to 225), 65 to 100 (66 to 98) |
+| Show, hide the sidebar | | 284 (330), 95 (150) |
+| Library to list, list to Library | 108 (111), 83 (89) | 183 to 366 (251 to 523), 113 to 200 (160 to 232) |
+| Links panel shown, hidden | 235 (232), 156 (214) | 150 (180), 144 (180) |
+| Tab overview shown, hidden | 79 (137), 17 (11) | 67 (112), 31 (12) |
+
+Lists, bases and the Library scrolled with 0 to 2 of 300 frames late, a PDF zoomed with 1 of 240, a canvas moved with 16 of 300 on the iPhone, typing 3 of 240.
 
 ## 1. Opening a note on the iPhone: the list no longer scrolls ten times during the slide
 
@@ -147,6 +164,20 @@ Before and after, the main thread's time per frame over 300 frames of 30 points 
 
 Tables on the iPad came late in 43 and 83 of the 300 frames before and in 29 and 26 after. The long note's late frames stay (about 25 of 300): they are the frames in which new texts are made as they come on screen. At 12 points a frame, a slower scroll, 6 to 8 of 300 frames are left.
 
+## 4. Notes with tables: a table that fits is no longer measured twice
+
+Issue: [#502](https://github.com/Graphite-Note/Graphite/issues/502)
+
+A table finds how narrow each column can be from a hidden copy of every cell that can wrap, a second text for the cell. It measured all copies each time, also when the table had all the width it wanted and the answer was not used.
+
+- [x] Measure the hidden copies only for a table offered less width than its content takes, and keep what the cells answered while SwiftUI asks for the same table again.
+  Done 2026-12-22: Textual patch 48 (`TableColumnsLayout.Cache`), on the Mac too. Tests: `TableLayoutCacheTests` (a cell that grows by itself, a row
+  added, other spacing, seven widths against a table shown for the first time), the package's table and reading view classes, and the hosted
+  table classes on the iPhone and the iPad simulator. `TableReadingSwitchHostedTests` passes on the iPad; on the iPhone it fails the same way
+  without this change (two runs of two): the note it opens stays behind the file list, so no table is drawn.
+
+Before and after, the main thread's time in the tables' own layout over four openings of the note of tables, sampled every millisecond, both ways switched in one build: 305 and 203 ms on the iPad, 94 and 69 ms on the iPhone. What did not change, the visible cells' measuring, took 195 and 201 ms, and 61 and 68 ms, in the same runs. That is about 25 ms of an opening on the iPad and 6 ms on the iPhone; the whole opening (300 to 480 ms of the main thread) moved less than the runs differ.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -154,3 +185,8 @@ Tables on the iPad came late in 43 and 83 of the 300 frames before and in 29 and
 - 2026-12-22, scrolling the reading view: no layout reader for the links of a selectable text either, as its selection's view follows them. A frame of the long note cost 2.6 and 2.6 ms on the iPhone against 2.4 and 1.9 ms, 2.2 and 2.3 on the iPad against 2.2 and 2.5 (load 5 to 10).
 - 2026-12-22, Settings on the iPhone in a plain navigation stack instead of a split view: its longest frame 195 ms against 211 ms (first opening 358 against 384), less than the runs differ.
 - 2026-12-22, not built: the text between two headings, formulas or code blocks shown as a row per paragraph, so a long stretch is not made in one frame (30 to 55 ms). Text is selected within one row, so a selection could no longer go from one paragraph to the next.
+- 2026-12-22, changing the view of a long note: the search for the place the other view opens at stops at the text laid out below the screen instead of walking to the note's end. To Reading on the iPad took 186 and 144 ms of the main thread before, 166 and 167 after.
+- 2026-12-22, sheets, palettes and the Links panel: a change of the window's state evaluates the file list and the documents again though nothing in them changed. Told that they are equal, they are left alone, and the Links panel's presentation was put in a modifier of its own. Settings took 137 and 170 ms of the main thread before and 141 and 146 after on the iPhone, 205 and 227 before and 296 and 224 after on the iPad; the new note's sheet and the palettes moved as little. Only a sheet with two plain rows came sooner, on the iPhone (longest frame 84 and 88 ms before, 60 and 61 after). A sheet without the system's dimming of the tint behind it: no difference.
+- 2026-12-22, the iPad's sidebar shown over or beside a note: nearly all of its 184 to 300 ms frame is the system's split view and SwiftUI's layout, about 4 ms is Graphite's own. Without the file list in it the frame is about 50 ms shorter; without the toolbars it only settles sooner.
+- 2026-12-22, opening files: the vault list told every view that the last opened file changed, and each way back to a phone's list was counted in the window's state, which evaluated the whole window again two or three times for each file. Without both, three pairs of runs overlap on the iPhone and the iPad (the short note 301, 289 and 353 ms of the main thread before, 342, 327 and 282 after on the iPhone; 74, 68 and 122 before, 88, 79 and 72 after on the iPad).
+- 2026-12-22, a table, formula or code block of Live Preview prepares its text twice, the second time to look up the files it shows. Once for a block that shows none saved about 1 ms of the main thread for each file opened, too little for the code it takes.

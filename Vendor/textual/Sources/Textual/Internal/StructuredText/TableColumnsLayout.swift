@@ -45,24 +45,38 @@ extension StructuredText {
     let horizontalSpacing: CGFloat
     let verticalSpacing: CGFloat
 
+    /// What the cells answered. SwiftUI asks a table for its size several times and then to place
+    /// its cells, mostly for the same width; it makes a new cache when a cell changes.
+    struct Cache {
+      fileprivate var contents: Contents?
+      /// The last arrangements made, the newest last.
+      fileprivate var arrangements: [Arrangement] = []
+
+      /// Room for the widths of one layout: none, the narrowest, and those offered.
+      fileprivate static let maximumArrangementCount = 4
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
     func sizeThatFits(
       proposal: ProposedViewSize,
       subviews: Subviews,
-      cache: inout ()
+      cache: inout Cache
     ) -> CGSize {
-      arrangement(proposedWidth: proposal.width, subviews: subviews).size
+      arrangement(proposedWidth: proposal.width, subviews: subviews, cache: &cache).size
     }
 
     func placeSubviews(
       in bounds: CGRect,
       proposal: ProposedViewSize,
       subviews: Subviews,
-      cache: inout ()
+      cache: inout Cache
     ) {
-      let arrangement = arrangement(proposedWidth: proposal.width, subviews: subviews)
+      let arrangement = arrangement(
+        proposedWidth: proposal.width, subviews: subviews, cache: &cache)
 
       for (subviewIndex, subview) in zip(subviews.indices, subviews) {
-        guard case .cell(let row, let column) = subview[TableColumnsLayoutRoleKey.self],
+        guard case .cell(let row, let column) = cache.contents?.roles[subviewIndex],
           let cellHeight = arrangement.cellHeights[subviewIndex]
         else {
           // A probe is only measured. It is hidden, so where it lies does not matter.
@@ -113,7 +127,19 @@ extension StructuredText {
       }
     }
 
-    private struct Arrangement {
+    /// The table's cells and the two limits of each column, which no offered width changes.
+    fileprivate struct Contents {
+      /// What each subview is, by subview index.
+      var roles: [TableColumnsLayoutRole?] = []
+      var rowCount = 0
+      var widestWidths: [CGFloat] = []
+      /// Measured only once a table is offered less width than it asks for: the hidden copies
+      /// that tell it are a second text for each cell that can wrap.
+      var narrowestWidths: [CGFloat]?
+    }
+
+    fileprivate struct Arrangement {
+      var spacing = CGSize.zero
       var columnWidths: [CGFloat] = []
       var columnMinX: [CGFloat] = []
       var rowHeights: [CGFloat] = []
@@ -123,79 +149,111 @@ extension StructuredText {
       var size = CGSize.zero
     }
 
-    private func arrangement(proposedWidth: CGFloat?, subviews: Subviews) -> Arrangement {
-      var rowCount = 0
+    private func contents(of subviews: Subviews) -> Contents {
+      var contents = Contents()
+      contents.roles = subviews.map { subview in subview[TableColumnsLayoutRoleKey.self] }
       var columnCount = 0
-      var cellsWithNarrowestWidthProbe: Set<TableCell.Identifier> = []
       var cellsWithWidestWidthProbe: Set<TableCell.Identifier> = []
 
-      for subview in subviews {
-        switch subview[TableColumnsLayoutRoleKey.self] {
+      for role in contents.roles {
+        switch role {
         case .cell(let row, let column):
-          rowCount = max(rowCount, row + 1)
+          contents.rowCount = max(contents.rowCount, row + 1)
           columnCount = max(columnCount, column + 1)
-        case .narrowestWidthProbe(let row, let column):
-          cellsWithNarrowestWidthProbe.insert(.init(row: row, column: column))
         case .widestWidthProbe(let row, let column):
           cellsWithWidestWidthProbe.insert(.init(row: row, column: column))
-        case nil:
+        case .narrowestWidthProbe, nil:
           break
         }
       }
 
-      guard rowCount > 0, columnCount > 0 else {
-        return Arrangement()
-      }
-
-      var narrowestWidths = [CGFloat](repeating: 0, count: columnCount)
-      var widestWidths = [CGFloat](repeating: 0, count: columnCount)
-
-      // Widths are rounded up to whole points: a frame that starts between two points is
-      // rounded to them, and a cell made a fraction narrower than its text wraps it.
-      for subview in subviews {
-        switch subview[TableColumnsLayoutRoleKey.self] {
-        case .narrowestWidthProbe(_, let column):
-          let width = subview.sizeThatFits(.unspecified).width.rounded(.up)
-          narrowestWidths[column] = max(narrowestWidths[column], width)
+      contents.widestWidths = [CGFloat](repeating: 0, count: columnCount)
+      for (role, subview) in zip(contents.roles, subviews) {
+        switch role {
         case .widestWidthProbe(_, let column):
-          let width = subview.sizeThatFits(.unspecified).width.rounded(.up)
-          widestWidths[column] = max(widestWidths[column], width)
+          contents.widestWidths[column] = max(contents.widestWidths[column], Self.width(of: subview))
         case .cell(let row, let column):
-          let cell = TableCell.Identifier(row: row, column: column)
-          let measuresNarrowestWidth = !cellsWithNarrowestWidthProbe.contains(cell)
-          let measuresWidestWidth = !cellsWithWidestWidthProbe.contains(cell)
-          guard measuresNarrowestWidth || measuresWidestWidth else { break }
-          let width = subview.sizeThatFits(.unspecified).width.rounded(.up)
-          if measuresNarrowestWidth {
-            narrowestWidths[column] = max(narrowestWidths[column], width)
-          }
-          if measuresWidestWidth {
-            widestWidths[column] = max(widestWidths[column], width)
-          }
-        case nil:
+          guard !cellsWithWidestWidthProbe.contains(.init(row: row, column: column)) else { break }
+          contents.widestWidths[column] = max(contents.widestWidths[column], Self.width(of: subview))
+        case .narrowestWidthProbe, nil:
           break
         }
       }
+      return contents
+    }
 
-      for column in 0..<columnCount {
-        narrowestWidths[column] = min(narrowestWidths[column], widestWidths[column])
+    /// The least width each column can take: the hidden copies' widths, and the width on one line
+    /// of a cell that has none.
+    private func narrowestWidths(of subviews: Subviews, in contents: Contents) -> [CGFloat] {
+      var narrowestWidths = [CGFloat](repeating: 0, count: contents.widestWidths.count)
+      var cellsWithNarrowestWidthProbe: Set<TableCell.Identifier> = []
+      for case .narrowestWidthProbe(let row, let column) in contents.roles {
+        cellsWithNarrowestWidthProbe.insert(.init(row: row, column: column))
+      }
+      for (role, subview) in zip(contents.roles, subviews) {
+        switch role {
+        case .narrowestWidthProbe(_, let column):
+          narrowestWidths[column] = max(narrowestWidths[column], Self.width(of: subview))
+        case .cell(let row, let column):
+          guard !cellsWithNarrowestWidthProbe.contains(.init(row: row, column: column)) else {
+            break
+          }
+          narrowestWidths[column] = max(narrowestWidths[column], Self.width(of: subview))
+        case .widestWidthProbe, nil:
+          break
+        }
+      }
+      return zip(narrowestWidths, contents.widestWidths).map { narrowest, widest in
+        min(narrowest, widest)
+      }
+    }
+
+    /// The width a cell or probe asks for, rounded up to whole points: a frame that starts between
+    /// two points is rounded to them, and a cell made a fraction narrower than its text wraps it.
+    private static func width(of subview: Subviews.Element) -> CGFloat {
+      subview.sizeThatFits(.unspecified).width.rounded(.up)
+    }
+
+    private func arrangement(proposedWidth: CGFloat?, subviews: Subviews, cache: inout Cache)
+      -> Arrangement
+    {
+      var contents = cache.contents ?? contents(of: subviews)
+      defer { cache.contents = contents }
+      let columnCount = contents.widestWidths.count
+      guard contents.rowCount > 0, columnCount > 0 else {
+        return Arrangement()
       }
 
       let spacingWidth = horizontalSpacing * CGFloat(columnCount - 1)
       let availableWidth = proposedWidth.flatMap { proposedWidth in
         proposedWidth.isFinite ? max(proposedWidth - spacingWidth, 0) : nil
       }
+      var columnWidths = contents.widestWidths
+      if let availableWidth, availableWidth < columnWidths.reduce(0, +) {
+        let narrowestWidths =
+          contents.narrowestWidths ?? narrowestWidths(of: subviews, in: contents)
+        contents.narrowestWidths = narrowestWidths
+        columnWidths = Self.columnWidths(
+          narrowestWidths: narrowestWidths,
+          widestWidths: contents.widestWidths,
+          availableWidth: availableWidth
+        )
+      }
+      // Everything else follows from the columns' widths, which many offered widths share.
+      let spacing = CGSize(width: horizontalSpacing, height: verticalSpacing)
+      let known = cache.arrangements.last { known in
+        known.columnWidths == columnWidths && known.spacing == spacing
+      }
+      if let known {
+        return known
+      }
 
       var arrangement = Arrangement()
-      arrangement.columnWidths = Self.columnWidths(
-        narrowestWidths: narrowestWidths,
-        widestWidths: widestWidths,
-        availableWidth: availableWidth
-      )
-
-      arrangement.rowHeights = [CGFloat](repeating: 0, count: rowCount)
+      arrangement.spacing = spacing
+      arrangement.columnWidths = columnWidths
+      arrangement.rowHeights = [CGFloat](repeating: 0, count: contents.rowCount)
       for (subviewIndex, subview) in zip(subviews.indices, subviews) {
-        guard case .cell(let row, let column) = subview[TableColumnsLayoutRoleKey.self] else {
+        guard case .cell(let row, let column) = contents.roles[subviewIndex] else {
           continue
         }
         let cellHeight = subview.sizeThatFits(
@@ -221,6 +279,10 @@ extension StructuredText {
         width: nextColumnMinX - horizontalSpacing,
         height: nextRowMinY - verticalSpacing
       )
+      if cache.arrangements.count == Cache.maximumArrangementCount {
+        cache.arrangements.removeFirst()
+      }
+      cache.arrangements.append(arrangement)
       return arrangement
     }
   }
