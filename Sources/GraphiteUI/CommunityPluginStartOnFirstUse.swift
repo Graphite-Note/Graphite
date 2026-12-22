@@ -2,12 +2,12 @@
  * File: CommunityPluginStartOnFirstUse.swift
  * ------------------------------------------
  * Layer: UI
- * Description: Starts a vault's community plugins at their first use rather than with the vault when every
- *              enabled plugin only draws, by what each plugin was seen doing in earlier runs.
+ * Description: Starts each community plugin that only draws at its own first use rather than with the vault, by
+ *              what each plugin was seen doing in earlier runs.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import CryptoKit
@@ -15,9 +15,9 @@ import Foundation
 import GraphiteCore
 
 /// What Graphite remembers on the device of each plugin of a vault from the runs it was loaded in: what it was
-/// seen doing (`plugin.activity`) and what it offered (code block languages, commands, ribbon buttons). A vault
-/// whose enabled plugins all just draw opens without starting them; what they offered stands in for them until
-/// a note shows one of their blocks, a command or ribbon button of theirs runs, or their options open.
+/// seen doing (`plugin.activity`) and what it offered (code block languages, commands, ribbon buttons). A plugin that
+/// just draws is not started with the vault; what it offered stands in for it until a note shows one of its blocks,
+/// one of its commands or ribbon buttons runs, its options open, or a running plugin asks for it.
 struct CommunityPluginStartRecord: Codable, Equatable {
     struct RecordedHotkey: Codable, Equatable {
         let modifiers: [String]
@@ -63,28 +63,62 @@ struct CommunityPluginStartRecord: Codable, Equatable {
     /// Whether a plugin seen doing `activities` can wait for its first use: it never changed a file outside its
     /// own folder, never suggested as the person types, showed no file type in a view of its own, and listened to
     /// no event that follows the person. Listening to the vault or the metadata cache alone keeps its own index,
-    /// which it builds from the whole vault when it starts.
-    static func waitsForFirstUse(_ activities: Set<String>) -> Bool {
+    /// which it builds from the whole vault when it starts. One that styles the page (`styles`: Style Settings, a theme's
+    /// own settings plugin) can wait only while the vault shows neither a theme nor snippets, since notes take its styles with them.
+    static func waitsForFirstUse(_ activities: Set<String>, showsVaultStyles: Bool) -> Bool {
         activities.allSatisfy { activity in
+            if activity == "styles" { return !showsVaultStyles }
             if activity == "writes" || activity == "suggests" || activity == "showsFiles" { return false }
             if activity.hasPrefix("listens:workspace:") { return !personEventNames.contains(String(activity.dropFirst("listens:workspace:".count))) }
             return true
         }
     }
 
-    /// Whether a note's text uses a waiting plugin: a fenced code block of one of `languages`, or inline code that starts
-    /// with one of `inlineQueryPrefixes` (Dataview's inline queries, `= …` and `$= …`). Opening such a note starts the
-    /// plugins before the note is drawn; a false match only starts them a little early.
-    static func noteUsesWaitingPlugins(_ text: String, languages: Set<String>, inlineQueryPrefixes: [String]) -> Bool {
-        if inlineQueryPrefixes.contains(where: { prefix in text.contains("`" + prefix) }) { return true }
-        guard !languages.isEmpty, text.contains("```") || text.contains("~~~") else { return false }
+    /// What `activities` say after `prefix`, such as the plugins used (`uses:`) or the globals set (`setsGlobal:`).
+    static func details(of activities: Set<String>, after prefix: String) -> Set<String> {
+        Set(activities.lazy.filter { activity in activity.hasPrefix(prefix) }.map { activity in String(activity.dropFirst(prefix.count)) })
+    }
+
+    /// `pluginIdentifiers`, the plugins those were seen using, and the ones these use in turn.
+    func withPluginsTheyUse(_ pluginIdentifiers: Set<String>) -> Set<String> {
+        var found = pluginIdentifiers
+        var unread = Array(pluginIdentifiers)
+        while let pluginIdentifier = unread.popLast() {
+            guard let activities = plugins[pluginIdentifier]?.activities else { continue }
+            for usedPlugin in Self.details(of: activities, after: "uses:") where found.insert(usedPlugin).inserted { unread.append(usedPlugin) }
+        }
+        return found
+    }
+
+    /// The plugins of `enabledPlugins` that can wait for their first use, with what they offered when they last ran: each
+    /// ran before with its present code and settings (`fingerprints`) and only draws, has no view to show again
+    /// (`viewTypesToRestore`), styles no notes (`showsVaultStyles`), and is used by no plugin that starts with the vault.
+    func waitingPlugins(among enabledPlugins: [String], fingerprints: [String: String], viewTypesToRestore: Set<String>,
+                        showsVaultStyles: Bool) -> [String: Plugin] {
+        let mayWait = Set(enabledPlugins.filter { pluginIdentifier in
+            guard let entry = plugins[pluginIdentifier], entry.fingerprint == fingerprints[pluginIdentifier] else { return false }
+            return Self.waitsForFirstUse(entry.activities, showsVaultStyles: showsVaultStyles)
+                && Self.details(of: entry.activities, after: "registersView:").isDisjoint(with: viewTypesToRestore)
+        })
+        let startingWithTheVault = withPluginsTheyUse(Set(enabledPlugins).subtracting(mayWait))
+        return plugins.filter { pluginIdentifier, _ in mayWait.contains(pluginIdentifier) && !startingWithTheVault.contains(pluginIdentifier) }
+    }
+
+    /// The plugins a note's text uses: the owners (`languageOwners`) of its fenced code blocks' languages, and Dataview for
+    /// inline code that starts with one of `inlineQueryPrefixes` (its inline queries, `= …` and `$= …`). Opening such a
+    /// note starts them before it is drawn; a false match only starts one a little early.
+    static func pluginsUsed(inNote text: String, languageOwners: [String: String], inlineQueryPrefixes: [String]) -> Set<String> {
+        var usedPlugins: Set<String> = []
+        if inlineQueryPrefixes.contains(where: { prefix in text.contains("`" + prefix) }) { usedPlugins.insert("dataview") }
+        guard !languageOwners.isEmpty, text.contains("```") || text.contains("~~~") else { return usedPlugins }
         for line in text.split(whereSeparator: \.isNewline) {
             let trimmed = line.drop { character in character == " " || character == "\t" || character == ">" }
             guard trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") else { continue }
-            let language = trimmed.drop { character in character == "`" || character == "~" }.prefix { character in !character.isWhitespace && character != "{" }
-            if languages.contains(String(language).lowercased()) { return true }
+            let language = trimmed.drop { character in character == "`" || character == "~" }
+                .prefix { character in !character.isWhitespace && character != "{" }
+            if let owner = languageOwners[String(language).lowercased()] { usedPlugins.insert(owner) }
         }
-        return false
+        return usedPlugins
     }
 
     /// Dataview's inline query prefixes from its settings (`data.json`), its defaults when it has none.
@@ -99,24 +133,34 @@ struct CommunityPluginStartRecord: Codable, Equatable {
 
     /// The fingerprint of a plugin's code and settings: its version, its `main.js` size and modification time, and a
     /// digest of its `data.json` (`settings`, nil without one). Settings saved again unchanged, as Omnisearch saves
-    /// its own at each start, keep the fingerprint; settings changed by the person or another device change it.
+    /// its own at each start, keep the fingerprint; settings changed by the person or another device change it. It begins
+    /// with the version of what is learnt, so that every plugin is learnt again when Graphite learns more of them.
     static func fingerprint(version: String, mainScriptAttributes attributes: [FileAttributeKey: Any]?, settings: Data?) -> String? {
         guard let attributes, let size = attributes[.size] as? NSNumber, let modified = attributes[.modificationDate] as? Date else { return nil }
         let settingsDigest = settings.map { data in SHA256.hash(data: data).map { byte in String(format: "%02x", byte) }.joined() } ?? "none"
-        return version + "|" + size.stringValue + "|" + String(Int64(modified.timeIntervalSince1970 * 1000)) + "|settings:" + settingsDigest
+        return "2|" + version + "|" + size.stringValue + "|" + String(Int64(modified.timeIntervalSince1970 * 1000)) + "|settings:" + settingsDigest
     }
 }
 
-/// What the host learns while its plugins run, and the start and save under way, for `CommunityPluginStartRecord`.
+/// What the host learns while its plugins run, for `CommunityPluginStartRecord`, and the starts under way.
 struct CommunityPluginStartLearning {
     /// Each plugin started in this run, by the fingerprint of the code it ran, and what it was seen doing.
     var fingerprints: [String: String] = [:]
+    /// The same for the plugins still loading, whose activities are not all known yet.
+    var fingerprintsOfLoadingPlugins: [String: String] = [:]
     var activities: [String: Set<String>] = [:]
-    /// The base view types the waiting plugins offered, whose bases start them.
-    var offeredBasesViewTypes: Set<String> = []
     /// The inline query prefixes of a waiting Dataview, whose notes start it when they open.
     var inlineQueryPrefixes: [String] = []
-    var firstUseStart: Task<Void, Never>?
+    /// What waits for each starting plugin to have loaded.
+    var startWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+}
+
+/// A waiting plugin as the runtime hears of it, for plugins that ask for it.
+struct CommunityPluginWaitingDescription: Encodable {
+    /// Its `manifest.json`.
+    let manifestText: String
+    /// The globals it was seen setting as it loaded.
+    let globalNames: [String]
 }
 
 extension CommunityPluginHost {
@@ -148,57 +192,98 @@ extension CommunityPluginHost {
         }.value
     }
 
-    /// What the enabled plugins offered when they last ran, when every one of them can wait for its first use;
-    /// nil when any is new, changed, or does more than draw, or when the vault's layout holds a plugin view to show.
-    func recordedContributionsIfEveryPluginWaits() async -> [String: CommunityPluginStartRecord.Plugin]? {
-        guard let workspace, let vaultIdentifier, let root = workspace.folderAccess?.root, !workspace.hasPluginViewsToRestore else { return nil }
+    /// The enabled plugins that can wait for their first use, with what they offered when they last ran.
+    func pluginsThatCanWait() async -> [String: CommunityPluginStartRecord.Plugin] {
+        guard let workspace, let vaultIdentifier, let root = workspace.folderAccess?.root else { return [:] }
         let plugins = pluginsEnabledToRun
-        guard !plugins.isEmpty else { return nil }
-        let record = startRecord(for: vaultIdentifier)
         let fingerprints = await Self.fingerprints(of: plugins, root: root)
-        var recorded: [String: CommunityPluginStartRecord.Plugin] = [:]
-        for plugin in plugins {
-            guard let entry = record.plugins[plugin.id], let fingerprint = fingerprints[plugin.id], entry.fingerprint == fingerprint,
-                  CommunityPluginStartRecord.waitsForFirstUse(entry.activities) else { return nil }
-            recorded[plugin.id] = entry
-        }
-        if recorded["dataview"]?.drawsSections == true {
+        let waiting = startRecord(for: vaultIdentifier).waitingPlugins(among: plugins.map(\.id), fingerprints: fingerprints,
+                                                                       viewTypesToRestore: workspace.pluginViewTypesToRestore,
+                                                                       showsVaultStyles: workspace.showsVaultStyles)
+        startLearning.inlineQueryPrefixes = []
+        if waiting["dataview"]?.drawsSections == true {
             let settings = root.appendingPathComponent(".obsidian/plugins/dataview/data.json")
             startLearning.inlineQueryPrefixes = await Task.detached {
                 CommunityPluginStartRecord.dataviewInlineQueryPrefixes(settings: try? Data(contentsOf: settings)) // none: its defaults
             }.value
         }
-        return recorded
+        return waiting
     }
 
-    /// Starts the plugins that wait for their first use, once, and returns when they have loaded; at once when none wait.
-    /// The start itself never calls this (restoring views sends `view.restore`), so it never waits for itself.
-    func startForFirstUse() async {
-        if isWaitingForFirstUse, startLearning.firstUseStart == nil {
-            leaveWaitingForFirstUse(keepingRecordedContributions: true)
-            startLearning.firstUseStart = Task { await startWaitingPlugins() }
+    // MARK: First uses
+
+    /// Whether any plugin that is on waits for its first use.
+    var isWaitingForFirstUse: Bool { !waitingPlugins.isEmpty }
+
+    /// Starts those of `pluginIdentifiers` that wait for their first use, with the plugins they were seen using, and
+    /// returns when they have loaded; at once when none of them waits or is starting. The other plugins go on waiting.
+    /// Nothing a start itself waits for may call this, or the start would wait for itself.
+    func startForFirstUse(of pluginIdentifiers: Set<String>) async {
+        let neededPlugins = startForFirstUseSoon(of: pluginIdentifiers)
+        for pluginIdentifier in neededPlugins where startingPlugins[pluginIdentifier] != nil {
+            await withCheckedContinuation { continuation in startLearning.startWaiters[pluginIdentifier, default: []].append(continuation) }
         }
-        await startLearning.firstUseStart?.value
     }
 
-    /// The focused note changed while the plugins wait: a note with one of their blocks or an inline query starts them
-    /// as it opens, in any view, rather than when it is first drawn.
+    /// `startForFirstUse(of:)` from a place that cannot wait for it, such as a view deciding what it shows.
+    /// - Returns: The plugins needed: those asked for and the ones they use.
+    @discardableResult
+    func startForFirstUseSoon(of pluginIdentifiers: Set<String>) -> Set<String> {
+        guard !waitingPlugins.isEmpty || !startingPlugins.isEmpty else { return [] }
+        let recordedPlugins = CommunityPluginStartRecord(plugins: waitingPlugins.merging(startingPlugins) { waiting, _ in waiting })
+        let neededPlugins = recordedPlugins.withPluginsTheyUse(pluginIdentifiers)
+        if !neededPlugins.isDisjoint(with: waitingPlugins.keys) { startWaitingPlugins(neededPlugins) }
+        return neededPlugins
+    }
+
+    /// The plugins a drawing needs: the owner of its code block's language, or for a section every one that draws sections.
+    func pluginsDrawing(_ kind: CommunityPluginReadingBlockRequest.Kind) -> Set<String> {
+        switch kind {
+        case .codeBlock(let language): codeBlockLanguageOwners[language].map { owner in [owner] } ?? []
+        case .section: Set(postProcessingPluginIdentifiers)
+        case .view, .embeddedBasesView: []
+        }
+    }
+
+    /// The plugins waiting or starting that offered a base view of `viewType` when they last ran.
+    func waitingPlugins(offeringBasesView viewType: String) -> Set<String> {
+        Set(waitingPlugins.merging(startingPlugins) { waiting, _ in waiting }.filter { _, entry in entry.basesViewTypes.contains(viewType) }.keys)
+    }
+
+    /// The waiting plugins seen handling `obsidian://` links with `action`.
+    func waitingPlugins(openingLinksWith action: String) -> Set<String> {
+        Set(waitingPlugins.filter { _, entry in entry.activities.contains("opensLinks:" + action) }.keys)
+    }
+
+    /// The focused note changed while plugins wait: a note with a waiting plugin's blocks, or an inline query of Dataview's,
+    /// starts that plugin as it opens, in any view, rather than when it is first drawn.
     func startForFirstUseIfTheActiveNoteUsesThem() {
-        guard isWaitingForFirstUse, let text = workspace?.markdownSession?.text,
-              CommunityPluginStartRecord.noteUsesWaitingPlugins(text, languages: codeBlockLanguages, inlineQueryPrefixes: startLearning.inlineQueryPrefixes)
-        else { return }
-        startForFirstUseSoon()
+        guard isWaitingForFirstUse, let text = workspace?.markdownSession?.text else { return }
+        let waitingOwners = codeBlockLanguageOwners.filter { _, owner in waitingPlugins[owner] != nil }
+        startForFirstUseSoon(of: CommunityPluginStartRecord.pluginsUsed(inNote: text, languageOwners: waitingOwners,
+                                                                        inlineQueryPrefixes: startLearning.inlineQueryPrefixes))
     }
 
-    /// Asks for the first-use start from a place that cannot wait for it (a view deciding what it shows).
-    func startForFirstUseSoon() {
-        guard isWaitingForFirstUse else { return }
-        Task { await startForFirstUse() }
+    /// The vault shows a theme or snippets from now on: the waiting plugins that style the page start, for their styles.
+    func startPluginsThatStyleNotesIfNeeded() {
+        guard isWaitingForFirstUse, workspace?.showsVaultStyles == true else { return }
+        startForFirstUseSoon(of: Set(waitingPlugins.filter { _, entry in entry.activities.contains("styles") }.keys))
+    }
+
+    /// The waiting plugins as the runtime lists them (`waitForFirstUse`), for plugins that ask for them.
+    func waitingPluginDescriptions() -> [CommunityPluginWaitingDescription] {
+        inventory.plugins.compactMap { plugin in
+            guard let entry = waitingPlugins[plugin.id] else { return nil }
+            return CommunityPluginWaitingDescription(manifestText: String(decoding: plugin.manifest.manifestData, as: UTF8.self),
+                                                     globalNames: CommunityPluginStartRecord.details(of: entry.activities, after: "setsGlobal:").sorted())
+        }
     }
 
     // MARK: Learning
 
     func pluginDid(_ activity: String, pluginIdentifier: String) {
+        // A running plugin asked for a waiting one: it starts now, and next time with the plugin that uses it.
+        if activity.hasPrefix("uses:") { startForFirstUseSoon(of: [String(activity.dropFirst("uses:".count))]) }
         guard startLearning.activities[pluginIdentifier]?.contains(activity) != true else { return }
         startLearning.activities[pluginIdentifier, default: []].insert(activity)
         startRecordDidChange()
@@ -218,18 +303,8 @@ extension CommunityPluginHost {
             var entry = record.plugins[pluginIdentifier].flatMap { entry in entry.fingerprint == fingerprint ? entry : nil }
                 ?? CommunityPluginStartRecord.Plugin(fingerprint: fingerprint)
             entry.activities.formUnion(startLearning.activities[pluginIdentifier] ?? [])
-            entry.codeBlockLanguages = codeBlockLanguageOwners.filter { _, owner in owner == pluginIdentifier }.keys.sorted()
-            entry.drawsSections = postProcessingPluginIdentifiers.contains(pluginIdentifier)
             entry.basesViewTypes = pluginBasesViews.values.filter { registration in registration.pluginIdentifier == pluginIdentifier }.map(\.viewType).sorted()
-            entry.commands = commands.filter { command in command.pluginIdentifier == pluginIdentifier }.map { command in
-                let hotkeys = command.defaultCombinations.map { combination in
-                    CommunityPluginStartRecord.RecordedHotkey(modifiers: combination.obsidianModifierNames, key: combination.key.obsidianName)
-                }
-                return CommunityPluginStartRecord.RecordedCommand(id: command.id, name: command.name, needsEditor: command.needsEditor, hotkeys: hotkeys)
-            }
-            entry.ribbonTitles = ribbonActions.filter { action in action.pluginIdentifier == pluginIdentifier }.map(\.title)
-            entry.hasSettingTab = pluginsWithSettings.contains(pluginIdentifier)
-            record.plugins[pluginIdentifier] = entry
+            record.plugins[pluginIdentifier] = loadedContributions.recording(pluginIdentifier, in: entry)
         }
         // Plugins no longer installed are forgotten.
         let installed = Set(inventory.plugins.map(\.id))
@@ -237,57 +312,21 @@ extension CommunityPluginHost {
         guard let data = try? JSONEncoder().encode(record) else { return } // not kept: the plugins start with the vault
         recordDefaults.set(data, forKey: Self.startRecordKey(for: vaultIdentifier))
     }
-
-    // MARK: Standing in for the plugins
-
-    /// The recorded code block languages, by the plugin that draws them; the first plugin by name keeps a shared one.
-    static func codeBlockLanguageOwners(from recorded: [String: CommunityPluginStartRecord.Plugin]) -> [String: String] {
-        var owners: [String: String] = [:]
-        for pluginIdentifier in recorded.keys.sorted() {
-            for language in recorded[pluginIdentifier]?.codeBlockLanguages ?? [] where owners[language] == nil { owners[language] = pluginIdentifier }
-        }
-        return owners
-    }
-
-    static func commands(from recorded: [String: CommunityPluginStartRecord.Plugin]) -> [CommunityPluginCommand] {
-        recorded.keys.sorted().flatMap { pluginIdentifier in
-            (recorded[pluginIdentifier]?.commands ?? []).map { command in
-                let combinations = command.hotkeys.compactMap { hotkey in KeyCombination(obsidianModifiers: hotkey.modifiers, key: hotkey.key) }
-                return CommunityPluginCommand(id: command.id, name: command.name, needsEditor: command.needsEditor, pluginIdentifier: pluginIdentifier,
-                                              defaultCombinations: combinations)
-            }
-        }
-    }
-
-    /// The ribbon buttons recorded, named `first-use:<plugin>:<position>` until the plugin's own arrive.
-    static func ribbonActions(from recorded: [String: CommunityPluginStartRecord.Plugin]) -> [CommunityPluginRibbonAction] {
-        recorded.keys.sorted().flatMap { pluginIdentifier in
-            (recorded[pluginIdentifier]?.ribbonTitles ?? []).enumerated().map { position, title in
-                CommunityPluginRibbonAction(id: firstUseRibbonPrefix + pluginIdentifier + ":" + String(position), pluginIdentifier: pluginIdentifier,
-                                            title: title)
-            }
-        }
-    }
-
-    static let firstUseRibbonPrefix = "first-use:"
-
-    /// The plugin's own ribbon button for one recorded before it started, by plugin and title.
-    func runningRibbonAction(for ribbonAction: CommunityPluginRibbonAction) -> CommunityPluginRibbonAction? {
-        guard ribbonAction.id.hasPrefix(Self.firstUseRibbonPrefix) else { return ribbonAction }
-        return ribbonActions.first { action in
-            !action.id.hasPrefix(Self.firstUseRibbonPrefix) && action.pluginIdentifier == ribbonAction.pluginIdentifier && action.title == ribbonAction.title
-        }
-    }
-
-    /// Whether a base view of `viewType` is one a plugin waiting for its first use offered.
-    func waitingPluginOffersBasesView(_ viewType: String) -> Bool {
-        isWaitingForFirstUse && startLearning.offeredBasesViewTypes.contains(viewType)
-    }
 }
 
 extension WorkspaceModel {
+    /// Whether notes show the vault's theme or snippets, and with them what plugins add to the page's styles.
+    var showsVaultStyles: Bool {
+        preferences.usesVaultTheme && (!vaultAppearance.cssTheme.isEmpty || !vaultAppearance.enabledCssSnippets.isEmpty)
+    }
+
     /// Whether the layout restored for this vault holds plugin views, which their plugins show when they start.
-    var hasPluginViewsToRestore: Bool {
-        tabDocuments.values.contains { document in document.restorablePluginView != nil } || !restorableSidebarPluginViews.views.isEmpty
+    var hasPluginViewsToRestore: Bool { !pluginViewTypesToRestore.isEmpty }
+
+    /// The types of the plugin views the restored layout holds that no plugin shows yet.
+    var pluginViewTypesToRestore: Set<String> {
+        let tabViewTypes = tabDocuments.values.compactMap { document in document.pluginViewIdentifier == nil ? document.restorablePluginView?.viewType : nil }
+        let shownInSidebar = Set(communityPlugins.sidebarViews.map(\.viewType))
+        return Set(tabViewTypes).union(restorableSidebarPluginViews.views.map(\.viewType).filter { viewType in !shownInSidebar.contains(viewType) })
     }
 }

@@ -6,8 +6,8 @@
  *              and settings pages, each starting plugins that wait for their first use.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -15,7 +15,9 @@ import Foundation
 extension CommunityPluginHost {
     /// Runs a plugin's command for the focused document, as Obsidian's palette does.
     func run(_ command: CommunityPluginCommand) async {
-        await startForFirstUse()
+        let startNotice = showStartNotice(for: command.pluginIdentifier)
+        defer { hideStartNotice(startNotice) }
+        if let pluginIdentifier = command.pluginIdentifier { await startForFirstUse(of: [pluginIdentifier]) }
         guard isRuntimeRunning else { return }
         await waitForQueuedInsertions()
         do {
@@ -31,8 +33,10 @@ extension CommunityPluginHost {
     }
 
     func run(_ ribbonAction: CommunityPluginRibbonAction) async {
-        await startForFirstUse()
-        guard isRuntimeRunning, let ribbonAction = runningRibbonAction(for: ribbonAction) else { return }
+        let startNotice = showStartNotice(for: ribbonAction.pluginIdentifier)
+        defer { hideStartNotice(startNotice) }
+        await startForFirstUse(of: [ribbonAction.pluginIdentifier])
+        guard isRuntimeRunning, let ribbonAction = loadedContributions.ownRibbonAction(for: ribbonAction) else { return }
         await waitForQueuedInsertions()
         _ = try? await send(["operation": "workspace.activeDocument", "activeDocument": activeDocumentDescription(includingEditor: true)])
         _ = try? await send(["operation": "ribbon.run", "ribbonIdentifier": ribbonAction.id])
@@ -44,7 +48,7 @@ extension CommunityPluginHost {
 
     /// Draws a plugin's settings tab on the plugin panel. False when it has none.
     func showSettings(of pluginIdentifier: String) async -> Bool {
-        await startForFirstUse()
+        await startForFirstUse(of: [pluginIdentifier])
         guard isRuntimeRunning, let answer = try? await send(["operation": "settings.show", "pluginIdentifier": pluginIdentifier]) else { return false }
         return answer["hasSettingTab"] as? Bool == true
     }

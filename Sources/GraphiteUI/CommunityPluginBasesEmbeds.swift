@@ -6,8 +6,8 @@
  *              several show at once, with the leaves kept while embeds are scrolled away.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -431,8 +431,9 @@ extension CommunityPluginHost {
     /// still be one a plugin draws.
     func viewTypeMayStillArrive(_ viewType: String) -> Bool {
         guard pluginBasesViews[viewType] == nil else { return false }
-        if waitingPluginOffersBasesView(viewType) {
-            startForFirstUseSoon()
+        let offeringPlugins = waitingPlugins(offeringBasesView: viewType)
+        if !offeringPlugins.isEmpty {
+            Task { startForFirstUseSoon(of: offeringPlugins) } // Asked by a view deciding what it shows, which changes nothing itself.
             return true
         }
         return isStartingPlugins

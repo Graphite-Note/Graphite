@@ -5,8 +5,8 @@
  * Description: What the runtime tells Graphite each plugin does, for starting plugins on first use.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 21/12/2026
  */
 
 // What the runtime tells Graphite each plugin does (`plugin.activity`), from which Graphite decides
@@ -95,6 +95,100 @@ class ExamplePlugin extends obsidian.Plugin {
 }`) });
         await settle();
         assert.deepEqual(activitiesOf(harness, 'suggester').sort(), ['showsFiles', 'suggests']);
+    } finally {
+        harness.close();
+    }
+});
+
+const library = { manifest: manifestOf('library'), mainSource: pluginSource(`
+class ExamplePlugin extends obsidian.Plugin {
+    onload() { this.api = { answer: 42 }; window.LibraryAPI = this.api; window.__libraryInternals = {}; }
+}`) };
+
+test('a plugin\'s own views and the globals it sets as it loads are told', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        await installAndLoadPlugin(harness, library);
+        await installAndLoadPlugin(harness, { manifest: manifestOf('viewer'), mainSource: pluginSource(`
+class ExamplePlugin extends obsidian.Plugin {
+    onload() { this.registerView('example-view', (leaf) => new obsidian.ItemView(leaf)); }
+}`) });
+        await settle();
+        assert.deepEqual(activitiesOf(harness, 'library'), ['setsGlobal:LibraryAPI'], 'names starting with an underscore are a library\'s own');
+        assert.deepEqual(activitiesOf(harness, 'viewer'), ['registersView:example-view']);
+    } finally {
+        harness.close();
+    }
+});
+
+test('asking for a plugin that waits is told once under the plugin that asks, and finds nothing until it has loaded', async () => {
+    const waitingPlugins = [{ manifestText: JSON.stringify(manifestOf('library')), globalNames: ['LibraryAPI'] }, { manifestText: JSON.stringify(manifestOf('other')), globalNames: [] }];
+    for (const question of ['this.app.plugins.getPlugin("library")', 'this.app.plugins.plugins["library"]', 'this.app.plugins.plugins.library?.api', 'window.LibraryAPI']) {
+        const harness = await startRuntime({ files: {}, waitingPlugins });
+        try {
+            assert.equal(harness.app.plugins.enabledPlugins.has('library'), true, 'a waiting plugin is enabled');
+            assert.equal(harness.app.plugins.manifests.library.id, 'library');
+            await installAndLoadPlugin(harness, { manifest: manifestOf('asker'), mainSource: pluginSource(`
+class ExamplePlugin extends obsidian.Plugin {
+    ask() { return ${question}; }
+    onload() { window.firstAnswer = this.ask() ?? 'nothing'; this.ask(); this.app.plugins.getPlugin('not-installed'); }
+}`) });
+            await settle();
+            assert.equal(harness.window.firstAnswer, 'nothing', question);
+            assert.deepEqual(activitiesOf(harness, 'asker').filter((activity) => activity.startsWith('uses:')), ['uses:library'], question);
+
+            await installAndLoadPlugin(harness, library);
+            assert.ok(harness.app.plugins.getPlugin('asker').ask(), question + ' finds the plugin once it has loaded');
+            assert.equal(harness.window.LibraryAPI.answer, 42, 'the plugin\'s own global replaced the stand-in');
+        } finally {
+            harness.close();
+        }
+    }
+});
+
+test('Graphite\'s own work asks for no waiting plugin, and one turned off is waited for no more', async () => {
+    const harness = await startRuntime({ files: {}, waitingPlugins: [{ manifestText: JSON.stringify(manifestOf('library')), globalNames: ['LibraryAPI'] }] });
+    try {
+        await harness.send({ operation: 'plugins.layoutReady' });
+        assert.deepEqual(harness.host.notificationsOf('plugin.activity'), []);
+        await harness.send({ operation: 'plugin.unload', pluginIdentifier: 'library' });
+        assert.equal(harness.app.plugins.enabledPlugins.has('library'), false);
+        assert.equal('LibraryAPI' in harness.window, false);
+        await installAndLoadPlugin(harness, { manifest: manifestOf('asker'), mainSource: pluginSource(`
+class ExamplePlugin extends obsidian.Plugin {
+    onload() { this.app.plugins.getPlugin('library'); }
+}`) });
+        await settle();
+        assert.deepEqual(activitiesOf(harness, 'asker'), []);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a plugin that gives the page classes, variables or styles for notes is told, one that styles only its own components is not', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const stylings = {
+            'body-class': 'document.body.classList.add("minimal-scheme");',
+            'body-class-helper': 'document.body.toggleClass("minimal-scheme", true);',
+            'body-class-name': 'document.body.className += " minimal-scheme";',
+            'body-variable': 'document.body.style.setProperty("--accent", "red");',
+            'body-style': 'document.body.setAttribute("style", "--accent: red");',
+            'empty-style': 'this.styleTag = document.createElement("style"); document.getElementsByTagName("head")[0].appendChild(this.styleTag);',
+            'note-style': 'const style = document.createElement("style"); style.textContent = "h1 { color: red; }"; document.head.append(style);',
+            'component-style': 'const style = document.createElement("style"); style.textContent = "b.svelte-1x2y3z { color: red; }\\ni.svelte-1x2y3z { color: red; }"; document.head.appendChild(style);',
+            'own-element': 'document.body.appendChild(document.createElement("div")).classList.add("own");',
+            'modal': 'new obsidian.Modal(this.app).open();',
+        };
+        for (const [identifier, styling] of Object.entries(stylings)) {
+            await installAndLoadPlugin(harness, { manifest: manifestOf(identifier), styles: '.' + identifier + ' { color: red; }',
+                mainSource: pluginSource('class ExamplePlugin extends obsidian.Plugin { onload() { ' + styling + ' } }') });
+        }
+        await settle();
+        const styling = Object.keys(stylings).filter((identifier) => activitiesOf(harness, identifier).includes('styles'));
+        assert.deepEqual(styling, ['body-class', 'body-class-helper', 'body-class-name', 'body-variable', 'body-style', 'empty-style', 'note-style']);
+        assert.equal(harness.window.document.body.classList.contains('minimal-scheme'), true, 'the calls still do what they did');
+        assert.match(harness.window.document.body.getAttribute('style'), /--accent: red/);
     } finally {
         harness.close();
     }

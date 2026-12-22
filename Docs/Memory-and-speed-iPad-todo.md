@@ -111,7 +111,19 @@ Measured 2026-12-19 in the Release app on the simulator (main 13fbc8c4), footpri
 
 The embed shows about 1,060 × 880 points, 15 MB of pixels at the screen's scale, and holds 48 MB of surfaces.
 
-- [ ] Name the 8 surfaces of 4.1 MB, in an embed and in a tab: PDFKit's tiles of the page on screen and, it seems, of the next page. If the next page is tiled before it is scrolled to, find whether PDFKit can be kept from doing so without a blank page while scrolling.
-- [ ] Name the embed's 4 surfaces of 3.3 MB for a 4-page PDF showing one page, which may be the canvases of its pages off screen inside the embed, and let go of those that are.
-- [ ] Name what makes the opening peak of a note of 8 PDF embeds twice its settled footprint (205 against 103 MB), with `malloc_history -highWaterMark` (`MallocStackLogging=full`).
-- [ ] Measure two panes: two PDFs side by side, and a note with embeds beside a PDF.
+Measured again 2026-12-21 in a Debug build of the tree on 9adc0267 (own iPad Pro 13-inch (M5) simulator, iOS 27.2, in portrait), with the layers of the running app listed by lldb: each layer's contents name their surface.
+
+- [x] Name the 8 surfaces of 4.1 MB, in an embed and in a tab. Done 2026-12-21: they are PDFKit's page tiles (`PDFPageLayerTile`), 1,026 × 1,026 pixels each, 4 for the page on screen and 4 for the page after it, which PDFKit draws before it is scrolled to. In the embed the next page lies wholly below the embed's edge, so its 16.6 MB show nothing. The tiles have a fixed size: the page's 1,438 × 1,111 pixels (6.1 MB) take 4 tiles of 16.6 MB. PDFKit has no public setting for the tile's size or for drawing the next page ahead, and a page drawn only once it is scrolled to would show blank first, so both stay.
+- [x] Name the embed's 4 surfaces of 3.3 MB. Done 2026-12-21: they are the PencilKit tiles (930 × 930 pixels) of the ink of the page on screen, not of pages off screen as supposed: the pages after it have a canvas each and no tile. Nothing off screen is there to let go of. In a tab of the same PDF, 10 of the smaller surfaces are the tiles of page 1's ink, and 5 (8.5 MB) those of page 4, which PDFKit had laid out below the screen.
+- [x] Name what makes the opening peak of a note of 8 PDF embeds twice its settled footprint. Done 2026-12-21 on a made-up note of 8 copies of `Dense formula sheet.pdf` (1,500 strokes a page): peak 153 to 157 MB, settled 114 to 118 MB. Of the 181 MB live at the high-water mark (`malloc_history -highWaterMark`, which counts pictures and stacks too), 50.6 MB are `PDFPageInkRenderer.picture`, drawing the combined-ink pictures: 38 MB are the strokes PDFKit reads in the renderer's own copy of each PDF, which goes 3 s after the last picture (section 7), and 11 MB the pictures. The rest is 18 MB for the pages' canvases (15.6 MB of it PencilKit's drawing resources, made once), 13 MB PencilKit's cache of the strokes, 8 MB the index's first scan and 7 MB `PDFLoader`.
+- [x] Measure two panes. Done 2026-12-21, each opened by itself after a relaunch:
+
+  | Shown | Footprint | Peak | IOSurface |
+  | --- | --- | --- | --- |
+  | `Written in Graphite.pdf` in one tab | 90 MB | 105 MB | 61.6 MB in 31 |
+  | It beside `Dense formula sheet.pdf` | 140 MB | 256 MB | 37.9 MB in 20 |
+  | A note with its embed beside `Dense formula sheet.pdf` | 129 MB | 228 MB | 24.5 MB in 17 |
+
+  Two panes hold fewer surfaces than one, as their pages are drawn smaller.
+- [ ] Make the opening's peak smaller: draw the combined-ink pictures of one PDF at a time and let go of its copy before the next PDF's is read (38 MB of the peak above). `Sources/GraphiteUI/PDFPageInkRenderer.swift`.
+- [ ] Decide whether an embed that is only read needs a PencilKit canvas: without one until Annotate is chosen, the embed above would hold 13.3 MB less, and PDFKit would draw the page's ink, which costs main-thread time on a densely written page (HUNT-344). `Sources/GraphiteUI/EmbeddedPDFViewer.swift`, `GraphitePDFView.swift`.

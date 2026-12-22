@@ -6,8 +6,8 @@
  *              view in its own tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.15
- * Date: 19/12/2026
+ * Version: 0.16
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -142,7 +142,7 @@ extension CommunityPluginHost {
     ///   base's own tab, shown live.
     func openBasesView(type viewType: String, viewName: String, viewIndex: Int, source: BaseSource, result: BaseQueryResult,
         embedWidth: CGFloat? = nil) async -> String? {
-        await startForFirstUse()
+        await startForFirstUse(of: waitingPlugins(offeringBasesView: viewType))
         guard isRuntimeRunning, pluginBasesViews[viewType] != nil else { return nil }
         let openingIdentifier = UUID().uuidString
         var message = Self.basesMessage(result)
@@ -338,7 +338,11 @@ extension WorkspaceModel {
     func takePluginViewsToRestore(from saved: SavedTabLayout) {
         for (tabID, pluginView) in layout.pluginViewsToRestore { document(for: tabID).restorablePluginView = pluginView }
         restorableSidebarPluginViews = (saved.sidebarPluginViews ?? [], saved.shownSidebarPluginViewType)
-        if hasPluginViewsToRestore { communityPlugins.startForFirstUseSoon() } // plugins waiting for their first use
+        let viewTypes = pluginViewTypesToRestore
+        let waitingForAView = communityPlugins.waitingPlugins.filter { _, entry in
+            !CommunityPluginStartRecord.details(of: entry.activities, after: "registersView:").isDisjoint(with: viewTypes)
+        }
+        communityPlugins.startForFirstUseSoon(of: Set(waitingForAView.keys))
     }
 
     /// Opens the plugin views Graphite showed when it last closed, once the plugins have

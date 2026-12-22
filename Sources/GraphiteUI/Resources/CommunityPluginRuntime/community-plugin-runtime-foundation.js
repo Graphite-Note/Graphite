@@ -6,8 +6,8 @@
  *              and the utility functions and library loaders the obsidian module exports.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 19/12/2026
+ * Version: 0.11
+ * Date: 21/12/2026
  */
 
 // The base of Graphite's runtime for Obsidian community plugins: the channel to the
@@ -87,6 +87,10 @@
     /// use (`CommunityPluginStartOnFirstUse.swift`): `listens:<object>:<event>` for a listener on
     /// the vault, the metadata cache or the workspace, `writes` for a change to a file outside the
     /// plugin's own folder, `suggests` for an editor suggest, `showsFiles` for a view of file types.
+    /// Others say which plugin goes with which: `uses:<plugin>` for asking for a plugin that waits,
+    /// `setsGlobal:<name>` for a global set as it loads, `registersView:<type>` for a view of its own,
+    /// `opensLinks:<action>` for the `obsidian://` links it handles, and `styles` for classes, variables
+    /// or style sheets it gives the page, which notes shown with the vault's theme take.
     /// Graphite hears each once per plugin; the runtime's own code names no plugin and is not told.
     const toldPluginActivities = new Set();
     runtime.notePluginActivity = function notePluginActivity(activity, pluginIdentifier) {

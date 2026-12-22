@@ -5,8 +5,8 @@
  * Description: Plugins, their loading and API, and the messages Graphite sends the runtime.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.23
- * Date: 19/12/2026
+ * Version: 0.24
+ * Date: 21/12/2026
  */
 
 // Loading and running Obsidian community plugins: `App`, `Plugin`, the module loader that
@@ -471,6 +471,7 @@
 
         registerView(viewType, viewCreator) {
             const workspace = this.app.workspace;
+            runtime.notePluginActivity('registersView:' + viewType, this.manifest.id);
             workspace.viewCreatorsByType.set(viewType, viewCreator);
             for (const leaf of workspace.pluginLeaves.slice()) {
                 const waiting = leaf.waitingViewState;
@@ -538,6 +539,7 @@
         }
 
         registerObsidianProtocolHandler(action, handler) {
+            runtime.notePluginActivity('opensLinks:' + action, this.manifest.id);
             runtime.protocolHandlers.set(action, handler);
             this.register(() => { if (runtime.protocolHandlers.get(action) === handler) runtime.protocolHandlers.delete(action); });
         }
@@ -621,18 +623,80 @@
     class PluginManager {
         constructor(app) {
             this.app = app;
-            this.plugins = {};
+            /// The enabled plugins that wait for their first use, with the globals each was seen setting.
+            this.waitingPlugins = new Map();
+            // Plugins read `app.plugins.plugins[id]` directly: asking for a waiting one starts it, and
+            // finds nothing until it has loaded, as while Obsidian itself is starting.
+            this.plugins = new Proxy({}, {
+                get: (loadedPlugins, name) => {
+                    if (!(name in loadedPlugins)) this.noteUseOfWaitingPlugin(name);
+                    return loadedPlugins[name];
+                },
+                has: (loadedPlugins, name) => {
+                    if (!(name in loadedPlugins)) this.noteUseOfWaitingPlugin(name);
+                    return name in loadedPlugins;
+                },
+            });
             this.manifests = {};
             this.enabledPlugins = new Set();
             this.styleElementsByPlugin = new Map();
         }
         getPlugin(pluginIdentifier) { return this.plugins[pluginIdentifier] || null; }
 
+        // MARK: Plugins that wait for their first use
+
+        /// Lists the enabled plugins Graphite has not loaded yet. Each counts as enabled, and a stand-in
+        /// for each global it sets (`DataviewAPI`, `omnisearch`) starts it when another plugin reads it.
+        waitForFirstUse(descriptions) {
+            for (const description of descriptions) {
+                const manifest = JSON.parse(description.manifestText);
+                const pluginIdentifier = manifest.id;
+                this.manifests[pluginIdentifier] = manifest;
+                this.enabledPlugins.add(pluginIdentifier);
+                const globalNames = (description.globalNames || []).filter((name) => !(name in globalScope));
+                this.waitingPlugins.set(pluginIdentifier, globalNames);
+                for (const name of globalNames) this.standInForGlobal(name, pluginIdentifier);
+            }
+        }
+        standInForGlobal(name, pluginIdentifier) {
+            Object.defineProperty(globalScope, name, {
+                configurable: true,
+                enumerable: false,
+                get: () => { this.noteUseOfWaitingPlugin(pluginIdentifier); return undefined; },
+                set: (value) => { Object.defineProperty(globalScope, name, { value, configurable: true, enumerable: true, writable: true }); },
+            });
+        }
+        /// The plugin loads or is turned off: nothing stands in for it any more.
+        stopWaiting(pluginIdentifier) {
+            for (const name of this.waitingPlugins.get(pluginIdentifier) || []) {
+                const property = Object.getOwnPropertyDescriptor(globalScope, name);
+                if (property && property.get) delete globalScope[name];
+            }
+            this.waitingPlugins.delete(pluginIdentifier);
+        }
+        /// Tells Graphite that the running plugin asked for one that waits, which starts it now and, the
+        /// next time the vault opens, together with the plugin that uses it.
+        noteUseOfWaitingPlugin(pluginIdentifier) {
+            if (!this.waitingPlugins.has(pluginIdentifier)) return;
+            const callingPlugin = runtime.callingPluginIdentifier();
+            if (callingPlugin && callingPlugin !== pluginIdentifier) runtime.notePluginActivity('uses:' + pluginIdentifier, callingPlugin);
+        }
+        /// The globals a plugin set as it loaded, by which other plugins find it. Names a bundler or a
+        /// library keeps for itself say nothing of the plugin.
+        noteGlobals(pluginIdentifier, namesBefore) {
+            for (const name of Object.getOwnPropertyNames(globalScope)) {
+                if (namesBefore.has(name) || name.startsWith('_') || /webpack|regeneratorRuntime/i.test(name)) continue;
+                runtime.notePluginActivity('setsGlobal:' + name, pluginIdentifier);
+            }
+        }
+
         /// Evaluates a plugin's `main.js` as Obsidian does, as a CommonJS module, and loads it.
         async loadPlugin(description) {
             const manifest = description.manifest;
             const pluginIdentifier = manifest.id;
+            this.stopWaiting(pluginIdentifier);
             if (this.plugins[pluginIdentifier]) await this.unloadPlugin(pluginIdentifier);
+            const globalNamesBefore = new Set(Object.getOwnPropertyNames(globalScope));
             this.manifests[pluginIdentifier] = manifest;
             if (description.styles) {
                 const styleElement = globalScope.document.createElement('style');
@@ -653,6 +717,7 @@
                 this.plugins[pluginIdentifier] = plugin;
                 this.enabledPlugins.add(pluginIdentifier);
                 await plugin.load();
+                this.noteGlobals(pluginIdentifier, globalNamesBefore);
                 if (description.isEnabledByPerson && plugin.onUserEnable) plugin.onUserEnable();
                 runtime.fileViewsChanged();
                 checkFileViewsOverTheNextSeconds();
@@ -676,6 +741,7 @@
         }
 
         async unloadPlugin(pluginIdentifier) {
+            this.stopWaiting(pluginIdentifier);
             const plugin = this.plugins[pluginIdentifier];
             if (plugin) {
                 try { plugin.unload(); } catch (error) { console.error(error); }
@@ -862,7 +928,7 @@
         Object.assign(registry, {
             viewByType,
             typeByExtension: {},
-            registerView(viewType, viewCreator) { workspace.viewCreatorsByType.set(viewType, viewCreator); registry.trigger('view-registered', viewType); },
+            registerView(viewType, viewCreator) { runtime.notePluginActivity('registersView:' + viewType); workspace.viewCreatorsByType.set(viewType, viewCreator); registry.trigger('view-registered', viewType); },
             unregisterView(viewType) { workspace.viewCreatorsByType.delete(viewType); registry.trigger('view-unregistered', viewType); },
             getViewCreatorByType(viewType) { return workspace.viewCreatorsByType.get(viewType); },
             isExtensionRegistered(extension) { return Object.prototype.hasOwnProperty.call(registry.typeByExtension, extension); },
@@ -1294,6 +1360,7 @@
             app.secretStorage.adoptSecrets(message.vault.secrets);
             if (message.compatibleApiVersion) runtime.compatibleApiVersion = message.compatibleApiVersion;
             app.workspace.lastOpenFiles = message.recentFiles || [];
+            app.plugins.waitForFirstUse(message.waitingPlugins || []);
             runtime.configurePlatform(message.device || {});
             applyTheme(message.appearance);
             app.vault.appearanceConfiguration = message.vault.appearanceConfiguration || {};

@@ -5,8 +5,8 @@
  * Description: Plugins' items in Graphite's file and editor menus, and the menus plugins show.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -31,6 +31,16 @@ final class CommunityPluginMenuItemAction: NSObject {
 extension CommunityPluginHost {
     /// How long Graphite waits for plugins to fill a menu before showing it without them.
     static let menuTimeout: Duration = .seconds(2)
+
+    /// Shows a menu's items as a native dialog and returns the position of the one chosen.
+    func showMenu(_ items: [[String: Any]], title: String = "") async -> Int? {
+        pendingMenu?.finish(choosing: nil)
+        let menuItems = Self.menuItems(items)
+        guard !menuItems.isEmpty else { return nil }
+        return await withCheckedContinuation { continuation in
+            pendingMenu = CommunityPluginMenuRequest(title: title, items: menuItems, continuation: continuation)
+        }
+    }
 
     /// A menu's items as the runtime sends them; an item without a position is left out.
     static func menuItems(_ items: [[String: Any]]) -> [CommunityPluginMenuRequest.Item] {

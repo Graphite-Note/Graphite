@@ -6,8 +6,8 @@
  *              and taps sent back.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.17
- * Date: 19/12/2026
+ * Version: 0.18
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -128,7 +128,7 @@ final class CommunityPluginShownCodeBlock {
         case .view, .embeddedBasesView: return
         }
         message.merge(host.sectionInformation(for: request)) { _, new in new }
-        await host.startForFirstUse()
+        await host.startForFirstUse(of: host.pluginsDrawing(request.kind))
         do {
             let answer = try await host.send(message, timeout: Self.drawingTimeout)
             guard self.request == request, drawingNumber == thisDrawing else { return }
@@ -157,7 +157,6 @@ final class CommunityPluginShownCodeBlock {
             firstLine: nil, lineCount: 0)
         host.shownCodeBlocks[blockIdentifier] = self
         showLastCopy(of: embeddedRequest, in: host)
-        await host.startForFirstUse()
         do {
             let answer = try await host.send(["operation": "view.attach", "blockIdentifier": blockIdentifier, "leafIdentifier": viewIdentifier,
                                               "isEmbedded": embeddedRequest != nil, "width": Double(size.width), "height": Double(size.height)],
@@ -299,7 +298,7 @@ extension CommunityPluginHost {
     /// Whether the plugin that draws `language` has yet to load: it waits for its first use or is starting.
     func isStartingPlugin(drawingLanguage language: String) -> Bool {
         guard let owner = codeBlockLanguageOwners[language] else { return false }
-        return isWaitingForFirstUse || loadStates[owner] != .loaded
+        return loadStates[owner] != .loaded
     }
 
     /// Whether plugins change how notes read, so the reading view offers sections to them.

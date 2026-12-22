@@ -5,8 +5,8 @@
  * Description: How a community plugin's panels, modals and notices are presented over the workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 01/11/2026
+ * Version: 0.10
+ * Date: 21/12/2026
  */
 
 import SwiftUI
@@ -254,7 +254,7 @@ struct CommunityPluginPresentation: ViewModifier {
             .onChange(of: host.pluginStyleSheets) { workspace.scheduleThemeRefresh() }
             .onChange(of: host.pluginBodyClasses) { workspace.scheduleThemeRefresh() }
             .onChange(of: host.pluginBodyStyle) { workspace.scheduleThemeRefresh() }
-            .onChange(of: workspace.preferences.usesVaultTheme) { workspace.scheduleThemeRefresh() }
+            .onChange(of: workspace.preferences.usesVaultTheme) { host.startPluginsThatStyleNotesIfNeeded(); workspace.scheduleThemeRefresh() }
             .onChange(of: host.requestedSettingsPlugin) { _, requestedPlugin in
                 if requestedPlugin != nil { showSettings() }
             }

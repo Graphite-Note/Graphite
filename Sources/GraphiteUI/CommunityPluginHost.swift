@@ -6,8 +6,8 @@
  *              Graphite.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.40
- * Date: 19/12/2026
+ * Version: 0.41
+ * Date: 21/12/2026
  */
 
 import Foundation
@@ -234,9 +234,17 @@ final class CommunityPluginHost {
         }
     }
     private(set) var runtimePhase = RuntimePhase.stopped
-    /// Plugins on for the vault wait for their first use (`CommunityPluginStartOnFirstUse.swift`): every
-    /// enabled one only draws, and what they offered when they last ran stands in for them.
-    private(set) var isWaitingForFirstUse = false
+    /// The enabled plugins that wait for their first use, as they only draw (`CommunityPluginStartOnFirstUse.swift`),
+    /// with what each offered when it last ran, which stands in for it.
+    private(set) var waitingPlugins: [String: CommunityPluginStartRecord.Plugin] = [:] { didSet { showContributions() } }
+    /// The plugins on their way after a first use, whose recorded offers stand in until they have loaded.
+    private(set) var startingPlugins: [String: CommunityPluginStartRecord.Plugin] = [:] { didSet { showContributions() } }
+    /// What the loaded plugins offer, as the runtime sent it.
+    @ObservationIgnored private(set) var loadedContributions = CommunityPluginContributions() { didSet { showContributions() } }
+    /// The plugins this run has loaded or tried to load.
+    @ObservationIgnored private var pluginsTriedInThisRun: Set<String> = []
+    /// Whether plugins are loading one after another; one whose first use comes meanwhile is loaded after them.
+    @ObservationIgnored private var isLoadingPlugins = false
     @ObservationIgnored var startLearning = CommunityPluginStartLearning()
     /// Whether a runtime exists, from its start until its stop has finished.
     var isRuntimeRunning: Bool { runtimePhase != .stopped }
@@ -371,7 +379,7 @@ final class CommunityPluginHost {
         if isTurnedOn {
             await listAndStartPlugins() // not read at vault open while plugins were off
         } else {
-            leaveWaitingForFirstUse(keepingRecordedContributions: false)
+            letNoPluginWait()
             await stopRuntime()
         }
     }
@@ -412,54 +420,90 @@ final class CommunityPluginHost {
         defer { isStartingPlugins = false }
         await reloadInventory()
         guard let workspace else { return }
-        if runtimePhase == .stopped, isTurnedOnForVault, let recorded = await recordedContributionsIfEveryPluginWaits() {
-            waitForFirstUse(offering: recorded)
-            return
-        }
+        if runtimePhase == .stopped, isTurnedOnForVault { waitingPlugins = await pluginsThatCanWait() }
         await startIfNeeded(workspace)
+        startPluginsThatStyleNotesIfNeeded() // The vault's theme may have been read after it was decided which plugins wait.
     }
 
-    /// Leaves the plugins waiting for their first use, with what they offered when they last ran standing in for them.
-    private func waitForFirstUse(offering recorded: [String: CommunityPluginStartRecord.Plugin]) {
-        isWaitingForFirstUse = true
-        codeBlockLanguageOwners = Self.codeBlockLanguageOwners(from: recorded)
-        codeBlockLanguages = Set(codeBlockLanguageOwners.keys)
-        postProcessingPluginIdentifiers = recorded.keys.sorted().filter { pluginIdentifier in recorded[pluginIdentifier]?.drawsSections == true }
-        startLearning.offeredBasesViewTypes = Set(recorded.values.flatMap(\.basesViewTypes))
-        commands = Self.commands(from: recorded)
-        ribbonActions = Self.ribbonActions(from: recorded)
-        pluginsWithSettings = Set(recorded.filter { _, entry in entry.hasSettingTab }.keys)
+    /// Shows what the loaded plugins offer, with the recorded offers of those waiting or starting.
+    private func showContributions() {
+        let shown = loadedContributions.adding(waitingPlugins.merging(startingPlugins) { waiting, _ in waiting })
+        if shown.commands != commands { commands = shown.commands }
+        if shown.ribbonActions != ribbonActions { ribbonActions = shown.ribbonActions }
+        if shown.codeBlockLanguageOwners != codeBlockLanguageOwners { codeBlockLanguageOwners = shown.codeBlockLanguageOwners }
+        let languages = Set(shown.codeBlockLanguageOwners.keys)
+        if languages != codeBlockLanguages { codeBlockLanguages = languages }
+        if shown.postProcessingPluginIdentifiers != postProcessingPluginIdentifiers { postProcessingPluginIdentifiers = shown.postProcessingPluginIdentifiers }
+        if shown.pluginsWithSettings != pluginsWithSettings { pluginsWithSettings = shown.pluginsWithSettings }
     }
 
-    /// The plugins stop waiting: they start, keeping what stands in for them until their own arrives, or are
-    /// turned off or left, and nothing stands in any more.
-    func leaveWaitingForFirstUse(keepingRecordedContributions: Bool) {
-        guard isWaitingForFirstUse else { return }
-        isWaitingForFirstUse = false
-        startLearning.offeredBasesViewTypes = []
-        guard !keepingRecordedContributions else { return }
-        codeBlockLanguages = []
-        codeBlockLanguageOwners = [:]
-        postProcessingPluginIdentifiers = []
-        commands = []
-        ribbonActions = []
-        pluginsWithSettings = []
+    /// The plugins are turned off or left: none waits or is on its way any more.
+    private func letNoPluginWait() {
+        waitingPlugins = [:]
+        finishStarting(Set(startingPlugins.keys))
     }
 
-    /// The first use's start: the bases waiting for a plugin's view wait while it runs.
-    func startWaitingPlugins() async {
+    /// The first use of `pluginIdentifiers`: those that wait load now, in the running page or in one that starts for them.
+    func startWaitingPlugins(_ pluginIdentifiers: Set<String>) {
         guard let workspace else { return }
-        isStartingPlugins = true
-        await startIfNeeded(workspace)
-        isStartingPlugins = false
-        startLearning.firstUseStart = nil
+        let started = waitingPlugins.filter { pluginIdentifier, _ in pluginIdentifiers.contains(pluginIdentifier) }
+        startingPlugins.merge(started) { _, latest in latest }
+        waitingPlugins = waitingPlugins.filter { pluginIdentifier, _ in started[pluginIdentifier] == nil }
+        if runtimePhase == .running, let webView {
+            guard !isLoadingPlugins else { return } // The loading under way takes them up.
+            isLoadingPlugins = true
+            Task {
+                await loadPluginsThatNoLongerWait(in: webView, finishingEach: true)
+                if self.webView === webView { isLoadingPlugins = false }
+            }
+        } else {
+            isStartingPlugins = true
+            Task {
+                await startIfNeeded(workspace)
+                isStartingPlugins = false
+                if runtimePhase == .stopped { finishStarting(Set(startingPlugins.keys)) } // It could not start.
+            }
+        }
+    }
+
+    /// Loads the enabled plugins that do not wait and that this run has not loaded yet, in the list's order, until none
+    /// is left. With `finishingEach`, whatever waits for a plugin goes on as soon as that one has loaded, and what the
+    /// plugins did is recorded at the end; the start of the runtime does both once the layout is ready.
+    private func loadPluginsThatNoLongerWait(in pluginWebView: WKWebView, finishingEach: Bool) async {
+        guard let root = workspace?.folderAccess?.root else { return }
+        while webView === pluginWebView, runtimePhase == .running, let plugin = inventory.plugins.first(where: { plugin in
+            enabledList.isEnabled(plugin.id) && waitingPlugins[plugin.id] == nil && !pluginsTriedInThisRun.contains(plugin.id)
+        }) {
+            pluginsTriedInThisRun.insert(plugin.id)
+            // What this run learns is recorded under the code it ran, read before the plugin loads its code and settings.
+            let fingerprints = await Self.fingerprints(of: [plugin], root: root)
+            startLearning.fingerprintsOfLoadingPlugins.merge(fingerprints) { _, latest in latest }
+            guard webView === pluginWebView else { return }
+            await load(plugin, isEnabledByPerson: false)
+            guard finishingEach, webView === pluginWebView else { continue }
+            if workspace?.hasPluginViewsToRestore == true { await workspace?.restorePluginViews() }
+            finishStarting([plugin.id])
+        }
+        guard finishingEach, webView === pluginWebView else { return }
+        startLearning.fingerprints.merge(startLearning.fingerprintsOfLoadingPlugins) { _, latest in latest }
+        startLearning.fingerprintsOfLoadingPlugins = [:]
+        startRecordDidChange()
+    }
+
+    /// The plugins have loaded, or are not going to: their own offers stand alone, and whatever waited for them goes on.
+    private func finishStarting(_ pluginIdentifiers: Set<String>) {
+        let stillStarting = startingPlugins.filter { pluginIdentifier, _ in !pluginIdentifiers.contains(pluginIdentifier) }
+        if stillStarting.count != startingPlugins.count { startingPlugins = stillStarting }
+        for pluginIdentifier in pluginIdentifiers {
+            for waiter in startLearning.startWaiters.removeValue(forKey: pluginIdentifier) ?? [] { waiter.resume() }
+        }
     }
 
     /// The vault is being left: plugins unload first, as when Obsidian closes a vault.
     func vaultWillClose() async {
         // A start asked for while the runtime stops must not run in the vault being left.
         isTurnedOnForVault = false
-        leaveWaitingForFirstUse(keepingRecordedContributions: false)
+        letNoPluginWait()
         await stopRuntime()
         inventory = CommunityPluginInventory(plugins: [], unreadableFolders: [])
         enabledList = CommunityPluginList()
@@ -502,21 +546,22 @@ final class CommunityPluginHost {
         inventory.plugins.filter { plugin in enabledList.isEnabled(plugin.id) && plugin.compatibility.canLoad }
     }
 
-    /// Starts the runtime when plugins are turned on and at least one is enabled.
+    /// Starts the runtime when plugins are turned on and at least one is enabled that does not wait for its first use.
     private func startIfNeeded(_ workspace: WorkspaceModel) async {
         guard isTurnedOnForVault, let store = workspace.store, let root = workspace.folderAccess?.root,
               let vaultIdentifier = workspace.currentVaultIdentifier else { return }
-        let enabledPlugins = inventory.plugins.filter { plugin in enabledList.isEnabled(plugin.id) }
-        guard !enabledPlugins.isEmpty else { return }
+        guard pluginsEnabledToRun.contains(where: { plugin in waitingPlugins[plugin.id] == nil }) else { return }
         if runtimePhase.isStopping {
             runtimePhase = .stopping(startsAgain: true)
             return
         }
         guard runtimePhase == .stopped else { return }
-        leaveWaitingForFirstUse(keepingRecordedContributions: true)
         runtimePhase = .running
+        isLoadingPlugins = true
+        pluginsTriedInThisRun = []
         startLearning.activities = [:]
-        let codeFingerprints = Task { await Self.fingerprints(of: enabledPlugins, root: root) } // read before the plugins load code and settings
+        startLearning.fingerprints = [:]
+        startLearning.fingerprintsOfLoadingPlugins = [:]
         // The runtime's own presenter: it hears Graphite's saves and other apps' changes,
         // and coordinating the plugins' writes with it keeps them from coming back as changes.
         // Plugins that waited for their first use read the vault as it is when they start.
@@ -572,17 +617,17 @@ final class CommunityPluginHost {
             return
         }
         await startRuntime(in: workspace, webView: pluginWebView)
-        for plugin in enabledPlugins {
-            guard webView === pluginWebView else { return }
-            await load(plugin, isEnabledByPerson: false)
-        }
+        await loadPluginsThatNoLongerWait(in: pluginWebView, finishingEach: false)
         guard webView === pluginWebView else { return }
         _ = try? await send(["operation": "plugins.layoutReady"])
         guard webView === pluginWebView else { return }
         await workspace.restorePluginViews()
+        guard webView === pluginWebView else { return }
         activeDocumentDidChange()
-        startLearning.fingerprints = await codeFingerprints.value // what this run learns is recorded under the code it ran
-        startRecordDidChange()
+        finishStarting(pluginsTriedInThisRun)
+        // Those whose first use came while the others were loading.
+        await loadPluginsThatNoLongerWait(in: pluginWebView, finishingEach: true)
+        if webView === pluginWebView { isLoadingPlugins = false }
     }
 
     private func waitForPageLoad() async {
@@ -657,6 +702,7 @@ final class CommunityPluginHost {
                 "compatibleApiVersion": CommunityPluginCompatibility.providedApiVersion,
                 "recentFiles": workspace.recentFiles.paths.prefix(50).map(\.rawValue),
                 "styles": styles,
+                "waitingPlugins": try JSONSerialization.jsonObject(with: JSONEncoder().encode(waitingPluginDescriptions())),
             ])
         } catch {
             guard webView === startedWebView, runtimePhase == .running else { return }
@@ -722,15 +768,11 @@ final class CommunityPluginHost {
         isPageLoaded = false
         for waiter in pageLoadWaiters { waiter.resume() }
         pageLoadWaiters = []
-        commands = []
-        ribbonActions = []
+        loadedContributions = CommunityPluginContributions()
+        isLoadingPlugins = false
         pluginViews = []
         hasRestoredViews = false
         shownSidebarViewIdentifier = nil
-        pluginsWithSettings = []
-        codeBlockLanguages = []
-        codeBlockLanguageOwners = [:]
-        postProcessingPluginIdentifiers = []
         hasFileMenuItems = false
         hasEditorMenuItems = false
         hasEditorSuggestions = false
@@ -759,6 +801,8 @@ final class CommunityPluginHost {
             await startIfNeeded(workspace)
             isStartingPlugins = false
         }
+        // A first use the runtime did not live to answer waits no longer; one asked for while it stopped has been started.
+        if runtimePhase == .stopped { finishStarting(Set(startingPlugins.keys)) }
     }
 
     // MARK: Plugins
@@ -820,13 +864,17 @@ final class CommunityPluginHost {
             return
         }
         if isEnabled {
-            if runtimePhase == .running { await load(plugin, isEnabledByPerson: true) } else { await startIfNeeded(workspace) }
+            if runtimePhase == .running {
+                pluginsTriedInThisRun.insert(pluginIdentifier)
+                await load(plugin, isEnabledByPerson: true)
+            } else {
+                await startIfNeeded(workspace)
+            }
         } else {
             if isRuntimeRunning { _ = try? await send(["operation": "plugin.unload", "pluginIdentifier": plugin.id]) }
-            if isWaitingForFirstUse {
-                if let recorded = await recordedContributionsIfEveryPluginWaits() { waitForFirstUse(offering: recorded) }
-                else { leaveWaitingForFirstUse(keepingRecordedContributions: false) }
-            }
+            pluginsTriedInThisRun.remove(pluginIdentifier)
+            waitingPlugins[pluginIdentifier] = nil
+            finishStarting([pluginIdentifier])
             loadStates[plugin.id] = plugin.compatibility.canLoad ? .notStarted : .notLoadable(Self.describe(plugin.compatibility))
             unsupportedFeatures[plugin.id] = nil
             runtimeProblems[plugin.id] = nil
@@ -1093,7 +1141,7 @@ final class CommunityPluginHost {
         let pluginIdentifier = message["pluginIdentifier"] as? String
         switch operation {
         case "commands.changed":
-            commands = (message["commands"] as? [[String: Any]] ?? []).compactMap { command in
+            loadedContributions.commands = (message["commands"] as? [[String: Any]] ?? []).compactMap { command in
                 guard let identifier = command["commandIdentifier"] as? String, let name = command["name"] as? String else { return nil }
                 let hotkeys = (command["hotkeys"] as? [NSDictionary] ?? []).compactMap { hotkey in
                     KeyCombination(obsidianModifiers: hotkey["modifiers"] as? [String] ?? [], key: hotkey["key"] as? String ?? "")
@@ -1102,7 +1150,7 @@ final class CommunityPluginHost {
                                               pluginIdentifier: command["pluginIdentifier"] as? String, defaultCombinations: hotkeys)
             }
         case "ribbon.changed":
-            ribbonActions = (message["items"] as? [[String: Any]] ?? []).compactMap { item in
+            loadedContributions.ribbonActions = (message["items"] as? [[String: Any]] ?? []).compactMap { item in
                 guard let identifier = item["ribbonIdentifier"] as? String, let owner = item["pluginIdentifier"] as? String else { return nil }
                 return CommunityPluginRibbonAction(id: identifier, pluginIdentifier: owner, title: item["title"] as? String ?? "")
             }
@@ -1129,9 +1177,7 @@ final class CommunityPluginHost {
             }
             revealView(identifier, replacesCurrentTab: replacesCurrentTab)
         case "codeBlocks.changed":
-            let languages = Set(message["languages"] as? [String] ?? [])
-            codeBlockLanguageOwners = message["owners"] as? [String: String] ?? [:]
-            if languages != codeBlockLanguages { codeBlockLanguages = languages }
+            loadedContributions.codeBlockLanguageOwners = message["owners"] as? [String: String] ?? [:]
         case "editor.listenersChanged":
             hasEditorSuggestions = message["hasEditorSuggestions"] as? Bool == true
             hasEditorChangeListeners = message["hasEditorChangeListeners"] as? Bool == true
@@ -1155,8 +1201,7 @@ final class CommunityPluginHost {
             hasFileMenuItems = message["hasFileMenuItems"] as? Bool == true
             hasEditorMenuItems = message["hasEditorMenuItems"] as? Bool == true
         case "postProcessors.changed":
-            let pluginIdentifiers = message["pluginIdentifiers"] as? [String] ?? []
-            if pluginIdentifiers != postProcessingPluginIdentifiers { postProcessingPluginIdentifiers = pluginIdentifiers }
+            loadedContributions.postProcessingPluginIdentifiers = message["pluginIdentifiers"] as? [String] ?? []
         case "styles.changed":
             updatePluginStyleSheets(message["styles"] as? String ?? pluginStyleSheets)
             let bodyClasses = message["bodyClasses"] as? String ?? "", bodyStyle = message["bodyStyle"] as? String ?? ""
@@ -1174,7 +1219,8 @@ final class CommunityPluginHost {
             ExternalLinkOpener.open(address)
         case "plugin.settingTabChanged":
             if let pluginIdentifier {
-                if message["hasSettingTab"] as? Bool == true { pluginsWithSettings.insert(pluginIdentifier) } else { pluginsWithSettings.remove(pluginIdentifier) }
+                if message["hasSettingTab"] as? Bool == true { loadedContributions.pluginsWithSettings.insert(pluginIdentifier) }
+                else { loadedContributions.pluginsWithSettings.remove(pluginIdentifier) }
             }
         case "plugin.activity":
             if let pluginIdentifier, let activity = message["activity"] as? String { pluginDid(activity, pluginIdentifier: pluginIdentifier) }
@@ -1241,53 +1287,16 @@ final class CommunityPluginHost {
         if styles != pluginStyleSheets { pluginStyleSheets = styles }
     }
 
-    // MARK: Notices and menus
-
-    func showNotice(_ message: String, pluginIdentifier: String?) {
-        let pluginName = pluginIdentifier.flatMap(pluginName(of:))
-        // A plugin that keeps failing the same way (retried writes) shows its problem once.
-        guard !notices.contains(where: { notice in notice.message == message && notice.pluginName == pluginName }) else { return }
-        let noticeIdentifier = "graphite-" + UUID().uuidString
-        notices.append(CommunityPluginNotice(id: noticeIdentifier, message: message, pluginName: pluginName))
-        if notices.count > 4 { notices.removeFirst() }
-        scheduleNoticeRemoval(noticeIdentifier, afterMilliseconds: 6000)
-    }
+    // MARK: Plugins' links and names
 
     /// Hands a link's action to the plugin that registered it (`registerObsidianProtocolHandler`),
-    /// starting the plugins first when the vault has them on; false when no plugin took it.
+    /// starting that plugin first when it waits for its first use; false when no plugin took it.
     func openPluginLink(action: String, parameters: [String: String]) async -> Bool {
-        await startForFirstUse()
+        await startForFirstUse(of: waitingPlugins(openingLinksWith: action))
         if runtimePhase != .running, let workspace { await startIfNeeded(workspace) }
         guard runtimePhase == .running else { return false }
         let answer = try? await send(["operation": "protocol.open", "action": action, "parameters": parameters], timeout: .seconds(10))
         return answer?["isHandled"] as? Bool == true
-    }
-
-    /// A tap on a plugin's notice, or on one of its buttons: the runtime clicks the notice or
-    /// the button, as a click does in Obsidian, and the notice goes.
-    func tapNotice(_ noticeIdentifier: String, actionIndex: Int?) {
-        notices.removeAll { notice in notice.id == noticeIdentifier }
-        guard isRuntimeRunning, !noticeIdentifier.hasPrefix("graphite-") else { return }
-        var message: [String: Any] = ["operation": "notice.tap", "noticeIdentifier": noticeIdentifier]
-        if let actionIndex { message["actionIndex"] = actionIndex }
-        Task { _ = try? await send(message, timeout: .seconds(5)) }
-    }
-
-    private func scheduleNoticeRemoval(_ noticeIdentifier: String, afterMilliseconds milliseconds: Int) {
-        Task {
-            try? await Task.sleep(for: .milliseconds(milliseconds))
-            notices.removeAll { notice in notice.id == noticeIdentifier }
-        }
-    }
-
-    /// Shows a menu's items as a native dialog and returns the position of the one chosen.
-    func showMenu(_ items: [[String: Any]], title: String = "") async -> Int? {
-        pendingMenu?.finish(choosing: nil)
-        let menuItems = Self.menuItems(items)
-        guard !menuItems.isEmpty else { return nil }
-        return await withCheckedContinuation { continuation in
-            pendingMenu = CommunityPluginMenuRequest(title: title, items: menuItems, continuation: continuation)
-        }
     }
 
     func pluginName(of pluginIdentifier: String) -> String? {

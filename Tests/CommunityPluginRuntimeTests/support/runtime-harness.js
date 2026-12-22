@@ -143,6 +143,7 @@ async function startRuntime(options) {
             device: { isPhone: false },
             appearance: 'light',
             recentFiles: [],
+            waitingPlugins: settings.waitingPlugins || [],
         });
         if (answer.failure) throw new Error(answer.failure.message);
         harness.app = runtime.app;

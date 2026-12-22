@@ -2,23 +2,24 @@
  * File: CommunityPluginHostStartOnFirstUseTests.swift
  * ---------------------------------------------------
  * Layer: Tests
- * Description: Plugins that only draw wait for their first use when the vault opens again; a plugin seen
+ * Description: Each plugin that only draws waits for its own first use when the vault opens again; a plugin seen
  *              listening to the person's actions or writing notes, or whose code or settings changed, starts
  *              with the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 21/12/2026
  */
 import XCTest
 import GraphiteCore
 @testable import GraphiteUI
 import GraphiteTestSupport
 
-/// The plugins' page costs 80 MB or more as soon as it starts. When every enabled plugin only draws
-/// (code blocks, sections, base views, commands), the vault opens without it, and the first block,
-/// command, ribbon action or settings page that needs a plugin starts it. What each plugin does is
-/// learnt while it runs and kept across launches (`CommunityPluginStartRecord`).
+/// The plugins' page costs 80 MB or more as soon as it starts, and a plugin's index of the vault more. A
+/// plugin that only draws (code blocks, sections, base views, commands) is not started with the vault: the
+/// first block, command, ribbon action or settings page that needs it, or a running plugin that asks for
+/// it, starts it, and the others go on waiting. What each plugin does is learnt while it runs and kept
+/// across launches (`CommunityPluginStartRecord`).
 @MainActor
 final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
     private let testBed = CommunityPluginHostTestBed()
@@ -45,6 +46,18 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         const { Plugin } = require('obsidian');
         module.exports = class FollowerPlugin extends Plugin {
             onload() { this.registerEvent(this.app.workspace.on('file-open', () => {})); }
+        };
+        """)
+
+    /// Gives the page's body a class and a variable that themes and snippets read, as a theme's own settings plugin does.
+    private static let stylingPlugin: CommunityPluginHostTestBed.PluginSource = ("styler", """
+        'use strict';
+        const { Plugin } = require('obsidian');
+        module.exports = class StylerPlugin extends Plugin {
+            onload() {
+                document.body.classList.add('tinted-headings');
+                document.body.style.setProperty('--heading-tint', 'teal');
+            }
         };
         """)
 
@@ -178,15 +191,16 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         XCTAssertFalse(host.isStartingPlugin(drawingLanguage: "greeting"))
     }
 
-    func testANoteUsesTheWaitingPluginsThroughItsBlocksOrItsInlineQueries() {
-        let languages: Set<String> = ["dataview", "greeting"]
-        let prefixes = ["=", "$="]
-        XCTAssertTrue(CommunityPluginStartRecord.noteUsesWaitingPlugins("Intro\n```dataview\nLIST\n```\n", languages: languages, inlineQueryPrefixes: []))
-        XCTAssertTrue(CommunityPluginStartRecord.noteUsesWaitingPlugins("> ~~~Greeting {.wide}\n> world\n> ~~~\n", languages: languages, inlineQueryPrefixes: []))
-        XCTAssertTrue(CommunityPluginStartRecord.noteUsesWaitingPlugins("Total: `= this.count`\n", languages: [], inlineQueryPrefixes: prefixes))
-        XCTAssertTrue(CommunityPluginStartRecord.noteUsesWaitingPlugins("Total: `$= dv.pages().length`\n", languages: [], inlineQueryPrefixes: prefixes))
-        XCTAssertFalse(CommunityPluginStartRecord.noteUsesWaitingPlugins("```swift\nlet a = 1\n```\n`code`\n", languages: languages, inlineQueryPrefixes: prefixes))
-        XCTAssertFalse(CommunityPluginStartRecord.noteUsesWaitingPlugins("Total: `= this.count`\n", languages: languages, inlineQueryPrefixes: []))
+    func testANoteUsesThePluginsOfItsBlocksAndItsInlineQueries() {
+        func pluginsUsed(_ text: String, prefixes: [String] = ["=", "$="]) -> Set<String> {
+            CommunityPluginStartRecord.pluginsUsed(inNote: text, languageOwners: ["dataview": "dataview", "greeting": "greeter"], inlineQueryPrefixes: prefixes)
+        }
+        XCTAssertEqual(pluginsUsed("Intro\n```dataview\nLIST\n```\n"), ["dataview"])
+        XCTAssertEqual(pluginsUsed("> ~~~Greeting {.wide}\n> world\n> ~~~\n"), ["greeter"])
+        XCTAssertEqual(pluginsUsed("Total: `= this.count`\n"), ["dataview"])
+        XCTAssertEqual(pluginsUsed("Total: `$= dv.pages().length`\n\n```greeting\n```\n"), ["dataview", "greeter"])
+        XCTAssertEqual(pluginsUsed("```swift\nlet a = 1\n```\n`code`\n"), [])
+        XCTAssertEqual(pluginsUsed("Total: `= this.count`\n", prefixes: []), [])
     }
 
     func testDataviewsInlineQueryPrefixesComeFromItsSettingsOrItsDefaults() {
@@ -211,7 +225,7 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
     func testAPluginListeningToTheVaultWaitsAndReadsTheVaultAsItIsWhenItStarts() async throws {
         let vault = try testBed.makeVault(plugins: [Self.indexingPlugin], files: ["Note.md": "```count\n```\n", "Other.md": "Other.\n"])
         let workspace = try await runOnce(vault, plugins: [Self.indexingPlugin]) { record in
-            record.plugins["indexer"]?.activities == ["listens:vault:modify"] && record.plugins["indexer"]?.codeBlockLanguages == ["count"]
+            record.plugins["indexer"]?.activities.contains("listens:vault:modify") == true && record.plugins["indexer"]?.codeBlockLanguages == ["count"]
         }
 
         let host = try await reopen(vault, in: workspace, pluginCount: 1)
@@ -219,7 +233,7 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         // Another app (or Graphite's editor) changes a note while the plugin waits.
         try Data("Changed.\n".utf8).write(to: vault.appendingPathComponent("Other.md"))
 
-        await host.startForFirstUse() // as the first block the plugin draws would
+        await host.startForFirstUse(of: ["indexer"]) // as the first block the plugin draws would
         try await waitUntil("the plugin reads the note as it is when it starts", timeoutSeconds: 10) {
             (try? await self.testBed.evaluate("return window.otherText;", in: host)) as? String == "Changed.\n"
         }
@@ -273,7 +287,104 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         }
     }
 
-    func testAPluginSeenFollowingOpenedNotesStartsTheVaultsPluginsWhenItOpens() async throws {
+    // MARK: Each plugin's own first use
+
+    /// Draws `farewell` blocks and has a ribbon button.
+    private static let otherDrawingPlugin: CommunityPluginHostTestBed.PluginSource = ("parting", """
+        'use strict';
+        const { Plugin } = require('obsidian');
+        module.exports = class PartingPlugin extends Plugin {
+            onload() {
+                this.registerMarkdownCodeBlockProcessor('farewell', (source, element) => { element.createEl('b', { text: 'Goodbye ' + source.trim() }); });
+                this.addRibbonIcon('hand', 'Leave', () => { window.saidGoodbye = true; });
+            }
+        };
+        """)
+
+    /// Draws `borrowed` blocks with what another plugin (`greeter`) says it is.
+    private static let askingPlugin: CommunityPluginHostTestBed.PluginSource = ("asker", """
+        'use strict';
+        const { Plugin } = require('obsidian');
+        module.exports = class AskerPlugin extends Plugin {
+            onload() {
+                this.registerMarkdownCodeBlockProcessor('borrowed', (source, element) => {
+                    const greeter = this.app.plugins.getPlugin('greeter');
+                    element.setText(greeter ? 'With ' + greeter.manifest.id : 'Alone');
+                });
+            }
+        };
+        """)
+
+    private func draw(_ language: String, source: String, in host: CommunityPluginHost) async throws -> String {
+        let block = CommunityPluginShownCodeBlock(host: host)
+        defer { block.release() }
+        await block.draw(CommunityPluginReadingBlockRequest(kind: .codeBlock(language: language), source: source, note: try VaultPath("Note.md"), firstLine: 0, lineCount: 3),
+                         width: 400)
+        guard case .drawn(let html) = block.appearance else {
+            XCTFail("The “\(language)” block is not drawn: \(block.appearance)")
+            return ""
+        }
+        return html
+    }
+
+    func testDrawingOnePluginsBlockStartsThatPluginAloneAndTheOtherAtItsOwnFirstUse() async throws {
+        let plugins = [Self.drawingPlugin, Self.otherDrawingPlugin]
+        let vault = try testBed.makeVault(plugins: plugins, files: ["Note.md": Self.note])
+        let workspace = try await runOnce(vault, plugins: plugins) { record in
+            record.plugins["greeter"]?.commands.isEmpty == false && record.plugins["parting"]?.ribbonTitles == ["Leave"]
+        }
+
+        let host = try await reopen(vault, in: workspace, pluginCount: 2)
+        XCTAssertEqual(Set(host.waitingPlugins.keys), ["greeter", "parting"])
+        XCTAssertNil(host.webView)
+        let greeting = try await draw("greeting", source: "world", in: host)
+        XCTAssertTrue(greeting.contains("Hello world"), greeting)
+        XCTAssertEqual(host.loadStates["greeter"], .loaded)
+        XCTAssertEqual(host.loadStates["parting"], .notStarted, "The other plugin goes on waiting.")
+        XCTAssertEqual(Set(host.waitingPlugins.keys), ["parting"])
+        XCTAssertEqual(host.codeBlockLanguages, ["greeting", "farewell"], "What the waiting plugin draws is still known.")
+        XCTAssertEqual(host.commands.map(\.id), ["greeter:say"], "A plugin's own command replaces the recorded one.")
+        XCTAssertFalse(host.isStartingPlugin(drawingLanguage: "greeting"))
+        XCTAssertTrue(host.isStartingPlugin(drawingLanguage: "farewell"))
+
+        let ribbonAction = try XCTUnwrap(host.ribbonActions.first { action in action.title == "Leave" })
+        await host.run(ribbonAction)
+        XCTAssertEqual(host.loadStates["parting"], .loaded, "Its ribbon button starts it, in the page that runs already.")
+        let saidGoodbye = try await testBed.evaluate("return window.saidGoodbye === true;", in: host) as? Bool
+        XCTAssertEqual(saidGoodbye, true)
+        XCTAssertFalse(host.isWaitingForFirstUse)
+        XCTAssertEqual(host.ribbonActions.filter { action in action.title == "Leave" }.count, 1)
+        XCTAssertTrue(host.notices.isEmpty, "Nothing says the plugin is starting once it has.")
+        let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        try await waitUntil("both are recorded under the code they ran") {
+            let record = host.startRecord(for: vaultIdentifier)
+            return record.plugins["greeter"]?.codeBlockLanguages == ["greeting"] && record.plugins["parting"]?.codeBlockLanguages == ["farewell"]
+        }
+    }
+
+    func testAPluginThatAsksForAWaitingOneStartsItAndNextTimeTheyStartTogether() async throws {
+        let plugins = [Self.askingPlugin, Self.drawingPlugin]
+        let vault = try testBed.makeVault(plugins: plugins, files: ["Note.md": Self.note])
+        let workspace = try await runOnce(vault, plugins: plugins) { record in
+            record.plugins["asker"]?.codeBlockLanguages == ["borrowed"] && record.plugins["greeter"]?.codeBlockLanguages == ["greeting"]
+        }
+
+        let host = try await reopen(vault, in: workspace, pluginCount: 2)
+        let first = try await draw("borrowed", source: "", in: host)
+        XCTAssertTrue(first.contains("Alone"), "Asked for the first time, the plugin is not there yet: \(first)")
+        try await waitUntil("asking for it starts it", timeoutSeconds: 30) { host.loadStates["greeter"] == .loaded }
+        let second = try await draw("borrowed", source: " ", in: host)
+        XCTAssertTrue(second.contains("With greeter"), second)
+        let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        try await waitUntil("the use is recorded") { host.startRecord(for: vaultIdentifier).plugins["asker"]?.activities.contains("uses:greeter") == true }
+
+        let laterHost = try await reopen(vault, in: workspace, pluginCount: 2)
+        XCTAssertEqual(Set(laterHost.waitingPlugins.keys), ["asker", "greeter"])
+        let later = try await draw("borrowed", source: "", in: laterHost)
+        XCTAssertTrue(later.contains("With greeter"), "The plugins start together: \(later)")
+    }
+
+    func testAPluginFollowingOpenedNotesStartsWithTheVaultBesideOneThatWaits() async throws {
         let plugins = [Self.drawingPlugin, Self.listeningPlugin]
         let vault = try testBed.makeVault(plugins: plugins, files: ["Note.md": Self.note])
         let workspace = try await runOnce(vault, plugins: plugins) { record in
@@ -281,10 +392,61 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         }
 
         let host = try await reopen(vault, in: workspace, pluginCount: 2)
-        XCTAssertFalse(host.isWaitingForFirstUse)
-        try await waitUntil("both plugins start with the vault", timeoutSeconds: 30) {
-            host.loadStates["greeter"] == .loaded && host.loadStates["follower"] == .loaded
+        try await waitUntil("the plugin that follows the person starts with the vault", timeoutSeconds: 30) { host.loadStates["follower"] == .loaded }
+        XCTAssertEqual(host.loadStates["greeter"], .notStarted)
+        XCTAssertEqual(Set(host.waitingPlugins.keys), ["greeter"])
+        XCTAssertEqual(host.commands.map(\.id), ["greeter:say"], "The waiting plugin's command is listed beside what the running one offers.")
+        let greeting = try await draw("greeting", source: "world", in: host)
+        XCTAssertTrue(greeting.contains("Hello world"), greeting)
+    }
+
+    func testAFirstUseWhileOtherPluginsStartWithTheVaultLoadsThePluginAfterThem() async throws {
+        let plugins = [Self.drawingPlugin, Self.listeningPlugin]
+        let vault = try testBed.makeVault(plugins: plugins, files: ["Note.md": Self.note])
+        let workspace = try await runOnce(vault, plugins: plugins) { record in
+            record.plugins["follower"]?.activities.contains("listens:workspace:file-open") == true && record.plugins["greeter"]?.codeBlockLanguages == ["greeting"]
         }
+
+        _ = try await testBed.openWorkspace(at: vault, expectedPluginCount: 2, in: workspace)
+        let host = workspace.communityPlugins
+        try await waitUntil("the vault's start begins", timeoutSeconds: 30) { host.isRuntimeRunning && host.isWaitingForFirstUse }
+        let greeting = try await draw("greeting", source: "world", in: host)
+        XCTAssertTrue(greeting.contains("Hello world"), greeting)
+        XCTAssertEqual(host.loadStates["follower"], .loaded)
+    }
+
+    func testAPluginTurnedOffWhileItWaitsOffersNothingMoreAndTheOthersWaitOn() async throws {
+        let plugins = [Self.drawingPlugin, Self.otherDrawingPlugin]
+        let vault = try testBed.makeVault(plugins: plugins, files: ["Note.md": Self.note])
+        let workspace = try await runOnce(vault, plugins: plugins) { record in
+            record.plugins["greeter"]?.codeBlockLanguages == ["greeting"] && record.plugins["parting"]?.codeBlockLanguages == ["farewell"]
+        }
+
+        let host = try await reopen(vault, in: workspace, pluginCount: 2)
+        await host.setEnabled(try XCTUnwrap(host.inventory.plugins.first { plugin in plugin.id == "greeter" }), false)
+        XCTAssertEqual(Set(host.waitingPlugins.keys), ["parting"])
+        XCTAssertEqual(host.codeBlockLanguages, ["farewell"])
+        XCTAssertTrue(host.commands.isEmpty)
+        XCTAssertNil(host.webView)
+    }
+
+    func testWhichPluginsWaitIsDecidedForEachOfThem() {
+        func entry(_ activities: Set<String> = []) -> CommunityPluginStartRecord.Plugin { CommunityPluginStartRecord.Plugin(fingerprint: "same", activities: activities) }
+        let record = CommunityPluginStartRecord(plugins: [
+            "calendar": entry(["listens:workspace:file-open", "registersView:calendar"]), "drawer": entry(), "changed": entry(),
+            "viewer": entry(["registersView:board"]), "helper": entry(["uses:library"]), "library": entry(), "writer": entry(["writes", "uses:helper"]),
+        ])
+        func waiting(_ enabledPlugins: [String], viewTypes: Set<String> = []) -> Set<String> {
+            var fingerprints = Dictionary(uniqueKeysWithValues: enabledPlugins.map { pluginIdentifier in (pluginIdentifier, "same") })
+            fingerprints["changed"] = "another"
+            return Set(record.waitingPlugins(among: enabledPlugins, fingerprints: fingerprints, viewTypesToRestore: viewTypes, showsVaultStyles: false).keys)
+        }
+        XCTAssertEqual(waiting(["calendar", "changed", "drawer", "unseen"]), ["drawer"], "A plugin that follows the person, is new or changed keeps none of the others from waiting.")
+        XCTAssertEqual(waiting(["drawer", "viewer"], viewTypes: ["board"]), ["drawer"], "A view to show again starts its plugin.")
+        XCTAssertEqual(waiting(["drawer", "viewer"], viewTypes: ["another-view"]), ["drawer", "viewer"])
+        XCTAssertEqual(waiting(["helper", "library", "drawer"]), ["helper", "library", "drawer"])
+        XCTAssertEqual(waiting(["helper", "library", "drawer", "writer"]), ["drawer"], "The plugins a starting one uses, and those these use, start with it.")
+        XCTAssertEqual(record.withPluginsTheyUse(["writer"]), ["writer", "helper", "library"])
     }
 
     func testAPluginSeenWritingANoteStartsWhenTheVaultOpens() async throws {
@@ -294,6 +456,26 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         let host = try await reopen(vault, in: workspace, pluginCount: 1)
         XCTAssertFalse(host.isWaitingForFirstUse)
         try await waitUntil("the plugin starts with the vault", timeoutSeconds: 30) { host.loadStates["writer"] == .loaded }
+    }
+
+    func testAPluginThatStylesThePageStartsWithAVaultThatShowsASnippetAndWaitsInOneThatShowsNone() async throws {
+        let plugins = [Self.stylingPlugin, Self.drawingPlugin]
+        let vault = try testBed.makeVault(plugins: plugins, files: ["Note.md": Self.note, ".obsidian/snippets/headings.css": "h1 { color: var(--heading-tint); }"])
+        let workspace = try await runOnce(vault, plugins: plugins) { record in
+            record.plugins["styler"]?.activities.contains("styles") == true && record.plugins["greeter"] != nil
+        }
+        let hostWithoutStyles = try await reopen(vault, in: workspace, pluginCount: 2)
+        XCTAssertEqual(Set(hostWithoutStyles.waitingPlugins.keys), ["styler", "greeter"], "Without a theme or snippets, notes take no plugin's styles.")
+
+        workspace.updateVaultAppearance { appearance in appearance.enabledCssSnippets = ["headings"] }
+        try await waitUntil("a snippet turned on starts the plugin that styles the page", timeoutSeconds: 30) { hostWithoutStyles.loadStates["styler"] == .loaded }
+        XCTAssertEqual(Set(hostWithoutStyles.waitingPlugins.keys), ["greeter"])
+        await workspace.saveVaultAppearanceNow()
+
+        let host = try await reopen(vault, in: workspace, pluginCount: 2)
+        XCTAssertEqual(Set(host.waitingPlugins.keys), ["greeter"])
+        try await waitUntil("the plugin's variables reach the notes' theme", timeoutSeconds: 30) { host.pluginBodyStyle.contains("--heading-tint") }
+        XCTAssertTrue(host.pluginBodyClasses.contains("tinted-headings"))
     }
 
     func testAPluginWhoseCodeChangedStartsWhenTheVaultOpens() async throws {
@@ -308,14 +490,16 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
     }
 
     func testOnlyListeningToTheVaultAndItsIndexLetsAPluginWait() {
-        XCTAssertTrue(CommunityPluginStartRecord.waitsForFirstUse([]))
-        XCTAssertTrue(CommunityPluginStartRecord.waitsForFirstUse(["listens:vault:modify", "listens:metadataCache:resolved",
-                                                                   "listens:workspace:layout-change"]))
-        XCTAssertFalse(CommunityPluginStartRecord.waitsForFirstUse(["listens:workspace:file-open"]))
-        XCTAssertFalse(CommunityPluginStartRecord.waitsForFirstUse(["listens:workspace:editor-menu"]))
-        XCTAssertFalse(CommunityPluginStartRecord.waitsForFirstUse(["writes"]))
-        XCTAssertFalse(CommunityPluginStartRecord.waitsForFirstUse(["suggests"]))
-        XCTAssertFalse(CommunityPluginStartRecord.waitsForFirstUse(["showsFiles"]))
+        func waits(_ activities: Set<String>, showsVaultStyles: Bool = false) -> Bool {
+            CommunityPluginStartRecord.waitsForFirstUse(activities, showsVaultStyles: showsVaultStyles)
+        }
+        XCTAssertTrue(waits([]))
+        XCTAssertTrue(waits(["listens:vault:modify", "listens:metadataCache:resolved", "listens:workspace:layout-change"], showsVaultStyles: true))
+        for activity in ["listens:workspace:file-open", "listens:workspace:editor-menu", "writes", "suggests", "showsFiles"] {
+            XCTAssertFalse(waits([activity]), activity)
+        }
+        XCTAssertTrue(waits(["styles"]))
+        XCTAssertFalse(waits(["styles"], showsVaultStyles: true), "Notes shown with the vault's theme take the plugin's styles.")
     }
 
     func testTheFingerprintChangesWithTheVersionTheSizeTheModificationTimeOrTheSettings() {

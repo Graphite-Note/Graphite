@@ -5,8 +5,8 @@
  * Description: Plugins' code blocks, sections and views drawn in the page and copied to Graphite, and live views.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.13
- * Date: 26/11/2026
+ * Version: 0.14
+ * Date: 21/12/2026
  */
 
 // Plugins' code blocks in Graphite's native reading view, and the links plugins draw.
@@ -421,8 +421,61 @@
             if (isHead || target === globalScope.document.body) { scheduleStyleNotification(); return; }
         }
     });
+    /// Whether a style element a plugin adds can change how notes look: every one but those whose rules
+    /// all name the class Svelte gives a component's own elements. One added empty is filled later, as
+    /// Style Settings fills its own.
+    function canStyleNotes(element) {
+        if (!element || element.nodeName !== 'STYLE') return false;
+        const rules = (element.textContent || '').split('}').map((rule) => rule.split('{')[0].trim()).filter(Boolean);
+        return rules.length === 0 || rules.some((selectors) => !selectors.includes('.svelte-'));
+    }
+
+    /// Runs `didCall` with the arguments of each call of `object`'s own `names`, which only the page's
+    /// body and head get, so other elements lose no time.
+    function observeCalls(object, names, didCall) {
+        for (const name of names) {
+            const original = object[name];
+            if (typeof original !== 'function') continue;
+            Object.defineProperty(object, name, { configurable: true, writable: true, enumerable: false, value: function observedCall(...values) {
+                didCall(values);
+                return original.apply(this, values);
+            } });
+        }
+    }
+
+    /// Tells Graphite which plugins style the page (`styles`): the classes and variables a plugin sets on
+    /// the body, the style elements it adds to the head or body and the style sheets it has the page adopt.
+    /// Notes shown with the vault's theme or snippets take these, so such a plugin cannot wait then.
+    function observeWhoStylesThePage() {
+        const { body, head } = globalScope.document;
+        const noteStyling = () => runtime.notePluginActivity('styles');
+        // The runtime's own classes (a modal shown for a plugin) are not the plugin's.
+        observeCalls(body.classList, ['add', 'remove', 'toggle', 'replace'],
+            ([className]) => { if (!String(className).startsWith('graphite-')) noteStyling(); });
+        observeCalls(body.style, ['setProperty', 'removeProperty'], noteStyling);
+        observeCalls(body, ['setAttribute', 'removeAttribute'], ([name]) => { if (/^(class|style)$/i.test(name)) noteStyling(); });
+        for (const parent of [head, body]) {
+            observeCalls(parent, ['appendChild', 'append', 'prepend', 'insertBefore', 'replaceChild', 'insertAdjacentElement'],
+                (values) => { if (values.some(canStyleNotes)) noteStyling(); });
+        }
+        for (const [object, name] of [[body, 'className'], [body.style, 'cssText'], [globalScope.document, 'adoptedStyleSheets']]) {
+            let owner = object;
+            while (owner && !Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
+            const property = owner && Object.getOwnPropertyDescriptor(owner, name);
+            if (!property || !property.set || !property.configurable) continue;
+            const isList = name === 'adoptedStyleSheets'; // Plugins read this one to add to the list itself.
+            Object.defineProperty(object, name, {
+                configurable: true,
+                enumerable: property.enumerable,
+                get() { if (isList) noteStyling(); return property.get.call(this); },
+                set(value) { noteStyling(); property.set.call(this, value); },
+            });
+        }
+    }
+
     // The runtime's scripts run in the page's head, before its body exists.
     function observeStyles() {
+        observeWhoStylesThePage();
         styleObserver.observe(globalScope.document.head, { childList: true, subtree: true, characterData: true });
         styleObserver.observe(globalScope.document.body, { attributes: true, attributeFilter: ['class', 'style'] });
         scheduleStyleNotification();

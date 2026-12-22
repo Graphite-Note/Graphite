@@ -46,6 +46,7 @@ extension CommunityPluginHost {
     /// Sends the vault's theme, snippets and appearance settings to the page again, after
     /// they changed in Graphite, in Obsidian, or in the theme and snippet files.
     func vaultStylesDidChange() {
+        startPluginsThatStyleNotesIfNeeded()
         guard isRuntimeRunning else { return }
         styleUpdateTask?.cancel()
         styleUpdateTask = Task {
