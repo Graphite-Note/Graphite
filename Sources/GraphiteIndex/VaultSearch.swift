@@ -5,8 +5,8 @@
  * Description: Places in the note that matched, in order. Empty when only the name matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 28/11/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -805,64 +805,6 @@ extension VaultIndex {
 
     /// At most this many tags are kept for suggestions read once and filtered as the person types.
     public static let maximumTagsKeptForSuggestions = 20_000
-
-    /// Every level of every tag (`course` and `course/math` for `#course/math`), each with
-    /// the notes that have it or a tag nested under it, for the Tags view's nested list.
-    public nonisolated func nestedTagCounts() async throws -> [TagCount] {
-        try await readOnAReader { database in
-            // Tags that differ only in capitals, in any language, are one tag and count their notes once.
-            database.add(function: Self.foldedKeyFunction)
-            let rows = try Row.fetchAll(database, sql: """
-                WITH RECURSIVE levels(tag, rest, path) AS (
-                  SELECT CASE WHEN instr(tag, '/') > 0 THEN substr(tag, 1, instr(tag, '/') - 1) ELSE tag END,
-                         CASE WHEN instr(tag, '/') > 0 THEN substr(tag, instr(tag, '/') + 1) ELSE '' END, path FROM tags
-                  UNION ALL
-                  SELECT tag || '/' || CASE WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1) ELSE rest END,
-                         CASE WHEN instr(rest, '/') > 0 THEN substr(rest, instr(rest, '/') + 1) ELSE '' END, path
-                  FROM levels WHERE rest != ''
-                )
-                SELECT MIN(tag) AS tag, COUNT(DISTINCT path) AS fileCount FROM levels WHERE tag != '' GROUP BY \(Self.foldedKeyFunctionName)(tag)
-                """)
-            return rows.map { row in TagCount(tag: row["tag"], fileCount: row["fileCount"]) }
-        }
-    }
-}
-
-/// A property name used in the vault, how many notes use it, and a few of its values, from
-/// which its type is inferred when `types.json` does not assign one.
-public struct PropertyUsage: Sendable {
-    public let key: String
-    public let fileCount: Int
-    public let sampleValues: [BaseFrontmatterNode]
-}
-
-extension VaultIndex {
-    /// Every property name in the vault, names differing only in capitals counted once, as
-    /// Obsidian counts them.
-    public nonisolated func propertyUsages(sampleCount: Int = 5) async throws -> [PropertyUsage] {
-        try await readOnAReader { database in
-            let counts = try Row.fetchAll(database, sql: """
-                SELECT key, COUNT(DISTINCT path) AS fileCount FROM properties GROUP BY key COLLATE NOCASE
-                """)
-            let sampleRows = try Row.fetchAll(database, sql: """
-                SELECT key, node FROM (
-                  SELECT key, node, ROW_NUMBER() OVER (PARTITION BY key COLLATE NOCASE ORDER BY rowid) AS sampleNumber FROM properties
-                ) WHERE sampleNumber <= ?
-                """, arguments: [sampleCount])
-            let decoder = JSONDecoder()
-            var samplesByKey: [String: [BaseFrontmatterNode]] = [:]
-            for row in sampleRows {
-                let key: String = row["key"]
-                let encodedNode: String = row["node"]
-                guard let node = try? decoder.decode(BaseFrontmatterNode.self, from: Data(encodedNode.utf8)) else { continue }
-                samplesByKey[key.lowercased(), default: []].append(node)
-            }
-            return counts.map { row in
-                let key: String = row["key"]
-                return PropertyUsage(key: key, fileCount: row["fileCount"], sampleValues: samplesByKey[key.lowercased()] ?? [])
-            }
-        }
-    }
 
     /// Notes with a property named `key`, ignoring capitals.
     public func paths(withPropertyKey key: String) throws -> [VaultPath] {

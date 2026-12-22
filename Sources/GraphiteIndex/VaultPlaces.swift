@@ -5,8 +5,8 @@
  * Description: Every note one of `propertyNames` places (`PlacedNote.propertyNames(vaultRoot:)`), with its icon, for the map.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 11/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -16,12 +16,13 @@ import GraphiteCore
 extension VaultIndex {
     /// Every note one of `propertyNames` places (`PlacedNote.propertyNames(vaultRoot:)`), for
     /// the map view. Only those properties' rows are read, through the index on their key, so
-    /// the cost follows the number of placed notes rather than the vault's size.
-    public func placedNotes(propertyNames: [String] = PlacedNote.defaultPropertyNames) throws -> [PlacedNote] {
+    /// the cost follows the number of placed notes rather than the vault's size. Read on a reader, so the map
+    /// does not wait for a scan's writes.
+    public nonisolated func placedNotes(propertyNames: [String] = PlacedNote.defaultPropertyNames) async throws -> [PlacedNote] {
         guard !propertyNames.isEmpty else { return [] }
         // The note's `icon` is read with its place, for its marker.
         let readNames = propertyNames + [NoteIcon.propertyKey]
-        return try readThroughTheWriter { database in
+        return try await readOnAReader { database in
             let condition = readNames.map { _ in "key = ? COLLATE NOCASE" }.joined(separator: " OR ")
             let rows = try Row.fetchAll(database, sql: "SELECT path, key, node FROM properties WHERE \(condition) ORDER BY path, position",
                                         arguments: StatementArguments(readNames))

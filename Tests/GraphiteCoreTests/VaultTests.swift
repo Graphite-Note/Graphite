@@ -25,6 +25,21 @@ final class VaultTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(VaultPath.self, from: Data(#"{"rawValue":"../outside.md"}"#.utf8)), "Stored paths are checked too.")
     }
 
+    /// Plain paths skip the checks and the normalization, which must not change what any path becomes.
+    func testPathsWrittenAsTheyAreStoredAndOthersComeOutTheSame() throws {
+        let expectedPaths = ["": "", "Note.md": "Note.md", "A/B/Note.md": "A/B/Note.md", "A//B": "A/B", "A/": "A", "./A": "A", "A/./B": "A/B", "A/../B": "B",
+                             "A/..": "", ".hidden/a": ".hidden/a", "...": "...", "A/...": "A/...", "..a/b": "..a/b", "a/b.": "a/b.", "a\\b": "a\\b",
+                             "E\u{301}t/Note.md": "\u{C9}t/Note.md"]
+        for (written, expected) in expectedPaths {
+            XCTAssertEqual(Array(try VaultPath(written).rawValue.utf8), Array(expected.utf8), written)
+        }
+        for rejected in ["/A", "/", "..", "../A", "A/../../B", "A\0B"] { XCTAssertThrowsError(try VaultPath(rejected), rejected) }
+        XCTAssertEqual(try VaultPath("A/B/Note.md").name, "Note.md")
+        XCTAssertEqual(try VaultPath("A/B/Note.md").parent.rawValue, "A/B")
+        XCTAssertEqual(try VaultPath("Note.md").parent, .root)
+        XCTAssertEqual(try VaultPath("Folder/\u{301}note.md").name, "\u{301}note.md")
+    }
+
     func testHiddenPaths() throws {
         XCTAssertTrue(try VaultPath(".obsidian/bookmarks.json").isHidden)
         XCTAssertTrue(try VaultPath("Course/.trash/Old.md").isHidden)

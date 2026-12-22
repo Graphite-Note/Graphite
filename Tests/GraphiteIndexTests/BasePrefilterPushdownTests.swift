@@ -6,12 +6,13 @@
  *              matching file is loaded however many there are, and bases over a 32,000-file index stay fast.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import XCTest
 import GraphiteCore
+import GRDB
 @testable import GraphiteIndex
 import GraphiteTestSupport
 
@@ -71,6 +72,8 @@ final class BasePrefilterPushdownTests: XCTestCase {
             let name = String(format: "Note %05d.\(fileExtension)", noteNumber)
             var markdown = "---\n"
             if !status.isEmpty { markdown += "status: \(status)\n" }
+            // A name with a letter outside ASCII, which every filter by property lets through.
+            if noteNumber % 40 == 0 { markdown += "État: \(noteNumber % 80 == 0 ? "reading" : "neuf")\n" }
             if noteNumber % 5 == 0 { markdown += "Rating: \(noteNumber % 10)\n" }
             markdown += "---\n" + tags.map { tag in "#\(tag)" }.joined(separator: " ") + "\n"
             files.append(IndexedFile(path: try VaultPath(folder.isEmpty ? name : folder + "/" + name), size: 1, modified: .now,
@@ -98,6 +101,8 @@ final class BasePrefilterPushdownTests: XCTestCase {
         ("filters: file.name == \"Note 00010.md\"", true),
         ("filters: file.basename == \"Note 00011\"", true),
         ("filters: file.hasProperty(\"rating\")", true),
+        ("filters: file.hasProperty(\"état\")", false),
+        ("filters: note[\"état\"] == \"reading\"", false),
         ("filters: status == \"reading\"", true),
         ("filters:\n  or:\n    - file.hasTag(\"recipe\")\n    - file.inFolder(\"Recipes\")", true),
         ("filters:\n  not:\n    - file.inFolder(\"Recipes\")", true),
@@ -127,6 +132,36 @@ final class BasePrefilterPushdownTests: XCTestCase {
                 XCTAssertLessThan(pushedDown.candidateCount, fileCount, "\(filters) narrows the files loaded")
             }
         }
+    }
+
+    /// A filter by property reads the rows of the names it asks for: a question about letters outside ASCII made it
+    /// read every property of the vault.
+    func testThePropertyNamesOutsideASCIIAreFoundAndAFilterReadsThroughTheNamesIndex() async throws {
+        let index = try XCTUnwrap(index)
+        try await index.update([IndexedFile(path: try VaultPath("Other names.md"), size: 1, modified: .now,
+                                            markdown: "---\nÉtat: neuf\nzone: a\nZone 2: b\nStraße: c\n---\n")], generation: "names")
+        let (names, plan) = try await index.databasePool.read { database in
+            let requirement = BasePropertyTextRequirement(key: "status", text: "reading")
+            let condition = try XCTUnwrap(try VaultIndex.supersetCondition(for: requirement, in: database))
+            let plan = try Row.fetchAll(database, sql: "EXPLAIN QUERY PLAN SELECT path FROM files WHERE \(condition.text)", arguments: condition.arguments)
+            return (try VaultIndex.propertyNamesOutsideASCII(in: database), plan.map { row -> String in row["detail"] })
+        }
+        XCTAssertEqual(Set(names), ["État", "Straße"])
+        XCTAssertTrue(plan.contains { step in step.contains("COVERING INDEX properties_key_path_node") }, plan.joined(separator: "; "))
+        XCTAssertFalse(plan.contains { step in step.hasPrefix("SCAN properties") }, plan.joined(separator: "; "))
+    }
+
+    func testThePropertyNamesOfTheFilesABaseLoaded() async throws {
+        let everyFile = try await index.baseRecords(matching: BaseRecordPrefilter())
+        let everyKey = try await index.basePropertyKeys(of: everyFile, limit: 300)
+        XCTAssertEqual(Set(everyKey), ["status", "Rating", "État"])
+        let withoutRating = BaseRecordBatch(records: everyFile.records.filter { record in !record.properties.contains { property in property.key == "Rating" } })
+        let fewerKeys = try await index.basePropertyKeys(of: withoutRating, limit: 300)
+        XCTAssertEqual(fewerKeys, ["status"])
+        let oneKey = try await index.basePropertyKeys(of: everyFile, limit: 1)
+        XCTAssertEqual(oneKey.count, 1)
+        let noKeys = try await index.basePropertyKeys(of: BaseRecordBatch(records: []), limit: 300)
+        XCTAssertEqual(noKeys, [])
     }
 
     func testANotLetsThroughEveryFileItsConditionCannotRuleOut() async throws {

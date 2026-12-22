@@ -4,11 +4,12 @@
  * Layer: Benchmarks
  * Description: Times a made-up vault of N notes: indexing, search, the graph read,
  *              a note's local graph against the whole-vault filter, and the graph layout; `bases`
- *              times a note of 14 embedded bases instead (BasesOfOneNoteBenchmark.swift).
+ *              times a note of 14 embedded bases instead (BasesOfOneNoteBenchmark.swift), and `work [N]` what an open
+ *              vault asks of its index (VaultWorkBenchmark.swift).
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -21,7 +22,7 @@ struct GraphiteBenchmarks {
     static let allowedRecordCounts = 1...1_000_000
     /// Results `VaultIndex.search` returns on its first page.
     static let searchPageSize = 50
-    static let usage = "Usage: GraphiteBenchmarks [record count, a whole number from 1 to 1000000; default 10000] | bases"
+    static let usage = "Usage: GraphiteBenchmarks [record count, a whole number from 1 to 1000000; default 10000] | bases | work [record count]"
 
     /// A query timed against the synthetic notes, with the notes it must find, so a query
     /// that silently stops matching cannot report a fast time.
@@ -51,6 +52,7 @@ struct GraphiteBenchmarks {
 
     static func main() async throws {
         if Array(CommandLine.arguments.dropFirst()) == [BasesOfOneNoteBenchmark.argument] { return try await BasesOfOneNoteBenchmark.run() }
+        if CommandLine.arguments.dropFirst().first == VaultWorkBenchmark.argument { return try await timeWork() }
         guard let requestedCount = recordCount(fromArguments: Array(CommandLine.arguments.dropFirst())) else {
             FileHandle.standardError.write(Data((usage + "\n").utf8))
             exit(EX_USAGE)
@@ -112,6 +114,18 @@ struct GraphiteBenchmarks {
         measureLocalGraph(graph, recordCount: requestedCount)
         measureLayout(graph)
         print("This measures an index on this Mac, not iPad/cloud/PDF performance.")
+    }
+
+    /// `work [record count]`: what an open vault asks of its index.
+    private static func timeWork() async throws {
+        guard let requestedCount = recordCount(fromArguments: Array(CommandLine.arguments.dropFirst(2))) else {
+            FileHandle.standardError.write(Data((usage + "\n").utf8))
+            exit(EX_USAGE)
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("GraphiteBenchmark-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) } // A temporary folder.
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try await VaultWorkBenchmark(directory: directory, noteCount: requestedCount).run()
     }
 
     private static func measureLayout(_ graph: LinkGraph) {

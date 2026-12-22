@@ -5,8 +5,8 @@
  * Description: Builds the graph view's data, and resolves links over names held in memory.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 04/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -25,24 +25,19 @@ extension VaultIndex {
         try await readOnAReader { database in
             let resolver = try GraphLinkResolver(database: database)
             let files = resolver.paths.compactMap { path in try? VaultPath(path) }
-            let rows = try Row.fetchAll(database, sql: "SELECT source, target, isWiki FROM links UNION SELECT path, target, 1 FROM property_links")
-            var resolvedByKey: [String: [String]] = [:]
+            var resolvedByLink: [GraphLinkResolver.FolderLink: [String]] = [:]
             var links: [(source: VaultPath, target: VaultPath)] = []
             var unresolvedLinks: [(source: VaultPath, target: String)] = []
-            for row in rows {
-                guard let source = try? VaultPath(row["source"] as String) else { continue }
-                let target: String = row["target"]
-                let isWiki: Bool = row["isWiki"]
+            try GraphLinkResolver.readEveryLink(in: database) { source, link in
+                let target = link.target
                 // Web pages and other apps' links are not notes.
-                guard !target.isEmpty, !Self.isExternalLink(target) else { continue }
-                // A link resolves the same way from every note in one folder.
-                let cacheKey = (isWiki ? "w" : "m") + source.parent.rawValue + "\u{0}" + target
+                guard !target.isEmpty, !Self.isExternalLink(target) else { return }
                 let resolved: [String]
-                if let cached = resolvedByKey[cacheKey] {
+                if let cached = resolvedByLink[link] {
                     resolved = cached
                 } else {
-                    resolved = resolver.resolve(target, from: source, isWiki: isWiki)
-                    resolvedByKey[cacheKey] = resolved
+                    resolved = resolver.resolve(target, from: source, isWiki: link.isWiki)
+                    resolvedByLink[link] = resolved
                 }
                 if let destination = resolved.first.flatMap({ path in try? VaultPath(path) }) {
                     links.append((source, destination))
@@ -96,13 +91,17 @@ extension VaultIndex {
 /// the vault, and a query per link takes seconds for a large vault. Names compare by the
 /// folded keys the index stores (`VaultIndex.foldedKey`), ignoring case for every letter.
 struct GraphLinkResolver: Sendable {
+    /// A link as every note of one folder writes it, which means the same file from each of them.
+    struct FolderLink: Hashable {
+        let isWiki: Bool
+        let folder: String
+        let target: String
+    }
+
     /// Every file, sorted as SQLite sorts them.
     let paths: [String]
     private let pathsByFoldedPath: [String: [String]]
     private let pathsByFoldedName: [String: [String]]
-    /// Files by the last component of their folded path, which a partial path's folded
-    /// suffix shares with every path it matches.
-    private let pathsByFoldedLastComponent: [String: [String]]
     private let pathsByFoldedAlias: [String: [String]]
     private let foldedPathsByPath: [String: String]
 
@@ -110,17 +109,22 @@ struct GraphLinkResolver: Sendable {
         var paths: [String] = []
         var pathsByFoldedPath: [String: [String]] = [:]
         var pathsByFoldedName: [String: [String]] = [:]
-        var pathsByFoldedLastComponent: [String: [String]] = [:]
         var foldedPathsByPath: [String: String] = [:]
-        for row in try Row.fetchAll(database, sql: "SELECT path, folded_path, folded_name FROM files ORDER BY path") {
-            let path: String = row["path"]
-            let foldedPath = (row["folded_path"] as String?) ?? VaultIndex.foldedKey(path)
-            let foldedName = (row["folded_name"] as String?) ?? VaultIndex.foldedKey((path as NSString).lastPathComponent)
+        let fileCount = try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM files") ?? 0
+        paths.reserveCapacity(fileCount)
+        pathsByFoldedPath.reserveCapacity(fileCount)
+        pathsByFoldedName.reserveCapacity(fileCount)
+        foldedPathsByPath.reserveCapacity(fileCount)
+        // Read one row at a time and by column number: a copy of each row, searched by column name, takes longer than the reading.
+        let files = try Row.fetchCursor(database, sql: "SELECT path, folded_path, folded_name FROM files ORDER BY path")
+        while let row = try files.next() {
+            let path: String = row[0]
+            let foldedPath = (row[1] as String?) ?? VaultIndex.foldedKey(path)
+            let foldedName = (row[2] as String?) ?? VaultIndex.foldedKey(VaultIndex.lastComponent(ofPath: path))
             paths.append(path)
             foldedPathsByPath[path] = foldedPath
             pathsByFoldedPath[foldedPath, default: []].append(path)
             pathsByFoldedName[foldedName, default: []].append(path)
-            pathsByFoldedLastComponent[Self.lastComponent(of: foldedPath), default: []].append(path)
         }
         var pathsByFoldedAlias: [String: [String]] = [:]
         for row in try Row.fetchAll(database, sql: "SELECT alias, folded_alias, path FROM aliases") {
@@ -130,9 +134,23 @@ struct GraphLinkResolver: Sendable {
         self.paths = paths
         self.pathsByFoldedPath = pathsByFoldedPath
         self.pathsByFoldedName = pathsByFoldedName
-        self.pathsByFoldedLastComponent = pathsByFoldedLastComponent
         self.pathsByFoldedAlias = pathsByFoldedAlias
         self.foldedPathsByPath = foldedPathsByPath
+    }
+
+    /// Hands every link of the vault, in note text and in properties, to `body` with the note it is in, sorted by note.
+    static func readEveryLink(in database: Database, _ body: (_ source: VaultPath, _ link: FolderLink) throws -> Void) throws {
+        let rows = try Row.fetchCursor(database, sql: "SELECT source, target, isWiki FROM links UNION SELECT path, target, 1 FROM property_links")
+        var source = VaultPath.root, folder = ""
+        while let row = try rows.next() {
+            let sourcePath: String = row[0]
+            if sourcePath != source.rawValue {
+                guard let nextSource = try? VaultPath(sourcePath) else { continue } // A row with no valid path links nothing.
+                source = nextSource
+                folder = source.parent.rawValue
+            }
+            try body(source, FolderLink(isWiki: row[2], folder: folder, target: row[1]))
+        }
     }
 
     func resolve(_ target: String, from source: VaultPath, isWiki: Bool) -> [String] {
@@ -146,15 +164,16 @@ struct GraphLinkResolver: Sendable {
             return matches
         }
         let part = WikiLinkResolver.comparisonKey(VaultIndex.lookupPathPart(of: target, isWiki: isWiki))
-        guard !part.isEmpty, !part.contains(":") else { return [] }
+        guard !part.isEmpty, !part.utf8.contains(UInt8(ascii: ":")) else { return [] }
         for fileName in WikiLinkResolver.fileNameVariants(for: part) {
             var matches: Set<String> = []
-            if part.contains("/") {
+            if part.utf8.contains(UInt8(ascii: "/")) {
                 // A partial path, such as `[[covers/Book cover.png]]`, names the end of a
                 // path, or the whole path when it starts at the vault root (`[[/Folder/Note]]`).
                 let isFromRoot = fileName.hasPrefix("/")
                 let pathSuffix = VaultIndex.foldedKey(isFromRoot ? String(fileName.drop { character in character == "/" }) : fileName)
-                for path in pathsByFoldedLastComponent[Self.lastComponent(of: pathSuffix)] ?? [] {
+                // A path with this ending has the ending's file name too.
+                for path in pathsByFoldedName[VaultIndex.lastComponent(ofPath: pathSuffix)] ?? [] {
                     guard let foldedPath = foldedPathsByPath[path] else { continue }
                     // A path from the root names that path only, as the index resolves it.
                     if foldedPath == pathSuffix || (!isFromRoot && foldedPath.hasSuffix("/" + pathSuffix)) { matches.insert(path) }
@@ -180,9 +199,5 @@ struct GraphLinkResolver: Sendable {
         let resolvedPaths = resolve(target, from: source, isWiki: isWiki)
         destinations += resolvedPaths.prefix(1)
         return destinations
-    }
-
-    private static func lastComponent(of foldedPath: String) -> String {
-        foldedPath.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? foldedPath
     }
 }

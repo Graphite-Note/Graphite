@@ -6,8 +6,8 @@
  *              capitals and accents, and the values read once filtered as the query would answer.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -41,6 +41,15 @@ final class PropertyValueQueriesTests: XCTestCase {
         let values = try await index.propertyValues(of: "teachers", matching: "")
         XCTAssertEqual(values.map(\.value), ["Ada", "Grace"])
         XCTAssertEqual(values.map(\.fileCount), [2, 1])
+    }
+
+    func testANoteWithAValueTwiceCountsOnce() async throws {
+        try await index.update([
+            IndexedFile(path: try VaultPath("Zero.md"), size: 1, modified: .now, markdown: "---\nmood: [calm, Calm, calm]\nMood: calm\n---\n"),
+            IndexedFile(path: try VaultPath("Zest.md"), size: 1, modified: .now, markdown: "---\nmood: calm\n---\n"),
+        ], generation: "test")
+        let values = try await index.propertyValues(of: "mood", matching: "")
+        XCTAssertEqual(values, [PropertyValueCount(value: "calm", fileCount: 2)])
     }
 
     func testTheQueryMatchesInsideIgnoringCapitalsAndAccents() async throws {

@@ -92,7 +92,7 @@ final class BaseRunAtVaultScaleWorkCountTests: XCTestCase {
         let formula = "  answer: file.hasLink(note.author)"
         let oneByOne = readsOneFileAtATime()
         let expected = try await run(formulas: formula, provider: oneByOne)
-        XCTAssertEqual(oneByOne.lookupReadCount, Self.bookCount * 2, "One resolve and one more for each row, each scanning the files' folded paths.")
+        XCTAssertEqual(oneByOne.lookupReadCount, Self.bookCount * 2, "One resolve and one more for each row.")
 
         let provider = index.baseRecordProvider
         let result = try await run(formulas: formula, provider: provider)

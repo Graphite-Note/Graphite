@@ -5,14 +5,13 @@
  * Description: Answers bases' questions about files from the index.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.9
+ * Date: 22/12/2026
  */
 
 import Foundation
 import GRDB
 import GraphiteCore
-import Synchronization
 
 /// Base queries over the index: record loading with SQL pre-filtering, and a synchronous
 /// lookup provider for the evaluator.
@@ -37,13 +36,21 @@ extension VaultIndex {
         }
     }
 
-    /// The property names of files that can match a base, at most `limit`, for the view
-    /// editor's list of columns.
-    public nonisolated func basePropertyKeys(matching prefilter: BaseRecordPrefilter, limit: Int) async throws -> [String] {
-        try await readOnAReader { database in
-            let (whereClause, arguments) = try Self.sqlCondition(for: prefilter, in: database)
-            return try String.fetchAll(database, sql: "SELECT DISTINCT key FROM properties WHERE path IN (SELECT path FROM files WHERE \(whereClause)) LIMIT ?",
-                                       arguments: arguments + [max(limit, 0)])
+    /// The property names of the files a base loaded, at most `limit`, for the view editor's list of columns. Asked of
+    /// the files already found: finding them again by the base's filters took as long as the records did.
+    public nonisolated func basePropertyKeys(of batch: BaseRecordBatch, limit: Int) async throws -> [String] {
+        let paths = batch.records.map(\.path.rawValue)
+        return try await readOnAReader { database in
+            // A base over the whole vault reads the names' index alone.
+            if try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM files") == paths.count {
+                return try String.fetchAll(database, sql: "SELECT DISTINCT key FROM properties LIMIT ?", arguments: [max(limit, 0)])
+            }
+            var keys: Set<String> = []
+            for chunk in Self.chunked(paths) where keys.count < limit {
+                let sql = "SELECT DISTINCT key FROM properties WHERE path IN (\(Self.placeholders(count: chunk.count)))"
+                keys.formUnion(try String.fetchAll(database, sql: sql, arguments: StatementArguments(chunk)))
+            }
+            return Array(keys.prefix(max(limit, 0)))
         }
     }
 
@@ -108,8 +115,9 @@ extension VaultIndex {
                          arguments: StatementArguments(fileExtensions.map { fileExtension in "%." + likePattern(escaping: fileExtension) }))
         case .hasAnyProperty(let keys):
             guard !keys.isEmpty, isSafeForCaseInsensitiveSQL(keys) else { return nil }
-            return .init(text: "path IN (SELECT path FROM properties WHERE " + keys.map { _ in "key = ? COLLATE NOCASE" }.joined(separator: " OR ")
-                         + " OR \(storedTextIsNotASCII("key")))", arguments: StatementArguments(keys))
+            let names = keys + (try propertyNamesOutsideASCII(in: database))
+            return .init(text: "path IN (SELECT path FROM properties WHERE key COLLATE NOCASE IN (\(placeholders(count: names.count))))",
+                         arguments: StatementArguments(names))
         case .linksTo(let destination):
             return try linkCondition(for: destination, in: database).map { linkClause, linkArguments in .init(text: linkClause, arguments: linkArguments) }
         case .inExactFolder(let folder):
@@ -133,13 +141,29 @@ extension VaultIndex {
     }
 
     /// SQL for every file whose property may equal the requirement's text.
-    static func supersetCondition(for requirement: BasePropertyTextRequirement) -> BasePrefilterSQL.Fragment? {
+    static func supersetCondition(for requirement: BasePropertyTextRequirement, in database: Database) throws -> BasePrefilterSQL.Fragment? {
         guard isSafeForCaseInsensitiveSQL([requirement.key, requirement.text]) else { return nil }
         // The stored node is the value's JSON. A value with `%` or non-ASCII text can
         // still equal the requirement once the evaluator decodes or normalizes it.
-        return .init(text: "path IN (SELECT path FROM properties WHERE (key = ? COLLATE NOCASE OR \(storedTextIsNotASCII("key")))"
+        let names = [requirement.key] + (try propertyNamesOutsideASCII(in: database))
+        return .init(text: "path IN (SELECT path FROM properties WHERE key COLLATE NOCASE IN (\(placeholders(count: names.count)))"
                      + " AND (node LIKE ? ESCAPE '\\' OR instr(node, '%') > 0 OR \(storedTextIsNotASCII("node"))))",
-                     arguments: [requirement.key, "%" + likePattern(escaping: requirement.text) + "%"])
+                     arguments: StatementArguments(names) + ["%" + likePattern(escaping: requirement.text) + "%"])
+    }
+
+    /// The vault's property names with a character outside ASCII, which a filter lets through whatever name it asks for
+    /// (`isSafeForCaseInsensitiveSQL`). Found by stepping from name to name through their index, so a filter reads the
+    /// rows of the names it needs; asked of each row, the question read every property of the vault for each filter.
+    static func propertyNamesOutsideASCII(in database: Database) throws -> [String] {
+        try String.fetchAll(database.cachedStatement(sql: """
+            WITH RECURSIVE names(name) AS (
+              SELECT (SELECT key FROM properties ORDER BY key COLLATE NOCASE LIMIT 1)
+              UNION ALL
+              SELECT (SELECT key FROM properties WHERE key > names.name COLLATE NOCASE ORDER BY key COLLATE NOCASE LIMIT 1)
+              FROM names WHERE names.name IS NOT NULL
+            )
+            SELECT name FROM names WHERE \(storedTextIsNotASCII("name"))
+            """))
     }
 
     /// SQL for files that certainly meet `requirement` as the evaluator reads it exactly,
@@ -296,19 +320,23 @@ extension VaultIndex {
         var propertiesByPath: [String: [BaseFrontmatterEntry]] = [:]
         var tagsByPath: [String: [String]] = [:]
         var linksByPath: [String: [BaseRecordLink]] = [:]
+        // A vault has few property names and many properties: each name is looked for in the base's text once.
+        var keepsPropertyByKey: [String: Bool] = [:]
         for chunk in chunked(fileRows.map(\.path)) {
             let chunkPlaceholders = placeholders(count: chunk.count)
             let chunkArguments = StatementArguments(chunk)
             let propertyRows = try Row.fetchCursor(database, sql: "SELECT path, key, node FROM properties WHERE path IN (\(chunkPlaceholders)) ORDER BY path, position",
                                                    arguments: chunkArguments)
             while let row = try propertyRows.next() {
-                let key: String = row["key"]
-                guard contents.keepsProperty(named: key) else { continue }
-                let encodedNode: String = row["node"]
+                let key: String = row[1]
+                let keepsProperty = keepsPropertyByKey[key] ?? contents.keepsProperty(named: key)
+                keepsPropertyByKey[key] = keepsProperty
+                guard keepsProperty else { continue }
+                let encodedNode: String = row[2]
                 // A row that does not decode is a stale cache entry; the property is skipped
                 // rather than failing the whole base.
                 guard let node = decodedScalarNode(encodedNode) ?? (try? decoder.decode(BaseFrontmatterNode.self, from: Data(encodedNode.utf8))) else { continue }
-                propertiesByPath[row["path"], default: []].append(BaseFrontmatterEntry(key: key, node: node))
+                propertiesByPath[row[0], default: []].append(BaseFrontmatterEntry(key: key, node: node))
             }
             if contents.keepsTags {
                 for row in try Row.fetchAll(database, sql: "SELECT path, tag FROM tags WHERE path IN (\(chunkPlaceholders))", arguments: chunkArguments) {
@@ -337,8 +365,7 @@ extension VaultIndex {
 /// One provider serves one run of a base. A base that asks about a few links reads them one by
 /// one. One that asks about more, as a `file.backlinks` column does per row, takes the vault's
 /// names and links from memory, loaded once for all the vault's bases (`BaseSharedLinks`), so later
-/// answers cost no read: one read per link would be 31,748 rows scanned per partial path, and
-/// thousands of reads for a large base. Records of files outside the rows are read together with
+/// answers cost no read: one read per link would be thousands of reads for a large base. Records of files outside the rows are read together with
 /// their neighbours (`BaseRecordReadAhead`).
 public struct BaseIndexRecordProvider: BaseRecordProvider {
     /// Lookups answered by reading the database, before the names and links are loaded.
@@ -414,89 +441,6 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
         do { return try databasePool.read(lookup) } catch {
             lookupFailure.record(error)
             return nil
-        }
-    }
-}
-
-/// The vault's names and links as one run of a base uses them: taken once, when the run asks for
-/// enough of them, and the same until its end. The evaluator may call from any thread.
-final class BaseLinkMemory: Sendable {
-    struct LoadedLinks: Sendable {
-        let resolver: GraphLinkResolver
-        /// The notes linking to each file, sorted, as `VaultIndex.backlinkSources` finds them.
-        let backlinks: [String: [VaultPath]]
-
-        init(database: Database) throws {
-            let resolver = try GraphLinkResolver(database: database)
-            self.resolver = resolver
-            let rows = try Row.fetchAll(database,
-                sql: "SELECT DISTINCT source, target, isWiki FROM links UNION SELECT DISTINCT path, target, 1 FROM property_links")
-            var sourcesByDestination: [String: Set<VaultPath>] = [:]
-            // A link resolves the same way from every note in one folder.
-            var destinationsByLink: [String: [String]] = [:]
-            for row in rows {
-                guard let source = try? VaultPath(row["source"] as String) else { continue } // A row with no valid path links nothing.
-                let target: String = row["target"]
-                let isWiki: Bool = row["isWiki"]
-                let linkKey = (isWiki ? "w" : "m") + source.parent.rawValue + "\u{0}" + target
-                let destinations: [String]
-                if let knownDestinations = destinationsByLink[linkKey] {
-                    destinations = knownDestinations
-                } else {
-                    destinations = resolver.backlinkDestinations(ofTarget: target, from: source, isWiki: isWiki)
-                    destinationsByLink[linkKey] = destinations
-                }
-                for destination in destinations { sourcesByDestination[destination, default: []].insert(source) }
-            }
-            backlinks = sourcesByDestination.mapValues { sources in sources.sorted() }
-        }
-    }
-
-    private struct State {
-        var lookupCount = 0
-        var readCount = 0
-        var loadedLinks: LoadedLinks?
-        var hasFailedToLoad = false
-    }
-
-    private let lookupsBeforeLoading: Int
-    private let state = Mutex(State())
-
-    init(lookupsBeforeLoading: Int) {
-        self.lookupsBeforeLoading = lookupsBeforeLoading
-    }
-
-    var readCount: Int { state.withLock { state in state.readCount } }
-
-    func countRead() {
-        state.withLock { state in state.readCount += 1 }
-    }
-
-    func loadedLinksAfterLookup(load: () -> LoadedLinks?) -> LoadedLinks? {
-        let shouldLoad = state.withLock { state -> Bool in
-            state.lookupCount += 1
-            return state.loadedLinks == nil && !state.hasFailedToLoad && state.lookupCount > lookupsBeforeLoading
-        }
-        guard shouldLoad else { return state.withLock { state in state.loadedLinks } }
-        let loadedLinks = load()
-        state.withLock { state in
-            state.loadedLinks = loadedLinks
-            state.hasFailedToLoad = loadedLinks == nil
-        }
-        return loadedLinks
-    }
-}
-
-/// The first error of a provider's lookups, shared by every copy of the provider. The
-/// evaluator may call the provider from any thread, so the error sits behind a mutex.
-final class BaseLookupFailure: Sendable {
-    private let storedError = Mutex<(any Error)?>(nil)
-
-    var firstError: (any Error)? { storedError.withLock { error in error } }
-
-    func record(_ error: any Error) {
-        storedError.withLock { storedError in
-            if storedError == nil { storedError = error }
         }
     }
 }

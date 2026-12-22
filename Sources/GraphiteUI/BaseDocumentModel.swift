@@ -6,8 +6,8 @@
  *              editing it.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 27/11/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -335,7 +335,7 @@ final class BaseDocumentModel {
             let (batch, loadedRecords) = try await index.baseRecords(matching: prefilter, contents: recordContents, reusing: previouslyLoadedRecords)
             try Task.checkCancellation()
             let engine = BaseQueryEngine(definition: definition, environment: environment, thisRecord: thisRecord, provider: provider)
-            let propertyKeys = try await index.basePropertyKeys(matching: prefilter, limit: Self.maximumAvailablePropertyKeys)
+            let propertyKeys = try await index.basePropertyKeys(of: batch, limit: Self.maximumAvailablePropertyKeys)
             let sortedKeys = propertyKeys.sorted { leftKey, rightKey in leftKey.localizedStandardCompare(rightKey) == .orderedAscending }
             // A base never lists its own file: a new base of every file would otherwise show itself among its notes.
             let records = ownFile.map { ownFile in batch.records.filter { record in record.path != ownFile } } ?? batch.records

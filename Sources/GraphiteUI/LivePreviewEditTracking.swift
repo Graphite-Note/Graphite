@@ -5,8 +5,8 @@
  * Description: What Live Preview must restyle and scan again after an edit, and moving blocks past it.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.18
- * Date: 02/12/2026
+ * Version: 0.19
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -480,8 +480,9 @@ struct UnstyledEdit {
 enum LivePreviewBlockShifting {
     /// The entries moved past `edit`, or nil when the note must be scanned again. That is
     /// when the edit adds or removes a line break, when the edited line is inside a block,
-    /// when the line starts or started with block syntax, or when it is or was blank
-    /// (a blank line before `---` makes it a rule).
+    /// when the line starts or started with block syntax, when it is or was blank
+    /// (a blank line before `---` makes it a rule), or when what the line can do to the
+    /// lines around it changed (`LineRole`).
     static func entries(_ entries: [LivePreviewBlockEntry], across edit: CharacterEdit, sourceBeforeEdit: NSString, source: NSString) -> [LivePreviewBlockEntry]? {
         let replacedRange = edit.replacedRange
         guard sourceBeforeEdit.length + edit.changeInLength == source.length,
@@ -492,9 +493,8 @@ enum LivePreviewBlockShifting {
         guard !entries.contains(where: { entry in NSIntersectionRange(entry.range, lineBeforeEdit).length > 0 }),
               isOrdinaryLine(sourceBeforeEdit, lineRange: lineBeforeEdit),
               isOrdinaryLine(source, lineRange: lineAfterEdit),
-              !holdsBlockMarkup(sourceBeforeEdit, lineRange: lineBeforeEdit), !holdsBlockMarkup(source, lineRange: lineAfterEdit),
-              UnstyledEdit.displayMathEffects(sourceBeforeEdit, in: lineBeforeEdit) == UnstyledEdit.displayMathEffects(source, in: lineAfterEdit),
-              isHeadingOfRuleBelow(sourceBeforeEdit, lineRange: lineBeforeEdit) == isHeadingOfRuleBelow(source, lineRange: lineAfterEdit) else { return nil }
+              let roleBeforeEdit = LineRole(ofLine: sourceBeforeEdit.substring(with: lineBeforeEdit)),
+              roleBeforeEdit == LineRole(ofLine: source.substring(with: lineAfterEdit)) else { return nil }
         return entries.map { entry in
             guard entry.range.location >= NSMaxRange(lineBeforeEdit) else { return entry }
             var movedEntry = entry
@@ -509,10 +509,10 @@ enum LivePreviewBlockShifting {
     ///
     /// Typing in a callout or formula scanned the whole note on every keystroke, which in a
     /// long note cost more than the rest of the keystroke. A body line that starts with `>`
-    /// before and after the edit, and holds no `` ` ``, `~`, `$` or `%%` that could open code,
+    /// before and after the edit, and holds nothing that opens or closes code, display
     /// math or a comment, keeps the callout's lines and cannot change the blocks around it; a math line
     /// that opens and closes what it did keeps the formula's. The block found again in its
-    /// lines must cover all of them, or the note is scanned.
+    /// lines must cover all of them and no more, or the note is scanned.
     static func entriesFindingEditedCalloutAgain(_ entries: [LivePreviewBlockEntry], across edit: CharacterEdit, sourceBeforeEdit: NSString, source: NSString,
                                                  isRendered: (LivePreviewBlock) -> Bool) -> [LivePreviewBlockEntry]? {
         let replacedRange = edit.replacedRange
@@ -520,28 +520,20 @@ enum LivePreviewBlockShifting {
               NSMaxRange(replacedRange) <= sourceBeforeEdit.length, NSMaxRange(edit.editedRange) <= source.length,
               !containsLineBreak(sourceBeforeEdit, in: replacedRange), !containsLineBreak(source, in: edit.editedRange) else { return nil }
         let lineBeforeEdit = sourceBeforeEdit.lineRange(for: replacedRange)
-        let lineAfterEdit = source.lineRange(for: edit.editedRange)
         let touchedIndices = entries.indices.filter { index in NSIntersectionRange(entries[index].range, lineBeforeEdit).length > 0 }
         guard touchedIndices.count == 1, let calloutIndex = touchedIndices.first else { return nil }
         let calloutRange = entries[calloutIndex].range
         guard NSMaxRange(lineBeforeEdit) <= NSMaxRange(calloutRange) else { return nil }
-        if entries[calloutIndex].block.kind == .callout {
-            // A body line: the header's `[!type]` decides whether the lines are a callout at all.
-            guard lineBeforeEdit.location > calloutRange.location,
-                  isCalloutBodyLine(sourceBeforeEdit, lineRange: lineBeforeEdit), isCalloutBodyLine(source, lineRange: lineAfterEdit) else { return nil }
-        } else if entries[calloutIndex].block.kind == .mathBlock {
-            guard !UnstyledEdit.containsLineAffectingFollowingLines(source, in: lineAfterEdit),
-                  UnstyledEdit.displayMathEffects(sourceBeforeEdit, in: lineBeforeEdit)
-                    == UnstyledEdit.displayMathEffects(source, in: lineAfterEdit) else { return nil }
-        } else {
-            return nil
-        }
+        let editedLine = (before: lineBeforeEdit, after: source.lineRange(for: edit.editedRange))
+        guard keepsBlockLines(of: entries[calloutIndex], editedLine: editedLine, sourceBeforeEdit: sourceBeforeEdit, source: source) else { return nil }
         let newCalloutRange = NSRange(location: calloutRange.location, length: calloutRange.length + edit.changeInLength)
         guard NSMaxRange(newCalloutRange) <= source.length else { return nil }
-        let calloutLines = source.substring(with: newCalloutRange) as NSString
-        let foundBlocks = LivePreviewBlockScanner.blocks(in: calloutLines)
-        guard foundBlocks.count == 1, let foundCallout = foundBlocks.first, foundCallout.kind == entries[calloutIndex].block.kind,
-              foundCallout.range == NSRange(location: 0, length: calloutLines.length) else { return nil }
+        // With the line after it, which the callout takes in once its last line is text (a table's row is not).
+        let endOfNextLine = NSMaxRange(newCalloutRange) < source.length
+            ? NSMaxRange(source.lineRange(for: NSRange(location: NSMaxRange(newCalloutRange), length: 0))) : source.length
+        let calloutLines = source.substring(with: NSRange(location: newCalloutRange.location, length: endOfNextLine - newCalloutRange.location)) as NSString
+        guard let foundCallout = LivePreviewBlockScanner.blocks(in: calloutLines).first, foundCallout.kind == entries[calloutIndex].block.kind,
+              foundCallout.range == NSRange(location: 0, length: newCalloutRange.length) else { return nil }
         let callout = foundCallout.offset(by: newCalloutRange.location)
         guard isRendered(callout) else { return nil }
         var blocks = entries.map(\.block)
@@ -557,69 +549,84 @@ enum LivePreviewBlockShifting {
         }
     }
 
+    /// Whether an edit of one line of a callout or of display math leaves the block the lines it had.
+    private static func keepsBlockLines(of entry: LivePreviewBlockEntry, editedLine: (before: NSRange, after: NSRange), sourceBeforeEdit: NSString,
+                                        source: NSString) -> Bool {
+        switch entry.block.kind {
+        case .callout:
+            // A body line: the header's `[!type]` decides whether the lines are a callout at all.
+            return editedLine.before.location > entry.range.location
+                && isCalloutBodyLine(sourceBeforeEdit, lineRange: editedLine.before) && isCalloutBodyLine(source, lineRange: editedLine.after)
+        case .mathBlock:
+            // A comment hides blocks, and a pipe can make the line a table's row.
+            return !holds("%%", sourceBeforeEdit, in: editedLine.before) && !holds("%%", source, in: editedLine.after)
+                && holds("|", sourceBeforeEdit, in: editedLine.before) == holds("|", source, in: editedLine.after)
+                && !UnstyledEdit.containsLineAffectingFollowingLines(source, in: editedLine.after)
+                && UnstyledEdit.displayMathEffects(sourceBeforeEdit, in: editedLine.before)
+                    == UnstyledEdit.displayMathEffects(source, in: editedLine.after)
+        case .frontmatter, .table, .embed, .imageLine, .baseDefinition, .horizontalRule, .pluginCodeBlock, .mermaidDiagram, .webFrame, .htmlTable:
+            return false
+        }
+    }
+
     private static func containsLineBreak(_ text: NSString, in range: NSRange) -> Bool {
         text.rangeOfCharacter(from: .newlines, options: [], range: range).location != NSNotFound
     }
 
-    /// Characters on a callout's line that could open or close code or math.
-    private static let codeAndMathCharacters = CharacterSet(charactersIn: "`~$")
-
+    /// A `>` line that opens or closes no code, display math or comment. Inline math and code (`> with $C_L$`) are text.
     private static func isCalloutBodyLine(_ text: NSString, lineRange: NSRange) -> Bool {
         lineRange.length > 0 && text.character(at: lineRange.location) == UInt16(UInt8(ascii: ">"))
-            && text.rangeOfCharacter(from: codeAndMathCharacters, options: [], range: lineRange).location == NSNotFound
-            && !holdsCommentMarker(text, lineRange: lineRange)
+            && !["```", "~~~", "$$", "%%"].contains { marker in holds(marker, text, in: lineRange) }
     }
 
-    /// Characters on a list item that could make it a table's row, or open code or math.
-    private static let listItemBlockCharacters = CharacterSet(charactersIn: "`~$|")
+    private static func holds(_ marker: String, _ text: NSString, in lineRange: NSRange) -> Bool {
+        text.range(of: marker, options: .literal, range: lineRange).location != NSNotFound
+    }
+
+    /// What an ordinary line can do to the blocks around it. While it stays the same, typing on the line moves the
+    /// blocks; a picture, a comment or a formula typed after other text once stayed undrawn until the next scan.
+    private struct LineRole: Equatable {
+        /// The indentation and the heading, list, quote and number marks the line starts with.
+        let markers: Substring
+        /// A pipe makes the line above a delimiter row a table's header, and the line below a table its next row.
+        let hasPipe: Bool
+        /// What a `$$` in the line opens or closes.
+        let displayMathEffect: DisplayMathLineEffect?
+        /// A `---` below a line that ends in `$$` is a rule, not the line's underline.
+        let endsWithDisplayMath: Bool
+
+        private static let markerCharacters = CharacterSet(charactersIn: "#-*+>_=:.)[]0123456789").union(.whitespaces)
+
+        /// Nil for a line that is nothing but marks, and for one holding a comment, a picture or HTML that can be a
+        /// block of its own: those are found again by a scan. A quote keeps its pictures in its text.
+        init?(ofLine line: String) {
+            guard let textStart = line.unicodeScalars.firstIndex(where: { scalar in !Self.markerCharacters.contains(scalar) }),
+                  !CharacterSet.newlines.contains(line.unicodeScalars[textStart]), !Self.canChangeBlocksAnywhere(line) else { return nil }
+            markers = line[..<textStart]
+            hasPipe = line.utf8.contains(UInt8(ascii: "|"))
+            let hasMath = line.utf8.contains(UInt8(ascii: "$"))
+            displayMathEffect = hasMath ? MarkdownStyleScanner.displayMathEffect(ofLine: line) : nil
+            endsWithDisplayMath = hasMath && line.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("$$")
+        }
+
+        private static func canChangeBlocksAnywhere(_ line: String) -> Bool {
+            let text = line as NSString
+            func holds(_ marker: String) -> Bool { text.range(of: marker, options: [.literal, .caseInsensitive]).location != NSNotFound }
+            if holds("%%") || (holds("![") && !line.trimmingCharacters(in: .whitespaces).hasPrefix(">")) { return true }
+            return line.utf8.contains(UInt8(ascii: "<")) && (holds("<iframe") || holds("</iframe") || holds("<table") || holds("</table"))
+        }
+    }
 
     /// A line that is not blank and does not start with block syntax. A list item (`- `,
     /// `* `) is ordinary when its text is: its marker alone cannot make a block, and only
-    /// a line of nothing but dashes, stars or underscores is a rule.
+    /// a line of nothing but dashes, stars or underscores is a rule. Code and math inside the
+    /// text (`- Count the stages: $N$`) are text too: only a fence at its start opens code.
     private static func isOrdinaryLine(_ text: NSString, lineRange: NSRange) -> Bool {
         let firstCharacter = text.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: lineRange)
         guard firstCharacter.location != NSNotFound else { return false }
         let content = NSRange(location: firstCharacter.location, length: NSMaxRange(lineRange) - firstCharacter.location)
-        if let itemText = listItemText(text, content: content) {
-            return text.rangeOfCharacter(from: listItemBlockCharacters, options: [], range: lineRange).location == NSNotFound
-                && isOrdinaryLine(text, lineRange: itemText)
-        }
+        if let itemText = listItemText(text, content: content) { return isOrdinaryLine(text, lineRange: itemText) }
         return !canJoinABlock(text.substring(with: content))
-    }
-
-    /// Whether a line holds, after its first character, what can still make it or lines below it a block, or
-    /// take one away: a picture among its text, a comment's `%%`, HTML (a table, a web frame), or
-    /// a pipe beside another line with one, a table written without its outer pipes.
-    private static func holdsBlockMarkup(_ text: NSString, lineRange: NSRange) -> Bool {
-        if holdsCommentMarker(text, lineRange: lineRange) || contains("</", in: text, range: lineRange) { return true }
-        let firstCharacter = text.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: lineRange)
-        guard firstCharacter.location != NSNotFound else { return false }
-        let first = text.character(at: firstCharacter.location)
-        if first == UInt16(UInt8(ascii: "<")) { return true }
-        // A quote keeps its text with its pictures drawn in it, and never becomes a block for them.
-        if first != UInt16(UInt8(ascii: ">")), contains("![", in: text, range: lineRange) { return true }
-        guard contains("|", in: text, range: lineRange) else { return false }
-        let lineAbove = lineRange.location > 0 ? text.lineRange(for: NSRange(location: lineRange.location - 1, length: 0)) : NSRange(location: 0, length: 0)
-        let lineBelow = text.lineRange(for: NSRange(location: NSMaxRange(lineRange), length: 0))
-        return contains("|", in: text, range: lineAbove) || (lineBelow != lineRange && contains("|", in: text, range: lineBelow))
-    }
-
-    private static func holdsCommentMarker(_ text: NSString, lineRange: NSRange) -> Bool {
-        contains("%%", in: text, range: lineRange)
-    }
-
-    private static func contains(_ marker: String, in text: NSString, range: NSRange) -> Bool {
-        text.range(of: marker, options: .literal, range: range).location != NSNotFound
-    }
-
-    /// Whether the `---` on the line below underlines this line as a heading's text, instead of
-    /// drawing a rule: a `#` or `- ` written before the text turns it into a rule.
-    private static func isHeadingOfRuleBelow(_ text: NSString, lineRange: NSRange) -> Bool {
-        let nextLineStart = NSMaxRange(lineRange)
-        guard nextLineStart < text.length else { return false }
-        let lineBelow = text.substring(with: text.lineRange(for: NSRange(location: nextLineStart, length: 0))).trimmingCharacters(in: .newlines)
-        guard MarkdownListSyntax.isThematicBreak(lineBelow) else { return false }
-        return MarkdownHeadingSyntax.setextHeadingLevel(ofLine: text.substring(with: lineRange).trimmingCharacters(in: .newlines), nextLine: lineBelow) != nil
     }
 
     /// Whether a line, without its indentation, can start, end, or join a block: fences of

@@ -5,8 +5,8 @@
  * Description: What a written link means: its parts, the paths it can name and which file of several it means, as in Obsidian.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -24,7 +24,8 @@ public enum WikiLinkResolver {
 
     /// The path of a link's target, without its heading or block and without spaces around it.
     public static func pathPart(_ target: String) -> String {
-        withoutOuterSpaces(target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+        guard target.utf8.contains(UInt8(ascii: "#")) else { return withoutOuterSpaces(target) }
+        return withoutOuterSpaces(target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
     }
 
     private static func withoutOuterSpaces(_ text: some StringProtocol) -> String {
@@ -52,7 +53,14 @@ public enum WikiLinkResolver {
     /// Text for comparing names: file systems may store "é" as one character or as "e"
     /// plus an accent (as macOS often does), while links are typed with the first.
     public static func comparisonKey(_ text: String) -> String {
-        text.precomposedStringWithCanonicalMapping
+        // ASCII text is its own composed form. Foundation takes about a microsecond to say so, for every
+        // name and link of a vault whenever its links are resolved.
+        isASCII(text) ? text : text.precomposedStringWithCanonicalMapping
+    }
+
+    /// Whether every character is ASCII; false as well for text whose bytes Swift does not hold in one piece.
+    static func isASCII(_ text: String) -> Bool {
+        text.utf8.withContiguousStorageIfAvailable { bytes in bytes.allSatisfy { byte in byte < 0x80 } } ?? false
     }
 
     /// Text for matching names the way Obsidian does: ignoring case for every letter, not
@@ -67,7 +75,9 @@ public enum WikiLinkResolver {
     /// extension (`[[Homework 2.1]]` is `Homework 2.1.md`), so both readings are tried,
     /// the file with the written extension first.
     public static func fileNameVariants(for part: String) -> [String] {
-        (part as NSString).pathExtension.isEmpty ? [part + ".md", part] : [part, part + ".md"]
+        // Without a dot there is no extension to ask Foundation for.
+        let hasExtension = part.utf8.contains(UInt8(ascii: ".")) && !(part as NSString).pathExtension.isEmpty
+        return hasExtension ? [part, part + ".md"] : [part + ".md", part]
     }
 
     /// The files a link names by path, in the order Obsidian tries them: from the vault root,
@@ -83,7 +93,8 @@ public enum WikiLinkResolver {
         let writtenPart = pathPart(target)
         var part = isWiki ? writtenPart : (writtenPart.removingPercentEncoding ?? writtenPart)
         if part.isEmpty { return [source] }
-        guard URL(string: part)?.scheme == nil else { return [] }
+        // Only text with a colon can start with a scheme.
+        guard !part.utf8.contains(UInt8(ascii: ":")) || URL(string: part)?.scheme == nil else { return [] }
         // `[[/Folder/Note]]` starts at the vault root, and only there; it is never joined
         // to the linking note's folder.
         if part.hasPrefix("/") {
@@ -92,12 +103,13 @@ public enum WikiLinkResolver {
             return fileNameVariants(for: part).compactMap { fileNameVariant in try? VaultPath(fileNameVariant) }
         }
         let isRelativeToNote = isExplicitlyRelative(part)
+        let sourceFolder = source.parent
         var paths: [VaultPath] = []
         for fileNameVariant in fileNameVariants(for: part) {
-            if !isRelativeToNote, let fromVaultRoot = try? VaultPath(fileNameVariant) { paths.append(fromVaultRoot) }
-            if let besideNote = try? source.parent.appending(fileNameVariant) { paths.append(besideNote) }
+            if !isRelativeToNote, let fromVaultRoot = try? VaultPath(fileNameVariant), !paths.contains(fromVaultRoot) { paths.append(fromVaultRoot) }
+            if let besideNote = try? sourceFolder.appending(fileNameVariant), !paths.contains(besideNote) { paths.append(besideNote) }
         }
-        return Array(NSOrderedSet(array: paths).array.compactMap { candidate in candidate as? VaultPath })
+        return paths
     }
 
     /// The files a link's name or partial path matches, the one it means first, as Obsidian

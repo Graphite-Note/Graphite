@@ -1,0 +1,136 @@
+/**
+ * File: VaultTagsAndPropertyNames.swift
+ * -------------------------------------
+ * Layer: Index
+ * Description: The vault's nested tags and its property names, each with the number of notes that have it.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
+
+import Foundation
+import GRDB
+import GraphiteCore
+
+/// A property name used in the vault, how many notes use it, and a few of its values, from
+/// which its type is inferred when `types.json` does not assign one.
+public struct PropertyUsage: Sendable {
+    public let key: String
+    public let fileCount: Int
+    public let sampleValues: [BaseFrontmatterNode]
+}
+
+extension VaultIndex {
+    static func registerPropertiesByNoteAndNameMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("properties-by-note-and-name-19") { database in
+            // A base reads every property of its notes, and a filter, the notes' icons and the property list read
+            // one name's notes and values. The table is sorted by note and the index holds a name's values, so
+            // neither looks its rows up one by one.
+            try database.execute(sql: """
+                CREATE TABLE properties_by_note (
+                  path TEXT NOT NULL, position INTEGER NOT NULL, key TEXT NOT NULL, node TEXT NOT NULL,
+                  PRIMARY KEY (path, position)
+                ) WITHOUT ROWID;
+                INSERT OR IGNORE INTO properties_by_note SELECT path, position, key, node FROM properties ORDER BY path, position;
+                DROP TABLE properties;
+                ALTER TABLE properties_by_note RENAME TO properties;
+                CREATE INDEX properties_key_path_node ON properties(key COLLATE NOCASE, path, node);
+                """)
+        }
+    }
+
+    /// Every level of every tag (`course` and `course/math` for `#course/math`), each with
+    /// the notes that have it or a tag nested under it, for the Tags view's nested list.
+    public nonisolated func nestedTagCounts() async throws -> [TagCount] {
+        try await readOnAReader { database in
+            // Tags that differ only in capitals, in any language, are one tag and count their notes once.
+            try Self.noteCounts(ofNamesIn: "SELECT tag, path FROM tags ORDER BY path", in: database) { tag in
+                Self.levels(ofTag: tag).map { level in (Self.foldedKey(level), level) }
+            }.map { name in TagCount(tag: name.spelling, fileCount: name.noteCount) }
+        }
+    }
+
+    /// Every property name in the vault, names differing only in capitals counted once, as
+    /// Obsidian counts them.
+    public nonisolated func propertyUsages(sampleCount: Int = 5) async throws -> [PropertyUsage] {
+        try await readOnAReader { database in
+            // The names' index holds a name's rows sorted by note, so SQLite counts them without reading the table.
+            let names = try Row.fetchAll(database, sql: """
+                SELECT MIN(key), COUNT(DISTINCT path) FROM properties GROUP BY key COLLATE NOCASE ORDER BY key COLLATE NOCASE
+                """)
+            // A few rows of each name through the same index; ranking every property of the vault took as long as counting them.
+            let samples = try database.cachedStatement(sql: "SELECT key, node FROM properties WHERE key = ? COLLATE NOCASE ORDER BY path LIMIT ?")
+            let decoder = JSONDecoder()
+            var firstSpellings: [String] = []
+            var samplesByKey: [String: [BaseFrontmatterNode]] = [:]
+            for name in names {
+                let spelling: String = name[0]
+                let rows = try Row.fetchAll(samples, arguments: [spelling, max(sampleCount, 1)])
+                firstSpellings.append(rows.first.map { row in row[0] } ?? spelling)
+                for row in rows.prefix(sampleCount) {
+                    let key: String = row[0], encodedNode: String = row[1]
+                    guard let node = try? decoder.decode(BaseFrontmatterNode.self, from: Data(encodedNode.utf8)) else { continue }
+                    samplesByKey[key.lowercased(), default: []].append(node)
+                }
+            }
+            return zip(names, firstSpellings).map { name, spelling in
+                PropertyUsage(key: spelling, fileCount: name[1], sampleValues: samplesByKey[spelling.lowercased()] ?? [])
+            }
+        }
+    }
+
+    /// The tags a nested tag counts for: the text before each "/", and the whole tag.
+    static func levels(ofTag tag: String) -> [String] {
+        let scalars = tag.unicodeScalars
+        var levels = scalars.indices.filter { position in scalars[position] == "/" }.map { separator in String(scalars[..<separator]) }
+        if scalars.last != "/" { levels.append(tag) }
+        return levels.filter { level in !level.isEmpty }
+    }
+
+    /// One name, in the first of its spellings by its bytes, and how many notes have it in any of them.
+    private struct NameCount {
+        let key: String
+        var spelling: String
+        var noteCount = 0
+        /// The last note counted, so a note that has the name twice counts once.
+        var lastNoteNumber = 0
+    }
+
+    /// How many notes have each name, sorted by the names' keys. Counted here in one pass: SQLite's own count of
+    /// distinct notes keeps every pair of a name and a path in a sorted table, and took a tenth of a second for 32,000 notes.
+    /// - Parameters:
+    ///   - sql: Reads a written text and its note's path, sorted by path.
+    ///   - names: The names a written text counts for, each with the key its spellings share. Asked once for each text.
+    private static func noteCounts(ofNamesIn sql: String, in database: Database,
+                                   names: (String) -> [(key: String, spelling: String)]) throws -> [NameCount] {
+        var counts: [NameCount] = []
+        var positionsByKey: [String: Int] = [:]
+        var positionsByText: [String: [Int]] = [:]
+        var notePath = "", noteNumber = 0
+        let rows = try Row.fetchCursor(database, sql: sql)
+        while let row = try rows.next() {
+            let text: String = row[0], path: String = row[1]
+            if path != notePath || noteNumber == 0 {
+                notePath = path
+                noteNumber += 1
+            }
+            let positions = positionsByText[text] ?? names(text).map { name in
+                let position = positionsByKey[name.key] ?? counts.count
+                if position == counts.count {
+                    positionsByKey[name.key] = position
+                    counts.append(NameCount(key: name.key, spelling: name.spelling))
+                } else if name.spelling.utf8.lexicographicallyPrecedes(counts[position].spelling.utf8) {
+                    counts[position].spelling = name.spelling
+                }
+                return position
+            }
+            positionsByText[text] = positions
+            for position in positions where counts[position].lastNoteNumber != noteNumber {
+                counts[position].lastNoteNumber = noteNumber
+                counts[position].noteCount += 1
+            }
+        }
+        return counts.sorted { leftName, rightName in leftName.key.utf8.lexicographicallyPrecedes(rightName.key.utf8) }
+    }
+}

@@ -6,8 +6,8 @@
  *              and the run after a save, with a scan writing and without, and what the bases hold in memory.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -196,7 +196,7 @@ struct BasesOfOneNoteBenchmark {
         let prefilter = BaseRecordPrefilter.extract(from: [base.definition.filters, view.filters].compactMap { filter in filter }, definition: base.definition,
                                                     environment: environment, thisRecord: thisRecord, provider: provider)
         let (batch, loadedRecords) = try await index.baseRecords(matching: prefilter, contents: contents, reusing: previousRecords)
-        _ = try await index.basePropertyKeys(matching: prefilter, limit: Self.maximumPropertyKeys)
+        _ = try await index.basePropertyKeys(of: batch, limit: Self.maximumPropertyKeys)
         let engine = BaseQueryEngine(definition: base.definition, environment: environment, thisRecord: thisRecord, provider: provider)
         let result = engine.run(viewIndex: 0, records: batch.records, sortOverride: nil)
         try provider.throwIfLookupFailed()

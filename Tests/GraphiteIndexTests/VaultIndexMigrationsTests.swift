@@ -5,8 +5,8 @@
  * Description: The shape of the index database: the migrations it records, its full-text tokenizer, the
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -33,6 +33,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "search-whole-note-text-7", "case-folded-link-keys-8", "markdown-link-written-targets-9", "unreadable-canvas-state-10",
         "finished-scan-fact-11", "natural-file-name-order-12", "pdf-section-links-13", "code-in-link-aliases-14",
         "trimmed-link-targets-18",
+        "properties-by-note-and-name-19",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {
@@ -123,7 +124,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         ])
         XCTAssertEqual(schema.indexNames, [
             "aliases_folded_alias", "aliases_name", "aliases_path", "files_basename", "files_folded_name", "files_folded_path", "files_sort_name",
-            "headings_path", "links_folded_target", "links_source", "links_target", "properties_key", "properties_path",
+            "headings_path", "links_folded_target", "links_source", "links_target", "properties_key_path_node",
             "property_links_folded_target", "property_links_path", "property_links_target", "tags_name", "tags_path",
         ])
     }
@@ -210,6 +211,43 @@ final class VaultIndexMigrationsTests: XCTestCase {
         let schema = try await schemaDescription(of: index)
         XCTAssertEqual(schema.columnsByTable["files"], ["path", "basename", "title", "size", "modified", "generation", "contentIndexed", "created",
                                                          "path_key", "name_key", "folded_path", "folded_name", "sort_name"])
+    }
+
+    /// The rows of an index from before the properties were sorted by note stay, without reading the notes again.
+    func testAnOlderIndexKeepsItsPropertiesWhenTheyAreSortedByNote() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        var olderIndex: VaultIndex? = try VaultIndex(databaseURL: databaseURL)
+        for (path, markdown) in [("B.md", "---\nstatus: open\nCity: Bern\n---\n"), ("A.md", "---\ncity: Basel\n---\n")] {
+            try await olderIndex?.update([IndexedFile(path: try VaultPath(path), size: 1, modified: .now, markdown: markdown)], generation: "older")
+        }
+        olderIndex = nil
+        let olderQueue = try DatabaseQueue(path: databaseURL.path)
+        let propertiesQuery = "SELECT path || ' ' || position || ' ' || key || ' ' || node FROM properties ORDER BY path, position"
+        let olderRows = try await olderQueue.write { database in
+            try database.execute(sql: """
+                CREATE TABLE older (path TEXT NOT NULL, position INTEGER NOT NULL, key TEXT NOT NULL, node TEXT NOT NULL);
+                INSERT INTO older SELECT * FROM properties ORDER BY path DESC, position;
+                DROP TABLE properties;
+                ALTER TABLE older RENAME TO properties;
+                CREATE INDEX properties_path ON properties(path);
+                CREATE INDEX properties_key ON properties(key COLLATE NOCASE);
+                DELETE FROM grdb_migrations WHERE identifier = 'properties-by-note-and-name-19';
+                """)
+            return try String.fetchAll(database, sql: propertiesQuery)
+        }
+        try olderQueue.close()
+
+        let index = try VaultIndex(databaseURL: databaseURL)
+
+        let rows = try await index.databasePool.read { database in try String.fetchAll(database, sql: propertiesQuery) }
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows, olderRows)
+        let usages = try await index.propertyUsages()
+        XCTAssertEqual(usages.map(\.key), ["city", "status"])
+        XCTAssertEqual(usages.map(\.fileCount), [2, 1])
+        let newSchema = try await schemaDescription(of: index)
+        let freshSchema = try await schemaDescription(of: VaultIndex(databaseURL: directory.appendingPathComponent("fresh.sqlite")))
+        XCTAssertEqual(newSchema, freshSchema)
     }
 
     // MARK: Helpers

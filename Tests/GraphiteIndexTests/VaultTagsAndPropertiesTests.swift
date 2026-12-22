@@ -5,11 +5,12 @@
  * Description: The vault's tags and properties, and the link graph built from the index.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import XCTest
+import GRDB
 @testable import GraphiteIndex
 import GraphiteCore
 import GraphiteTestSupport
@@ -54,6 +55,30 @@ final class VaultTagsAndPropertiesTests: XCTestCase {
         XCTAssertEqual(counts.filter { count in count.tag.lowercased() == "étude" }.map(\.fileCount), [4], "Four notes carry the tag in one spelling or the other, counted once in one row.")
         let nodes = TagTree.nodes(from: counts.map { count in (count.tag, count.fileCount) }, sortedBy: .nameAscending)
         XCTAssertEqual(nodes.first?.fileCount, 4)
+    }
+
+    func testTheLevelsOfATag() {
+        XCTAssertEqual(VaultIndex.levels(ofTag: "course/math/linear"), ["course", "course/math", "course/math/linear"])
+        XCTAssertEqual(VaultIndex.levels(ofTag: "exam"), ["exam"])
+        XCTAssertEqual(VaultIndex.levels(ofTag: "exam/"), ["exam"])
+        XCTAssertEqual(VaultIndex.levels(ofTag: "/exam"), ["/exam"])
+    }
+
+    /// The list shows the spelling of the first note by path and takes the values of the first notes, whichever was indexed or saved last.
+    func testAPropertyIsNamedAndTypedAfterItsFirstNotesByPath() async throws {
+        let otherDirectory = try TemporaryVault.make(prefix: "TemporaryFolder", for: self).root
+        let otherIndex = try VaultIndex(databaseURL: otherDirectory.appendingPathComponent("index.sqlite"))
+        for number in 0..<8 {
+            let markdown = "---\n\(number == 7 ? "Mark" : "mark"): \(number)\nMARK: again\n---\n"
+            try await otherIndex.update([IndexedFile(path: try VaultPath("Note \(9 - number).md"), size: 1, modified: .now, markdown: markdown)], generation: "test")
+        }
+
+        let usages = try await otherIndex.propertyUsages(sampleCount: 3)
+
+        XCTAssertEqual(usages.map(\.key), ["Mark"])
+        XCTAssertEqual(usages.map(\.fileCount), [8], "A note with the name in two spellings counts once.")
+        XCTAssertEqual(usages.first?.sampleValues.count, 3)
+        XCTAssertEqual(usages.first?.sampleValues.first, .scalar(text: "7", isPlain: true))
     }
 
     func testPropertyUsagesIgnoreCapitalsAndKeepSampleValues() async throws {
@@ -119,7 +144,8 @@ final class GraphLinkResolverTests: XCTestCase {
         let sources = [try VaultPath("Course/Index.md"), try VaultPath("Top.md"), try VaultPath("Deep/Nested/Here.md")]
         let targets = ["Lecture", "lecture", "LECTURE", "Lecture.md", "Course/Lecture", "Archive/Lecture", "lecture notes", "Homework 2.1", "Étude", "e\u{301}tude",
                        "covers/Book cover.png", "COVERS/book cover.png", "Book cover.png", "Plan", "plan.md", "Plan.MD", "One", "one", "Nickname", "nickname",
-                       "shout", "Summary#Heading", "#Heading", "Missing", "äpfel", "ÄPFEL", "../Summary.md", "Nested/Plan.MD", ""]
+                       "shout", "Summary#Heading", "#Heading", "Missing", "äpfel", "ÄPFEL", "../Summary.md", "Nested/Plan.MD", "",
+                       "Nested/Plan", "ested/Plan", "%/Plan", "covers/Book_cover.png", "Other/covers/Book cover.png", "/covers/Book cover.png", "covers/", "/"]
         for source in sources {
             for target in targets {
                 for isWiki in [true, false] {
@@ -128,5 +154,16 @@ final class GraphLinkResolverTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// A link by partial path read the path of every file in the vault: 20 to 60 ms each in a vault of 32,000 notes.
+    func testAPartialPathIsFoundThroughTheIndexOfFileNames() async throws {
+        let directory = try TemporaryVault.make(prefix: "TemporaryFolder", for: self).root
+        let index = try VaultIndex(databaseURL: directory.appendingPathComponent("index.sqlite"))
+        let plan = try await index.databasePool.read { database in
+            try Row.fetchAll(database, sql: "EXPLAIN QUERY PLAN " + VaultIndex.pathsByEndingQuery, arguments: ["", "", ""]).map { row -> String in row["detail"] }
+        }
+        XCTAssertTrue(plan.contains { step in step.contains("files_folded_name") }, plan.joined(separator: "; "))
+        XCTAssertFalse(plan.contains { step in step.hasPrefix("SCAN") }, plan.joined(separator: "; "))
     }
 }

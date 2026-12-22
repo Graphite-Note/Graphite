@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 21/12/2026
+ * Version: 0.16
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -268,6 +268,7 @@ public actor VaultIndex {
         Self.registerPDFSectionLinksMigration(in: &migrator)
         Self.registerCodeInAliasesMigration(in: &migrator)
         Self.registerTrimmedLinkTargetsMigration(in: &migrator)
+        Self.registerPropertiesByNoteAndNameMigration(in: &migrator)
         try migrator.migrate(databasePool)
     }
 
@@ -439,6 +440,9 @@ public actor VaultIndex {
         }
     }
 
+    /// The paths that are, or end with, a partial path.
+    static let pathsByEndingQuery = "SELECT path FROM files WHERE folded_name = ? AND (folded_path = ? OR folded_path LIKE ? ESCAPE '\\') ORDER BY path"
+
     static func resolvedPaths(_ target: String, from source: VaultPath, isWiki: Bool, in database: Database) throws -> [VaultPath] {
         for candidate in WikiLinkResolver.directCandidates(target: target, source: source, isWiki: isWiki) {
             // Paths match case-insensitively, through the indexed folded key. Files whose
@@ -452,10 +456,10 @@ public actor VaultIndex {
             return try paths.map(VaultPath.init)
         }
         let part = WikiLinkResolver.comparisonKey(lookupPathPart(of: target, isWiki: isWiki))
-        guard !part.isEmpty, !part.contains(":") else { return [] }
+        guard !part.isEmpty, !part.utf8.contains(UInt8(ascii: ":")) else { return [] }
         for fileName in WikiLinkResolver.fileNameVariants(for: part) {
             let paths: [String]
-            if part.contains("/") {
+            if part.utf8.contains(UInt8(ascii: "/")) {
                 // A partial path, such as `[[covers/Book cover.png]]`, names the end of a
                 // path, or the whole path when it starts at the vault root (`[[/Folder/Note]]`).
                 let pathSuffix = foldedKey(fileName.hasPrefix("/") ? String(fileName.drop { character in character == "/" }) : fileName)
@@ -463,8 +467,10 @@ public actor VaultIndex {
                     // From the root only: as a suffix it also matched `Other/Folder/Note.md`.
                     paths = try database.cachedPaths("SELECT path FROM files WHERE folded_path = ? ORDER BY path", arguments: [pathSuffix])
                 } else {
-                    paths = try database.cachedPaths("SELECT path FROM files WHERE folded_path = ? OR folded_path LIKE ? ESCAPE '\\' ORDER BY path",
-                                                     arguments: [pathSuffix, "%/" + escapedForLike(pathSuffix)])
+                    // A path with this ending has the ending's file name too, which has an index: comparing the
+                    // endings alone read the path of every file in the vault for each link.
+                    let fileNameKey = lastComponent(ofPath: pathSuffix)
+                    paths = try database.cachedPaths(pathsByEndingQuery, arguments: [fileNameKey, pathSuffix, "%/" + escapedForLike(pathSuffix)])
                 }
             } else {
                 // Every file of the name is read, with no limit: the closest may sort last by path.
@@ -481,6 +487,12 @@ public actor VaultIndex {
             if !paths.isEmpty { return try WikiLinkResolver.closestFirst(paths, toNoteAt: source).map(VaultPath.init) }
         }
         return []
+    }
+
+    /// The text after the last "/", the file's name in a path.
+    static func lastComponent(ofPath path: String) -> String {
+        guard let separatorIndex = path.utf8.lastIndex(of: UInt8(ascii: "/")) else { return path }
+        return String(path.unicodeScalars[path.utf8.index(after: separatorIndex)...])
     }
 
     /// The path part a link names a file by when no direct path reaches it: as written for

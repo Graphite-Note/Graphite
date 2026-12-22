@@ -5,8 +5,8 @@
  * Description: A path inside a vault, the kinds of file a vault holds, and the errors that name what went wrong with one.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 03/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -53,6 +53,10 @@ public struct VaultPath: Hashable, Codable, Sendable, Comparable, Identifiable {
     /// A backslash is an ordinary character in Apple file names, so a file synced from
     /// another system can carry one. `FileNameRules` still keeps it out of new names.
     public init(_ path: String) throws {
+        if Self.isWrittenAsStored(path) {
+            rawValue = path
+            return
+        }
         guard path.unicodeScalars.first != "/", !path.unicodeScalars.contains("\0") else {
             throw GraphiteError.invalidPath(path)
         }
@@ -66,6 +70,27 @@ public struct VaultPath: Hashable, Codable, Sendable, Comparable, Identifiable {
         }
         rawValue = parts.joined(separator: "/").precomposedStringWithCanonicalMapping
     }
+
+    /// Whether `path` is plain ASCII with neither an empty component nor `.` or `..`, so that the checks and the
+    /// normalization of `init` would leave it as it is. Nearly every path read back from the index is, and reading a
+    /// vault's links makes several of them for each link.
+    private static func isWrittenAsStored(_ path: String) -> Bool {
+        path.utf8.withContiguousStorageIfAvailable { bytes in
+            var componentStart = 0
+            for position in 0...bytes.count {
+                if position < bytes.count {
+                    guard bytes[position] < 0x80, bytes[position] != 0 else { return false }
+                    guard bytes[position] == UInt8(ascii: "/") else { continue }
+                }
+                // A component ends here.
+                let component = bytes[componentStart..<position]
+                guard !component.isEmpty, component.count > 2 || !component.allSatisfy({ byte in byte == UInt8(ascii: ".") }) else { return false }
+                componentStart = position + 1
+            }
+            return true
+        } ?? false
+    }
+
     public static let root = VaultPath(unchecked: "")
     private init(unchecked: String) { rawValue = unchecked }
 
@@ -75,14 +100,13 @@ public struct VaultPath: Hashable, Codable, Sendable, Comparable, Identifiable {
     }
 
     public var name: String {
-        let scalars = rawValue.unicodeScalars
-        guard let separatorIndex = scalars.lastIndex(of: "/") else { return rawValue }
-        return String(scalars[scalars.index(after: separatorIndex)...])
+        // The byte of "/" is part of no other scalar, and bytes are quicker to search.
+        guard let separatorIndex = rawValue.utf8.lastIndex(of: UInt8(ascii: "/")) else { return rawValue }
+        return String(rawValue.unicodeScalars[rawValue.utf8.index(after: separatorIndex)...])
     }
     public var parent: VaultPath {
-        let scalars = rawValue.unicodeScalars
-        guard let separatorIndex = scalars.lastIndex(of: "/") else { return .root }
-        return VaultPath(unchecked: String(scalars[..<separatorIndex]))
+        guard let separatorIndex = rawValue.utf8.lastIndex(of: UInt8(ascii: "/")) else { return .root }
+        return VaultPath(unchecked: String(rawValue.unicodeScalars[..<separatorIndex]))
     }
     public var fileExtension: String { (name as NSString).pathExtension.lowercased() }
     public var stem: String { (name as NSString).deletingPathExtension }

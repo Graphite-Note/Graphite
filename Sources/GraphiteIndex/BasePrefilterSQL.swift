@@ -5,8 +5,8 @@
  * Description: Turns the part of a base's filters the index can answer into SQL over its tables.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 05/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -39,7 +39,7 @@ enum BasePrefilterSQL {
             return Bounds(superset: try VaultIndex.supersetCondition(for: requirement, in: database),
                           subset: isExact ? VaultIndex.subsetCondition(for: requirement) : nil)
         case .propertyText(let requirement):
-            return Bounds(superset: VaultIndex.supersetCondition(for: requirement), subset: nil)
+            return Bounds(superset: try VaultIndex.supersetCondition(for: requirement, in: database), subset: nil)
         case .allOf(let children):
             let childBounds = try children.map { child in try bounds(of: child, in: database) }
             let subsets = childBounds.compactMap(\.subset)

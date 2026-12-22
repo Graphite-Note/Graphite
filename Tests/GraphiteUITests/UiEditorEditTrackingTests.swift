@@ -5,12 +5,15 @@
  * Description: Live Preview's edit tracking keeps blocks and styling in step with the text whichever path changed it.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 02/11/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 import XCTest
 import GraphiteCore
 @testable import GraphiteUI
+#if canImport(GraphiteTestSupport)
+import GraphiteTestSupport
+#endif
 
 /// Live Preview's edit tracking, which keeps blocks and styling in step with the text
 /// whichever path changed it. These run the same logic the iPad editor runs.
@@ -205,6 +208,56 @@ final class UiEditorEditTrackingTests: XCTestCase {
         assertBlocksMatchAScan(afterTyping: "$$", over: NSRange(location: 6, length: 0), in: "- item\n$$\nx\n$$\n")
     }
 
+    /// Each letter typed in an item with inline math, code or a renamed link scanned the whole note.
+    func testTypingInAListItemWithMathCodeOrALinkMovesTheBlocks() {
+        for item in ["- Count the stages: $N = 4$", "- `code` first", "* see [[Note|name]]", "  - ~~gone~~ $p$"] {
+            let source = "Text\n\n\(item)\n\n| a |\n| - |\n"
+            let itemEnd = NSMaxRange((source as NSString).range(of: item))
+            let (newText, typing) = edit(source, replacing: NSRange(location: itemEnd, length: 0), with: "s")
+            let movedEntries = LivePreviewBlockShifting.entries(textState(for: source).blockEntries, across: typing, sourceBeforeEdit: source as NSString, source: newText)
+            XCTAssertNotNil(movedEntries, "Typing in \(item) must not scan the note.")
+            assertBlocksMatchAScan(afterTyping: "s", over: NSRange(location: itemEnd, length: 0), in: source)
+        }
+    }
+
+    /// What opens or joins a block in the middle of a line was drawn only after some other edit scanned the note.
+    func testABlockTypedAfterOtherTextIsFoundAtOnce() {
+        assertBlocksMatchAScan(afterTyping: "![[A.png]]", over: NSRange(location: 5, length: 0), in: "Text \n\n---\n")
+        assertBlocksMatchAScan(afterTyping: "%%", over: NSRange(location: 5, length: 0), in: "Text \n\n---\n\n%%\n")
+        assertBlocksMatchAScan(afterTyping: "|", over: NSRange(location: 1, length: 0), in: "ab\n--|--\n")
+        assertBlocksMatchAScan(afterTyping: ">", over: NSRange(location: 7, length: 0), in: "</table\n\n---\n")
+        // The `---` under a line that comes to end in `$$` is a rule, not its underline.
+        assertBlocksMatchAScan(afterTyping: "", over: NSRange(location: 13, length: 3), in: "Energy $$E$$ and\n---\n")
+    }
+
+    /// Thousands of made-up edits of made-up notes: whenever the blocks are moved, they are where a scan finds them.
+    func testMovedBlocksAreAlwaysThoseAScanFinds() {
+        let lines = ["", "", "Text here", "Energy is $$", "Energy $$E$$ and", "$$", "x = 1", "- item", "- $N = 4$ stages", "- `code` first", "  - nested $p$",
+                     "- see [[Note|name]]", "1. one", "- [ ] task", "| a | b |", "| --- | --- |", "--|--", "a | b", "---", "```", "    ```", "> [!tip] Title",
+                     "> body", "> with $C_L$", "> - `code` item", "> quote", "![[Picture.png]]", "text ![[A.png]] ![[B.png]]", "%% hidden %%", "%%", "# Heading", "**Bold.** text", "~~~",
+                     "<table>", "</table>", "    indented", "==="]
+        let insertions = ["a", " ", "$", "$$", "`", "```", "|", "-", "- ", "# ", ">", "> ", "%", "%%", "![[A.png]]", "]]", "1", ".", "~", "=", "<", "\t", "word", "the "]
+        var generator = SeededRandomNumberGenerator(seed: 7)
+        var movedCount = 0
+        for _ in 0..<6_000 {
+            let source = (0..<Int.random(in: 2...8, using: &generator)).map { _ in lines[Int.random(in: 0..<lines.count, using: &generator)] }.joined(separator: "\n")
+            let length = (source as NSString).length
+            let location = Int.random(in: 0...length, using: &generator)
+            let deletes = Int.random(in: 0..<4, using: &generator) == 0
+            let range = NSRange(location: location, length: deletes ? min(Int.random(in: 1...3, using: &generator), length - location) : 0)
+            let (newText, typing) = edit(source, replacing: range, with: deletes ? "" : insertions[Int.random(in: 0..<insertions.count, using: &generator)])
+            let entriesBeforeEdit = textState(for: source).blockEntries
+            guard let entries = LivePreviewBlockShifting.entries(entriesBeforeEdit, across: typing, sourceBeforeEdit: source as NSString, source: newText)
+                    ?? LivePreviewBlockShifting.entriesFindingEditedCalloutAgain(entriesBeforeEdit, across: typing, sourceBeforeEdit: source as NSString,
+                                                                                 source: newText, isRendered: { _ in true }) else { continue }
+            movedCount += 1
+            let scannedBlocks = LivePreviewBlockScanner.blocks(in: newText)
+            XCTAssertEqual(entries.map(\.range), scannedBlocks.map(\.range), "\(source.debugDescription) edited at \(range) to \(newText.debugDescription)")
+            XCTAssertEqual(entries.map(\.block.kind), scannedBlocks.map(\.kind), "\(source.debugDescription) edited at \(range)")
+        }
+        XCTAssertGreaterThan(movedCount, 1_000)
+    }
+
     func testTypingInACalloutFindsOnlyTheCalloutAgain() {
         let source = "> [!tip] Rule\n> A fanout of four\n\n| a |\n| - |\n\n> [!note] Other\n> body\n"
         let textState = textState(for: source)
@@ -221,6 +274,15 @@ final class UiEditorEditTrackingTests: XCTestCase {
         // Deleting in a body line, and typing into a callout of the same source as another.
         assertBlocksMatchAScan(afterTyping: "", over: NSRange(location: typingLocation - 4, length: 4), in: source)
         assertBlocksMatchAScan(afterTyping: "y", over: NSRange(location: 14, length: 0), in: "> [!tip] A\n> x\n\n> [!tip] A\n> xy\n")
+    }
+
+    func testTypingInACalloutLineWithInlineMathOrCodeFindsOnlyTheCalloutAgain() {
+        let source = "> [!tip] Rule\n> with $C_L$ and `code`\n\n| a |\n| - |\n"
+        let location = (source as NSString).range(of: "and").location
+        let (newText, typing) = edit(source, replacing: NSRange(location: location, length: 0), with: "s")
+        XCTAssertNotNil(LivePreviewBlockShifting.entriesFindingEditedCalloutAgain(
+            textState(for: source).blockEntries, across: typing, sourceBeforeEdit: source as NSString, source: newText, isRendered: { _ in true }))
+        assertBlocksMatchAScan(afterTyping: "s", over: NSRange(location: location, length: 0), in: source)
     }
 
     /// Edits that change which lines are the callout, or that could open code or math,
