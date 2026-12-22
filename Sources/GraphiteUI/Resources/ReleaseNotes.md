@@ -2,6 +2,14 @@
 
 ## 1.0.3
 
+### 2026-12-22 07:21
+
+- Changed [iPhone, iPad]: Scrolling a note in Reading is smoother, most of all in notes with tables.
+- Changed [Mac]: Graphite opens your last note a little sooner when you launch it.
+- Changed [Mac]: The welcome tour shows Graphite as it looks now, with new pictures.
+- Fixed [Mac]: Messages in the Files sidebar are no longer cut off, and the plugins' titles line up in Settings.
+- Fixed: A note's thumbnail in the library shows links written as code the way you typed them.
+
 ### 2026-12-22 05:51
 
 - Fixed: Code blocks keep their colours after an apostrophe in terminal output and after a pattern with a quote in JavaScript and Ruby, and formatting no longer changes such a pattern.
