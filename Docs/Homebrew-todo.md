@@ -1,0 +1,85 @@
+# The Mac app through Homebrew: TODO
+
+Created: 2026-12-22.
+
+Status, 2026-12-22: the script, the cask and the documents are written, and the install, upgrade and removal were tried with a stand-in app. Nothing is published. The next step is the Developer ID certificate (section 1).
+
+## Request
+
+Requested 2026-12-22: people choose freely between the App Store and Homebrew for the Mac app. Both channels get the same commit, version, features and sandbox. Only signing and packaging differ. How a release is made is in `Homebrew.md`.
+
+## Scope
+
+### 1. Signing with Developer ID and notarizing
+
+Issue: [#512](https://github.com/Graphite-Note/Graphite/issues/512)
+
+- [ ] A Developer ID Application certificate of team JDP856P5D5 in the keychain of the Mac that releases, with a backup. Only the Account Holder can make it (`Homebrew.md`, "Once: the certificate").
+- [ ] Notary credentials saved in the keychain as `graphite-notary`.
+- [ ] A build signed with Developer ID keeps every entitlement of `App/Graphite.entitlements`, iCloud Drive's included, and `spctl -a -vv` and `stapler validate` accept it. The script checks all of this, but the checks have not met a Developer ID build yet.
+- [ ] The notarized app opens, and its iCloud Drive folder works.
+
+### 2. The release script and the cask
+
+Issue: [#513](https://github.com/Graphite-Note/Graphite/issues/513)
+
+- [x] `App/ExportOptions-DeveloperID.plist` and `scripts/release-mac-homebrew.sh`, which reuses `scripts/archive-for-testflight.sh --archive-only` for the archive and leaves that script as it is.
+  Done 2026-12-22: a Release archive of main e9fbbde8 went through `--dry-run` with the development signature, as there is no certificate yet: signature, version, hardened runtime, sandbox and every entitlement checked, a 34 MB zip, its checksum, and a cask that `brew style` accepts. Also tried: the stops for a missing certificate, a missing tap, a folder in iCloud, an unpushed commit, a released version and the size budget. The tap update was tried with a stand-in for `gh` and a local tap, a second run included. Creating the release, the Developer ID export and notarizing have not run yet.
+- [x] `Homebrew/Casks/graphite.rb`: version, checksum, release address, `livecheck`, Apple silicon, macOS 26, and a `zap` that never touches a vault.
+  Done 2026-12-22, with Homebrew 7.0.22 in a separate copy and a separate `--appdir`: `brew style` and `brew audit --cask --strict` pass. A stand-in app was installed, upgraded from 1.0.3 to 1.0.4 with `brew upgrade --cask graphite`, and removed. `--zap` moved the listed folders to the Trash and left a made-up vault in `Data/Documents`, a draft in `Application Support` and a vault in the iCloud folder. The development-signed Graphite was installed and removed the same way, and its signature was still valid. It was not opened, because it shares its bundle identifier, and so its settings, with the installed copy.
+- [ ] A complete run with the certificate: signed, notarized, stapled and zipped.
+- [ ] `brew uninstall --zap` against the app's real container. macOS protects containers, so it may ask to let the terminal at the data. The trial used made-up folders.
+
+### 3. The tap and the first release
+
+Issue: [#514](https://github.com/Graphite-Note/Graphite/issues/514)
+
+- [x] The size of the app: accepted for this release, or reduced first (`App-size-todo.md` section 3).
+  Done 2026-12-22: accepted for the first release only, see Decisions. Tried with `--dry-run`, made-up apps and a stand-in for `gh`: 50 MB passes without the option, 87.6 MB stops without it and passes with it, 90 MB stops with it, and the option is refused when a release has the app's zip or GitHub does not answer. The final signed app has not been measured yet, because there is no certificate.
+- [ ] The repository `Graphite-Note/homebrew-tap`.
+- [ ] The first GitHub release with the notarized zip, and the cask in the tap.
+- [ ] `brew audit --cask --online graphite-note/tap/graphite` passes against the published release.
+- [ ] A Mac or a macOS account that never had Graphite installs it with `brew install --cask graphite-note/tap/graphite`, and it opens without a warning.
+- [ ] A second version arrives with `brew upgrade --cask graphite`.
+
+### 4. Changing between Homebrew, the App Store and TestFlight
+
+Issue: [#515](https://github.com/Graphite-Note/Graphite/issues/515)
+
+- [x] What Homebrew does when a copy is already installed.
+  Done 2026-12-22, with a stand-in app in a separate Homebrew and a separate `--appdir`: the install stops with "It seems there is already an App" and leaves the copy alone. `--adopt` refuses a copy with another build number. `--force` replaces it. The App Store's and TestFlight's copies belong to the administrator (root), so `--force` would also ask for the Mac's password there, which was not tried. The documents therefore say to remove the old copy first.
+- [ ] Settings, the list of vaults, saved passwords and access to the vaults' folders survive a change from TestFlight to Homebrew and back. This needs a Developer ID build. TestFlight's signature names TestFlight's own certificate in its designated requirement, so macOS may ask whether the other copy may use the container's data, and the security-scoped bookmarks may have to be renewed with Open Folder as Vault.
+- [ ] The same from the App Store's copy, once the app is on the App Store.
+
+### 5. Installing, updating and removing, explained
+
+Issue: [#516](https://github.com/Graphite-Note/Graphite/issues/516)
+
+- [x] The tap's README (`Homebrew/README.md`) explains installing, updating, removing and changing between the copies.
+  Done 2026-12-22: each command was run with the stand-in app.
+- [ ] Graphite's own README offers Homebrew beside TestFlight. It waits for the first release, so that no command there fails.
+- [ ] The section on changing between the copies is corrected with what section 4 finds.
+
+### 6. The command-line tool
+
+Issue: [#517](https://github.com/Graphite-Note/Graphite/issues/517)
+
+- [x] How it is packaged.
+  Decided 2026-12-22, see Decisions: a formula `graphite-cli` in the same tap with a prebuilt, signed and notarized binary.
+- [ ] `Homebrew/Formula/graphite-cli.rb`, and the release script builds, signs, notarizes and attaches the tool. This waits for the tool.
+- [ ] Shell completions, if the tool can print them.
+
+## Decisions
+
+- 2026-12-22, one command instead of two: the plan was `brew tap graphite-note/tap` and then `brew install --cask graphite`. Since version 6, Homebrew refuses to load a cask from a tap that is not trusted ([Tap Trust](https://docs.brew.sh/Tap-Trust)), and this was seen with Homebrew 7.0.22: "Refusing to load cask graphite-note/tap/graphite from untrusted tap". `brew install --cask graphite-note/tap/graphite` adds the tap and trusts this cask alone. With two commands, a `brew trust --cask graphite-note/tap/graphite` between them is needed.
+- 2026-12-22, the size of the first release: the bigger app is accepted for that release alone. The Mac app has 87.9 MB against a budget of 61.5 MB. The exception is one use of `--allow-size-growth` in `scripts/release-mac-homebrew.sh`, up to 88.8 MB (the accepted size and the 1 % the budget check tolerates). A larger signed app needs a new decision. Later releases must fit the budget again. `scripts/app-size-budget.json` and TestFlight's check stay as they are.
+- 2026-12-22, an own tap: Homebrew's list asks for 75 stars, 30 forks or 30 watchers, and 225, 90 or 90 when the author submits ([policy](https://docs.brew.sh/Package-Acceptance-Policy)). The repository has 21 stars and 2 forks.
+- 2026-12-22, a zip: Homebrew unpacks it without anyone seeing it, so a disk image adds nothing. A zip cannot carry the notarization ticket, so the app is stapled and then zipped.
+- 2026-12-22, one Homebrew release per `MARKETING_VERSION`: Homebrew compares versions, and TestFlight's several builds a day are for testers.
+- 2026-12-22, `zap` lists settings and caches, not the whole container as many casks do: on the Mac the container also holds the Guide vault (`Data/Documents`), and unsaved drafts, drawing drafts, file and recording recovery and signatures (`Data/Library/Application Support`).
+- 2026-12-22, the sandbox stays on in both channels, and the app does not update itself.
+- 2026-12-22, the command-line tool:
+  - A formula, not a cask, because it has no window. Homebrew's own guidance puts command-line tools in formulas.
+  - Prebuilt rather than built on the person's Mac. Building needs all of Xcode 27 (many gigabytes), downloads every Swift package and takes minutes, and a new Xcode can break it. The prebuilt one is a small download with the same signature as the app. Homebrew does not mark a formula's download as quarantined, and a single binary cannot be stapled, so notarization matters mostly for people who download the zip with a browser.
+  - Named `graphite-cli`. Neither `graphite` nor `graphite-cli` is in Homebrew's own lists (checked 2026-12-22). Graphite.dev, an unrelated company, has a formula `graphite` in `withgraphite/tap`. It installs only `gt`, so the two can be installed together. Its npm package `@withgraphite/graphite-cli` does install a command named `graphite` as well as `gt`: with both, the first in the shell's `PATH` runs. The documents always use the full names `graphite-note/tap/graphite` and `graphite-note/tap/graphite-cli`.
+  - The same version as the app, attached to the same GitHub release.

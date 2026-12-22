@@ -1,5 +1,7 @@
 # Releasing to TestFlight
 
+The Mac app's other channel, Homebrew, is described in [Homebrew.md](Homebrew.md).
+
 The iOS app is listed in App Store Connect as **Graphite Note** (the names "Graphite" and "Graphite Notes" were taken), with bundle identifier `com.graphite.study`, SKU `graphite`, and team `JDP856P5D5`. The App Store name is what TestFlight shows; on the device the app is still called Graphite (`CFBundleDisplayName`). The record lists iOS and macOS. Its "iPhone and iPad Apps on Apple Silicon Macs" setting is off (2026-10-20), so a Mac gets the native Mac build, never the iPad one.
 
 ## Uploading a build
