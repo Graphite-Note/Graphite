@@ -145,14 +145,68 @@ final class LaTeXCompatibilityTests: XCTestCase {
         assertRewrites(#"\def\ab{ab}x^\ab+\frac\ab{c}+\frac1\ab+\sqrt[3]\ab"#, to: #"x^{ab}+\frac{ab}{c}+\frac1{ab}+\sqrt[3]{ab}"#)
         assertRewrites(#"\def\ab{ab}\frac{\ab}{c}\ab"#, to: #"\frac{ab}{c}ab"#)
         assertRewrites(#"\def\s#1{#1\alpha}\s{x}y"#, to: #"x\alpha y"#)
+        // Only the first letter was linked or colored.
+        assertRewrites(#"\def\ab{ab}\href{https://a.example}\ab"#, to: #"\href{https://a.example}{ab}"#)
+        assertRewrites(#"\def\ab{ab}\textcolor{red}\ab+\colorbox{red}\ab"#, to: #"\textcolor{red}{ab}+\colorbox{red}{ab}"#)
+    }
+
+    /// `\alpha\x` became `\alphab`, a command that does not exist, and the formula stayed its source.
+    func testAMacroDoesNotJoinTheCommandBeforeIt() {
+        assertRewrites(#"\def\x{b}\alpha\x"#, to: #"\alpha b"#)
+        assertRewrites(#"\newcommand{\d}{d}\int\d x"#, to: #"\int d x"#)
+        assertRewrites(#"\def\x{2}\alpha\x"#, to: #"\alpha2"#)
     }
 
     func testMacrosThatCannotBeReadLeaveTheFormulaAsWritten() {
-        for latex in [#"\def\x{\x}\x"#, #"\def\x{\x\x}\x"#, #"\def\pair(#1,#2){#1}\pair(a,b)"#, #"\newcommand{\f}[1]{#1} \f"#, #"\newcommand{\f}{x"#,
+        for latex in [#"\def\x{\x}\x"#, #"\def\x{\x\x}\x"#, #"\def\pair(#1,#2){#1}\pair(a;b)"#, #"\newcommand{\f}[1]{#1} \f"#, #"\newcommand{\f}{x"#,
                       #"\newcommand"#, #"\newcommand{\R}{\mathbb{R}}"#] {
             assertRewrites(latex, to: latex)
         }
         XCTAssertFalse(LaTeXMacroExpansion.definesMacros(in: #"\left( \delta \right) \newline"#))
+    }
+
+    /// Such a definition left the whole formula as its source.
+    func testTheSignsAroundTheParametersOfADefAreReadWithACall() {
+        assertRewrites(#"\def\pair(#1,#2){\langle #1|#2\rangle}\pair(f(x),{b,c})"#, to: #"\langle f(x)|b,c\rangle"#)
+        assertRewrites(#"\def\norm|#1|{\lVert #1\rVert}\norm|x|y"#, to: #"\Vert x\Vert y"#)
+        assertRewrites(#"\def\upto#1\end{#1!}\upto x+\alpha\end"#, to: #"x+\alpha!"#)
+        assertRewrites(#"\def\half #1 {#1/2}\half x"#, to: "x/2")
+        for latex in [#"\def\pair(#1,#2){#1}\pair(a,b"#, #"\def\upto#1\end{#1}\upto x\endless"#, #"\def\swap#2#1{#1}\swap ab"#,
+                      #"\def\x(#1){\x(#1)}\x(a)"#, #"\def\x(#1){\x(#1#1)}\x(a)"#] { assertRewrites(latex, to: latex) }
+    }
+
+    func testAnEnvironmentAFormulaDefinesIsWhatItStandsFor() {
+        assertRewrites(#"\newenvironment{pmat}{\left(\begin{matrix}}{\end{matrix}\right)}\begin{pmat}a&b\end{pmat}^2"#,
+                       to: #"{\left(\begin{matrix}a&b\end{matrix}\right)}^2"#)
+        assertRewrites(#"\newenvironment{rows}[1][l]{\begin{array}{#1}}{\end{array}}\begin{rows}[cc]a&b\end{rows}\begin{rows}c\end{rows}"#,
+                       to: #"\begin{array}{cc}a&b\end{array}\begin{array}{l}c\end{array}"#)
+        // A declaration ends with its environment, and the whole is one exponent.
+        assertRewrites(#"\newenvironment{red}{\color{red}}{}\begin{red}x\end{red}+y"#, to: #"{\textcolor{red}{x}}+y"#)
+        assertRewrites(#"\renewenvironment{inner}{(}{)}x^\begin{inner}a\end{inner}"#, to: "x^{(a)}")
+        // An environment may be made of another one the formula defines.
+        assertRewrites(#"\newenvironment{y}{\begin{pmatrix}}{\end{pmatrix}}\newenvironment{x}{\begin{y}}{\end{y}}\begin{x}1&2\\3&4\end{x}"#,
+                       to: #"\begin{pmatrix}1&2\\3&4\end{pmatrix}"#)
+        for latex in [#"\newenvironment{x}{(}{)}\begin{x}a"#, #"\newenvironment{x}{(}{)}a\end{x}"#, #"\newenvironment{x}{\begin{x}}{\end{x}}\begin{x}a\end{x}"#,
+                      #"\newenvironment{x}{(}{)}\newenvironment{y}{[}{]}\begin{x}\begin{y}a\end{x}\end{y}"#] { assertRewrites(latex, to: latex) }
+    }
+
+    func testAnEnvironmentOfNumberedRowsKeepsItsNumbers() throws {
+        let latex = #"\newenvironment{steps}{\begin{align}}{\end{align}}\begin{steps}a &= b \tag{1} \\ c &= d \tag{2}\end{steps}"#
+        XCTAssertEqual(try XCTUnwrap(LaTeXCompatibility.numberedEquation(latex)).tags.map(\.rowIndex), [0, 1])
+    }
+
+    func testProvideCommandDefinesOnlyWhatIsNotDefined() {
+        assertRewrites(#"\providecommand{\R}{\mathbb{R}}\R"#, to: #"\mathbb{R}"#)
+        assertRewrites(#"\newcommand{\R}{R}\providecommand{\R}{\mathbb{R}}\R"#, to: "R")
+        assertRewrites(#"\providecommand{\vec}[1]{\mathbf{#1}}\vec{x}"#, to: #"\vec{x}"#)
+    }
+
+    func testAColorAFormulaDefinesIsPutInWhereItIsNamed() {
+        assertRewrites(#"\definecolor{mine}{rgb}{1,0.5,0}{\color{mine} x}+\textcolor{ mine }{y}+\colorbox{mine}{z}+\textcolor{red}{w}"#,
+                       to: #"{\textcolor{#ff7f00}{ x}}+\textcolor{#ff7f00}{y}+\colorbox{#ff7f00}{z}+\textcolor{red}{w}"#)
+        assertRewrites(#"\definecolor{mine}{gray}{0.5}\newcommand{\dim}[1]{\textcolor{mine}{#1}}\dim{x}"#, to: #"\textcolor{#7f7f7f}{x}"#)
+        // MathJax knows no such model.
+        assertRewrites(#"\definecolor{mine}{HTML}{FF0000}\textcolor{mine}{y}"#, to: #"\definecolor{mine}{HTML}{FF0000}\textcolor{mine}{y}"#)
     }
 
     /// The backslash of `\#` was read apart from its sign, and a parameter the macro lacks was drawn as its digit (HUNT-907).
@@ -180,8 +234,10 @@ final class LaTeXCompatibilityTests: XCTestCase {
 
     // MARK: Chemistry
 
+    /// What a count and a charge stand beside (`LaTeXChemistry.scriptBase`).
+    private let base = #"{\vphantom{A}}"#
+
     func testSimpleChemicalFormulasAreWrittenInLaTeX() {
-        let base = #"{\vphantom{A}}"#
         assertRewrites(#"\ce{H2O}"#, to: "{\\mathrm{H}\(base)_{2}\\mathrm{O}}")
         for sulfate in ["SO4^2-", "SO4^{2-}", "SO_4^2-", "SO_{4}^{2-}"] {
             assertRewrites("\\ce{\(sulfate)}", to: "{\\mathrm{SO}\(base)_{4}\(base)^{2-}}")
@@ -189,18 +245,75 @@ final class LaTeXCompatibilityTests: XCTestCase {
         assertRewrites(#"\ce{A + B -> C}"#, to: #"{\mathrm{A} + \mathrm{B} \longrightarrow \mathrm{C}}"#)
         assertRewrites(#"\ce{2Na+ + 1/2O2}"#, to: "{2\\,\\mathrm{Na}\(base)^{+} + \\tfrac{1}{2}\\,\\mathrm{O}\(base)_{2}}")
         assertRewrites(#"\ce{(NH4)2}"#, to: "{(\\mathrm{NH}\(base)_{4})\(base)_{2}}")
-        assertRewrites(#"\ce{A ->[heat][\Delta] B}"#, to: #"{\mathrm{A} \xrightarrow[\Delta]{{\mathrm{heat}}} \mathrm{B}}"#)
+        assertRewrites(#"\ce{A ->[heat][\Delta] B}"#, to: #"{\mathrm{A} \xrightarrow[{\mathrm{\Delta}}]{{\mathrm{heat}}} \mathrm{B}}"#)
         assertRewrites(#"\ce{OH-(aq)}"#, to: "{\\mathrm{OH}\(base)^{-}\\hspace{2mu}(\\mathrm{aq})}")
+        assertRewrites(#"\ce{H2O_{(l)}}"#, to: "{\\mathrm{H}\(base)_{2}\\mathrm{O}\(base)_{\\hspace{1mu}(\\mathrm{l})}}")
         assertRewrites(#"\ce{H-C#N}"#, to: #"{\mathrm{H}\mathord{-}\mathrm{C}\mathord{\equiv}\mathrm{N}}"#)
         assertRewrites(#"\ce{^{227}_{90}Th}"#, to: "{\(base)^{227}_{\\hphantom{0}90}\\hspace{-1.5mu}\\mathrm{Th}}")
         assertRewrites(#"\ce{CuSO4*5H2O}"#, to: "{\\mathrm{CuSO}\(base)_{4}\\,\\mathord{\\cdot}\\,5\\,\\mathrm{H}\(base)_{2}\\mathrm{O}}")
     }
 
+    func testSmallLettersOfChemistryAreVariablesAmountsOrNames() {
+        assertRewrites(#"\ce{n H2O}"#, to: "{n\\,\\mathrm{H}\(base)_{2}\\mathrm{O}}")
+        assertRewrites(#"\ce{2nH2O}"#, to: "{2n\\,\\mathrm{H}\(base)_{2}\\mathrm{O}}")
+        assertRewrites(#"\ce{n/2 H2O}"#, to: "{\\tfrac{n}{2}\\,\\mathrm{H}\(base)_{2}\\mathrm{O}}")
+        assertRewrites(#"\ce{C_nH_{2n+2}}"#, to: "{\\mathrm{C}\(base)_{n}\\mathrm{H}\(base)_{2n+2}}")
+        assertRewrites(#"\ce{M^{n+}}"#, to: "{\\mathrm{M}\(base)^{n+}}")
+        // More than one letter is a word, and the hyphen of a name is no bond.
+        assertRewrites(#"\ce{K_{eq}}"#, to: "{\\mathrm{K}\(base)_{\\mathrm{eq}}}")
+        assertRewrites(#"\ce{n-Butane}"#, to: #"{n\text{-}\mathrm{Butane}}"#)
+        assertRewrites(#"\ce{D-glucose}"#, to: #"{\mathrm{D}\mathord{-}\mathrm{glucose}}"#)
+        assertRewrites(#"\ce{2e-}"#, to: "{2\\,\\mathrm{e}\(base)^{-}}")
+        assertRewrites(#"\ce{1s^2}"#, to: "{1\\mathrm{s}\(base)^{2}}")
+    }
+
+    func testAnOxidationNumberIsUprightWithItsCountBesideIt() {
+        assertRewrites(#"\ce{Fe^{II}Fe^{III}2O4}"#,
+                       to: "{\\mathrm{Fe}\(base)^{\\mathrm{II}}\\mathrm{Fe}\(base)^{\\mathrm{III}}\(base)_{2}\\mathrm{O}\(base)_{4}}")
+        assertRewrites(#"\ce{Mn^{+VII}}"#, to: "{\\mathrm{Mn}\(base)^{+\\mathrm{VII}}}")
+        assertRewrites(#"\ce{Fe^{\pm 0}}"#, to: "{\\mathrm{Fe}\(base)^{\\pm 0}}")
+    }
+
+    func testGreekLettersAndCommasOfChemistry() {
+        assertRewrites(#"\ce{\mu-Cl}"#, to: #"{\mathrm{\mu}\text{-}\mathrm{Cl}}"#)
+        assertRewrites(#"\ce{\eta^5-C5H5}"#, to: "{\\mathrm{\\eta}\(base)^{5}\\text{-}\\mathrm{C}\(base)_{5}\\mathrm{H}\(base)_{5}}")
+        assertRewrites(#"\ce{\Delta H}"#, to: #"{\mathrm{\Delta H}}"#)
+        // More room after a comma with a space after it, less inside brackets and without the space.
+        assertRewrites(#"\ce{NH4+, Cl-}"#, to: "{\\mathrm{NH}\(base)_{4}\(base)^{+}\\mathord{,}\\hspace{6mu}\\mathrm{Cl}\(base)^{-}}")
+        assertRewrites(#"\ce{A,B}"#, to: #"{\mathrm{A}\mathord{,}\hspace{3mu}\mathrm{B}}"#)
+        assertRewrites(#"\ce{(A, B)}"#, to: #"{(\mathrm{A}\mathord{,}\hspace{3mu}\mathrm{B})}"#)
+        assertRewrites(#"\ce{1,2-Dichloroethane}"#, to: #"{1,2\text{-}\mathrm{Dichloroethane}}"#)
+        assertRewrites(#"\ce{0,5 O2}"#, to: "{0\\mathord{,}5\\,\\mathrm{O}\(base)_{2}}")
+    }
+
     func testChemistryThatIsNotCertainStaysAsItIsWritten() {
-        for formula in ["n H2O", "2nH2O", "Fe^{II}", "x-ray", "A <=>> B", "A <--> B", "A ->T[heat] B", "NO^*", "SO^{2-}4", "SO4^2-Na", "(NH4", "NH4)",
-                        #"\mu-Cl"#, "NH4+,", "1s^2", "A...B", "$x$", "", "H_{n}", "A =B", "10^3 A"] {
+        for formula in ["Fe^II", "A <=>> B", "A <--> B", "A ->T[heat] B", "NO^*", "SO^{2-}4", "SO4^2-Na", "(NH4", "NH4)", "(NH4+, Cl-)", "A...B", "$x$", "",
+                        #"\frac{1}{2}O2"#, "X^{x}", "(n+1) H2O", "pH7", "A =B", "10^3 A"] {
             assertRewrites("\\ce{\(formula)}", to: "\\ce{\(formula)}")
         }
+    }
+
+    // MARK: Numbers with units
+
+    func testANumberWithUnitsIsWrittenAsMhchemSetsIt() {
+        assertRewrites(#"\pu{123 kJ mol-1}"#, to: #"{123\ \mathrm{kJ}\hspace{3mu}\mathrm{mol}^{-1}}"#)
+        assertRewrites(#"\pu{9,81 m/s^2}"#, to: #"{9\mathord{,}81\ \mathrm{m}/\mathrm{s}^{2}}"#)
+        assertRewrites(#"\pu{1.2e3 kJ//mol}"#, to: #"{1.2\cdot 10^{3}\ \tfrac{\mathrm{kJ}}{\mathrm{mol}}}"#)
+        assertRewrites(#"\pu{1.2 x 10^-3 m}"#, to: #"{1.2\times 10^{-3}\ \mathrm{m}}"#)
+        assertRewrites(#"\pu{12345.67891 m}"#, to: #"{12\hspace{2mu}345.678\hspace{2mu}91\ \mathrm{m}}"#)
+        assertRewrites(#"\pu{5 +- 2 °C}"#, to: #"{5\pm 2\ {}^{\circ}\mathrm{C}}"#)
+        assertRewrites(#"\pu{25 J/(mol K)}"#, to: #"{25\ \mathrm{J}\,/\,(\mathrm{mol}\hspace{3mu}\mathrm{K})}"#)
+        assertRewrites(#"\pu{3 N*\mu m}"#, to: #"{3\ \mathrm{N}\hspace{1mu}\mathord{\cdot}\hspace{1mu}\mathrm{\mu m}}"#)
+        assertRewrites(#"\pu{cm-1}"#, to: #"{\mathrm{cm}^{-1}}"#)
+        for quantity in ["", "5 $m$", "5 m = 3", "5 m//s//s", "5 (m", "5 m)", "+ m", "5 +- m", #"5 \frac{m}{s}"#, "5 m^", "5 m^{2"] {
+            assertRewrites("\\pu{\(quantity)}", to: "\\pu{\(quantity)}")
+        }
+    }
+
+    /// The typesetter puts the room of a list after a comma in braces too, so `0{,}5` read as two numbers.
+    func testTheCommaOfANumberHasNoRoomAfterIt() {
+        assertRewrites("0{,}5 + x_{1{,}000{,}000}", to: #"0\mathord{,}5 + x_{1\mathord{,}000\mathord{,}000}"#)
+        assertRewrites(#"\frac{,}{2} a{,}5"#, to: #"\frac{,}{2} a{,}5"#)
     }
 
     // MARK: Colors, links and `\smash`
@@ -212,8 +325,14 @@ final class LaTeXCompatibilityTests: XCTestCase {
         for latex in [#"\textcolor[rgb]{2,0,0}{x}"#, #"\textcolor[rgb]{1,0}{x}"#, #"\textcolor[HTML]{ff0000}{x}"#] { assertRewrites(latex, to: latex) }
     }
 
-    func testALinkIsItsTextAndSmashHasNoText() {
-        assertRewrites(#"\href{https://example.org/a_b?c={d}#e}{x^2}+1"#, to: "{x^2}+1")
+    func testALinkKeepsItsAddressAndSmashHasNoText() {
+        assertRewrites(#"\href{https://example.org/a_b?c={d}#e}{x^2}+1"#, to: #"\href{https://example.org/a_b?c={d}#e}{x^2}+1"#)
+        // The address is no formula: what looks like a command in it stays, and the backslash before a sign is only for TeX.
+        assertRewrites(#"\href{https://example.org/\%20\&\le}{\le}"#, to: #"\href{https://example.org/%20&\le}{\le}"#)
+        assertRewrites(#"\href{https://example.org}"#, to: #"\href{https://example.org}"#)
+        // An address that opens nothing leaves plain text, as it did before, and none in the color of links.
+        assertRewrites(#"\href{javascript:alert(1)}{x_{1}}+\href{ obsidian://open}{y}"#, to: "{x_{1}}+{y}")
+        assertRewrites(#"\href{HTTPS://example.org}{x}"#, to: #"\href{HTTPS://example.org}{x}"#)
         assertRewrites(#"\smash[b]{x_1}+\smash{y}+\smash[c]{z}"#, to: #"{x_1}+{y}+[c]{z}"#)
     }
 

@@ -27,15 +27,16 @@ public enum ShownFolderLook: Equatable, Sendable {
     /// look when they changed after Graphite's style, as Finder's is then the newer. Graphite
     /// draws a look the system's icon would draw in another color than Finder.
     public static func resolve(stored: FolderStyle?, finder: FinderFolderLook, canWritePictures: Bool) -> ShownFolderLook {
-        let finderShows = FolderLookRepresentation(finder)
+        let finderShows = FolderLookRepresentation(finder, besides: stored, canWritePictures: canWritePictures)
         let attributesLook: (FolderStyle) -> ShownFolderLook = { style in
             finder.systemIconMatchesFinder ? .drawnByFinder(style) : .drawnByGraphite(style)
         }
         guard let stored else { return finderShows.isPlain ? .plain : attributesLook(finder.style) }
-        if FolderLookRepresentation(stored, canWritePictures: canWritePictures) == finderShows {
+        let storedShows = FolderLookRepresentation(stored, canWritePictures: canWritePictures)
+        if storedShows == finderShows {
             return stored.picture != nil && !canWritePictures ? .drawnByGraphite(stored) : attributesLook(stored)
         }
-        return finderShows.isPlain ? .drawnByGraphite(stored) : attributesLook(finder.style)
+        return finderShows.isPlain || finderShows.lacksOnlyCustomIcon(of: storedShows) ? .drawnByGraphite(stored) : attributesLook(finder.style)
     }
 }
 
@@ -49,10 +50,24 @@ public struct FolderLookRepresentation: Equatable, Sendable {
 
     public var isPlain: Bool { color == nil && mark == nil && !hasCustomIcon }
 
+    /// Whether the folder shows everything of a stored look but its picture, as on the Mac after the picture was chosen on
+    /// iPad or iPhone, which write the folder's color and cannot write Finder's custom icon.
+    public func lacksOnlyCustomIcon(of stored: FolderLookRepresentation) -> Bool {
+        stored.hasCustomIcon && !hasCustomIcon && mark == nil && color == stored.color
+    }
+
     public init(_ finder: FinderFolderLook) {
         color = finder.color
         mark = finder.mark
         hasCustomIcon = finder.showsCustomIconFile
+    }
+
+    /// What the attributes show, to compare with `stored`: where pictures cannot be written, Finder's custom icon is the
+    /// stored picture as the Mac wrote it, not a look of its own.
+    init(_ finder: FinderFolderLook, besides stored: FolderStyle?, canWritePictures: Bool) {
+        color = finder.color
+        mark = finder.mark
+        hasCustomIcon = finder.showsCustomIconFile && (canWritePictures || stored?.picture == nil)
     }
 
     /// What Graphite writes for a style: its color as the nearest tag color, its symbol or
@@ -70,7 +85,7 @@ public struct FolderLookRepresentation: Equatable, Sendable {
 /// What the library does for a folder whose style and attributes differ, when it lists it.
 public enum FolderLookReconciliation: Equatable, Sendable {
     case none
-    /// The attributes are plain: Graphite's style is written to them, as when it was chosen.
+    /// The attributes are plain, or lack only the picture: Graphite's style is written to them, as when it was chosen.
     case writeAttributes(FolderStyle)
     /// The attributes changed after Graphite's style (in Finder, Files or another app): the
     /// style follows them, so both copies say the same.
@@ -78,12 +93,13 @@ public enum FolderLookReconciliation: Equatable, Sendable {
 
     public static func action(stored: FolderStyle?, finder: FinderFolderLook, canWritePictures: Bool) -> FolderLookReconciliation {
         guard let stored else { return .none }
-        let finderShows = FolderLookRepresentation(finder)
-        if FolderLookRepresentation(stored, canWritePictures: canWritePictures) == finderShows { return .none }
-        if finderShows.isPlain { return .writeAttributes(stored) }
+        let finderShows = FolderLookRepresentation(finder, besides: stored, canWritePictures: canWritePictures)
+        let storedShows = FolderLookRepresentation(stored, canWritePictures: canWritePictures)
+        if storedShows == finderShows { return .none }
+        if finderShows.isPlain || finderShows.lacksOnlyCustomIcon(of: storedShows) { return .writeAttributes(stored) }
         var adopted = finder.style
-        // A picture Finder still shows as its custom icon stays the folder's picture.
-        if finderShows.hasCustomIcon, finderShows.mark == nil, let picture = stored.picture { adopted.mark = .picture(picture) }
+        // The picture stays unless a symbol or emoji took its place: another color says nothing about it, and its file goes with it.
+        if finderShows.mark == nil, let picture = stored.picture { adopted.mark = .picture(picture) }
         return .adoptFinderLook(adopted.isPlain ? nil : adopted)
     }
 }

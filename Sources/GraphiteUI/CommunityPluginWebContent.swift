@@ -114,9 +114,11 @@ final class CommunityPluginMessageReceiver: NSObject, WKScriptMessageHandlerWith
     weak var host: CommunityPluginHost?
     /// Asks the person what the page asks; a test answers itself, so nothing is shown.
     var showDialog: @MainActor (CommunityPluginPageDialog, WKWebView) async -> Bool = { dialog, webView in await dialog.show(orIn: webView.window) }
-    #if os(macOS)
     /// Whether the window whose settings page shows the plugins' page is the one in use; a test says so itself.
+    #if os(macOS)
     var isWindowInFront: @MainActor (WKWebView) -> Bool = { webView in CommunityPluginPageDialog.isInFront(webView.window) }
+    #else
+    var isWindowInFront: @MainActor (WKWebView) -> Bool = { _ in true } // The host, which knows its windows, answers.
     #endif
 
     /// Takes the messages in the order the page sent them. The method's `async` form does not: each message then starts on a

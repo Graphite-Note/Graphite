@@ -40,6 +40,7 @@ struct NumberedEquationView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((["Equation"] + equation.tags.map(\.text)).joined(separator: " "))
+        .modifier(FormulaLinkActions(addresses: DisplayMathRendering.linkAddresses(in: equation.latex, fontSize: mathFontSize)))
     }
 
     /// MathJax's least space between a formula and its number, `minlabelspacing`.
@@ -90,6 +91,20 @@ struct NumberedEquationView: View {
             }
         }
         return baselines
+    }
+}
+
+/// The links of an `\href` in a numbered equation as actions of VoiceOver, to which the equation is one element.
+private struct FormulaLinkActions: ViewModifier {
+    let addresses: [URL]
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content.accessibilityActions {
+            ForEach(addresses.indices, id: \.self) { index in
+                Button("Open \(addresses[index].absoluteString)") { openURL(addresses[index]) }
+            }
+        }
     }
 }
 

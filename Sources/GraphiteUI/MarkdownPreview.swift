@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.132
- * Date: 21/12/2026
+ * Version: 0.133
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -1220,7 +1220,7 @@ final class ReadingPosition {
     /// The distance from each block's top to its first baseline.
     private var blockBaselines: [String: CGFloat] = [:]
     /// The coordinate space each block sets around itself, in which its first baseline is measured.
-    static let blockCoordinateSpaceName = "GraphiteReadingBlock"
+    nonisolated static let blockCoordinateSpaceName = "GraphiteReadingBlock"
 
     /// The coordinate space a run of Markdown sets around its text, in which its parts report their frames.
     static let partCoordinateSpaceName = "GraphiteReadingBlockParts"
@@ -1464,6 +1464,7 @@ struct MarkdownPreview: View {
                                       canUpdateProperties: updateProperties != nil, blockPositions: savedPosition, actions: blockActions)
                     if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
                 }
+                .modifier(ReadingSelectAll(blocks: blocks, root: root))
                 // One column for the title, the properties, the text and every block, bases
                 // included: the readable column, or the view inside its margins (HUNT-324).
                 .frame(maxWidth: configuration.usesReadableLineLength ? readableColumnWidth : .infinity, alignment: .leading)
@@ -1545,6 +1546,7 @@ struct MarkdownPreview: View {
             .environment(\.readingMediaPlayers, mediaPlayers)
             .environment(\.webFramePresentation, .live)
             .environment(\.webFrameLiveViews, webFrameLiveViews)
+            .environment(\.readingCodeCopying, .toPasteboard)
             .environment(\.readingTaskContext, toggleTask.map { toggleTask in
                 ReadingTaskContext(note: path) { note, location in await toggle(location, in: note, with: toggleTask) }
             })
@@ -2225,9 +2227,9 @@ struct ReadingBlocksView: View {
                 ReadingTransclusionBlock(path: path, heading: heading, blocks: body, root: root, textSize: textSize, navigate: navigate,
                                          scrollToHeading: scrollToHeading, openPDF: openPDF)
             case .base(_, let yaml):
-                BaseCodeBlockView(yaml: yaml)
+                BaseCodeBlockView(yaml: yaml).textual.excludedFromSelectAll()
             case .baseFile(_, let path, let viewName):
-                BaseFileEmbedView(path: path, viewName: viewName, openWithoutContext: openFile)
+                BaseFileEmbedView(path: path, viewName: viewName, openWithoutContext: openFile).textual.excludedFromSelectAll()
             case .image(_, let path, let location, let displaySize, let version):
                 ScreenOrPaperEmbed(block: block) {
                     ReadingImageBlock(path: path, location: location, displaySize: displaySize, version: version)
@@ -2255,6 +2257,7 @@ struct ReadingBlocksView: View {
                     CommunityPluginCodeBlockView(host: codeBlocks, request: CommunityPluginReadingBlockRequest(kind: .codeBlock(language: language), source: source, note: note,
                                                                                                              firstLine: firstLine, lineCount: lineCount),
                                                  textSize: textSize)
+                        .textual.excludedFromSelectAll()
                 } else {
                     ObsidianMarkdownText(markdown: "```" + language + "\n" + source + "\n```", root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading)
                 }
@@ -2590,6 +2593,10 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
     /// A numbered equation on a line of its own, with the reading highlight behind it while it is read aloud.
     private func numberedEquationView(_ equation: NumberedEquation) -> some View {
         NumberedEquationView(equation: equation, textSize: textSize)
+            .textual.selectedWithAllTexts()
+            // For the links of an `\href`.
+            .tint(accent)
+            .environment(\.openURL, ObsidianMarkdownText.linkAction(root: root, navigate: navigate, scrollToHeading: scrollToHeading))
             .background {
                 if let activeRange, sourceTokens?.contains(where: { token in
                     token.isEquation && NSIntersectionRange(token.sourceRange, activeRange).length > 0
@@ -2725,6 +2732,41 @@ struct ReadingThemeColors: Hashable {
         tag = (theme.tagColor ?? theme.accent).map { color in Color(color) }
         tagBackground = theme.tagBackground.map { color in Color(color) }
         highlight = theme.highlightBackground.map { color in Color(color) } ?? Color.yellow.opacity(0.35)
+    }
+}
+
+/// Makes the note's blocks one for Select All, and gives a copy of them their text.
+struct ReadingSelectAll: ViewModifier {
+    let blocks: [RenderedBlock]
+    let root: URL
+    @Environment(\.drawsCalloutLayouts) private var drawsCalloutLayouts
+    @Environment(\.communityPluginCodeBlocks) private var pluginCodeBlocks
+
+    func body(content: Content) -> some View {
+        let copy = ReadingWholeNoteCopy(root: root, drawsCalloutLayouts: drawsCalloutLayouts, pluginsDrawCodeBlocks: pluginCodeBlocks != nil)
+        content.textual.selectsAllTexts { [blocks] in await copy.copiedText(of: blocks) }
+    }
+}
+
+extension ReadingWholeNoteCopy {
+    /// Parsed block by block, giving way to the rest of the app between them; the note is not parsed whole while it is read.
+    @MainActor func copiedText(of blocks: [RenderedBlock]) async -> CopiedText {
+        // The size only sizes footnote numbers, which a copy leaves out.
+        let parser = ObsidianMarkdownParser(baseURL: root, textSize: GraphitePreferences.smallestNoteTextSize)
+        var plainTexts: [String] = []
+        var htmlTexts: [String] = []
+        for markdown in markdownTexts(of: blocks) {
+            await Task.yield()
+            if Task.isCancelled { break }
+            guard let copied = try? CopiedText(markup: markdown, parser: parser, copiedLinks: { location in // Unreadable: shown as nothing too.
+                TextCopiedLink(GraphiteOpenLink.copiedLink(for: location))
+            }) else { continue }
+            let plainText = copied.plainText.trimmingCharacters(in: .newlines)
+            guard !plainText.isEmpty else { continue }
+            plainTexts.append(plainText)
+            htmlTexts.append(copied.html)
+        }
+        return CopiedText(plainText: plainTexts.joined(separator: "\n\n"), html: htmlTexts.joined(separator: "\n"))
     }
 }
 
@@ -3214,24 +3256,17 @@ struct ObsidianCodeBlockStyle: StructuredText.CodeBlockStyle {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, language.isEmpty ? 9 : 23)
                 .padding(.bottom, 9)
-                .padding(.horizontal, 14)
+                .padding(.leading, 14)
+                .modifier(CodeBlockTrailingRoom(hasLanguage: !language.isEmpty))
         }
         .foregroundStyle(Color(palette.text))
         .background(Color(palette.background))
-        .overlay(alignment: .topTrailing) {
-            if !language.isEmpty {
-                Text(language)
-                    .font(.caption)
-                    .foregroundStyle(Color(palette.quietText))
-                    .padding(.top, 5)
-                    .padding(.trailing, 14)
-                    .accessibilityLabel("\(language) code")
-            }
-        }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         // One point, or the vault theme's border width.
         .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .strokeBorder(Color(palette.border), lineWidth: theme?.codeBlockBorderWidth.map { width in CGFloat(min(max(width, 1), 6)) } ?? 1))
+        .modifier(CodeBlockCorner(language: language, code: { configuration.codeBlock.text }, quietText: Color(palette.quietText),
+                                  background: Color(palette.background)))
         .textual.blockSpacing(.fontScaled(top: 0.88, bottom: 0))
     }
 }

@@ -7,8 +7,8 @@
  *              a byte-order mark off a file.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -188,9 +188,13 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Log.md").path), "No second note.")
     }
 
-    /// `clipboard` is not read, so a link that asks for it carries no text; Obsidian leaves the note alone without one.
+    /// The clipboard is read only for a note the link makes; Obsidian leaves a note alone without a text.
     func testALinkThatOverwritesWithoutATextLeavesTheNoteAsItIs() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Log.md": "Kept"])
+        workspace.readClipboardText = {
+            XCTFail("The clipboard is not read for a note that is there.")
+            return "Secret"
+        }
         for flags in ["overwrite=true&clipboard=true", "overwrite=true", "prepend=true"] {
             await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&silent=true&\(flags)")))
             XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Log.md"), encoding: .utf8), "Kept", flags)
@@ -214,6 +218,104 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         XCTAssertNil(workspace.errorMessage)
         for kept in ["Old/Course/Log.md", "Old/Untitled.md", "Untitled.md"] { XCTAssertEqual(try testBed.text(of: kept, in: vault), "Kept", kept) }
         XCTAssertEqual(try testBed.text(of: "Course/Log.md", in: vault), "New")
+    }
+
+    /// What was copied last may be anything, and a link comes from outside: a page made a note of it unasked.
+    func testALinkPutsTheClipboardOnlyIntoTheNoteItMakesAndOnlyOnceAllowed() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Log.md": "Kept"])
+        var readCount = 0
+        workspace.readClipboardText = {
+            readCount += 1
+            return "Copied"
+        }
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&clipboard=true&append=true&silent=true")))
+        XCTAssertEqual(try testBed.text(of: "Log.md", in: vault), "Kept")
+        XCTAssertEqual(workspace.notice?.contains("“Log” was there already"), true, workspace.notice ?? "No notice")
+        XCTAssertNil(workspace.linkClipboardQuestion, "Nothing is put in a note that is there, so nothing is asked.")
+
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Inbox/Idea&clipboard=true&append=true&content=Not%20this&silent=true")))
+        XCTAssertEqual(readCount, 0, "Not read before the person agreed.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Inbox").path), "Nothing is made before that.")
+        let question = try XCTUnwrap(workspace.linkClipboardQuestion)
+        XCTAssertEqual(question.notePlace, "Inbox/Idea")
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Shared/Other&clipboard=true&silent=true")))
+        XCTAssertEqual(workspace.linkClipboardQuestion?.notePlace, "Inbox/Idea", "A second link does not change the question on screen.")
+
+        workspace.linkClipboardQuestion = nil // As the alert does before its button's action runs.
+        await question.putClipboardIntoNote()
+        XCTAssertEqual(try testBed.text(of: "Inbox/Idea.md", in: vault), "Copied")
+        await question.putClipboardIntoNote()
+        XCTAssertEqual(try testBed.text(of: "Inbox/Idea.md", in: vault), "Copied", "A note made meanwhile is left alone.")
+
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&clipboard=true&silent=true")))
+        try await XCTUnwrap(workspace.linkClipboardQuestion).putClipboardIntoNote()
+        XCTAssertEqual(try testBed.text(of: "Log 1.md", in: vault), "Copied", "Without a flag the link makes a note beside it.")
+        XCTAssertEqual(try testBed.text(of: "Log.md", in: vault), "Kept")
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    /// Two links at once both read the note, and the second was refused as a change from outside: its text was lost.
+    func testLinksThatComeAtOnceAllAddTheirText() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Log.md": "Kept"])
+        let links = try (1...4).map { number in try XCTUnwrap(URL(string: "obsidian://new?file=Log&append=true&silent=true&content=line\(number)")) }
+        let additions = links.map { link in Task { await workspace.handle(link) } }
+        for addition in additions { await addition.value }
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try testBed.text(of: "Log.md", in: vault).split(separator: "\n").sorted(), ["Kept", "line1", "line2", "line3", "line4"])
+    }
+
+    func testALinkAddsItsTextUnderAHeadingOrNowhere() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Log.md": "# Tasks\n- one\n# Ideas\n"])
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&heading=Tasks&content=-%20two&append=true&silent=true")))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try testBed.text(of: "Log.md", in: vault), "# Tasks\n- one\n- two\n# Ideas\n")
+
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&heading=Missing&content=Lost&overwrite=true&silent=true")))
+        XCTAssertEqual(workspace.errorMessage?.contains("no heading “Missing”"), true, workspace.errorMessage ?? "No message")
+        XCTAssertEqual(try testBed.text(of: "Log.md", in: vault), "# Tasks\n- one\n- two\n# Ideas\n")
+
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Absent&heading=Tasks&content=Lost&silent=true")))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Absent.md").path))
+    }
+
+    func testALinkOpensItsNoteWhereItAsks() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Start.md": "Text"])
+        try await testBed.open("Start.md", in: workspace)
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Idea&paneType=tab")))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.selection?.rawValue, "Idea.md")
+        XCTAssertNotNil(workspace.layout.tabID(showing: try VaultPath("Start.md")), "The note before stays in its tab.")
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Other&paneType=window")))
+        XCTAssertNotNil(workspace.newWindowRequest)
+        XCTAssertEqual(workspace.selection?.rawValue, "Idea.md")
+    }
+
+    /// `daily` opened today's note and dropped the text the link brought.
+    func testADailyLinkAddsItsTextToTodaysNote() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: [:])
+        workspace.readClipboardText = { "Copied" }
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://daily?clipboard=true&silent=true")))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertNil(workspace.selection, "`silent` opens nothing.")
+        let names = try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { name in name.hasSuffix(".md") }
+        let name = try XCTUnwrap(names.first)
+        XCTAssertEqual(names.count, 1)
+        XCTAssertFalse(try testBed.text(of: name, in: vault).contains("Copied"), "Made from its template; the clipboard waits for an answer.")
+        let question = try XCTUnwrap(workspace.linkClipboardQuestion)
+        workspace.linkClipboardQuestion = nil
+        await question.putClipboardIntoNote()
+        XCTAssertTrue(try testBed.text(of: name, in: vault).hasSuffix("Copied"), "The link made the note, so the clipboard may go into it.")
+
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://daily?content=Call%20Ana&overwrite=true")))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.selection?.rawValue, name)
+        XCTAssertTrue(try testBed.text(of: name, in: vault).hasSuffix("Copied\nCall Ana"))
+
+        workspace.readClipboardText = { "Secret" }
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://daily?clipboard=true")))
+        XCTAssertNil(workspace.linkClipboardQuestion)
+        XCTAssertFalse(try testBed.text(of: name, in: vault).contains("Secret"))
     }
 
     // MARK: The byte-order mark

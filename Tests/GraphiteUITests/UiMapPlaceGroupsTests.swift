@@ -87,6 +87,49 @@ final class UiMapPlaceGroupsTests: XCTestCase {
         XCTAssertFalse(marker.stands(for: nil))
     }
 
+    /// A note gaining or losing a place draws the markers again, and MapKit reports the selected one deselected as it is
+    /// taken off the map: the open card closed.
+    func testATiledMapKeepsItsCardWhenTheNotesChange() async throws {
+        let model = TiledMapModel(paths: [try VaultPath("Bakery.md"), try VaultPath("Library.md")])
+        let mapView = try await show(TiledMapHost(model: model))
+        func marker(of path: VaultPath) -> BaseMapMarkerAnnotation? {
+            mapView.annotations.compactMap { annotation in annotation as? BaseMapMarkerAnnotation }.first { marker in marker.path == path }
+        }
+        func isSelected(_ path: VaultPath) -> Bool {
+            mapView.selectedAnnotations.contains { annotation in (annotation as? BaseMapMarkerAnnotation)?.path == path }
+        }
+        let bakery = try VaultPath("Bakery.md"), school = try VaultPath("School.md")
+        try await waitUntil("the markers are on the map") { marker(of: bakery) != nil }
+        mapView.selectAnnotation(try XCTUnwrap(marker(of: bakery)), animated: false)
+        try await waitUntil("the card is open") { model.selectedPath == bakery }
+
+        model.paths.append(school)
+        try await waitUntil("the new note is on the map") { marker(of: school) != nil }
+        try await waitUntil("the marker is selected again") { isSelected(bakery) }
+        XCTAssertEqual(model.selectedPath, bakery, "The card stays open.")
+
+        mapView.deselectAnnotation(try XCTUnwrap(marker(of: bakery)), animated: false)
+        try await waitUntil("a click beside the marker still closes the card") { model.selectedPath == nil }
+    }
+
+    /// A note deleted, or that lost its coordinates, with its card open: its card opened by itself when the note came back.
+    func testACardWhoseNoteLeavesTheMapStaysClosedWhenTheNoteComesBack() async throws {
+        let model = BaseMapModel(result: try placesResult(mapTiles: "https://tiles.invalid/{z}/{x}/{y}.png"))
+        let mapView = try await show(BaseMapHost(model: model, actions: inertActions))
+        func marker(named title: String) -> BaseMapMarkerAnnotation? {
+            mapView.annotations.compactMap { annotation in annotation as? BaseMapMarkerAnnotation }.first { marker in marker.title == title }
+        }
+        try await waitUntil("the markers are on the map") { marker(named: "Library") != nil }
+        mapView.selectAnnotation(try XCTUnwrap(marker(named: "Library")), animated: false)
+
+        model.result = try placesResult(mapTiles: "https://tiles.invalid/{z}/{x}/{y}.png", leavingOut: "Library.md")
+        try await waitUntil("the note is off the map") { marker(named: "Library") == nil }
+        model.result = try placesResult(mapTiles: "https://tiles.invalid/{z}/{x}/{y}.png")
+        try await waitUntil("the note is back") { marker(named: "Library") != nil }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertTrue(mapView.selectedAnnotations.isEmpty)
+    }
+
     // MARK: The vault's and the sidebar's maps
 
     func testAGroupNoZoomPartsOpensItsCardAndAWiderGroupZooms() throws {
@@ -183,8 +226,9 @@ final class UiMapPlaceGroupsTests: XCTestCase {
 
     /// A map view of five notes: three at a shop (one written with fewer digits, one 4 m away), the bakery's own note
     /// 100 m north, and a library 300 m north.
-    private func placesResult() throws -> BaseQueryResult {
-        let definition = try BaseDefinition.parse("views:\n  - type: map\n    name: Map\n    order: [file.name]\n    coordinates: note.coordinates\n")
+    private func placesResult(mapTiles: String? = nil, leavingOut missingNote: String? = nil) throws -> BaseQueryResult {
+        let tilesLine = mapTiles.map { template in "    mapTiles: [\"\(template)\"]\n" } ?? ""
+        let definition = try BaseDefinition.parse("views:\n  - type: map\n    name: Map\n    order: [file.name]\n    coordinates: note.coordinates\n" + tilesLine)
         let fixtures: [(String, String)] = [
             ("Bakery.md", "coordinates: [46.5200, 6.5668]"),
             ("Bakery photos.md", "coordinates: [46.51910, 6.56680]"),
@@ -192,7 +236,7 @@ final class UiMapPlaceGroupsTests: XCTestCase {
             ("Library.md", "coordinates: [46.5218, 6.5668]"),
             ("Opening day.md", "coordinates: [46.51913, 6.56682]"),
         ]
-        let records = try fixtures.map { name, yaml in
+        let records = try fixtures.filter { name, _ in name != missingNote }.map { name, yaml in
             BaseFileRecord(path: try VaultPath(name), size: 1, createdDate: .now, modifiedDate: .now,
                            properties: try XCTUnwrap(BaseFrontmatter.entries(fromYAML: yaml)))
         }
@@ -234,6 +278,44 @@ final class UiMapPlaceGroupsTests: XCTestCase {
         }
         return nil
     }
+}
+
+/// The notes of a tiled map and the one whose card is open.
+@MainActor @Observable
+private final class TiledMapModel {
+    var paths: [VaultPath]
+    var selectedPath: VaultPath?
+    init(paths: [VaultPath]) { self.paths = paths }
+}
+
+/// A base's tiled map without tiles, its notes 1 km apart.
+private struct TiledMapHost: View {
+    @Bindable var model: TiledMapModel
+    @State private var locationControl = MapUserLocationControl()
+
+    var body: some View {
+        BaseTiledMapView(
+            tileTemplates: [], annotations: model.paths.enumerated().map { position, path in
+                BaseMapMarkerAnnotation(path: path, coordinate: CLLocationCoordinate2D(latitude: 46.51 + Double(position) * 0.01, longitude: 6.56), title: path.stem)
+            },
+            cameraTarget: .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 46.52, longitude: 6.56), latitudinalMeters: 6_000, longitudinalMeters: 6_000)),
+            cameraConfiguration: 1, cameraLayout: 1, cameraDistances: 50...1_000_000, selectedPath: $model.selectedPath,
+            pinImage: { _, _ in nil }, locationControl: locationControl, deviceLocation: nil)
+    }
+}
+
+/// The notes a base's map shows.
+@MainActor @Observable
+private final class BaseMapModel {
+    var result: BaseQueryResult
+    init(result: BaseQueryResult) { self.result = result }
+}
+
+private struct BaseMapHost: View {
+    let model: BaseMapModel
+    let actions: BaseViewActions
+
+    var body: some View { BaseMapView(result: model.result, actions: actions, vaultPlaces: { [] }) }
 }
 
 /// What the hosted map's card shows, read by the test.

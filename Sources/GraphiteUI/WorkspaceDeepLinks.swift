@@ -5,12 +5,25 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
+ * Version: 0.15
  * Date: 22/12/2026
  */
 
 import Foundation
 import GraphiteCore
+
+/// Why the text a link brings was not put under the heading it names.
+private enum LinkedTextFailure: LocalizedError {
+    case noteMissing(noteName: String, heading: String)
+    case headingMissing(noteName: String, heading: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noteMissing(let noteName, let heading): "“\(noteName)” is not in this vault, so the link’s text was not put under “\(heading)”."
+        case .headingMissing(let noteName, let heading): "“\(noteName)” has no heading “\(heading)”, so the link’s text was not added."
+        }
+    }
+}
 
 /// `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`).
 extension WorkspaceModel {
@@ -29,9 +42,10 @@ extension WorkspaceModel {
             return
         }
         // `new?path=`: the note's full path decides the vault and the note, as for `open`.
-        if case .new(_, _, let path?, let content, let opensNote, let mode) = link.action {
+        if case .new(_, _, let path?, let content, let opensNote, let mode, let options) = link.action {
             if let vaultPath = await vaultPathShowingFileSystemPath(path) {
-                await createNoteFromLink(name: nil, file: vaultPath.rawValue, isWholePath: true, content: content, opensNote: opensNote, mode: mode)
+                await createNoteFromLink(name: nil, file: vaultPath.rawValue, isWholePath: true, content: content, opensNote: opensNote, mode: mode,
+                                         options: options)
             }
             return
         }
@@ -47,10 +61,12 @@ extension WorkspaceModel {
         case .search(let query):
             searchQuery = query
             searchFocusRequest += 1
-        case .new(let name, let file, _, let content, let opensNote, let mode):
-            await createNoteFromLink(name: name, file: file, content: content, opensNote: opensNote, mode: mode)
+        case .new(let name, let file, _, let content, let opensNote, let mode, let options):
+            await createNoteFromLink(name: name, file: file, content: content, opensNote: opensNote, mode: mode, options: options)
         case .daily:
             await openDailyNote()
+        case .dailyText(let content, let opensNote, let isAtStart, let options):
+            await addToDailyNoteFromLink(content, opensNote: opensNote, isAtStart: isAtStart, options: options)
         case .read(let file):
             let openedPath = await openLinkedFile(file)
             guard preferences.isEnabled(.readAloud) else {
@@ -223,7 +239,7 @@ extension WorkspaceModel {
 
     /// - Parameter isWholePath: Whether `file` is the note's place in the vault, not a name to look for.
     private func createNoteFromLink(name: String?, file: String?, isWholePath: Bool = false, content: String, opensNote: Bool,
-                                    mode requestedMode: VaultURI.NewNoteMode) async {
+                                    mode requestedMode: VaultURI.NewNoteMode, options: VaultURI.NoteOptions) async {
         guard let store else { return }
         // A link that names no note changes none, above all not one that is called “Untitled”.
         let mode = name == nil && file == nil ? .unique : requestedMode
@@ -238,29 +254,89 @@ extension WorkspaceModel {
                 return
             }
             if try await store.fileExists(path) {
-                // A link without a text, as one that asks for the clipboard's, must not empty the note.
-                if mode != .unique, content.isEmpty {
-                    if opensNote { await open(path) }
+                // A link without a text must not empty the note, and the clipboard's goes into none that is there already.
+                if mode != .unique, options.usesClipboard || content.isEmpty {
+                    if opensNote { await open(path, placement: options.pane.placement) }
+                    if options.usesClipboard { tellClipboardWasLeft(outOf: path) }
                     return
                 }
                 switch mode {
                 case .unique:
                     path = try await store.uniquePath(directory: path.parent, stem: path.stem, extension: "md")
-                    _ = try await store.save(Data(content.utf8), at: path, expecting: .absent)
-                    await showInListings(path)
-                case .append: try await replaceText(of: path, keepingCopy: false) { existing in VaultURI.appending(content, to: existing) }
-                case .prepend: try await replaceText(of: path, keepingCopy: false) { existing in VaultURI.prepending(content, to: existing) }
-                case .overwrite: try await replaceText(of: path, keepingCopy: true) { _ in content }
+                    guard try await makeNoteFromLink(at: path, content: content, opensNote: opensNote, options: options, in: store) else { return }
+                case .append: try await add(content, to: path, isAtStart: false, options: options, in: store)
+                case .prepend: try await add(content, to: path, isAtStart: true, options: options, in: store)
+                case .overwrite: try await replaceText(of: path, in: store, keepingCopy: true) { _ in content }
                 }
             } else {
-                try await store.createDirectory(path.parent)
-                _ = try await store.save(Data(content.utf8), at: path, expecting: .absent)
-                await showInListings(path)
+                // The text belongs under a heading of a note the link takes to be there.
+                if mode != .unique, let heading = options.heading {
+                    throw LinkedTextFailure.noteMissing(noteName: path.stem, heading: heading)
+                }
+                guard try await makeNoteFromLink(at: path, content: content, opensNote: opensNote, options: options, in: store) else { return }
             }
             refreshIndex(for: [path])
-            if opensNote { await open(path) }
+            if opensNote { await open(path, placement: options.pane.placement) }
         } catch is CancellationError {
         } catch { errorMessage.report(error) }
+    }
+
+    /// Makes the note a link names. For the clipboard's text it asks first and answers false: nothing is made until the
+    /// person agrees, and a note made at `path` meanwhile is left alone, the new one going beside it.
+    private func makeNoteFromLink(at path: VaultPath, content: String, opensNote: Bool, options: VaultURI.NoteOptions,
+                                  in store: VaultStore) async throws -> Bool {
+        guard !options.usesClipboard else {
+            askForClipboard(for: path, in: store) { workspace, clipboardText in
+                await workspace.createNoteFromLink(name: nil, file: path.rawValue, isWholePath: true, content: clipboardText, opensNote: opensNote,
+                                                   mode: .unique, options: VaultURI.NoteOptions(pane: options.pane))
+            }
+            return false
+        }
+        try await store.createDirectory(path.parent)
+        _ = try await store.save(Data(content.utf8), at: path, expecting: .absent)
+        await showInListings(path)
+        return true
+    }
+
+    /// `daily` with a text or options: today's note, made from its template when there is none, gets the text and opens.
+    private func addToDailyNoteFromLink(_ content: String, opensNote: Bool, isAtStart: Bool, options: VaultURI.NoteOptions) async {
+        guard let store, let (path, isNew) = await dailyNoteMadeIfMissing(for: WallClock.currentDate()) else { return }
+        if isNew, store === self.store { await showInListings(path) }
+        if !content.isEmpty, !options.usesClipboard {
+            do { try await add(content, to: path, isAtStart: isAtStart, options: options, in: store) } catch is CancellationError {
+            } catch { errorMessage.report(error) }
+        }
+        // The next link may have opened another vault meanwhile, whose note of that day is not the one meant.
+        guard store === self.store else { return }
+        refreshIndex(for: [path])
+        // The note opens also when the text could not be added, so it can be put there by hand.
+        if opensNote { await open(path, placement: options.pane.placement) }
+        if options.usesClipboard, !isNew { tellClipboardWasLeft(outOf: path) }
+        guard options.usesClipboard, isNew, store === self.store else { return }
+        askForClipboard(for: path, in: store) { workspace, clipboardText in
+            guard !clipboardText.isEmpty else { return }
+            do {
+                try await workspace.add(clipboardText, to: path, isAtStart: isAtStart, options: options, in: store)
+                workspace.refreshIndex(for: [path])
+            } catch { workspace.errorMessage.report(error) }
+        }
+    }
+
+    /// Adds a link's text to a note that is there. When a closed note changed between its reading and its writing, as when
+    /// two links come at once, the text is added to what the note has by then: the second link's text was lost.
+    private func add(_ content: String, to path: VaultPath, isAtStart: Bool, options: VaultURI.NoteOptions, in store: VaultStore) async throws {
+        let maximumAttempts = 5
+        for attemptsLeft in (0..<maximumAttempts).reversed() {
+            let isOpen = openNoteTakingChanges(at: path) != nil
+            do {
+                return try await replaceText(of: path, in: store, keepingCopy: false) { existing in
+                    guard let changed = VaultURI.adding(content, to: existing, atStart: isAtStart, options: options) else {
+                        throw LinkedTextFailure.headingMissing(noteName: path.stem, heading: options.heading ?? "")
+                    }
+                    return changed
+                }
+            } catch GraphiteError.conflict where attemptsLeft > 0 && !isOpen { continue } // An open note has the text in its editor.
+        }
     }
 
     /// Where a link's note is made when the vault has none it means.
@@ -291,11 +367,10 @@ extension WorkspaceModel {
 
     /// Changes a note's text through its editor when it is open, so it can be undone, and
     /// otherwise in the file if it has not changed since it was read.
-    private func replaceText(of path: VaultPath, keepingCopy: Bool, _ change: (String) -> String) async throws {
-        guard let store else { return }
-        if let session = openNoteTakingChanges(at: path) {
+    private func replaceText(of path: VaultPath, in store: VaultStore, keepingCopy: Bool, _ change: (String) throws -> String) async throws {
+        if store === self.store, let session = openNoteTakingChanges(at: path) {
             if keepingCopy, let fileRecovery { _ = try? fileRecovery.takeSnapshot(of: session.text, for: path, minimumInterval: 0) }
-            let changed = change(session.text)
+            let changed = try change(session.text)
             session.apply(MarkdownTextEdit(range: NSRange(location: 0, length: (session.text as NSString).length), replacement: changed,
                                            selectionAfter: NSRange(location: (changed as NSString).length, length: 0)))
             try await saveChange(in: session)
@@ -310,7 +385,18 @@ extension WorkspaceModel {
             }
             try fileRecovery.takeSnapshot(of: existing.text, for: path, minimumInterval: 0)
         }
-        _ = try await store.save(NoteTextEncoding.encode(change(existing.text), hasByteOrderMark: existing.hasByteOrderMark), at: path,
+        _ = try await store.save(NoteTextEncoding.encode(try change(existing.text), hasByteOrderMark: existing.hasByteOrderMark), at: path,
                                  expecting: .revision(snapshot.revision))
+    }
+}
+
+private extension VaultURI.Pane {
+    var placement: TabPlacement {
+        switch self {
+        case .current: .currentTab
+        case .tab: .newTab
+        case .split: .otherGroup
+        case .window: .newWindow
+        }
     }
 }

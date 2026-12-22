@@ -5,8 +5,8 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.16
- * Date: 21/12/2026
+ * Version: 0.17
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -47,6 +47,8 @@ public final class ProcessServices {
     let addOns: AddOnLibrary
     /// One index per open vault, shared by every window on it.
     let vaultIndexes: VaultIndexRegistry
+    /// The folder looks being changed in each vault, one record for all windows on it.
+    private var folderLookChangesByVault: [UUID: FolderLookChanges] = [:]
     /// The unsaved strokes of drawing editors, kept in Application Support for every window.
     let drawingDrafts: DrawingEditorDraftStore
     /// The signatures drawn on this device for signing PDFs, outside every vault. Made the first
@@ -112,6 +114,13 @@ public final class ProcessServices {
         self.calendarCopyStore = calendarCopyStore
         photoLibrarySaving = photoLibrary.map(PhotoLibrarySaving.init)
         self.makeReadAloudController = makeReadAloudController
+    }
+
+    func folderLookChanges(forVault vaultIdentifier: UUID) -> FolderLookChanges {
+        if let changes = folderLookChangesByVault[vaultIdentifier] { return changes }
+        let changes = FolderLookChanges()
+        folderLookChangesByVault[vaultIdentifier] = changes
+        return changes
     }
 
     /// The device's photo library on the iPhone and the iPad; none on the Mac, whose sandbox has no photo-library

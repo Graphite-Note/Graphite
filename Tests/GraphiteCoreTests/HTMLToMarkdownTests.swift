@@ -43,7 +43,7 @@ final class HTMLToMarkdownTests: XCTestCase {
     }
 
     func testEntitiesAndBrokenMarkup() {
-        XCTAssertEqual(HTMLToMarkdown.markdown(from: "&lt;tag&gt; &#8594; &#x2192; &nbsp;x"), "<tag> → → x")
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: "&lt;tag&gt; &#8594; &#x2192; &nbsp;x"), "\\<tag> → → x", "A tag would show nothing")
         XCTAssertEqual(HTMLToMarkdown.markdown(from: "<b>unclosed <i>tags"), "**unclosed *tags")
         XCTAssertEqual(HTMLToMarkdown.markdown(from: "a < b and c > d"), "a < b and c > d")
     }
@@ -68,7 +68,40 @@ final class HTMLToMarkdownTests: XCTestCase {
         XCTAssertEqual(HTMLToMarkdown.markdown(from: ##"<sup class="reference"><a href="#note-1">[1]</a></sup>"##), #"[\[1\]](#note-1)"#,
                        "`[[1]](…)` is a Wikilink in Obsidian")
         XCTAssertEqual(HTMLToMarkdown.markdown(from: "<table><tr><td>a<br><br>b<br></td><td><br>c</td></tr></table>"), "| a<br>b | c |\n| --- | --- |")
-        XCTAssertEqual(HTMLToMarkdown.markdown(from: #"<table><tr><td>[[Note\|it]] a|b</td></tr></table>"#), "| [[Note\\|it]] a\\|b |\n| --- |", "An escaped pipe stays")
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: ##"<table><tr><td>[[Note\|it]] a|b</td></tr></table>"##), ##"| \[[Note\\\|it]] a\|b |"## + "\n| --- |",
+                       "The page's brackets, backslash and bars show as they are")
+    }
+
+    /// Text that only looked like Markdown became a list, a heading, italic text and a link when it was pasted.
+    func testTextThatOnlyLooksLikeMarkdownIsEscaped() {
+        for (html, markdown) in [
+            ("<p>1. foo</p><p># bar</p><p>*x* and [[y]]</p>", #"1\. foo"# + "\n\n" + ##"\# bar"## + "\n\n" + #"\*x* and \[[y]]"#),
+            ("<p>- a</p><p>+ b</p><p>2) c</p><p>&gt; d</p><p>---</p>", #"\- a"# + "\n\n" + #"\+ b"# + "\n\n" + #"2\) c"# + "\n\n" + #"\> d"# + "\n\n" + #"\---"#),
+            ("<ul><li>1. foo</li><li>[text](address)</li></ul>", #"- 1\. foo"# + "\n" + #"- \[text](address)"#),
+            ("<p>_a_ ==b== ~~c~~ `d` &lt;b&gt; &amp;lt;</p>", #"\_a_ \=\=b== \~\~c~~ \`d` \<b> \&lt;"#),
+            ("<b>a * b*c</b>", #"**a * b\*c**"#),
+            ("<p>[a]: address</p><p>[b]: address 'title'</p><p>[c]:</p><p>[^1]: a note</p>",
+             #"\[a]: address"# + "\n\n" + #"\[b]: address 'title'"# + "\n\n" + #"\[c]:"# + "\n\n" + #"\[^1]: a note"#),
+        ] { XCTAssertEqual(HTMLToMarkdown.markdown(from: html), markdown, html) }
+    }
+
+    func testOrdinaryTextIsNotEscaped() {
+        for text in ["2 * 3 * 4, snake_case_name, 5* hotel", "#tag [1] [ ] 3.14 and 2026. Then", "$x_1 * y_1$ and $5 or $6", "https://example.org/a_b_c*d*",
+                     "a < b > c, I <3 you, AT&T", "Card **** 1234, a - b, C:\\new", "it's `ok",
+                     "[10:30]: see you there", "[John]: \"yes\" and [Ann]: no"] {
+            let html = "<p>" + text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") + "</p>"
+            XCTAssertEqual(HTMLToMarkdown.markdown(from: html), text)
+        }
+    }
+
+    /// Word writes the number of a list as text of the paragraph.
+    func testWordsListStaysAList() {
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: "<p class=MsoListParagraph>1.<span>&nbsp;&nbsp; </span>Word</p><p>1. Not Word</p>"), "1. Word\n\n1\\. Not Word")
+    }
+
+    /// Two pieces of code side by side became one with their inner backticks shown.
+    func testCodeRightAfterCodeIsOnePieceOfCode() {
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: "<p><code>a</code><code>b</code> c</p>"), "`ab` c")
     }
 
     /// Obsidian's and a code editor's copies lost callouts, properties and the code's indentation (HUNT-935, HUNT-946).

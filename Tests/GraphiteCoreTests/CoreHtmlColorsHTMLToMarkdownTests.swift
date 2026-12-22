@@ -108,7 +108,7 @@ final class CoreHtmlColorsHTMLToMarkdownTests: XCTestCase {
         ScalingChecks.assertScalesLinearly(smallSize: 100_000, largeSize: 400_000, "malformed tags") { count in
             _ = markdown(String(repeating: "<a", count: count))
         }
-        XCTAssertEqual(markdown("<p title=\"unclosed><b>bold</b> <i>still converted</i></p>"), "<p title=\"unclosed>**bold** *still converted*")
+        XCTAssertEqual(markdown("<p title=\"unclosed><b>bold</b> <i>still converted</i></p>"), "\\<p title=\"unclosed>**bold** *still converted*")
     }
 
     func testScriptTextAndAnUnclosedHeadDoNotHideTheRest() {

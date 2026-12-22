@@ -8,8 +8,8 @@
  *              popover is.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -54,7 +54,8 @@ struct NoteIconPickerPresentation: ViewModifier {
 }
 
 /// A search field, the paired symbols (`NoteIconSymbols`) in their named groups, then Remove Icon and Emoji across the
-/// bottom. Choosing writes the icon and closes the sheet.
+/// bottom. Choosing writes the icon and closes the sheet; on the Mac, where a sheet is not swiped away, Cancel and Escape
+/// close it.
 struct NoteIconPicker: View {
     let currentIcon: NoteIcon?
     /// Where a picture icon comes from: the sheet closes, then that picker opens. Nil offers no picture.
@@ -95,6 +96,12 @@ struct NoteIconPicker: View {
                 }
             }
             .buttonStyle(.plain)
+            #if os(macOS)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            #endif
         }
         .padding(16)
         .frame(width: Self.width)

@@ -5,12 +5,12 @@
  * Description: The cover and icon above a note's title in Live Preview, drawn as the reading view draws them (the cover
  *              across the page, the icon large over its lower edge). A tap on either opens Change and Remove on the
  *              iPhone and the iPad, the Mac shows Change Cover and Reposition while the pointer is over the cover and
- *              offers them on a right click. Reposition moves the picture up and down, written where the cover plugins
- *              read it.
+ *              offers them on a right click. Reposition moves the picture up and down, by a drag, the Mac's arrow keys
+ *              or VoiceOver, written where the cover plugins read it.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -168,10 +168,17 @@ struct NotePageCover: View {
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
                 .animation(GraphiteMotion.spring(for: .control), value: image != nil)
                 .gesture(repositionDrag(hiddenHeight: hiddenHeight(for: proxy.size)), isEnabled: repositionedFocus != nil)
+                #if os(macOS)
+                .background { repositionKeys(hiddenHeight: hiddenHeight(for: proxy.size)) }
+                #endif
         }
         .frame(height: height)
         .clipped()
-        .overlay { if repositionedFocus == nil { coverMenu } else { repositionControls } }
+        .overlay {
+            if repositionedFocus == nil { coverMenu } else {
+                GeometryReader { proxy in repositionControls(hiddenHeight: hiddenHeight(for: proxy.size)) }
+            }
+        }
         #if os(macOS)
         .onHover { isHovered in withAnimation(GraphiteMotion.animation(for: .control)) { showsCoverButtons = isHovered } }
         .contextMenu { if repositionedFocus == nil { coverMenuItems } }
@@ -211,10 +218,20 @@ struct NotePageCover: View {
             .onChanged { drag in
                 let start = focusAtDragStart.value(ofDragFrom: drag.startLocation, shownValue: repositionedFocus ?? banner.verticalFocus)
                 guard hiddenHeight > 0 else { return }
-                repositionedFocus = min(max(start - drag.translation.height / hiddenHeight, 0), 1)
+                repositionedFocus = CoverPosition.position(start, movedDownBy: drag.translation.height, hiddenHeight: hiddenHeight)
             }
             .onEnded { _ in focusAtDragStart.end() }
     }
+
+    #if os(macOS)
+    private func repositionKeys(hiddenHeight: CGFloat) -> some View {
+        CoverRepositionKeys(isRepositioning: repositionedFocus != nil, moveDown: { points in
+            guard let repositionedFocus else { return }
+            self.repositionedFocus = CoverPosition.position(repositionedFocus, movedDownBy: points, hiddenHeight: hiddenHeight)
+        }, save: { finishRepositioning(saving: true) }, cancel: { finishRepositioning(saving: false) })
+        .allowsHitTesting(false)
+    }
+    #endif
 
     @ViewBuilder private var coverMenuItems: some View {
         Section("Change Cover") {
@@ -262,11 +279,19 @@ struct NotePageCover: View {
     }
     #endif
 
-    private var repositionControls: some View {
+    private func repositionControls(hiddenHeight: CGFloat) -> some View {
         VStack {
-            Text("Drag to Reposition").font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
+            Text(Self.repositionInstruction).font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
                 .background(.regularMaterial, in: Capsule())
                 .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityLabel("Cover Position")
+                .accessibilityValue((repositionedFocus ?? banner.verticalFocus).formatted(.percent.precision(.fractionLength(0))))
+                .accessibilityHint("Moves the picture up and down")
+                .accessibilityAdjustableAction { direction in
+                    guard let repositionedFocus else { return }
+                    self.repositionedFocus = CoverPosition.position(repositionedFocus, adjusted: direction, hiddenHeight: hiddenHeight)
+                }
             Spacer()
             HStack(spacing: 8) {
                 Spacer()
@@ -275,7 +300,14 @@ struct NotePageCover: View {
             }
         }
         .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+
+    #if os(macOS)
+    private static let repositionInstruction = "Drag or Press ↑ and ↓ to Reposition"
+    #else
+    private static let repositionInstruction = "Drag to Reposition"
+    #endif
 
     /// The capsule is the button's own, so a finger anywhere on it presses it.
     private func repositionButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -287,6 +319,8 @@ struct NotePageCover: View {
     }
 
     private func finishRepositioning(saving: Bool) {
+        // The controls take a key or a click until they have faded out.
+        guard repositionedFocus != nil else { return }
         if saving, let repositionedFocus, abs(repositionedFocus - banner.verticalFocus) > 0.005 {
             actions.setCoverPosition(repositionedFocus)
             savedCount += 1

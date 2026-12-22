@@ -5,8 +5,8 @@
  * Description: Rewrites the links in a note's text when the files they reach move, in the style they were written in.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -23,7 +23,7 @@ import Foundation
 public enum NoteLinkScanner {
     private static let wikiLinkPattern = NoteLinkScannerPattern.wikiLinkPattern.compiled()
     /// A line that may hold a link reference definition, up to its opening bracket, in the
-    /// body or in a block quote.
+    /// body, in a block quote or at the start of a list item.
     private static let definitionStartPattern = NoteLinkScannerPattern.definitionStartPattern.compiled()
 
     public static func links(in text: String) throws -> [NoteLink] {
@@ -125,27 +125,49 @@ public enum NoteLinkScanner {
         var usedTargets: [String: Bool] = [:]
         for link in bodyLinks where !link.isWiki {
             let linkText = source.substring(with: link.range) as NSString
+            // A link without its place may be one by its label, whose definition is all a rename could change.
+            if link.length == 0, usedTargets[link.target] == nil { usedTargets[link.target] = link.isEmbed }
             // An autolink (`<https://…>`) has no label; an inline link has its destination.
             guard linkText.hasPrefix("[") || linkText.hasPrefix("!["),
                   MarkdownLinkSyntax.destinationRange(inLinkText: linkText) == nil else { continue }
             if usedTargets[link.target] == nil { usedTargets[link.target] = link.isEmbed }
         }
         guard !usedTargets.isEmpty else { return [] }
-        let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
-        var definitions: [NoteLink] = []
         let body = NSRange(location: bodyStart, length: source.length - bodyStart)
-        for match in definitionStartPattern.matches(in: source as String, range: body) {
-            let opening = NSMaxRange(match.range) - 1
-            guard !codeRanges.intersects(NSRange(location: opening, length: 1)),
-                  let definition = MarkdownLinkSyntax.definition(in: source, openingBracket: opening) else { continue }
-            var destination = source.substring(with: definition.destinationRange)
-            if destination.hasPrefix("<") && destination.hasSuffix(">") { destination = String(destination.dropFirst().dropLast()) }
-            guard let isEmbed = usedTargets[destination] else { continue }
-            let definitionRange = NSRange(location: opening, length: NSMaxRange(definition.destinationRange) - opening)
-            definitions.append(NoteLink(target: destination, label: nil, isEmbed: isEmbed, isWiki: false,
-                                        location: definitionRange.location, length: definitionRange.length))
+        return definitions(in: source, range: body, outside: MarkdownCodeRanges.rangeSet(in: source)).compactMap { definition in
+            usedTargets[definition.destination].map { isEmbed in
+                NoteLink(target: definition.destination, label: nil, isEmbed: isEmbed, isWiki: false,
+                         location: definition.range.location, length: definition.range.length)
+            }
         }
-        return definitions
+    }
+
+    /// Whether the text at `location` is indented too far behind the quote and list marks of its line to be a definition: four
+    /// columns past the text of the list item it is in make code of it.
+    private static func isIndentedCode(at location: Int, inLineAt lineStart: Int, of source: NSString) -> Bool {
+        let marks = source.substring(with: NSRange(location: lineStart, length: location - lineStart))
+        let indentation = marks.reversed().prefix { character in character == " " || character == "\t" }
+        guard indentation.count > MarkdownFenceSyntax.maximumIndentation || indentation.contains("\t") else { return false }
+        let quoteDepth = marks.filter { character in character == ">" }.count
+        // Up to four spaces, or a tab, are the list marker's own.
+        if marks.dropLast(indentation.count).last.map({ character in character != ">" }) == true {
+            return indentation.count > MarkdownFenceSyntax.maximumIndentation + 1
+        }
+        let columns = MarkdownQuoteSyntax.indentation(of: marks, afterMarkers: quoteDepth)
+        return columns > MarkdownFenceSyntax.maximumIndentation
+            && columns > ListItemContainers.containerColumn(ofLineAt: lineStart, quoteDepth: quoteDepth, in: source) + MarkdownFenceSyntax.maximumIndentation
+    }
+
+    /// The link reference definitions of `range`, each from its opening bracket to the end of its destination.
+    static func definitions(in source: NSString, range: NSRange, outside code: SortedRangeSet) -> [(label: String, destination: String, range: NSRange)] {
+        definitionStartPattern.matches(in: source as String, range: range).compactMap { match in
+            let opening = NSMaxRange(match.range) - 1
+            guard !code.intersects(NSRange(location: opening, length: 1)), !isIndentedCode(at: opening, inLineAt: match.range.location, of: source),
+                  let definition = MarkdownLinkSyntax.definition(in: source, openingBracket: opening) else { return nil }
+            return (source.substring(with: definition.labelRange),
+                    MarkdownWrittenLinks.destination(written: source.substring(with: definition.destinationRange)),
+                    NSRange(location: opening, length: NSMaxRange(definition.destinationRange) - opening))
+        }
     }
 }
 
@@ -684,7 +706,7 @@ private struct LinkReplacementGroup {
 /// The constant patterns of `NoteLinkScanner`; `StaticPatternTests` compiles every case.
 enum NoteLinkScannerPattern: String, StaticPatternSet {
     case wikiLinkPattern = #"(!?)\[\[([^\]\n]+)\]\]"#
-    case definitionStartPattern = #"^(?:[ \t]*>)*[ ]{0,3}\["#
+    case definitionStartPattern = #"^(?:[ \t]*(?:>|(?:[-+*]|[0-9]{1,9}[.)])(?=[ \t])))*[ \t]*\["#
 
     var options: NSRegularExpression.Options {
         switch self {

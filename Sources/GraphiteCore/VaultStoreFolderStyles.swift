@@ -5,8 +5,8 @@
  * Description: Graphite's folder colors and symbols, read and written as bookmarks are.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 02/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -28,15 +28,17 @@ extension VaultStore {
             if updated.styles.isEmpty { return updated }
             updated = FolderStyleList()
         }
+        var picturesBefore: Set<VaultPath> = []
         try saveConfiguration(at: FolderStyleList.configurationPath) { existingData in
             let existing = try FolderStyleList(configurationData: existingData)
             updated = existing
+            picturesBefore = existing.pictures
             change(&updated)
             if updated == existing, let existingData { return existingData }
             return try updated.configurationData()
         }
-        // A picture left behind is only a small file in Graphite's own folder; the styles are saved.
-        try? removeUnusedFolderPictures(keeping: updated) // A failed clean-up is tried again on the next change.
+        try? removeFolderPictures(picturesBefore.subtracting(updated.pictures), unlessNamedIn: updated) // The styles are saved; what stays is a small file.
+        bringBackPictures(of: updated)
         return updated
     }
 
@@ -54,15 +56,37 @@ extension VaultStore {
     /// The bytes of a picture's content hash its file name keeps: 16 hexadecimal digits.
     private static let pictureNameBytes = 8
 
-    /// Deletes the pictures Graphite saved that no folder uses any more: only files in its
-    /// own folder named as it names them, so a file put there by hand stays.
-    func removeUnusedFolderPictures(keeping styles: FolderStyleList) throws {
-        let directory = try VaultPath(FolderPicture.directory)
-        guard try fileExists(directory) else { return }
-        let usedPictures = Set(styles.styles.values.compactMap(\.picture?.path))
-        for entry in try listedChildren(of: directory) where !entry.isDirectory && !usedPictures.contains(entry.path) && Self.isSavedPictureName(entry.path.name) {
-            _ = try delete(entry.path, method: .permanent)
+    /// Moves the pictures a change of the styles took from their last folder to the vault's `.trash`: only files Graphite
+    /// named, so a file put there by hand stays. A picture no style named before the change stays too, as sync can bring a
+    /// picture before the style that uses it. Never deleted for good: another device may have given the picture to a folder
+    /// meanwhile, and `bringBackPictures` puts it back once that style arrives.
+    private func removeFolderPictures(_ replacedPictures: Set<VaultPath>, unlessNamedIn styles: FolderStyleList) throws {
+        guard !replacedPictures.isEmpty else { return }
+        // The file's whole text: an entry of another build that this one cannot read may use the same picture.
+        let stylesText = String(decoding: try styles.configurationData(), as: UTF8.self)
+        for picture in replacedPictures where Self.isSavedPictureName(picture.name) && !stylesText.contains(picture.name) {
+            guard try fileExists(picture) else { continue }
+            // The name says the content, so the one already in the trash is the same picture.
+            _ = try delete(picture, method: fileExists(Self.trashedPicture(picture)) ? .permanent : .vaultTrash)
         }
+    }
+
+    /// Puts back the pictures these styles name that are not in their place but in the vault's `.trash`.
+    public func bringBackPictures(of styles: FolderStyleList) {
+        for picture in styles.pictures where Self.isSavedPictureName(picture.name) {
+            try? bringBackPicture(picture) // It stays in the trash, and is tried again when the styles are next loaded or changed.
+        }
+    }
+
+    private func bringBackPicture(_ picture: VaultPath) throws {
+        let trashedPicture = try Self.trashedPicture(picture)
+        guard try !fileExists(picture), try fileExists(trashedPicture) else { return }
+        try moveOnActor(trashedPicture, to: picture)
+    }
+
+    /// Where `delete(_:method:)` puts a folder's picture in the vault's trash.
+    private static func trashedPicture(_ picture: VaultPath) throws -> VaultPath {
+        try VaultPath(".trash").appending(picture.name)
     }
 
     static func isSavedPictureName(_ name: String) -> Bool {

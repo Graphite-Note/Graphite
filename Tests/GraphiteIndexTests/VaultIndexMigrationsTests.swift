@@ -34,6 +34,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "finished-scan-fact-11", "natural-file-name-order-12", "pdf-section-links-13", "code-in-link-aliases-14",
         "capitalized-tags-and-aliases-15", "empty-frontmatter-16", "property-links-to-escaped-names-17",
         "trimmed-link-targets-18", "properties-by-note-and-name-19", "links-above-tables-20",
+        "links-above-tables-21",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {
@@ -237,12 +238,13 @@ final class VaultIndexMigrationsTests: XCTestCase {
         try await index.update([
             ("Above.md", "See [t](T.md)\n| a |\n| --- |\n| 1 |\n"), ("Aligned.md", "[t](T.md)\na | b\n:-: | :-:\n"),
             ("Table.md", "[[T]]\n| a |\n| --- |\n"), ("Usual.md", "See [t](T.md)\n\n---\n"),
-            ("Apart.md", "See [t](T.md)\n\n| a |\n| --- |\n| 1 |\n"), ("Quoted.md", "> [t](T.md)\r\n> | a |\r\n> | --- |\r\n"),
+            ("Lazy.md", "> [t](T.md)\n> a | b\n-|-\n"), ("Reference.md", "[t][r]\n| a |\n| --- |\n\n[r]: T.md\n"),
+            ("Quoted.md", "> [t](T.md)\r\n> | a |\r\n> | --- |\r\n"),
         ].map { path, text in
             IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
         }, generation: "test")
         try await index.databasePool.write { database in
-            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'links-above-tables-20'")
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'links-above-tables-21'")
         }
 
         let migratedIndex = try VaultIndex(databaseURL: databaseURL)
@@ -250,7 +252,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         let pathsToRead = try await migratedIndex.databasePool.read { database in
             try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
         }
-        XCTAssertEqual(pathsToRead, ["Above.md", "Aligned.md", "Quoted.md"])
+        XCTAssertEqual(pathsToRead, ["Above.md", "Aligned.md", "Lazy.md", "Quoted.md", "Reference.md"])
     }
 
     /// A database as the first release of the index made it: only the first migration applied.

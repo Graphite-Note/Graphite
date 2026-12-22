@@ -99,7 +99,8 @@ final class BaseCalendarViewMacTests: XCTestCase {
                                                         moves: BaseCalendarMoves(canMove: { _ in false }, move: { _, _ in }), editView: {})
                 .background(.background)), 420),
             ("edit-view", AnyView(editor.background(.background)), 1_300),
-            ("calendar-copy-settings", AnyView(NavigationStack { CalendarCopySettingsPage(controller: controller, actions: actions) }.background(.background)), 700),
+            ("calendar-copy-settings", AnyView(NavigationStack { CalendarCopySettingsPage(controller: controller, choice: CalendarCopyChoice(actions: actions)) }
+                .background(.background)), 700),
         ]
     }
 

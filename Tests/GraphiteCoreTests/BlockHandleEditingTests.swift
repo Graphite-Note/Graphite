@@ -322,6 +322,43 @@ final class BlockHandleEditingTests: XCTestCase {
         XCTAssertEqual(try moving("let a", before: "Intro", in: code), "    let a = 1\n\nIntro\n\nEnd\n", "Code written by its indentation stays code.")
     }
 
+    /// Under a list item, four columns are the item's text and no code.
+    func testCodeWrittenByItsIndentationGetsFencesUnderAList() throws {
+        let note = "    let a = 1\n      ```b\n\n\tlet c\n\n- one\nmore of one\n\nEnd\n"
+        XCTAssertEqual(try moving("let a", before: "End", in: note), "- one\nmore of one\n\n````\nlet a = 1\n  ```b\n\nlet c\n````\n\nEnd\n")
+        XCTAssertEqual(try moving("let a", before: nil, in: "    let a = 1\n\nText\n\n1. one"), "Text\n\n1. one\n\n```\nlet a = 1\n```")
+        XCTAssertEqual(try moving("let a", before: "End", in: "    let a = 1\n\n- one\n\nText\n\nEnd\n"), "- one\n\nText\n\n    let a = 1\n\nEnd\n",
+                       "Text at the margin ends the list, and the code stays as it was written.")
+        XCTAssertEqual(try moving("let a", before: "    more", in: "    let a = 1\n\n- one\n\n    more\n"), "- one\n\n    ```\n    let a = 1\n    ```\n\n    more\n")
+        XCTAssertEqual(try moving("let a", before: "End", in: "    let a = 1\r\n\r\n- one\r\n\r\nEnd\r\n"),
+                       "- one\r\n\r\n```\r\nlet a = 1\r\n```\r\n\r\nEnd\r\n")
+    }
+
+    /// Moved out of its list item, such code became text (its indentation was taken away).
+    func testCodeByItsIndentationInAListItemStaysCodeWhereverItGoes() throws {
+        let note = "- one\n\n        let a\n      let b\n\nText\n\nEnd\n"
+        XCTAssertEqual(try moving("let a", before: "End", in: note), "- one\n\nText\n\n      let a\n    let b\n\nEnd\n")
+        XCTAssertEqual(try moving("let a", before: "   Text", in: "- one\n\n      let a\n\n1. two\n\n   Text\n"), "- one\n\n1. two\n\n   ```\n   let a\n   ```\n\n   Text\n")
+        XCTAssertEqual(try moving("let a", before: "- one", in: "- one\n\n\t\tlet a\n\nEnd\n"), "\tlet a\n\n- one\n\nEnd\n")
+    }
+
+    /// Text right under a list item's code is no text of the item, so the code after it is no text either.
+    func testTextRightUnderAListItemsCodeEndsTheList() throws {
+        let note = "- one\n  ```\n  x\n  ```\nText\n\n    let a = 1\n\nEnd\n"
+        XCTAssertEqual(try moving("End", before: "    let", in: note), "- one\n  ```\n  x\n  ```\nText\n\nEnd\n\n    let a = 1\n")
+    }
+
+    func testCodeWrittenByItsIndentationGetsFencesWhenAListComesToStandAboveIt() throws {
+        let note = "- one\n- two\n\nText\n\n    let a = 1\n\nEnd\n"
+        let fenced = "```\nlet a = 1\n```\n\n"
+        XCTAssertEqual(try moving("- one", before: "    let", in: note), "- two\n\nText\n\n- one\n\n\(fenced)End\n")
+        XCTAssertEqual(try moving("Text", before: nil, in: note), "- one\n- two\n\n\(fenced)End\n\nText\n")
+        XCTAssertEqual(try moving("Text", before: "- one", in: note), "Text\n\n- one\n- two\n\n\(fenced)End\n")
+        let deleted = BlockHandleEditing.deleting(try block(at: "Text", in: note), in: note as NSString)
+        XCTAssertEqual(try applying(deleted, to: note), "- one\n- two\n\n\(fenced)End\n")
+        XCTAssertEqual(try moving("- two", before: "    more", in: "- one\n\n    more\n- two\n"), "- one\n\n- two\n\n    more\n", "The text of an item is no code.")
+    }
+
     func testABlockLetGoAmongTheTextOfAListItemStaysInIt() throws {
         let note = "1. one\n\n    more of one\n2. two\n\nEnd\n"
         XCTAssertEqual(try moving("End", before: "    more", in: note), "1. one\n\n    End\n\n    more of one\n2. two\n",

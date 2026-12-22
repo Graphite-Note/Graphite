@@ -2,8 +2,9 @@
  * File: LaTeXMacroExpansion.swift
  * -------------------------------
  * Layer: Core
- * Description: Replaces the macros a formula defines for itself (`\newcommand`, `\def`, `\let`)
- *              by what they stand for, as the typesetter knows no macros.
+ * Description: Replaces the macros, environments and colors a formula defines for itself (`\newcommand`,
+ *              `\def`, `\newenvironment`, `\definecolor`) by what they stand for, as the typesetter
+ *              knows no definitions.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -14,14 +15,34 @@ import Foundation
 
 /// The macros of one formula, put in where they are called. A definition holds from where it is written to the end of
 /// its formula; MathJax keeps it for the formulas after it too, which are drawn here each on its own. A formula is left
-/// as written, to be shown as its source, when a definition is of a form not read here (`\def\pair(#1,#2){…}`), when a
-/// call lacks an argument or never ends, and when it holds nothing but definitions.
+/// as written, to be shown as its source, when a definition is of a form not read here, when a call lacks an argument or
+/// never ends, and when it holds nothing but definitions.
 package struct LaTeXMacroExpansion {
     private struct Macro {
         var parameterCount = 0
         /// What the first parameter is when a call gives none in brackets.
         var defaultArgument: [Character]?
+        /// What a call writes before its first argument and after each, as in `\def\pair(#1,#2){…}`; empty when the arguments
+        /// stand side by side.
+        var argumentSeparators: [[Character]] = []
         var body: [Character]
+    }
+
+    private struct Environment {
+        /// The macro its `\begin` stands for, with the arguments after it.
+        let beginning: Macro
+        let end: [Character]
+        /// It begins and ends another environment, and adds nothing after that one.
+        let isAnotherEnvironment: Bool
+    }
+
+    /// An environment of the formula's own whose `\end` is still to come.
+    private struct OpenEnvironment {
+        let name: String
+        let end: [Character]
+        /// The other environments of the formula's own that `end` ends.
+        let endedNames: [String]
+        let isGroup: Bool
     }
 
     private enum Meaning {
@@ -37,11 +58,11 @@ package struct LaTeXMacroExpansion {
         var isOptionalArgument = false
     }
 
-    private static let definitionCommands = ["newcommand", "renewcommand", "def", "let", "DeclareMathOperator"]
+    private static let definitionCommands = ["newcommand", "renewcommand", "providecommand", "def", "let", "DeclareMathOperator",
+                                             "newenvironment", "renewenvironment", "definecolor"]
     /// Enough for any formula written by hand; a macro that calls itself reaches it.
     private static let maximumExpansionCount = 1_000
     private static let maximumCharacterCount = 20_000
-    private static let maximumNameLength = 100
 
     private static let argumentCounts: [String: Int] = [
         "frac": 2, "dfrac": 2, "tfrac": 2, "cfrac": 2, "binom": 2, "dbinom": 2, "tbinom": 2, "overset": 2, "underset": 2, "stackrel": 2,
@@ -49,19 +70,24 @@ package struct LaTeXMacroExpansion {
         "mathbf": 1, "mathrm": 1, "mathit": 1, "mathsf": 1, "mathtt": 1, "mathcal": 1, "mathbb": 1, "mathfrak": 1, "mathscr": 1, "bm": 1, "boldsymbol": 1,
         "hat": 1, "widehat": 1, "bar": 1, "vec": 1, "tilde": 1, "widetilde": 1, "dot": 1, "ddot": 1, "overrightarrow": 1,
         "mathrel": 1, "mathbin": 1, "mathop": 1, "mathord": 1, "mathopen": 1, "mathclose": 1, "phantom": 1, "cancel": 1,
+        "href": 2, "textcolor": 2, "colorbox": 2,
     ]
+    private static let commandsWithColorArgument: Set<String> = ["color", "textcolor", "colorbox"]
     private static let commandsWithOptionalArgument: Set<String> = ["sqrt", "cfrac", "xrightarrow", "xleftarrow"]
 
-    private var characters: [Character]
-    private var position = 0
+    private var source: LaTeXArgumentReader
     private var output: [Character] = []
     private var meanings: [String: Meaning] = [:]
+    private var environments: [String: Environment] = [:]
+    private var openEnvironments: [OpenEnvironment] = []
+    /// What the formula's own color names stand for.
+    private var colors: [String: String] = [:]
     private var levels = [Level()]
     private var mayStartOptionalArgument = false
     private var expansionCount = 0
 
     private init(_ latex: String) {
-        characters = Array(latex)
+        source = LaTeXArgumentReader(characters: Array(latex))
     }
 
     /// Whether `latex` may define a macro. Read for every formula, so it makes nothing.
@@ -86,17 +112,17 @@ package struct LaTeXMacroExpansion {
 
     /// False when the formula has to stay as it is written.
     private mutating func walk() -> Bool {
-        while position < characters.count {
-            let character = characters[position]
-            if character == "\\", position + 1 < characters.count {
+        while source.position < source.characters.count {
+            let character = source.characters[source.position]
+            if character == "\\", source.position + 1 < source.characters.count {
                 guard rewriteCommand() else { return false }
                 continue
             }
             followLevels(at: character)
             output.append(character)
-            position += 1
+            source.position += 1
         }
-        return true
+        return openEnvironments.isEmpty
     }
 
     /// Keeps count of the arguments still to come, at a character that is no command.
@@ -128,8 +154,8 @@ package struct LaTeXMacroExpansion {
 
     /// The command at `position`: a definition, a call, or one the typesetter reads.
     private mutating func rewriteCommand() -> Bool {
-        let commandStart = position
-        guard let name = readCommandName() else { return false }
+        let commandStart = source.position
+        guard let name = source.readCommandName() else { return false }
         if Self.definitionCommands.contains(name) {
             guard readDefinition(by: name) else { return false }
             // The letters around a definition do not become one command.
@@ -142,7 +168,9 @@ package struct LaTeXMacroExpansion {
         case .command(let command):
             copyCommand(command)
         case nil:
+            if name == "begin" || name == "end", let isReplaced = rewriteEnvironment(isBeginning: name == "begin", from: commandStart) { return isReplaced }
             copyCommand(name)
+            if !colors.isEmpty, Self.commandsWithColorArgument.contains(name) { return replaceColorName() }
         }
         return true
     }
@@ -154,31 +182,93 @@ package struct LaTeXMacroExpansion {
         mayStartOptionalArgument = Self.commandsWithOptionalArgument.contains(name)
         output.append("\\")
         output += name
-        if position < characters.count, characters[position].isLetter, Self.endsWithControlWord(output) { output.append(" ") }
+        if source.position < source.characters.count, source.characters[source.position].isLetter, LaTeXArgumentReader.endsWithControlWord(output) {
+            output.append(" ")
+        }
     }
 
     /// Puts what a call stands for in its place, to be read next: it may call macros itself.
     private mutating func expand(_ macro: Macro, calledAt callStart: Int) -> Bool {
+        guard let arguments = readArguments(of: macro), let text = Self.substituting(arguments, in: macro.body) else { return false }
+        return putIn(text, from: callStart)
+    }
+
+    /// Replaces what is written from `callStart` to here, as one argument where a command waits for one. False when the formula has
+    /// grown too long, or was changed too often.
+    private mutating func putIn(_ replacement: [Character], from callStart: Int, isOneArgument: Bool = true) -> Bool {
         expansionCount += 1
-        guard expansionCount <= Self.maximumExpansionCount, let arguments = readArguments(of: macro),
-              var text = Self.substituting(arguments, in: macro.body) else { return false }
-        if levels[levels.count - 1].pendingArgumentCount > 0 {
+        guard expansionCount <= Self.maximumExpansionCount else { return false }
+        var text = replacement
+        if isOneArgument, levels[levels.count - 1].pendingArgumentCount > 0 {
             text = ["{"] + text + ["}"]
-        } else if position < characters.count, characters[position].isLetter, Self.endsWithControlWord(text) {
+        } else if source.position < source.characters.count, source.characters[source.position].isLetter, LaTeXArgumentReader.endsWithControlWord(text) {
             text.append(" ")
         }
-        characters.replaceSubrange(callStart..<position, with: text)
-        position = callStart
-        return characters.count <= Self.maximumCharacterCount
+        // Nor does a letter that now stands right after a command become a part of it: `\alpha\x` with an `x` that stands for `b`.
+        let nextCharacter = text.first ?? (source.position < source.characters.count ? source.characters[source.position] : nil)
+        if nextCharacter?.isLetter == true, LaTeXArgumentReader.endsWithControlWord(output) { output.append(" ") }
+        source.characters.replaceSubrange(callStart..<source.position, with: text)
+        source.position = callStart
+        return source.characters.count <= Self.maximumCharacterCount
+    }
+
+    /// `\begin{name}` or `\end{name}` of an environment the formula defines, by what it stands for; nil for any other environment.
+    private mutating func rewriteEnvironment(isBeginning: Bool, from commandStart: Int) -> Bool? {
+        let nameStart = source.position
+        guard let name = source.readArgument().map({ name in String(name) }), let environment = environments[name] else {
+            source.position = nameStart
+            return nil
+        }
+        guard isBeginning else {
+            guard let openIndex = openEnvironments.lastIndex(where: { open in open.name == name }) else { return false }
+            let open = openEnvironments.remove(at: openIndex)
+            // The environments of the formula it began itself are still open: what it ends with has to end them.
+            guard open.endedNames == openEnvironments[openIndex...].reversed().map(\.name) else { return false }
+            return putIn(open.end + (open.isGroup ? ["}"] : []), from: commandStart, isOneArgument: false)
+        }
+        guard let arguments = readArguments(of: environment.beginning), let text = Self.substituting(arguments, in: environment.beginning.body)
+        else { return false }
+        // The content is a group, in which declarations end. Around another environment alone the braces would only hide its rows.
+        let isGroup = !environment.isAnotherEnvironment || levels[levels.count - 1].pendingArgumentCount > 0
+        let endedNames = Self.namesOfEndedEnvironments(in: environment.end).filter { name in environments[name] != nil }
+        openEnvironments.append(OpenEnvironment(name: name, end: environment.end, endedNames: endedNames, isGroup: isGroup))
+        return putIn((isGroup ? ["{"] : []) + text, from: commandStart, isOneArgument: false)
+    }
+
+    /// What each `\end{…}` in `text` names.
+    private static func namesOfEndedEnvironments(in text: [Character]) -> [String] {
+        var names: [String] = []
+        var reader = LaTeXArgumentReader(characters: text)
+        while reader.position < text.count {
+            guard text[reader.position] == "\\" else {
+                reader.position += 1
+                continue
+            }
+            guard reader.readCommandName() == "end", let name = reader.readArgument() else { continue }
+            names.append(String(name))
+        }
+        return names
+    }
+
+    /// Puts a color the formula defines in place of its name in the argument at `position`, which is read next. False when the
+    /// formula was changed too often.
+    private mutating func replaceColorName() -> Bool {
+        let argumentStart = source.position
+        guard let name = source.readArgument(), let color = colors[String(name).trimmingCharacters(in: .whitespaces)] else {
+            source.position = argumentStart
+            return true
+        }
+        return putIn(["{"] + color + ["}"], from: argumentStart, isOneArgument: false)
     }
 
     private mutating func readArguments(of macro: Macro) -> [[Character]]? {
+        if !macro.argumentSeparators.isEmpty { return source.readArguments(separatedBy: macro.argumentSeparators) }
         var arguments: [[Character]] = []
         if let defaultArgument = macro.defaultArgument {
-            arguments.append(readBracketedArgument() ?? defaultArgument)
+            arguments.append(source.readBracketedArgument() ?? defaultArgument)
         }
         while arguments.count < macro.parameterCount {
-            guard let argument = readArgument() else { return nil }
+            guard let argument = source.readArgument() else { return nil }
             arguments.append(argument)
         }
         return arguments
@@ -213,22 +303,12 @@ package struct LaTeXMacroExpansion {
             }
             guard let number = parameter.wholeNumberValue, arguments.indices.contains(number - 1) else { return nil }
             let argument = arguments[number - 1]
-            if argument.first?.isLetter == true, endsWithControlWord(text) { text.append(" ") }
+            if argument.first?.isLetter == true, LaTeXArgumentReader.endsWithControlWord(text) { text.append(" ") }
             text += argument
             guard text.count <= maximumCharacterCount else { return nil }
-            if offset < body.count, body[offset].isLetter, endsWithControlWord(text) { text.append(" ") }
+            if offset < body.count, body[offset].isLetter, LaTeXArgumentReader.endsWithControlWord(text) { text.append(" ") }
         }
         return text
-    }
-
-    /// Whether `text` ends in a command of letters, which a letter after it would become a part of.
-    private static func endsWithControlWord(_ text: [Character]) -> Bool {
-        // No name is longer. The limit keeps a macro called many times among letters from reading them all each time.
-        guard let nameStart = text.suffix(maximumNameLength).lastIndex(where: { character in !(character.isASCII && character.isLetter) }).map({ $0 + 1 })
-        else { return false }
-        guard nameStart < text.count else { return false }
-        let backslashCount = text[..<nameStart].reversed().prefix { character in character == "\\" }.count
-        return !backslashCount.isMultiple(of: 2)
     }
 }
 
@@ -238,129 +318,75 @@ extension LaTeXMacroExpansion {
     /// Reads the definition after `command`; false when it is not of a form read here.
     private mutating func readDefinition(by command: String) -> Bool {
         var isStarred = false
-        if command != "def", command != "let", skipSpaces(), characters[position] == "*" {
+        if command != "def", command != "let", source.skipSpaces(), source.characters[source.position] == "*" {
             isStarred = true
-            position += 1
+            source.position += 1
         }
-        guard let name = readDefinedName() else { return false }
+        if command == "definecolor" { return readColorDefinition() }
+        if command.hasSuffix("environment") { return readEnvironmentDefinition() }
+        guard let name = source.readDefinedName() else { return false }
         switch command {
         case "let":
             return readAlias(for: name)
         case "def":
-            guard let parameterCount = readParameters(), let body = readArgument() else { return false }
-            meanings[name] = .macro(Macro(parameterCount: parameterCount, body: body))
+            guard let separators = source.readArgumentSeparators(), let body = source.readArgument() else { return false }
+            meanings[name] = .macro(Macro(parameterCount: separators.count - 1,
+                                          argumentSeparators: separators.allSatisfy(\.isEmpty) ? [] : separators, body: body))
         case "DeclareMathOperator":
-            guard let operatorName = readArgument() else { return false }
+            guard let operatorName = source.readArgument() else { return false }
             meanings[name] = .macro(Macro(body: Array(isStarred ? "\\operatorname*{" : "\\operatorname{") + operatorName + ["}"]))
         default:
-            var parameterCount = 0
-            if let writtenCount = readBracketedArgument() {
-                guard let count = Int(String(writtenCount).trimmingCharacters(in: .whitespaces)), (0...9).contains(count) else { return false }
-                parameterCount = count
-            }
-            let defaultArgument = parameterCount > 0 ? readBracketedArgument() : nil
-            guard let body = readArgument() else { return false }
-            meanings[name] = .macro(Macro(parameterCount: parameterCount, defaultArgument: defaultArgument, body: body))
+            guard let macro = readMacro() else { return false }
+            // `\providecommand` leaves a command there is as it is.
+            if command != "providecommand" || meanings[name] == nil && Self.argumentCounts[name] == nil { meanings[name] = .macro(macro) }
         }
+        return true
+    }
+
+    /// `[2][default]{body}`, as `\newcommand` and `\newenvironment` have it after the name.
+    private mutating func readMacro() -> Macro? {
+        var parameterCount = 0
+        if let writtenCount = source.readBracketedArgument() {
+            guard let count = Int(String(writtenCount).trimmingCharacters(in: .whitespaces)), (0...9).contains(count) else { return nil }
+            parameterCount = count
+        }
+        let defaultArgument = parameterCount > 0 ? source.readBracketedArgument() : nil
+        guard let body = source.readArgument() else { return nil }
+        return Macro(parameterCount: parameterCount, defaultArgument: defaultArgument, body: body)
+    }
+
+    /// `{name}[2][default]{beginning}{end}`. The arguments are the beginning's alone, as in LaTeX.
+    private mutating func readEnvironmentDefinition() -> Bool {
+        guard let name = source.readArgument(), !name.isEmpty, let beginning = readMacro(), let writtenEnd = source.readArgument(),
+              let end = Self.substituting([], in: writtenEnd) else { return false }
+        let trimmedEnd = String(end).trimmingCharacters(in: .whitespacesAndNewlines)
+        let isAnotherEnvironment = String(beginning.body).trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("\\begin{")
+            && trimmedEnd.hasPrefix("\\end{") && trimmedEnd.firstIndex(of: "}") == trimmedEnd.indices.last
+        environments[String(name)] = Environment(beginning: beginning, end: end, isAnotherEnvironment: isAnotherEnvironment)
+        return true
+    }
+
+    /// `{name}{model}{value}`; false for a model that is not read here.
+    private mutating func readColorDefinition() -> Bool {
+        guard let name = source.readArgument(), let model = source.readArgument(), let value = source.readArgument(),
+              let color = LaTeXCommandRewriting.colorArgument(model: String(model).trimmingCharacters(in: .whitespaces), value: String(value))
+        else { return false }
+        colors[String(name).trimmingCharacters(in: .whitespaces)] = color
         return true
     }
 
     /// `\let\name=\command`, or a character.
     private mutating func readAlias(for name: String) -> Bool {
-        guard skipSpaces() else { return false }
-        if characters[position] == "=" { position += 1 }
-        guard skipSpaces() else { return false }
-        guard characters[position] == "\\" else {
-            meanings[name] = .macro(Macro(body: [characters[position]]))
-            position += 1
+        guard source.skipSpaces() else { return false }
+        if source.characters[source.position] == "=" { source.position += 1 }
+        guard source.skipSpaces() else { return false }
+        guard source.characters[source.position] == "\\" else {
+            meanings[name] = .macro(Macro(body: [source.characters[source.position]]))
+            source.position += 1
             return true
         }
-        guard let command = readCommandName() else { return false }
+        guard let command = source.readCommandName() else { return false }
         if command != name { meanings[name] = meanings[command] ?? .command(command) }
         return true
-    }
-
-    /// The name being defined, in braces or without.
-    private mutating func readDefinedName() -> String? {
-        guard skipSpaces() else { return nil }
-        let isBraced = characters[position] == "{"
-        if isBraced { position += 1 }
-        guard skipSpaces(), characters[position] == "\\", let name = readCommandName() else { return nil }
-        if isBraced {
-            guard skipSpaces(), characters[position] == "}" else { return nil }
-            position += 1
-        }
-        return name
-    }
-
-    /// How many parameters `#1#2` of a `\def` are; nil when anything stands between them.
-    private mutating func readParameters() -> Int? {
-        var parameterCount = 0
-        guard skipSpaces() else { return nil }
-        while characters[position] == "#" {
-            parameterCount += 1
-            guard position + 2 < characters.count, characters[position + 1].wholeNumberValue == parameterCount else { return nil }
-            position += 2
-        }
-        return characters[position] == "{" ? parameterCount : nil
-    }
-
-    /// The name of the command at `position`, letters or one sign, read past.
-    private mutating func readCommandName() -> String? {
-        let nameStart = position + 1
-        guard nameStart < characters.count else { return nil }
-        position = nameStart
-        while position < characters.count, characters[position].isASCII, characters[position].isLetter { position += 1 }
-        if position == nameStart { position += 1 }
-        return String(characters[nameStart..<position])
-    }
-
-    /// An argument as TeX reads it: a group without its braces, a command, or one character. Nil when there is none.
-    private mutating func readArgument() -> [Character]? {
-        guard skipSpaces(), characters[position] != "}" else { return nil }
-        let argumentStart = position
-        switch characters[position] {
-        case "{":
-            guard let groupEnd = LaTeXCommandRewriting.groupEnd(in: characters, from: position) else { return nil }
-            position = groupEnd
-            return Array(characters[(argumentStart + 1)..<(groupEnd - 1)])
-        case "\\":
-            return readCommandName().map { name in ["\\"] + name }
-        default:
-            position += 1
-            return [characters[argumentStart]]
-        }
-    }
-
-    /// The argument in brackets at `position`, or nil when there is none.
-    private mutating func readBracketedArgument() -> [Character]? {
-        let start = position
-        guard skipSpaces(), characters[position] == "[" else {
-            position = start
-            return nil
-        }
-        var depth = 0
-        var offset = position + 1
-        while offset < characters.count {
-            switch characters[offset] {
-            case "\\": offset += 1
-            case "{": depth += 1
-            case "}": depth -= 1
-            case "]" where depth == 0:
-                let argument = Array(characters[(position + 1)..<offset])
-                position = offset + 1
-                return argument
-            default: break
-            }
-            offset += 1
-        }
-        position = start
-        return nil
-    }
-
-    /// Steps over spaces; false at the end of the formula.
-    private mutating func skipSpaces() -> Bool {
-        while position < characters.count, characters[position].isWhitespace { position += 1 }
-        return position < characters.count
     }
 }

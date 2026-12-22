@@ -6,7 +6,7 @@
  *              to a newer pack first, at a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -68,7 +68,8 @@ extension WorkspaceModel {
     /// changed, or nil when nothing the reader would notice did.
     private func bringGuideCopyUp(to pack: AddOnPack, from packFolder: URL, copy: GuideVaultCopy, named name: String) async throws -> String? {
         let update = GuideVaultCopyUpdate(packFolder: packFolder, copyFolder: copy.documentsFolder.appendingPathComponent(name, isDirectory: true),
-                                          files: pack.files, earlierFiles: GuideVaultPack.earlierFiles, previousFileNames: copy.recordedFileNames())
+                                          files: pack.files, earlierFiles: GuideVaultPack.earlierFiles, previousFileNames: copy.recordedFileNames(),
+                                          previousFileHashes: copy.recordedFileHashes())
         let changes = try await Task.detached(priority: .userInitiated) { try update.apply() }.value
         copy.record(pack)
         return GuideVaultUpdateSummary.text(for: changes)

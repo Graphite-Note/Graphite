@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.64
- * Date: 21/12/2026
+ * Version: 0.65
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -218,6 +218,10 @@ struct SettingsView: View {
 
     private func showRequestedCommunityPluginSettings() {
         guard let requestedPlugin = workspace.communityPlugins.requestedSettingsPlugin else { return }
+        #if canImport(UIKit)
+        // Each window has its own Settings here, and all of them hear of the request.
+        guard workspace.communityPlugins.showsRequestedSettings(in: ObjectIdentifier(workspace)) else { return }
+        #endif
         workspace.communityPlugins.requestedSettingsPlugin = nil
         showPage(requestedPlugin.isEmpty ? .communityPlugins : .communityPlugin(requestedPlugin))
     }
@@ -250,7 +254,7 @@ struct SettingsView: View {
         case .keyboardShortcuts: keyboardShortcutsPage
         case .corePlugins: CorePluginsSettingsPage(workspace: workspace, preferences: workspace.preferences)
         case .communityPlugins: CommunityPluginsSettingsPage(workspace: workspace) { pluginIdentifier in showPage(.communityPlugin(pluginIdentifier)) }
-        case .communityPlugin(let pluginIdentifier): CommunityPluginOptionsPage(host: workspace.communityPlugins, pluginIdentifier: pluginIdentifier)
+        case .communityPlugin(let pluginIdentifier): communityPluginPage(pluginIdentifier)
         case .plugin(.colors): ColorsSettingsPage(preferences: workspace.preferences)
         case .plugin(.drawings): DrawingsSettingsPage(preferences: workspace.preferences)
         case .plugin(.audioRecorder): AudioRecorderSettingsPage(preferences: workspace.preferences)
@@ -267,13 +271,19 @@ struct SettingsView: View {
             PropertiesSettingsPage(book: workspace.propertySetBook, store: workspace.store, vaultIdentifier: workspace.currentVaultIdentifier,
                                    accentColor: workspace.preferences.accentColor)
         case .plugin(.calendar): CalendarSettingsPage(actions: workspace.calendarSettingsActions(), vaultRoot: workspace.folderAccess?.root)
-        case .plugin(.calendarCopy): CalendarCopySettingsPage(controller: workspace.calendarCopy, actions: workspace.calendarCopySettingsActions())
+        case .plugin(.calendarCopy): CalendarCopySettingsPage(controller: workspace.calendarCopy, choice: workspace.calendarCopyChoice())
         case .plugin(.fileRecovery): FileRecoverySettingsPage(workspace: workspace, preferences: workspace.preferences) { dismiss() }
         case .plugin(.postgreSQLMirror):
             PostgreSQLMirrorSettingsPage(mirror: workspace.postgreSQLMirror, preferences: workspace.preferences, copyNow: workspace.copyToPostgreSQLMirrorNow)
         case .plugin(.mathSnippets): MathSnippetSettingsPage(library: workspace.mathSnippets)
         case .plugin: CorePluginsSettingsPage(workspace: workspace, preferences: workspace.preferences)
         }
+    }
+
+    /// The options a plugin draws. What it opens as it draws them belongs to this window.
+    private func communityPluginPage(_ pluginIdentifier: String) -> some View {
+        CommunityPluginOptionsPage(host: workspace.communityPlugins, pluginIdentifier: pluginIdentifier, window: ObjectIdentifier(workspace))
+            .onAppear { workspace.pluginsActingHere() }
     }
 }
 

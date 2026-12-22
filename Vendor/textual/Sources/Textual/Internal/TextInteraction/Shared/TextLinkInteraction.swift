@@ -7,7 +7,7 @@ import SwiftUI
 // SwiftUI resolves a `Text.Layout` for each fragment and publishes it through the `Text.LayoutKey`
 // preference. This modifier reads the anchored layout, converts tap locations to layout-local
 // coordinates, and looks for the first run whose typographic bounds contains the tap. When a run
-// has a `url`, the modifier invokes the environment’s `openURL` action.
+// has a link there, the modifier invokes the environment’s `openURL` action.
 
 struct TextLinkInteraction: ViewModifier {
   @Environment(\.openURL) private var openURL
@@ -69,10 +69,11 @@ struct TextLinkInteraction: ViewModifier {
           let run = runs.first { run in
             run.contentBounds.contains(localPoint)
           }
-          guard let url = run?.url else {
+          // Graphite patch: a formula may hold links of its own.
+          guard let link = run?.link(at: localPoint) else {
             return
           }
-          openURL(url)
+          openURL(link.url)
         }
     }
   #endif

@@ -6,8 +6,8 @@
  *              annotations, read back from any application's file, and moved or reshaped by a handle.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -113,16 +113,23 @@ public struct PDFShape: Sendable, Equatable {
     public var dashLengths: [Double]
     /// The ends of another application's line that Graphite draws otherwise; nil for Graphite's own.
     public var lineEndings: PDFShapeLineEndings?
+    /// How opaque another application drew the shape. `init(annotation:)` leaves it opaque: `PDFShapeOpacity(of:)` reads
+    /// it from the file when the shape is changed.
+    public var opacity: PDFShapeOpacity
 
     /// How far beyond its line a line's rectangle reaches, in points, so readers do not cut its round ends.
     private static let segmentMargin: CGFloat = 1
     /// How long an arrow's head is, at least and per point of line width.
     private static let shortestArrowHead: CGFloat = 6
     private static let arrowHeadPerLineWidth: CGFloat = 4
+    /// The least opacity written: PDFKit takes a wholly transparent colour for none, and draws a black line in its place.
+    private static let leastWrittenOpacity = 0.01
+    /// The width written for a box without a border: a width of zero is the thinnest line a reader can draw.
+    private static let widthOfNoBorder: CGFloat = 0.001
 
     public init(name: String = UUID().uuidString, kind: PDFShapeKind, start: CGPoint, end: CGPoint, borderColor: PDFTextColor,
                 fillColor: PDFTextColor? = nil, lineWidth: Double, author: String? = nil, contents: String? = nil, dashLengths: [Double] = [],
-                lineEndings: PDFShapeLineEndings? = nil) {
+                lineEndings: PDFShapeLineEndings? = nil, opacity: PDFShapeOpacity = .opaque) {
         self.name = name
         self.kind = kind
         self.start = start
@@ -134,6 +141,7 @@ public struct PDFShape: Sendable, Equatable {
         self.contents = contents
         self.dashLengths = dashLengths
         self.lineEndings = kind.isSegment ? lineEndings : nil
+        self.opacity = opacity
     }
 
     /// Reads a `/Square`, `/Circle` or `/Line` back, Graphite's or another application's;
@@ -142,15 +150,18 @@ public struct PDFShape: Sendable, Equatable {
     public init?(annotation: PDFAnnotation) {
         let bounds = annotation.bounds
         let lineWidth = Double(annotation.border?.lineWidth ?? 1)
-        let borderColor = Self.textColor(of: annotation.color) ?? .black
+        let writtenBorderColor = Self.textColor(of: annotation.color)
+        let borderColor = writtenBorderColor ?? .black
         let name = annotation.persistentName ?? UUID().uuidString
         let author = annotation.userName, contents = annotation.contents
         let border = annotation.border
         let dashLengths = border?.style == .dashed ? (border?.dashPattern as? [NSNumber] ?? []).map(\.doubleValue) : []
         let boxKinds: [PDFShapeKind] = [.rectangle, .oval]
         if let kind = boxKinds.first(where: { kind in kind.annotationTypeName == annotation.type }) {
+            let fillColor = annotation.interiorColor.flatMap(Self.textColor(of:))
+            // A filled box without a border colour shows no border, whatever its width.
             self.init(name: name, kind: kind, start: CGPoint(x: bounds.minX, y: bounds.minY), end: CGPoint(x: bounds.maxX, y: bounds.maxY),
-                      borderColor: borderColor, fillColor: annotation.interiorColor.flatMap(Self.textColor(of:)), lineWidth: lineWidth, author: author,
+                      borderColor: borderColor, fillColor: fillColor, lineWidth: writtenBorderColor == nil && fillColor != nil ? 0 : lineWidth, author: author,
                       contents: contents, dashLengths: dashLengths)
         } else if annotation.type == PDFShapeKind.line.annotationTypeName {
             var start = CGPoint(x: bounds.minX + annotation.startPoint.x, y: bounds.minY + annotation.startPoint.y)
@@ -275,21 +286,21 @@ public struct PDFShape: Sendable, Equatable {
         let annotationBounds = bounds
         let annotation = PDFAnnotation(bounds: annotationBounds, forType: kind.annotationSubtype, withProperties: nil)
         let border = PDFBorder()
-        border.lineWidth = CGFloat(lineWidth)
+        border.lineWidth = kind.isSegment ? CGFloat(lineWidth) : max(Self.widthOfNoBorder, CGFloat(lineWidth))
         if !dashLengths.isEmpty {
             border.style = .dashed
             border.dashPattern = dashLengths.map { length in NSNumber(value: length) }
         }
         annotation.border = border
-        annotation.color = Self.platformColor(borderColor)
-        if let fillColor { annotation.interiorColor = Self.platformColor(fillColor) }
+        annotation.color = Self.platformColor(borderColor, opacity: opacity.line)
+        if let fillColor { annotation.interiorColor = Self.platformColor(fillColor, opacity: opacity.inside) }
         if kind.isSegment {
             // Relative to the rectangle's corner, as PDFKit keeps them; it writes `/L` in page space.
             annotation.startPoint = CGPoint(x: start.x - annotationBounds.minX, y: start.y - annotationBounds.minY)
             annotation.endPoint = CGPoint(x: end.x - annotationBounds.minX, y: end.y - annotationBounds.minY)
             annotation.startLineStyle = lineEndings?.start ?? .none
             annotation.endLineStyle = lineEndings?.end ?? (kind == .arrow ? .openArrow : .none)
-            if let headFill = lineEndings?.fillColor { annotation.interiorColor = Self.platformColor(headFill) }
+            if let headFill = lineEndings?.fillColor { annotation.interiorColor = Self.platformColor(headFill, opacity: opacity.inside) }
         }
         if let contents { annotation.contents = contents }
         PDFAnnotationAuthor.write(author ?? authorName, on: annotation)
@@ -304,14 +315,14 @@ public struct PDFShape: Sendable, Equatable {
     }
 
     #if canImport(UIKit)
-    private static func platformColor(_ color: PDFTextColor) -> UIColor {
-        UIColor(red: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue), alpha: 1)
+    private static func platformColor(_ color: PDFTextColor, opacity: Double) -> UIColor {
+        UIColor(red: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue), alpha: CGFloat(max(leastWrittenOpacity, opacity)))
     }
 
     private static func textColor(of color: UIColor) -> PDFTextColor? { textColor(of: color.cgColor) }
     #else
-    private static func platformColor(_ color: PDFTextColor) -> NSColor {
-        NSColor(srgbRed: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue), alpha: 1)
+    private static func platformColor(_ color: PDFTextColor, opacity: Double) -> NSColor {
+        NSColor(srgbRed: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue), alpha: CGFloat(max(leastWrittenOpacity, opacity)))
     }
 
     private static func textColor(of color: NSColor) -> PDFTextColor? { textColor(of: color.cgColor) }

@@ -131,7 +131,59 @@ final class SVGImageRendererTests: XCTestCase {
         XCTAssertEqual(pixel(try pixels(of: image), width: image.width, column: 75, row: 50), [255, 0, 0, 255], "The second copy is drawn.")
     }
 
+    /// An SVG of many thousand elements was drawn in one of the two slots all pictures share, for seconds.
+    func testALargeSVGWaitsForItsOwnSlotWhileOtherPicturesAreShown() async throws {
+        let elementCount = SVGImageRenderer.maximumElementsInSharedSlot + 1
+        let large = try write(Data(document(String(repeating: "<rect width='100' height='100' fill='#ff0000'/>", count: elementCount)).utf8), named: "Large.svg")
+        let small = try write(Data(document("<rect width='100' height='100' fill='#0000ff'/>").utf8), named: "Small.svg")
+        // Another large SVG is being drawn.
+        await ImageDecodingLimiter.largeSVGs.acquire()
+        let drawnNames = DrawnNames()
+        let largeDecodes = (0..<3).map { _ in
+            Task {
+                let image = try await ImageFileService().displayImage(at: large, maximumPixelDimension: 100)
+                await drawnNames.append("Large")
+                return image
+            }
+        }
+        for _ in 0..<4 {
+            _ = try await ImageFileService().displayImage(at: small, maximumPixelDimension: 100)
+            await drawnNames.append("Small")
+        }
+        let namesBeforeRelease = await drawnNames.names
+        XCTAssertEqual(namesBeforeRelease, ["Small", "Small", "Small", "Small"], "The large ones wait, and hold no shared slot.")
+        largeDecodes[1].cancel()
+        await ImageDecodingLimiter.largeSVGs.release()
+
+        let image = try await largeDecodes[0].value
+        XCTAssertEqual(pixel(try pixels(of: image), width: image.width, column: 50, row: 50), [255, 0, 0, 255])
+        _ = try await largeDecodes[2].value
+        do {
+            _ = try await largeDecodes[1].value
+            XCTFail("A picture that scrolled away while it waited is not drawn.")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
+
+    /// Copies count: a file of a few kilobytes can take as long to draw as one of several megabytes.
+    func testCopiesMakeASmallFileALargeSVG() throws {
+        let copies = "<defs><g id='row'>" + String(repeating: "<rect width='1' height='1'/>", count: 100) + "</g></defs>"
+            + String(repeating: "<use xlink:href='#row'/>", count: 60)
+        XCTAssertGreaterThan(try SVGDocumentCheck.check(Data(document(copies).utf8)), SVGImageRenderer.maximumElementsInSharedSlot)
+        XCTAssertThrowsError(try SVGImageRenderer.image(fromFileData: Data(document(copies).utf8), limit: PreviewPixelLimit(maximumPixelDimension: 100),
+                                                        maximumElements: SVGImageRenderer.maximumElementsInSharedSlot)) { error in
+            XCTAssertTrue(error is LargeSVGFound)
+        }
+    }
+
     // MARK: Helpers
+
+    /// The pictures drawn, in the order they were ready.
+    private actor DrawnNames {
+        private(set) var names: [String] = []
+        func append(_ name: String) { names.append(name) }
+    }
 
     private func document(_ content: String) -> String {
         "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"100\" height=\"100\">\(content)</svg>"

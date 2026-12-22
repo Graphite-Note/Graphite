@@ -14,7 +14,7 @@ public enum MarkdownCodeRanges {
         var lineStart = 0
         while lineStart < text.length {
             let lineRange = text.lineRange(for: NSRange(location: lineStart, length: 0))
-            let isCode = tracker.isCodeLine(untrimmedLine: text.substring(with: lineRange))
+            let isCode = tracker.isCodeLine(quotedLine: text.substring(with: lineRange))
             if isCode, fenceStart == nil { fenceStart = lineRange.location }
             if !isCode, let start = fenceStart {
                 ranges.append(NSRange(location: start, length: lineRange.location - start))

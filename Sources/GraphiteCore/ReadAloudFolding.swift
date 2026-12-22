@@ -5,8 +5,8 @@
  * Description: What Read Aloud leaves out because it is folded, and the keys callouts are remembered by.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -116,15 +116,13 @@ public enum ReadAloudFolding {
             guard let header = MarkdownQuoteSyntax.calloutHeader(in: lines[index].text),
                   !commentRanges.intersects(NSRange(location: lines[index].range.location, length: max(lines[index].range.length,
                       1))) else { index += 1; continue }
-            let bodyLineCount = MarkdownQuoteSyntax.calloutBodyLineCount(afterHeaderAt: index, lineCount: lines.count) { bodyIndex in lines[bodyIndex].text }
-            let bodyLines = (index + 1..<index + 1 + bodyLineCount).map { bodyIndex in
-                (text: MarkdownQuoteSyntax.calloutBodyLine(lines[bodyIndex].text).content, range: lines[bodyIndex].range)
-            }
+            let bodyLines = MarkdownQuoteSyntax.calloutBody(afterHeaderAt: index, lineCount: lines.count) { bodyIndex in lines[bodyIndex].text }
+                .enumerated().map { bodyIndex, line in (text: line.content, range: lines[index + 1 + bodyIndex].range) }
             var bodyRange: NSRange?
             if let first = bodyLines.first, let last = bodyLines.last { bodyRange = NSUnionRange(first.range, last.range) }
             found.append(FoundCallout(headerLineStart: lines[index].range.location, header: header, bodyRange: bodyRange))
             findCallouts(in: bodyLines, depth: depth + 1, commentRanges: commentRanges, into: &found)
-            index += 1 + bodyLineCount
+            index += 1 + bodyLines.count
         }
     }
 }

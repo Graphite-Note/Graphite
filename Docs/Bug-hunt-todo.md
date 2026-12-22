@@ -2720,7 +2720,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 - [x] **HUNT-954** (high, bug, measured) Drawing a narrow pixel eraser along the middle of a highlighter's or a thick pen's line on a PDF page, or tapping it in the middle of a dot, leaves both edges on the page, but the PDF gets nothing of them: other readers, thumbnails and exports show no ink, and on a page with no other ink the stroke is gone when the file is opened again. `Sources/GraphiteApple/PDFPencilInk.swift`.
   Cause: `PDFPageInkTracker.portableStroke` looked only at the stroke's center line, and made no annotation when the eraser had taken all of it. Without an annotation there is nothing to hold the page's re-editing record either. Measured with PencilKit on the Mac, eraser 2 points wide: a highlighter's line keeps 93 % of its pixels, a pen line 90 %, a dot all of them, and none got an annotation.
   Done 2026-12-22: Ink left beside an erased center line is written with its outline as the appearance and thin lines around each piece as the ink list. A stroke with no ink left still gets none. Tests: `PixelEraserPassTests.testInkLeftBesideAnErasedCenterLineIsWrittenIntoThePDF`, `PixelEraserPassTests.testAStrokeErasedEntirelyIsNotWrittenIntoThePDF`.
-- [x] **HUNT-957** (high, bug, measured) Ink written on a PDF page that another app crops afterwards (Preview's Crop) comes back on the canvas beside where it is, by as much as was cut off at the left and the top; it changes place against the text, the eraser and the lasso miss it, and a stroke moved after that is saved in the wrong place. `Sources/GraphiteApple/PDFPencilInk.swift`, new `Sources/GraphiteApple/PDFCroppedPageInk.swift`, `Sources/GraphiteApple/PDFInkAnnotation.swift`, `PDFCombinedInkGroup.swift`, `PDFShownInkAnnotation.swift`.
+- [x] **HUNT-957** (high, bug, measured) Ink written on a PDF page that another app crops afterwards (Preview's Crop) comes back on the canvas beside where it is, by as much as was cut off at the left and the top; it changes place against the text, the eraser and the lasso miss it, and a stroke moved after that is saved in the wrong place. `Sources/GraphiteApple/PDFPencilInk.swift`, new `Sources/GraphiteApple/PDFCroppedPageInk.swift` (since HUNT-1017 `PDFInkPlacement.swift`), `Sources/GraphiteApple/PDFInkAnnotation.swift`, `PDFCombinedInkGroup.swift`, `PDFShownInkAnnotation.swift`.
   Cause: The drawing kept for editing counts from the top-left corner of the crop box at the time of writing, while the annotations are placed on the page. The group's names still match after a crop, so the drawing was taken as it was. Measured with PDFKit and PencilKit: 30 points cut off at the left and 20 at the top put the strokes 30 and 20 points off.
   Done 2026-12-22: Reading the ink compares each annotation with its stroke of the drawing. A stroke that is out of place on the page as cropped and in place on the whole page (the media box) is moved to where its ink is, and ink written after the crop stays where it was drawn (measured at 0, 90, 180 and 270 degrees). The annotations and the file stay as they are, and the next edit writes the moved drawing. Pages that show all of themselves, and ink written on a page already cropped, are read as before. Not covered: a page whose media box was cut as well, a crop taken away again, and one annotation moved by itself in another app. Tests: `PDFMonolineInkTests.testInkOfAPageAnotherAppCroppedIsReadBackWhereItIsOnThePage`, `PDFMonolineInkTests.testInkWrittenOnACroppedPageIsReadBackAsItWasDrawn`.
   Test of ink written after the crop: `PDFMonolineInkTests.testInkWrittenAfterTheCropStaysWhenTheEarlierInkIsMoved`.
@@ -3354,38 +3354,139 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 Issue: [#501](https://github.com/Graphite-Note/Graphite/issues/501)
 
-- [ ] A repeating task ticked in Reminders gets no next occurrence (missing feature).
-- [ ] A shape another app drew on a PDF loses its opacity when it is changed: PDFKit neither reads nor writes it.
-- [ ] Select All in Reading takes one block of the note, not the whole note.
-- [ ] Code blocks in Reading have no Copy button, which Obsidian has.
-- [ ] Mac: VoiceOver and the keyboard cannot place or choose a text box, shape, note, picture or signature on a PDF page (missing feature).
-- [ ] Mac: a cover can be repositioned only by dragging, not with the keyboard or VoiceOver.
+The faults left over from sections 28 to 37 were taken up on the same day as round 9. Package tests: the whole suite on macOS without the classes that record, speak or play (2,829 tests of the core and the index, 4,872 of the interface and the Apple layer): all pass but one, which crashed once inside PDFKit (HUNT-1052) and passed in 40 repeats. Hosted tests on an iPad and an iPhone simulator (iOS 27.2): 120 on the iPad and 15 on the iPhone, all pass, among them the PDF ink, canvas and plugin window tests. A ticked item is covered by a test that passed. Nothing was looked at in the running app.
+
+- [ ] A repeating task that is ticked gets no next occurrence, in Reminders or in Graphite (missing feature: only the Tasks plugin makes one). It has to come for every way of ticking at once, as one edit with the tick, and without a second one from the plugin.
+- [x] A shape another app drew on a PDF loses its opacity when it is changed: PDFKit neither reads nor writes it (HUNT-1001).
+  Cause: PDFKit gives a shape's colors back opaque whatever the file says, and a changed shape was written again from them.
+  Done 2026-12-22: the opacity is read with Core Graphics when a shape is changed (what its appearance draws first, then `/CA` and `/ca`) and kept in the colors' alpha, also through Undo and after a deletion. `/CA` itself is still not written, so an app that draws the shape anew, as Acrobat does when it is changed there, may make it opaque. `Sources/GraphiteApple/PDFShapeOpacity.swift`. Tests: `PDFShapeOpacityTests`, `PDFSessionShapeOpacityTests`.
+- [x] Select All in Reading takes one block of the note, not the whole note (HUNT-1002).
+  Cause: each block of the reading view is a text of its own.
+  Done 2026-12-22, on the Mac: after a click in the text, Command-A tints all of the note's text, also what is not scrolled to yet, and Command-C copies it, folded text included. Properties, pictures, drawn diagrams, bases, players and plugin blocks are neither tinted nor copied. iPhone and iPad offer no Select All in Reading, as before. `Sources/GraphiteUI/ReadingWholeNoteCopy.swift`, Textual patch 49. Tests: `ReadingSelectAllTests`.
+- [x] Code blocks in Reading have no Copy button, which Obsidian has (HUNT-1003).
+  Done 2026-12-22: the button lies over the block's corner, on hover on the Mac (always with VoiceOver) and always on iPhone and iPad, and copies the code without its fences. Exports, print, slides, cards and Live Preview do not have it. `Sources/GraphiteUI/ReadingCodeCopyButton.swift`, Textual patch 51. Tests: `ReadingCodeCopyButtonTests`.
+- [ ] Mac: VoiceOver and the keyboard cannot place or choose a text box, shape, note, picture or signature on a PDF page (missing feature: choosing with Tab, placing with Return, moving with the arrows and an element for each object, about 450 lines and their tests).
+- [x] Mac: a cover can be repositioned only by dragging, not with the keyboard or VoiceOver (HUNT-1004).
+  Done 2026-12-22: up and down move the picture (Shift for larger steps), Return saves, Escape cancels, and VoiceOver has an adjustable "Cover Position". Not tried with VoiceOver itself. `Sources/GraphiteUI/CoverRepositionKeys.swift`. Tests: `CoverRepositionKeysTests`.
 - [x] iPad and iPhone: a file dropped on a drawn block in Live Preview is not redirected as on the Mac (HUNT-559).
   Done 2026-12-22 with HUNT-521 (section 24).
-- [ ] A plugin that waits for its first use may miss its code block opened on a list marker's line (not settled).
-- [ ] A folder look read just before a change of looks is written can bring the former look back.
-- [ ] A base's tiled map may close its card when notes change (not settled).
+- [x] A plugin that waits for its first use may miss its code block opened on a list marker's line (HUNT-1005).
+  It was late, never lost: the search for such blocks on opening a note passed over a fence after a list marker, and the plugin started only when the block was drawn.
+  Done 2026-12-22. `Sources/GraphiteUI/CommunityPluginStartOnFirstUse.swift`. Test: `CommunityPluginHostStartOnFirstUseTests.testANoteUsesThePluginOfABlockOpenedOnAListMarkersLine`.
+- [x] A folder look read just before a change of looks is written can bring the former look back (HUNT-1006).
+  Cause: a listing between saving the style and writing the folder's attributes took the former look for a change made in Finder.
+  Done 2026-12-22: listings leave a folder alone while its look changes and read it again afterwards; the windows of a vault share the record of these changes. `Sources/GraphiteUI/FolderLookChanges.swift`, `LibraryFolderLooks.swift`. Tests: `LibraryModelTests.testALookReadJustBeforeAnotherIsWrittenDoesNotComeBack`, `testAListingWhileALookIsWrittenLeavesTheNewStyle`, `testALookOneWindowChangesIsLeftAloneAndThenShownByTheOther`.
+- [x] A base's tiled map may close its card when notes change (HUNT-1007).
+  It did: MapKit reports the selected marker deselected when it is taken off the map (measured on the Mac).
+  Done 2026-12-22: only a marker still on the map closes its card, and a card whose note leaves the map stays closed when the note comes back. `Sources/GraphiteUI/BaseTiledMapView.swift`, `BaseMapView.swift`. Tests: `UiMapPlaceGroupsTests`.
 - [ ] Read Aloud says the "A" after a number as amperes, as in "Table 3 A few".
 - [ ] Read Aloud says "the 90s", without an apostrophe, as "90 seconds".
 - [ ] Read Aloud reads the "#" of `[[Note#Part]]`.
-- [ ] Formulas stay as source with a macro defined in another formula, `\def` with signs between its parameters, `\newenvironment`, `\providecommand`, `\definecolor`, `\pu`, or `\ce` with variables, oxidation numbers, Greek letters or commas.
-- [ ] `\href` in a formula is drawn but cannot be clicked.
-- [ ] The line that shows where a table's row or column would go stays after an interrupted drag, until the next drag of a grip.
-- [ ] iPad: with Settings open in one window, a plugin's dialog opened from a second window shows in Settings.
+- [x] Formulas stay as source with a macro defined in another formula, `\def` with signs between its parameters, `\newenvironment`, `\providecommand`, `\definecolor`, `\pu`, or `\ce` with variables, oxidation numbers, Greek letters or commas (HUNT-1008).
+  Done 2026-12-22, all but the first: `\def` with signs, `\newenvironment`, `\renewenvironment`, `\providecommand`, `\definecolor` (rgb, RGB, gray, named), `\pu`, and `\ce` with variables, oxidation numbers, Greek letters, commas and names. Replacing stops at 1,000 steps or 20,000 characters. Of 8,584 formulas and texts none that was drawn became source. Still source inside `\ce`: `$…$`, `\frac`, `\bond`, radicals and negative isotope numbers. A macro of another formula is its own item below. `Sources/GraphiteCore/LaTeXMacroExpansion.swift`, `LaTeXArgumentReader.swift`, `LaTeXPhysicalUnits.swift`, `LaTeXChemistryNames.swift`, `LaTeXChemistryScript.swift`. Tests: `LaTeXCompatibilityTests`.
+- [x] `\href` in a formula is drawn but cannot be clicked (HUNT-1009).
+  Done 2026-12-22 in the reading view, numbered equations included: `http`, `https` and `file` addresses open as the note's own links do; others are plain text. VoiceOver has an action or an element for each link (not tried with VoiceOver itself). In Live Preview a click still shows the formula's source. swiftui-math patch 26, Textual patch 47. Tests: `AppProjectTextualPatchTests.testAnHrefIsALinkOverThePartOfTheFormulaItIs`, `testOnlyWebPagesAndFilesAreLinksOfAFormula`.
+- [x] The line that shows where a table's row or column would go stays after an interrupted drag, until the next drag of a grip (HUNT-1010).
+  Cause: SwiftUI tells no end for a drag whose release went elsewhere.
+  Done 2026-12-22: the pointer moving with no button held, a press anywhere or the view going away ends the drag; on iPhone and iPad a second finger or the system taking over does. The canvas, the graph and split dividers use the same gesture. `Sources/GraphiteUI/DragThatAlwaysEnds.swift`. Tests: `DragThatAlwaysEndsTests`.
+- [x] iPad: with Settings open in one window, a plugin's dialog opened from a second window shows in Settings (HUNT-1011).
+  Done 2026-12-22: a dialog opened from another window takes the plugins' page out of Settings, as on the Mac (HUNT-917). Two real windows on an iPad were not tried. `Sources/GraphiteUI/CommunityPluginHosts.swift`, `CommunityPluginHost.swift`. Tests: `CommunityPluginHostWebViewConfigurationTests.testADialogOpenedFromANoteTakesThePageFromSettingsUntilItCloses`, hosted `CommunityPluginDialogWindowHostedTests`.
 - [ ] A section picture placed on a PDF before HUNT-904, from a folder with `#` in its name, still opens the wrong note and has to be placed again.
-- [ ] Text pasted from a web page that only looks like Markdown is not escaped.
-- [ ] iPad: not proven whether the canvas's overflow menu answers Select All's first shortcut while it is closed.
-- [ ] A link right above a table is not found where the table or a definition is mixed with lines that leave their quote or list, or where its rows are indented differently.
-- [ ] A fence behind `> ` and a tab is not recognised.
-- [ ] Code written by its indentation, without fences, becomes text of a list item when it is moved right after a list.
-- [ ] Ink on a PDF page cropped twice, cropped and uncropped, or with one annotation moved by another app can still be read beside its place.
-- [ ] Strokes an earlier version saved without a name keep that state until they change.
-- [ ] A very large SVG (100,000 elements) holds one of the two picture slots for about two seconds.
-- [ ] Math snippets limit each pattern separately, so several slow patterns add up at each key.
-- [ ] A PDF in a note that arrives while the failed reading is still running is not read again by itself.
-- [ ] A guide note that the Guide changed once gets the new version beside the reader's own at each later update.
-- [ ] `obsidian://new` does not read `heading`, `spacing`, `clipboard` or `paneType`, nor `content` with `daily`.
-- [ ] Removing unused folder pictures may delete a picture that synced before its style did (not settled).
-- [ ] Mac: the icon sheet has no Cancel button; whether Escape closes it is not settled.
-- [ ] A double click in the property sheet is not settled.
-- [ ] Settings of Calendar Copy may mix two quick choices of a base (not settled).
+- [x] Text pasted from a web page that only looks like Markdown is not escaped (HUNT-1012).
+  Done 2026-12-22: a mark gets a backslash only where it would take effect, so addresses, code, formulas and ordinary text stay clean. Obsidian escapes nothing here; the difference is intended. Text copied as plain text is not changed. Left: `%%…%%` and a ` ^id` at a line's end are not escaped, and an address that holds a `*` can pair with a later one. `Sources/GraphiteCore/PastedTextEscaping.swift`, `HTMLToMarkdown.swift`. Tests: `HTMLToMarkdownTests.testTextThatOnlyLooksLikeMarkdownIsEscaped`, `testOrdinaryTextIsNotEscaped`, `testWordsListStaysAList`. A real paste was not tried.
+- [x] iPad: not proven whether the canvas's overflow menu answers Select All's first shortcut while it is closed (HUNT-1013).
+  It did not answer (measured in a stand-alone app in an iPad simulator with hardware keys).
+  Done 2026-12-22: the pane's unseen buttons answer it, and a text field being typed in keeps it for its own text. `Sources/GraphiteUI/FurtherShortcutCommands.swift`, `CanvasPane.swift`. Tests: hosted `CanvasTests.testSelectAllsFirstShortcutIsAnsweredWhileTheMoreMenuIsClosed`, `VaultKeyboardShortcutsTests`.
+- [x] A link right above a table is not found where the table or a definition is mixed with lines that leave their quote or list, or where its rows are indented differently (HUNT-1014).
+  Cause: the parser gives a paragraph right above a table no place, and wrong places after a link definition.
+  Done 2026-12-22: the note itself is parsed, and links without a sure place are looked for in the text by their address, in one pass. A rename changes only the link's own address, also in a linked picture. The index reads the notes with a Markdown link and a table again once (`links-above-tables-21`). Of 237,000 made-up renames 12,678 went wrong before and 362 now, extreme mixes of quotes, fences and tables. `Sources/GraphiteCore/MarkdownWrittenLinks.swift`, `MarkdownSemantics.swift`. Tests: `CoreSemanticsParseTests`, `VaultIndexMigrationsTests.testNotesWithALinkAndATableAreReadAgainOnce`.
+- [x] A fence behind `> ` and a tab is not recognised (HUNT-1015).
+  Cause: a tab counted as four columns, where it only reaches the next stop.
+  Done 2026-12-22: one shared rule counts the columns behind quote markers for styling, editing, callouts, colors, comments, preview text, code ranges, formulas and footnotes. `Sources/GraphiteCore/MarkdownQuoteSyntax.swift`, `MarkdownFenceSyntax.swift`, `CodeFenceTracker.swift`. Tests: `FenceIndentationLimitTests`.
+- [x] Code written by its indentation, without fences, becomes text of a list item when it is moved right after a list (HUNT-1016).
+  Done 2026-12-22: it gets fences when it is moved under a list, and when a move or a deletion leaves it under one. Left: a picture moved out from between a list and such code. `Sources/GraphiteCore/BlockHandleMovedLines.swift`, `BlockHandleEditing.swift`. Tests: `BlockHandleEditingTests.testCodeWrittenByItsIndentationGetsFencesUnderAList`, `testCodeWrittenByItsIndentationGetsFencesWhenAListComesToStandAboveIt`.
+- [x] Ink on a PDF page cropped twice, cropped and uncropped, or with one annotation moved by another app can still be read beside its place (HUNT-1017).
+  Cause: a stroke was moved by the distance between crop box and media box alone, and only on a page cropped now.
+  Done 2026-12-22: when a page's ink is read, each stroke is compared with its own annotation and moved by the distance found. Only the drawing in memory changes; the file is written when the page's ink is edited. A move of a point or less is not followed. A page of 6,000 strokes is read in 41 ms, 25 ms without the comparison. `Sources/GraphiteApple/PDFInkPlacement.swift`, which replaces `PDFCroppedPageInk.swift` of HUNT-957. Tests: `PDFInkPlacementTests`.
+- [x] Strokes an earlier version saved without a name keep that state until they change (HUNT-1018).
+  What it cost: edges a narrow eraser had left were on the iPad's canvas only, not on the Mac, in thumbnails, exports or other apps.
+  Done 2026-12-22: the next change to that page's ink writes them, once. Opening or saving alone writes nothing. `Sources/GraphiteApple/PDFPencilInk.swift`. Tests: `PDFInkWithoutAnnotationTests`.
+- [x] A very large SVG (100,000 elements) holds one of the two picture slots for about two seconds (HUNT-1019).
+  Done 2026-12-22: an SVG that draws more than 5,000 elements, copies counted, is drawn in a slot of its own, one at a time. `Sources/GraphiteApple/DrawingFileService.swift`, `SVGImageRenderer.swift`, `SVGDocumentCheck.swift`. Tests: `SVGImageRendererTests.testALargeSVGWaitsForItsOwnSlotWhileOtherPicturesAreShown`, `testCopiesMakeASmallFileALargeSVG`.
+- [x] Math snippets limit each pattern separately, so several slow patterns add up at each key (HUNT-1020).
+  Done 2026-12-22: all patterns of one key share 100 ms, and each further one gets 1 ms. With 100 slow patterns a key can still take 200 ms. `Sources/GraphiteCore/MathSnippetEngine.swift`. Test: `MathSnippetReadingTests.testSlowPatternsShareOneTimeLimitAndAQuickOneAfterThemStillExpands`.
+- [x] A PDF in a note that arrives while the failed reading is still running is not read again by itself (HUNT-1021).
+  Done 2026-12-22: a change told during a reading is remembered, and the PDF is read again when the reading fails. `Sources/GraphiteUI/EmbeddedPDFViewer.swift`. Test: `EmbeddedPDFViewerLocationChangeTests.testAPDFThatArrivesDuringTheReadingThatFailsIsReadAgain`. A real iCloud download was not tried.
+- [x] A guide note that the Guide changed once gets the new version beside the reader's own at each later update (HUNT-1022).
+  Cause: the update asked whether a note ever had two versions, not whether this version is a new one.
+  Done 2026-12-22: the device records the SHA-256 of each file of the pack, so a version comes once. The reader's note is never written. A version whose copy was deleted before this change comes once more. `Sources/GraphiteUI/GuideVaultCopyUpdate.swift`, `GuideVaultCopy.swift`. Tests: `GuideVaultCopyUpdateTests`.
+- [x] `obsidian://new` does not read `heading`, `spacing`, `clipboard` or `paneType`, nor `content` with `daily` (HUNT-1023).
+  Done 2026-12-22: all four are read, and `daily` takes a text too. `heading` puts the text in the first section of that name or nowhere, and never overwrites. The clipboard goes only into a note the link makes, and is read only after a question. Not supported: `x-success`, `x-error`, `unique`, merging the properties of `content`, `paneType` with `open`. The rule is in N-01. `Sources/GraphiteCore/VaultURI.swift`, `VaultURIAddedText.swift`, `Sources/GraphiteUI/WorkspaceDeepLinks.swift`, `LinkClipboardQuestion.swift`. Tests: `VaultURITests`, `WorkspaceOpenNoteWritesTests`.
+- [x] Removing unused folder pictures may delete a picture that synced before its style did (HUNT-1024).
+  It could: each change of any folder's look deleted every picture no style named.
+  Done 2026-12-22: only a picture the change took from its last folder goes, into the vault's `.trash`, also with Delete Permanently, and it comes back when a style that names it is loaded or saved. `Sources/GraphiteCore/VaultStoreFolderStyles.swift`, `FolderStyleList.swift`. Tests: `FolderStyleListTests`.
+- [x] Mac: the icon sheet has no Cancel button; whether Escape closes it is not settled (HUNT-1025).
+  Done 2026-12-22: Cancel is there. Escape closed the sheet already. `Sources/GraphiteUI/NoteIconPicker.swift`. Test: `UiMapNoteIconsTests.testTheSidebarMapDrawsTheNotesIconsAndAMarkersMenuOpensTheIconPicker`.
+- [x] A double click in the property sheet is not settled (HUNT-1026).
+  Settled: no fault on names, text values, checkboxes and base cells. In the relation picker, on the × of a value and on a suggestion the second click hit the row that had moved there, and Save could save twice.
+  Done 2026-12-22: the second click of a double click within 0.3 seconds is dropped there; later clicks, keys and VoiceOver always press. `Sources/GraphiteUI/RepeatedClick.swift`. Tests: `RepeatedClickTests`.
+- [x] Settings of Calendar Copy may mix two quick choices of a base (HUNT-1027).
+  They did: a base read slowly was saved over the one chosen after it, or in a vault opened meanwhile.
+  Done 2026-12-22: the vault keeps one choice, the last one, and the base and its views change together. `Sources/GraphiteUI/CalendarCopyChoice.swift`, `CalendarCopySettingsPage.swift`. Tests: `CalendarCopyChoiceTests`.
+- [ ] A macro defined in one formula is not known in the next. Obsidian keeps every macro for the session, across notes and in the order formulas are drawn, which cannot be matched; a rule per note would style every later formula again at each key inside a definition.
+
+Found while these were fixed (round 9), each read again by a second reader:
+
+- [ ] **HUNT-1028** (low, bug, traced) An embedded PDF that changed while it was being read successfully kept showing the older version. `Sources/GraphiteUI/EmbeddedPDFViewer.swift`.
+  Fix 2026-12-22: the file on disk is looked at again after the reading. No test covers this case.
+- [ ] **HUNT-1029** (low, bug, traced) An embedded PDF being replaced by a newer version missed a change made during the replacement. `Sources/GraphiteUI/EmbeddedPDFViewer.swift`.
+  Fix 2026-12-22: the file is looked at once more after the replacement. No test covers this case.
+- [x] **HUNT-1030** (low, bug, measured) A filled box without a border on a PDF got a thin or black one when it was changed. `Sources/GraphiteApple/PDFShape.swift`.
+  Cause: a width of zero is the thinnest line a reader can draw, not none.
+  Done 2026-12-22: no visible border is written. Test: `PDFShapeOpacityTests`.
+- [x] **HUNT-1031** (medium, bug, measured) A decimal comma in a formula, `0{,}5`, was drawn as "0, 5". `Sources/GraphiteCore/LaTeXCommandRewriting.swift`.
+  Done 2026-12-22: a comma in braces between two digits has no room after it. Test: `LaTeXCompatibilityTests.testTheCommaOfANumberHasNoRoomAfterIt`.
+- [x] **HUNT-1032** (low, bug, traced) A `%` in the address of an `\href` in a `$$` block cut off the rest of the line. `Sources/GraphiteCore/ReadingMathPreparation.swift`.
+  Done 2026-12-22: it is not taken for a comment. Test: `NotePreviewDocumentTests.testPercentSignInTheAddressOfAFormulasLinkIsNoComment`.
+- [x] **HUNT-1033** (low, bug, measured) A macro whose text starts with a letter joined the command before it: `\def\x{b}\alpha\x` became `\alphab`, and the formula stayed source. `Sources/GraphiteCore/LaTeXMacroExpansion.swift`.
+  Done 2026-12-22. Test: `LaTeXCompatibilityTests.testAMacroDoesNotJoinTheCommandBeforeIt`.
+- [x] **HUNT-1034** (low, ui, measured) In Reading on the Mac a selection in one block stayed drawn when text in another was selected, though only the last was copied. Textual patch 49.
+  Done 2026-12-22: a new selection ends the former one, and the right-click menu copies the clicked text. Tests: `ReadingSelectAllTests`.
+- [x] **HUNT-1035** (medium, bug, measured) In Reading on the Mac the arrows, Space, Page Up, Page Down, Home and End did not scroll after a click in the text or Select All. Textual patch 50.
+  Cause: SwiftUI's scroll view answers none of AppKit's scrolling commands.
+  Done 2026-12-22: the text passes them on to the scroll view, also when the clicked paragraph has scrolled away. Test: `ReadingSelectAllTests.testTheKeysThatScrollDoSoFromATextAndFromTheWholeNote`.
+- [x] **HUNT-1036** (low, bug, traced) A waiting plugin whose code block language has capital letters did not start for a note that uses it. `Sources/GraphiteUI/CommunityPluginStartOnFirstUse.swift`.
+  Done 2026-12-22. Test: `CommunityPluginHostStartOnFirstUseTests.testANoteUsesThePluginOfABlockOpenedOnAListMarkersLine`.
+- [x] **HUNT-1037** (medium, bug, traced) On an iPad with two windows a plugin's `alert()` or `confirm()` could come up in the wrong one. `Sources/GraphiteUI/CommunityPluginPageDialog.swift`, `CommunityPluginPresentation.swift`.
+  Done 2026-12-22: it comes up in the window the plugins act on. Test: `CommunityPluginHostsTests.testPluginsActOnTheWindowOfTheViewTouched`.
+- [x] **HUNT-1038** (low, bug, traced) A plugin that opened its own settings opened Settings in every window on the vault. `Sources/GraphiteUI/CommunityPluginHosts.swift`, `SettingsView.swift`.
+  Done 2026-12-22, also for a window that closes before it did. Tests: `CommunityPluginHostsTests.testSettingsAPluginAsksForOpenInTheWindowItActsOnOnly`, `testAClosedWindowTakesItsRequestForSettingsAndItsOptionsWithIt`.
+- [x] **HUNT-1039** (high, data loss, traced) The Mac dropped a folder picture chosen on iPad or iPhone together with a color and deleted its file, for every device. `Sources/GraphiteCore/ShownFolderLook.swift`.
+  Cause: iOS cannot write Finder's custom icon, and the bare color was read as a look changed in Finder.
+  Done 2026-12-22: the Mac writes the missing picture. An icon removed in Finder from a colored folder therefore comes back; Clear in Graphite removes it. Tests: `FolderLookReconciliationTests.testAPictureChosenOnIOSIsWrittenOnTheMacNotDropped`, `testAnotherColorKeepsThePictureAndASymbolReplacesIt`. Not tried with two devices.
+- [x] **HUNT-1040** (high, bug, traced) A folder look changed on another device was overwritten by the older one still in this Mac's Finder attributes. `Sources/GraphiteUI/LibraryFolderLooks.swift`, `WorkspaceDirectoryListing.swift`.
+  Done 2026-12-22: while Finder's look is the one that agreed with the former style, the style is the newer. Left: when Finder's attributes sync before the style file, the older look can still win; its picture is in `.trash`. A style that arrives before its picture waits without an alert. Tests: `LibraryModelTests.testAStyleFromAnotherDeviceIsNotUndoneByTheLookItReplaces`, `testAStyleThatArrivesBeforeItsPictureWaitsWithoutAnAlert`.
+- [x] **HUNT-1041** (medium, bug, traced) On iPad and iPhone the icon the Mac makes of a folder's picture could pass for a look of its own and replace the picture. `Sources/GraphiteCore/ShownFolderLook.swift`.
+  Done 2026-12-22. Test: `ShownFolderLookTests.testThePictureTheMacWroteAsAnIconIsStillGraphitesOnIOS`.
+- [x] **HUNT-1042** (medium, bug, traced) Undoing the deletion of a folder brought it back without its color and picture. `Sources/GraphiteUI/WorkspaceFolderStyles.swift`, `WorkspaceFileUndo.swift`.
+  Done 2026-12-22. Test: `NewNoteUndoTests.testAFolderPutBackByUndoHasItsLookAgain`.
+- [x] **HUNT-1043** (medium, bug, measured) A rename left link definitions in list items as they were. `Sources/GraphiteCore/LinkRewriter.swift`.
+  Done 2026-12-22, at any depth of the list; indented code that looks like one is left alone. Tests: `CoreSemanticsParseTests.testReferencesAndDefinitionsInQuotesAndListsAreFound`.
+- [x] **HUNT-1044** (low, bug, measured) Links and embeds in a fenced code block of a quote counted as links. `Sources/GraphiteCore/MarkdownCodeRanges.swift`.
+  Done 2026-12-22. Tests: `FenceIndentationLimitTests`.
+- [x] **HUNT-1045** (low, bug, measured) A `> ` line with backticks inside a code block ended it for comments, preview text, formulas and footnotes. `Sources/GraphiteCore/ObsidianComments.swift`, `ObsidianPreviewText.swift`, `ReadingMathPreparation.swift`, `Footnotes.swift`.
+  Done 2026-12-22. Tests: `FenceIndentationLimitTests.testAQuotedFenceInsideCodeDoesNotCloseIt`, `testFormulasAndFootnotesInCodeWithAQuotedFenceStayCode`.
+- [x] **HUNT-1046** (low, bug, measured) Two pieces of code side by side on a web page were pasted as broken code. `Sources/GraphiteCore/HTMLToMarkdown.swift`.
+  Done 2026-12-22. Test: `HTMLToMarkdownTests.testCodeRightAfterCodeIsOnePieceOfCode`.
+- [x] **HUNT-1047** (medium, data loss, measured) Several `obsidian://` links that add to one closed note at once lost text: all read the same note, the first save won and the others were refused. `Sources/GraphiteUI/WorkspaceDeepLinks.swift`.
+  Done 2026-12-22: a refused text is added again to what the note has by then. Test: `WorkspaceOpenNoteWritesTests.testLinksThatComeAtOnceAllAddTheirText`.
+- [x] **HUNT-1048** (medium, bug, traced) A window closed with a plugin's options open made later dialogs of plugins wait there unseen. `Sources/GraphiteUI/CommunityPluginHosts.swift`.
+  Done 2026-12-22: closing the window ends them. Test: `CommunityPluginHostsTests.testAClosedWindowTakesItsRequestForSettingsAndItsOptionsWithIt`.
+- [x] **HUNT-1049** (low, bug, traced) With a plugin's options open in the Settings of two iPad windows, closing them in one emptied the other's. `Sources/GraphiteUI/CommunityPluginSettings.swift`, `CommunityPluginHost.swift`.
+  Done 2026-12-22: the options opened last have the page, and the others draw again once it is free. Test: `CommunityPluginHostsTests.testOptionsThatCloseLeaveThoseOfAnotherWindowOpen`.
+- [x] **HUNT-1050** (low, speed, measured) A note with 30,000 links and code spans in one table row took 34 seconds to read. `Sources/GraphiteCore/MarkdownSemantics.swift`.
+  Cause: the line of every misplaced code span was looked up again.
+  Done 2026-12-22: about 1 second. Test: `CoreSemanticsParseTests.testARowOfThousandsOfLinksAndCodeSpansIsReadInOnePass`.
+- [x] **HUNT-1051** (low, bug, measured) Code written by its indentation inside a list item became text when it was moved out, and text right under an item's code block was taken for the item's. `Sources/GraphiteCore/BlockHandleMovedLines.swift`, `BlockHandleEditing.swift`.
+  Done 2026-12-22. Tests: `BlockHandleEditingTests.testCodeByItsIndentationInAListItemStaysCodeWhereverItGoes`, `testTextRightUnderAListItemsCodeEndsTheList`.
+- [ ] **HUNT-1052** (medium, crash, seen once in a test) Undoing a change of a PDF's pages while the same PDF is shown on both sides of a split stopped the test process, inside PDFKit: its background queue read a dictionary of the page view (`-[PDFDocumentView recieveBackgroundImage:atBackgroundQuality:forPage:]`) while the main thread told the view of the page put back. Not seen again in 40 repeats, and in no report from the app. Whether Graphite can keep the two apart is being looked at.

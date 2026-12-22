@@ -109,6 +109,11 @@ extension Math.Typesetter {
       return room
     case .plainGroup:
       return line(for: decorated.innerList, style: style, cramped: cramped, range: range)
+    case .link(let address):
+      let inner = line(for: decorated.innerList, style: style, cramped: cramped, range: range)
+      let link = Math.DisplayList(children: [inner], range: range)
+      link.linkAddress = address
+      return link
     case .limits:
       let base = line(for: decorated.innerList, style: style, cramped: cramped, range: range)
       return withLimits(base, over: labelAbove(decorated, range: range), under: labelBelow(decorated, range: range), gap: nil, range: range)

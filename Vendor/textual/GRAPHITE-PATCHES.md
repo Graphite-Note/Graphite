@@ -231,3 +231,29 @@ The secondary-click recognizer takes only a pointer's touches (`touch.type == .i
 - Public `textual.copiedLinks(_:)` gives selectable text a `TextCopiedLink.Resolver`, asked for each link of a copy or a share: its address, the name of a note (`<a class="internal-link" data-href="…">`, as Obsidian writes one), no link, or another text. Without one, links are copied with their addresses, as upstream. Graphite's links to notes, tags, footnotes and zoomed pictures have `graphite://open?…` addresses that mean nothing elsewhere (`GraphiteOpenLink.copiedLink(for:)`).
 
 Tests: `ReadingNoteLinkOpeningTests.testACopyNamesNotesAndKeepsTheLinesOfAParagraph`.
+
+## 47. The links of a formula
+
+`Sources/Textual/Attachment/Attachment.swift` (`AttachmentLink`, `hasLinks`, `links(in:environment:)`), `Internal/Attachment/AttachmentAttribute.swift`, `MathAttachment.swift`, `Internal/TextFragment/TextBuilder.swift`, `TextFragment.swift`, `Internal/TextInteraction/Shared/TextLinkInteraction.swift`, `TextLayout/TextLayoutCollection.swift`, `TextLayoutCollection+Geometry.swift`, `LiveTextLayoutCollection.swift`, `DisplayMathRendering.swift`, `InlineMathRendering.swift`: an attachment may have links over parts of itself, and a formula has those of its `\href` commands (patch 26 of SwiftUIMath). A click, a hover and a menu find them as they find the links of text, and following one goes through `openURL`. As in Obsidian, only `http`, `https` and `file` addresses are links. `DisplayMathView`, which is no attachment, lays buttons over its links. For VoiceOver, `Internal/Attachment/AttachmentView.swift` puts an element with the address as its label over each link of an attachment, and `DisplayMathRendering.linkAddresses(in:fontSize:)` names the addresses to a host whose formula is one element, as a numbered equation is. Upstream's attachments are pictures with one link at most, that of the text around them.
+
+Tests: `AppProjectTextualPatchTests.testAnHrefIsALinkOverThePartOfTheFormulaItIs`, `testOnlyWebPagesAndFilesAreLinksOfAFormula`, `testTheLinkOfAFormulaScaledToItsColumnIsScaledWithIt`, `testTheAddressesOfAFormulaAreNamedInOrder`.
+
+## 49. Several texts that Select All takes as one
+
+`Sources/Textual/TextGroupSelection.swift` (new), `Internal/TextInteraction/AppKit/AppKitTextGroupSelection.swift` (new), `AppKit/AppKitTextSelectionView.swift`, `AppKit/NSTextInteractionView.swift`, `Internal/TextInteraction/Shared/TextSelectionCoordinator.swift`, `TextSelectionModel.swift`, `Internal/Attachment/AttachmentView.swift`: a host that shows a document as many texts puts `textual.selectsAllTexts(copying:)` around them. On the Mac, Select All in one of them then selects them all, those a lazy stack has not made yet too: the group's coordinator knows it, and each text draws all its lines as selected. The keyboard goes to a view of the group's own, as the text it was in may be scrolled away, and a copy asks the host for the whole text (`CopiedText`). A click in a text, a new selection or the keyboard given to anything else ends it. `textual.excludedFromSelectAll()` leaves texts out, and `textual.selectedWithAllTexts()` dims a view that is no such text but is copied with them, as a numbered equation. The menu offers Copy alone while the group is selected. A copy clears the pasteboard at once and writes the text when the host has made it, so a paste that comes too soon does not paste what was copied before. Upstream's Select All ends at the text it was chosen in. On iOS these texts offer no Select All, and the modifiers do nothing.
+
+The texts of a group share one coordinator, so selecting in one ends the selection in another, which was still drawn though only the last one was copied. The menu's Share and Copy have the text clicked as their target: a right click does not move the keyboard, and the items went to the text that has it, whose selection had just ended. The coordinator leaves models without a selection alone, and takes out those that are gone only once their number has doubled.
+
+Tests: `ReadingSelectAllTests`.
+
+## 50. The keys that scroll, from a text
+
+`Sources/Textual/Internal/TextInteraction/AppKit/AppKitKeyboardScrolling.swift` (new), `NSTextInteractionView.swift`, `AppKitTextGroupSelection.swift`: on the Mac, the up and down arrows, Space, Page Up, Page Down, Home, End and their Command forms scroll the nearest scroll view around the text that has the keyboard, or around the group of patch 49. SwiftUI's scroll view answers none of AppKit's scrolling commands, so after a click in a text these keys only sounded an alert. A lazy stack takes a text away once it is scrolled out of sight, and the keyboard was left with nobody: the group's view takes it then, unless something else has it. The keys that extend a selection are as they were.
+
+Tests: `ReadingSelectAllTests.testTheKeysThatScrollDoSoFromATextAndFromTheWholeNote`.
+
+## 51. The text of a code block
+
+`Sources/Textual/StructuredText/Style/CodeBlockProxy.swift`: public `text` gives a code block style the code as it is written, without the fences. Upstream's `copyToPasteboard()` writes the pasteboard itself, and a block inside a list with the list's marker and indentation. Graphite's Copy button uses it (`ReadingCodeCopyButton`).
+
+Tests: `ReadingCodeCopyButtonTests`.

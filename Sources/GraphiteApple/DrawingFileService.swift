@@ -352,9 +352,7 @@ public actor ImageFileService {
     /// image. PDF and SVG drawings created by Graphite are rendered from their vector content.
     public func thumbnailData(at location: URL, maximumDimension: Int = 1800) async throws -> Data {
         let limit = PreviewPixelLimit(maximumPixelDimension: maximumDimension)
-        return try await withDecodingSlot {
-            try ImageEncoding.pngData(from: previewImage(at: location, limit: limit))
-        }
+        return try await withPreviewImage(at: location, limit: limit) { image in try ImageEncoding.pngData(from: image) }
     }
 
     /// The same pixels as `thumbnailData`, already decoded for display. Views should
@@ -368,7 +366,7 @@ public actor ImageFileService {
     /// the width of a note's column is decoded at that width, not at the longest side the
     /// limit allows.
     public func displayImage(at location: URL, limit: PreviewPixelLimit) async throws -> CGImage {
-        try await withDecodingSlot { try previewImage(at: location, limit: limit) }
+        try await withPreviewImage(at: location, limit: limit) { image in image }
     }
 
     /// Whether a PDF is a Graphite drawing (and so should be shown inline like an image).
@@ -376,22 +374,38 @@ public actor ImageFileService {
         PDFDrawingFile.readMetadata(at: location).payload != nil
     }
 
+    /// Decodes a preview and makes `Output` from it while its slot is held. An SVG that takes long to draw gives the shared
+    /// slot back at once, and is read again when the one for large SVGs is free, so that none waits in memory.
+    private func withPreviewImage<Output>(at location: URL, limit: PreviewPixelLimit, _ makeOutput: (CGImage) throws -> Output) async throws -> Output {
+        do {
+            return try await withDecodingSlot(of: .shared) {
+                try makeOutput(previewImage(at: location, limit: limit, maximumSVGElements: SVGImageRenderer.maximumElementsInSharedSlot))
+            }
+        } catch is LargeSVGFound {
+            return try await withDecodingSlot(of: .largeSVGs) {
+                try makeOutput(previewImage(at: location, limit: limit, maximumSVGElements: .max))
+            }
+        }
+    }
+
     /// Each `ImageFileService` is its own actor, and a note creates one per embed, so the
     /// decode budget is shared through `ImageDecodingLimiter`.
-    private func withDecodingSlot<Output>(_ decode: () throws -> Output) async throws -> Output {
-        await ImageDecodingLimiter.shared.acquire()
+    private func withDecodingSlot<Output>(of limiter: ImageDecodingLimiter, _ decode: () throws -> Output) async throws -> Output {
+        await limiter.acquire()
         let outcome: Result<Output, any Error> = Task.isCancelled ? .failure(CancellationError()) : Result { try decode() }
-        await ImageDecodingLimiter.shared.release()
+        await limiter.release()
         return try outcome.get()
     }
 
-    private func previewImage(at location: URL, limit: PreviewPixelLimit) throws -> CGImage {
+    private func previewImage(at location: URL, limit: PreviewPixelLimit, maximumSVGElements: Int) throws -> CGImage {
         switch location.pathExtension.lowercased() {
         case "svg":
             let fileData = try AtomicFileWriter().read(location, maximumBytes: SVGDrawingFile.maximumFileBytes).data
             // A drawing Graphite wrote, unchanged since, is drawn from its own shapes; any other
             // SVG, including a drawing another app changed, as a browser draws it.
-            guard SVGDrawingFile.readMetadata(fileData).payload != nil else { return try SVGImageRenderer.image(fromFileData: fileData, limit: limit) }
+            guard SVGDrawingFile.readMetadata(fileData).payload != nil else {
+                return try SVGImageRenderer.image(fromFileData: fileData, limit: limit, maximumElements: maximumSVGElements)
+            }
             let drawing = try SVGDrawingFile.vectorDrawing(from: fileData)
             return try VectorDrawingRenderer.image(for: drawing, maximumPixelDimension: limit.longestPixelSide(forWidth: drawing.size.width, height: drawing.size.height))
         case "pdf":
@@ -486,6 +500,9 @@ public struct PreviewPixelLimit: Hashable, Sendable {
 /// alone is not a memory budget.
 actor ImageDecodingLimiter {
     static let shared = ImageDecodingLimiter(maximumConcurrentDecodes: 2)
+    /// One more, for an SVG of many thousand elements, which is drawn for seconds: in a shared slot it held up the other
+    /// pictures. One at a time, so that at most one decode is added to the budget.
+    static let largeSVGs = ImageDecodingLimiter(maximumConcurrentDecodes: 1)
 
     private let maximumConcurrentDecodes: Int
     private var activeDecodeCount = 0

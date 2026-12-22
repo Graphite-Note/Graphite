@@ -6,7 +6,7 @@
  *              Graphite.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.43
+ * Version: 0.44
  * Date: 22/12/2026
  */
 
@@ -174,6 +174,8 @@ final class CommunityPluginHost {
     @ObservationIgnored var hasRestoredViews = false
     /// The plugin whose options another part of the interface should show (`app.setting.openTabById`).
     var requestedSettingsPlugin: String?
+    /// The window a plugin asked for them in (`showsRequestedSettings`); every window on the vault shares this host.
+    @ObservationIgnored var requestedSettingsWindow: ObjectIdentifier?
     /// Where the runtime is between starting and stopping. While `stopping`, the plugins
     /// unload and close their views by themselves; that is not the person closing them. A
     /// start asked for meanwhile runs when the stop ends.
@@ -311,6 +313,8 @@ final class CommunityPluginHost {
     /// Set while a settings page shows the plugin panel inline, so a plugin's modal opens there, unless on the Mac another
     /// window is in front of Settings.
     @ObservationIgnored var isPanelShownInline = false
+    /// The options page in Settings that has the plugins' one web view, when Settings are open in several windows.
+    var optionsPlace: CommunityPluginOptionsPlace?
     /// The types of the saved sidebar views that are still opening again: they stay saved until they are open.
     @ObservationIgnored var sidebarViewTypesStillOpening: Set<String> = []
     /// How long the other views wait for one that opens again; a test waits less.
@@ -327,6 +331,12 @@ final class CommunityPluginHost {
     init(defaults: UserDefaults = .standard) {
         consentDefaults = defaults
         messageReceiver.host = self
+        #if canImport(UIKit)
+        messageReceiver.isWindowInFront = { [weak self] webView in self?.isInWindowActedOn(webView) ?? true }
+        messageReceiver.showDialog = { [weak self] dialog, webView in
+            await dialog.show(preferring: self?.platformWindowActedOn, orIn: webView.window)
+        }
+        #endif
     }
 
     // MARK: Consent
@@ -1252,7 +1262,7 @@ final class CommunityPluginHost {
         case "surface.dismiss":
             if !isPanelShownInline { isPanelPresented = false }
         case "settings.open":
-            requestedSettingsPlugin = message["pluginIdentifier"] as? String ?? ""
+            requestSettings(of: message["pluginIdentifier"] as? String ?? "")
         case "plugins.setEnabled":
             guard let identifier = message["pluginIdentifier"] as? String, let plugin = inventory.plugins.first(where: { plugin in plugin.id == identifier }) else { return }
             let isEnabled = message["isEnabled"] as? Bool == true

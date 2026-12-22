@@ -44,6 +44,8 @@ extension Math {
       case sizedDelimiter(heightInEm: CGFloat)
       /// `\middle|`: the delimiter `nucleus`, as tall as its `\left…\right` pair.
       case middleDelimiter
+      /// `\href{address}{…}`: the list as a link, drawn in the tint, whose place `Math.links` gives.
+      case link(address: String)
     }
 
     struct Box {

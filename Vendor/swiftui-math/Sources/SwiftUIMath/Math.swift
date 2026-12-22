@@ -59,7 +59,11 @@ public struct Math: View {
             // One shape, filled with the foreground style, which may be a gradient.
             let outlines = MathOutlines(displayNode, size: geometry.size, usesFormulaColors: false)
             ForEach(outlines.parts.indices, id: \.self) { index in
-              OutlineShape(path: outlines.parts[index].path, style: .foreground, thickening: font.size * Self.glyphThickening)
+              // Graphite patch: the part of an `\href` has the color of links.
+              OutlineShape(
+                path: outlines.parts[index].path,
+                style: outlines.parts[index].isLink ? AnyShapeStyle(.tint) : AnyShapeStyle(.foreground),
+                thickening: font.size * Self.glyphThickening)
             }
           case .multicolor(let base):
             // The formula's own colors, and the base color where it sets none.
@@ -67,7 +71,8 @@ public struct Math: View {
             ForEach(outlines.parts.indices, id: \.self) { index in
               OutlineShape(
                 path: outlines.parts[index].path,
-                style: outlines.parts[index].color.map { color in SwiftUI.Color(cgColor: color) } ?? base,
+                style: outlines.parts[index].color.map { color in AnyShapeStyle(SwiftUI.Color(cgColor: color)) }
+                  ?? (outlines.parts[index].isLink ? AnyShapeStyle(.tint) : AnyShapeStyle(base)),
                 thickening: font.size * Self.glyphThickening
               )
             }

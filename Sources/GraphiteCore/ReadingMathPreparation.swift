@@ -39,9 +39,8 @@ package enum ReadingMathPreparation {
         while lineIndex < lines.count {
             let line = lines[lineIndex]
             let prefixLength = quotePrefixLength(of: line)
-            let content = String(line.dropFirst(prefixLength))
             outputLineIndices.append(lineIndex)
-            if fenceTracker.isCodeLine(untrimmedLine: content) {
+            if fenceTracker.isCodeLine(quotedLine: line) {
                 outputLines.append(line)
                 lineIndex += 1
                 continue
@@ -233,8 +232,8 @@ package enum ReadingMathPreparation {
         return text
     }
 
-    /// LaTeX ignores everything after an unescaped `%`; joined lines must not inherit that. In text, `\text{50% off}`, it is
-    /// a percent sign, as in Obsidian.
+    /// LaTeX ignores everything after an unescaped `%`; joined lines must not inherit that. In text, `\text{50% off}`, and in
+    /// the address of an `\href`, it is a percent sign, as in Obsidian.
     private static func withoutLaTeXComment(_ line: String) -> String {
         guard line.contains("%") else { return line }
         var isEscaped = false
@@ -243,7 +242,8 @@ package enum ReadingMathPreparation {
         var openTextBraces = 0
         for (offset, character) in line.enumerated() {
             if character == "%", !isEscaped, openTextBraces == 0 { return String(line.prefix(offset)) }
-            if character == "{", !isEscaped, openTextBraces > 0 || commandName.map(LaTeXCommandRewriting.textCommands.contains) == true {
+            let isTextCommand = commandName.map { name in name == "href" || LaTeXCommandRewriting.textCommands.contains(name) } == true
+            if character == "{", !isEscaped, openTextBraces > 0 || isTextCommand {
                 openTextBraces += 1
             } else if character == "}", !isEscaped, openTextBraces > 0 {
                 openTextBraces -= 1

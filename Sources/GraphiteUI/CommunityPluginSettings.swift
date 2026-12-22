@@ -5,7 +5,7 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.13
+ * Version: 0.14
  * Date: 22/12/2026
  */
 
@@ -265,7 +265,16 @@ private struct InstalledCommunityPluginRow: View {
 struct CommunityPluginOptionsPage: View {
     let host: CommunityPluginHost
     let pluginIdentifier: String
+    /// The window whose Settings these are.
+    let window: ObjectIdentifier
     @State private var hasSettings = true
+    @State private var pageIdentifier = UUID()
+    @State private var isOnScreen = false
+
+    private var drawnPage: DrawnPage {
+        DrawnPage(pluginIdentifier: pluginIdentifier, givesWayToDialog: host.isPanelPresented, hasPluginPage: host.optionsPlace == place)
+    }
+    private var place: CommunityPluginOptionsPlace { CommunityPluginOptionsPlace(page: pageIdentifier, window: window) }
 
     var body: some View {
         Group {
@@ -273,6 +282,10 @@ struct CommunityPluginOptionsPage: View {
                 // The plugins have one page, and the dialog over a note has it.
                 ContentUnavailableView("Dialog Open", systemImage: "puzzlepiece.extension",
                                        description: Text("A plugin’s dialog is open in another window. These options show again once it closes."))
+            } else if let optionsPlace = host.optionsPlace, optionsPlace != place {
+                // So have the options opened last, of two windows' Settings.
+                ContentUnavailableView("Options Open Elsewhere", systemImage: "puzzlepiece.extension",
+                                       description: Text("A plugin’s options are open in another window. These show again once those close."))
             } else if hasSettings {
                 CommunityPluginWebViewContainer(host: host)
             } else {
@@ -280,8 +293,15 @@ struct CommunityPluginOptionsPage: View {
             }
         }
         .navigationTitle(host.pluginName(of: pluginIdentifier) ?? pluginIdentifier)
-        .task(id: DrawnPage(pluginIdentifier: pluginIdentifier, givesWayToDialog: host.isPanelPresented)) {
-            guard !host.isPanelPresented else { return }
+        .onAppear {
+            isOnScreen = true
+            host.optionsDidOpen(at: place)
+        }
+        .onChange(of: host.optionsPlace) { _, optionsPlace in
+            if optionsPlace == nil, isOnScreen { host.optionsDidOpen(at: place) }
+        }
+        .task(id: drawnPage) {
+            guard !host.isPanelPresented, host.optionsPlace == place else { return }
             host.isPanelShownInline = true
             let pluginHasSettings = await host.showSettings(of: pluginIdentifier)
             guard !Task.isCancelled else { // Another plugin's page may have opened meanwhile, or a dialog taken the page.
@@ -293,15 +313,15 @@ struct CommunityPluginOptionsPage: View {
             if !hasSettings { host.isPanelShownInline = false }
         }
         .onDisappear {
-            guard host.isPanelShownInline else { return } // A dialog over a note stays open.
-            host.isPanelShownInline = false
-            host.panelDidClose()
+            isOnScreen = false
+            host.optionsDidClose(at: place)
         }
     }
 
     private struct DrawnPage: Equatable {
         let pluginIdentifier: String
         let givesWayToDialog: Bool
+        let hasPluginPage: Bool
     }
 }
 

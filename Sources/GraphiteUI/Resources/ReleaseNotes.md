@@ -2,6 +2,34 @@
 
 ## 1.0.3
 
+### 2026-12-22 14:44
+
+- Added: Code blocks in the reading view have a Copy button.
+- Added: On the Mac, Select All in the reading view takes the whole note, so ⌘A and ⌘C copy all of its text.
+- Added: On the Mac, a cover can be moved with the arrow keys, and with VoiceOver on every device.
+- Added: Formulas know \newenvironment, \providecommand, \definecolor, \pu, more forms of \def and more chemistry in \ce, and links made with \href open in the reading view.
+- Added: obsidian:// links that make a note can name a heading, the spacing, the clipboard and where to open, and daily notes take a text. Graphite asks before it uses the clipboard.
+- Changed: Text pasted from a web page that only looks like Markdown stays text.
+- Changed: A folder picture that is no longer used goes to the vault's trash, and comes back if another device still uses it.
+- Changed: A very large SVG no longer holds up other pictures, and slow Math Snippets patterns share one time limit.
+- Fixed: The Mac no longer deletes a folder picture chosen on iPhone or iPad together with a color, and an older folder look no longer replaces a newer one.
+- Fixed: Undoing the deletion of a folder brings its color and picture back.
+- Fixed: On the Mac, the arrow keys, Space, Page Up and Page Down scroll the reading view after a click in its text.
+- Fixed: Ink stays in place on a PDF page cropped more than once, and edges left by a narrow eraser show in every app once the page is edited.
+- Fixed: Shapes made in another app keep their opacity, and a filled box keeps having no border, when they are changed on a PDF.
+- Fixed: A PDF in a note that syncs or changes while it is being read is shown in its newest version.
+- Fixed: Links above some tables and in lists are found again and follow renames, and code in quotes is recognized after a tab.
+- Fixed: Code written by its indentation stays code when it is moved into or out of a list.
+- Fixed: Several obsidian:// links that add to one note at once no longer lose text.
+- Fixed: On an iPad with two windows, a plugin's dialogs and settings open in the window you are using.
+- Fixed: A plugin starts for a note whose only block for it begins on a list item's line.
+- Fixed: A Guide note you changed gets each new version beside it once, not at every update.
+- Fixed: Calendar Copy keeps the last base and view you chose.
+- Fixed: On iPad, ⌘A selects everything on a canvas without opening the More menu first.
+- Fixed: The second click of a double click in the property sheet no longer hits the next value.
+- Fixed: The line that shows where a table's row or column would go disappears when a drag is interrupted.
+- Fixed: The card on a base's map stays open when notes change.
+
 ### 2026-12-22 14:33
 
 - Changed: Graphite finds your notes sooner when you open a large vault for the first time, or after an update that reads the notes again.

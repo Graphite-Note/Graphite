@@ -5,7 +5,7 @@
  * Description: How a community plugin's panels, modals and notices are presented over the workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.12
  * Date: 22/12/2026
  */
 
@@ -70,7 +70,9 @@ struct CommunityPluginWebViewContainer {
 #if canImport(UIKit)
 extension CommunityPluginWebViewContainer: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
-        let container = UIView()
+        // A dialog opened by a tap here belongs to this window, though another one may have been typed in last.
+        let container = CommunityPluginLiveWebView.Container()
+        container.host = host
         if let webView = host.webView { CommunityPluginWebViewPlacement.show(webView, in: container) }
         return container
     }
@@ -274,7 +276,7 @@ struct CommunityPluginPresentation: ViewModifier {
             .onChange(of: host.pluginBodyStyle) { workspace.scheduleThemeRefresh() }
             .onChange(of: workspace.preferences.usesVaultTheme) { host.startPluginsThatStyleNotesIfNeeded(); workspace.scheduleThemeRefresh() }
             .onChange(of: host.requestedSettingsPlugin) { _, requestedPlugin in
-                if requestedPlugin != nil { showSettings() }
+                if requestedPlugin != nil, host.showsRequestedSettings(in: ObjectIdentifier(workspace)) { showSettings() }
             }
     }
 }

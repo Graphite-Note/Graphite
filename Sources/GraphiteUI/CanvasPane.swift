@@ -345,8 +345,8 @@ private struct CanvasAddBar: View {
     }
 }
 
-/// Answers the vault's further shortcuts of Select All. Not while a card's text, a group's name or a label is typed: ⌥L, say,
-/// types a character there. A view of its own, as a card's text changes with each key.
+/// Answers the vault's shortcuts of Select All, which the closed More menu does not; on the Mac ⌘A is the Edit menu's. Not
+/// while a card's text, a group's name or a label is typed: ⌥L, say, types a character there. A view of its own, as a card's text changes with each key.
 struct CanvasFurtherSelectAll: View {
     let session: CanvasSession
     let keyboardShortcuts: VaultKeyboardShortcuts

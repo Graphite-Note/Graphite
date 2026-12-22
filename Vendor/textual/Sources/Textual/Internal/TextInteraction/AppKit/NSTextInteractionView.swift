@@ -183,11 +183,26 @@
     }
 
     override func selectAll(_ sender: Any?) {
+      // Graphite patch 49: all the texts of the group this one is in.
+      if model.coordinator?.selectAllTexts() == true { return }
       model.selectedRange = TextRange(start: model.startPosition, end: model.endPosition)
     }
 
+    /// Graphite patch 50: a text that is scrolled out of sight is taken away, and left the keyboard with nobody.
+    override func resignFirstResponder() -> Bool {
+      model.coordinator?.groupResponder?.takeKeyboardLeftWithNobody()
+      return super.resignFirstResponder()
+    }
+
     override func keyDown(with event: NSEvent) {
+      if let scrolling = AppKitKeyboardScrolling(typed: event), scrolling.scroll(around: self) { return }
       interpretKeyEvents([event])
+    }
+
+    /// Graphite patch 50: the keys that scroll do so from a text too.
+    override func doCommand(by selector: Selector) {
+      if let scrolling = AppKitKeyboardScrolling(command: selector), scrolling.scroll(around: self) { return }
+      super.doCommand(by: selector)
     }
 
     override func moveRightAndModifySelection(_ sender: Any?) {
@@ -239,6 +254,9 @@
     }
 
     private func updateSelectionForContextMenu(at location: CGPoint) {
+      // Graphite patch 49: every text is selected, this one too.
+      if selectsAllTexts { return }
+
       guard let position = model.closestPosition(to: location) else {
         resetSelection()
         return
@@ -260,7 +278,8 @@
         contextMenu.addItem(TextLinkMenuItemTarget.menuItem(for: linkItem))
       }
 
-      guard let selectedRange = model.selectedRange, !selectedRange.isCollapsed else {
+      let hasSelectedRange = model.selectedRange.map { selectedRange in !selectedRange.isCollapsed } ?? false
+      guard hasSelectedRange || selectsAllTexts else {
         return contextMenu
       }
       if !linkItems.isEmpty { contextMenu.addItem(.separator()) }
@@ -279,14 +298,17 @@
           NSLocalizedString("Copy", bundle: .main, comment: "")
         }
 
-      contextMenu.addItem(
-        .init(
-          title: shareActionTitle,
-          action: #selector(share(_:)),
-          keyEquivalent: ""
+      // Graphite patch 49: only a copy waits for the text of a whole group.
+      if !selectsAllTexts {
+        contextMenu.addItem(
+          .init(
+            title: shareActionTitle,
+            action: #selector(share(_:)),
+            keyEquivalent: ""
+          )
         )
-      )
-      contextMenu.addItem(.separator())
+        contextMenu.addItem(.separator())
+      }
       contextMenu.addItem(
         .init(
           title: copyActionTitle,
@@ -294,6 +316,10 @@
           keyEquivalent: ""
         )
       )
+
+      // Graphite patch 49: Share and Copy are of this text, wherever the keyboard is. A right click does not move it, and
+      // without a target the items went to the view that has it, whose own selection has just ended.
+      for item in contextMenu.items where item.target == nil && !item.isSeparatorItem { item.target = self }
 
       return contextMenu
     }
@@ -328,6 +354,9 @@
       scrollToVisible(caretRect)
     }
 
+    /// Graphite patch 49: whether the group of texts this one is in is selected as a whole.
+    private var selectsAllTexts: Bool { model.coordinator?.selectsAllTexts == true }
+
     private func resetSelection() {
       model.selectedRange = nil
       selectionAnchor = nil
@@ -351,6 +380,11 @@
     }
 
     @objc private func copy(_ sender: Any?) {
+      if selectsAllTexts {
+        model.coordinator?.groupResponder?.copyAllTexts()
+        return
+      }
+
       guard let selectedRange = model.selectedRange else {
         return
       }
@@ -397,6 +431,7 @@
       case #selector(selectAll(_:)):
         return model.hasText
       case #selector(copy(_:)):
+        if selectsAllTexts { return true }
         guard let selectedRange = model.selectedRange else {
           return false
         }

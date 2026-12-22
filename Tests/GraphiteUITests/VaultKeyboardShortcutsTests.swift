@@ -188,7 +188,12 @@ final class VaultKeyboardShortcutsTests: XCTestCase {
         let answered = CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: true, areFilesChosen: false, isNameTyped: false)
         XCTAssertEqual(answered.furtherDeleteSelection, [KeyCombination([.command, .option], .character("K"))], "Not a letter alone, which types.")
         XCTAssertEqual(answered.furtherDuplicateSelection, [KeyCombination([.command, .option], .character("U"))], "⌥⌘Y is New Tab's too.")
-        XCTAssertEqual(shortcuts.furtherCanvasShortcuts(for: .canvasSelectAll, pluginCommands: []), [KeyCombination([.command, .option], .character("L"))])
+        #if os(macOS)
+        let selectAllShortcuts = [KeyCombination([.command, .option], .character("L"))]
+        #else
+        let selectAllShortcuts = [KeyCombination(.command, .character("A")), KeyCombination([.command, .option], .character("L"))]
+        #endif
+        XCTAssertEqual(shortcuts.furtherCanvasShortcuts(for: .canvasSelectAll, pluginCommands: []), selectAllShortcuts)
         XCTAssertEqual(CanvasSelectionShortcuts.answered(as: shortcuts, isFocusedSide: false, areFilesChosen: false, isNameTyped: false),
                        CanvasSelectionShortcuts())
         shortcuts.beginRecording(commandIdentifier: GraphiteCommand.newTab.identifier)
@@ -214,17 +219,13 @@ final class VaultKeyboardShortcutsTests: XCTestCase {
         #endif
     }
 
-    /// The Mac's Select All in the canvas's closed More menu answers nothing, so a shortcut given in ⌘A's place did nothing.
+    /// Select All in the canvas's closed More menu answers nothing, so a shortcut given in ⌘A's place did nothing.
     func testASelectAllShortcutInPlaceOfCommandAIsTheCanvasButtonsOnTheMac() async throws {
         let (workspace, _) = try await openedWorkspace(hotkeysFile: """
         { "graphite:canvas-select-all": [{"modifiers": ["Mod", "Alt"], "key": "L"}] }
         """)
-        #if os(macOS)
-        let answered = [KeyCombination([.command, .option], .character("L"))]
-        #else
-        let answered: [KeyCombination] = []
-        #endif
-        XCTAssertEqual(workspace.keyboardShortcuts.furtherCanvasShortcuts(for: .canvasSelectAll, pluginCommands: []), answered)
+        XCTAssertEqual(workspace.keyboardShortcuts.furtherCanvasShortcuts(for: .canvasSelectAll, pluginCommands: []),
+                       [KeyCombination([.command, .option], .character("L"))])
     }
 
     /// ⌥L types a character in a card's text, where it must not choose every card for the next key to replace or delete.
@@ -240,7 +241,8 @@ final class VaultKeyboardShortcutsTests: XCTestCase {
         let selectAll = CanvasFurtherSelectAll(session: session, keyboardShortcuts: workspace.keyboardShortcuts, plugins: workspace.communityPlugins)
         XCTAssertEqual(selectAll.combinations, [], "The board is only read.")
         session.isWriting = true
-        XCTAssertEqual(selectAll.combinations, [KeyCombination(.option, .character("L"))])
+        XCTAssertEqual(selectAll.combinations.last, KeyCombination(.option, .character("L")))
+        let combinationCount = selectAll.combinations.count
 
         session.beginEditingText(of: "card")
         XCTAssertEqual(selectAll.combinations, [])
@@ -248,7 +250,7 @@ final class VaultKeyboardShortcutsTests: XCTestCase {
         session.nameRequest = .webAddress
         XCTAssertEqual(selectAll.combinations, [])
         session.nameRequest = nil
-        XCTAssertEqual(selectAll.combinations.count, 1)
+        XCTAssertEqual(selectAll.combinations.count, combinationCount)
     }
 
     /// HUNT-654: ⌘D on a file chosen in the tree, or in the note beside a canvas, duplicated the canvas's selected cards.

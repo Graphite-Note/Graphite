@@ -30,8 +30,7 @@ enum ObsidianComments {
             defer { lineStart += line.utf16.count + 1 }
             // Inside a comment a fence is hidden text, so it neither opens nor closes code.
             // A fence in a quote or callout (`> ```) is code too.
-            let unquotedLine = MarkdownQuoteSyntax.markersRemoved(from: Substring(line)).content
-            if commentStart == nil, fenceTracker.isCodeLine(untrimmedLine: unquotedLine) { continue }
+            if commentStart == nil, fenceTracker.isCodeLine(quotedLine: line) { continue }
             guard line.utf8.contains(UInt8(ascii: "%")) else { continue }
             let lineSource = line as NSString
             let codeRanges = MarkdownCodeRanges.codeSpans(in: lineSource, range: NSRange(location: 0, length: lineSource.length)).map(\.range)

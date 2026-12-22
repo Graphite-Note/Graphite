@@ -5,8 +5,8 @@
  * Description: The reader's own copy of the Graphite Guide vault, made in Graphite's Documents folder from the pack.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -26,6 +26,8 @@ struct GuideVaultCopy {
     static let copyRevisionKey = "GraphiteGuideVaultCopyRevision"
     /// The names of that pack's files, so a note the reader deleted is not brought back.
     static let copyFileNamesKey = "GraphiteGuideVaultCopyFileNames"
+    /// The SHA-256 of that pack's files by name, so a version the reader was shown is not brought again.
+    static let copyFileHashesKey = "GraphiteGuideVaultCopyFileHashes"
     /// The pack's own marker (`AddOnPackStore`), which is not part of the vault.
     static let packMarkerFileName = ".graphite-installed"
 
@@ -46,10 +48,14 @@ struct GuideVaultCopy {
     /// The file names of the pack the copy came from, or nil for a copy made before they were recorded.
     func recordedFileNames() -> Set<String>? { defaults.stringArray(forKey: Self.copyFileNamesKey).map(Set.init) }
 
+    /// The SHA-256 of each file of that pack, or nil for a copy last made or brought up before they were recorded.
+    func recordedFileHashes() -> [String: String]? { defaults.dictionary(forKey: Self.copyFileHashesKey) as? [String: String] }
+
     /// Remembers that the copy holds `pack` now, after it was made or brought up to it.
     func record(_ pack: AddOnPack) {
         defaults.set(pack.revision, forKey: Self.copyRevisionKey)
         defaults.set(pack.files.map(\.name), forKey: Self.copyFileNamesKey)
+        defaults.set(Dictionary(pack.files.map { file in (file.name, file.sha256) }) { first, _ in first }, forKey: Self.copyFileHashesKey)
     }
 
     /// Copies the pack's folder into the Documents folder under the first free name, without the pack's marker, and

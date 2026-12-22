@@ -60,7 +60,7 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       .modifier(TextSelectionBackground())
       .modifier(ReadingHighlight())
       .modifier(AttachmentOverlay(attachments: attachments))
-      .modifier(TextLinkInteraction(isNeeded: content.runs.contains { run in run.link != nil }))
+      .modifier(TextLinkInteraction(isNeeded: content.runs.contains { run in run.link != nil } || attachments.contains(where: \.hasLinks)))
   }
 }
 

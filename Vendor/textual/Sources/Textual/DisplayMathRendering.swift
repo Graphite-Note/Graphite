@@ -21,6 +21,13 @@ public enum DisplayMathRendering {
     return Metrics(width: bounds.width, ascent: bounds.ascent, descent: bounds.descent)
   }
 
+  /// Where the links of the formula's `\href` commands lead, for a host whose view is one accessibility element.
+  public static func linkAddresses(in latex: String, fontSize: CGFloat) -> [URL] {
+    Math.links(for: latex, fitting: .unspecified, font: font(size: fontSize), style: .display).compactMap { link in
+      MathAttachment.url(ofLinkTo: link.address)
+    }
+  }
+
   fileprivate static func font(size: CGFloat) -> Math.Font {
     Math.Font(name: .latinModern, size: size)
   }
@@ -48,6 +55,42 @@ public struct DisplayMathView: View {
           .mathTypesettingStyle(.display)
           // Explicit LaTeX colors take precedence; ordinary formulas keep the surrounding style.
           .mathRenderingMode(latex.contains("\\color") || latex.contains("\\textcolor") ? .multicolor : .monochrome)
+      }
+    }
+    .overlay {
+      if latex.contains("\\href") { DisplayMathLinks(latex: latex, fontSize: fontSize) }
+    }
+  }
+}
+
+/// The links `\href` makes in a display formula, over the parts of it they are, opened as a link of the text is.
+private struct DisplayMathLinks: View {
+  let latex: String
+  let fontSize: CGFloat
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    GeometryReader { geometry in
+      let links = Math.links(
+        for: latex,
+        fitting: ProposedViewSize(geometry.size),
+        font: DisplayMathRendering.font(size: fontSize),
+        style: .display
+      )
+      ForEach(links.indices, id: \.self) { index in
+        if let url = MathAttachment.url(ofLinkTo: links[index].address) {
+          Button {
+            openURL(url)
+          } label: {
+            Color.clear.contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(url.absoluteString)
+          .accessibilityRemoveTraits(.isButton)
+          .accessibilityAddTraits(.isLink)
+          .frame(width: links[index].frame.width, height: links[index].frame.height)
+          .offset(x: links[index].frame.minX, y: links[index].frame.minY)
+        }
       }
     }
   }

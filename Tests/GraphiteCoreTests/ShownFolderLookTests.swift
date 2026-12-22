@@ -49,6 +49,17 @@ final class ShownFolderLookTests: XCTestCase {
         XCTAssertEqual(resolve(stored, iPadFolder, canWritePictures: false), .drawnByGraphite(stored))
     }
 
+    /// Finder's icon file and its flag can reach the iPad too: they passed for a look of their own there, and the folder lost
+    /// its picture on screen.
+    func testThePictureTheMacWroteAsAnIconIsStillGraphitesOnIOS() throws {
+        let picture = FolderPicture(path: try VaultPath(".obsidian/graphite-folder-icons/0123456789abcdef.png"), layout: .onFolder)
+        let stored = FolderStyle(color: .red, mark: .picture(picture))
+        let synced = FinderFolderLook(tags: [FinderTag(name: "Red", color: .red)], iconMark: nil, hasCustomIconFlag: true, hasCustomIconFile: true)
+        XCTAssertEqual(resolve(stored, synced, canWritePictures: false), .drawnByGraphite(stored))
+        XCTAssertEqual(FolderLookReconciliation.action(stored: stored, finder: synced, canWritePictures: false), .none)
+        XCTAssertEqual(resolve(FolderStyle(color: .red), synced, canWritePictures: false), .drawnByFinder(FolderStyle(color: .red)), "An icon set in Finder.")
+    }
+
     /// The bug of 2026-11-19: iCloud Drive left the red tag's number at 1, so the
     /// system's icon was gray while Finder showed red. Graphite draws the look itself.
     func testATagWhoseNumberICloudRewroteIsDrawnByGraphiteInItsNamedColor() {
@@ -87,6 +98,28 @@ final class FolderLookReconciliationTests: XCTestCase {
         let picture = FolderPicture(path: try VaultPath(".obsidian/graphite-folder-icons/0123456789abcdef.png"), layout: .wholeIcon)
         let finder = FinderFolderLook(tags: [FinderTag(name: "Blue", color: .blue)], iconMark: nil, hasCustomIconFlag: true, hasCustomIconFile: true)
         XCTAssertEqual(action(FolderStyle(mark: .picture(picture)), finder), .adoptFinderLook(FolderStyle(color: .blue, mark: .picture(picture))))
+    }
+
+    /// A picture chosen with a color on iPad or iPhone, which cannot write Finder's custom icon: the Mac took the bare color
+    /// for a change made in Finder, dropped the picture from the style and deleted its file for every device.
+    func testAPictureChosenOnIOSIsWrittenOnTheMacNotDropped() throws {
+        let picture = FolderPicture(path: try VaultPath(".obsidian/graphite-folder-icons/0123456789abcdef.png"), layout: .onFolder)
+        let stored = FolderStyle(color: .red, mark: .picture(picture))
+        let red = FinderFolderLook(tags: [FinderTag(name: "Red", color: .red)], iconMark: nil, hasCustomIconFlag: false, hasCustomIconFile: false)
+        XCTAssertEqual(action(stored, red), .writeAttributes(stored))
+        XCTAssertEqual(ShownFolderLook.resolve(stored: stored, finder: red, canWritePictures: true), .drawnByGraphite(stored), "Until it is written.")
+    }
+
+    /// Another color chosen in Finder or Files leaves the picture; a symbol chosen there replaces it.
+    func testAnotherColorKeepsThePictureAndASymbolReplacesIt() throws {
+        let picture = FolderPicture(path: try VaultPath(".obsidian/graphite-folder-icons/0123456789abcdef.png"), layout: .onFolder)
+        let stored = FolderStyle(color: .red, mark: .picture(picture))
+        let green = FinderFolderLook(tags: [FinderTag(name: "Green", color: .green)], iconMark: nil, hasCustomIconFlag: false, hasCustomIconFile: false)
+        let star = FinderFolderLook(tags: green.tags, iconMark: .symbol("star.fill"), hasCustomIconFlag: true, hasCustomIconFile: false)
+        for canWritePictures in [true, false] {
+            XCTAssertEqual(action(stored, green, canWritePictures: canWritePictures), .adoptFinderLook(FolderStyle(color: .green, mark: .picture(picture))))
+            XCTAssertEqual(action(stored, star, canWritePictures: canWritePictures), .adoptFinderLook(FolderStyle(color: .green, mark: .symbol("star.fill"))))
+        }
     }
 
     /// On iOS a picture cannot be written, so only its color is compared.

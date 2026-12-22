@@ -104,24 +104,24 @@ final class MarkdownRuleParityTests: XCTestCase {
     // MARK: Expected divergences
 
     /// Question 1. Reference: `MarkdownCodeRanges`, which is `CodeFenceTracker`: fences within
-    /// the indentation limit of their list item (`ListItemContainers`).
+    /// the indentation limit of their list item (`ListItemContainers`), in a quote too.
     static let fencedCodeDivergences: [ExpectedDivergence<Set<Int>>] = [
         // A fence indented four columns: colours and the index read indented code.
         ExpectedDivergence(note: "fenceIndentedFourColumns", consumer: .textColorMarkup, finding: "SRP-MDCORE-03", currentAnswer: [0, 1, 2]),
         ExpectedDivergence(note: "fenceIndentedFourColumns", consumer: .markdownSemantics, finding: "LSP-MDCORE-04", currentAnswer: [0, 1, 2]),
         // A fence four columns past a list item's content: the index reads indented code in the item.
         ExpectedDivergence(note: "fenceInListItemFourColumnsPastItemContent", consumer: .markdownSemantics, finding: "LSP-MDCORE-04", currentAnswer: [2, 3, 4]),
-        // A fence in a quote: code for the readers that follow quote depth, text for the reference.
-        ExpectedDivergence(note: "fenceInQuote", consumer: .markdownStyleScanner, finding: "LSP-MDCORE-01", currentAnswer: [1, 2, 3]),
-        ExpectedDivergence(note: "fenceInQuote", consumer: .textColorMarkup, finding: "LSP-MDCORE-01", currentAnswer: [1, 2, 3]),
-        ExpectedDivergence(note: "fenceInQuote", consumer: .markdownEditing, finding: "LSP-MDCORE-01", currentAnswer: [1, 2, 3]),
-        ExpectedDivergence(note: "fenceInQuote", consumer: .markdownSemantics, finding: "LSP-MDCORE-01", currentAnswer: [1, 2, 3]),
-        // A fence in a callout: the same, and the reading view finds it in the callout's body.
-        ExpectedDivergence(note: "fenceInCallout", consumer: .markdownStyleScanner, finding: "LSP-MDCORE-01", currentAnswer: [1, 2, 3]),
-        ExpectedDivergence(note: "fenceInCallout", consumer: .notePreviewDocumentBlocks, finding: "LSP-MDCORE-01", currentAnswer: [1, 2, 3]),
-        ExpectedDivergence(note: "fenceInCallout", consumer: .textColorMarkup, finding: "LSP-MDCORE-01", currentAnswer: [1, 2, 3]),
-        ExpectedDivergence(note: "fenceInCallout", consumer: .markdownEditing, finding: "LSP-MDCORE-01", currentAnswer: [1, 2, 3]),
-        ExpectedDivergence(note: "fenceInCallout", consumer: .markdownSemantics, finding: "LSP-MDCORE-01", currentAnswer: [1, 2, 3]),
+        // A fence in a quote: text for the readers of unquoted lines. The tracker is asked for such a line here
+        // (`isCodeLine(quotedLine:)` finds the fence), folding is probed with an unquoted heading, which ends the quote,
+        // and both views show the quote as one block.
+        ExpectedDivergence(note: "fenceInQuote", consumer: .codeFenceTracker, finding: "LSP-MDCORE-01", currentAnswer: []),
+        ExpectedDivergence(note: "fenceInQuote", consumer: .notePreviewDocumentBlocks, finding: "LSP-MDCORE-01", currentAnswer: []),
+        ExpectedDivergence(note: "fenceInQuote", consumer: .livePreviewBlockScanner, finding: "LSP-MDCORE-01", currentAnswer: []),
+        ExpectedDivergence(note: "fenceInQuote", consumer: .noteFolding, finding: "LSP-MDCORE-01", currentAnswer: []),
+        // A fence in a callout: the same, but the reading view finds it in the callout's body.
+        ExpectedDivergence(note: "fenceInCallout", consumer: .codeFenceTracker, finding: "LSP-MDCORE-01", currentAnswer: []),
+        ExpectedDivergence(note: "fenceInCallout", consumer: .livePreviewBlockScanner, finding: "LSP-MDCORE-01", currentAnswer: []),
+        ExpectedDivergence(note: "fenceInCallout", consumer: .noteFolding, finding: "LSP-MDCORE-01", currentAnswer: []),
         // A line indented four spaces that starts a block: indented code for colours and the index, text for the reference.
         ExpectedDivergence(note: "atxHeadingIndentedFourSpaces", consumer: .textColorMarkup, finding: "SRP-MDCORE-03", currentAnswer: [0]),
         ExpectedDivergence(note: "atxHeadingIndentedFourSpaces", consumer: .markdownSemantics, finding: "LSP-MDCORE-04", currentAnswer: [0]),

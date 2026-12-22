@@ -6,8 +6,8 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 21/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -97,6 +97,7 @@ extension WorkspaceModel {
             do {
                 try await store.restore(path, fromTrash: trashedLocation)
                 refreshIndex(for: removedFiles)
+                await bringBackFolderStyles(inside: path)
                 await showInListings(path)
             } catch GraphiteError.conflict {
                 errorMessage = "“\(path.name)” could not be put back, because “\(path.rawValue)” exists again. Rename or move that one, then undo again."

@@ -6,8 +6,8 @@
  *              each change an ordinary edit that saving replays and one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -37,7 +37,11 @@ extension PDFSession {
     /// one step named `actionName`.
     func changeShape(_ annotation: PDFAnnotation, on page: PDFPage, to next: PDFShape?, actionName: String) throws {
         let pageIndex = document.index(for: page)
-        guard pageIndex != NSNotFound, let previous = PDFShape(annotation: annotation), previous != next else { return }
+        guard pageIndex != NSNotFound, var previous = PDFShape(annotation: annotation), previous != next else { return }
+        // No control changes a shape's opacity, so what replaces it is as opaque as it was.
+        previous.opacity = PDFShapeOpacity(of: annotation)
+        var next = next
+        next?.opacity = previous.opacity
         // The annotation as it is in the file: another application's shape may have no name,
         // and is found by its subtype and rectangle the first time. Undo and redo name it.
         let reference = PDFAnnotationReference(annotation: annotation, pageIndex: pageIndex)

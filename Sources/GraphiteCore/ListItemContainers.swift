@@ -5,8 +5,8 @@
  * Description: The list items a line can belong to, for fences and callouts that may sit in them.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -68,6 +68,23 @@ struct ListItemContainers {
                 var copiedLine = String(line)
                 self = copiedLine.withUTF8 { bytes in LineStart(utf8: bytes) }
             }
+        }
+
+        /// The same line whose text is indented by `columns`, for a line in a quote, whose tabs are counted from the quote
+        /// marker's place.
+        func indented(by columns: Int) -> LineStart {
+            guard columns != indentation else { return self }
+            return LineStart(indentation: columns, isBlank: isBlank, fenceCharacter: fenceCharacter,
+                             listItemContentColumn: listItemContentColumn.map { column in column - indentation + columns },
+                             mayOpenFenceAfterMarker: mayOpenFenceAfterMarker)
+        }
+
+        /// The start of the text of `line` after `quoteDepth` quote markers, or nil when it has fewer.
+        init?(of line: String, afterQuoteMarkers quoteDepth: Int) {
+            let (depth, content) = quoteDepth > 0 ? MarkdownQuoteSyntax.markersRemoved(from: Substring(line), maximumDepth: quoteDepth) : (0, Substring(line))
+            guard depth == quoteDepth else { return nil }
+            let contentStart = LineStart(of: content)
+            self = depth > 0 ? contentStart.indented(by: MarkdownQuoteSyntax.indentation(of: line, afterMarkers: depth)) : contentStart
         }
 
         init(utf8 bytes: UnsafeBufferPointer<UInt8>) {
@@ -188,24 +205,30 @@ struct ListItemContainers {
     /// in `text`, is within the indentation limit of its container, for a reader that looks
     /// at one line instead of walking from the top: indented past
     /// `MarkdownFenceSyntax.maximumIndentation` columns, it is a fence only that close to the
-    /// content of the list item holding it, and only such a line looks its list item up.
-    static func allowsFence(indentedBy indentation: Int, onLineAt lineStart: Int, in text: NSString) -> Bool {
-        indentation <= MarkdownFenceSyntax.maximumIndentation
-            || indentation <= containerColumn(ofLineAt: lineStart, in: text) + MarkdownFenceSyntax.maximumIndentation
+    /// content of the list item holding it, and only such a line looks its list item up. In a
+    /// quote both the quote's marker and the text after its `quoteDepth` markers have that limit.
+    static func allowsFence(on line: String, startingAt lineStart: Int, quoteDepth: Int, in text: NSString) -> Bool {
+        (quoteDepth > 0 ? [0, quoteDepth] : [0]).allSatisfy { depth in
+            let indentation = MarkdownQuoteSyntax.indentation(of: line, afterMarkers: depth)
+            return indentation <= MarkdownFenceSyntax.maximumIndentation
+                || indentation <= containerColumn(ofLineAt: lineStart, quoteDepth: depth, in: text) + MarkdownFenceSyntax.maximumIndentation
+        }
     }
 
     /// The content column of the innermost list item holding the line that starts at
     /// `lineStart`, or 0, read backwards instead of following every line from the top:
     /// the nearest earlier item whose content column that line and every non-blank line
     /// between them reach. Unlike `fenceOpening(of:)` it does not skip fenced code, so a
-    /// list marker written in code above the line counts as an item.
-    static func containerColumn(ofLineAt lineStart: Int, in text: NSString) -> Int {
-        var reachedColumn = leadingColumns(of: text.substring(with: text.lineRange(for: NSRange(location: lineStart, length: 0))))
+    /// list marker written in code above the line counts as an item. With a `quoteDepth` it
+    /// reads the items inside the quote, which ends at the first line with fewer markers.
+    static func containerColumn(ofLineAt lineStart: Int, quoteDepth: Int = 0, in text: NSString) -> Int {
+        var reachedColumn = MarkdownQuoteSyntax.indentation(of: text.substring(with: text.lineRange(for: NSRange(location: lineStart, length: 0))),
+                                                            afterMarkers: quoteDepth)
         var earlierLineEnd = lineStart
         while earlierLineEnd > 0 && reachedColumn >= smallestContentColumn {
             let lineRange = text.lineRange(for: NSRange(location: earlierLineEnd - 1, length: 0))
             earlierLineEnd = lineRange.location
-            let line = LineStart(of: text.substring(with: lineRange))
+            guard let line = LineStart(of: text.substring(with: lineRange), afterQuoteMarkers: quoteDepth) else { return 0 }
             guard !line.isBlank else { continue }
             if let contentColumn = line.listItemContentColumn, contentColumn <= reachedColumn { return contentColumn }
             reachedColumn = min(reachedColumn, line.indentation)

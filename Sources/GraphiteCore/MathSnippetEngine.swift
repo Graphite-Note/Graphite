@@ -95,6 +95,8 @@ public struct MathSnippetEngine: Sendable {
 
     let collection: MathSnippetCollection
     let rules: MathSnippetRules
+    /// The time the patterns are limited by, which a test sets.
+    package var now: @Sendable () -> Duration = TimeLimitedRegularExpression.currentTime
 
     public init(collection: MathSnippetCollection, settings: MathSnippetSettings) {
         self.collection = collection
@@ -119,7 +121,7 @@ public struct MathSnippetEngine: Sendable {
                          runFunction: FunctionRunner) -> MathSnippetResponse? {
         guard NSMaxRange(press.selection) <= press.text.length else { return nil }
         return withoutActuallyEscaping(blockCheckpoint) { blockCheckpoint in
-            var answer = MathSnippetAnswer(press: press, collection: collection, rules: rules, blockCheckpoint: blockCheckpoint)
+            var answer = MathSnippetAnswer(press: press, collection: collection, rules: rules, now: now, blockCheckpoint: blockCheckpoint)
             return answer.response(runFunction: runFunction)
         }
     }
@@ -136,15 +138,20 @@ private struct MathSnippetAnswer {
     let press: MathSnippetKeyPress
     let collection: MathSnippetCollection
     let rules: MathSnippetRules
+    let now: () -> Duration
     let blockCheckpoint: (Int) -> MarkdownBlockCheckpoint
 
     private var foundPlace: MathSnippetPlace?
     private var foundWindow: (text: NSString, start: Int, searchStart: Int)?
+    /// How long the patterns tried for this key have looked for their matches.
+    private var matchDuration: Duration = .zero
 
-    init(press: MathSnippetKeyPress, collection: MathSnippetCollection, rules: MathSnippetRules, blockCheckpoint: @escaping (Int) -> MarkdownBlockCheckpoint) {
+    init(press: MathSnippetKeyPress, collection: MathSnippetCollection, rules: MathSnippetRules, now: @escaping () -> Duration,
+         blockCheckpoint: @escaping (Int) -> MarkdownBlockCheckpoint) {
         self.press = press
         self.collection = collection
         self.rules = rules
+        self.now = now
         self.blockCheckpoint = blockCheckpoint
     }
 
@@ -308,8 +315,8 @@ private struct MathSnippetAnswer {
             let window = window(typed: typed)
             if typed.isEmpty { foundWindow = nil }
             let searchRange = NSRange(location: window.searchStart, length: window.text.length - window.searchStart)
-            guard let result = Self.firstMatch(of: pattern, in: window.text as String,
-                                               options: [.withoutAnchoringBounds, .withTransparentBounds], range: searchRange) else { return nil }
+            guard let result = firstMatch(of: pattern, in: window.text as String,
+                                          options: [.withoutAnchoringBounds, .withTransparentBounds], range: searchRange) else { return nil }
             func string(at index: Int) -> String? {
                 let range = result.range(at: index)
                 return range.location == NSNotFound ? nil : window.text.substring(with: range)
@@ -329,19 +336,24 @@ private struct MathSnippetAnswer {
         case .pattern(let pattern):
             let after = text.substring(with: NSRange(location: cursor, length: min(text.length - cursor, Self.windowLength)))
             let afterRange = NSRange(location: 0, length: (after as NSString).length)
-            guard let result = Self.firstMatch(of: pattern, in: after, options: .anchored, range: afterRange) else { return nil }
+            guard let result = firstMatch(of: pattern, in: after, options: .anchored, range: afterRange) else { return nil }
             match.end = cursor + result.range.length
         }
         return match
     }
 
-    /// How long one snippet's own pattern may look for its match: the key is answered on the main thread.
+    /// How long all the patterns tried for one key may look for their matches together: the key is answered on the main thread.
     private static let maximumMatchDuration: Duration = .milliseconds(100)
+    /// What a pattern gets once the others used that up. A usual pattern takes microseconds, so it still expands after slow ones.
+    private static let minimumMatchDuration: Duration = .milliseconds(1)
 
-    private static func firstMatch(of pattern: MathSnippetPattern, in text: String, options: NSRegularExpression.MatchingOptions,
-                                   range: NSRange) -> NSTextCheckingResult? {
-        try? TimeLimitedRegularExpression.firstMatch( // Given up, as after a long word: the snippet does not run, and the key is typed.
-            of: pattern.expression, in: text, options: options, range: range, maximumDuration: maximumMatchDuration)
+    private mutating func firstMatch(of pattern: MathSnippetPattern, in text: String, options: NSRegularExpression.MatchingOptions,
+                                     range: NSRange) -> NSTextCheckingResult? {
+        let startTime = now()
+        defer { matchDuration += now() - startTime }
+        return try? TimeLimitedRegularExpression.firstMatch( // Given up, as after a long word: the snippet does not run, and the key is typed.
+            of: pattern.expression, in: text, options: options, range: range,
+            maximumDuration: max(Self.maximumMatchDuration - matchDuration, Self.minimumMatchDuration), now: now)
     }
 
     private func isAtWordBoundary(start: Int, delimiters: Set<UInt16>) -> Bool {

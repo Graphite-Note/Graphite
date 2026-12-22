@@ -129,6 +129,11 @@ final class WorkspaceListingWorkTests: XCTestCase {
         let withAppearance = ExternalStyleChanges(changedLocations: notes.union([vault.appendingPathComponent(".obsidian/appearance.json")]))
         XCTAssertTrue(withAppearance.changesAppearance)
         XCTAssertFalse(withAppearance.changesThemesOrSnippets)
+
+        XCTAssertFalse(withSnippet.changesFolderLooks)
+        for name in ["graphite-folder-styles.json", "graphite-folder-icons/0123456789abcdef.png"] {
+            XCTAssertTrue(ExternalStyleChanges(changedLocations: notes.union([vault.appendingPathComponent(".obsidian/" + name)])).changesFolderLooks)
+        }
     }
 
     func testAChangedFileInTheRootIsPlacedInItsListingWithoutListing() async throws {

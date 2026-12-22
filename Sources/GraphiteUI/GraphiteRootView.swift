@@ -265,6 +265,7 @@ struct GraphiteRootView: View {
         }
         .sheet(item: $creation) { request in creationSheet(for: request) }
         .modifier(FileManagementPresentation(workspace: workspace))
+        .modifier(LinkClipboardQuestionPresentation(question: $workspace.linkClipboardQuestion))
         .modifier(CommunityPluginPresentation(workspace: workspace) { showSettings() })
         #if canImport(UIKit)
         .fullScreenCover(isPresented: $workspace.isMapPresented) {

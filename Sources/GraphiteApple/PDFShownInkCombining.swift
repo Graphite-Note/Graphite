@@ -7,8 +7,8 @@
  *              each long run of other apps' strokes, keeps its first stroke, which draws them all.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 import Foundation
 import PDFKit
@@ -49,6 +49,9 @@ public enum PDFShownInkCombining {
         public let author: String?
         public let multipliesOverPage: Bool
         public var isMonoline = false
+        /// Where the file has the annotation's rectangle, read only when the page's ink is edited (`PDFInkPlacement`);
+        /// zero when it has none.
+        var rectangleOffset = 0
     }
 
     /// A page's ink group shown by its first stroke.
@@ -299,7 +302,8 @@ private struct Planner {
             let stroke = PDFShownInkCombining.Stroke(name: Self.text(dictionary.entries[Self.nameKey]) ?? Self.text(dictionary.entries["NM"]),
                                                      author: Self.text(dictionary.entries["T"]),
                                                      multipliesOverPage: dictionary.entries[Self.multipliesKey] != nil,
-                                                     isMonoline: dictionary.entries[Self.monolineKey] != nil)
+                                                     isMonoline: dictionary.entries[Self.monolineKey] != nil,
+                                                     rectangleOffset: dictionary.sourceRanges["Rect"]?.lowerBound ?? 0)
             guard let group = Self.text(dictionary.entries[Self.groupKey]) else {
                 // A stroke the file hides draws nothing, and a run it began would be hidden with it.
                 let isHidden: Bool = if case .integer(let flags)? = dictionary.entries["F"] { flags & Self.hiddenFlags != 0 } else { false }

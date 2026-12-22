@@ -12,6 +12,8 @@ extension Math {
     var linePosition: LinePosition = .regular
     var children: [DisplayNode] = []
     var index: Int = NSNotFound
+    /// Graphite patch: where a tap on the list leads, as `\href` wrote it.
+    var linkAddress: String?
 
     init(children: [DisplayNode], range: NSRange) {
       super.init()

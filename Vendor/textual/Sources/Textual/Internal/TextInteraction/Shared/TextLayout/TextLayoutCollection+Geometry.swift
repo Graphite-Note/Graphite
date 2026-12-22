@@ -3,24 +3,11 @@
 
   extension TextLayoutCollection {
     func url(for point: CGPoint) -> URL? {
-      guard let layout = layouts.first(where: { $0.frame.contains(point) }) else {
-        return nil
-      }
-
-      let localPoint = CGPoint(
-        x: point.x - layout.origin.x,
-        y: point.y - layout.origin.y
-      )
-
-      let url = layout.runs.first {
-        $0.typographicBounds.contains(localPoint)
-      }?.url
-
-      return url
+      link(for: point)?.url
     }
 
     /// Graphite addition: the link under `point`, and the frame of its text there (the run
-    /// the point is in), in the same space as `point`.
+    /// the point is in, or the link's part of a formula), in the same space as `point`.
     func link(for point: CGPoint) -> (url: URL, frame: CGRect)? {
       guard let layout = layouts.first(where: { $0.frame.contains(point) }) else {
         return nil
@@ -33,12 +20,12 @@
 
       guard
         let run = layout.runs.first(where: { $0.typographicBounds.contains(localPoint) }),
-        let url = run.url
+        let link = run.link(at: localPoint)
       else {
         return nil
       }
 
-      return (url, run.typographicBounds.offsetBy(dx: layout.origin.x, dy: layout.origin.y))
+      return (link.url, link.frame.offsetBy(dx: layout.origin.x, dy: layout.origin.y))
     }
 
     func firstRect(for range: TextRange) -> CGRect {

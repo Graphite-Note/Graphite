@@ -287,8 +287,8 @@ struct BaseTiledMapView {
     final class Coordinator: NSObject, MKMapViewDelegate {
         var parent: BaseTiledMapView
         var shownTemplates: [BaseMapTileTemplate] = []
-        /// The notes of each marker shown, so a note joining or leaving a place draws its markers again.
-        var shownAnnotationPaths: [[VaultPath]] = []
+        /// The markers on the map, compared by their notes, so a note joining or leaving a place draws its markers again.
+        var shownMarkers: [BaseMapMarkerAnnotation] = []
         var shownMarkerLook: Int?
         var placedCameraConfiguration: AnyHashable?
         var placedCameraLayout: Int?
@@ -324,6 +324,8 @@ struct BaseTiledMapView {
         func mapView(_ mapView: MKMapView, didDeselect annotationView: MKAnnotationView) {
             guard let marker = annotationView.annotation as? BaseMapMarkerAnnotation else { return }
             setPin(of: annotationView, for: marker, isSelected: false)
+            // MapKit also deselects a marker that is taken off the map, as when the notes changed: its card stays open.
+            guard shownMarkers.contains(where: { shownMarker in shownMarker === marker }) else { return }
             if marker.stands(for: parent.selectedPath) { parent.selectedPath = nil }
         }
 
@@ -389,10 +391,11 @@ struct BaseTiledMapView {
             }
             coordinator.shownTemplates = tileTemplates
         }
-        if coordinator.shownAnnotationPaths != annotations.map(\.memberPaths) {
+        if coordinator.shownMarkers.map(\.memberPaths) != annotations.map(\.memberPaths) {
+            coordinator.shownMarkers = []
             mapView.removeAnnotations(MapUserTracking.annotationsBesidesThePerson(on: mapView))
             mapView.addAnnotations(annotations)
-            coordinator.shownAnnotationPaths = annotations.map(\.memberPaths)
+            coordinator.shownMarkers = annotations
         } else {
             moveMarkers(on: mapView)
             if coordinator.shownMarkerLook != markerLookSignature {

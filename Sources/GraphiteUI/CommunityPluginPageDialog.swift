@@ -6,7 +6,7 @@
  *              sheet on the Mac, an alert on the iPad and the iPhone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -25,10 +25,10 @@ struct CommunityPluginPageDialog {
 
     #if canImport(UIKit)
     /// Shows the dialog over whatever the window in use shows, and answers whether OK was chosen; false with no window in
-    /// use, and when the dialog goes away unanswered. The plugins' web view may be parked in another window, so its own,
-    /// `webViewWindow`, comes last.
-    @MainActor func show(orIn webViewWindow: UIWindow?) async -> Bool {
-        guard var presenter = (Self.windowInUse() ?? webViewWindow)?.rootViewController else { return false }
+    /// use, and when the dialog goes away unanswered. Two windows side by side are both in use: the one the plugins act on,
+    /// `windowActedOn`, comes first. The plugins' web view may be parked in another window, so its own, `webViewWindow`, comes last.
+    @MainActor func show(preferring windowActedOn: UIWindow? = nil, orIn webViewWindow: UIWindow?) async -> Bool {
+        guard var presenter = (Self.windowInUse(preferring: windowActedOn) ?? webViewWindow)?.rootViewController else { return false }
         while let presented = presenter.presentedViewController, !presented.isBeingDismissed { presenter = presented }
         return await withCheckedContinuation { continuation in
             presenter.present(alert(answering: CommunityPluginPageDialogAnswer(continuation)), animated: true)
@@ -45,7 +45,8 @@ struct CommunityPluginPageDialog {
         return alert
     }
 
-    @MainActor private static func windowInUse() -> UIWindow? {
+    @MainActor private static func windowInUse(preferring windowActedOn: UIWindow?) -> UIWindow? {
+        if let windowActedOn, windowActedOn.windowScene?.activationState == .foregroundActive { return windowActedOn }
         let scenes = UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }
         return scenes.filter { scene in scene.activationState == .foregroundActive }.compactMap(\.keyWindow).first
     }

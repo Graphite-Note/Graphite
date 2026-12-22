@@ -5,8 +5,8 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 21/12/2026
+ * Version: 0.23
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -59,6 +59,9 @@ struct EmbeddedPDFViewer: View {
     @State private var loadingError: String?
     @State private var isVisible = false
     @State private var loadGeneration = 0
+    /// Whether files changed while the PDF was being read, which may have read it as it was before: as when iCloud brings
+    /// it while its placeholder is still being read.
+    @State private var filesChangedWhileReading = false
     /// Where the viewer was when its file was read again, as when a sync replaced the PDF
     /// with one annotated on another device; the new version opens there, not at its start.
     @State private var placeKeptThroughReload: PDFPagePlace?
@@ -181,16 +184,10 @@ struct EmbeddedPDFViewer: View {
         .onChange(of: drawingVersion) {
             guard let session else {
                 // The PDF could not be read before, as while iCloud had not brought it yet: the file that changed is read.
-                if loadingError != nil { tryAgain() }
+                if loadingError != nil { tryAgain() } else { filesChangedWhileReading = true }
                 return
             }
-            Task {
-                do {
-                    try await showVersionSavedElsewhere(of: session)
-                } catch {
-                    session.errorMessage.report(error)
-                }
-            }
+            showChangeOnDisk(of: session)
         }
         // The page field follows the page in view from a view of its own: read in this
         // body, each page turned rebuilt the whole viewer and its PDF view's update.
@@ -529,6 +526,17 @@ struct EmbeddedPDFViewer: View {
         }
     }
 
+    /// Starts `showVersionSavedElsewhere(of:)`, and says in the embed what went wrong with it.
+    private func showChangeOnDisk(of shownSession: PDFSession) {
+        Task {
+            do {
+                try await showVersionSavedElsewhere(of: shownSession)
+            } catch {
+                shownSession.errorMessage.report(error)
+            }
+        }
+    }
+
     /// Shows the PDF as saved elsewhere (its tab, another window, another device) when the embed has no edits of its own.
     /// Ink and markup written elsewhere replace only the pages they are on, so the other pages, their ink and the zoom
     /// stay as they are; any other change reads the PDF again whole, at the same place and zoom.
@@ -604,6 +612,7 @@ struct EmbeddedPDFViewer: View {
             pageText = "\(keptSession.currentPageIndex + 1)"
             return
         }
+        filesChangedWhileReading = false
         do {
             let readSession = sessionReadAgain
             sessionReadAgain = nil
@@ -620,9 +629,12 @@ struct EmbeddedPDFViewer: View {
             sessions.add(openedSession)
             session = openedSession
             pageText = "\(initialPage + 1)"
+            // A version read before it replaced the one shown may be behind by now: what was told meanwhile was about the former.
+            if filesChangedWhileReading || readSession != nil { showChangeOnDisk(of: openedSession) }
         } catch {
             guard !Task.isCancelled else { return }
-            loadingError = error.localizedDescription
+            // What could not be read may be there by now; it is read once more for the changes that came meanwhile.
+            if filesChangedWhileReading { loadGeneration += 1 } else { loadingError = error.localizedDescription }
         }
     }
 

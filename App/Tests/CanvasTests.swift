@@ -388,6 +388,24 @@ final class CanvasTests: XCTestCase {
         add(measurement)
     }
 
+    /// ⌘A did nothing on a canvas: Select All is in the overflow menu (•••), which answers no shortcut while it is closed, as a
+    /// stand-alone app showed with hardware keys. A button of the pane answers it, and leaves the key to text being typed.
+    func testSelectAllsFirstShortcutIsAnsweredWhileTheMoreMenuIsClosed() async throws {
+        let workspace = try await makeWorkspace()
+        let tab = try await open("Board.canvas", in: workspace)
+        let session = try XCTUnwrap(workspace.document(for: tab).canvasSession)
+        let selectAll = CanvasFurtherSelectAll(session: session, keyboardShortcuts: workspace.keyboardShortcuts, plugins: workspace.communityPlugins)
+        session.isWriting = false // A board opens ready to be arranged.
+        XCTAssertEqual(selectAll.combinations, [], "The board is only read.")
+
+        session.isWriting = true
+        XCTAssertEqual(selectAll.combinations.first?.keyboardShortcut, KeyboardShortcut("a", modifiers: .command))
+
+        session.nameRequest = .webAddress
+        XCTAssertEqual(selectAll.combinations, [], "A name being typed keeps ⌘A for its text.")
+        session.nameRequest = nil
+    }
+
     // MARK: Helpers
 
     private func makeWorkspace(extraFiles: [String: String] = [:]) async throws -> WorkspaceModel {

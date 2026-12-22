@@ -151,6 +151,10 @@
       base.url
     }
 
+    func link(at point: CGPoint) -> (url: URL, frame: CGRect)? {
+      base.link(at: point)
+    }
+
     private(set) lazy var slices: [any TextRunSlice] = makeRunSlices()
 
     let base: Text.Layout.Run

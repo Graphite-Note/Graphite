@@ -5,8 +5,8 @@
  * Description: Splits a note into the blocks of its reading view, and finds headings by the text a link names.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.22
- * Date: 19/12/2026
+ * Version: 0.23
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -215,19 +215,18 @@ public enum NotePreviewDocument {
                 flushMarkdown()
                 var bodyLines: [String] = []
                 var bodyLineStartOffsets: [Int] = []
-                let bodyLineCount = MarkdownQuoteSyntax.calloutBodyLineCount(afterHeaderAt: lineIndex, lineCount: lines.count,
+                let calloutBody = MarkdownQuoteSyntax.calloutBody(afterHeaderAt: lineIndex, lineCount: lines.count,
                     containerColumn: containerColumn) { index in lines[index] }
-                for bodyIndex in (lineIndex + 1)..<(lineIndex + 1 + bodyLineCount) {
-                    let bodyLine = MarkdownQuoteSyntax.calloutBodyLine(lines[bodyIndex], containerColumn: containerColumn)
+                for (bodyIndex, bodyLine) in calloutBody.enumerated() {
                     bodyLines.append(bodyLine.content)
-                    bodyLineStartOffsets.append(lineStartOffsets[bodyIndex] + bodyLine.markerLength)
+                    bodyLineStartOffsets.append(lineStartOffsets[lineIndex + 1 + bodyIndex] + bodyLine.markerLength)
                 }
                 let body = Self.blocks(fromLines: bodyLines, lineStartOffsets: bodyLineStartOffsets, calloutDepth: calloutDepth + 1,
                                        pluginCodeBlockLanguages: pluginCodeBlockLanguages)
                 let title = CalloutIconTitle.shownTitle(callout.title, metadata: callout.metadata, folding: callout.folding, bodyLines: bodyLines)
                 blocks.append(LocatedBlock(block: .callout(type: callout.type, title: title, folding: callout.folding, body: body.map(\.block)),
                                            startOffset: lineStartOffsets[lineIndex], lineStartOffsets: [], body: body))
-                lineIndex += 1 + bodyLineCount
+                lineIndex += 1 + calloutBody.count
                 continue
             }
             // A web image (`![](https://…)`) is not a vault file, a YouTube video is a card (`isBlockOfItsOwn`). The image stays Markdown, which the

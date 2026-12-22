@@ -5,8 +5,8 @@
  * Description: Obsidian's editing commands on a note's text, each as one edit that leaves the rest unchanged.
  *
  * Authors: Bahey Shalash
- * Version: 1.1
- * Date: 21/12/2026
+ * Version: 1.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -211,19 +211,16 @@ public enum MarkdownEditing {
             guard canTouchFence || (openFence != nil && fenceQuoteDepth > 0) else { continue }
             let line = text.substring(with: NSRange(location: location, length: contentsEnd - location))
             if let fence = openFence {
-                let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: fenceQuoteDepth)
-                if depth >= fenceQuoteDepth {
-                    let indentation = ListItemContainers.leadingColumns(of: MarkdownFenceSyntax.text(of: line, afterQuoteMarkers: fenceQuoteDepth))
-                    if MarkdownFenceSyntax.closes(fence, content), indentation <= fenceContainerColumn + MarkdownFenceSyntax.maximumIndentation {
-                        openFence = nil
-                    }
+                if MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: fenceQuoteDepth).depth >= fenceQuoteDepth {
+                    if MarkdownFenceSyntax.closes(fence, untrimmedLine: line, quoteDepth: fenceQuoteDepth,
+                                                  containerColumn: fenceContainerColumn) { openFence = nil }
                     continue
                 }
                 openFence = nil
             }
             let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: .max)
             if let (fence, _) = MarkdownFenceSyntax.opening(content) ?? MarkdownFenceSyntax.openingAfterListMarker(content),
-               ListItemContainers.allowsFence(indentedBy: ListItemContainers.leadingColumns(of: line), onLineAt: location, in: text) {
+               ListItemContainers.allowsFence(on: line, startingAt: location, quoteDepth: depth, in: text) {
                 openFence = fence
                 fenceQuoteDepth = depth
                 fenceContainerColumn = MarkdownFenceSyntax.containerColumn(ofFenceOn: line, startingAt: location, quoteDepth: depth, in: text)

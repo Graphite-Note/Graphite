@@ -14,6 +14,7 @@ import SwiftUI
 struct AttachmentView: View {
   #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit)
     @Environment(TextSelectionModel.self) private var textSelectionModel: TextSelectionModel?
+    @Environment(TextSelectionCoordinator.self) private var coordinator: TextSelectionCoordinator?
   #endif
   private let attachments: Set<AnyAttachment>
   private let origin: CGPoint
@@ -37,6 +38,9 @@ struct AttachmentView: View {
       ForEach(placements) { placement in
         placement.attachment.body
           .frame(width: placement.frame.width, height: placement.frame.height)
+          .overlay(alignment: .topLeading) {
+            if !placement.links.isEmpty { AttachmentLinkElements(links: placement.links) }
+          }
           .opacity(placement.opacity)
           .offset(x: origin.x + placement.frame.minX, y: origin.y + placement.frame.minY)
       }
@@ -47,6 +51,7 @@ struct AttachmentView: View {
   private struct Placement: Identifiable {
     let attachment: AnyAttachment
     let frame: CGRect
+    let links: [AttachmentLink]
     let opacity: CGFloat
     let lineIndex: Int
     let runIndex: Int
@@ -64,6 +69,7 @@ struct AttachmentView: View {
           Placement(
             attachment: attachment,
             frame: run.contentBounds,
+            links: run[AttachmentAttribute.self]?.links ?? [],
             opacity: opacity(for: attachment, lineIndex: lineIndex, runIndex: runIndex),
             lineIndex: lineIndex,
             runIndex: runIndex
@@ -80,6 +86,8 @@ struct AttachmentView: View {
     runIndex: Int
   ) -> CGFloat {
     #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit)
+      // Graphite patch 49: every text of its group is selected.
+      if attachment.selectionStyle == .object, coordinator?.selectsAllTexts == true { return 0.5 }
       guard
         attachment.selectionStyle == .object,
         let textSelectionModel,
@@ -98,5 +106,27 @@ struct AttachmentView: View {
     #else
       1
     #endif
+  }
+}
+
+/// Graphite patch: the links inside an attachment as VoiceOver finds and follows them. A click on one is the text's
+/// (`TextLinkInteraction`, `TextSelectionModel`).
+private struct AttachmentLinkElements: View {
+  let links: [AttachmentLink]
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    ZStack(alignment: .topLeading) {
+      ForEach(links.indices, id: \.self) { index in
+        let link = links[index]
+        Color.clear
+          .frame(width: link.frame.width, height: link.frame.height)
+          .accessibilityElement()
+          .accessibilityLabel(link.url.absoluteString)
+          .accessibilityAddTraits(.isLink)
+          .accessibilityAction { openURL(link.url) }
+          .offset(x: link.frame.minX, y: link.frame.minY)
+      }
+    }
   }
 }

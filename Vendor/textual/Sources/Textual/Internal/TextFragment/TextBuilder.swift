@@ -138,7 +138,8 @@ extension Text {
             AttachmentAttribute(
               key.attachment,
               presentationIntent: run.presentationIntent,
-              hangingPlacement: hangingPlacement
+              hangingPlacement: hangingPlacement,
+              links: key.attachment.links(in: size, environment: runEnvironment)
             )
           )
       } else {

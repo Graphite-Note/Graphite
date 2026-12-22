@@ -5,8 +5,8 @@
  * Description: The library of one window: the folder shown as a grid, its listing, the filter, the
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 28/11/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -30,6 +30,8 @@ final class LibraryModel {
         let store: VaultStore
         /// Finder's looks of the vault's folders, read on every platform and written on the Mac.
         let finderAttributes: FinderFolderAttributes
+        /// The folder looks being changed, one record for all windows on the vault.
+        var folderLookChanges = FolderLookChanges()
         /// Makes a tile's preview, as `LibraryPreviewLoader.preview` does. It runs inside the
         /// tile's own task, off the main actor, so cancelling the tile reaches it.
         let renderPreview: @Sendable (VaultPath, _ longerSidePixels: Int) async -> LibraryTilePreview
@@ -200,22 +202,25 @@ final class LibraryModel {
     private func reconcileFolderLooks(store: VaultStore) async {
         // Another vault opened meanwhile has looks of its own: this vault's are written only to this vault's folders.
         let folderLooks = folderLooks
-        var adoptedLooks: [(folder: VaultPath, style: FolderStyle?)] = []
+        var adoptedLooks: [(folder: VaultPath, replacedStyle: FolderStyle?, style: FolderStyle?)] = []
         for (folder, action) in folderLooks.reconciliations() {
+            // A look chosen for this folder while an earlier one was written is the newer.
+            guard folderLooks.reconciliation(of: folder) == action else { continue }
             switch action {
             case .writeAttributes(let style):
                 if await !folderLooks.writeFinderLook(style, of: folder) { failure = .finderLookNotWritten }
             case .adoptFinderLook(let style):
-                adoptedLooks.append((folder, style))
+                adoptedLooks.append((folder, folderLooks.styles.style(for: folder), style))
             case .none:
                 continue
             }
         }
-        guard !adoptedLooks.isEmpty else { return }
-        let adopted = adoptedLooks
+        let adopted = adoptedLooks.filter { look in folderLooks.reconciliation(of: look.folder) == .adoptFinderLook(look.style) }
+        guard !adopted.isEmpty else { return }
         do {
             folderLooks.replaceStyles(try await store.updateFolderStyles { @Sendable styles in
-                for look in adopted { styles.setStyle(look.style, for: look.folder) }
+                // A style saved since the looks were compared stays.
+                for look in adopted where styles.style(for: look.folder) == look.replacedStyle { styles.setStyle(look.style, for: look.folder) }
             })
         } catch {
             failure = .styleNotSaved
@@ -227,7 +232,9 @@ final class LibraryModel {
     /// for another reason (the provider, a file not yet downloaded) keeps the colors shown.
     private func loadFolderStyles(from store: VaultStore) async {
         do {
-            folderLooks.replaceStyles(try await store.folderStyles())
+            let styles = try await store.folderStyles()
+            await store.bringBackPictures(of: styles)
+            folderLooks.replaceStyles(styles)
         } catch is FolderStyleListError {
             folderLooks.replaceStyles(FolderStyleList())
             do {
@@ -260,6 +267,10 @@ final class LibraryModel {
     /// to save leaves the folder as it was; each failure is reported.
     func setStyle(_ style: FolderStyle?, for styledFolder: VaultPath) async {
         guard let source else { return }
+        // The vault this folder is in, should another one open meanwhile.
+        let folderLooks = folderLooks
+        folderLooks.beginLookChange(of: styledFolder)
+        defer { folderLooks.endLookChange(of: styledFolder) }
         do {
             folderLooks.replaceStyles(try await source.store.updateFolderStyles { @Sendable styles in styles.setStyle(style, for: styledFolder) })
         } catch {
@@ -424,7 +435,8 @@ final class LibraryModel {
     /// A folder's picture is a PNG in the vault, read as a picture tile's preview is.
     private static func makeFolderLooks(for source: Source?) -> LibraryFolderLooks {
         let renderPreview = source?.renderPreview
-        return LibraryFolderLooks(attributes: source?.finderAttributes, appleArt: AppleFolderArt()) { picturePath, longerSidePixels in
+        return LibraryFolderLooks(attributes: source?.finderAttributes, appleArt: AppleFolderArt(),
+                                  changes: source?.folderLookChanges ?? FolderLookChanges()) { picturePath, longerSidePixels in
             guard case .picture(let image) = await renderPreview?(picturePath, longerSidePixels) else { return nil }
             return image
         }

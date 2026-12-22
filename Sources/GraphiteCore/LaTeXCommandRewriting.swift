@@ -115,6 +115,11 @@ struct LaTeXCommandRewriting {
                 continue
             }
             if character == "{" {
+                if LaTeXArgumentReader.isDecimalComma(in: characters, at: position) {
+                    output += "\\mathord{,}"
+                    position += 3
+                    continue
+                }
                 scopes.append(DeclarationScope())
             } else if character == "}" {
                 let textAfterBrace = scopes[scopes.count - 1].textAfterBrace
@@ -195,8 +200,9 @@ struct LaTeXCommandRewriting {
         if Self.unbracedSpaceCommands.contains(command) { return rewriteSpace(lengthStart: argumentStart) }
         guard hasBracedArgument else { return rewriteWithOptionalArgument(command: command, argumentStart: argumentStart) }
         if command == "color" { return openColorDeclaration(argumentStart: argumentStart) }
-        if command == "ce" { return rewriteChemistry(argumentStart: argumentStart) }
-        if command == "href" { return skipLinkAddress(argumentStart: argumentStart) }
+        if command == "ce" { return rewriteWholeArgument(at: argumentStart, by: LaTeXChemistry.latex(for:)) }
+        if command == "pu" { return rewriteWholeArgument(at: argumentStart, by: LaTeXPhysicalUnits.latex(for:)) }
+        if command == "href" { return copyLinkAddress(argumentStart: argumentStart) }
         if Self.textCommands.contains(command) { return rewriteTextWithMath(command: command, argumentStart: argumentStart) }
         guard let delimiters = Self.braKetDelimiters[command] else { return false }
         output += "{" + delimiters.opening + "{"
@@ -217,7 +223,7 @@ struct LaTeXCommandRewriting {
             return true
         }
         guard let valueStart = characters[(optionEnd + 1)...].firstIndex(where: { character in !character.isWhitespace }), characters[valueStart] == "{",
-              let valueEnd = Self.groupEnd(in: characters, from: valueStart),
+              let valueEnd = LaTeXArgumentReader.groupEnd(in: characters, from: valueStart),
               let color = Self.colorArgument(model: option, value: String(characters[(valueStart + 1)..<(valueEnd - 1)])) else { return false }
         output += "\\textcolor{" + color + "}"
         if command == "color" {
@@ -230,7 +236,7 @@ struct LaTeXCommandRewriting {
 
     /// `1,0,0` in the model `rgb`, `255,0,0` in `RGB` and `0.5` in `gray` as a hex color, rounded down as MathJax does;
     /// nil for a value out of range and for the models MathJax does not know.
-    private static func colorArgument(model: String, value: String) -> String? {
+    static func colorArgument(model: String, value: String) -> String? {
         if model == "named" { return value }
         let numbers = value.split(separator: ",", omittingEmptySubsequences: false).map { number in Double(number.trimmingCharacters(in: .whitespaces)) }
         let largestNumber: Double = model == "RGB" ? 255 : 1
@@ -243,39 +249,36 @@ struct LaTeXCommandRewriting {
         return "#" + (model == "gray" ? Array(repeating: components[0], count: 3) : components).map { component in String(format: "%02x", component) }.joined()
     }
 
-    private mutating func rewriteChemistry(argumentStart: Int) -> Bool {
-        guard let argumentEnd = Self.groupEnd(in: characters, from: argumentStart),
-              let latex = LaTeXChemistry.latex(for: characters[(argumentStart + 1)..<(argumentEnd - 1)]) else { return false }
+    /// Puts what `rewriting` makes of the argument in its place, as it is; false when it makes nothing of it.
+    private mutating func rewriteWholeArgument(at argumentStart: Int, by rewriting: (ArraySlice<Character>) -> String?) -> Bool {
+        guard let argumentEnd = LaTeXArgumentReader.groupEnd(in: characters, from: argumentStart),
+              let latex = rewriting(characters[(argumentStart + 1)..<(argumentEnd - 1)]) else { return false }
         output += latex
         position = argumentEnd
         return true
     }
 
-    /// `\href{address}{text}` draws its text; the formula is a picture, with nothing in it to click.
-    private mutating func skipLinkAddress(argumentStart: Int) -> Bool {
-        guard let addressEnd = Self.groupEnd(in: characters, from: argumentStart),
+    /// Keeps the address of `\href{address}{text}` as it is, whatever commands its letters look like, without the backslashes
+    /// that hide a sign from TeX: `\%20` is `%20` in the address. The text after it is rewritten as any other group.
+    private mutating func copyLinkAddress(argumentStart: Int) -> Bool {
+        guard let addressEnd = LaTeXArgumentReader.groupEnd(in: characters, from: argumentStart),
               let textStart = characters[addressEnd...].firstIndex(where: { character in !character.isWhitespace }),
               characters[textStart] == "{" else { return false }
+        var writtenAddress = characters[(argumentStart + 1)..<(addressEnd - 1)]
+        var address = ""
+        while let character = writtenAddress.popFirst() {
+            if character == "\\", let next = writtenAddress.first, "%#&_~$".contains(next) { continue }
+            address.append(character)
+        }
+        if Self.isLinkAddress(address) { output += "\\href{" + address + "}" }
         position = textStart
         return true
     }
 
-    /// The offset just past the brace that closes the one at `openingOffset`; nil when none does.
-    static func groupEnd(in characters: [Character], from openingOffset: Int) -> Int? {
-        var depth = 0
-        var offset = openingOffset
-        while offset < characters.count {
-            switch characters[offset] {
-            case "\\": offset += 1
-            case "{": depth += 1
-            case "}":
-                depth -= 1
-                if depth == 0 { return offset + 1 }
-            default: break
-            }
-            offset += 1
-        }
-        return nil
+    /// Whether `address` is that of a web page or a file. As in Obsidian, others make no link: their text is drawn as any text is.
+    private static func isLinkAddress(_ address: String) -> Bool {
+        guard let scheme = URL(string: address.trimmingCharacters(in: .whitespaces))?.scheme?.lowercased() else { return false }
+        return ["http", "https", "file"].contains(scheme)
     }
 
     /// A backslash and a character that is not a letter. Escaped braces and row breaks are not

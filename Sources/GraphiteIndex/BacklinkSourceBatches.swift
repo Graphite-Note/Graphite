@@ -61,19 +61,21 @@ extension VaultIndex {
         }
     }
 
-    /// The Markdown links of a paragraph with a table right under it are links now (HUNT-947), which an index made before does
-    /// not have: the notes with a Markdown link and such a table are read again on the next scan, and no others.
-    static func registerLinksAboveTablesMigration(in migrator: inout DatabaseMigrator) {
-        migrator.registerMigration("links-above-tables-20") { database in
-            let function = DatabaseFunction("graphite_has_table_under_text", argumentCount: 1, pure: true) { values in
-                String.fromDatabaseValue(values[0]).map(MarkdownBlocksSetApart.hasTableUnderText)
+    /// The Markdown links of a paragraph with a table right under it are links now (HUNT-947), first where the table is written
+    /// plainly, then also where its rows are indented differently or leave their quote or list. An index made before does not
+    /// have them: the notes with a Markdown link or a link definition and a table are read again on the next scan, and no others.
+    static func registerLinksAboveTablesMigrations(in migrator: inout DatabaseMigrator) {
+        for identifier in ["links-above-tables-20", "links-above-tables-21"] {
+            migrator.registerMigration(identifier) { database in
+                // The row under a table's header has a dash or a colon beside a `|`, once the spaces are gone.
+                try database.execute(sql: """
+                    UPDATE files SET size = -1 WHERE rowid IN (
+                      SELECT rowid FROM (
+                        SELECT rowid, replace(replace(body, ' ', ''), char(9), '') AS unspaced FROM search
+                        WHERE (instr(body, '](') > 0 OR instr(body, ']:') > 0) AND instr(body, '|') > 0)
+                      WHERE instr(unspaced, '|-') > 0 OR instr(unspaced, '|:') > 0 OR instr(unspaced, '-|') > 0 OR instr(unspaced, ':|') > 0)
+                    """)
             }
-            database.add(function: function)
-            defer { database.remove(function: function) }
-            try database.execute(sql: """
-                UPDATE files SET size = -1 WHERE rowid IN (
-                  SELECT rowid FROM search WHERE instr(body, '](') > 0 AND instr(body, '|') > 0 AND graphite_has_table_under_text(body))
-                """)
         }
     }
 

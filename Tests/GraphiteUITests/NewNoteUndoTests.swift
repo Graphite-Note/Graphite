@@ -63,6 +63,25 @@ final class NewNoteUndoTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Untitled.md"), encoding: .utf8), "Kept")
     }
 
+    /// Undo put a folder back without the look it had: on the iPad its picture was gone.
+    func testAFolderPutBackByUndoHasItsLookAgain() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["Trips/Lisbon/Note.md": "x"])
+        let store = try XCTUnwrap(workspace.store), trips = try VaultPath("Trips"), lisbon = try VaultPath("Trips/Lisbon")
+        let picture = try await store.saveFolderPicture(Data("tram".utf8))
+        let look = FolderStyle(color: .blue, mark: .picture(FolderPicture(path: picture, layout: .onFolder)))
+        _ = try await store.updateFolderStyles { @Sendable styles in styles.setStyle(look, for: lisbon) }
+        let location = try picture.url(in: vault)
+
+        await workspace.delete(trips)
+        try await waitUntil("the look is forgotten") { !FileManager.default.fileExists(atPath: location.path) }
+        await workspace.undoLastFileAction()
+
+        XCTAssertNil(workspace.errorMessage)
+        let style = try await store.folderStyles().style(for: lisbon)
+        XCTAssertEqual(style, look)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: location.path))
+    }
+
     func testABookmarkIsFeltAsItIsMadeAndRemoved() async throws {
         let (workspace, _) = try await makeWorkspace(files: ["A.md": "a"])
         await workspace.toggleBookmark(try VaultPath("A.md"))

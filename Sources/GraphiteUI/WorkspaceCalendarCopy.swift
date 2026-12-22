@@ -6,8 +6,8 @@
  *              Calendar run, what each one did, and removing the copied events.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -48,6 +48,8 @@ final class CalendarCopyController {
     @ObservationIgnored var currentDate: () -> Date = { .now }
     @ObservationIgnored private var scheduledCopy: Task<Void, Never>?
     @ObservationIgnored private var runningWork: Task<Void, Never>?
+    /// What Settings › Calendar Copy chose or is choosing, with its vault (`WorkspaceModel.calendarCopyChoice()`).
+    @ObservationIgnored var keptChoice: (store: VaultStore?, choice: CalendarCopyChoice)?
 
     init(clock: any ApplicationClock, store: any CalendarCopyStore, defaults: UserDefaults) {
         self.clock = clock
@@ -95,6 +97,7 @@ final class CalendarCopyController {
     func leaveVault() {
         stop()
         status = .idle
+        keptChoice = nil
     }
 
     /// Runs `work` after the work already running, so two copies never write the calendar at once.

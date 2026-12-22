@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 21/12/2026
+ * Version: 0.10
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -119,31 +119,36 @@ extension WorkspaceModel {
     /// Opens the daily note of `date`, creating it from the daily note template first when
     /// it does not exist yet. Refused while the Daily notes settings cannot be read.
     func openDailyNote(for date: Date = .now, placement: TabPlacement = .currentTab) async {
-        guard let store else { return }
+        guard let (path, isNew) = await dailyNoteMadeIfMissing(for: date) else { return }
+        await open(path, placement: placement)
+        if isNew { await showInListings(path) }
+    }
+
+    /// The daily note of `date`, made from its template when there is none, and whether it was made now. Nil, with the
+    /// reason shown, when it can be neither found nor made.
+    func dailyNoteMadeIfMissing(for date: Date) async -> (path: VaultPath, isNew: Bool)? {
+        guard let store else { return nil }
         guard let settings = dailyNoteSettingsReading.settings else {
             errorMessage = unreadableSettingsMessage
-            return
+            return nil
         }
         do {
             let existingPath = try await existingDailyNote(for: date, settings: settings, store: store)
             let path = try existingPath ?? settings.notePath(for: date, language: preferences.dateNames.language)
-            if try await !store.fileExists(path) {
-                let content = try await newDailyNoteContent(at: path, date: date, settings: settings, store: store)
-                try await store.createDirectory(path.parent)
-                do {
-                    _ = try await store.save(Data(content.utf8), at: path, expecting: .absent)
-                } catch GraphiteError.conflict {
-                    // Made meanwhile, as when Daily Note is pressed twice: that note opens.
-                    await open(path, placement: placement)
-                    return
-                }
-                refreshIndex(for: [path])
-                await open(path, placement: placement)
-                await showInListings(path)
-                return
+            guard try await !store.fileExists(path) else { return (path, false) }
+            let content = try await newDailyNoteContent(at: path, date: date, settings: settings, store: store)
+            try await store.createDirectory(path.parent)
+            do {
+                _ = try await store.save(Data(content.utf8), at: path, expecting: .absent)
+            } catch GraphiteError.conflict {
+                return (path, false) // Made meanwhile, as when Daily Note is pressed twice: that note opens.
             }
-            await open(path, placement: placement)
-        } catch { errorMessage.report(error) }
+            refreshIndex(for: [path])
+            return (path, true)
+        } catch {
+            errorMessage.report(error)
+            return nil
+        }
     }
 
     /// What a new daily note for `date` starts with: its template rendered, with `{{events}}` filled in while the Calendar

@@ -6,8 +6,8 @@
  *              notes the vault offers, found as they are typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -112,6 +112,7 @@ struct BaseRelationPicker: View {
     let editing: BaseRelationEditing
     @Bindable var state: BaseRelationPickerState
     @State private var query = ""
+    @State private var repeatedClick = RepeatedClick()
 
     var body: some View {
         Section {
@@ -123,7 +124,9 @@ struct BaseRelationPicker: View {
                     Label(choice.title, systemImage: choice.path == nil ? "questionmark.square.dashed" : "doc.text")
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    Button("Remove \(choice.title)", systemImage: "minus.circle.fill") { state.remove(choice) }
+                    Button("Remove \(choice.title)", systemImage: "minus.circle.fill") {
+                        if !repeatedClick.takesPress() { state.remove(choice) }
+                    }
                         .help("Remove \(choice.title)")
                         .labelStyle(.iconOnly)
                         .foregroundStyle(.red)
@@ -137,7 +140,9 @@ struct BaseRelationPicker: View {
             TextField("Search Notes", text: $query)
                 .literalTextEntry()
             ForEach(state.candidates) { candidate in
-                Button { Task { await state.toggle(candidate, editing: editing) } } label: {
+                // A double click chooses the note once: its second click would remove it again, or choose the note that
+                // moved into its place as the chosen one was listed above.
+                Button { if !repeatedClick.takesPress() { Task { await state.toggle(candidate, editing: editing) } } } label: {
                     candidateRow(candidate)
                 }
                 .buttonStyle(.borderless)

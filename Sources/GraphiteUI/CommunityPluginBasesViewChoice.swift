@@ -6,8 +6,8 @@
  *              plugins start, an offer to turn plugins on while they are off, or that the type is unsupported.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 26/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -29,7 +29,10 @@ extension CommunityPluginHost {
     /// with no vault open.
     var turnOnOfferWhilePluginsAreOff: CommunityPluginsTurnOnOffer? {
         guard hostWhilePluginsAreOn == nil, workspace?.currentVaultIdentifier != nil else { return nil }
-        return CommunityPluginsTurnOnOffer { [weak self] in self?.requestedSettingsPlugin = "" }
+        return CommunityPluginsTurnOnOffer { [weak self] in
+            self?.requestedSettingsWindow = nil // Asked by the person, not by a plugin acting on a window.
+            self?.requestedSettingsPlugin = ""
+        }
     }
 }
 

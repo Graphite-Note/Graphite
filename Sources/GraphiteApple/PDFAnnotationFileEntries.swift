@@ -24,10 +24,8 @@ struct PDFAnnotationFileEntries {
     /// The dictionary of the annotation on its page's file: the one with its `/NM` name, or,
     /// for an unnamed one, the only annotation of its subtype with its rectangle.
     init?(of annotation: PDFAnnotation) {
-        guard let page = annotation.page, let pageDictionary = page.pageRef?.dictionary else { return nil }
-        let reading: (richText: String?, entries: [String: PDFPreservedValue])? = withExtendedLifetime(page) {
-            guard let dictionary = Self.fileDictionary(of: annotation, in: pageDictionary) else { return nil }
-            return (Self.text("RC", in: dictionary), Self.preservedEntries(of: dictionary))
+        let reading: (richText: String?, entries: [String: PDFPreservedValue])? = Self.withFileDictionary(of: annotation) { dictionary in
+            (Self.text("RC", in: dictionary), Self.preservedEntries(of: dictionary))
         }
         guard let reading else { return nil }
         richText = reading.richText
@@ -37,14 +35,18 @@ struct PDFAnnotationFileEntries {
     /// The text of a note or a text box that starts with a slash, in a file saved before `TextBoxRichTextPromotion` wrote
     /// such text as a string: a name, which PDFKit reads as no text at all. Nil for any other annotation.
     static func contentsWrittenAsName(of annotation: PDFAnnotation) -> String? {
-        guard annotation.contents == nil, PDFNote.isNote(annotation) || annotation.type == PDFTextBox.annotationTypeName,
-              let page = annotation.page, let pageDictionary = page.pageRef?.dictionary else { return nil }
-        return withExtendedLifetime(page) {
+        guard annotation.contents == nil, PDFNote.isNote(annotation) || annotation.type == PDFTextBox.annotationTypeName else { return nil }
+        return withFileDictionary(of: annotation) { dictionary in
             var name: UnsafePointer<CChar>?
-            guard let dictionary = fileDictionary(of: annotation, in: pageDictionary), CGPDFDictionaryGetName(dictionary, "Contents", &name),
-                  let name else { return nil }
+            guard CGPDFDictionaryGetName(dictionary, "Contents", &name), let name else { return nil }
             return TextBoxRichTextPromotion.text(spelledBy: String(cString: name))
         }
+    }
+
+    /// What `reading` takes from the dictionary `init(of:)` reads, while the file it is in is open; nil without one.
+    static func withFileDictionary<Reading>(of annotation: PDFAnnotation, _ reading: (CGPDFDictionaryRef) -> Reading?) -> Reading? {
+        guard let page = annotation.page, let pageDictionary = page.pageRef?.dictionary else { return nil }
+        return withExtendedLifetime(page) { fileDictionary(of: annotation, in: pageDictionary).flatMap(reading) }
     }
 
     private static func fileDictionary(of annotation: PDFAnnotation, in pageDictionary: CGPDFDictionaryRef) -> CGPDFDictionaryRef? {

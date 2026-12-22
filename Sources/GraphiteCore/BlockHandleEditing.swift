@@ -110,11 +110,15 @@ public enum BlockHandleEditing {
         else { return nil }
         let unit = movingUnit(of: block, in: text)
         let leftSeparator = separator(takingOut: block, lines: unit.range, of: text)
-        let remaining = text.replacingCharacters(in: unit.range, with: leftSeparator) as NSString
-        let shiftedDestination = destination > unit.range.location ? destination - unit.range.length + leftSeparator.utf16.count : destination
+        let withoutBlock = text.replacingCharacters(in: unit.range, with: leftSeparator) as NSString
+        var remaining = fencingCode(leftUnderAListAt: unit.range.location + leftSeparator.utf16.count, in: withoutBlock, takingOut: unit.range, of: text)
+        // A place below the block moves by what was taken out above it.
+        let shiftedDestination = destination > unit.range.location ? destination - text.length + remaining.length : destination
+        if block.kind == .listItem { remaining = fencingCode(at: shiftedDestination, in: remaining) }
         let lineBreak = lineBreak(of: text)
+        let moved = codeInAListItem(block, text: unit.blockText, in: text) ?? (block, unit.blockText)
         let blockText = block.kind == .listItem ? reindented(unit.blockText, at: shiftedDestination, in: remaining)
-            : indentedForItsPlace(block, text: unit.blockText, at: shiftedDestination, in: remaining)
+            : indentedForItsPlace(moved.block, text: moved.blockText, at: shiftedDestination, in: remaining)
         let firstLine = line(at: 0, in: blockText as NSString)
         if shiftedDestination >= remaining.length {
             // At the end: the note's text up to its last block, the separation, the block, then
@@ -163,7 +167,7 @@ public enum BlockHandleEditing {
     }
 
     /// Whether the line that starts at `location` has text right above it, the note's properties aside.
-    private static func touchesText(aboveLineAt location: Int, in text: NSString) -> Bool {
+    static func touchesText(aboveLineAt location: Int, in text: NSString) -> Bool {
         guard location > 0, location != FrontmatterLocator.length(in: text) else { return false }
         return !isBlank(text.lineRange(for: NSRange(location: location - 1, length: 0)), in: text)
     }
@@ -259,13 +263,17 @@ public enum BlockHandleEditing {
     public static func deleting(_ block: HandleBlock, in text: NSString) -> MarkdownTextEdit {
         let unit = movingUnit(of: block, in: text)
         let leftSeparator = separator(takingOut: block, lines: unit.range, of: text)
-        let (result, addedLength) = keepingOutOfProperties(text.replacingCharacters(in: unit.range, with: leftSeparator) as NSString, madeFrom: text)
+        let withoutBlock = text.replacingCharacters(in: unit.range, with: leftSeparator) as NSString
+        let (result, addedLength) = keepingOutOfProperties(withoutBlock, madeFrom: text)
         if addedLength > 0 {
             // Only the note's first block leaves a rule on the first line, so the empty line takes the block's place.
             return MarkdownTextEdit(range: unit.range, replacement: result.substring(to: addedLength),
                                     selectionAfter: NSRange(location: addedLength, length: 0))
         }
         let cursor = min(unit.range.location, text.length - unit.range.length)
+        let withCodeFenced = fencingCode(leftUnderAListAt: unit.range.location + leftSeparator.utf16.count, in: withoutBlock, takingOut: unit.range, of: text)
+        if withCodeFenced != withoutBlock,
+           let edit = smallestEdit(from: text, to: withCodeFenced, selectionAfter: NSRange(location: cursor, length: 0)) { return edit }
         return MarkdownTextEdit(range: unit.range, replacement: leftSeparator, selectionAfter: NSRange(location: cursor, length: 0))
     }
 

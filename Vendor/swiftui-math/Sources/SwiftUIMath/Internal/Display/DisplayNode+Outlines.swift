@@ -20,13 +20,24 @@ import Foundation
 /// draws through RenderBox, which starts a Metal device that holds about 200 MB while a note
 /// scrolls. The outlines are vector, so a formula stays sharp in a PDF.
 struct MathOutlines {
-  /// A part of the formula drawn in one color; nil is the view's foreground.
+  /// A part of the formula drawn in one color; nil is the view's foreground, or its tint in a link.
   struct Part {
     let color: CGColor?
     let path: CGMutablePath
+    var isLink = false
+  }
+
+  /// A part of the formula that `\href` makes a link, and the room it takes.
+  struct Link {
+    let address: String
+    let frame: CGRect
   }
 
   private(set) var parts: [Part] = []
+  /// Every link of the formula, one inside another after the outer one.
+  private(set) var links: [Link] = []
+  /// Whether what is being added belongs to a link.
+  private var isInLink = false
   /// How many of the first parts are backgrounds, which lie under everything else.
   private var backgroundCount = 0
 
@@ -45,6 +56,13 @@ struct MathOutlines {
     switch node {
     case let list as Math.DisplayList:
       let listTransform = CGAffineTransform(translationX: list.position.x, y: list.position.y).concatenating(transform)
+      let wasInLink = isInLink
+      defer { isInLink = wasInLink }
+      if let address = list.linkAddress {
+        isInLink = true
+        let room = CGRect(x: 0, y: -list.descent, width: list.width, height: list.ascent + list.descent)
+        links.append(Link(address: address, frame: room.applying(listTransform)))
+      }
       for child in list.children { add(child, transform: listTransform, color: color, usesFormulaColors: usesFormulaColors) }
     case let textRun as Math.DisplayTextRun:
       addText(textRun, transform: transform, color: color)
@@ -141,7 +159,8 @@ struct MathOutlines {
 
   private mutating func path(for color: CGColor?) -> CGMutablePath {
     if let index = parts[backgroundCount...].firstIndex(where: { part in
-      switch (part.color, color) {
+      guard part.isLink == isInLink else { return false }
+      return switch (part.color, color) {
       case (nil, nil): true
       case let (partColor?, color?): partColor == color
       default: false
@@ -149,7 +168,7 @@ struct MathOutlines {
     }) {
       return parts[index].path
     }
-    let part = Part(color: color, path: CGMutablePath())
+    let part = Part(color: color, path: CGMutablePath(), isLink: isInLink)
     parts.append(part)
     return part.path
   }

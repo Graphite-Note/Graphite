@@ -2,8 +2,8 @@
  * File: LaTeXChemistry.swift
  * --------------------------
  * Layer: Core
- * Description: Writes the simple chemical formulas of `\ce{…}` (mhchem) in the LaTeX the typesetter
- *              knows; any other `\ce` stays as its source.
+ * Description: Writes the chemical formulas of `\ce{…}` (mhchem) that are read here in the LaTeX the
+ *              typesetter knows; any other `\ce` stays as its source.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -13,19 +13,22 @@
 import Foundation
 
 /// The part of mhchem's notation that is certain: elements and groups with their counts and charges (`SO4^2-`,
-/// `[Fe(CN)6]^3-`, `Fe^{3+}`), amounts (`2H2O`, `1/2 O2`), isotopes (`^{227}_{90}Th`), states (`(aq)`), bonds (`C=O`),
-/// the arrows `->`, `<-`, `<->` and `<=>` with text or formulas over and under them, `+` and `=` between spaces, gas and
-/// precipitate arrows, and crystal water (`CuSO4*5H2O`). mhchem's meaning of a sign depends on what is around it, so
-/// everything else, such as variables, oxidation numbers and commands, is refused rather than drawn wrong.
+/// `[Fe(CN)6]^3-`, `Fe^{3+}`), oxidation numbers (`Fe^{II}`), amounts (`2H2O`, `1/2 O2`), isotopes (`^{227}_{90}Th`), states
+/// (`(aq)`), bonds (`C=O`), the arrows `->`, `<-`, `<->` and `<=>` with text or formulas over and under them, `+` and `=`
+/// between spaces, commas, gas and precipitate arrows, crystal water (`CuSO4*5H2O`), Greek letters, and small letters as
+/// variables (`n H2O`, `C_nH_{2n+2}`) or before a name (`n-Butane`). mhchem's meaning of a sign depends on what is around it,
+/// so everything else, such as `$…$` and other commands, is refused rather than drawn wrong.
 struct LaTeXChemistry {
     /// What stands before the position being read, which decides what a digit or a sign there means.
-    private enum Preceding {
+    enum Preceding {
         /// The beginning, or an operator, an arrow or an opening bracket.
         case nothing
         /// Letters or a closing bracket, which take a count and a charge.
         case element
         case count
         case charge
+        /// A numeral over an element, after which its count may still come.
+        case oxidationNumber
         case bond
         case amount
         /// A state or an arrow for a gas, after which only a space goes on.
@@ -38,18 +41,21 @@ struct LaTeXChemistry {
         (["<", "-", ">"], "leftrightarrow"), (["<", "=", ">"], "rightleftharpoons"),
         (["-", ">"], "rightarrow"), (["<", "-"], "leftarrow"), (["→"], "rightarrow"),
     ]
+    /// The hyphen of a name, `n-Butane`, which is shorter than a bond.
+    static let hyphen = "\\text{-}"
     /// Gives a count or a charge the height it has beside a capital letter, whatever it stands beside.
-    private static let scriptBase = "{\\vphantom{A}}"
+    static let scriptBase = "{\\vphantom{A}}"
 
-    private let characters: [Character]
-    private var position = 0
-    private var output = ""
-    private var preceding = Preceding.nothing
+    let characters: [Character]
+    var position = 0
+    var output = ""
+    var preceding = Preceding.nothing
     /// Two formulas side by side, such as `A B`, have a space between them.
-    private var hasPendingSpace = false
-    private var hasPendingAmount = false
+    var hasPendingSpace = false
+    var hasPendingAmount = false
     private var openBrackets: [Character] = []
-    private var lastElementIsOneSmallLetter = false
+    var lastElementIsOneSmallLetter = false
+    var lastElementIsOneSmallGreekLetter = false
 
     /// `formula`, the argument of `\ce`, as LaTeX without `\ce`; nil when it is not one of the simple formulas.
     static func latex(for formula: ArraySlice<Character>) -> String? {
@@ -73,7 +79,7 @@ struct LaTeXChemistry {
                 isRead = true
             } else if let arrow = Self.arrows.first(where: { arrow in characters[position...].starts(with: arrow.written) }) {
                 isRead = readArrow(arrow.command, length: arrow.written.count)
-            } else if character.isASCII, character.isLetter {
+            } else if character == "\\" || Self.isLetter(character) {
                 isRead = readElement()
             } else if character.isASCII, character.isNumber {
                 isRead = readNumber()
@@ -89,7 +95,7 @@ struct LaTeXChemistry {
         while position < characters.count, characters[position].isWhitespace { position += 1 }
         switch preceding {
         case .nothing, .amount: break
-        case .bond, .space, .element, .count, .charge, .mark:
+        case .bond, .space, .element, .count, .charge, .oxidationNumber, .mark:
             hasPendingSpace = true
             preceding = .space
         }
@@ -99,54 +105,12 @@ struct LaTeXChemistry {
         offset >= characters.count || characters[offset].isWhitespace
     }
 
-    /// Letters as they stand, upright. Small letters alone are a word over an arrow, or an electron; before a capital
-    /// letter one is a variable amount (`n H2O`), which is slanted and not read here.
-    private mutating func readElement() -> Bool {
-        let nameStart = position
-        while position < characters.count, characters[position].isASCII, characters[position].isLetter { position += 1 }
-        let name = characters[nameStart..<position]
-        if name == ["v"], preceding == .space, isAtSpaceOrEnd(position) { return writeGasOrPrecipitateArrow("\\downarrow ") }
-        lastElementIsOneSmallLetter = false
-        if characters[nameStart].isLowercase {
-            guard preceding == .nothing || preceding == .space, name != ["v"], name.allSatisfy(\.isLowercase) else { return false }
-            let nextOffset = characters[position...].firstIndex { character in !character.isWhitespace }
-            if name.count == 1, let nextOffset, characters[nextOffset].isUppercase { return false }
-            lastElementIsOneSmallLetter = name.count == 1
-        }
-        guard preceding != .mark else { return false }
-        writeSpaceAndAmount()
-        output += "\\mathrm{" + String(name) + "}"
-        preceding = .element
-        return true
+    func isAtSpaceCommaOrEnd(_ offset: Int) -> Bool {
+        isAtSpaceOrEnd(offset) || characters[offset] == "," || characters[offset] == ";"
     }
 
-    /// A count after an element, or an amount before a formula: `2`, `0.5` or `1/2`.
-    private mutating func readNumber() -> Bool {
-        if preceding == .element {
-            output += Self.scriptBase + "_{" + readDigits() + "}"
-            preceding = .count
-            return true
-        }
-        guard preceding == .nothing || preceding == .space else { return false }
-        if hasPendingSpace { writeSpaceAndAmount() }
-        var amount = readDigits()
-        if position + 1 < characters.count, "./".contains(characters[position]), characters[position + 1].isASCII, characters[position + 1].isNumber {
-            let isFraction = characters[position] == "/"
-            position += 1
-            let secondNumber = readDigits()
-            amount = isFraction ? "\\tfrac{" + amount + "}{" + secondNumber + "}" : amount + "." + secondNumber
-        }
-        if position < characters.count, characters[position].isLowercase || "^_-+/.,".contains(characters[position]) { return false }
-        output += amount
-        hasPendingAmount = true
-        preceding = .amount
-        return true
-    }
-
-    private mutating func readDigits() -> String {
-        let start = position
-        while position < characters.count, characters[position].isASCII, characters[position].isNumber { position += 1 }
-        return String(characters[start..<position])
+    func isAt(_ offset: Int, where condition: (Character) -> Bool) -> Bool {
+        offset < characters.count && condition(characters[offset])
     }
 
     private mutating func readSign(_ sign: Character) -> Bool {
@@ -154,8 +118,8 @@ struct LaTeXChemistry {
         case "+", "-", "=", "#":
             return readOperatorChargeOrBond(sign)
         case "^", "_":
-            if preceding == .element || preceding == .count { return readScripts() }
-            if sign == "^", preceding == .space, isAtSpaceOrEnd(position + 1) {
+            if preceding == .element || preceding == .count || sign == "_" && preceding == .oxidationNumber { return readScripts() }
+            if sign == "^", preceding == .space, isAtSpaceCommaOrEnd(position + 1) {
                 position += 1
                 return writeGasOrPrecipitateArrow("\\uparrow ")
             }
@@ -164,12 +128,15 @@ struct LaTeXChemistry {
             return readState() || openBracket(sign)
         case ")", "]":
             guard openBrackets.popLast() == (sign == ")" ? "(" : "["),
-                  preceding == .element || preceding == .count || preceding == .charge else { return false }
+                  [.element, .count, .charge, .oxidationNumber].contains(preceding) else { return false }
             output.append(sign)
             position += 1
             preceding = .element
             lastElementIsOneSmallLetter = false
+            lastElementIsOneSmallGreekLetter = false
             return true
+        case ",", ";":
+            return readComma(sign)
         case ".", "*", "·", "•", "⋅":
             guard preceding != .nothing, preceding != .bond, preceding != .amount else { return false }
             position += 1
@@ -182,6 +149,18 @@ struct LaTeXChemistry {
         default:
             return false
         }
+    }
+
+    /// A comma, with more room after it when a space follows it outside brackets.
+    private mutating func readComma(_ comma: Character) -> Bool {
+        guard preceding != .nothing, preceding != .amount, preceding != .bond else { return false }
+        position += 1
+        let isSpaced = isAt(position, where: \.isWhitespace) && openBrackets.isEmpty
+        while isAt(position, where: \.isWhitespace) { position += 1 }
+        output += "\\mathord{\(comma)}\\hspace{\(isSpaced ? 6 : 3)mu}"
+        hasPendingSpace = false
+        preceding = .nothing
+        return true
     }
 
     /// `+` between spaces is an operator, right after an element its charge, and `-`, `=` and `#` between elements are bonds.
@@ -201,56 +180,94 @@ struct LaTeXChemistry {
                 preceding = .charge
                 return true
             }
-            guard !lastElementIsOneSmallLetter, position < characters.count,
-                  characters[position].isUppercase || "([".contains(characters[position]) else { return false }
+            if sign == "-", preceding == .element, isAt(position, where: Self.isDigit) { return readMassNumber() }
+            if sign == "-", lastElementIsOneSmallGreekLetter { return writeHyphenOfName() }
+            guard !lastElementIsOneSmallLetter, isNamePart(at: position), !isOrbitalAlone(at: position) else { return false }
             output += sign == "#" ? "\\mathord{\\equiv}" : "\\mathord{\(sign)}"
             preceding = .bond
             return true
-        case .charge, .bond, .mark:
+        case .charge:
+            return sign == "-" && lastElementIsOneSmallGreekLetter && writeHyphenOfName()
+        case .oxidationNumber, .bond, .mark:
             return false
         }
     }
 
+    /// The hyphen after a Greek letter, `\mu-Cl`, which was read.
+    private mutating func writeHyphenOfName() -> Bool {
+        guard isNamePart(at: position) else { return false }
+        output += Self.hyphen
+        preceding = .nothing
+        return true
+    }
+
+    /// `C-14`, whose hyphen was read.
+    private mutating func readMassNumber() -> Bool {
+        output += Self.hyphen + readDigits()
+        preceding = .charge
+        lastElementIsOneSmallGreekLetter = false
+        return !isAt(position) { character in Self.isLetter(character) || "\\-+.,^_".contains(character) }
+    }
+
+    /// `s`, `p`, `d` or `sp` and no more, which mhchem sets apart from a bond's other end.
+    private func isOrbitalAlone(at offset: Int) -> Bool {
+        let letters = characters[offset...].prefix(while: Self.isLetter)
+        return ["s", "p", "d", "sp"].contains(String(letters))
+    }
+
     /// Whether a `-` that ends at `offset` is a charge, not a bond: nothing follows it that it could bind to.
     private func endsCharge(at offset: Int) -> Bool {
-        isAtSpaceOrEnd(offset) || characters[offset] == "]" || stateEnd(from: offset) != nil
+        isAtSpaceCommaOrEnd(offset) || characters[offset] == "]" || stateEnd(from: offset) != nil
     }
 
     /// The count and the charge written after an element with `_` and `^`.
     private mutating func readScripts() -> Bool {
         guard characters[position] == "^" else {
-            guard preceding == .element, let count = readScript(), count.allSatisfy(\.isNumber) else { return false }
-            output += Self.scriptBase + "_{" + count + "}"
+            guard preceding != .count, let count = readScript().flatMap(LaTeXChemistryScript.init(count:)) else { return false }
+            output += Self.scriptBase + "_{" + count.latex + "}"
             preceding = .count
             return true
         }
-        guard let charge = readScript(), let last = charge.last else { return false }
-        output += Self.scriptBase + "^{" + charge + "}"
-        if preceding == .element, position < characters.count, characters[position] == "_" {
+        guard let charge = readScript().flatMap(LaTeXChemistryScript.init(charge:)) else { return false }
+        output += Self.scriptBase + "^{" + charge.latex + "}"
+        if charge.isOxidationNumber {
+            preceding = .oxidationNumber
+            return true
+        }
+        if preceding == .element, isAt(position, where: { character in character == "_" }) {
             // Written this way around, the count stands right under the charge.
-            guard let count = readScript(), count.allSatisfy(\.isNumber) else { return false }
-            output += "_{" + count + "}"
+            guard let count = readScript().flatMap(LaTeXChemistryScript.init(count:)) else { return false }
+            output += "_{" + count.latex + "}"
         }
         preceding = .charge
         // After digits alone, more letters are an isotope's.
-        return position >= characters.count || !(characters[position].isNumber || last.isNumber && characters[position].isLetter)
+        let endsInDigit = charge.latex.last?.isNumber == true
+        return !isAt(position) { character in character.isNumber || endsInDigit && (Self.isLetter(character) || character == "\\") }
     }
 
-    /// The digits and the sign after the `^` or `_` at `position`, with or without braces; nil when it holds anything else.
+    /// What the `^` or `_` at `position` holds: all in the braces after it, or digits or one small letter, and the sign of a charge.
+    /// Nil when it holds nothing.
     private mutating func readScript() -> String? {
         let isCharge = characters[position] == "^"
         position += 1
-        let isBraced = position < characters.count && characters[position] == "{"
-        if isBraced { position += 1 }
+        if isAt(position, where: { character in character == "{" }) {
+            guard let end = characters[position...].firstIndex(of: "}") else { return nil }
+            let script = String(characters[(position + 1)..<end])
+            position = end + 1
+            return script
+        }
         var script = readDigits()
-        if isCharge, position < characters.count, Self.signs.contains(characters[position]) {
-            guard isBraced || script.isEmpty || characters[position] == "+" || endsCharge(at: position + 1) else { return nil }
-            script.append(characters[position])
+        if script.isEmpty, isAt(position, where: Self.isSmallLatinLetter) {
+            script = String(characters[position])
             position += 1
         }
-        if isBraced {
-            guard position < characters.count, characters[position] == "}" else { return nil }
-            position += 1
+        if isCharge, isAt(position, where: Self.signs.contains) {
+            if script.isEmpty || characters[position] == "+" || endsCharge(at: position + 1) {
+                script.append(characters[position])
+                position += 1
+            } else if !lastElementIsOneSmallGreekLetter {
+                return nil
+            }
         }
         return script.isEmpty ? nil : script
     }
@@ -260,7 +277,7 @@ struct LaTeXChemistry {
         guard preceding == .nothing || preceding == .space else { return false }
         var numbers: [Character: String] = [:]
         while position < characters.count, let sign = "^_".first(where: { sign in sign == characters[position] }) {
-            guard numbers[sign] == nil, let number = readScript(), number.allSatisfy(\.isNumber) else { return false }
+            guard numbers[sign] == nil, let number = readScript(), !number.isEmpty, number.allSatisfy(\.isNumber) else { return false }
             numbers[sign] = number
         }
         guard position < characters.count, characters[position].isUppercase else { return false }
@@ -302,11 +319,11 @@ struct LaTeXChemistry {
         guard offset < characters.count, characters[offset] == "(" else { return nil }
         let letters = characters[(offset + 1)...].prefix { character in character.isASCII && character.isLowercase }
         guard (1...3).contains(letters.count), letters.endIndex < characters.count, characters[letters.endIndex] == ")",
-              isAtSpaceOrEnd(letters.endIndex + 1) else { return nil }
+              isAtSpaceCommaOrEnd(letters.endIndex + 1) else { return nil }
         return letters.endIndex + 1
     }
 
-    private mutating func writeGasOrPrecipitateArrow(_ arrow: String) -> Bool {
+    mutating func writeGasOrPrecipitateArrow(_ arrow: String) -> Bool {
         output += " " + arrow
         hasPendingSpace = false
         preceding = .mark
@@ -322,7 +339,7 @@ struct LaTeXChemistry {
         while labels.count < 2, position < characters.count, characters[position] == "[" {
             guard let labelEnd = characters[position...].firstIndex(of: "]") else { return false }
             let label = characters[(position + 1)..<labelEnd]
-            guard let latex = label.isEmpty ? "" : label.elementsEqual("\\Delta") ? "\\Delta" : Self.latex(for: label) else { return false }
+            guard let latex = label.isEmpty ? "" : Self.latex(for: label) else { return false }
             labels.append(latex)
             position = labelEnd + 1
         }
@@ -347,7 +364,7 @@ struct LaTeXChemistry {
     }
 
     /// What the next element is set apart by: from the formula before it, or from its amount.
-    private mutating func writeSpaceAndAmount() {
+    mutating func writeSpaceAndAmount() {
         if hasPendingSpace { output += "\\ " }
         if hasPendingAmount { output += "\\," }
         hasPendingSpace = false

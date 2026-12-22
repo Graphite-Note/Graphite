@@ -30,7 +30,7 @@ extension Math.Parser {
     switch command {
     case "boxed", "fbox", "bbox", "textcircled", "cancel", "bcancel", "xcancel", "phantom", "hphantom",
       "vphantom", "overset", "underset", "stackrel", "xrightarrow", "xleftarrow",
-      "xleftrightarrow", "overrightarrow", "overleftarrow", "overleftrightarrow", "middle":
+      "xleftrightarrow", "overrightarrow", "overleftarrow", "overleftrightarrow", "middle", "href":
       return true
     default:
       return classCommands[command] != nil || sizedDelimiter(command) != nil
@@ -108,6 +108,12 @@ extension Math.Parser {
       let decorated = DecoratedList(decoration: .middleDelimiter)
       decorated.nucleus = boundary.nucleus
       return decorated
+    case "href":
+      guard let address = readWrittenArgument() else {
+        setError(.mismatchedBraces, message: "Missing address for \\href")
+        return nil
+      }
+      return DecoratedList(decoration: .link(address: address), innerList: buildInternal(true))
     default:
       return nil
     }

@@ -6,8 +6,8 @@
  *              replaced, new pages added, the reader's edits and deletions kept (Docs/Guide-vault-todo.md, section 7).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -143,12 +143,44 @@ final class GuideVaultCopyUpdateTests: XCTestCase {
         XCTAssertEqual(changes["Start here.md"], .replaced, "An earlier pack's version, recognized without a record.")
     }
 
-    func testRunningTheUpdateAgainChangesNothingAndReusesTheVersionBeside() throws {
+    func testRunningAnInterruptedUpdateAgainChangesNothingAndReusesTheVersionBeside() throws {
+        try Data("Changed.".utf8).write(to: copyFolder.appendingPathComponent("Start here.md"))
+        _ = try update(previousFileNames: Set(earlierFiles.keys), previousFileHashes: hashes(of: earlierPack))
+        // Stopped before the copy was recorded as brought up to the newer pack.
+        let second = try update(previousFileNames: Set(earlierFiles.keys), previousFileHashes: hashes(of: earlierPack))
+        XCTAssertEqual(second, ["Start here.md": .keptWithNewVersionBeside(besidePath: "Start here (Guide update).md")])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copyFolder.appendingPathComponent("Start here (Guide update) 2.md").path))
+    }
+
+    /// A note the Guide had changed once came again beside the reader's own at every later update, also after the reader
+    /// had taken over what was new and deleted it.
+    func testAVersionTheReaderWasShownDoesNotComeAgainWithALaterPack() throws {
+        try Data("Changed.".utf8).write(to: copyFolder.appendingPathComponent("Start here.md"))
+        _ = try update(previousFileNames: Set(earlierFiles.keys), previousFileHashes: hashes(of: earlierPack))
+        let beside = copyFolder.appendingPathComponent("Start here (Guide update).md")
+        try FileManager.default.removeItem(at: beside)
+
+        // A later pack with the same version of the note.
+        let shownPack = try Self.pack(of: root.appendingPathComponent("newer"), revision: "newer")
+        XCTAssertEqual(try update(previousFileNames: Set(newerFiles.keys), previousFileHashes: hashes(of: shownPack)), [:])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: beside.path))
+        XCTAssertEqual(try text("Start here.md"), "Changed.")
+
+        // One with another version of it.
+        var hashesOfAnotherVersion = hashes(of: shownPack)
+        hashesOfAnotherVersion["Start here.md"] = "the version before"
+        XCTAssertEqual(try update(previousFileNames: Set(newerFiles.keys), previousFileHashes: hashesOfAnotherVersion),
+                       ["Start here.md": .keptWithNewVersionBeside(besidePath: "Start here (Guide update).md")])
+        XCTAssertEqual(try text("Start here (Guide update).md"), "# Welcome, with dashboards")
+        XCTAssertEqual(try text("Start here.md"), "Changed.")
+    }
+
+    /// A copy brought up to its pack before the versions were recorded: the one still beside the note was shown then.
+    func testAVersionStillBesideTheNoteIsNotAnnouncedAgainWhenOnlyFileNamesWereRecorded() throws {
         try Data("Changed.".utf8).write(to: copyFolder.appendingPathComponent("Start here.md"))
         _ = try update(previousFileNames: Set(earlierFiles.keys))
-        let second = try update(previousFileNames: Set(newerFiles.keys))
-        XCTAssertEqual(second, ["Start here.md": .keptWithNewVersionBeside(besidePath: "Start here (Guide update).md")])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: copyFolder.appendingPathComponent("Start here (Guide update 2).md").path))
+        XCTAssertEqual(try text("Start here (Guide update).md"), "# Welcome, with dashboards")
+        XCTAssertEqual(try update(previousFileNames: Set(newerFiles.keys)), [:])
     }
 
     func testTheSummaryNamesTheNewPagesTheUpdatedCountAndTheKeptChanges() {
@@ -172,14 +204,19 @@ final class GuideVaultCopyUpdateTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func update(previousFileNames: Set<String>?) throws -> [String: GuideVaultCopyUpdate.Change] {
+    private func hashes(of pack: AddOnPack) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: pack.files.map { file in (file.name, file.sha256) })
+    }
+
+    private func update(previousFileNames: Set<String>?,
+                        previousFileHashes: [String: String]? = nil) throws -> [String: GuideVaultCopyUpdate.Change] {
         let newerFolder = root.appendingPathComponent("newer", isDirectory: true)
         if !FileManager.default.fileExists(atPath: newerFolder.path) { _ = try write(newerFiles, into: "newer") }
         let newerPack = try Self.pack(of: newerFolder, revision: "newer")
         let currentHashes = Set(newerPack.files.map { file in file.name + file.sha256 })
         return try GuideVaultCopyUpdate(packFolder: newerFolder, copyFolder: copyFolder, files: newerPack.files,
                                         earlierFiles: earlierPack.files.filter { file in !currentHashes.contains(file.name + file.sha256) },
-                                        previousFileNames: previousFileNames).apply()
+                                        previousFileNames: previousFileNames, previousFileHashes: previousFileHashes).apply()
     }
 
     private func write(_ files: [String: String], into folderName: String) throws -> URL {

@@ -5,8 +5,8 @@
  * Description: The items of a list property as chips and links, and the layout that wraps them like words.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.6
- * Date: 14/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -24,6 +24,7 @@ struct PropertyItems: View {
     /// The phone's remove buttons take a 44-point square, Apple's minimum touch target.
     var hasLargeRemoveTargets = false
     let commit: ([String]) -> Void
+    @State private var repeatedClick = RepeatedClick()
     @Environment(\.accent) private var accent
     @Environment(\.self) private var environment
     /// Opens a search for a tag; nil where the note's tags lead nowhere.
@@ -81,7 +82,8 @@ struct PropertyItems: View {
 
     @ViewBuilder private func removeButton(for itemIndex: Int, item: String) -> some View {
         if isEditable {
-            Button { remove(at: itemIndex) } label: {
+            // The next item takes the removed one's place, under the second click of a double click.
+            Button { if !repeatedClick.takesPress() { remove(at: itemIndex) } } label: {
                 // Quiet, so the tag's name reads first; the touch area reaches past the
                 // small glyph to about 30 points, beyond Apple's 28-point minimum, and on the phone to 44.
                 Image(systemName: "xmark").font(.caption2.weight(.semibold)).opacity(0.6)

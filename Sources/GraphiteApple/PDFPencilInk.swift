@@ -5,8 +5,8 @@
  * Description: Identifies a PencilKit stroke's visible state without comparing its points.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 16/12/2026
+ * Version: 1.0
+ * Date: 22/12/2026
  */
 import Foundation
 import PencilKit
@@ -172,6 +172,10 @@ public struct PDFPageInkTracker {
     /// Highlights saved as a solid band, read from a file: the next update writes them again,
     /// multiplied into the page. Viewing a page changes nothing in its file.
     private var strokeNamesToRewrite: Set<String> = []
+    /// True for a page read from a file with a stroke that shows ink the file has no annotation for: before HUNT-954 the
+    /// edges a narrow eraser leaves of a wide stroke got none, so only Graphite's canvas showed them. The next update
+    /// writes them; until then the page is as it was, as viewing it changes nothing in its file.
+    private var hasInkWithoutAnnotation = false
     /// Counts the updates, so a record archived in the background is known to be still the right one.
     private var updateCount = 0
 
@@ -188,11 +192,16 @@ public struct PDFPageInkTracker {
                                  decodedDrawing archivedDrawing: PKDrawing) -> (tracker: PDFPageInkTracker, drawing: PKDrawing)? {
         let record = editableGroup.record
         let recordedDrawing = withMonolineInkAgain(archivedDrawing, strokeNames: record.strokeNames, monolineStrokeNames: editableGroup.monolineStrokeNames)
-        let drawing = editableGroup.croppedPage?.placed(recordedDrawing, strokeNames: record.strokeNames) ?? recordedDrawing
+        let drawing = editableGroup.placement?.placed(recordedDrawing, strokeNames: record.strokeNames) ?? recordedDrawing
         var tracker = PDFPageInkTracker(group: editableGroup.group, knowsAnnotationNames: false)
         if editableGroup.hasStrokeNames {
             guard record.strokeNames.count == drawing.strokes.count else { return nil }
             for (stroke, name) in zip(drawing.strokes, record.strokeNames) {
+                if name.isEmpty, showsInk(stroke) {
+                    // Matches no name, so the next update converts it as a new stroke.
+                    tracker.hasInkWithoutAnnotation = true
+                    continue
+                }
                 tracker.namesByFingerprint[PDFStrokeFingerprint(stroke: stroke), default: []].append(name)
                 if stroke.ink.inkType == .marker, !name.isEmpty, !editableGroup.multipliedStrokeNames.contains(name) {
                     tracker.strokeNamesToRewrite.insert(name)
@@ -257,6 +266,7 @@ public struct PDFPageInkTracker {
             ? .strokes(Set(unmatchedNames.values.joined().filter { name in !name.isEmpty }).union(strokeNamesToRewrite))
             : .entireGroup
         strokeNamesToRewrite = []
+        hasInkWithoutAnnotation = false
         namesByFingerprint = matchedNames
         knowsAnnotationNames = true
         strokeNamesInDrawingOrder = strokeNames
@@ -270,10 +280,11 @@ public struct PDFPageInkTracker {
     /// record deferred, for a drawing whose one change is `stroke`, added after the
     /// `strokeIndex` strokes of the drawing last passed to the tracker: only that stroke is
     /// fingerprinted and converted, none of the others is looked at. Nil when the tracker
-    /// cannot vouch for the others, because its strokes are not yet matched to annotations
-    /// or it last saw another number of them; the caller then makes the full update.
+    /// cannot vouch for the others, because its strokes are not yet matched to annotations, one
+    /// of them is still to be written or it last saw another number of them; the caller then
+    /// makes the full update.
     public mutating func updateAppending(_ stroke: PKStroke, at strokeIndex: Int, pageIndex: Int, coordinates: PageCoordinates) -> PDFInkUpdate? {
-        guard knowsAnnotationNames, strokeNamesToRewrite.isEmpty, strokeIndex == strokeNamesInDrawingOrder.count else { return nil }
+        guard knowsAnnotationNames, strokeNamesToRewrite.isEmpty, !hasInkWithoutAnnotation, strokeIndex == strokeNamesInDrawingOrder.count else { return nil }
         updateCount += 1
         let portableStroke = Self.portableStroke(for: stroke, name: UUID().uuidString, coordinates: coordinates)
         // A stroke with nothing visible has no annotation, as in `update`.
@@ -312,6 +323,13 @@ public struct PDFPageInkTracker {
 
     private func editableRecord(for drawing: PKDrawing) -> PDFEditableInkRecord? {
         PDFDeferredInkRecordArchive(drawing: drawing, strokeNames: strokeNamesInDrawingOrder, updateCount: updateCount).archived()
+    }
+
+    /// Whether the eraser left any ink of a stroke, wherever it is on the page.
+    private static func showsInk(_ stroke: PKStroke) -> Bool {
+        let anyPage = CGRect(x: 0, y: 0, width: 1_000, height: 1_000)
+        guard let coordinates = try? PageCoordinates(cropBox: anyPage, overlaySize: anyPage.size) else { return false } // Never: the page has a size.
+        return portableStroke(for: stroke, name: "", coordinates: coordinates) != nil
     }
 
     /// One stroke as standard ink in page space: its visible pieces as `/InkList`

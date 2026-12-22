@@ -152,7 +152,7 @@ enum PDFInkAnnotationFactory {
         guard !segments.isEmpty, stroke.width.isFinite else { return nil }
         let color = CGColor(srgbRed: stroke.red, green: stroke.green, blue: stroke.blue, alpha: stroke.alpha)
         let outline = stroke.outline ?? []
-        let inkBounds = Self.inkBounds(of: stroke).insetBy(dx: -(stroke.width / 2 + boundsMargin), dy: -(stroke.width / 2 + boundsMargin))
+        let inkBounds = annotationBounds(of: stroke)
         let annotation: PDFAnnotation = outline.isEmpty
             ? PDFAnnotation(bounds: inkBounds, forType: .ink, withProperties: nil)
             : PDFOutlinedInkAnnotation(bounds: inkBounds, outlineSubpaths: outline, fillColor: color,
@@ -182,9 +182,10 @@ enum PDFInkAnnotationFactory {
         return annotation
     }
 
-    /// What a stroke's lines and outline cover, without the room around them its annotation gets.
-    static func inkBounds(of stroke: PortableInkStroke) -> CGRect {
+    /// The rectangle of a stroke's annotation: what its lines and outline cover, with room around them.
+    static func annotationBounds(of stroke: PortableInkStroke) -> CGRect {
         bounds(of: Array(finiteSegments(of: stroke).joined()) + Array((stroke.outline ?? []).joined()))
+            .insetBy(dx: -(stroke.width / 2 + boundsMargin), dy: -(stroke.width / 2 + boundsMargin))
     }
 
     private static func finiteSegments(of stroke: PortableInkStroke) -> [[CGPoint]] {
@@ -313,8 +314,8 @@ public struct PDFEditableInkGroup: Sendable, Equatable {
     public var multipliedStrokeNames: Set<String> = []
     /// The annotations of the group drawn with monoline ink, which the record's drawing gives back as pen ink.
     public var monolineStrokeNames: Set<String> = []
-    /// What tells whether another app cropped the page after the ink was written; nil on a page that shows all of itself.
-    var croppedPage: PDFCroppedPageInk?
+    /// Where the ink is on the page, by which its drawing is moved when another app cropped the page or moved ink since.
+    var placement: PDFInkPlacement?
     /// False for files written before stroke names were stored: the first edit then
     /// replaces the whole group, because strokes cannot be matched to annotations.
     public var hasStrokeNames: Bool { !record.strokeNames.isEmpty }
@@ -332,7 +333,7 @@ public struct PDFStoredInk: Sendable {
         let annotationNames: [String]
         let multipliedNames: [String]
         var monolineNames: [String] = []
-        var croppedPage: PDFCroppedPageInk?
+        var placement: PDFInkPlacement?
     }
 
     let candidates: [Candidate]
@@ -360,7 +361,7 @@ public struct PDFStoredInk: Sendable {
                   Set(namedStrokes).count == namedStrokes.count, Set(namedStrokes) == Set(annotationNames) else { continue }
             return PDFEditableInkGroup(group: candidate.group, record: PDFEditableInkRecord(drawingData: drawingData, strokeNames: strokeNames),
                                        multipliedStrokeNames: Set(candidate.multipliedNames), monolineStrokeNames: Set(candidate.monolineNames),
-                                       croppedPage: candidate.croppedPage)
+                                       placement: candidate.placement)
         }
         return nil
     }
@@ -408,23 +409,16 @@ public enum PDFInkGroups {
                 { annotation in annotation.value(forAnnotationKey: PDFPageManager.inkMultipliesKey) != nil }.compactMap(\.persistentName)
             let monolineNames = (combinedStrokes ?? []).filter(\.isMonoline).compactMap(\.name) + annotationsOfTheirOwn.filter
                 { annotation in annotation.value(forAnnotationKey: PDFPageManager.inkMonolineKey) != nil }.compactMap(\.persistentName)
-            let annotationNames = (combinedStrokes ?? []).map { stroke in stroke.name ?? "" }
-                + annotationsOfTheirOwn.map { annotation in annotation.persistentName ?? "" }
+            let namesOfTheirOwn = annotationsOfTheirOwn.map { annotation in annotation.persistentName ?? "" }
+            let annotationNames = (combinedStrokes ?? []).map { stroke in stroke.name ?? "" } + namesOfTheirOwn
+            let strokeBounds = Dictionary(zip(namesOfTheirOwn, annotationsOfTheirOwn.lazy.map(\.bounds))) { bounds, _ in bounds }
+            let placement = PDFInkPlacement(strokeBounds: strokeBounds, combinedInkGroup: carrier.combinedInkGroup,
+                                            cropBox: page.bounds(for: .cropBox), mediaBox: page.bounds(for: .mediaBox))
             candidates.append(PDFStoredInk.Candidate(group: group, encodedDrawing: encodedDrawing, encodedNames: encodedNames,
                                                      annotationNames: annotationNames, multipliedNames: multipliedNames, monolineNames: monolineNames,
-                                                     croppedPage: croppedPage(page, groupAnnotations: groupAnnotations)))
+                                                     placement: placement))
         }
         return PDFStoredInk(candidates: candidates, usesDefaultGroup: annotationsByGroup[defaultGroup] != nil)
-    }
-
-    private static func croppedPage(_ page: PDFPage, groupAnnotations: [PDFAnnotation]) -> PDFCroppedPageInk? {
-        let cropBox = page.bounds(for: .cropBox), mediaBox = page.bounds(for: .mediaBox)
-        guard cropBox != mediaBox else { return nil }
-        let namedBounds = groupAnnotations.compactMap { annotation in
-            annotation.persistentName.map { name in (name, annotation.combinedInkGroup?.firstStrokeBounds ?? annotation.bounds) }
-        }
-        return PDFCroppedPageInk(strokeBounds: Dictionary(namedBounds) { bounds, _ in bounds },
-                                 combinedInkGroup: groupAnnotations.first?.combinedInkGroup, cropBox: cropBox, mediaBox: mediaBox)
     }
 
     /// The group for new ink on a page without an editable group. It never reuses a

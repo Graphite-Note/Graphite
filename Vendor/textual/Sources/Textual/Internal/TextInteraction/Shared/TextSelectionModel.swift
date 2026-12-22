@@ -29,15 +29,16 @@
         withMutation(keyPath: \.selectedRange) {
           storedSelectedRange = newValue
         }
-        if newValue != nil {
-          coordinator?.modelDidSelectText(self)
-        }
+        coordinator?.modelDidChangeSelection(self)
         selectionDidChange?()
       }
     }
 
     @ObservationIgnored
     private var storedSelectedRange: TextRange?
+
+    /// Graphite patch 49: read without observing the selection.
+    var hasSelection: Bool { storedSelectedRange != nil }
 
     @ObservationIgnored
     var selectionWillChange: (() -> Void)?
@@ -55,7 +56,7 @@
     var exclusionRects: [CGRect] = []
 
     @ObservationIgnored
-    private weak var coordinator: TextSelectionCoordinator?
+    private(set) weak var coordinator: TextSelectionCoordinator?
 
     /// Graphite patch 45: whether the text's layouts are read from SwiftUI, and how many times they
     /// were asked for once more (`TextLayoutReader`).

@@ -69,6 +69,9 @@ public struct FolderStyleList: Equatable, Sendable {
 
     public func style(for folder: VaultPath) -> FolderStyle? { styles[folder] }
 
+    /// The pictures the folders carry.
+    var pictures: Set<VaultPath> { Set(styles.values.compactMap(\.picture?.path)) }
+
     /// Sets a folder's style; nil or a plain style makes it plain again. Keys another build
     /// wrote stay with the folder, so a plain folder keeps its entry only for them.
     public mutating func setStyle(_ style: FolderStyle?, for folder: VaultPath) {

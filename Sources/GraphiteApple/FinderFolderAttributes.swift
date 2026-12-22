@@ -89,20 +89,36 @@ public struct FinderFolderAttributes: Sendable {
         #endif
     }
 
+    /// Whether all there is left to write of a style is its picture, which cannot be read yet: sync can bring a style
+    /// before the picture it names. The folder is asked again with the next listing.
+    public func isWaitingForPicture(of style: FolderStyle, look: FinderFolderLook) -> Bool {
+        let shown = FolderLookRepresentation(look), stored = FolderLookRepresentation(style, canWritePictures: Self.canWriteCustomIcons)
+        guard let picture = style.picture, shown.lacksOnlyCustomIcon(of: stored) else { return false }
+        return pictureData(picture) == nil
+    }
+
+    /// A folder picture's file; nil while sync has not brought it.
+    private func pictureData(_ picture: FolderPicture) -> Data? {
+        try? Data(contentsOf: picture.path.url(in: root), options: .mappedIfSafe) // Not there or not readable: waited for.
+    }
+
     /// Writes or removes Finder's custom icon file; returns whether the folder has one after.
-    /// The picture is placed on Apple's folder art in the folder's color, as Graphite shows it.
+    /// The picture is placed on Apple's folder art in the folder's color, as Graphite shows it. One that sync has not
+    /// brought yet leaves the folder without an icon, not with the one of an earlier look, until `isWaitingForPicture` ends.
     private func writeCustomIconFile(_ customIconFile: FinderFolderLookChange.CustomIconFileChange, color: FolderColor?, at location: URL) throws -> Bool {
         #if os(macOS)
+        let hasCustomIconFile = FileManager.default.fileExists(atPath: location.appendingPathComponent(FinderFolderLook.customIconFileName).path)
         switch customIconFile {
         case .keep:
-            return FileManager.default.fileExists(atPath: location.appendingPathComponent(FinderFolderLook.customIconFileName).path)
+            return hasCustomIconFile
         case .remove:
             guard NSWorkspace.shared.setIcon(nil, forFile: location.path, options: []) else { throw Failure.iconNotWritten }
             return false
         case .write(let picture):
-            let pictureLocation = try picture.path.url(in: root)
-            guard let pictureData = try? Data(contentsOf: pictureLocation, options: .mappedIfSafe), // A missing picture is reported below.
-                  let pictureImage = FolderIconRenderer.decodedPicture(from: pictureData),
+            guard let pictureData = pictureData(picture) else {
+                return hasCustomIconFile ? try writeCustomIconFile(.remove, color: color, at: location) : false
+            }
+            guard let pictureImage = FolderIconRenderer.decodedPicture(from: pictureData),
                   let iconImage = FolderIconRenderer.finderIcon(picture: pictureImage, layout: picture.layout,
                                                                 folderIcon: AppleFolderArt().folderArtNow(color: color, pixels: Self.finderIconPixels)) else {
                 throw Failure.iconNotWritten

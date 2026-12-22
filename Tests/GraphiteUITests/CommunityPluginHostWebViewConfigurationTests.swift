@@ -80,7 +80,6 @@ final class CommunityPluginHostWebViewConfigurationTests: XCTestCase {
         XCTAssertEqual(asked, ["Ready", "Delete the board?"])
     }
 
-    #if os(macOS)
     /// With a plugin's page open in Settings, a dialog a plugin opened from a note showed there, behind the note's window
     /// (HUNT-900), and then in the Settings window, brought in front of the note (HUNT-917).
     func testADialogOpenedFromANoteTakesThePageFromSettingsUntilItCloses() async throws {
@@ -110,7 +109,6 @@ final class CommunityPluginHostWebViewConfigurationTests: XCTestCase {
         _ = try await run("window.dialog.close(); return true;")
         try await waitUntil("the dialog has gone") { !running.host.isPanelPresented }
     }
-    #endif
 
     /// WebKit gives a page no list of its handlers (`Object.keys` of `messageHandlers` is empty),
     /// so the one handler is found by name, and the names Graphite uses elsewhere are checked absent.

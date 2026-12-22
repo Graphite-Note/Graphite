@@ -96,7 +96,7 @@ public enum LaTeXCompatibility {
     static let maximumAlignmentNestingDepth = 16
 
     public static func normalized(_ latex: String) -> String {
-        guard latex.contains("\\") else { return latex }
+        guard latex.contains("\\") || latex.contains("{,}") else { return latex }
         var text = removingLabelCommands(from: LaTeXMacroExpansion.expanding(latex))
         for replacement in replacements {
             text = replacement.pattern.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: replacement.template)

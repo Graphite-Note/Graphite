@@ -41,14 +41,19 @@ final class MathSnippetTypist {
     private var runner: MathSnippetFunctionRunner?
     private var undoSteps: [(text: String, selection: NSRange)] = []
 
-    /// - Parameter snippets: The snippets' text; LaTeX Suite's own without one.
-    init(_ marked: String, snippets: String? = nil, settings adjust: (inout MathSnippetSettings) -> Void = { _ in }) {
+    /// - Parameters:
+    ///   - snippets: The snippets' text; LaTeX Suite's own without one.
+    ///   - now: The time the patterns are limited by; the real one without it.
+    init(_ marked: String, snippets: String? = nil, now: (@Sendable () -> Duration)? = nil,
+         settings adjust: (inout MathSnippetSettings) -> Void = { _ in }) {
         var settings = MathSnippetSettings(defaults: LaTeXSuiteFiles.defaults)
         if let snippets { settings[.snippets] = snippets }
         adjust(&settings)
         let collection = MathSnippetCollection(snippetSources: [MathSnippetSource(name: "snippets", text: settings[.snippets])],
                                                variableSources: [MathSnippetSource(name: "variables", text: settings[.snippetVariables])])
-        engine = MathSnippetEngine(collection: collection, settings: settings)
+        var engine = MathSnippetEngine(collection: collection, settings: settings)
+        if let now { engine.now = now }
+        self.engine = engine
         (text, selection) = Self.read(marked)
         problems = collection.problems
         runner = MathSnippetFunctionRunner(collection: collection, macroNames: { LaTeXSuiteFiles.macroNames }, reportProblem: { [weak self] problem in self?.problems.append(problem) })

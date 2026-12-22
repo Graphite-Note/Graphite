@@ -5,8 +5,8 @@
  * Description: The line-oriented scanner that finds what the editor styles, and the block state from line to line.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 18/12/2026
+ * Version: 0.17
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -95,8 +95,7 @@ public struct FencedCodeBlock: Equatable, Sendable {
     /// further than one may be is a line of the code.
     func isClosed(by line: String, trimmedContent: String) -> Bool {
         MarkdownFenceSyntax.closes(fence, trimmedContent)
-            && ListItemContainers.leadingColumns(of: MarkdownFenceSyntax.text(of: line, afterQuoteMarkers: quoteDepth))
-                <= containerColumn + MarkdownFenceSyntax.maximumIndentation
+            && MarkdownQuoteSyntax.indentation(of: line, afterMarkers: quoteDepth) <= containerColumn + MarkdownFenceSyntax.maximumIndentation
     }
 
     /// The block's code: from `codeStart` to the start of its closing fence's line, or to the
@@ -390,7 +389,7 @@ public enum MarkdownStyleScanner {
         case .normal, .frontmatter:
             let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: .max)
             let lineStart = lineEnd - (line as NSString).length
-            if let (fence, info) = fenceOpening(content, ofLine: line, startingAt: lineStart, in: text) {
+            if let (fence, info) = fenceOpening(content, ofLine: line, startingAt: lineStart, quoteDepth: depth, in: text) {
                 let containerColumn = MarkdownFenceSyntax.containerColumn(ofFenceOn: line, startingAt: lineStart, quoteDepth: depth, in: text)
                 let codeBlock = FencedCodeBlock(language: MarkdownFenceSyntax.language(ofInfo: info), codeStart: lineEnd, quoteDepth: depth, fence: fence,
                                                 containerColumn: containerColumn)
@@ -403,11 +402,11 @@ public enum MarkdownStyleScanner {
 
     /// The fence that `content`, the text of `line` (which starts at `lineStart` in `text`)
     /// after its quote markers, opens, within the indentation limit of its list item
-    /// (`ListItemContainers.allowsFence`), as `CodeFenceTracker` reads fences. Indentation
-    /// is counted before any quote marker, so a quoted line's content is not checked.
-    private static func fenceOpening(_ content: String, ofLine line: String, startingAt lineStart: Int, in text: NSString) -> (fence: String, info: String)? {
+    /// (`ListItemContainers.allowsFence`), as `CodeFenceTracker` reads fences.
+    private static func fenceOpening(_ content: String, ofLine line: String, startingAt lineStart: Int, quoteDepth: Int,
+                                     in text: NSString) -> (fence: String, info: String)? {
         guard let opening = MarkdownFenceSyntax.opening(content) ?? MarkdownFenceSyntax.openingAfterListMarker(content),
-              ListItemContainers.allowsFence(indentedBy: ListItemContainers.leadingColumns(of: line), onLineAt: lineStart, in: text) else { return nil }
+              ListItemContainers.allowsFence(on: line, startingAt: lineStart, quoteDepth: quoteDepth, in: text) else { return nil }
         return opening
     }
 
@@ -474,7 +473,7 @@ public enum MarkdownStyleScanner {
                               inlineElementRange: inlineElementRange.map { elementRange in NSRange(location: lineLocation + elementRange.location, length: elementRange.length) })
         }
         let trimmedLine = line.substring(with: lineContent).trimmingCharacters(in: .whitespaces)
-        let content = contentWithoutQuoteMarkers(trimmedLine)
+        let (quoteDepth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: trimmedLine, maximumDepth: .max)
         switch state.context {
         case .frontmatter:
             return [span(lineContent, .frontmatter)]
@@ -488,11 +487,10 @@ public enum MarkdownStyleScanner {
         case .mathBlock:
             return [span(lineContent, .math)]
         case .normal:
-            if let (fence, info) = fenceOpening(content, ofLine: line as String, startingAt: lineLocation, in: text) {
-                let depth = MarkdownQuoteSyntax.markersAndTrimmedContent(of: trimmedLine, maximumDepth: .max).depth
-                let containerColumn = MarkdownFenceSyntax.containerColumn(ofFenceOn: line as String, startingAt: lineLocation, quoteDepth: depth, in: text)
+            if let (fence, info) = fenceOpening(content, ofLine: line as String, startingAt: lineLocation, quoteDepth: quoteDepth, in: text) {
+                let containerColumn = MarkdownFenceSyntax.containerColumn(ofFenceOn: line as String, startingAt: lineLocation, quoteDepth: quoteDepth, in: text)
                 let codeBlock = FencedCodeBlock(language: MarkdownFenceSyntax.language(ofInfo: info), codeStart: lineLocation + line.length,
-                                                quoteDepth: depth, fence: fence, containerColumn: containerColumn)
+                                                quoteDepth: quoteDepth, fence: fence, containerColumn: containerColumn)
                 return [MarkdownStyleSpan(range: NSRange(location: lineLocation, length: contentLength), style: .syntaxMarker, fencedCodeBlock: codeBlock)]
             }
             if opensDisplayMathBlock(content) || isSingleLineMathBlock(content) { return [span(lineContent, .math)] }

@@ -6,7 +6,7 @@
  *              the canvas and the graph then went on with the card or node of the drag before.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 
@@ -104,6 +104,75 @@ final class DragThatAlwaysEndsTests: XCTestCase {
         try send(.leftMouseDown, atHorizontal: 300, in: window)
         try send(.leftMouseUp, atHorizontal: 300, in: window)
         try await waitUntil("the lost drag ends") { record.steps.last == .lost }
+    }
+
+    /// The line that shows where a table's row or column would go stayed until a grip was pressed again.
+    func testThePointerMovingWithNoButtonHeldEndsALostDrag() async throws {
+        let record = Record()
+        let window = show(record)
+        try send(.leftMouseDown, atHorizontal: 100, in: window)
+        try send(.leftMouseDragged, atHorizontal: 130, in: window)
+        try await waitUntil("the drag is under way") { record.steps.last == .moved(from: 100) }
+        // The release goes to another app, and the pointer comes back over the window.
+        try send(.mouseMoved, atHorizontal: 300, in: window)
+        XCTAssertEqual(record.steps.last, .lost)
+        // The gesture's own state is put back by the next press, which tells nothing twice.
+        try send(.leftMouseDown, atHorizontal: 300, in: window)
+        try send(.leftMouseUp, atHorizontal: 300, in: window)
+        try send(.leftMouseDown, atHorizontal: 200, in: window)
+        try send(.leftMouseDragged, atHorizontal: 230, in: window)
+        try await waitUntil("the next drag is under way") { record.steps.last == .moved(from: 200) }
+        XCTAssertEqual(record.steps.filter { step in step == .lost }.count, 1)
+        // A drag that is released is not lost, however soon the pointer moves on.
+        try send(.leftMouseUp, atHorizontal: 230, in: window)
+        try send(.mouseMoved, atHorizontal: 300, in: window)
+        try await waitUntil("the next drag ends") { record.steps.last == .released }
+        XCTAssertEqual(record.steps.filter { step in step == .lost }.count, 1)
+    }
+
+    /// A drag told as lost whose release comes after all moved a card or a column that had been given up.
+    func testADragToldAsLostIsNotToldAgainWhenItsReleaseComesAfterAll() async throws {
+        let record = Record()
+        let window = show(record)
+        try send(.leftMouseDown, atHorizontal: 100, in: window)
+        try send(.leftMouseDragged, atHorizontal: 130, in: window)
+        try await waitUntil("the drag is under way") { record.steps.last == .moved(from: 100) }
+        try send(.mouseMoved, atHorizontal: 131, in: window)
+        try send(.leftMouseUp, atHorizontal: 131, in: window)
+        try send(.leftMouseDown, atHorizontal: 200, in: window)
+        try send(.leftMouseDragged, atHorizontal: 230, in: window)
+        try send(.leftMouseUp, atHorizontal: 230, in: window)
+        try await waitUntil("the next drag ends") { record.steps.last == .released }
+        XCTAssertEqual(record.steps, [.moved(from: 100), .lost, .moved(from: 200), .released])
+    }
+
+    func testADragEndsWhenItsViewGoes() async throws {
+        let record = Record()
+        let draggedView = DraggedView()
+        let window = show(PassingView(draggedView: draggedView, record: record))
+        try send(.leftMouseDown, atHorizontal: 100, in: window)
+        try send(.leftMouseDragged, atHorizontal: 130, in: window)
+        try await waitUntil("the drag is under way") { record.steps.last == .moved(from: 100) }
+        draggedView.isShown = false
+        try await waitUntil("the drag ends") { window.layoutIfNeeded(); return record.steps.last == .lost }
+        try send(.leftMouseUp, atHorizontal: 130, in: window)
+        XCTAssertEqual(record.steps, [.moved(from: 100), .lost])
+    }
+
+    func testAPressBesideTheDraggedViewEndsALostDrag() async throws {
+        let record = Record()
+        let window = show(HStack(spacing: 0) {
+            Color.gray.frame(width: 200, height: 400).contentShape(Rectangle())
+                .dragThatAlwaysEnds(minimumDistance: 4, changed: { drag in record.steps.append(.moved(from: drag.startLocation.x)) },
+                                    ended: { drag in record.steps.append(drag == nil ? .lost : .released) })
+            Color.blue.frame(width: 200, height: 400)
+        })
+        try send(.leftMouseDown, atHorizontal: 100, in: window)
+        try send(.leftMouseDragged, atHorizontal: 130, in: window)
+        try await waitUntil("the drag is under way") { record.steps.last == .moved(from: 100) }
+        try send(.leftMouseDown, atHorizontal: 300, in: window)
+        XCTAssertEqual(record.steps.last, .lost)
+        try send(.leftMouseUp, atHorizontal: 300, in: window)
     }
 
     /// After a column's grip was dragged and its release lost, another column's grip dropped where that drag had been moved
@@ -208,6 +277,27 @@ final class DragThatAlwaysEndsTests: XCTestCase {
         try send(.leftMouseDown, atHorizontal: 202, in: window)
         try await waitUntil("the lost drag ends") { divided.endCount == 1 }
         try send(.leftMouseUp, atHorizontal: 202, in: window)
+    }
+
+    @MainActor @Observable fileprivate final class DraggedView {
+        var isShown = true
+    }
+
+    /// A view that can be dragged until it is taken away.
+    private struct PassingView: View {
+        let draggedView: DraggedView
+        let record: Record
+
+        var body: some View {
+            ZStack {
+                if draggedView.isShown {
+                    Color.gray.contentShape(Rectangle())
+                        .dragThatAlwaysEnds(minimumDistance: 4, changed: { drag in record.steps.append(.moved(from: drag.startLocation.x)) },
+                                            ended: { drag in record.steps.append(drag == nil ? .lost : .released) })
+                }
+            }
+            .frame(width: 400, height: 400)
+        }
     }
 
     @MainActor private final class DividedPanes {

@@ -56,8 +56,9 @@ final class SVGDocumentCheck: NSObject, XMLParserDelegate {
     private var workByElement: [Int: DrawingWork] = [:]
     private var elementsBeingMeasured: Set<Int> = []
 
-    /// Throws when the file is not XML or drawing it could end the app.
-    static func check(_ fileData: Data) throws {
+    /// Throws when the file is not XML or drawing it could end the app. Returns how many elements are drawn, each copy counted.
+    @discardableResult
+    static func check(_ fileData: Data) throws -> Int {
         let documentCheck = SVGDocumentCheck()
         let parser = XMLParser(data: fileData)
         parser.shouldProcessNamespaces = true
@@ -68,6 +69,7 @@ final class SVGDocumentCheck: NSObject, XMLParserDelegate {
         documentCheck.identifiersByStyleSelector = referencedIdentifiers(inStyleSheet: documentCheck.styleSheetText)
         let work = try documentCheck.measuredWork(ofElement: 0, nesting: 1)
         guard work.drawnElements <= max(maximumDrawnElements, documentCheck.elements.count) else { throw SVGImageRenderingError.tooLarge }
+        return work.drawnElements
     }
 
     // MARK: Reading the elements

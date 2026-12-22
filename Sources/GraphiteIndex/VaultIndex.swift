@@ -282,7 +282,7 @@ public actor VaultIndex {
         Self.registerPropertyLinksToEscapedNamesMigration(in: &migrator)
         Self.registerTrimmedLinkTargetsMigration(in: &migrator)
         Self.registerPropertiesByNoteAndNameMigration(in: &migrator)
-        Self.registerLinksAboveTablesMigration(in: &migrator)
+        Self.registerLinksAboveTablesMigrations(in: &migrator)
         return migrator
     }
 

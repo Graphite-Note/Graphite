@@ -6,8 +6,8 @@
  *              what another app's reported changes refresh, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 21/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -328,14 +328,19 @@ enum EmbeddedNoteNames {
 }
 
 /// Whether a batch of changes reported by other apps touches how the vault looks: Obsidian's
-/// appearance settings, or a theme or snippet file. Worked out with the refresh, off the main thread.
+/// appearance settings, a theme or snippet file, or the folders' looks. Worked out with the refresh, off the main thread.
 struct ExternalStyleChanges: Equatable {
     let changesAppearance: Bool
     let changesThemesOrSnippets: Bool
+    /// A folder's style or picture came, as from another device or window: the library reads them with a listing.
+    let changesFolderLooks: Bool
 
     init(changedLocations: Set<URL>) {
         changesAppearance = changedLocations.contains(where: WorkspaceModel.isAppearanceFile)
         changesThemesOrSnippets = changedLocations.contains(where: ObsidianStyleFiles.isStyleFile)
+        changesFolderLooks = changedLocations.contains { location in
+            location.path.hasSuffix("/" + FolderStyleList.configurationPath) || location.path.contains("/" + FolderPicture.directory + "/")
+        }
     }
 }
 

@@ -5,8 +5,8 @@
  * Description: Brings the reader's copy of the Graphite Guide vault up to a newer pack without losing what they wrote.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -22,8 +22,8 @@ import GraphiteApple
 /// - An unchanged file the pack changed is replaced; an unchanged file the pack no longer has is removed, and so is a
 ///   folder of an earlier pack that is empty, also one an update before 2026-12-19 left (the guide of that day moved
 ///   `1 New to files` into `8 Files and other apps`, and the update kept the folder).
-/// - A note the reader changed is kept, and the pack's version is written beside it ("Name (Guide update).md"), unless
-///   the note has had one version in every pack: then nothing in it is new.
+/// - A note the reader changed is kept, and the pack's version is written beside it ("Name (Guide update).md"), once for
+///   each version: not when the pack the copy was brought up to before had the same one.
 /// - The reader's own files, and settings in `.obsidian` the reader changed, are left as they are.
 struct GuideVaultCopyUpdate {
     /// What the update did to one file of the copy.
@@ -48,6 +48,8 @@ struct GuideVaultCopyUpdate {
     /// The names of the files of the pack the copy was made from or last brought up to, or nil for a copy made before
     /// they were recorded: then every file missing from the copy counts as new.
     let previousFileNames: Set<String>?
+    /// The SHA-256 of each file of that pack, or nil for a copy brought up to it before they were recorded.
+    var previousFileHashes: [String: String]?
 
     static let settingsFolderPrefix = ".obsidian/"
     static let besideSuffix = " (Guide update)"
@@ -73,10 +75,7 @@ struct GuideVaultCopyUpdate {
                 changes[file.name] = .replaced
             } else if file.name.hasPrefix(Self.settingsFolderPrefix) {
                 changes[file.name] = .keptReadersSetting
-            } else if previousFileNames?.contains(file.name) == true, knownHashesByPath[file.name]?.count == 1 {
-                // The pack never changed this note, so there is no new version to show beside the reader's.
-                continue
-            } else {
+            } else if isNewToReader(file, versionCount: knownHashesByPath[file.name]?.count ?? 1) {
                 changes[file.name] = .keptWithNewVersionBeside(besidePath: try placeBeside(file))
             }
         }
@@ -91,6 +90,17 @@ struct GuideVaultCopyUpdate {
         let droppedFolders = Set(earlierFiles.map { file in (file.name as NSString).deletingLastPathComponent }).subtracting(currentFolders)
         for folder in droppedFolders.sorted() { removeEmptyFolders(from: copyFolder.appendingPathComponent(folder, isDirectory: true)) }
         return changes
+    }
+
+    /// Whether the pack's version of a file the reader changed is one an update has not shown them yet: the pack the copy
+    /// was made from or last brought up to had another one, or none.
+    /// - Parameter versionCount: How many versions of the file the packs had so far, this one included.
+    private func isNewToReader(_ file: AddOnFile, versionCount: Int) -> Bool {
+        if let previousFileHashes { return previousFileHashes[file.name] != file.sha256 }
+        guard previousFileNames?.contains(file.name) == true else { return true }
+        // Only that pack's file names are known: a file with one version in every pack has nothing new, and a version
+        // already beside the reader's was shown by the update that wrote it.
+        return versionCount > 1 && !versionBeside(file).isAlreadyThere
     }
 
     /// Removes `start` when it holds nothing, then each folder above it left empty, up to the copy itself. A folder with
@@ -122,9 +132,17 @@ struct GuideVaultCopyUpdate {
         }
     }
 
-    /// Writes the pack's version beside the reader's note under the first free "(Guide update)" name, or finds it
-    /// already there from an earlier, interrupted run. Returns its path relative to the copy.
+    /// Writes the pack's version beside the reader's note, unless an earlier, interrupted run did. Returns its path
+    /// relative to the copy.
     private func placeBeside(_ file: AddOnFile) throws -> String {
+        let (path, isAlreadyThere) = versionBeside(file)
+        if !isAlreadyThere { try place(file, at: copyFolder.appendingPathComponent(path)) }
+        return path
+    }
+
+    /// Where the pack's version goes beside the reader's note, relative to the copy: under the first free
+    /// "(Guide update)" name, or where it is already.
+    private func versionBeside(_ file: AddOnFile) -> (path: String, isAlreadyThere: Bool) {
         let path = file.name as NSString
         let folder = path.deletingLastPathComponent, stem = (path.lastPathComponent as NSString).deletingPathExtension
         let fileExtension = path.pathExtension.isEmpty ? "" : "." + path.pathExtension
@@ -133,11 +151,8 @@ struct GuideVaultCopyUpdate {
             let name = stem + Self.besideSuffix + (number == 1 ? "" : " \(number)") + fileExtension
             let besidePath = folder.isEmpty ? name : folder + "/" + name
             let location = copyFolder.appendingPathComponent(besidePath)
-            if !FileManager.default.fileExists(atPath: location.path) {
-                try place(file, at: location)
-                return besidePath
-            }
-            if DownloadedFileCheck.sha256(of: location) == file.sha256 { return besidePath }
+            if !FileManager.default.fileExists(atPath: location.path) { return (besidePath, false) }
+            if DownloadedFileCheck.sha256(of: location) == file.sha256 { return (besidePath, true) }
             number += 1
         }
     }

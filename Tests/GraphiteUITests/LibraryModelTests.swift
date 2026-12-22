@@ -251,6 +251,134 @@ final class LibraryModelTests: XCTestCase {
         XCTAssertEqual(stored, FolderStyle(color: .green, mark: .symbol("airplane")))
     }
 
+    /// A listing reads the folder's attributes while another look is chosen: what it read just before the look was written
+    /// passed for a change made in Finder, and the former look came back.
+    func testALookReadJustBeforeAnotherIsWrittenDoesNotComeBack() async throws {
+        let identifier = UUID()
+        let library = LibraryModel()
+        await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical)
+        let courses = try VaultPath("Courses")
+        await library.setStyle(FolderStyle(color: .red), for: courses)
+        let (heldReads, holdRead) = AsyncStream.makeStream(of: Void.self)
+        let (releases, release) = AsyncStream.makeStream(of: Void.self)
+        library.folderLooks.readLooks = { attributes, folders in
+            let looks = Dictionary(uniqueKeysWithValues: folders.map { folder in (folder, attributes.look(of: folder)) })
+            holdRead.yield()
+            for await _ in releases { break }
+            return looks
+        }
+
+        let listing = Task { await library.reload(source: self.source(identifier: identifier), sortOrder: .alphabetical) }
+        for await _ in heldReads { break }
+        await library.setStyle(FolderStyle(color: .green), for: courses)
+        // The held read, and the one that reads the changed folder again.
+        release.yield()
+        release.yield()
+        await listing.value
+
+        XCTAssertEqual(library.folderLooks.finderLooks[courses]?.style, FolderStyle(color: .green))
+        XCTAssertEqual(FinderFolderAttributes(root: vault).look(of: courses).style, FolderStyle(color: .green))
+        let stored = try FolderStyleList(configurationData: Data(contentsOf: vault.appendingPathComponent(FolderStyleList.configurationPath)))
+        XCTAssertEqual(stored.style(for: courses), FolderStyle(color: .green))
+    }
+
+    /// The style is saved before the folder's attributes are written, and a listing in between finds the former look there.
+    func testAListingWhileALookIsWrittenLeavesTheNewStyle() async throws {
+        let identifier = UUID()
+        let library = LibraryModel()
+        await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical)
+        let courses = try VaultPath("Courses")
+        await library.setStyle(FolderStyle(color: .red), for: courses)
+        library.folderLooks.beginLookChange(of: courses)
+        _ = try await VaultStore(root: vault).updateFolderStyles { @Sendable styles in styles.setStyle(FolderStyle(color: .green), for: courses) }
+
+        await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical)
+
+        let styleFile = vault.appendingPathComponent(FolderStyleList.configurationPath)
+        XCTAssertEqual(try FolderStyleList(configurationData: Data(contentsOf: styleFile)).style(for: courses), FolderStyle(color: .green))
+        library.folderLooks.endLookChange(of: courses)
+    }
+
+    /// Two windows on one vault: one listed the folder between the other's saving of a style and its writing to the folder.
+    func testALookOneWindowChangesIsLeftAloneAndThenShownByTheOther() async throws {
+        let identifier = UUID(), changes = FolderLookChanges()
+        var sharedSource = source(identifier: identifier)
+        sharedSource.folderLookChanges = changes
+        let first = LibraryModel(), second = LibraryModel()
+        await first.reload(source: sharedSource, sortOrder: .alphabetical)
+        await second.reload(source: sharedSource, sortOrder: .alphabetical)
+        let courses = try VaultPath("Courses")
+        await first.setStyle(FolderStyle(color: .red), for: courses)
+        XCTAssertEqual(second.folderLooks.shownLook(of: courses), .drawnByFinder(FolderStyle(color: .red)), "Shown without a listing.")
+
+        changes.begin(for: courses)
+        _ = try await VaultStore(root: vault).updateFolderStyles { @Sendable styles in styles.setStyle(FolderStyle(color: .green), for: courses) }
+        await second.reload(source: sharedSource, sortOrder: .alphabetical)
+        let styleFile = vault.appendingPathComponent(FolderStyleList.configurationPath)
+        XCTAssertEqual(try FolderStyleList(configurationData: Data(contentsOf: styleFile)).style(for: courses), FolderStyle(color: .green))
+        _ = await first.folderLooks.writeFinderLook(FolderStyle(color: .green), of: courses)
+        changes.end(for: courses)
+        XCTAssertEqual(second.folderLooks.finderLooks[courses]?.style, FolderStyle(color: .green), "A folder left out of a listing is not forgotten.")
+        XCTAssertFalse(changes.isUnderWay(for: courses))
+    }
+
+    /// A style from another device can arrive before the folder's attributes: the former look, still there, passed for one
+    /// changed in Finder and took the place of the new one. A look changed in Finder afterwards still counts.
+    func testAStyleFromAnotherDeviceIsNotUndoneByTheLookItReplaces() async throws {
+        let identifier = UUID()
+        let library = LibraryModel()
+        await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical)
+        let courses = try VaultPath("Courses")
+        let star = FolderStyle(color: .red, mark: .symbol("star.fill")), heart = FolderStyle(color: .red, mark: .symbol("heart.fill"))
+        await library.setStyle(star, for: courses)
+        _ = try await VaultStore(root: vault).updateFolderStyles { @Sendable styles in styles.setStyle(heart, for: courses) }
+
+        await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical)
+
+        let attributes = FinderFolderAttributes(root: vault)
+        XCTAssertEqual(library.folderLooks.styles.style(for: courses), heart)
+        XCTAssertEqual(attributes.look(of: courses).style, heart)
+
+        try attributes.write(FinderFolderLookChange.change(for: star, from: attributes.look(of: courses), colorTagNames: [:]), to: courses)
+        await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical)
+        XCTAssertEqual(library.folderLooks.styles.style(for: courses), star)
+    }
+
+    #if os(macOS)
+    /// A style can arrive before its picture: an alert said Finder could not be given the look, and it was not tried again
+    /// when the picture came.
+    func testAStyleThatArrivesBeforeItsPictureWaitsWithoutAnAlert() async throws {
+        let store = VaultStore(root: vault), courses = try VaultPath("Courses")
+        let context = try XCTUnwrap(CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let picture = try await store.saveFolderPicture(FolderIconRenderer.pngData(of: try XCTUnwrap(context.makeImage())))
+        let style = FolderStyle(color: .red, mark: .picture(FolderPicture(path: picture, layout: .onFolder)))
+        _ = try await store.updateFolderStyles { @Sendable styles in styles.setStyle(style, for: courses) }
+        let location = try picture.url(in: vault), pictureNotArrived = vault.appendingPathComponent("not-arrived.png")
+        try FileManager.default.moveItem(at: location, to: pictureNotArrived)
+        let identifier = UUID(), attributes = FinderFolderAttributes(root: vault)
+        let library = LibraryModel()
+        var attributeDates: Set<Date> = []
+
+        for _ in 0..<2 {
+            await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical)
+            XCTAssertNil(library.failure)
+            XCTAssertEqual(library.folderLooks.shownLook(of: courses), .drawnByGraphite(style))
+            XCTAssertEqual(attributes.look(of: courses).style, FolderStyle(color: .red), "The color is written meanwhile.")
+            XCTAssertFalse(attributes.look(of: courses).showsCustomIconFile)
+            let values = try URL(fileURLWithPath: vault.appendingPathComponent("Courses").path).resourceValues(forKeys: [.attributeModificationDateKey])
+            attributeDates.insert(try XCTUnwrap(values.attributeModificationDate))
+        }
+        XCTAssertEqual(attributeDates.count, 1, "A listing that finds it still waiting writes nothing, which would be reported and listed again.")
+
+        try FileManager.default.moveItem(at: pictureNotArrived, to: location)
+        await library.reload(source: source(identifier: identifier), sortOrder: .alphabetical)
+        XCTAssertNil(library.failure)
+        XCTAssertTrue(attributes.look(of: courses).showsCustomIconFile)
+        XCTAssertEqual(library.folderLooks.shownLook(of: courses), .drawnByFinder(style))
+    }
+    #endif
+
     /// A look set in Finder, and not in Graphite, shows in the library.
     func testALookSetOnlyInFinderIsShown() async throws {
         let path = vault.appendingPathComponent("Courses").path

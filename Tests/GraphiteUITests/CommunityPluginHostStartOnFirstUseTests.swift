@@ -7,8 +7,8 @@
  *              with the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -215,6 +215,18 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         XCTAssertEqual(pluginsUsed("Total: `$= dv.pages().length`\n\n```greeting\n```\n"), ["dataview", "greeter"])
         XCTAssertEqual(pluginsUsed("```swift\nlet a = 1\n```\n`code`\n"), [])
         XCTAssertEqual(pluginsUsed("Total: `= this.count`\n", prefixes: []), [])
+    }
+
+    func testANoteUsesThePluginOfABlockOpenedOnAListMarkersLine() {
+        func pluginsUsed(_ text: String) -> Set<String> {
+            CommunityPluginStartRecord.pluginsUsed(inNote: text, languageOwners: ["greeting": "greeter", "ABC": "music"], inlineQueryPrefixes: [])
+        }
+        XCTAssertEqual(pluginsUsed("- ```greeting\n  world\n  ```\n"), ["greeter"])
+        XCTAssertEqual(pluginsUsed("Text\n\n  2) ~~~greeting\n     world\n     ~~~\n"), ["greeter"])
+        XCTAssertEqual(pluginsUsed("> * ```greeting\r\n>   world\r\n>   ```\r\n"), ["greeter"])
+        XCTAssertEqual(pluginsUsed("- ```swift\n  let greeting = 1\n  ```\n- greeting\n"), [])
+        XCTAssertEqual(pluginsUsed("- ```greeting``` is written like this\n"), [], "Inline code is no block.")
+        XCTAssertEqual(pluginsUsed("```ABC\nX:1\n```\n"), ["music"], "A language registered with capitals is found as written.")
     }
 
     func testDataviewsInlineQueryPrefixesComeFromItsSettingsOrItsDefaults() {

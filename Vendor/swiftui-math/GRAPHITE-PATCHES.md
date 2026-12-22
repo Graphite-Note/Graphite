@@ -179,3 +179,9 @@ Regression tests: `AppProjectTextualPatchTests.testGeneralFractionsOperatorsAndC
 ## 25. Only Latin Modern is bundled
 
 `Sources/SwiftUIMath/mathFonts.bundle`, `Font.swift`, the previews in `Math.swift`: the other eleven fonts (Asana, Euler, Fira, Garamond, KpMath Light and Sans, Lete Sans, Libertinus, Noto Sans, TeX Gyre Termes, XITS), their tables, their names in `Math.Font.Name` and the STIX font license are left out, 6.55 MB. Graphite draws every formula in Latin Modern. To bring one back, copy its `.otf` and `.plist` from upstream with its license and add its name to `Math.Font.Name` and to Textual's `MathProperties.FontName`.
+
+## 26. `\href`
+
+`Sources/SwiftUIMath/Math+Links.swift` (new), `Math.swift`, `Internal/Syntax/Parser+GraphiteCommands.swift`, `Syntax/Atoms/DecoratedList.swift` (`link`), `Internal/Display/DisplayList.swift` (`linkAddress`), `Typesetter+DecoratedList.swift`, `DisplayNode+Outlines.swift` (`links`, `Part.isLink`): `\href{address}{text}` draws its text in the tint, the color of links, unless the formula gives it a color of its own. `Math.links(for:fitting:font:style:)` says where each link is drawn, in the same layout as `typographicBounds`, for the host to follow a click; the address is given as written, and the host checks it. Upstream did not know the command.
+
+Regression tests: `AppProjectTextualPatchTests.testAnHrefIsALinkOverThePartOfTheFormulaItIs`, `testOnlyWebPagesAndFilesAreLinksOfAFormula`.

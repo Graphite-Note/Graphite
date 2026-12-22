@@ -89,6 +89,43 @@ struct MathAttachment: Attachment {
     return typographicBounds(fitting: proposal, in: environment).size
   }
 
+  /// Graphite patch: whether the formula has an `\href`.
+  var hasLinks: Bool { latex.contains("\\href") }
+
+  /// Graphite patch: where a link of a formula leads. As in Obsidian, only the addresses of web pages and files are
+  /// links; the host's `openURL` decides what following one does.
+  static func url(ofLinkTo address: String) -> URL? {
+    guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), ["http", "https", "file"].contains(scheme) else {
+      return nil
+    }
+    return url
+  }
+
+  /// Graphite patch: where the formula's `\href` commands lead.
+  func links(in size: CGSize, environment: TextEnvironmentValues) -> [AttachmentLink] {
+    guard hasLinks else { return [] }
+    let isScaled = displayStyle == .block && environment.mathProperties.wideDisplayMath == .scaledToFit
+    let naturalWidth = typographicBounds(in: environment).width
+    let scale = isScaled && naturalWidth > 0 ? min(1, size.width / naturalWidth) : 1
+    return Math.links(
+      for: latex,
+      fitting: displayStyle == .inline || isScaled ? .unspecified : ProposedViewSize(size),
+      font: font(in: environment),
+      style: .init(displayStyle)
+    ).compactMap { link in
+      Self.url(ofLinkTo: link.address).map { url in
+        AttachmentLink(url: url, frame: link.frame.applying(CGAffineTransform(scaleX: scale, y: scale)))
+      }
+    }
+  }
+
+  private func font(in environment: TextEnvironmentValues) -> Math.Font {
+    .init(
+      name: .init(environment.mathProperties.fontName),
+      size: FontScaled(environment.mathProperties.fontScale).resolve(in: environment)
+    )
+  }
+
   /// Graphite patch: how far, in points, display math may overhang its column and still
   /// be measured and drawn on one line at its natural width. Rounded frames are a
   /// fraction of a point narrower than the formula they were measured for.
@@ -101,10 +138,7 @@ struct MathAttachment: Attachment {
     Math.typographicBounds(
       for: latex,
       fitting: proposal,
-      font: .init(
-        name: .init(environment.mathProperties.fontName),
-        size: FontScaled(environment.mathProperties.fontScale).resolve(in: environment)
-      ),
+      font: font(in: environment),
       style: .init(displayStyle)
     )
   }

@@ -6,12 +6,13 @@
  *              or another page of the same PDF, and shows a PDF whose file arrived after it was opened.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
 import AppKit
+import os
 import PDFKit
 import SwiftUI
 import Vision
@@ -27,6 +28,8 @@ private final class EmbeddedPDFPlace {
     var startPageNumber: Int?
     /// Rises when another app or iCloud changes the file.
     var fileVersion = 0
+    /// The `fileVersion` the views were last updated for.
+    @ObservationIgnored var toldFileVersion = 0
 
     init(location: URL, startPageNumber: Int? = nil) {
         self.location = location
@@ -41,6 +44,40 @@ private struct EmbeddedPDFPlaceHost: View {
     var body: some View {
         EmbeddedPDFViewer(location: place.location, startPageNumber: place.startPageNumber, drawingVersion: place.fileVersion, openInPane: { _ in })
             .environment(\.embeddedPDFSessions, sessions)
+            .onChange(of: place.fileVersion) { _, fileVersion in place.toldFileVersion = fileVersion }
+    }
+}
+
+/// Holds back every coordinated reading of a file until the test lets it go on, as iCloud does while it brings the file.
+private final class HeldFileReadings: NSObject, NSFilePresenter, @unchecked Sendable { // `readings` is only used under its lock.
+    let presentedItemURL: URL?
+    let presentedItemOperationQueue = OperationQueue()
+    private let readings = OSAllocatedUnfairLock<[@Sendable () -> Void]>(initialState: [])
+
+    init(of location: URL) {
+        presentedItemURL = location
+        super.init()
+        NSFileCoordinator.addFilePresenter(self)
+    }
+
+    var isHoldingOne: Bool { readings.withLock { held in !held.isEmpty } }
+
+    func relinquishPresentedItem(toReader reader: @escaping @Sendable ((@Sendable () -> Void)?) -> Void) {
+        readings.withLock { held in held.append { reader(nil) } }
+    }
+
+    func letGoOn() {
+        let waiting = readings.withLock { held in
+            defer { held = [] }
+            return held
+        }
+        for reading in waiting { reading() }
+    }
+
+    /// Lets everything go on that waits, and holds nothing back any more.
+    func end() {
+        NSFileCoordinator.removeFilePresenter(self)
+        letGoOn()
     }
 }
 
@@ -136,6 +173,29 @@ final class EmbeddedPDFViewerLocationChangeTests: XCTestCase {
         _ = try makePDF(named: "Arriving.pdf")
         place.fileVersion += 1
 
+        try await waitUntil("the PDF is shown") { !sessions.otherSessions(showing: location, besides: probe).isEmpty }
+    }
+
+    /// The file arrives while what was there before it is still being read: the reading failed after the change was told,
+    /// and nothing read the PDF again.
+    func testAPDFThatArrivesDuringTheReadingThatFailsIsReadAgain() async throws {
+        let probe = try await PDFSession.open(try makePDF(named: "Probe.pdf"))
+        let location = directory.appendingPathComponent("Arriving.pdf")
+        try Data("Not a PDF yet".utf8).write(to: location)
+        let readings = HeldFileReadings(of: location)
+        defer { readings.end() }
+        let sessions = EmbeddedPDFSessions()
+        let place = EmbeddedPDFPlace(location: location)
+        show(EmbeddedPDFPlaceHost(place: place, sessions: sessions))
+        try await waitUntil("the file is being read") { readings.isHoldingOne }
+
+        place.fileVersion += 1
+        try await waitUntil("the viewer was told of the change") { place.toldFileVersion == place.fileVersion }
+        readings.letGoOn()
+
+        try await waitUntil("the file is read again") { readings.isHoldingOne }
+        _ = try makePDF(named: "Arriving.pdf")
+        readings.letGoOn()
         try await waitUntil("the PDF is shown") { !sessions.otherSessions(showing: location, besides: probe).isEmpty }
     }
 }

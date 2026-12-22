@@ -19,10 +19,17 @@ extension BlockHandleEditing {
 
     /// The lines of a moved block that is no list item, with the indentation that keeps every block what it is at
     /// `location`, a line's start: that of the line below when it is text of a list item, which the block would end
-    /// otherwise, and none where the block's own would make code of it. Code written by its indentation keeps it.
+    /// otherwise, and none where the block's own would make code of it. Code written by its indentation keeps it, except
+    /// under a list item, whose text it would become: there it gets fences.
     static func indentedForItsPlace(_ block: HandleBlock, text blockText: String, at location: Int, in text: NSString) -> String {
-        let firstLine = line(at: 0, in: blockText as NSString), columns = ListItemContainers.leadingColumns(of: firstLine)
-        if block.kind == .code, MarkdownFenceSyntax.opening(firstLine.trimmingCharacters(in: .whitespaces)) == nil { return blockText }
+        var blockText = blockText
+        var columns = ListItemContainers.leadingColumns(of: blockText)
+        if block.kind == .code, columns >= codeColumns,
+           MarkdownFenceSyntax.opening(line(at: 0, in: blockText as NSString).trimmingCharacters(in: .whitespaces)) == nil {
+            guard isTextOfListItem(columns: codeColumns, above: location, in: text) else { return blockText }
+            blockText = fenced(blockText, lineBreak: lineBreak(of: text))
+            columns = 0
+        }
         if location < text.length {
             let lineBelow = line(at: location, in: text)
             if !MarkdownListSyntax.isListItem(lineBelow),
@@ -47,10 +54,98 @@ extension BlockHandleEditing {
             if columnsAbove < columns, let listLine = MarkdownListSyntax.listLine(lineAbove), listLine.isListItem, listLine.quotePrefix.isEmpty {
                 return columns < columnsAbove + (listLine.marker + " ").utf16.count + codeColumns
             }
-            // A line at the margin that is no item ends the list.
-            if columnsAbove == 0 { return false }
+            // A line at the margin that is no item ends the list, unless it goes on with the item's text right above it.
+            if columnsAbove == 0, !NoteBlocks.continuesTextLazily(lineAbove) || !touchesText(aboveLineAt: lineStart, in: text)
+                || MarkdownFenceSyntax.opening(line(at: lineStart - 1, in: text).trimmingCharacters(in: .whitespaces)) != nil { return false }
         }
         return false
+    }
+
+    /// A paragraph that its indentation makes code in a list item, which the note's blocks call text, as that code: with the
+    /// indentation it has under no item. Nil for every other block.
+    static func codeInAListItem(_ block: HandleBlock, text blockText: String, in text: NSString) -> (block: HandleBlock, blockText: String)? {
+        let columns = ListItemContainers.leadingColumns(of: blockText)
+        guard block.kind == .paragraph, columns >= codeColumns,
+              !isTextOfListItem(columns: columns, above: block.range.location, in: text) else { return nil }
+        let itemColumn = min(ListItemContainers.containerColumn(ofLineAt: block.range.location, quoteDepth: 0, in: text), columns - codeColumns)
+        let source = blockText as NSString
+        var code = ""
+        var lineStart = 0
+        while lineStart < source.length {
+            let lineRange = source.lineRange(for: NSRange(location: lineStart, length: 0))
+            code += dropping(columns: itemColumn, of: source.substring(with: lineRange))
+            lineStart = NSMaxRange(lineRange)
+        }
+        return (HandleBlock(kind: .code, range: block.range), code)
+    }
+
+    /// `line` without the spaces and tabs of its first `columns` columns.
+    private static func dropping(columns: Int, of line: String) -> Substring {
+        var column = 0
+        return line.drop { character in
+            guard column < columns, character == " " || character == "\t" else { return false }
+            column += character == "\t" ? codeColumns - column % codeColumns : 1
+            return true
+        }
+    }
+
+    /// Code written by its indentation as fenced code, without the four columns that made it code. An `^id` on a line of
+    /// its own under it stays under the closing fence.
+    private static func fenced(_ codeText: String, lineBreak: String) -> String {
+        let source = codeText as NSString
+        let code = NSMutableString()
+        var identifier = ""
+        var longestRun = 0
+        var lineStart = 0
+        while lineStart < source.length {
+            let lineRange = source.lineRange(for: NSRange(location: lineStart, length: 0))
+            let lineText = source.substring(with: lineRange)
+            lineStart = NSMaxRange(lineRange)
+            guard ListItemContainers.leadingColumns(of: lineText) >= codeColumns || isBlank(lineRange, in: source) else {
+                identifier = lineText + source.substring(from: lineStart)
+                break
+            }
+            code.append(String(dropping(columns: codeColumns, of: lineText)))
+            longestRun = max(longestRun, lineText.split { character in character != "`" }.map(\.count).max() ?? 0)
+        }
+        let codeEnd = NSMaxRange(trimmed(NSRange(location: 0, length: code.length), in: code))
+        let fence = String(repeating: "`", count: max(3, longestRun + 1))
+        // The line breaks between the code and its `^id` go between the closing fence and the `^id`.
+        return fence + lineBreak + code.substring(to: codeEnd) + lineBreak + fence + (identifier.isEmpty ? "" : code.substring(from: codeEnd) + identifier)
+    }
+
+    /// `text` with fences for the code written by its indentation that comes first at or after `location`, for a list item
+    /// that comes to stand above it and would take it as its text.
+    static func fencingCode(at location: Int, in text: NSString) -> NSString {
+        guard let codeRange = indentedCode(at: location, in: text),
+              !isTextOfListItem(columns: codeColumns, above: codeRange.location, in: text) else { return text }
+        return text.replacingCharacters(in: codeRange, with: fenced(text.substring(with: codeRange), lineBreak: lineBreak(of: text))) as NSString
+    }
+
+    /// The code below `location`, where lines of `block` were taken out of `text`, which leaves `remaining`, with fences if
+    /// a list above `location` would now take it as its text.
+    static func fencingCode(leftUnderAListAt location: Int, in remaining: NSString, takingOut range: NSRange, of text: NSString) -> NSString {
+        guard let codeRange = indentedCode(at: location, in: remaining),
+              isTextOfListItem(columns: codeColumns, above: codeRange.location, in: remaining),
+              let codeBefore = indentedCode(at: NSMaxRange(range), in: text),
+              !isTextOfListItem(columns: codeColumns, above: codeBefore.location, in: text) else { return remaining }
+        return remaining.replacingCharacters(in: codeRange, with: fenced(remaining.substring(with: codeRange), lineBreak: lineBreak(of: text))) as NSString
+    }
+
+    /// The lines indented as code that come first at or after `location`, a line's start; nil when other text does.
+    private static func indentedCode(at location: Int, in text: NSString) -> NSRange? {
+        let start = endOfBlankLines(from: location, in: text)
+        var end = start
+        var lineStart = start
+        while lineStart < text.length {
+            let lineRange = text.lineRange(for: NSRange(location: lineStart, length: 0))
+            if !isBlank(lineRange, in: text) {
+                guard ListItemContainers.leadingColumns(of: line(at: lineStart, in: text)) >= codeColumns else { break }
+                end = contentEnd(of: lineRange, in: text)
+            }
+            lineStart = NSMaxRange(lineRange)
+        }
+        return end > start ? NSRange(location: start, length: end - start) : nil
     }
 
     /// The blank line that keeps the lines above and below `range`, the lines of `block`, two blocks once they are taken

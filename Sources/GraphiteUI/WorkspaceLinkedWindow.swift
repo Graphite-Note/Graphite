@@ -5,8 +5,8 @@
  * Description: Hands a link, or a file opened from another app, to the window that has its vault open.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -33,11 +33,11 @@ extension WorkspaceModel {
         if url.isFileURL { return vaultPath(for: url) != nil }
         guard let link = VaultURI(url: url) else { return false }
         switch link.action {
-        case .open(_, let fileSystemPath?), .new(_, _, let fileSystemPath?, _, _, _):
+        case .open(_, let fileSystemPath?), .new(_, _, let fileSystemPath?, _, _, _, _):
             return vaultPath(for: URL(fileURLWithPath: fileSystemPath)) != nil
         case .guide:
             return hasGuideVaultOpen
-        case .open, .new, .search, .daily, .read, .plugin:
+        case .open, .new, .search, .daily, .dailyText, .read, .plugin:
             return link.vault.map { vaultName in isCurrentVault(named: vaultName) } ?? false
         }
     }

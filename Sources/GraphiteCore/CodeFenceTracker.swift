@@ -5,8 +5,8 @@
  * Description: Follows fenced code line by line, in a note or in a block quote.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -24,6 +24,10 @@ public struct CodeFenceTracker {
     private var listItems = ListItemContainers()
     /// How many quote markers the open fence is inside of, for `isCodeLine(quotedLine:)`.
     private var openFenceQuoteDepth = 0
+    /// How many quote markers the last line had, and the list items around the quotes it is in: a list in a quote ends with
+    /// it, and one around it holds nothing of it.
+    private var quoteDepth = 0
+    private var listItemsAroundQuotes: [(quoteDepth: Int, listItems: ListItemContainers)] = []
 
     public init() {}
 
@@ -43,10 +47,14 @@ public struct CodeFenceTracker {
             _ = listItems.containerColumn(of: .plainText)
             return false
         }
-        switch step(past: ListItemContainers.LineStart(of: line)) {
-        case .answered(let isCode): return isCode
+        return isCodeLine(line, startingWith: ListItemContainers.LineStart(of: line))
+    }
+
+    private mutating func isCodeLine(_ line: some StringProtocol, startingWith lineStart: ListItemContainers.LineStart) -> Bool {
+        switch step(past: lineStart) {
+        case .answered(let isCode): isCode
         case .fenceCandidate(let lineStart, let containerColumn):
-            return finishStep(past: lineStart, containerColumn: containerColumn, trimmedLine: line.trimmingCharacters(in: .whitespacesAndNewlines))
+            finishStep(past: lineStart, containerColumn: containerColumn, trimmedLine: line.trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }
 
@@ -60,9 +68,30 @@ public struct CodeFenceTracker {
             openFenceQuoteDepth = 0
         }
         let wasInsideFence = openFence != nil
-        let isCode = isCodeLine(untrimmedLine: content)
+        if !wasInsideFence, depth != quoteDepth { enterQuote(ofDepth: depth, on: line) }
+        let isCode: Bool
+        if depth == 0 {
+            isCode = isCodeLine(untrimmedLine: content)
+        } else {
+            let indentation = MarkdownQuoteSyntax.indentation(of: line, afterMarkers: depth)
+            isCode = isCodeLine(content, startingWith: ListItemContainers.LineStart(of: content).indented(by: indentation))
+        }
         if !wasInsideFence, openFence != nil { openFenceQuoteDepth = depth }
         return isCode
+    }
+
+    private mutating func enterQuote(ofDepth depth: Int, on line: String) {
+        if depth > quoteDepth {
+            // The quote is in the items whose content its first marker reaches.
+            if quoteDepth == 0 { _ = listItems.containerColumn(of: ListItemContainers.LineStart(of: line)) }
+            listItemsAroundQuotes.append((quoteDepth, listItems))
+            listItems = ListItemContainers()
+        }
+        while let around = listItemsAroundQuotes.last, around.quoteDepth >= depth {
+            listItems = around.listItems
+            listItemsAroundQuotes.removeLast()
+        }
+        quoteDepth = depth
     }
 
     /// `isCodeLine(untrimmedLine:)` for a line's UTF-8 bytes, for a walk that reads a note as bytes.

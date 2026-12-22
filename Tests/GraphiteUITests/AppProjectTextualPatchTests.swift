@@ -43,6 +43,55 @@ final class AppProjectTextualPatchTests: XCTestCase {
         return try parser.attributedString(for: markdown).runs.compactMap { run in run.textual.attachment?.base as? MathAttachment }
     }
 
+    // MARK: Patch 47, the links of a formula
+
+    private func formulaLinks(_ latex: String, style: MathAttachment.DisplayStyle = .inline, width: CGFloat? = nil,
+                              environment: TextEnvironmentValues = TextEnvironmentValues()) -> (links: [AttachmentLink], size: CGSize) {
+        let attachment = MathAttachment(latex: LaTeXCompatibility.normalized(latex), style: style)
+        let size = attachment.sizeThatFits(ProposedViewSize(width: width, height: nil), in: environment)
+        return (attachment.links(in: size, environment: environment), size)
+    }
+
+    func testAnHrefIsALinkOverThePartOfTheFormulaItIs() throws {
+        let formula = formulaLinks(#"a + \href{https://example.org/a_b?c=1\&d=2#e}{x^2} + 1"#)
+        let link = try XCTUnwrap(formula.links.first)
+        XCTAssertEqual(formula.links.count, 1)
+        XCTAssertEqual(link.url.absoluteString, "https://example.org/a_b?c=1&d=2#e")
+        XCTAssertGreaterThan(link.frame.minX, formula.size.width / 4, "the link starts after `a +`")
+        XCTAssertLessThan(link.frame.maxX, formula.size.width * 3 / 4, "and ends before `+ 1`")
+        XCTAssertTrue(CGRect(origin: .zero, size: formula.size).insetBy(dx: -0.5, dy: -0.5).contains(link.frame))
+
+        let below = try XCTUnwrap(formulaLinks(#"\frac{1}{\href{https://example.org}{b}}"#, style: .block).links.first)
+        XCTAssertGreaterThan(below.frame.minY, 0, "a link in a denominator is below the line")
+        XCTAssertEqual(formulaLinks(#"\href{https://a.example}{x + \href{https://b.example}{y}}"#).links.map(\.url.host), ["a.example", "b.example"])
+        XCTAssertTrue(formulaLinks("a + b").links.isEmpty)
+    }
+
+    func testOnlyWebPagesAndFilesAreLinksOfAFormula() {
+        for address in ["javascript:alert(1)", "graphite://open?target=Note", "obsidian://open?vault=a", "x-apple.systempreferences:", "Note", ""] {
+            XCTAssertTrue(formulaLinks("\\href{\(address)}{x}").links.isEmpty, address)
+            XCTAssertEqual(DisplayMathRendering.linkAddresses(in: "\\href{\(address)}{x}", fontSize: 17), [], address)
+        }
+        XCTAssertEqual(formulaLinks(#"\href{HTTPS://example.org}{x}"#).links.count, 1)
+    }
+
+    /// A numbered equation is one element for VoiceOver, which offers these addresses as its actions.
+    func testTheAddressesOfAFormulaAreNamedInOrder() {
+        let addresses = DisplayMathRendering.linkAddresses(in: #"\href{https://a.example}{x} + \href{http://b.example}{y}"#, fontSize: 17)
+        XCTAssertEqual(addresses.map(\.absoluteString), ["https://a.example", "http://b.example"])
+        XCTAssertEqual(DisplayMathRendering.linkAddresses(in: "x + y", fontSize: 17), [])
+    }
+
+    func testTheLinkOfAFormulaScaledToItsColumnIsScaledWithIt() throws {
+        let latex = #"a + b + c + d + e + f + g + \href{https://example.org}{h}"#
+        let natural = formulaLinks(latex, style: .block)
+        var environment = TextEnvironmentValues()
+        environment.mathProperties.wideDisplayMath = .scaledToFit
+        let scaled = formulaLinks(latex, style: .block, width: natural.size.width / 2, environment: environment)
+        XCTAssertEqual(try XCTUnwrap(scaled.links.first).frame.maxX, natural.size.width / 2, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(scaled.links.first).frame.width, try XCTUnwrap(natural.links.first).frame.width / 2, accuracy: 0.5)
+    }
+
     // MARK: Patch 4, Obsidian's inline math delimiters
 
     func testInlineMathNeedsNoSpaceInsideTheDollarsAndNoDigitAfterTheClosingOne() throws {
@@ -974,6 +1023,19 @@ final class AppProjectTextualPatchTests: XCTestCase {
             XCTAssertTrue(MathAttachment.canTypeset(LaTeXCompatibility.normalized(formula)), formula)
         }
         XCTAssertGreaterThan(try mathMetrics(#"1,\ldots,n"#).width, try mathMetrics(#"1,...,n"#).width, "Low dots as far apart as TeX sets them.")
+    }
+
+    /// Everything `\ce`, `\pu` and a formula's own definitions are written as is drawn, not shown as its source.
+    func testChemistryUnitsAndDefinitionsAreTypeset() throws {
+        for formula in [#"\ce{x C_nH_{2n+2} + n/2 O2 ->[\Delta][H2O, \mu] K_{eq}, Fe^{III}2O3 v}"#, #"\ce{[Pt(\eta^2-C2H4)Cl3]^- + 1,2-Dichloroethane}"#,
+                        #"\ce{Fe^{\pm 0} 1s^2 C-14 0,5 M^{n+}}"#,
+                        #"\pu{12345,678 +- 1.2e-3 kg m2//s}"#, #"\pu{25 J/(mol K)} + \pu{5 \mu m} + \pu{5 °C} + \pu{50 \%} + \pu{3 N*m}"#, "0{,}5",
+                        #"\newenvironment{pmat}{\left(\begin{matrix}}{\end{matrix}\right)}\definecolor{mine}{rgb}{1,0,0}"#
+                            + #"\begin{pmat}a&\textcolor{mine}{b}\end{pmat}"#] {
+            XCTAssertTrue(MathAttachment.canTypeset(LaTeXCompatibility.normalized(formula)), formula)
+        }
+        let widthWithoutRoom = try mathMetrics("05").width + mathMetrics(#"\mathord{,}"#).width
+        XCTAssertEqual(try mathMetrics("0{,}5").width, widthWithoutRoom, accuracy: 0.5, "A decimal comma has no room after it.")
     }
 
     /// A formula wider than its column breaks between the new constructs and after them, as

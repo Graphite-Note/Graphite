@@ -64,6 +64,65 @@ final class FenceIndentationLimitTests: XCTestCase {
         XCTAssertEqual(Mentions.unlinkedMentions(of: ["Alpha"], in: "    ```\nAlpha here").count, 1)
     }
 
+    // MARK: A fence behind a quote's marker and a tab
+
+    /// A tab after `>` reaches the next stop of four, so the fence stands two or three columns in, not four.
+    func testAFenceBehindAQuoteMarkerAndATabIsAFence() throws {
+        for quote in ["> \t", ">\t"] {
+            let note = "\(quote)```\n\(quote)code [[Inside]] ~={#ff0000}red=~ %%x%%\n\(quote)```\n> after [[Plan]]\n\n# Heading"
+            let text = note as NSString
+            let codeStart = text.range(of: "\(quote)code").location, afterStart = text.range(of: "> after").location
+            XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: codeStart + 5, in: text), .fencedCode, note)
+            XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: afterStart + 3, in: text), .normal, note)
+            XCTAssertEqual(MarkdownEditing.codeQuoteDepth(lineStart: codeStart, in: text), 1, note)
+            XCTAssertNil(MarkdownEditing.codeQuoteDepth(lineStart: afterStart, in: text), note)
+            XCTAssertEqual(try MarkdownSemantics.parse(note).links.map(\.target), ["Plan"], note)
+            XCTAssertEqual(TextColorMarkup.sections(in: text).count, 0, note)
+            XCTAssertEqual(NotePreviewDocument.outline(of: note).map(\.text), ["Heading"], note)
+        }
+    }
+
+    func testACalloutShowsTheCodeOfAFenceBehindATab() {
+        for tab in ["\t", " \t"] {
+            let blocks = NotePreviewDocument.locatedBlocks(from: "> [!note]\n>\(tab)```tasks\n>\(tab)not done\n>\(tab)```\n> after", pluginCodeBlockLanguages: ["tasks"]).map(\.block)
+            guard case .callout(_, _, _, let calloutBody)? = blocks.first else { return XCTFail("Expected a callout, got \(blocks)") }
+            XCTAssertEqual(calloutBody, [.pluginCodeBlock(language: "tasks", source: "not done"), .markdown("after")])
+        }
+    }
+
+    func testBackticksBehindAQuoteMarkerAndTwoTabsAreNoFence() {
+        let text = "> \t\t```\n> after\n\n~={#ff0000}red=~" as NSString
+        XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: text.range(of: "after").location, in: text), .normal)
+        XCTAssertNil(MarkdownEditing.codeQuoteDepth(lineStart: text.range(of: "> after").location, in: text))
+        XCTAssertEqual(TextColorMarkup.sections(in: text).count, 1)
+    }
+
+    /// Code that shows a quote with backticks in it was taken to end there.
+    func testAQuotedFenceInsideCodeDoesNotCloseIt() {
+        let note = "```\n> ```\nfirst\nsecond\n```\nthird\nfourth"
+        let prepared = ObsidianPreviewText.applyingSoftLineBreaks(to: note)
+        XCTAssertTrue(prepared.contains("first\nsecond\n```\n"), prepared)
+        XCTAssertTrue(prepared.contains("third  \nfourth"), prepared)
+        let text = note as NSString
+        XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: text.range(of: "second").location, in: text), .fencedCode)
+    }
+
+    /// Code that shows a quote with backticks in it was over there for the reading view's formulas and footnotes too.
+    func testFormulasAndFootnotesInCodeWithAQuotedFenceStayCode() {
+        let note = "```\n> ```\n$a_b$ [^1]\n```\nafter [^2]\n\n[^1]: a\n[^2]: b"
+        XCTAssertTrue(ReadingMathPreparation.protectingMathKeepingLineIndices(in: note).text.contains("\n$a_b$ [^1]\n"))
+        XCTAssertEqual(Footnotes.parse(note).references.map(\.label), ["2"])
+        XCTAssertEqual(Footnotes.parse("> ```\n> x[^1]\n> ```\n> y[^1]\n\n[^1]: a").references.count, 1)
+    }
+
+    /// A list and its text end with their quote: a fence is four columns in from what holds it, not from an item on the quote's other side.
+    func testAListOnTheOtherSideOfAQuotesMarkerHoldsNoFence() {
+        for note in ["> - item\n\n    ```\n# After", "- item\n\n>     ```\n\n# After"] {
+            XCTAssertEqual(NotePreviewDocument.outline(of: note).map(\.text), ["After"], note)
+            XCTAssertEqual(MarkdownCodeRanges.ranges(in: note as NSString).filter { range in NSMaxRange(range) > (note as NSString).range(of: "# After").location }, [], note)
+        }
+    }
+
     // MARK: A fence right after a list item's marker
 
     /// A list whose items open their code on the marker's line, then a heading, a link and a colour. The closing fence

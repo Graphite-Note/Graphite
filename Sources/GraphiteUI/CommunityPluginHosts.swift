@@ -1,5 +1,8 @@
 import Foundation
 import GraphiteCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// One community plugin runtime per open vault, shared by the vault's windows and acting on
 /// the window in front, so a plugin never runs twice on the same files (decided 2026-10-21).
@@ -80,6 +83,12 @@ extension WorkspaceModel {
     }
 }
 
+/// A plugin's options page in the Settings of one window.
+struct CommunityPluginOptionsPlace: Equatable {
+    let page: UUID
+    let window: ObjectIdentifier
+}
+
 extension CommunityPluginHost {
     /// How a file a plugin deletes goes: as the Deleted Files setting of its own vault says, and to the system's Trash where
     /// that setting is not at hand. The window the plugins act on may have closed, or gone on to another vault, whose
@@ -100,19 +109,58 @@ extension CommunityPluginHost {
         windowsShowingVault.first { window in parkingPlaces.platformWindow(of: ObjectIdentifier(window)) === platformWindow }?.pluginsActingHere()
     }
 
+    #if canImport(UIKit)
+    /// The window of the screen that the plugins act on.
+    var platformWindowActedOn: UIWindow? {
+        workspace.flatMap { window in parkingPlaces.platformWindow(of: ObjectIdentifier(window)) as? UIWindow }
+    }
+    #endif
+
+    /// Whether `view` is in the window the plugins act on, or that is not known. On an iPad Settings are a sheet of their
+    /// window, and of two windows side by side both are active, so neither tells which one a dialog was opened from.
+    func isInWindowActedOn(_ view: CommunityPluginPlatformView) -> Bool {
+        guard let platformWindow = view.window, let workspace,
+              let windowActedOn = parkingPlaces.platformWindow(of: ObjectIdentifier(workspace)) else { return true }
+        return platformWindow === windowActedOn
+    }
+
+    /// Whether `window` opens the settings a plugin asked for; those the person asked for open wherever they were asked.
+    func showsRequestedSettings(in window: ObjectIdentifier) -> Bool {
+        requestedSettingsWindow == nil || requestedSettingsWindow == window
+    }
+
+    /// A plugin asked for its own settings, or for Settings: they open in the window the plugins act on.
+    func requestSettings(of pluginIdentifier: String) {
+        requestedSettingsWindow = workspace.map { window in ObjectIdentifier(window) }
+        requestedSettingsPlugin = pluginIdentifier
+    }
+
+    /// The options page `place` came up and has the plugins' page from now on; a dialog in the options before it is over.
+    func optionsDidOpen(at place: CommunityPluginOptionsPlace) {
+        if let formerPlace = optionsPlace, formerPlace != place { optionsDidClose(at: formerPlace) }
+        optionsPlace = place
+    }
+
+    /// The options page `place` went. Another window's options, which took the plugins' page since, stay as they are.
+    func optionsDidClose(at place: CommunityPluginOptionsPlace) {
+        guard optionsPlace == place else { return }
+        optionsPlace = nil
+        guard isPanelShownInline else { return } // A dialog over a note stays open.
+        isPanelShownInline = false
+        panelDidClose()
+    }
+
     /// Shows what the page drew: a plugin's options in Settings, a dialog there or over the note in the window in front.
     /// Options drawn after their page in Settings has gone, or gave way to a dialog, have no other place.
     func presentPanel(title: String, isDialog: Bool) {
         guard isDialog || isPanelShownInline else { return }
         panelTitle = title
         showInterfaceInFrontWindow()
-        #if os(macOS)
         // Opened from a window of notes: Settings gives the page to that window until the dialog closes.
         if isPanelShownInline, isDialog, let webView, !messageReceiver.isWindowInFront(webView) {
             isPanelShownInline = false
             hideSettings()
         }
-        #endif
         if !isPanelShownInline { isPanelPresented = true }
     }
 
@@ -135,6 +183,16 @@ extension CommunityPluginHost {
             }
         }
         if interfaceWindow == window { showInterfaceInFrontWindow() }
+        // Left waiting, the request kept the same plugin from asking again in another window.
+        if requestedSettingsWindow == window {
+            requestedSettingsWindow = nil
+            requestedSettingsPlugin = nil
+        }
+        // Its Settings went with it: a dialog in them is over for the plugin that waits for it, and the next one shows elsewhere.
+        if let optionsPlace, optionsPlace.window == window {
+            optionsDidClose(at: optionsPlace)
+            webView?.removeFromSuperview()
+        }
         parkingPlaces.remove(window, holding: webView)
         parkWebViewIfDetached()
     }

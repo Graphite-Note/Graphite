@@ -10,6 +10,10 @@ extension StructuredText {
       self.content = content
     }
 
+    /// Graphite: the code as it is written, without the fences and the line break before the closing one.
+    /// ``copyToPasteboard()`` writes a block inside a list with the list's marker and indentation.
+    public var text: String { String(content.characters) }
+
     /// Copies the code block contents to the system pasteboard.
     ///
     /// Textual writes both a plain-text and an HTML representation when possible.

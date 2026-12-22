@@ -449,6 +449,13 @@ final class NotePreviewDocumentTests: XCTestCase {
         XCTAssertEqual(prepared.replacingOccurrences(of: "\\", with: ""), "$$ text{at 50% {x} or 60%} + a  + b % c $$")
     }
 
+    /// So is one in the address of an `\href`, whose text was cut off with it.
+    func testPercentSignInTheAddressOfAFormulasLinkIsNoComment() {
+        let prepared = ObsidianInlineMarkup.preparedForReading("$$\n\\href{https://example.org/a%20b}{x} % note\n+ b\n$$", colorsEnabled: false,
+                                                               paletteHexByName: [:])
+        XCTAssertEqual(prepared.replacingOccurrences(of: "\\", with: ""), "$$ href{https://example.org/a%20b}{x}  + b $$")
+    }
+
     func testQuotedDisplayMathKeepsItsQuotePrefix() {
         XCTAssertEqual(ObsidianInlineMarkup.preparedForReading("> $$\n> x^2\n> $$", colorsEnabled: false, paletteHexByName: [:]), "> $$ x\\^2 $$")
     }

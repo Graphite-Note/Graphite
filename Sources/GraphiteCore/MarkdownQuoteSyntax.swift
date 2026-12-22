@@ -5,8 +5,8 @@
  * Description: Block quote markers, callout headers and where a callout's body ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 01/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -40,14 +40,35 @@ public enum MarkdownQuoteSyntax {
         return (depth, remaining)
     }
 
+    /// The columns the text after the first `depth` quote markers of `line` is indented by. The space after a marker is the
+    /// marker's own, and a tab there is one of its columns: tabs advance to the next multiple of four counted from the start
+    /// of the line, so the text of `> <tab>text` is indented by two columns, not four.
+    static func indentation(of line: some StringProtocol, afterMarkers depth: Int) -> Int {
+        var column = 0, contentColumn = 0, markersLeft = depth
+        for byte in line.utf8 {
+            if byte == UInt8(ascii: " ") {
+                column += 1
+            } else if byte == UInt8(ascii: "\t") {
+                column += 4 - column % 4
+            } else if byte == UInt8(ascii: ">"), markersLeft > 0 {
+                markersLeft -= 1
+                column += 1
+                contentColumn = column + 1
+            } else {
+                break
+            }
+        }
+        return max(column - contentColumn, 0)
+    }
+
     /// Up to `maximumDepth` leading quote markers and the trimmed text after them, as the
     /// editor's block walk reads a line for fences and `$$`: the line is trimmed first, so
-    /// a marker may follow any indentation, and every space after a marker is skipped.
+    /// a marker may follow any indentation, and every space and tab after a marker is skipped.
     static func markersAndTrimmedContent(of line: String, maximumDepth: Int) -> (depth: Int, content: String) {
         var remainder = Substring(line.trimmingCharacters(in: .whitespacesAndNewlines))
         var depth = 0
         while depth < maximumDepth && remainder.hasPrefix(">") {
-            remainder = remainder.dropFirst().drop { character in character == " " }
+            remainder = remainder.dropFirst().drop { character in character == " " || character == "\t" }
             depth += 1
         }
         return (depth, String(remainder))
@@ -109,26 +130,59 @@ public enum MarkdownQuoteSyntax {
     /// headings, lists and other blocks end the body. Reading view and Live Preview both
     /// find a callout's end here.
     static func calloutBodyLineCount(afterHeaderAt headerIndex: Int, lineCount: Int, containerColumn: Int = 0, line lineAt: (Int) -> String) -> Int {
+        calloutBody(afterHeaderAt: headerIndex, lineCount: lineCount, containerColumn: containerColumn, line: lineAt).count
+    }
+
+    /// Those lines, each as `calloutBodyLine` gives it. A fence indented by a tab after its marker (`> <tab>```` ` is less
+    /// than four columns from the marker, but would be four without it: the lines of such a fence come without that tab.
+    static func calloutBody(afterHeaderAt headerIndex: Int, lineCount: Int, containerColumn: Int = 0,
+                            line lineAt: (Int) -> String) -> [(content: String, markerLength: Int)] {
         var fenceTracker = CodeFenceTracker()
+        /// The columns such a fence is indented by, while it is open.
+        var tabFenceIndentation: Int?
         var isInsideDisplayMath = false
         var previousLineIsParagraphText = false
-        var bodyLineCount = 0
-        while headerIndex + 1 + bodyLineCount < lineCount {
-            let line = lineAt(headerIndex + 1 + bodyLineCount)
-            let body = calloutBodyLine(line, containerColumn: containerColumn)
+        var bodyLines: [(content: String, markerLength: Int)] = []
+        while headerIndex + 1 + bodyLines.count < lineCount {
+            let line = lineAt(headerIndex + 1 + bodyLines.count)
+            var body = calloutBodyLine(line, containerColumn: containerColumn)
             if body.markerLength == 0 {
                 guard previousLineIsParagraphText, NoteBlocks.continuesTextLazily(line) else { break }
-                bodyLineCount += 1
+                bodyLines.append(body)
                 continue
             }
+            if tabFenceIndentation == nil, !fenceTracker.isInsideFence, body.content.utf8.contains(UInt8(ascii: "\t")) {
+                var trackerWithoutTab = fenceTracker, trackerWithTab = fenceTracker
+                let unindented = bodyLine(body, of: line, without: 3)
+                if !trackerWithTab.isCodeLine(untrimmedLine: body.content), trackerWithoutTab.isCodeLine(untrimmedLine: unindented.content) {
+                    tabFenceIndentation = indentation(of: line, afterMarkers: 1)
+                }
+            }
+            if let tabFenceIndentation { body = bodyLine(body, of: line, without: tabFenceIndentation) }
             let isFencedCode = fenceTracker.isCodeLine(untrimmedLine: body.content)
+            if !fenceTracker.isInsideFence { tabFenceIndentation = nil }
             let trimmedContent = body.content.trimmingCharacters(in: .whitespaces)
             if trimmedContent.hasPrefix("$$") && !(trimmedContent.count > 2 && trimmedContent.hasSuffix("$$")) { isInsideDisplayMath.toggle() }
             previousLineIsParagraphText = !isFencedCode && !isInsideDisplayMath && !trimmedContent.isEmpty && !trimmedContent.hasPrefix("$$")
                 && !trimmedContent.hasPrefix("|") && MarkdownHeadingSyntax.level(of: body.content) == nil && !MarkdownListSyntax.isThematicBreak(body.content)
-            bodyLineCount += 1
+            bodyLines.append(body)
         }
-        return bodyLineCount
+        return bodyLines
+    }
+
+    /// A callout's body line without up to `columns` of the indentation after its marker, tabs counted from the start of `line`.
+    private static func bodyLine(_ body: (content: String, markerLength: Int), of line: String, without columns: Int) -> (content: String, markerLength: Int) {
+        let marker = line.prefix { character in character != ">" }
+        var column = ListItemContainers.leadingColumns(of: marker) + 1
+        let lastColumn = column + 1 + columns
+        var content = line.dropFirst(marker.count + 1)
+        while let character = content.first, character == " " || character == "\t" {
+            let nextColumn = character == "\t" ? column + 4 - column % 4 : column + 1
+            guard nextColumn <= lastColumn else { break }
+            column = nextColumn
+            content = content.dropFirst()
+        }
+        return (String(content), line.utf16.count - content.utf16.count)
     }
 }
 

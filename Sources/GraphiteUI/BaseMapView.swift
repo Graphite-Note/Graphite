@@ -9,8 +9,8 @@
  *              and the place suggestions of both (`PlaceSuggestions`), kept here with the other MapKit code.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 21/12/2026
+ * Version: 0.14
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -151,6 +151,10 @@ struct BaseMapView: View {
             .overlay(alignment: .topLeading) { notices.padding(10) }
         }
         .task(id: needsOpening) { await readOpening() }
+        // A note deleted, or without its place, closes its card for good: it does not open again when the note comes back.
+        .onChange(of: markerLayoutSignature) {
+            if !places.contains(where: { place in place.contains(selectedPath) }) { selectedPath = nil }
+        }
         .modifier(NoteIconPickerPresentation(request: $iconPickerRequest, setIcon: { icon in
             guard let notePath = iconPickerRequest?.notePath ?? selectedPath else { return }
             markerIconChange?.change(notePath, icon)

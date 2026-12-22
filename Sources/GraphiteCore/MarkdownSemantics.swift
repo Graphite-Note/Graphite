@@ -66,27 +66,23 @@ public enum MarkdownSemantics {
             body = sourceString.substring(from: prefixCount)
             // Invalid properties do not make the note body unsearchable. The
             // original YAML remains untouched for correction in the source editor.
-            if let values = BoundedYAML.load(yaml) as? [String: Any] {
-                aliases = stringList(writtenKey(of: ["aliases", "alias"], among: Array(values.keys)).flatMap { key in values[key] })
-                // Obsidian also reads `tags: fiction, classic` (text) as separate tags.
-                tags = stringList(writtenKey(of: ["tags", "tag"], among: Array(values.keys)).flatMap { key in values[key] })
-                    .flatMap { tag in tag.split(whereSeparator: { character in character == "," || character.isWhitespace }).map(String.init) }
-                    .map { tag in tag.hasPrefix("#") ? String(tag.dropFirst()) : tag }
-                    .filter { tag in !tag.isEmpty }
-            }
+            (aliases, tags) = aliasesAndTags(inFrontmatter: yaml)
         }
         // A note nested too deeply for swift-markdown keeps its wikilinks and tags; it only
         // loses Markdown-syntax links, headings and code exclusions (see MarkdownNesting).
-        let analyzed = MarkdownBlocksSetApart(of: body)
-        let document = BoundedMarkdownParser.document(parsing: analyzed.text)
+        let document = BoundedMarkdownParser.document(parsing: body)
         var links: [NoteLink] = []
         var headings: [String] = []
-        var excluded: [NSRange] = []
-        let bodyString = analyzed.text as NSString
+        var excluded: [NSRange] = [], codeBlocks: [NSRange] = [], inlineHTML: [NSRange] = []
+        let bodyString = body as NSString
         // Ranges are converted after the walk: a link can end on a line whose columns
         // only a node the walk reaches later calibrates.
-        var locationConverter = MarkdownSourceLocationConverter(analyzed.text)
+        var locationConverter = MarkdownSourceLocationConverter(body)
         var pendingRanges: [(role: SourceRangeRole, range: SourceRange, containerIndex: Int?)] = []
+        /// The links whose place is looked for in the text after the others have theirs, by their index in `links`.
+        var unplacedLinkIndexes: [Int] = []
+        /// The places of the tables under a paragraph the parser gives no place: it gives the table the paragraph's lines too.
+        var rangesOfTablesUnderText: [SourceRange] = []
         var currentContainerIndex: Int?
         var stack: [(node: any Markup, followsLineBreak: Bool)] = document.map { document in [(document, false)] } ?? []
         while let (node, followsLineBreak) = stack.popLast() {
@@ -108,6 +104,9 @@ public enum MarkdownSemantics {
                     locationConverter.recordInlineRange(range, of: role, startsLineText: followsLineBreak, inContainer: currentContainerIndex)
                 }
                 if let role { pendingRanges.append((role, range, currentContainerIndex)) }
+            } else if case .link(let target, let label, let isEmbed) = role {
+                unplacedLinkIndexes.append(links.count)
+                links.append(NoteLink(target: target, label: label, isEmbed: isEmbed, isWiki: false, location: prefixCount, length: 0))
             }
             if node is CodeBlock || node is InlineCode || node is HTMLBlock || node is InlineHTML { continue }
             if let heading = node as? Heading { headings.append(heading.plainText) }
@@ -117,42 +116,50 @@ public enum MarkdownSemantics {
                 // A break right after another is a line holding only a backslash hard
                 // break, so the node after it does not start the first break's line.
                 stack.append((child, isLineBreak(at: childIndex - 1) && !isLineBreak(at: childIndex - 2)))
+                if child is Markdown.Table, childIndex > 0, children[childIndex - 1].range == nil, let range = child.range {
+                    rangesOfTablesUnderText.append(range)
+                }
             }
         }
         locationConverter.resolveInlineLines()
         // A range that does not hold the syntax of its node was misplaced (see
         // MarkdownSourceLocationConverter). A rename rewrites Markdown links at their
-        // ranges, so such a link keeps an empty range and is never rewritten, and code
-        // in its paragraph is then found from the text instead.
+        // ranges, so such a link is looked for in the text, and code in its paragraph
+        // or its table's row is found from the text too.
+        lazy var destinationsByLabel = MarkdownWrittenLinks.destinationsByLabel(in: bodyString, outside: MarkdownCodeRanges.rangeSet(in: bodyString))
         lazy var wikilinkAliases = Self.wikilinkAliases(in: bodyString, range: NSRange(location: 0, length: bodyString.length))
         var unreliableContainerIndexes = Set<Int>()
+        let tablesUnderText = rangesOfTablesUnderText.map { range in
+            bodyString.lineRange(for: locationConverter.utf16Range(of: range, role: nil, containerIndex: nil))
+        }
+        var linesWithMisplacedCode = Set(tablesUnderText)
+        var lastLineWithMisplacedCode = NSRange()
         var markdownLinkRanges = Set<NSRange>()
         for pending in pendingRanges {
             let range = locationConverter.utf16Range(of: pending.range, role: pending.role, containerIndex: pending.containerIndex)
             let sourceText = bodyString.substring(with: range)
             switch pending.role {
             case .codeBlock:
-                excluded.append(range)
+                codeBlocks.append(range)
             case .inlineCode, .inlineHTML:
                 let delimiters = pending.role == .inlineCode ? ("`", "`") : ("<", ">")
                 if sourceText.hasPrefix(delimiters.0) && sourceText.hasSuffix(delimiters.1) {
                     if !wikilinkAliases.contains(range) { excluded.append(range) }
+                    if pending.role == .inlineHTML { inlineHTML.append(range) }
                 } else if let containerIndex = pending.containerIndex {
                     unreliableContainerIndexes.insert(containerIndex)
+                } else if !NSLocationInRange(range.location, lastLineWithMisplacedCode) {
+                    // A table's row of thousands of code spans is one line, which is long to find the ends of.
+                    lastLineWithMisplacedCode = bodyString.lineRange(for: NSRange(location: range.location, length: 0))
+                    linesWithMisplacedCode.insert(lastLineWithMisplacedCode)
                 }
             case .link(let target, let label, let isEmbed):
-                var range = range
-                var isPlaced = MarkdownLinkSource.isWritten(sourceText, destination: target, plainText: label, isImage: isEmbed)
-                if !isPlaced, pending.containerIndex == nil,
-                   let movedRange = MarkdownLinkSource.range(pastEscapedPipesFrom: range.location, to: target, isImage: isEmbed, in: bodyString,
-                                                             except: markdownLinkRanges) {
-                    range = movedRange
-                    isPlaced = true
-                }
-                if isPlaced, markdownLinkRanges.insert(range).inserted {
+                if MarkdownLinkSource.isWritten(sourceText, destination: target, plainText: label, isImage: isEmbed, destinationsByLabel: destinationsByLabel),
+                   markdownLinkRanges.insert(range).inserted {
                     links.append(NoteLink(target: target, label: label, isEmbed: isEmbed, isWiki: false, location: prefixCount + range.location, length: range.length))
                     excluded.append(range)
                 } else {
+                    unplacedLinkIndexes.append(links.count)
                     links.append(NoteLink(target: target, label: label, isEmbed: isEmbed, isWiki: false, location: prefixCount + range.location, length: 0))
                     if let containerIndex = pending.containerIndex { unreliableContainerIndexes.insert(containerIndex) }
                 }
@@ -162,13 +169,19 @@ public enum MarkdownSemantics {
             let containerRange = locationConverter.utf16Range(ofContainer: containerIndex)
             excluded += MarkdownCodeRanges.codeSpans(in: bodyString, range: containerRange).map(\.range)
         }
+        for lines in linesWithMisplacedCode { excluded += MarkdownCodeRanges.codeSpans(in: bodyString, range: lines).map(\.range) }
+        if !unplacedLinkIndexes.isEmpty || !tablesUnderText.isEmpty {
+            excluded += placeLinks(unplacedLinkIndexes, of: &links, in: bodyString, startingAt: prefixCount, tablesUnderText: tablesUnderText,
+                                   outside: codeBlocks + inlineHTML, except: markdownLinkRanges)
+        }
         func escaped(_ location: Int) -> Bool {
             var characterIndex = location, backslashCount = 0
             while characterIndex > 0 && bodyString.character(at: characterIndex - 1) == 92 { backslashCount += 1; characterIndex -= 1 }
             return backslashCount % 2 == 1
         }
+        excluded += codeBlocks
         let codeAndMarkdownLinks = SortedRangeSet(excluded)
-        for match in wikilinkPattern.matches(in: analyzed.text, range: NSRange(location: 0, length: bodyString.length)) {
+        for match in wikilinkPattern.matches(in: body, range: NSRange(location: 0, length: bodyString.length)) {
             var linkRange = match.range
             var isEmbed = match.range(at: 1).length > 0
             if escaped(linkRange.location) {
@@ -186,15 +199,50 @@ public enum MarkdownSemantics {
         // `[[#Heading]]` names a heading, not a tag.
         excluded += links.filter(\.isWiki).map { link in NSRange(location: link.location - prefixCount, length: link.length) }
         let codeAndLinks = SortedRangeSet(excluded)
-        for match in TagSyntax.pattern.matches(in: analyzed.text, range: NSRange(location: 0, length: bodyString.length)) where !codeAndLinks.intersects(match.range) && !escaped(match.range.location) {
+        for match in TagSyntax.pattern.matches(in: body, range: NSRange(location: 0, length: bodyString.length))
+        where !codeAndLinks.intersects(match.range) && !escaped(match.range.location) {
             tags.append(bodyString.substring(with: match.range(at: 1)))
         }
-        let sortedLinks = links.sorted { leftLink, rightLink in leftLink.location < rightLink.location }
-        let noteLinks = sortedLinks.map { link in
-            NoteLink(target: link.target, label: link.label, isEmbed: link.isEmbed, isWiki: link.isWiki,
-                     location: prefixCount + analyzed.noteLocation(of: link.location - prefixCount), length: link.length)
+        return NoteSemantics(links: links.sorted { leftLink, rightLink in leftLink.location < rightLink.location }, headings: headings,
+                             tags: Array(Set(tags)).sorted(), aliases: aliases, body: body, frontmatter: frontmatter)
+    }
+
+    /// Gives the links at `linkIndexes`, which the parser places nowhere or wrongly, the place where `text` writes them, adds
+    /// those it misses because their definition stands right above a table, and returns the places of both in `text`. A link
+    /// that is not found keeps its length of 0.
+    private static func placeLinks(_ linkIndexes: [Int], of links: inout [NoteLink], in text: NSString, startingAt textLocation: Int,
+                                   tablesUnderText: [NSRange], outside codeAndHTML: [NSRange], except placedRanges: Set<NSRange>) -> [NSRange] {
+        let codeSpans = MarkdownCodeRanges.codeSpans(in: text, range: NSRange(location: 0, length: text.length)).map(\.range)
+        var writtenLinks = MarkdownWrittenLinks(in: text, outside: SortedRangeSet(codeAndHTML + codeSpans))
+        var foundRanges: Set<NSRange> = []
+        for linkIndex in linkIndexes {
+            let link = links[linkIndex]
+            guard let range = writtenLinks.takeRange(to: link.target, isImage: link.isEmbed, except: placedRanges) else { continue }
+            links[linkIndex] = NoteLink(target: link.target, label: link.label, isEmbed: link.isEmbed, isWiki: false,
+                                        location: textLocation + range.location, length: range.length)
+            foundRanges.insert(range)
         }
-        return NoteSemantics(links: noteLinks, headings: headings, tags: Array(Set(tags)).sorted(), aliases: aliases, body: body, frontmatter: frontmatter)
+        for reference in writtenLinks.references(toDefinitionsAboveTables: tablesUnderText, in: text)
+        where !placedRanges.contains(reference.range) && foundRanges.insert(reference.range).inserted {
+            let written = text.substring(with: reference.range)
+            let label = written.drop { character in character == "!" || character == "[" }.prefix { character in character != "]" }
+            links.append(NoteLink(target: reference.destination, label: String(label), isEmbed: reference.isImage, isWiki: false,
+                                  location: textLocation + reference.range.location, length: reference.range.length))
+        }
+        return Array(foundRanges)
+    }
+
+    private static func aliasesAndTags(inFrontmatter yaml: String) -> (aliases: [String], tags: [String]) {
+        guard let properties = BoundedYAML.load(yaml) as? [String: Any] else { return ([], []) }
+        func texts(of names: [String]) -> [String] {
+            stringList(writtenKey(of: names, among: Array(properties.keys)).flatMap { key in properties[key] })
+        }
+        // Obsidian also reads `tags: fiction, classic` (text) as separate tags.
+        let tags = texts(of: ["tags", "tag"])
+            .flatMap { tag in tag.split(whereSeparator: { character in character == "," || character.isWhitespace }).map(String.init) }
+            .map { tag in tag.hasPrefix("#") ? String(tag.dropFirst()) : tag }
+            .filter { tag in !tag.isEmpty }
+        return (texts(of: ["aliases", "alias"]), tags)
     }
 
     /// How a note's `keys` write the first of the properties `names` it holds, whatever the capitals: Obsidian reads `Tags`
@@ -239,7 +287,7 @@ enum SourceRangeRole: Equatable {
 
 /// How a misplaced range is recognized: a Markdown link's source text has the shape of
 /// a link, `[text](destination)`, `[text][label]`, `[text]` or `<destination>`.
-private enum MarkdownLinkSource {
+enum MarkdownLinkSource {
     private static let escapedPunctuation = MarkdownLinkSourcePattern.escapedPunctuation.compiled()
     /// A CommonMark entity or numeric character reference, such as `&amp;` or `&#38;`.
     private static let characterReference = MarkdownLinkSourcePattern.characterReference.compiled()
@@ -250,54 +298,52 @@ private enum MarkdownLinkSource {
     private static let openingParenthesis = UInt16(UInt8(ascii: "("))
     private static let closingParenthesis = UInt16(UInt8(ascii: ")"))
 
-    /// Past this many `\|` in one cell a link is not looked for, which bounds the work in a row of thousands.
-    private static let maximumEscapedPipesInCell = 64
-
-    /// Where a link in a table's cell is written when the parser places it too far left: it counts each `\|` before the link
-    /// as one character. A picture's size in a table, `![Plot\|300](Plot.png)`, and a Wikilink with another name need one.
-    /// - Parameter takenRanges: The links already found, for a cell with two links to the same place.
-    static func range(pastEscapedPipesFrom location: Int, to destination: String, isImage: Bool, in text: NSString, except takenRanges: Set<NSRange>) -> NSRange? {
-        guard location < text.length else { return nil }
-        let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
-        let lineEnd = NSMaxRange(lineRange)
-        guard text.range(of: "\\|", options: .literal, range: lineRange).location != NSNotFound else { return nil }
-        let markLength = isImage ? 1 : 0
-        for start in location...min(location + maximumEscapedPipesInCell, lineEnd - 1) {
-            let openingBracket = start + markLength
-            guard openingBracket < lineEnd, text.character(at: openingBracket) == Self.openingBracket,
-                  !isImage || text.character(at: start) == MarkdownLinkSyntax.exclamationMark,
-                  let link = MarkdownLinkSyntax.inlineLink(in: text, openingBracket: openingBracket, limit: lineEnd) else { continue }
-            let range = NSRange(location: start, length: NSMaxRange(link.range) - start)
-            if !takenRanges.contains(range), isWritten(text.substring(with: range), destination: destination, plainText: "", isImage: isImage) { return range }
-        }
-        return nil
+    /// `text` without the backslashes that escape its punctuation.
+    static func unescaped(_ text: String) -> String {
+        escapedPunctuation.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "$1")
     }
 
-    /// Whether `sourceText` is written as a link (or image) to `destination`.
-    static func isWritten(_ sourceText: String, destination: String, plainText: String, isImage: Bool) -> Bool {
+    /// Whether `sourceText` is one link (or image) to `destination`, written whole. A rename rewrites the destination it finds
+    /// in the text, so that has to be this link's: `[i](a.png)](b.md)` is a piece of a picture linked to `b.md`.
+    /// - Parameter destinationsByLabel: Where the note's definitions lead, asked for only for a link by its label.
+    static func isWritten(_ sourceText: String, destination: String, plainText: String, isImage: Bool,
+                          destinationsByLabel: @autoclosure () -> [String: [String]]) -> Bool {
         let units = Array(sourceText.utf16)
         let textStart = isImage ? 1 : 0
-        guard !isImage || sourceText.hasPrefix("!") else { return false }
+        guard !isImage || sourceText.hasPrefix("!"), !units.isEmpty else { return false }
+        // The parser decodes character references (`Fish&amp;Chips.md`). They are not decoded here, so a link written with one
+        // is accepted by its shape.
+        func hasCharacterReference(_ text: String) -> Bool {
+            characterReference.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
+        }
         guard textStart < units.count, units[textStart] == openingBracket else {
             // An autolink, `<https://…>`, or a bare web address.
-            return !isImage && ((sourceText.hasPrefix("<") && sourceText.hasSuffix(">")) || sourceText == plainText)
+            return !isImage && (sourceText == "<" + plainText + ">" || sourceText == plainText
+                || (sourceText.hasPrefix("<") && sourceText.hasSuffix(">") && hasCharacterReference(sourceText)))
         }
         guard let textEnd = closingBracketIndex(in: units, openingAt: textStart) else { return false }
+        func leads(labelledFrom start: Int, to end: Int) -> Bool {
+            let label = MarkdownWrittenLinks.foldedLabel(String(decoding: units[start..<end], as: UTF16.self))
+            return destinationsByLabel()[label]?.contains(destination) == true
+        }
         let restStart = textEnd + 1
         // A shortcut reference, `[text]`.
-        guard restStart < units.count else { return true }
+        guard restStart < units.count else { return leads(labelledFrom: textStart + 1, to: textEnd) }
         switch units[restStart] {
         case openingBracket:
             // A full or collapsed reference; its label holds no unescaped bracket.
-            return closingBracketIndex(in: units, openingAt: restStart) == units.count - 1
+            guard closingBracketIndex(in: units, openingAt: restStart) == units.count - 1 else { return false }
+            return restStart + 1 == units.count - 1 ? leads(labelledFrom: textStart + 1, to: textEnd) : leads(labelledFrom: restStart + 1, to: units.count - 1)
         case openingParenthesis:
-            guard units.last == closingParenthesis else { return false }
-            let fullRange = NSRange(location: 0, length: units.count)
-            let unescapedText = escapedPunctuation.stringByReplacingMatches(in: sourceText, range: fullRange, withTemplate: "$1")
-            // The parser decodes character references (`Fish&amp;Chips.md`) in the destination.
-            // They are not decoded here, so a link written with one is accepted by its shape.
-            let hasCharacterReference = characterReference.firstMatch(in: sourceText, range: fullRange) != nil
-            return sourceText.contains(destination) || unescapedText.contains(destination) || hasCharacterReference
+            let source = sourceText as NSString
+            guard units.last == closingParenthesis, let destinationRange = MarkdownLinkSyntax.destinationRange(inLinkText: source) else {
+                // `[text]()` leads nowhere.
+                return destination.isEmpty && units.count == restStart + 2
+            }
+            if let link = MarkdownLinkSyntax.inlineLink(in: source, openingBracket: textStart, limit: units.count),
+               NSMaxRange(link.range) != units.count { return false }
+            let writtenDestination = source.substring(with: destinationRange)
+            return MarkdownWrittenLinks.destination(written: writtenDestination) == destination || hasCharacterReference(writtenDestination)
         default:
             return false
         }

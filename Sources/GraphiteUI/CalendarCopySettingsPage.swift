@@ -6,8 +6,8 @@
  *              copy did, and removing the copied events.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -33,12 +33,10 @@ struct CalendarCopySettingsPage: View {
     static let maximumListedBases = 500
 
     let controller: CalendarCopyController
-    let actions: CalendarCopySettingsActions
-    @State private var settings = CalendarCopySettings()
-    @State private var baseFiles: [VaultPath] = []
-    @State private var viewNames: [String] = []
-    @State private var saveError: String?
+    let choice: CalendarCopyChoice
     @State private var confirmsRemoval = false
+
+    private var actions: CalendarCopySettingsActions { choice.actions }
 
     var body: some View {
         Form {
@@ -55,27 +53,21 @@ struct CalendarCopySettingsPage: View {
             Text("The notes stay as they are. Copy Now puts the events back.")
         }
         .task {
-            guard actions.hasVault else { return }
-            settings = await actions.settings()
-            baseFiles = await actions.baseFiles()
-            if let basePath = settings.basePath {
-                if !baseFiles.contains(basePath) { baseFiles.insert(basePath, at: 0) }
-                viewNames = await actions.calendarViewNames(basePath)
-            }
+            if actions.hasVault { await choice.load() }
         }
     }
 
     private var choiceSection: some View {
         Section {
-            Picker("Base", selection: Binding(get: { settings.basePath }, set: { path in chooseBase(path) })) {
+            Picker("Base", selection: Binding(get: { choice.settings.basePath }, set: { path in Task { await choice.chooseBase(path) } })) {
                 Text("None").tag(VaultPath?.none)
-                ForEach(baseFiles, id: \.self) { path in Text(path.rawValue).tag(VaultPath?.some(path)) }
+                ForEach(choice.baseFiles, id: \.self) { path in Text(path.rawValue).tag(VaultPath?.some(path)) }
             }
-            Picker("Calendar View", selection: Binding(get: { settings.viewName }, set: { name in chooseView(name) })) {
-                if viewNames.isEmpty { Text("None").tag("") }
-                ForEach(viewNames, id: \.self) { name in Text(name).tag(name) }
+            Picker("Calendar View", selection: Binding(get: { choice.settings.viewName }, set: { name in choice.chooseView(name) })) {
+                if choice.viewNames.isEmpty { Text("None").tag("") }
+                ForEach(choice.viewNames, id: \.self) { name in Text(name).tag(name) }
             }
-            .disabled(viewNames.isEmpty)
+            .disabled(choice.viewNames.isEmpty)
         } header: {
             Text("Copied Notes")
         } footer: {
@@ -88,7 +80,7 @@ struct CalendarCopySettingsPage: View {
     private var copySection: some View {
         Section {
             Button("Copy Now", systemImage: "arrow.triangle.2.circlepath") { actions.copyNow() }
-                .disabled(!settings.isChosen || controller.isWorking)
+                .disabled(!choice.settings.isChosen || controller.isWorking)
             statusRow
         } footer: {
             Text("Notes are copied a few seconds after they change and when the vault opens. Graphite changes only the events it copied "
@@ -124,7 +116,7 @@ struct CalendarCopySettingsPage: View {
         case .failed(let message, _):
             Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
         }
-        if let saveError { Label(saveError, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+        if let saveError = choice.saveError { Label(saveError, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
     }
 
     static func summary(of report: CalendarCopyReport, finishedAt: Date) -> String {
@@ -134,34 +126,26 @@ struct CalendarCopySettingsPage: View {
     }
 
     static func eventCount(_ count: Int) -> String { count == 1 ? "1 event" : "\(count) events" }
-
-    private func chooseBase(_ path: VaultPath?) {
-        Task {
-            if let path { viewNames = await actions.calendarViewNames(path) } else { viewNames = [] }
-            await save(CalendarCopySettings(basePath: path, viewName: viewNames.first ?? ""))
-        }
-    }
-
-    private func chooseView(_ name: String) {
-        Task { await save(CalendarCopySettings(basePath: settings.basePath, viewName: name)) }
-    }
-
-    private func save(_ newSettings: CalendarCopySettings) async {
-        guard newSettings != settings else { return }
-        saveError = await actions.saveSettings(newSettings)
-        guard saveError == nil else { return }
-        settings = newSettings
-        if newSettings.isChosen { actions.copyNow() }
-    }
 }
 
 extension WorkspaceModel {
+    /// The choice of the open vault, the same each time the page opens: an answer that comes after the page closed must not
+    /// replace a choice made once it was open again.
+    func calendarCopyChoice() -> CalendarCopyChoice {
+        if let kept = calendarCopy.keptChoice, kept.store === store { return kept.choice }
+        let choice = CalendarCopyChoice(actions: calendarCopySettingsActions())
+        calendarCopy.keptChoice = (store, choice)
+        return choice
+    }
+
+    /// What the page does in the vault open now: a choice still being read when another vault opens is saved in its own.
     func calendarCopySettingsActions() -> CalendarCopySettingsActions {
-        CalendarCopySettingsActions(
+        let store = store
+        return CalendarCopySettingsActions(
             hasVault: store != nil,
-            settings: { [weak self] in (try? await self?.store?.calendarCopySettings()) ?? CalendarCopySettings() }, // Unreadable: nothing chosen.
-            saveSettings: { [weak self] settings in
-                guard let store = self?.store else { return "Open a vault first." }
+            settings: { (try? await store?.calendarCopySettings()) ?? CalendarCopySettings() }, // Unreadable: nothing chosen.
+            saveSettings: { settings in
+                guard let store else { return "Open a vault first." }
                 do {
                     try await store.saveCalendarCopySettings(settings)
                     return nil
@@ -174,13 +158,13 @@ extension WorkspaceModel {
                 let paths = try? await self?.index?.paths(withFileExtension: "base", limit: limit) // No index yet: none listed.
                 return paths ?? []
             },
-            calendarViewNames: { [weak self] path in await self?.calendarViewNames(in: path) ?? [] },
-            copyNow: { [weak self] in self?.copyToCalendarNow() },
+            calendarViewNames: { path in await Self.calendarViewNames(in: path, of: store) },
+            copyNow: { [weak self] in if let self, self.store === store { copyToCalendarNow() } },
             removeCopiedEvents: { [weak self] in self?.removeCopiedCalendarEvents() })
     }
 
     /// The names of the calendar views of the base at `path`; none when it cannot be read.
-    private func calendarViewNames(in path: VaultPath) async -> [String] {
+    private static func calendarViewNames(in path: VaultPath, of store: VaultStore?) async -> [String] {
         let snapshot = try? await store?.read(path, maximumBytes: BaseDefinition.maximumSourceBytes) // Unreadable: no view to offer.
         guard let snapshot, let sourceText = String(data: snapshot.data, encoding: .utf8) else { return [] }
         let definition = await Task.detached(priority: .userInitiated) { try? BaseDefinition.parse(sourceText) }.value // Not a base: no view.

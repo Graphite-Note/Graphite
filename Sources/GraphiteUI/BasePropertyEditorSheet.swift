@@ -5,8 +5,8 @@
  * Description: Edits one note property from a base, with the vault's values suggested while a text or list is typed.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -34,6 +34,7 @@ struct BasePropertyEditorSheet: View {
     @State private var isSaving = false
     @State private var failureMessage: String?
     @State private var valueSuggestions = PropertySuggestionState()
+    @State private var repeatedClick = RepeatedClick()
     @Environment(\.propertySuggestionLookup) private var propertySuggestions
 
     /// - Parameter writtenNode: The property as written in the note's frontmatter. With
@@ -106,7 +107,8 @@ struct BasePropertyEditorSheet: View {
     /// Between the picker and the field, each taking over what was changed in the other: the picker's notes become the
     /// field's text, one per line in a list, and the field's text the picker's notes.
     private func switchRelationMode() {
-        guard let relation else { return }
+        // A double click on a suggestion takes the list away between its clicks, and the second lands here.
+        guard let relation, !repeatedClick.takesPress() else { return }
         if isPickingNotes {
             if let text = relationState.fieldText() {
                 draft.text = text
@@ -210,6 +212,7 @@ struct BasePropertyEditorSheet: View {
     }
 
     private func chooseSuggestion(_ suggestion: PropertySuggestions.Suggestion) {
+        repeatedClick.notePress() // The list goes, and Link Notes… comes under the pointer.
         valueSuggestions.clear()
         if fieldKind == .list {
             draft.text = (otherListItems + [suggestion.text]).joined(separator: "\n") + "\n"
@@ -249,6 +252,7 @@ struct BasePropertyEditorSheet: View {
     }
 
     private func saveDraft() {
+        guard !isSaving else { return } // By the second click of a double click, before Save is drawn disabled.
         if isPickingNotes, let relation { return saveChosenNotes(relation) }
         guard draft.needsSaving(comparedTo: loadedDraft) else { dismiss(); return }
         guard let value = draft.editedValue(kind: fieldKind) else { numberIsInvalid = true; return }

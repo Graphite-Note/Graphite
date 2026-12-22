@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.155
+ * Version: 0.156
  * Date: 22/12/2026
  */
 
@@ -227,6 +227,10 @@ final class WorkspaceModel {
     var notice: String?
     /// The document whose opening the notice came with: its selection keeps the notice (`clearNoticeOnSelectionChange`).
     var noticeComesWithSelection: VaultPath?
+    /// A link that asks for the clipboard, waiting for the person's answer.
+    var linkClipboardQuestion: LinkClipboardQuestion?
+    /// The clipboard's text for the note a link makes (`clipboard`); a test gives its own.
+    @ObservationIgnored var readClipboardText: () -> String? = { Pasteboard.text }
     var indexingMessage = ""
     var isIndexing = false
     /// How far the running scan of the vault has come, once it has run long enough to say; nil otherwise.
@@ -808,7 +812,8 @@ final class WorkspaceModel {
         embeddedBaseModelCache = EmbeddedBaseModelCache()
         // `expandedFolders` is replaced once the new vault is current: clearing it here would
         // save an empty list for the vault being left.
-        pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; pendingDeletionOfItems = nil; fileSheet = nil; fileUndo.clear()
+        pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; pendingDeletionOfItems = nil; fileSheet = nil; linkClipboardQuestion = nil
+        fileUndo.clear()
         resetConflictVersions()
         // Left open, File Recovery would restore the left vault's text over a note of the same path in the next vault.
         fileRecoveryRequest = nil; closeNoteShareOfVaultBeingLeft()
@@ -2028,6 +2033,7 @@ final class WorkspaceModel {
                 styleFilesVersion += 1
             }
             await applyExternalChanges(refresh)
+            if styleChanges.changesFolderLooks { directoryVersion += 1 }
         }
     }
 

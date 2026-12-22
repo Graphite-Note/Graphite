@@ -18,10 +18,17 @@ import SwiftDraw
 /// masks and CSS styles, with pictures only from data URIs, never from a file or an address.
 /// Graphite's own drawings keep `SVGDrawingFile`'s reader, which draws exactly what it wrote.
 enum SVGImageRenderer {
+    /// More drawn elements than this take a noticeable part of a second or more, and wait for a slot of their own
+    /// (`ImageDecodingLimiter.largeSVGs`). Finding that out takes about a hundredth of the time of drawing them.
+    static let maximumElementsInSharedSlot = 5_000
+
     /// The SVG drawn as large as the place it is shown needs, on a transparent background as
     /// a browser shows it.
-    static func image(fromFileData fileData: Data, limit: PreviewPixelLimit) throws -> CGImage {
-        try SVGDocumentCheck.check(fileData)
+    /// - Parameter maximumElements: With more elements to draw, nothing is drawn and `LargeSVGFound` is thrown.
+    static func image(fromFileData fileData: Data, limit: PreviewPixelLimit, maximumElements: Int = .max) throws -> CGImage {
+        guard try SVGDocumentCheck.check(fileData) <= maximumElements else { throw LargeSVGFound() }
+        // Neither reading nor drawing the shapes can be stopped midway, so a picture scrolled away is left between them.
+        try Task.checkCancellation()
         guard let picture = SVG(data: fileData) else {
             throw SVGImageRenderingError.unreadable
         }
@@ -38,6 +45,7 @@ enum SVGImageRenderer {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
             throw SVGImageRenderingError.cannotAllocatePixels
         }
+        try Task.checkCancellation()
         // SwiftDraw draws with SVG's origin at the top left, as UIKit's and AppKit's flipped contexts have it.
         context.translateBy(x: 0, y: Double(pixelHeight))
         context.scaleBy(x: 1, y: -1)
@@ -46,6 +54,9 @@ enum SVGImageRenderer {
         return image
     }
 }
+
+/// An SVG with more elements than its caller wants drawn now.
+struct LargeSVGFound: Error {}
 
 /// Why an SVG file Graphite did not write has no image.
 enum SVGImageRenderingError: Error, LocalizedError, Equatable {

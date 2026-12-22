@@ -5,8 +5,8 @@
  * Description: graphite:// and obsidian:// links that open Graphite, with Obsidian's actions and parameters.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 21/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -27,9 +27,12 @@ public struct VaultURI: Equatable, Sendable {
         /// Creates a note. `name` goes in the new-note folder, `file` is a vault path, and
         /// `path` is a full file system path inside a vault (Obsidian's, which overrides
         /// `vault` and `file`).
-        case new(name: String?, file: String?, path: String?, content: String, opensNote: Bool, mode: NewNoteMode)
+        case new(name: String?, file: String?, path: String?, content: String, opensNote: Bool, mode: NewNoteMode, options: NoteOptions = NoteOptions())
         /// Opens today's daily note.
         case daily
+        /// Adds text to today's daily note, made first when today has none: at its end, or its start with `prepend`, and
+        /// never in place of what it has.
+        case dailyText(content: String, opensNote: Bool, isAtStart: Bool, options: NoteOptions)
         /// Graphite's own: opens a note, as `open` does, and reads it aloud from the start,
         /// so a Shortcut or another app can start listening to a lecture note.
         case read(file: String)
@@ -70,8 +73,7 @@ public struct VaultURI: Equatable, Sendable {
         for item in components.queryItems ?? [] where parameters[item.name.lowercased()] == nil {
             parameters[item.name.lowercased()] = item.value ?? ""
         }
-        func nonEmpty(_ key: String) -> String? { parameters[key].flatMap { value in value.isEmpty ? nil : value } }
-        func flag(_ key: String) -> Bool { parameters[key].map { value in value.isEmpty || value.lowercased() == "true" } ?? false }
+        func nonEmpty(_ key: String) -> String? { Self.nonEmpty(key, in: parameters) }
         // `obsidian://open?…` puts the action in the host; `obsidian:open?…` in the path.
         let host = components.host?.lowercased() ?? ""
         let actionName = host.isEmpty ? components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() : host
@@ -83,17 +85,14 @@ public struct VaultURI: Equatable, Sendable {
         case "search":
             self.init(vault: nonEmpty("vault"), action: .search(query: parameters["query"] ?? ""))
         case "new":
-            let name = nonEmpty("name"), file = nonEmpty("file"), path = nonEmpty("path")
-            // As in Obsidian, `overwrite` counts only without the two that keep the note's text.
-            let mode: NewNoteMode = flag("prepend") ? .prepend : flag("append") ? .append : flag("overwrite") ? .overwrite : .unique
-            self.init(vault: nonEmpty("vault"), action: .new(name: name, file: file, path: path, content: parameters["content"] ?? "", opensNote: !flag("silent"), mode: mode))
+            self.init(vault: nonEmpty("vault"), action: Self.newNoteAction(parameters))
         case "daily":
-            self.init(vault: nonEmpty("vault"), action: .daily)
+            self.init(vault: nonEmpty("vault"), action: Self.dailyNoteAction(parameters))
         case "read":
             guard let file = nonEmpty("file") else { return nil }
             self.init(vault: nonEmpty("vault"), action: .read(file: file))
         case "guide":
-            self.init(vault: nil, action: .guide(file: nonEmpty("file"), freshCopy: flag("fresh")))
+            self.init(vault: nil, action: .guide(file: nonEmpty("file"), freshCopy: Self.isOn("fresh", in: parameters)))
         case "vault":
             // `obsidian://vault/Physics/Course/Lecture 1`: the vault, then the file.
             let parts = components.path.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true).map(String.init)
@@ -125,27 +124,6 @@ public struct VaultURI: Equatable, Sendable {
         if freshCopy { parameters.append("fresh=true") }
         if !parameters.isEmpty { link += "?" + parameters.joined(separator: "&") }
         return URL(string: link)
-    }
-
-    /// `content` added at the end of a note, on a line of its own, for `new` with `append`.
-    public static func appending(_ content: String, to text: String) -> String {
-        guard !text.isEmpty, !content.isEmpty else { return text + content }
-        return NoteLineBreaks.endsWithLineBreak(text) ? text + content : text + NoteLineBreaks.lineBreak(in: text) + content
-    }
-
-    /// `content` put at the start of a note's text, below its properties and with an empty line after it, for `new` with
-    /// `prepend`.
-    public static func prepending(_ content: String, to text: String) -> String {
-        guard !text.isEmpty, !content.isEmpty else { return content + text }
-        let lineBreak = NoteLineBreaks.lineBreak(in: text)
-        let source = text as NSString, frontmatterLength = FrontmatterLocator.length(in: source)
-        var start = source.substring(to: frontmatterLength)
-        let rest = source.substring(from: frontmatterLength)
-        if !start.isEmpty, !NoteLineBreaks.endsWithLineBreak(start) { start += lineBreak }
-        guard !rest.isEmpty else { return start + content }
-        let ended = NoteLineBreaks.endsWithLineBreak(content) ? content : content + lineBreak
-        let hasEmptyLine = rest.first.map(NoteLineBreaks.isLineBreak) ?? false
-        return start + ended + (hasEmptyLine ? "" : lineBreak) + rest
     }
 
     /// Percent-encodes everything but unreserved characters and `/`, as `encodeURIComponent`

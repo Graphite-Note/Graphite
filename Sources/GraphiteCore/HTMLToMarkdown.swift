@@ -10,9 +10,14 @@ public enum HTMLToMarkdown {
 
     public static func markdown(from html: String) -> String {
         var converter = Converter()
-        converter.convert(html)
+        // The marks of the escaping are control characters, which mean nothing in a page.
+        converter.convert(html.contains { character in character == PastedTextEscaping.textMark || character == PastedTextEscaping.lineStartMark }
+            ? html.filter { character in character != PastedTextEscaping.textMark && character != PastedTextEscaping.lineStartMark } : html)
         return converter.finishedText()
     }
+
+    /// Whether `text` is a character reference, such as `&lt;` or `&#42;`.
+    static func isCharacterReference(_ text: String) -> Bool { Converter.decodedEntities(text) != text }
 
     private struct ListLevel {
         let isOrdered: Bool
@@ -117,6 +122,9 @@ public enum HTMLToMarkdown {
         /// around it depends on the backticks inside it.
         var inlineCodeDepth = 0
         var inlineCodeText = ""
+        /// The code of the span just written and the span itself: code right after it goes on in it, as the backticks of two
+        /// spans would be read as one longer run.
+        var codeJustWritten: (code: String, span: String)?
         /// `pre` text is collected verbatim and written as a fenced block when it ends.
         var preformattedDepth = 0
         var preformattedText = ""
@@ -143,6 +151,8 @@ public enum HTMLToMarkdown {
         var formula: PastedFormula?
         /// The formula just written, whose drawing the page holds beside it; nil once other text came.
         var formulaJustWritten: String?
+        /// In a list's paragraph as Word copies it, whose bullet or number is the list's own and stays one.
+        var isInWordListParagraph = false
         /// How many `span` elements deep the reader is in a formula's drawing, which is skipped.
         var skippedFormulaDrawingDepth = 0
 
@@ -294,6 +304,8 @@ public enum HTMLToMarkdown {
             case "p", "div", "section", "article", "header", "footer", "main", "figure", "figcaption", "dl", "dt", "dd",
                  "details", "summary", "aside", "nav", "address":
                 endBlock()
+                isInWordListParagraph = !isClosing
+                    && (attributes["class"]?.hasPrefix("MsoListParagraph") == true || attributes["style"]?.contains("mso-list:") == true)
                 // GitHub names the language on the `div` around the `pre`.
                 if name == "div" { codeLanguage = PastedCodeLanguage.name(inClasses: attributes["class"]) }
             case "br":
@@ -671,11 +683,17 @@ public enum HTMLToMarkdown {
             let trimmedCode = codeText.trimmingCharacters(in: .whitespaces)
             if hasLeadingSpace && !isAtLineStart { pendingSpace = true }
             guard !trimmedCode.isEmpty else { return }
-            let code = isInTableRow ? Self.escapedTableCellText(trimmedCode) : trimmedCode
+            var code = isInTableRow ? Self.escapedTableCellText(trimmedCode) : trimmedCode
+            if let written = codeJustWritten, !pendingSpace, output.hasSuffix(written.span) {
+                output.removeLast(written.span.count)
+                code = written.code + code
+            }
             let fence = String(repeating: "`", count: Self.longestRun(of: "`", in: code) + 1)
             // A space keeps a backtick at the code's edge from joining the fence.
             let padding = code.hasPrefix("`") || code.hasSuffix("`") ? " " : ""
-            writeInlineContent(fence + padding + code + padding + fence)
+            let span = fence + padding + code + padding + fence
+            writeInlineContent(span)
+            codeJustWritten = (code, span)
             pendingSpace = hasTrailingSpace
         }
 
@@ -772,17 +790,28 @@ public enum HTMLToMarkdown {
             if startsWithSpace && !isAtLineStart { pendingSpace = true }
             guard !words.isEmpty else { return }
             formulaJustWritten = nil
-            let joinedWords = escapedLinkText(words.joined(separator: " "))
-            writeInlineContent(isInTableRow ? Self.escapedTableCellText(joinedWords) : joinedWords)
+            writeText(words.joined(separator: " "))
             pendingSpace = endsWithSpace
         }
 
-        /// A link's text with its square brackets escaped, as Obsidian writes it: a reference mark `[1]` would
-        /// become `[[1]](…)`, a Wikilink to a note named 1.
-        private func escapedLinkText(_ text: String) -> String {
-            guard text.contains(where: { character in character == "[" || character == "]" }),
-                  inlineElements.contains(where: { element in element.openingDelimiter == "[" }) else { return text }
-            return text.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+        /// Writes the page's text, each character of it that may be a Markdown mark marked for `PastedTextEscaping`. A Wikilink
+        /// shows the text in it as written. A link's text has its square brackets escaped, as Obsidian writes it: a reference
+        /// mark `[1]` would become `[[1]](…)`, a Wikilink to a note named 1. A `|` in a cell would end the cell.
+        private mutating func writeText(_ text: String) {
+            let isInWikilink = inlineElements.contains { element in element.openingDelimiter?.hasPrefix("[[") == true }
+            let isInLink = inlineElements.contains { element in element.openingDelimiter == "[" }
+            var marked = ""
+            for character in text {
+                if isInTableRow && character == "|" || isInLink && (character == "[" || character == "]") {
+                    marked.append("\\")
+                } else if !isInWikilink, PastedTextEscaping.mayBeMark(character) {
+                    marked.append(PastedTextEscaping.textMark)
+                }
+                marked.append(character)
+            }
+            let startsLine = (isAtLineStart || isAfterListMarker && !output.hasSuffix("] ")) && !isInWordListParagraph && !isInTableRow
+                && inlineElements.allSatisfy { element in element.openingDelimiter == nil }
+            writeInlineContent(startsLine ? String(PastedTextEscaping.lineStartMark) + marked : marked)
         }
 
         /// A `|` in a cell would end the cell. One already escaped stays as it is: `\\|` is an escaped backslash and ends the cell.
@@ -823,6 +852,7 @@ public enum HTMLToMarkdown {
             output += markdown
             isAfterListMarker = false
             lastClosedDelimiter = nil
+            codeJustWritten = nil
         }
 
         private mutating func writePendingSpace() {
@@ -951,14 +981,15 @@ public enum HTMLToMarkdown {
         /// A numeric character reference. As in browsers, zero, surrogates and numbers past
         /// Unicode are the replacement character instead of a NUL or the literal reference.
         static func characterReference(_ code: UInt32) -> String {
-            guard code != 0, let scalar = Unicode.Scalar(code) else { return "\u{FFFD}" }
+            guard code != 0, let scalar = Unicode.Scalar(code),
+                  ![PastedTextEscaping.textMark, PastedTextEscaping.lineStartMark].contains(Character(scalar)) else { return "\u{FFFD}" }
             return String(scalar)
         }
 
         /// Blank lines are written only where a block ends, so runs of them inside code are
         /// the code's own and are kept.
         func finishedText() -> String {
-            output.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            PastedTextEscaping.escaped(output.replacingOccurrences(of: "\r\n", with: "\n")).trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
 }

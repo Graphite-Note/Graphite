@@ -87,11 +87,88 @@ final class CommunityPluginHostsTests: XCTestCase {
         host.actOnWindow(holding: platformWindows[0].contentView?.subviews.last)
         XCTAssertIdentical(host.workspace, firstWindow)
 
+        // The iPad's Settings of the first window hold the plugins' page, and a dialog is opened from the second one.
+        let settingsPage = try XCTUnwrap(platformWindows[0].contentView?.subviews.last)
+        XCTAssertTrue(host.isInWindowActedOn(settingsPage))
+        XCTAssertTrue(host.isInWindowActedOn(CommunityPluginPlatformView()), "A view in no window is not in another one.")
+        secondWindow.windowCameToFront()
+        XCTAssertFalse(host.isInWindowActedOn(settingsPage))
+
         firstWindow.windowDidClose()
         secondWindow.windowDidClose()
         try await waitUntil { host.vaultIdentifier == nil }
     }
     #endif
+
+    /// A plugin that opened its own settings opened Settings in every window on the vault on an iPad.
+    func testSettingsAPluginAsksForOpenInTheWindowItActsOnOnly() async throws {
+        let vault = try TemporaryVault.make(prefix: "PluginVault", for: self).root.resolvingSymlinksInPath()
+        let firstWindow = try await window(on: vault)
+        let secondWindow = try await window(on: vault)
+        let host = firstWindow.communityPlugins
+        firstWindow.windowCameToFront()
+
+        _ = await host.answer(["operation": "settings.open", "pluginIdentifier": "tasks"])
+        XCTAssertEqual(host.requestedSettingsPlugin, "tasks")
+        XCTAssertTrue(host.showsRequestedSettings(in: ObjectIdentifier(firstWindow)))
+        XCTAssertFalse(host.showsRequestedSettings(in: ObjectIdentifier(secondWindow)))
+
+        let offer = try XCTUnwrap(host.turnOnOfferWhilePluginsAreOff)
+        offer.openCommunityPluginSettings()
+        XCTAssertEqual(host.requestedSettingsPlugin, "")
+        XCTAssertTrue(host.showsRequestedSettings(in: ObjectIdentifier(secondWindow)), "The person may ask in either window.")
+
+        firstWindow.windowDidClose()
+        secondWindow.windowDidClose()
+        try await waitUntil { host.vaultIdentifier == nil }
+    }
+
+    /// A window closed before it opened the settings a plugin asked for: the same plugin could not open them again.
+    func testAClosedWindowTakesItsRequestForSettingsAndItsOptionsWithIt() async throws {
+        let vault = try TemporaryVault.make(prefix: "PluginVault", for: self).root.resolvingSymlinksInPath()
+        let firstWindow = try await window(on: vault)
+        let secondWindow = try await window(on: vault)
+        let host = firstWindow.communityPlugins
+        firstWindow.windowCameToFront()
+        _ = await host.answer(["operation": "settings.open", "pluginIdentifier": "tasks"])
+        host.optionsDidOpen(at: CommunityPluginOptionsPlace(page: UUID(), window: ObjectIdentifier(firstWindow)))
+        host.isPanelShownInline = true
+
+        firstWindow.windowDidClose()
+        try await waitUntil("the request goes with its window") { host.requestedSettingsPlugin == nil }
+        XCTAssertNil(host.optionsPlace)
+        XCTAssertFalse(host.isPanelShownInline, "Left on, the next dialog waited unseen in the Settings that went.")
+        _ = await host.answer(["operation": "surface.present", "title": "Dialog"])
+        XCTAssertTrue(host.isPanelPresented)
+        XCTAssertTrue(host.showsInterface(in: ObjectIdentifier(secondWindow)))
+
+        secondWindow.windowDidClose()
+        try await waitUntil { host.vaultIdentifier == nil }
+    }
+
+    /// With Settings open in two windows of an iPad, closing one emptied the options the other showed.
+    func testOptionsThatCloseLeaveThoseOfAnotherWindowOpen() async throws {
+        let vault = try TemporaryVault.make(prefix: "PluginVault", for: self).root.resolvingSymlinksInPath()
+        let firstWindow = try await window(on: vault)
+        let secondWindow = try await window(on: vault)
+        let host = firstWindow.communityPlugins
+        let firstOptions = CommunityPluginOptionsPlace(page: UUID(), window: ObjectIdentifier(firstWindow))
+        let secondOptions = CommunityPluginOptionsPlace(page: UUID(), window: ObjectIdentifier(secondWindow))
+        host.optionsDidOpen(at: firstOptions)
+        host.optionsDidOpen(at: secondOptions)
+        host.isPanelShownInline = true
+
+        host.optionsDidClose(at: firstOptions)
+        XCTAssertEqual(host.optionsPlace, secondOptions)
+        XCTAssertTrue(host.isPanelShownInline)
+        host.optionsDidClose(at: secondOptions)
+        XCTAssertNil(host.optionsPlace)
+        XCTAssertFalse(host.isPanelShownInline)
+
+        firstWindow.windowDidClose()
+        secondWindow.windowDidClose()
+        try await waitUntil { host.vaultIdentifier == nil }
+    }
 
     /// A plugin's options drawn once their page in Settings was left came up over the note as a panel (HUNT-943).
     func testOptionsDrawnAfterTheirSettingsPageWasLeftAreNotShown() async throws {

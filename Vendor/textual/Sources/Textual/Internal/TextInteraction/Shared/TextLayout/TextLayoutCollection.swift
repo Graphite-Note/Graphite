@@ -64,7 +64,15 @@
     var layoutDirection: LayoutDirection { get }
     var typographicBounds: CGRect { get }
     var url: URL? { get }
+    /// Graphite patch: the link at `point` of the run and its frame, in the layout's coordinates.
+    func link(at point: CGPoint) -> (url: URL, frame: CGRect)?
     var slices: [any TextRunSlice] { get }
+  }
+
+  extension TextRun {
+    func link(at _: CGPoint) -> (url: URL, frame: CGRect)? {
+      url.map { url in (url, typographicBounds) }
+    }
   }
 
   protocol TextRunSlice {

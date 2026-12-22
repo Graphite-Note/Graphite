@@ -5,8 +5,8 @@
  * Description: The graphite:// and obsidian:// links Graphite reads and writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 16/11/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -25,6 +25,11 @@ final class VaultURITests: XCTestCase {
         XCTAssertEqual(uri("graphite://open?path=%2FUsers%2Fme%2FPhysics%2FLecture.md"), VaultURI(vault: nil, action: .open(file: nil, path: "/Users/me/Physics/Lecture.md")))
         XCTAssertEqual(uri("graphite://search?vault=Physics&query=tag%3A%23exam"), VaultURI(vault: "Physics", action: .search(query: "tag:#exam")))
         XCTAssertEqual(uri("graphite://daily?vault=Physics"), VaultURI(vault: "Physics", action: .daily))
+        XCTAssertEqual(uri("obsidian://daily?content=Call%20Ana&prepend&heading=Tasks&silent&overwrite"),
+                       VaultURI(vault: nil, action: .dailyText(content: "Call Ana", opensNote: false, isAtStart: true, options: .init(heading: "Tasks"))),
+                       "Overwriting is no option for the daily note, as in Obsidian.")
+        XCTAssertEqual(uri("obsidian://daily?paneType=split"),
+                       VaultURI(vault: nil, action: .dailyText(content: "", opensNote: true, isAtStart: false, options: .init(pane: .split))))
         XCTAssertEqual(uri("graphite://read?vault=Physics&file=Course%2FLecture%201"), VaultURI(vault: "Physics", action: .read(file: "Course/Lecture 1")),
                        "Graphite's own action: open the note and read it aloud.")
         XCTAssertNil(uri("graphite://read?vault=Physics"), "Reading needs a note.")
@@ -103,5 +108,53 @@ final class VaultURITests: XCTestCase {
         XCTAssertEqual(VaultURI.openingLink(to: try VaultPath("Media/Figure #2.png"), inVaultNamed: "V"), "graphite://open?vault=V&file=Media/Figure%20%232.png")
         let link = VaultURI.openingLink(to: try VaultPath("Études/Zoë & co?.md"), inVaultNamed: "Café")
         XCTAssertEqual(uri(link), VaultURI(vault: "Café", action: .open(file: "Études/Zoë & co?", path: nil)), "What is written reads back.")
+    }
+
+    // MARK: Where a link's text goes
+
+    func testReadsWhereTheTextGoesAndWhereTheNoteOpens() {
+        func options(_ parameters: String) -> VaultURI.NoteOptions? {
+            guard case .new(_, _, _, _, _, _, let options)? = uri("obsidian://new?name=Log&" + parameters)?.action else { return nil }
+            return options
+        }
+        XCTAssertEqual(options("heading=To%20do&spacing=inline&append"), .init(heading: "To do", spacing: VaultURI.TextSpacing.none))
+        XCTAssertEqual(options("spacing=auto"), .init(spacing: .emptyLine))
+        XCTAssertEqual(options("spacing=wide&paneType=elsewhere&heading="), .init(), "Values Obsidian does not know count as none.")
+        XCTAssertEqual(options("clipboard=true&paneType=window"), .init(usesClipboard: true, pane: .window))
+        XCTAssertEqual(options("clipboard=false&paneType=TAB"), .init(pane: .tab))
+        XCTAssertEqual(options("paneType"), .init(pane: .tab), "Without a value it is a new tab.")
+        XCTAssertEqual(uri("obsidian://new?file=Log&heading=Tasks&overwrite=true&content=x"),
+                       VaultURI(vault: nil, action: .new(name: nil, file: "Log", path: nil, content: "x", opensNote: true, mode: .append, options: .init(heading: "Tasks"))),
+                       "A heading adds to the note, so nothing is replaced.")
+    }
+
+    private let log = "---\na: 1\n---\n# Log\n\nfirst\n\n## Tasks\n\n- one\n\n## Ideas\n"
+
+    private func adding(_ content: String, to text: String, atStart: Bool = false, heading: String? = nil, spacing: VaultURI.TextSpacing? = nil) -> String? {
+        VaultURI.adding(content, to: text, atStart: atStart, options: .init(heading: heading, spacing: spacing))
+    }
+
+    func testAddsTextUnderAHeading() {
+        XCTAssertEqual(adding("- two", to: log, heading: "tasks"), "---\na: 1\n---\n# Log\n\nfirst\n\n## Tasks\n\n- one\n- two\n\n## Ideas\n")
+        XCTAssertEqual(adding("- zero", to: log, atStart: true, heading: "Tasks", spacing: .newLine),
+                       "---\na: 1\n---\n# Log\n\nfirst\n\n## Tasks\n\n- zero\n- one\n\n## Ideas\n")
+        XCTAssertEqual(adding("idea", to: log, heading: "Ideas"), log + "idea", "An empty section at the end of the note.")
+        XCTAssertEqual(adding("x", to: "# A\n# B", atStart: true, heading: "A", spacing: VaultURI.TextSpacing.none), "# A\nx\n\n# B", "Never on a heading's line.")
+        XCTAssertEqual(adding("x", to: "# A", heading: "A"), "# A\nx")
+        XCTAssertEqual(adding("x", to: "# A\nbody\n## S\nsub\n# B", heading: "A"), "# A\nbody\n## S\nsub\nx\n# B", "The section holds its smaller headings.")
+        XCTAssertEqual(adding("x", to: "Title\n===\nbody\n", atStart: true, heading: "title", spacing: .newLine), "Title\n===\nx\nbody\n")
+        XCTAssertEqual(adding("x", to: "# A\r\nbody\r\n# B\r\n", heading: "A"), "# A\r\nbody\r\nx\r\n# B\r\n", "Windows line endings.")
+        XCTAssertNil(adding("x", to: log, heading: "Missing"))
+        XCTAssertNil(adding("x", to: "```\n# A\n```\n", heading: "A"), "Code holds no heading.")
+    }
+
+    func testAddsTextAsFarFromTheNotesAsSpacingAsks() {
+        XCTAssertEqual(adding("x", to: "body", spacing: VaultURI.TextSpacing.none), "bodyx")
+        XCTAssertEqual(adding("x", to: "body\n", spacing: .newLine), "body\nx")
+        XCTAssertEqual(adding("x", to: "body\n", spacing: .emptyLine), "body\n\nx")
+        XCTAssertEqual(adding("x", to: "body\n\n", spacing: .emptyLine), "body\n\nx")
+        XCTAssertEqual(adding("x", to: "body", atStart: true, spacing: .newLine), "x\nbody")
+        XCTAssertEqual(adding("x", to: "body"), "body\nx", "Without `spacing`, as Graphite did before it read it.")
+        XCTAssertEqual(adding("x", to: "body", atStart: true), "x\n\nbody")
     }
 }

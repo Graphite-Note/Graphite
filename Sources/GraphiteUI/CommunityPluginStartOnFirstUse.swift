@@ -6,8 +6,8 @@
  *              what each plugin was seen doing in earlier runs.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import CryptoKit
@@ -116,11 +116,11 @@ struct CommunityPluginStartRecord: Codable, Equatable {
         if inlineQueryPrefixes.contains(where: { prefix in text.contains("`" + prefix) }) { usedPlugins.insert("dataview") }
         guard !languageOwners.isEmpty, text.contains("```") || text.contains("~~~") else { return usedPlugins }
         for line in text.split(whereSeparator: \.isNewline) {
-            let trimmed = line.drop { character in character == " " || character == "\t" || character == ">" }
-            guard trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") else { continue }
-            let language = trimmed.drop { character in character == "`" || character == "~" }
-                .prefix { character in !character.isWhitespace && character != "{" }
-            if let owner = languageOwners[String(language).lowercased()] { usedPlugins.insert(owner) }
+            let trimmed = String(line.drop { character in character == " " || character == "\t" || character == ">" })
+            // A list item may start with the fence (```` - ```dataview ````), which its plugin draws as any other.
+            guard let info = (MarkdownFenceSyntax.opening(trimmed) ?? MarkdownFenceSyntax.openingAfterListMarker(trimmed))?.info else { continue }
+            let language = String(info.prefix { character in !character.isWhitespace && character != "{" })
+            if let owner = languageOwners[language] ?? languageOwners[language.lowercased()] { usedPlugins.insert(owner) }
         }
         return usedPlugins
     }

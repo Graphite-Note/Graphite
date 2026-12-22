@@ -30,9 +30,10 @@ struct FurtherShortcut: Identifiable {
         return combinations(of: commandIdentifier, besides: menuCombination, in: table)
     }
 
-    /// The command's shortcuts other than `heldCombination`, each once, without those that type and those another command uses too.
-    static func combinations(of commandIdentifier: String, besides heldCombination: KeyCombination, in table: KeyboardShortcutTable) -> [KeyCombination] {
-        var seenCombinations: Set<KeyCombination> = [heldCombination]
+    /// The command's shortcuts other than `heldCombination`, when something else answers one: each once, without those that
+    /// type and those another command uses too.
+    static func combinations(of commandIdentifier: String, besides heldCombination: KeyCombination?, in table: KeyboardShortcutTable) -> [KeyCombination] {
+        var seenCombinations = Set([heldCombination].compactMap { combination in combination })
         return table.combinations(for: commandIdentifier).filter { combination in
             combination.keyboardShortcut != nil && combination.isRecordable && table.commandIdentifiers(using: combination) == [commandIdentifier]
                 && seenCombinations.insert(combination).inserted
@@ -60,18 +61,23 @@ extension VaultKeyboardShortcuts {
     func furtherCanvasShortcuts(for command: GraphiteCommand, pluginCommands: [CommunityPluginCommand]) -> [KeyCombination] {
         guard recordingCommandIdentifier == nil else { return [] }
         let table = table(pluginCommands: pluginCommands)
-        #if os(macOS)
-        // Edit › Select All holds ⌘A. The canvas's own item is in a toolbar menu, which answers no shortcut while it is closed.
+        // The canvas's Select All is an item of its More menu, which answers no shortcut while it is closed: neither the Mac's
+        // toolbar menu nor the iPad's overflow menu (measured with hardware keys). On the Mac, Edit › Select All holds ⌘A; on
+        // the iPad nothing does, and a text field being typed in still takes ⌘A before a button's shortcut.
         if command == .canvasSelectAll {
-            return FurtherShortcut.combinations(of: command.identifier, besides: KeyCombination(.command, .character("A")), in: table)
+            #if os(macOS)
+            let menuBarCombination: KeyCombination? = KeyCombination(.command, .character("A"))
+            #else
+            let menuBarCombination: KeyCombination? = nil
+            #endif
+            return FurtherShortcut.combinations(of: command.identifier, besides: menuBarCombination, in: table)
         }
-        #endif
         return FurtherShortcut.combinations(of: command.identifier, in: table)
     }
 }
 
-/// Answers further shortcuts of a command while it is in the window: a button holds one. Nothing is drawn, touched or read
-/// by VoiceOver, as the command has a button or an item of its own.
+/// Answers further shortcuts of a command while it is in the window: a button holds one. Nothing is drawn, touched, reached
+/// with Tab or read by VoiceOver, as the command has a button or an item of its own.
 struct FurtherShortcutButtons: View {
     let title: LocalizedStringKey
     let combinations: [KeyCombination]
@@ -84,6 +90,7 @@ struct FurtherShortcutButtons: View {
                 .opacity(0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .focusable(false)
         }
     }
 }

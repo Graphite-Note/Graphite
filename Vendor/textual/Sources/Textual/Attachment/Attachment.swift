@@ -45,11 +45,33 @@ public protocol Attachment: Sendable, Hashable, CustomStringConvertible {
   /// The default implementation returns `false`: a tap on the attachment follows its link.
   var takesItsOwnTouches: Bool { get }
 
+  /// Graphite patch: whether `links(in:environment:)` may give links.
+  ///
+  /// The default implementation returns `false`.
+  var hasLinks: Bool { get }
+
+  /// Graphite patch: the parts of the attachment that are links, such as the `\href` of a formula,
+  /// when it is drawn in `size`. A link inside another comes after it.
+  ///
+  /// The default implementation returns none.
+  func links(in size: CGSize, environment: TextEnvironmentValues) -> [AttachmentLink]
+
   /// Returns a PNG representation of the attachment, if available.
   ///
   /// Implement this to provide PNG-encoded data for serialization, copy/paste,
   /// or export workflows. The default implementation returns `nil`.
   func pngData() -> Data?
+}
+
+/// Graphite patch: a part of an attachment that is a link, and its frame in the attachment.
+public struct AttachmentLink: Hashable, Sendable {
+  public let url: URL
+  public let frame: CGRect
+
+  public init(url: URL, frame: CGRect) {
+    self.url = url
+    self.frame = frame
+  }
 }
 
 extension Attachment {
@@ -67,6 +89,14 @@ extension Attachment {
 
   public var takesItsOwnTouches: Bool {
     false
+  }
+
+  public var hasLinks: Bool {
+    false
+  }
+
+  public func links(in _: CGSize, environment _: TextEnvironmentValues) -> [AttachmentLink] {
+    []
   }
 }
 
@@ -100,6 +130,14 @@ public struct AnyAttachment: Attachment {
 
   public var takesItsOwnTouches: Bool {
     base.takesItsOwnTouches
+  }
+
+  public var hasLinks: Bool {
+    base.hasLinks
+  }
+
+  public func links(in size: CGSize, environment: TextEnvironmentValues) -> [AttachmentLink] {
+    base.links(in: size, environment: environment)
   }
 
   public var body: AnyView {

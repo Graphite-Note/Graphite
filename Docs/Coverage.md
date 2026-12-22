@@ -4,6 +4,16 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-22.
 
+## Mac bug hunt, ninth round: 2026-12-22
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 38 ([#501](https://github.com/Graphite-Note/Graphite/issues/501)): 51 fixes, 27 of them of faults found before and 24 found on the way.
+
+- **Built:** Select All, a Copy button for code and scrolling keys in the reading view, covers moved by keyboard, more LaTeX definitions, units and chemistry, links in formulas, text of web pages pasted as text, links around tables and code in quotes and lists, PDF ink after several crops, opacity of other apps' shapes, folder looks and pictures across devices, `obsidian://` links with a heading, spacing and the clipboard, plugin dialogs in the right window, the Guide's updates, Calendar Copy.
+- **Automated tests on macOS:** the whole package suite without the test classes that record, speak or play: 2,829 tests of the core and the index pass, and 4,871 of 4,872 of the interface and the Apple layer. The other one crashed once inside PDFKit (HUNT-1052) and passed in 40 repeats.
+- **Hosted tests (iOS 27.2):** 120 on an iPad and 15 on an iPhone simulator pass, among them those of PDF ink and shapes, the canvas, plugin windows, the graph and the reading view. The other hosted tests were built and not run.
+- **Compared with the version before:** 8,584 formulas and texts (none that was drawn became source), 237,000 renames, 286,627 block moves and 40,000 pasted texts, all made up; the results are in the entries.
+- **Not established:** anything by eye, VoiceOver itself, two devices or iCloud, two real windows on an iPad, links from another app, a real paste, files from Preview or Acrobat, and HUNT-1028 and HUNT-1029, which no test covers.
+
 ## Math Snippets with the Pencil and a keyboard, and polish checked: 2026-12-22
 
 [Math-snippets-todo.md](Math-snippets-todo.md) sections 1, 5 and 7 ([#313](https://github.com/Graphite-Note/Graphite/issues/313), [#317](https://github.com/Graphite-Note/Graphite/issues/317), [#319](https://github.com/Graphite-Note/Graphite/issues/319)) and [Premium-feel-todo.md](Premium-feel-todo.md) sections 1 to 3 ([#379](https://github.com/Graphite-Note/Graphite/issues/379) to [#381](https://github.com/Graphite-Note/Graphite/issues/381)).

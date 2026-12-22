@@ -226,7 +226,49 @@ extension CoreSemanticsParseTests {
         }
     }
 
-    /// The empty line put in for the parser ended the quote or the HTML, or made code of the line under it.
+    /// Such a table whose lines leave their quote or list, or whose rows are indented differently, still hid the links above it.
+    func testLinksAboveATableWhoseLinesStandDifferentlyAreFound() throws {
+        let links = ["[t](T.md)", "[h](H.md)", "[c](C.md)"]
+        let notes = ["text [t](T.md)\n  | [h](H.md) |\n| --- |\n | [c](C.md) |", "text [t](T.md)\n     | [h](H.md) |\n| --- |\n   | [c](C.md) |",
+                     "text [t](T.md)\n\t| [h](H.md) |\n\t| --- |\n\t| [c](C.md) |", "> a\nlazy [t](T.md)\n> | [h](H.md) |\n> | --- |\n> | [c](C.md) |",
+                     "> text [t](T.md)\n> | [h](H.md) |\n> | --- |\n| [c](C.md) |", "- a\nlazy [t](T.md)\n  | [h](H.md) |\n  | --- |\n   | [c](C.md) |",
+                     "- a\n\t- text [t](T.md)\n\t  | [h](H.md) |\n\t  | --- |\n\t  | [c](C.md) |"]
+        for note in notes { XCTAssertEqual(try linkTexts(in: note), links, note) }
+        XCTAssertEqual(try linkTexts(in: "text `[[A]]` [t](T.md)\n   | [h](H.md) `[[B]]` |\n| --- |\n | `[x](X.md)` [c](C.md) |"), links, "Links in code are text")
+    }
+
+    /// References have a place too, so a rename follows them, and a list item's definition is rewritten like any other.
+    func testReferencesAndDefinitionsInQuotesAndListsAreFound() throws {
+        for (note, links) in [("> [r]: R.md\n[t](T.md) [a][r]", ["[r]: R.md", "[t](T.md)", "[a][r]"]), ("- [r]: R.md\n  [t](T.md) [a][r]", ["[r]: R.md", "[t](T.md)", "[a][r]"]),
+                              ("- [r]: R.md\n  | [r][] |\n  | --- |\n  | ![r] |", ["[r]: R.md", "[r][]", "![r]"])] {
+            XCTAssertEqual(try NoteLinkScanner.links(in: note).map { link in (note as NSString).substring(with: link.range) }, links, note)
+        }
+    }
+
+    func testEveryLinkAroundTablesInVariedNotesHasItsPlace() throws {
+        var generator = ParseTestGenerator(seed: 38)
+        let prefixes = ["", "", " ", "   ", "     ", "\t", "> ", ">", "- ", "  ", "> - "]
+        for _ in 0..<1_500 {
+            var linkCount = 0
+            func link() -> String { linkCount += 1; return "[l](d\(linkCount).md)" }
+            let lines = (0..<(2 + generator.index(below: 7))).map { _ in
+                let content = switch generator.index(below: 5) {
+                case 0: "| --- |"
+                case 1, 2: "| \(link()) `c` |"
+                case 3: "text \(link()) `[l](code.md)`"
+                default: ""
+                }
+                return prefixes[generator.index(below: prefixes.count)] + content
+            }
+            let note = lines.joined(separator: "\n")
+            for link in try MarkdownSemantics.parse(note).links {
+                XCTAssertEqual((note as NSString).substring(with: link.range), "[l](\(link.target))", note.debugDescription)
+                XCTAssertNotEqual(link.target, "code.md", note.debugDescription)
+            }
+        }
+    }
+
+    /// An empty line once put in for the parser ended the quote or the HTML, or made code of the line under it.
     func testAnEmptyLinePutInForTheParserMakesNoLinksOfCodeAndNoCodeOfLinks() throws {
         for note in ["> ```\n> text\n> | a [x](y.md) |\n> |---|\n> ```", "> ~~~\n>\n> [r]: x\n> [a](b.md)\n> ~~~",
                      "- <div>\n  text\n  | [x](y.md) |\n  | --- |"] {
@@ -235,6 +277,57 @@ extension CoreSemanticsParseTests {
         XCTAssertEqual(try linkTexts(in: "text\n    | [[W]] |\n| --- |"), ["[[W]]"])
         XCTAssertEqual(try linkTexts(in: "- text\n  | [x](y.md) |\n  | --- |\n\n```\ncode\n```\ntext [t](T.md)\n| [h](H.md) |\n| --- |"),
                        ["[x](y.md)", "[t](T.md)", "[h](H.md)"])
+    }
+
+    /// The note `text` once the file that its links write as `path` has a new name.
+    private func text(_ text: String, renaming path: String, to newPath: String) throws -> String {
+        let replacements = try NoteLinkScanner.links(in: text).filter { link in link.length > 0 && LinkRewriter.writtenPath(of: link) == path }.compactMap { link in
+            LinkRewriter.replacingPath(inLinkText: (text as NSString).substring(with: link.range), isWiki: link.isWiki, newPathPart: newPath).map { newText in
+                (range: link.range, text: newText)
+            }
+        }
+        return LinkRewriter.applying(replacements, to: text)
+    }
+
+    /// The parser places the link around a picture on a part of it here, `[i](A.png)](B.md)`: a rename of B wrote its name into
+    /// the picture's address.
+    func testARenameInAMisplacedLinkedPictureLeavesThePictureAlone() throws {
+        for note in ["| a |\n| --- |\n   | [![i](A.png)](B.md) |", "| a |\n| --- |\n  | x\\|y [![i](A.png)](B.md) |", "text\n | [![i](A.png)](B.md) |\n| --- |"] {
+            XCTAssertEqual(try text(note, renaming: "B.md", to: "New.md"), note.replacingOccurrences(of: "B.md", with: "New.md"), note)
+            XCTAssertEqual(try text(note, renaming: "A.png", to: "New.png"), note.replacingOccurrences(of: "A.png", with: "New.png"), note)
+        }
+    }
+
+    func testMisplacedLinksWithoutTextAndAddressesInAngleBracketsHaveTheirPlace() throws {
+        XCTAssertEqual(try linkTexts(in: "> a\n>  |b [](T.md)|\n> |:-:|"), ["[](T.md)"])
+        XCTAssertEqual(try linkTexts(in: "[r]: R.md\n<https://e.org/x> and [t](T.md)"), ["<https://e.org/x>", "[t](T.md)"])
+        XCTAssertEqual(try linkTexts(in: "text <https://e.org/x>\n| <https://e.org/y> |\n| --- |"), ["<https://e.org/x>", "<https://e.org/y>"])
+    }
+
+    /// Two definitions of one label: the parser takes one of them, which a rename has to follow.
+    func testAReferenceWithSeveralDefinitionsFollowsTheOneItLeadsTo() throws {
+        let note = "[r]: First.md\n[r]: Second.md\n[a][r]"
+        XCTAssertEqual(try text(note, renaming: "First.md", to: "New.md"), "[r]: New.md\n[r]: Second.md\n[a][r]")
+        XCTAssertEqual(try text(note, renaming: "Second.md", to: "New.md"), note, "No link leads there")
+    }
+
+    func testDefinitionsDeepInListItemsAreRewrittenAndIndentedCodeIsNot() throws {
+        for note in ["1. a\n   - b\n\n     [r]: R.md\n\n     [x][r]", "- a\n\t- b\n\n\t  [r]: R.md\n\n[x][r]", "> 1. > [r]: R.md\n\n[x][r]"] {
+            XCTAssertEqual(try text(note, renaming: "R.md", to: "New.md"), note.replacingOccurrences(of: "R.md", with: "New.md"), note)
+        }
+        for code in ["text\n\n    [r]: R.md", "- a\n\n      [r]: R.md", "-     [r]: R.md", "> \t\t[r]: R.md"] {
+            XCTAssertEqual(try text("[r]: R.md\n\n[x][r]\n\n" + code, renaming: "R.md", to: "New.md"), "[r]: New.md\n\n[x][r]\n\n" + code)
+        }
+    }
+
+    /// Reading took a time that grew with the square of the links in one table row: 28 seconds for these.
+    func testARowOfThousandsOfLinksAndCodeSpansIsReadInOnePass() throws {
+        let note = "| a |\n| --- |\n| x\\|y " + String(repeating: "`c` [l](N.md) ", count: 30_000) + "|"
+        let clock = ContinuousClock()
+        var linkCount = 0
+        let duration = try clock.measure { linkCount = try MarkdownSemantics.parse(note).links.filter { link in link.length == 9 }.count }
+        XCTAssertEqual(linkCount, 30_000)
+        XCTAssertLessThan(duration, .seconds(15))
     }
 
     func testMisplacedLinkRangesAreEmptyRatherThanWrong() throws {

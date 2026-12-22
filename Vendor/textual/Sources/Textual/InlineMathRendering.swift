@@ -28,6 +28,8 @@ public enum InlineMathRendering {
         .mathTypesettingStyle(.text)
         .mathRenderingMode(.multicolor(base: color))
         .foregroundStyle(color)
+        // The part of an `\href` too: what follows a click on this picture is the host's affair.
+        .tint(color)
         .fixedSize()
     )
     renderer.scale = scale

@@ -71,7 +71,7 @@ struct PDFMarkupShapeStyle: Hashable, Sendable, RawRepresentable {
         if lineEndings?.fillColor == shape.borderColor { lineEndings?.fillColor = borderColor }
         return PDFShape(name: shape.name, kind: shape.kind, start: shape.start, end: shape.end, borderColor: borderColor, fillColor: fillColor,
                         lineWidth: width.points, author: shape.author, contents: shape.contents, dashLengths: shape.dashLengths,
-                        lineEndings: lineEndings)
+                        lineEndings: lineEndings, opacity: shape.opacity)
     }
 }
 

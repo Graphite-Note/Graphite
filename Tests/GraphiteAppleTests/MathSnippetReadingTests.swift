@@ -12,6 +12,7 @@
 import Foundation
 import GraphiteTestSupport
 import JavaScriptCore
+import os
 import XCTest
 @testable import GraphiteCore
 
@@ -216,6 +217,34 @@ final class MathSnippetReadingTests: XCTestCase {
         XCTAssertEqual(MathSnippetKey(written: "Ctrl--")?.name, "Ctrl--")
         XCTAssertEqual(MathSnippetKey(written: "Mod-Enter")?.isAvailable, false)
         XCTAssertNil(MathSnippetKey(written: "Hyper-a"))
+    }
+
+    // MARK: Slow patterns
+
+    /// Each pattern had a tenth of a second of its own, so thirty slow ones held one key for three seconds.
+    func testSlowPatternsShareOneTimeLimitAndAQuickOneAfterThemStillExpands() {
+        let slowSnippets = (0..<30).map { number in "{trigger: /(a+)+\(number)?bx/, replacement: \"slow\", options: \"mA\"}," }.joined(separator: "\n")
+        let source = "[" + slowSnippets + #"{trigger: /!x/, replacement: "\\done", options: "mA"}]"#
+        let clock = SteppingClock(step: .microseconds(30))
+        let typist = MathSnippetTypist("$" + String(repeating: "a", count: 28) + "!¦$", snippets: source, now: clock.now)
+        XCTAssertEqual(typist.problems, [])
+        XCTAssertEqual(typist.type("x"), "$" + String(repeating: "a", count: 28) + "\\done¦$")
+        XCTAssertGreaterThan(clock.elapsed, .milliseconds(100), "the first pattern uses up the time of all")
+        XCTAssertLessThan(clock.elapsed, .milliseconds(150), "and each of the others gets a millisecond")
+    }
+
+    /// A clock that goes on by the same step each time it is read, so a test does not depend on how fast the Mac is.
+    private final class SteppingClock: Sendable {
+        private let step: Duration
+        private let readings = OSAllocatedUnfairLock(initialState: 0)
+
+        init(step: Duration) { self.step = step }
+
+        var elapsed: Duration { step * readings.withLock { $0 } }
+
+        @Sendable func now() -> Duration {
+            step * readings.withLock { count in count += 1; return count }
+        }
     }
 
     // MARK: Function snippets

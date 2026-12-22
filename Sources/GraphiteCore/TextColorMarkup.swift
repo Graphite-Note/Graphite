@@ -5,8 +5,8 @@
  * Description: Reads and removes text colour written with the Colors plugin's syntax, `~={#e93147}text=~`.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -357,7 +357,7 @@ public enum TextColorMarkup {
                 if quoteDepth == block.quoteDepth {
                     let closes = block.delimiter == "$$"
                         ? DisplayMathLines.closesOpenBlock(content)
-                        : MarkdownFenceSyntax.closes(block.delimiter, untrimmedLine: content, containerColumn: block.containerColumn)
+                        : MarkdownFenceSyntax.closes(block.delimiter, untrimmedLine: line, quoteDepth: quoteDepth, containerColumn: block.containerColumn)
                     if closes {
                         ranges.append(NSRange(location: block.start, length: NSMaxRange(lineRange) - block.start))
                         fencedBlock = nil
@@ -375,7 +375,7 @@ public enum TextColorMarkup {
             let (quoteDepth, content) = MarkdownQuoteSyntax.markersRemoved(from: line)
             let trimmedLine = content.trimmingCharacters(in: .whitespacesAndNewlines)
             let isBlank = trimmedLine.isEmpty
-            let indentation = ListItemContainers.leadingColumns(of: content)
+            let indentation = MarkdownQuoteSyntax.indentation(of: line, afterMarkers: quoteDepth)
             let isInNewQuoteContainer = quoteDepth != previousQuoteDepth
             // Fewer quote markers after a paragraph line is a lazy continuation of that
             // paragraph, not the start of a block.

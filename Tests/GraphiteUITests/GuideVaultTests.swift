@@ -6,8 +6,8 @@
  *              reader's copy is made once and again only when asked.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -182,6 +182,7 @@ final class GuideVaultCopyTests: XCTestCase {
         _ = try copy.makeCopy(of: pack, from: packFolder)
         XCTAssertEqual(copy.recordedRevision(), "abc123")
         XCTAssertEqual(copy.recordedFileNames(), ["Start here.md", "1 New to files/What a vault is.md"])
+        XCTAssertEqual(copy.recordedFileHashes()?.keys.sorted(), ["1 New to files/What a vault is.md", "Start here.md"])
     }
 
     func testTheFirstCopyIsMadeOnceWithoutThePacksMarker() throws {

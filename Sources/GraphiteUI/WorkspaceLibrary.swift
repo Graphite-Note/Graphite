@@ -5,8 +5,8 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.19
- * Date: 11/12/2026
+ * Version: 0.20
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -45,7 +45,8 @@ extension WorkspaceModel {
     private var librarySource: LibraryModel.Source? {
         guard let vaultIdentifier = currentVaultIdentifier, let store, let root = folderAccess?.root, let loader = libraryPreviewLoader else { return nil }
         let finderAttributes = FinderFolderAttributes(root: root)
-        return LibraryModel.Source(vaultIdentifier: vaultIdentifier, store: store, finderAttributes: finderAttributes) { path, longerSidePixels in
+        return LibraryModel.Source(vaultIdentifier: vaultIdentifier, store: store, finderAttributes: finderAttributes,
+                                   folderLookChanges: processServices.folderLookChanges(forVault: vaultIdentifier)) { path, longerSidePixels in
             await loader.preview(of: path, longerSidePixels: longerSidePixels)
         }
     }

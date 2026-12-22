@@ -29,8 +29,17 @@ final class LibraryFolderLooks {
     @ObservationIgnored private var unwritableFolders: Set<VaultPath> = []
     /// Reads of Finder's looks are numbered as they begin: only the last one asked for is kept.
     @ObservationIgnored private var startedLookReads = 0
-    /// The last look being written; the next one waits for it.
-    @ObservationIgnored private var lastLookWrite: Task<(isWritten: Bool, look: FinderFolderLook), Never>?
+    /// The looks being changed, in any window: what is read of a folder meanwhile is neither its former look nor the new one for certain.
+    @ObservationIgnored private let changes: FolderLookChanges
+    /// Finder's look of each folder that agreed with its style until another style arrived, as from another device: the
+    /// style is the newer one while Finder's look stays this.
+    @ObservationIgnored private var looksOlderThanStyles: [VaultPath: FinderFolderLook] = [:]
+    /// The folders on screen drawn without their picture, which sync has not brought yet: drawn again with each listing.
+    @ObservationIgnored private var foldersMissingTheirPicture: Set<VaultPath> = []
+    /// Reads folders' looks off the main actor; a test puts its own here to hold a read back.
+    @ObservationIgnored var readLooks: @Sendable (FinderFolderAttributes, [VaultPath]) async -> [VaultPath: FinderFolderLook] = { attributes, folders in
+        Dictionary(folders.map { folder in (folder, attributes.look(of: folder)) }, uniquingKeysWith: { first, _ in first })
+    }
     @ObservationIgnored private let loadPicture: PictureLoader
     @ObservationIgnored private let appleArt: AppleFolderArt
     /// How many tiles of each folder are on screen. SwiftUI shows a rebuilt grid's tile before
@@ -43,10 +52,13 @@ final class LibraryFolderLooks {
     /// Draws the waiting pictures one at a time; nil while none waits.
     @ObservationIgnored private var imageTask: Task<Void, Never>?
 
-    init(attributes: FinderFolderAttributes?, appleArt: AppleFolderArt, loadPicture: @escaping PictureLoader) {
+    init(attributes: FinderFolderAttributes?, appleArt: AppleFolderArt, changes: FolderLookChanges = FolderLookChanges(),
+         loadPicture: @escaping PictureLoader) {
         self.attributes = attributes
+        self.changes = changes
         self.appleArt = appleArt
         self.loadPicture = loadPicture
+        changes.addShownLooks(self)
     }
 
     /// A look drawn with Apple's folder art, for a preview; the bare picture, or nothing, when
@@ -73,12 +85,26 @@ final class LibraryFolderLooks {
     func reconciliations() -> [(folder: VaultPath, action: FolderLookReconciliation)] {
         guard attributes != nil else { return [] }
         return finderLooks.keys.sorted().compactMap { folder in
-            guard !unwritableFolders.contains(folder), let finder = finderLooks[folder] else { return nil }
-            let action = FolderLookReconciliation.action(stored: styles.style(for: folder), finder: finder,
-                                                         canWritePictures: FinderFolderAttributes.canWriteCustomIcons)
+            let action = reconciliation(of: folder)
             return action == .none ? nil : (folder, action)
         }
     }
+
+    /// What brings one listed folder's style and attributes together as they are known now. Nothing while its look is being
+    /// changed: the style is saved before the attributes are written, so the former look would pass for one changed in Finder.
+    func reconciliation(of folder: VaultPath) -> FolderLookReconciliation {
+        guard attributes != nil, !unwritableFolders.contains(folder), !changes.isUnderWay(for: folder),
+              let finder = finderLooks[folder] else { return .none }
+        let stored = styles.style(for: folder)
+        let action = FolderLookReconciliation.action(stored: stored, finder: finder, canWritePictures: FinderFolderAttributes.canWriteCustomIcons)
+        if case .adoptFinderLook = action, let stored, looksOlderThanStyles[folder] == finder { return .writeAttributes(stored) }
+        return action
+    }
+
+    /// Called before a chosen look is saved, and `endLookChange` once it is written: a listing leaves the folder alone in between.
+    func beginLookChange(of folder: VaultPath) { changes.begin(for: folder) }
+
+    func endLookChange(of folder: VaultPath) { changes.end(for: folder) }
 
     /// The colors of a folder's tags, as Finder and Files show them as dots beside its name.
     func tagColors(of folder: VaultPath) -> [FolderColor] {
@@ -89,6 +115,9 @@ final class LibraryFolderLooks {
         guard newStyles != styles else { return }
         let changedFolders = Set(styles.styles.keys).union(newStyles.styles.keys)
             .filter { folder in styles.style(for: folder) != newStyles.style(for: folder) }
+        for folder in changedFolders where !changes.isUnderWay(for: folder) && looksOlderThanStyles[folder] == nil && reconciliation(of: folder) == .none {
+            looksOlderThanStyles[folder] = finderLooks[folder]
+        }
         styles = newStyles
         redrawImages(of: changedFolders)
     }
@@ -99,35 +128,66 @@ final class LibraryFolderLooks {
         guard let attributes else { return }
         startedLookReads += 1
         let lookRead = startedLookReads
-        let looks = await Task.detached(priority: .userInitiated) {
-            Dictionary(folders.map { folder in (folder, attributes.look(of: folder)) }, uniquingKeysWith: { first, _ in first })
-        }.value
+        let readLooks = readLooks
+        var looks: [VaultPath: FinderFolderLook] = [:]
+        var unreadFolders = folders
+        while !unreadFolders.isEmpty {
+            let foldersToRead = unreadFolders, changesEndedBefore = changes.endedCount
+            let readNow = await Task.detached(priority: .userInitiated) { await readLooks(attributes, foldersToRead) }.value
+            guard lookRead == startedLookReads else { return }
+            looks.merge(readNow) { _, newer in newer }
+            // A look written during the read may have been read as it was before, which would bring the former look back.
+            unreadFolders = foldersToRead.filter { folder in changes.hasEnded(for: folder, since: changesEndedBefore) }
+        }
+        // What is read during a change can be half written: the look known stays until the change ends and gives its own.
+        for folder in folders where changes.isUnderWay(for: folder) {
+            if let knownLook = finderLooks[folder] { looks[folder] = knownLook }
+        }
         // The looks of a large folder left meanwhile must not take the place of those of the folder shown now.
-        guard lookRead == startedLookReads, looks != finderLooks else { return }
+        guard lookRead == startedLookReads else { return }
+        redrawImages(of: foldersMissingTheirPicture)
+        guard looks != finderLooks else { return }
         let changedFolders = Set(looks.keys).union(finderLooks.keys).filter { folder in looks[folder] != finderLooks[folder] }
         finderLooks = looks
+        for folder in changedFolders { looksOlderThanStyles[folder] = nil }
         redrawImages(of: changedFolders)
     }
 
+    /// Another window wrote this look: what this one last listed is older.
+    func take(_ look: FinderFolderLook, of folder: VaultPath, styles newStyles: FolderStyleList) {
+        guard finderLooks[folder] != nil else { return }
+        finderLooks[folder] = look
+        replaceStyles(newStyles)
+        looksOlderThanStyles[folder] = nil
+        // The system's icon changes even when the look reads the same, as with a new picture.
+        redrawImages(of: [folder])
+    }
+
     /// Writes a folder's look where Finder and the Files app read it, then reads back what
-    /// they show now. Returns false when the write failed.
+    /// they show now. Returns false when the write failed; a picture sync has not brought yet waits for another listing.
     func writeFinderLook(_ style: FolderStyle?, of folder: VaultPath) async -> Bool {
         guard let attributes else { return true }
+        beginLookChange(of: folder)
+        defer { endLookChange(of: folder) }
         let colorTagNames = FinderFolderAttributes.colorTagNames()
-        let previousWrite = lastLookWrite
+        let previousWrite = changes.lastWrite
         let write = Task.detached(priority: .userInitiated) {
             // In the order they were chosen: a picture takes longer to write than the plain folder chosen after it.
             _ = await previousWrite?.value
-            let change = FinderFolderLookChange.change(for: style, from: attributes.look(of: folder), colorTagNames: colorTagNames)
+            let currentLook = attributes.look(of: folder)
+            if let style, attributes.isWaitingForPicture(of: style, look: currentLook) { return (isWritten: true, look: currentLook) }
+            let change = FinderFolderLookChange.change(for: style, from: currentLook, colorTagNames: colorTagNames)
             let isWritten = (try? attributes.write(change, to: folder)) != nil // The caller reports a failed write.
             return (isWritten: isWritten, look: attributes.look(of: folder))
         }
-        lastLookWrite = write
+        changes.lastWrite = write
         let (isWritten, look) = await write.value
         if finderLooks[folder] != look {
             finderLooks[folder] = look
         }
+        looksOlderThanStyles[folder] = nil
         if !isWritten { unwritableFolders.insert(folder) }
+        changes.showWrittenLook(look, of: folder, writtenBy: self)
         // The system's icon changes even when the look reads the same, as with a new picture.
         redrawImages(of: [folder])
         return isWritten
@@ -147,6 +207,7 @@ final class LibraryFolderLooks {
         visibleTileCounts[folder] = remainingTiles == 0 ? nil : remainingTiles
         guard remainingTiles == 0 else { return }
         waitingImages.removeAll { waitingFolder in waitingFolder == folder }
+        foldersMissingTheirPicture.remove(folder)
         tileImages[folder] = nil
     }
 
@@ -208,6 +269,7 @@ final class LibraryFolderLooks {
             return icon.map(FolderTileImage.appleArt)
         case .appleArt(let style):
             let picture: CGImage? = if let picturePath = style.picture?.path { await loadPicture(picturePath, pixels) } else { nil }
+            if style.picture != nil, picture == nil { foldersMissingTheirPicture.insert(folder) } else { foldersMissingTheirPicture.remove(folder) }
             return await drawArt(for: style, picture: picture, pixels: pixels)
         }
     }
