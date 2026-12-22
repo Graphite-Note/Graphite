@@ -1,153 +1,201 @@
 # Siri answers from the vault: TODO
 
-Created: 2026-10-19.
+Created: 2026-10-19. Rewritten 2026-12-22 after three independent reviews: Apple's rules, fit for any vault, and Graphite's code.
 
-Status: not started. Graphite has one App Intent (`AddToTodaysNoteIntent`, `App/TodaysNoteIntent.swift`), no App Entities or Core Spotlight code yet, and no use of the Foundation Models framework.
+Status: not started. Graphite has one App Intent (`AddToTodaysNoteIntent`, `App/TodaysNoteIntent.swift`), no App Entities or Core Spotlight code, and no use of the Foundation Models framework.
 
-Each section says when it can reach everyone who has Graphite: *now*, or in *spring*, when Apple opens the App Store to custom Siri actions. The issues carry the labels `now` and `spring`.
+Each section says when it can reach everyone who has Graphite: *now*, or in *spring*, when Apple opens the App Store to custom Siri actions. The issues carry the labels `now` and `spring`. Recording by voice and transcripts have their own plan, [Recordings-todo.md](Recordings-todo.md).
 
 ## Request
 
-The user asks Siri an ordinary question, with Graphite closed and without naming the app: "who approves a production deploy", "how long does the lasagne go in the oven", "what did I pay for the washing machine", "what did we decide on Tuesday", "find me the note about caches". When the vault holds the answer, Siri answers from the notes and links to the note in Graphite. When it does not, Siri answers the way it normally would. It is an optional core feature; a bigger vault should mean better answers. Apple Private Cloud Compute is acceptable.
+The person asks Siri an ordinary question, with Graphite closed and without naming the app: "who approves a production deploy", "how long does the lasagne go in the oven", "what did I pay for the washing machine", "what did we decide on Tuesday". When the vault holds the answer, Siri answers from the notes and links to the note in Graphite. When it does not, Siri answers as it normally would. It is optional. Apple's Private Cloud Compute is acceptable.
 
-Requested 2026-12-22: it has to work for any vault, whatever is in it (team documentation, recipes, receipts, a journal, course notes) and however it is organised. So nothing in the sections marked *now* may depend on a folder name, a file naming scheme, a tag, a template, a property name or a language. Lectures are one example among others.
+It has to work for any vault, whatever is in it and however it is organised (requested 2026-12-22):
 
-## How Apple supports it (iOS, iPadOS and macOS 27)
+- Nothing may depend on a folder name, a file naming scheme, a tag, a template, a property name or a language.
+- No feature is built for one use of a vault. Course notes have to work completely, as one kind of vault among many.
+- What Siri cannot read or answer well is said in the settings, not left for the person to find out.
 
-- Apple's announcement of Siri AI: "personal context understanding extends to third-party apps when developers integrate with Spotlight". Siri falls back to world knowledge and the web on its own, and runs on Apple Foundation Models on device and on Private Cloud Compute.
-- The App Intents Notes schema domain: `@AppEntity(schema: .notes.note)` has `name`, `content: AttributedString?`, `attachments`, `isPinned`, `creationDate`, `modificationDate` and `folder`. The intents are `createNote`, `updateNote` and `appendText`. Available from iOS, iPadOS and macOS 27; used by Siri and Shortcuts.
-- Entities submitted to the Spotlight semantic index are how Siri finds the right note when the question is asked. Apple does the retrieval and writes the answer; Graphite describes each note and keeps the index current.
-- Outside Graphite's control: Siri AI needs an iPhone 16 or later, some Pro models, or an M-series iPad or Mac. It launches in English first and not in the EU at first on iOS and iPadOS (Switzerland is not in the EU; check on the devices). How good the answers are, and when Siri prefers notes over the web, is Apple's decision.
+## What Apple allows (iOS, iPadOS and macOS 27)
 
-Sources: [Apple newsroom, Siri AI](https://www.apple.com/newsroom/2026/06/apple-introduces-siri-ai-a-profoundly-more-capable-and-personal-assistant/), [App schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains), [`note` entity schema](https://developer.apple.com/documentation/appintents/appschema/notesentity/note), [Making actions and content discoverable by Apple Intelligence](https://developer.apple.com/documentation/appintents/making-actions-and-content-discoverable-by-apple-intelligence), [WWDC26 session 240](https://developer.apple.com/videos/play/wwdc2026/240/), [WWDC26 session 241](https://developer.apple.com/videos/play/wwdc2026/241/).
+Checked 2026-12-22 against Apple's pages and the SDK of Xcode 27.3.
 
-## Scope
+- **How Siri finds a note.** The app describes its notes with the Notes schema (`@AppEntity(schema: .notes.note)`, `.notes.folder`) and submits them to Spotlight as `IndexedEntity`. Siri searches that index and writes the answer. How good the answers are, and when Siri prefers the notes to the web, is Apple's decision and is not documented.
+- **The note's text needs an indexing key** (`@Property(indexingKey: \.textContent)`, or an `attributeSet`). Without one, the index gets little more than the name.
+- **Builds differ.** On 27.3, a build run from Xcode or given to internal TestFlight testers also has the [Siri AI Developer Preview](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview), with custom actions and content. For external TestFlight testers and on the App Store, Siri AI handles only Apple's [schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains). A result from an Xcode or internal build therefore proves nothing about the app people have.
+- **Custom actions and content** reach the App Store "in the spring" ([Apple, 2026-11-03](https://developer.apple.com/news/?id=gdk2umrf)), without an exact date. While the app is in the background, requests for them have to name the app.
+- **App Shortcuts** work today for everyone when the person says one of their phrases, which name the app. A phrase cannot contain free text, so the question or the name is asked for in a second step.
+- **Devices** ([Apple, 2026-12-14](https://support.apple.com/en-us/148218)): iPhone 15 Pro models, iPhone 16 or later, iPhone Duo and iPhone Air; iPad mini (A17 Pro, A20 Pro) and iPads with M1 or later; Macs with Apple silicon.
+- **Languages:** English, French, Japanese, Korean, Portuguese and Spanish, with the device and Siri set to the same one. German and Italian are not included.
+- **Regions:** not available in the EU on iOS and iPadOS, available there on macOS. Not available with an Apple Account from mainland China. The page does not mention Switzerland.
+- **Private Cloud Compute from an app** needs an entitlement that [Apple grants on request](https://developer.apple.com/private-cloud-compute/), enrolment in the App Store Small Business Program and fewer than 2 million first-time downloads. Its use has daily limits and needs a connection.
+
+Other sources: [WWDC26 session 240](https://developer.apple.com/videos/play/wwdc2026/240/), [Making app entities available in Spotlight](https://developer.apple.com/documentation/appintents/making-app-entities-available-in-spotlight), [SpotlightSearchTool](https://developer.apple.com/documentation/corespotlight/spotlightsearchtool).
+
+## Rules for every section
+
+- The result that decides comes from an external TestFlight install, under an Apple Account that is not an internal tester. An Xcode or internal build is only a first look.
+- Only made-up vaults are used for tests.
+- Everything is off until the person turns it on, for each vault separately.
+- What is excluded is never sent, by any route: an embed, a transcript, the note on screen, or Graphite's own answers.
+- What was sent to the system index is a disposable copy outside the vault (as IX-01 for Graphite's own index). Losing it costs only search, never content.
+- Graphite itself sends nothing off the device, unless the person chose Private Cloud Compute for Graphite's own answers. Siri may send parts of notes to Apple's Private Cloud Compute, and the settings say so before the switch is turned on.
+- Cloud files are never downloaded without a limit (OBJECTIVE.md).
+
+## 1. Device test
+
+Issue: [#508](https://github.com/Graphite-Note/Graphite/issues/508)
+
+When: now. Everything after this section depends on the result.
+
+- [ ] Made-up vaults, each with at least 20 questions the notes answer and 10 they do not:
+  - team documentation in nested folders, with an old and a current version of the same page;
+  - recipes, with facts that differ from common knowledge (a lasagne that takes 73 minutes), so an answer from the web shows;
+  - receipts with amounts in properties, in tables and in running text;
+  - an imported journal: the same file date on every note and the same first heading in many;
+  - course notes;
+  - a flat vault without folders, headings or useful file names, with one very long note and one very long table;
+  - notes in a language written without spaces (Japanese), in a right-to-left one (Arabic or Hebrew), and in one Siri AI does not support (German), asked in the note's language where Siri can and in another one;
+  - two vaults with notes of the same names.
+- [ ] One of these vaults again among 10,000 unrelated notes.
+- [ ] The smallest version that can be tested, kept in the App target: one open vault, name and raw text of each note with the `textContent` key, an `IndexedEntityQuery` that reads the one file asked for, an open action, and a button that sends the notes. No plugin, no background work.
+- [ ] First look, on a Mac and an iPad with a development build. Each question is asked three times in two wordings, with Graphite not running. Results are recorded as: right with the right note linked, right without a link, answered from elsewhere, wrong, or no answer. "Found by its text" and "answered from its text" are recorded separately.
+- [ ] Also recorded: where a long note is cut, how long an edit and a deletion take to reach the answers, and what Siri says to questions over many notes ("what did I spend in November").
+- [ ] Privacy: on a locked iPad and a locked Mac, questions about a private note. When Siri reads note text there, nothing ships until that is prevented.
+- [ ] The pass marks are written here after the first look and before the deciding run: the share of right answers with a link that every vault has to reach, the share of wrong ones allowed, and none given as coming from the notes when the notes do not hold the answer.
+- [ ] The deciding run, from an external TestFlight install on an iPad, an iPhone that supports Siri AI, and a Mac.
+- [ ] The decision is recorded here:
+  - Siri passes: section 2, then section 3.
+  - Siri passes for some vaults only: both, and the settings say what Siri does not answer well.
+  - Siri ignores the text of notes: section 2 is reduced to finding and opening notes, and section 3 comes first. Section 3 needs the app's name, so it is less than what was requested.
+
+## 2. First release: notes, properties and tables
 
 Issue: [#45](https://github.com/Graphite-Note/Graphite/issues/45)
 
-When: now.
+When: now. It covers the vaults that are open in Graphite; section 4 adds the others.
 
-- [ ] Made-up test vaults, about 50 notes each, with questions whose answers are known: team documentation in nested folders, recipes, receipts with their amounts in properties, in tables, in plain text and in scanned pictures, a journal of dated notes, course notes, and a messy one (no folders, file names that are dates or numbers, notes without headings, one very long note, several languages). Each has some questions it cannot answer.
-- [ ] Device check first (one to two days): a minimal `NoteEntity` with the `.notes.note` schema and `IndexedEntity`, and the test vaults indexed. Kill Graphite, ask Siri their questions on the iPad and an iPhone with Siri AI on, and record right, wrong or no answer for each vault. Record also whether Siri uses note bodies and not only titles, whether the answer links to the note, how long a note can be before it is cut, and how fast an edit reaches the answers. If Siri ignores third-party note content, or answers well for only some of the vaults, build the fallback below.
-- [ ] `NoteEntity` (`.notes.note` plus `IndexedEntity`): identifier is the vault's identifier and the vault-relative path, so notes of the same name in two vaults stay apart; dates from the file, folder from a `FolderEntity` with the `.notes.folder` schema.
-- [ ] The name helps when the file name does not: a `title` property or the first heading beside a file name such as `2026-11-03` or `IMG_0412`, and the note's aliases as other names.
-- [ ] The content is the whole note as plain text: properties kept as readable lines ("Total: 42.50", "Owner: Dana") whatever their names, tables with their column names, lists, tasks, callouts and tags, wikilinks reduced to their visible text, and the text of embedded notes within a limit.
-- [ ] A PDF or a picture with no note around it (a scanned contract, a photo of a receipt) is findable by its text, as an entity for the whole file; one embedded in a note adds its text to that note. Check on a device first that Siri accepts such a file under the note schema. Text recognition runs in the background within measured limits. Answers that name a page are a later section ([#478](https://github.com/Graphite-Note/Graphite/issues/478)).
-- [ ] Every vault the person turns on is indexed, not only the one open last.
-- [ ] `NoteEntityQuery` resolves identifiers, strings and suggestions through `VaultIndex`, so it works when Siri launches Graphite in the background.
-- [ ] Long notes: if the device check shows long content is cut, also index section entities, by heading so an answer lands on `[[Note#Heading]]`, and by paragraph where a note has no headings.
-- [ ] Keep Spotlight current from the existing index paths: `VaultIndex.reconcile(root:)` sends only changed notes and removes deleted ones; `refresh(paths:root:)` and `VaultMonitor` push single-note changes with the IX-08 debounce; renames delete the old identifier; batches at `.utility` priority (IX-07). A background refresh task picks up notes edited on the Mac and synced by iCloud while Graphite was closed.
-- [ ] `OpenNoteIntent` (`OpenIntent`, with an open schema from the System and in-app search domain if one fits) opens the note through the existing `graphite://` routing, so Siri's answer carries a tappable link into Graphite.
-- [ ] Optional, cheap once the entity exists: `createNote`, `appendText` and `updateNote` schema intents ("add eggs to my shopping list", "add this to the onboarding page").
-- [ ] `searchInApp` schema intent: "find onboarding in Graphite" opens Graphite's search with its results.
-- [ ] A new note made from notes Siri found ("make a shopping list from my lasagne recipe", "make a revision sheet from my notes on pipelining"): check whether Siri writes it through `createNote`, and that it goes where the person's new notes go.
-- [ ] Core plugin "Siri and Spotlight" in `GraphitePreferences.CorePlugin`, off by default because note text is copied into the system index. Turning it off deletes every item Graphite indexed. A list of excluded folders (private journals). A line in its settings page saying why it is unavailable when Siri AI is missing. The Mac app also runs on macOS 26, so what needs macOS 27 sits behind `#available(macOS 27, *)`; iOS and iPadOS already require 27.
-- [ ] Questions over many notes ("what did I spend in November", "which pages has nobody reviewed") are tested on their own: Siri reads the few notes it finds, so a total can be wrong without saying so. Record what it does, and answer them in the fallback below if it is not dependable.
-- [ ] Tests: Markdown to entity content (properties of any name, tables, wikilinks, callouts, embeds, a note without headings, an empty note); names from titles, headings and aliases; the same path in two vaults; only changed notes are sent; rename and delete remove old identifiers; nothing is indexed while the plugin is off; excluded folders are skipped; a hosted test that `NoteEntityQuery` resolves paths through `VaultIndex`.
-- [ ] On the iPad, then an iPhone, with each test vault: Graphite killed, Siri answers its questions from the notes with a link; a question the vault does not cover gets normal Siri; an edit made on the Mac shows up after the next index pass.
-- [ ] `Architecture.md`, `Coverage.md` and `Docs/solid/invariants.md` updated once built and tested; `python3 scripts/size-report.py` passes.
+Foundations:
 
-## Fallback or addition: Graphite's own answers ("Ask Graphite …")
+- [ ] Where the code lives. Only the App target may import AppIntents and no module may import Core Spotlight today (`scripts/check-imports.py`), while section 7 needs the note entity inside GraphiteUI's views. Prove with one build for iOS and one for macOS whether entities in a package are found by the system, then change the table in section 3.2 of `Docs/solid/rewrite-foundations.md` and the script in the same commit. The Mac app also runs on macOS 26, so what needs 27 sits behind `@available(macOS 27, *)`.
+- [ ] Markdown to plain text, a pure function in GraphiteCore with a size limit. Properties become readable lines ("Total: 42.50", "Owner: Dana") whatever their names, table rows carry their column names, and lists, tasks, callouts and tags are kept. Links are reduced to their visible text. Comments (`%%…%%`) are left out. An embedded note is left out except for its name, since it is a note of its own. The result is not stored in Graphite's index.
+- [ ] A record of what was sent, for each vault: identifier and revision, outside Caches, written only after Spotlight accepted the batch. `VaultIndex.reconcile(root:)` returns counts, not the notes that changed, so changes are found by comparing this record with `VaultIndex.noteRevisions()`, as PostgreSQL Mirror does, and only after a finished scan. A lost record means deleting all of the vault's items and sending them again.
+- [ ] `noteRevisions()` also covers `.markdown` files.
+
+The notes:
+
+- [ ] `NoteEntity` (`.notes.note`, `IndexedEntity`) and `FolderEntity` (`.notes.folder`). The identifier is the vault's identifier and the path in the vault. It changes with a rename and differs between devices, which is an accepted limit with a test. The new item is sent before the old one is deleted.
+- [ ] Names: the file name is always kept. A `title` property, the first heading and the aliases are added to it, never put in its place. Vault and folder are shown with every result.
+- [ ] Dates: a date property, or a date in the file name that can be read only one way, is written into the text as a full date. One that can be read two ways (`03-04-2026`) stays as written.
+- [ ] Long notes are split by size when the device test shows that they are cut: at headings where there are some, else at paragraphs, table rows or lines. Each piece carries the note's name, folder and properties, and pieces of a table repeat the column names.
+- [ ] `NoteEntityQuery` (`IndexedEntityQuery`) reads the one file asked for through `VaultLocator`, without a window and without needing the index. Graphite's index is used only for text matches and suggestions. A vault that cannot be reached gives no result, not an error. A reindex the system asks for respects switches and exclusions.
+- [ ] One named Spotlight index, not the default one, which supports neither resumable batches nor a protection class. Batches are limited by bytes as well as by count and sent at `.utility` priority. The protection class follows from the locked-device test.
+
+What the person controls:
+
+- [ ] Core plugin "Siri and Spotlight", off by default, with a switch for each vault. Before it is turned on, one screen says that note text is copied into the device's system index, that Siri may send parts of it to Apple's Private Cloud Compute, and that anyone using the unlocked device can ask.
+- [ ] Exclusions: a folder, a single note or file (from its menu), or any tag or property the person picks. An exclusion takes effect at once.
+- [ ] Items are deleted when the plugin or a vault is switched off, when a vault is removed from Graphite, and when a note is deleted or excluded. A deletion that fails is tried again. Opening an answer whose note is gone says so and removes the item.
+- [ ] The settings page shows when each vault was last sent, how many files Siri cannot read and why, and why the feature is unavailable on this device, in this language or in this region.
+
+Opening and searching:
+
+- [ ] `OpenNoteIntent` (`.system.open`) gives the vault, the path and an optional heading directly to a window, and switches to that vault. It does not go through a `graphite://` link, which is resolved like a wikilink: it is cut at `#`, so `C# notes.md` would not be found.
+- [ ] `.system.searchInApp`: "find onboarding in Graphite" opens Graphite's search with its results.
+
+Checks:
+
+- [ ] Tests for each item above. In particular: a note without headings and an empty one; properties of any name; the same path in two vaults; only changed notes are sent; Rebuild Index does not delete anything; a rename; every deletion case; an excluded note embedded in an allowed one; a comment is never sent; nothing is sent while the plugin is off.
+- [ ] Measured on vaults of 10,000 and 30,000 notes: the first full send, its battery use and memory on an iPad, and that launch is not slower.
+- [ ] On an iPad, an iPhone and a Mac from an external TestFlight install, with the vaults and pass marks of section 1.
+- [ ] `OBJECTIVE.md` (Copies for other applications), `Architecture.md`, `Coverage.md` and `Docs/solid/invariants.md` updated. `python3 scripts/size-report.py` and `scripts/check-imports.py` pass.
+
+## 3. Graphite's own answers ("Ask Graphite")
 
 Issue: [#46](https://github.com/Graphite-Note/Graphite/issues/46)
 
-When: now.
+When: now. The person names the app. It serves everyone Siri AI leaves out: German and Italian speakers, iPhones and iPads in the EU, and older devices. It can also quote its sources and add up numbers.
 
-Only reachable when the user names the app, so it is the fallback if Siri ignores note bodies, or an addition for answers that quote sources closely.
+- [ ] First version, on every device: `AskVaultIntent` with the phrase "Ask Graphite", which then asks "What do you want to know?". It shows the matching passages with their notes, without a written answer. Also reachable in Graphite itself.
+- [ ] Finding passages works in languages written without spaces. Today's search index uses SQLite's `unicode61`, which does not separate the words of Japanese, Chinese or Thai.
+- [ ] Try Apple's `SpotlightSearchTool` over the index of section 2 first. A passages table of Graphite's own (split as in section 2, ranked with BM25 and `NLContextualEmbedding`) is built only if the tool falls short or is missing on macOS 26.
+- [ ] Written answers from the on-device model, where it is available and speaks the language: only from the passages found, each statement with its note, or a clear statement that the vault does not hold the answer. The size of the context is read from `SystemLanguageModel.contextSize`, not assumed.
+- [ ] Totals and counts are computed in code from properties and table columns, not by the language model. The answer names the property or column, the dates and the number of notes used, and how many were skipped. Different currencies are never added together, numbers are read in the note's format (`1.234,50 €`), and Graphite asks when more than one property could be meant.
+- [ ] Optional, last: larger answers through Private Cloud Compute. Request the entitlement and check the Small Business Program first. The person turns it on, and reaching the daily limit or being offline falls back to the device.
+- [ ] Check whether the on-device model may run when Siri starts Graphite in the background, where Apple may limit it.
+- [ ] Tests, and the same vaults, questions and pass marks as Siri, so the two can be compared.
 
-- [ ] A passages table in `VaultIndex` (chunks by heading, or by paragraph where there are none, with the note's name and properties; BM25), later merged with on-device `NLContextualEmbedding` vectors, so notes match in any language it supports and when the question uses other words than the note.
-- [ ] An answerer on a Foundation Models `LanguageModelSession`: on device the context is 4,096 tokens shared by prompt and answer, so only the best passages (about 2,500 tokens) go in, with citations; Private Cloud Compute (32K tokens) when the user opts in.
-- [ ] `AskVaultIntent` with an "Ask Graphite …" phrase, returning a spoken answer and a snippet of the source notes, or saying that the vault does not hold the answer.
-- [ ] Totals, counts and "all of them" questions are computed from the notes' properties, as Bases does, and not by the language model. When the values are only in running text, or only some notes were read, the answer says so instead of giving a total as if it were complete.
-- [ ] Checked with the same test vaults and questions as Siri, so the two can be compared.
-- [ ] Check first whether the on-device model may run when Siri launches Graphite in the background (Apple rate-limits background use).
+## 4. Every vault, and updates while Graphite is closed
 
-## Recording transcripts
+Issue: [#509](https://github.com/Graphite-Note/Graphite/issues/509)
 
-Issue: [#475](https://github.com/Graphite-Note/Graphite/issues/475)
+When: now, after section 2. Today a vault is watched and scanned only while a window shows it, and its index is deleted after 30 days without use.
 
-When: now.
+- [ ] A coordinator that needs no window, owned by the process: for each vault turned on, one after the other, it borrows the index, scans, compares, sends and lets go.
+- [ ] The index of a vault turned on for Siri is kept beyond 30 days.
+- [ ] A background refresh on iOS and iPadOS: the background mode and task identifiers in `Info.plist`, and a pass that can be stopped and resumed, with a limit on notes downloaded from iCloud in one run. Deletions are found even when a run is cut short. The Mac needs its own mechanism.
+- [ ] What is promised, in the settings as well: changes made elsewhere arrive when Graphite is next opened, or when the system allows a background run.
+- [ ] Tests: a run cut short, a vault on a disconnected drive, notes still in iCloud, two vaults with the same names. On a device: an edit made on the Mac reaches the iPad's answers without opening the vault.
 
-A recording of anything (a meeting, an interview, a voice memo, a lecture) becomes searchable text, so "what did Dana say about the budget" is answered from what was said and not only from what was written down. The transcript is an ordinary note, so Siri finds it through the same `NoteEntity` as any other, and it is useful in Graphite's own search without Siri. Background: section 5 of [Notion-features-for-Graphite.md](Notion-features-for-Graphite.md).
+## 5. PDFs, pictures, canvases and handwriting
 
-- [ ] After Stop, or from an existing recording's menu, on-device speech recognition writes a Markdown transcript note beside the recording. Nothing leaves the device.
-- [ ] Each paragraph starts with a timestamp link that seeks the recording, and degrades to plain text in Obsidian.
-- [ ] Core plugin, off by default; progress and cancel; a long recording does not slow writing or recording, and an interrupted transcription can be run again.
-- [ ] The recording's language is chosen or detected, among those the device can transcribe, with a clear message when it lacks the language.
-- [ ] Tests: timestamps and links, cancel, an existing transcript never overwritten. On a device: a two-hour recording, its time and battery use, and one with several speakers in a noisy room.
+Issue: [#510](https://github.com/Graphite-Note/Graphite/issues/510)
 
-## The note on screen
+When: now, as whole files, if a device test shows that Siri accepts them under the note schema. Answers that name a page are in section 8. This is the largest cost of the plan: Graphite's index holds only the text boxes and notes added to a PDF, not its printed text, and nothing of a picture's.
+
+- [ ] Device test first, with a vault made mostly of PDFs (a lease, a manual of 400 pages, a scan, a slide deck), one of photographed receipts, one mostly handwritten and one of canvases.
+- [ ] Every PDF and picture is an item of its own, whether or not a note links or embeds it. A note that embeds one gets its name only.
+- [ ] A reader for a PDF's printed text and Vision text recognition for scans and pictures, in GraphiteApple. The text is kept by revision in a cache with a size limit. Limits on pages and pictures, and rules for battery and heat, are set from measurements.
+- [ ] A PDF that needs a password is never sent, also after it was unlocked.
+- [ ] Canvases: the text of the cards, one item for each canvas. Bases and query blocks: the name, not the code.
+- [ ] Handwriting: measure how much of it Vision reads correctly in ink written in Graphite, in several hands and languages. It is sent only when the result is good enough to trust in an answer, with the limit written here before the measurement.
+- [ ] Files that are still in iCloud, locked, cut short or without readable text are counted and listed in the settings, with a choice to download them.
+- [ ] Tests: a changed, renamed and deleted file; a file linked but not embedded; each limit; an excluded file.
+
+## 6. Adding to notes by voice
+
+Issue: [#511](https://github.com/Graphite-Note/Graphite/issues/511)
+
+When: now, after section 2. "Add eggs to my shopping list", "make a shopping list from my lasagne recipe".
+
+- [ ] Creating a note without a window: name, folder and conflicts are decided today by the window's model. Take that out of it, with `DailyNoteCapture` as the example.
+- [ ] `createNote` and `appendText` of the Notes schema. A new note goes where the person's new notes go.
+- [ ] When several notes match, in one vault or in two, Siri asks which one. The answer names the vault and the note that was changed.
+- [ ] Nothing is written to an excluded note, and an unlocked device is required.
+- [ ] Tests: two vaults with a "Shopping list"; a note open and edited in a window at the same time; a note still in iCloud; a restart never writes twice.
+
+`updateNote` is left out: it renames, moves and pins a note and does not edit its text, and a mistake about which note is meant would be costly.
+
+## 7. The note on screen
 
 Issue: [#476](https://github.com/Graphite-Note/Graphite/issues/476)
 
-When: now.
+When: now, after section 2. "Summarise this" or "how long does this take" while a note of any kind is open. "Add this to my shopping list" also needs section 6.
 
-"Summarise this", "how long does this take" or "add this to my shopping list" while a note of any kind is open. Apple's View Annotations API maps a view to an entity, so Siri knows which note is meant. Needs `NoteEntity` from Scope ([#45](https://github.com/Graphite-Note/Graphite/issues/45)).
+- [ ] The open note is the current activity's entity (`NSUserActivity.appEntityIdentifier`) on the iPad, the iPhone and the Mac. In a split, the focused side is the one meant.
+- [ ] `NoteEntity` can hand over its text (`Transferable`, plain text at least), which Siri needs to summarise or pass it on.
+- [ ] Nothing is offered while the plugin or the vault is switched off, or for an excluded note.
+- [ ] Tests: the entity follows a change of tab, a rename and a delete. On a device from an external TestFlight install.
 
-- [ ] The open note's view is annotated with its `NoteEntity` on the iPad, the iPhone and the Mac; in a split, the focused side is the one meant.
-- [ ] Nothing is annotated while the "Siri and Spotlight" core plugin is off, or for a note in an excluded folder.
-- [ ] Checked in a build given to external testers, not only one run from Xcode, since Xcode builds also get the Developer Preview.
-- [ ] Tests: the annotation follows a change of tab, a rename and a delete.
-
-## Start a lecture by voice
-
-Issue: [#477](https://github.com/Graphite-Note/Graphite/issues/477)
-
-When: spring. No schema domain covers starting a recording or opening a note beside a PDF, so this has to be a custom action. Custom actions and content are only in Apple's [Siri AI Developer Preview](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview): they work in development builds and for internal TestFlight testers on 27.3. For external TestFlight testers, which is how Graphite is handed out, and on the App Store, Siri AI handles only Apple's [schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains). Apple says App Store submission opens "in the spring" ([Apple, 2026-11-03](https://developer.apple.com/news?id=gdk2umrf)), so spring 2027; it has given no exact date.
-
-"I'm starting my DSD lecture" makes the note from its template in the course's folder, opens the slides beside it and starts recording. One intent does all of it in a fixed order: Apple says app skills cannot enforce deterministic behaviour.
-
-- [ ] `StartLectureIntent`: the course from its folder, the note from its template, the slides beside it, then the recording through `RecordingController`. Graphite comes to the front, and recording is always visible.
-- [ ] `StopRecordingIntent`, and what Siri says when a recording is already running or microphone access is off.
-- [ ] Add to Today's Note becomes a custom action in the same release: [adding any custom action makes an app's App Shortcuts unavailable to Siri](https://developer.apple.com/documentation/appintents/bringing-custom-actions-and-content-to-siri).
-- [ ] Tests: each step's failure leaves the earlier ones usable (no slides found still records). On an iPad, an iPhone and a Mac by voice.
-
-## PDFs in Siri's answers
+## 8. In spring: pages of PDFs, and freer wording
 
 Issue: [#478](https://github.com/Graphite-Note/Graphite/issues/478)
 
-When: spring. The Notes domain describes notes, and no domain Siri AI reads describes a PDF or its pages (Files is for Shortcuts only), so a page has to be custom content. Custom actions and content are only in Apple's [Siri AI Developer Preview](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview): they work in development builds and for internal TestFlight testers on 27.3. For external TestFlight testers, which is how Graphite is handed out, and on the App Store, Siri AI handles only Apple's [schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains). Apple says App Store submission opens "in the spring" ([Apple, 2026-11-03](https://developer.apple.com/news?id=gdk2umrf)), so spring 2027; it has given no exact date.
+When: spring. No schema domain that Siri AI reads describes a PDF's page (Files is for Shortcuts only), and freer wording for Graphite's own actions needs custom actions. Requests have to name the app while it is in the background.
 
-"Which slide has the setup-time diagram?" opens the PDF at that page. Text in scanned pages uses the Vision recognition Graphite already has. Handwriting is left out: Graphite has no handwriting recognition.
+- [ ] A `PDFPageEntity` (file, page, text) from the text of section 5, with the same switches and exclusions: "in Graphite, which page of the washing machine manual covers the drain filter?" opens the PDF at that page.
+- [ ] Graphite's own actions (Ask Graphite, Add to Today's Note, recording) also become custom actions (`@AppIntent(.tool)`), all in the same release: adding one makes the app's App Shortcuts [unavailable to Siri](https://developer.apple.com/documentation/appintents/bringing-custom-actions-and-content-to-siri). `GraphiteShortcuts` stays for Spotlight and the Action button.
+- [ ] Before that release, one external TestFlight build shows that its testers keep the App Shortcuts in Siri.
+- [ ] Tests: a changed, renamed or deleted PDF updates its pages. On a device: the right page for a manual, a contract, a scan and a slide deck.
 
-- [ ] A `PDFPageEntity` (file, page, page text) in the Spotlight index, under the same core plugin and excluded folders as notes.
-- [ ] Text comes from the PDF first and Vision only for scanned pages, in the background, within limits measured on a vault of large PDFs.
-- [ ] Opening an answer goes to the page through the existing links to a place in a PDF.
-- [ ] Tests: a changed, renamed or deleted PDF updates its pages. On a device: a question answered by the right slide.
+## Decisions
 
-## Quiz me
-
-Issue: [#479](https://github.com/Graphite-Note/Graphite/issues/479)
-
-When: spring. A quiz takes several steps, which Apple does with [app skills](https://developer.apple.com/documentation/appintents/orchestrating-complex-actions-with-app-skills). Skills guide custom actions, so they are part of the Developer Preview too. Custom actions and content are only in Apple's [Siri AI Developer Preview](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview): they work in development builds and for internal TestFlight testers on 27.3. For external TestFlight testers, which is how Graphite is handed out, and on the App Store, Siri AI handles only Apple's [schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains). Apple says App Store submission opens "in the spring" ([Apple, 2026-11-03](https://developer.apple.com/news?id=gdk2umrf)), so spring 2027; it has given no exact date.
-
-"Quiz me on chapter 3": Siri asks questions from the notes, one at a time, and says which note the answer is in.
-
-- [ ] A custom action that returns the notes or headings of a chapter, a folder or a tag, within a size limit.
-- [ ] A `quiz` skill in the app's one `.skillsbundle`: asks one question at a time, uses only the notes, and links each answer to its note.
-- [ ] Nothing is written to the vault unless the person asks for the results to be saved.
-- [ ] Checked with Apple's Siri Evaluations framework on a made-up vault, then by voice on a device.
-
-## Read a note aloud by voice
-
-Issue: [#480](https://github.com/Graphite-Note/Graphite/issues/480)
-
-When: spring. No schema domain covers reading a document aloud: the Audio domain is for songs, podcasts, audiobooks and the like. It has to be a custom action. Custom actions and content are only in Apple's [Siri AI Developer Preview](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview): they work in development builds and for internal TestFlight testers on 27.3. For external TestFlight testers, which is how Graphite is handed out, and on the App Store, Siri AI handles only Apple's [schema domains](https://developer.apple.com/documentation/appintents/app-schema-domains). Apple says App Store submission opens "in the spring" ([Apple, 2026-11-03](https://developer.apple.com/news?id=gdk2umrf)), so spring 2027; it has given no exact date.
-
-"Read me today's lecture notes" starts Read Aloud, spoken mathematics included, with the screen off.
-
-- [ ] `ReadNoteAloudIntent` (a note, today's daily note, or a heading) through the existing `ReadAloudSession`, with its voice and pronunciations.
-- [ ] Pause, resume and stop from the Lock Screen and headphones when started by Siri with Graphite in the background.
-- [ ] Tests: a missing note and an empty note say so. On a locked iPhone with headphones.
-
-## Storage rules
-
-- Spotlight and any passages or embeddings are disposable copies outside the vault (IX-01); losing them costs only search, never content.
-- Nothing is sent to the system index while the plugin is off, and excluded folders never are.
-- Nothing leaves the device unless the user turned on Private Cloud Compute (Siri's own use of Private Cloud Compute is Apple's setting).
+- 2026-12-22: the plan is for any vault. "Quiz me" ([#479](https://github.com/Graphite-Note/Graphite/issues/479)) was dropped because it serves studying only, and "Read a note aloud by voice" ([#480](https://github.com/Graphite-Note/Graphite/issues/480)) because Read Aloud itself is not planned for now.
+- 2026-12-22: "Start a lecture by voice" became starting a recording for anything, and moved with the transcripts to [Recordings-todo.md](Recordings-todo.md). Neither is needed for answers from notes.
+- 2026-12-22: the order is the device test, notes, Graphite's own answers, every vault, then other files.
 
 ## Open questions
 
-- Does Siri AI reach third-party note bodies in practice, and in which countries and languages on the physical devices?
-- Index whole notes, sections, or both?
-- Should drawings' recognised text be indexed too?
+- Does Siri AI answer from the text of another app's notes, and how well? (Section 1.)
+- Is Siri AI available in Switzerland?
+- Which Apple Account and iPhone are used for the deciding run? The iPhone 13 Pro does not support Siri AI.
