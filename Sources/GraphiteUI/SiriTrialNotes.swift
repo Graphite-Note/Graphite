@@ -27,10 +27,10 @@ public struct SiriTrialNote: Equatable, Sendable {
     public let modificationDate: Date
 }
 
-/// Reads the notes of the device's vaults for the Siri device test. It writes nothing to a vault, and keeps one switch:
-/// whether notes were sent and not taken back.
+/// Reads the notes of the device's vaults for the Siri device test. It writes nothing to a vault, and keeps one thing:
+/// which vault's notes were sent and not taken back.
 public enum SiriTrialNotes {
-    private static let areSentKey = "GraphiteSiriTrialIsTurnedOn"
+    private static let sentVaultKey = "GraphiteSiriTrialVault"
 
     public enum Failure: Error, Equatable, Sendable {
         case noVault
@@ -44,18 +44,27 @@ public enum SiriTrialNotes {
         }
     }
 
-    /// Whether the test's notes are in the system's index, so a rebuild the system asks for sends them again only then.
-    public static func areSent(defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: areSentKey) }
+    /// The vault whose notes the person sent. A rebuild the system asks for later sends this one again and no other: the
+    /// vault opened last may by then be one that was never sent.
+    public static func sentVault(defaults: UserDefaults = .standard) -> UUID? { defaults.string(forKey: sentVaultKey).flatMap(UUID.init(uuidString:)) }
 
-    public static func recordThatNotesAreSent(_ areSent: Bool, defaults: UserDefaults = .standard) {
-        defaults.set(areSent, forKey: areSentKey)
+    /// Records whose notes are being sent; nil once they are taken back.
+    public static func recordSending(ofVault vaultIdentifier: UUID?, defaults: UserDefaults = .standard) {
+        defaults.set(vaultIdentifier?.uuidString, forKey: sentVaultKey)
     }
 
-    /// The identifiers of every note in the vault opened last, in path order. Hidden files and folders are left out, as
-    /// the index leaves them out, and so are notes still in iCloud, which reading would download.
+    /// The vault Send Notes to Siri sends.
     @MainActor
-    public static func identifiersOfNotesInTheVaultOpenedLast(defaults: UserDefaults = .standard) async throws -> [String] {
+    public static func vaultOpenedLast(defaults: UserDefaults = .standard) throws -> UUID {
         guard let vault = TodaysNoteShortcut.mostRecentlyOpenedVault(in: defaults) else { throw Failure.noVault }
+        return vault.id
+    }
+
+    /// The identifiers of every note in the vault, in path order. Hidden files and folders are left out, as the index
+    /// leaves them out, and so are notes still in iCloud, which reading would download.
+    @MainActor
+    public static func identifiersOfNotes(inVault vaultIdentifier: UUID, defaults: UserDefaults = .standard) async throws -> [String] {
+        guard let vault = VaultLibrary(defaults: defaults).vault(withIdentifier: vaultIdentifier) else { throw Failure.noVault }
         let folderAccess = try await accessFolder(of: vault)
         let root = folderAccess.root
         let paths = await Task.detached(priority: .utility) { notePaths(in: root) }.value

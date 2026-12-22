@@ -136,11 +136,11 @@ struct NoteEntityQuery: IndexedEntityQuery {
         try await SiriTrialIndex.send(identifiers)
     }
 
-    /// The system lost its copy: the notes sent before are the ones to send again, and a device where the test was never
+    /// The system lost its copy: the vault sent before is the one to send again, and a device where the test was never
     /// run, or where its notes were taken back, sends none.
     func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        guard SiriTrialNotes.areSent() else { return }
-        try await SiriTrialIndex.send(await SiriTrialNotes.identifiersOfNotesInTheVaultOpenedLast())
+        guard let vaultIdentifier = SiriTrialNotes.sentVault() else { return }
+        try await SiriTrialIndex.send(await SiriTrialNotes.identifiersOfNotes(inVault: vaultIdentifier))
     }
 }
 
@@ -160,15 +160,16 @@ enum SiriTrialIndex {
 
     /// Sends every note of the vault opened last, in place of whatever the test sent before.
     static func replaceEverything() async throws -> Int {
-        let identifiers = try await SiriTrialNotes.identifiersOfNotesInTheVaultOpenedLast()
+        let vaultIdentifier = try await SiriTrialNotes.vaultOpenedLast()
+        let identifiers = try await SiriTrialNotes.identifiersOfNotes(inVault: vaultIdentifier)
         try await removeEverything()
-        SiriTrialNotes.recordThatNotesAreSent(true)
+        SiriTrialNotes.recordSending(ofVault: vaultIdentifier)
         try await send(identifiers)
         return identifiers.count
     }
 
     static func removeEverything() async throws {
-        SiriTrialNotes.recordThatNotesAreSent(false)
+        SiriTrialNotes.recordSending(ofVault: nil)
         try await index.deleteAllSearchableItems()
     }
 }

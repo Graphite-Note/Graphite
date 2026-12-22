@@ -31,6 +31,10 @@ final class SiriTrialNotesTests: XCTestCase {
         return defaults
     }
 
+    private func identifiersOfNotesInTheVaultOpenedLast(defaults: UserDefaults) async throws -> [String] {
+        try await SiriTrialNotes.identifiersOfNotes(inVault: try SiriTrialNotes.vaultOpenedLast(defaults: defaults), defaults: defaults)
+    }
+
     func testEveryMarkdownNoteIsSentWithItsTextWhateverItsFolderOrName() async throws {
         let vault = try TemporaryVault.make(prefix: "SiriVault", files: [
             "2026-11-03.md": "", "Meals/Lasagne.md": "Bake for 73 minutes.", "Meals/Sub/C# notes.markdown": "No heading here.",
@@ -38,7 +42,7 @@ final class SiriTrialNotesTests: XCTestCase {
         ], for: self)
         let defaults = try defaultsHolding([("Home", vault.root)])
 
-        let notes = await SiriTrialNotes.notes(identifiedBy: try await SiriTrialNotes.identifiersOfNotesInTheVaultOpenedLast(defaults: defaults),
+        let notes = await SiriTrialNotes.notes(identifiedBy: try await identifiersOfNotesInTheVaultOpenedLast(defaults: defaults),
                                                defaults: defaults)
 
         XCTAssertEqual(notes.map(\.name), ["2026-11-03", "Lasagne", "C# notes"])
@@ -50,9 +54,9 @@ final class SiriTrialNotesTests: XCTestCase {
     func testNotesOfOneNameInTwoVaultsStayApart() async throws {
         let work = try TemporaryVault.make(prefix: "SiriWork", files: ["Shopping list.md": "toner"], for: self)
         let home = try TemporaryVault.make(prefix: "SiriHome", files: ["Shopping list.md": "eggs"], for: self)
-        let workIdentifiers = try await SiriTrialNotes.identifiersOfNotesInTheVaultOpenedLast(defaults: try defaultsHolding([("Work", work.root)]))
+        let workIdentifiers = try await identifiersOfNotesInTheVaultOpenedLast(defaults: try defaultsHolding([("Work", work.root)]))
         let defaults = try defaultsHolding([("Work", work.root), ("Home", home.root)])
-        let identifiers = try await SiriTrialNotes.identifiersOfNotesInTheVaultOpenedLast(defaults: defaults)
+        let identifiers = try await identifiersOfNotesInTheVaultOpenedLast(defaults: defaults)
 
         let notes = await SiriTrialNotes.notes(identifiedBy: identifiers, defaults: defaults)
 
@@ -63,7 +67,7 @@ final class SiriTrialNotesTests: XCTestCase {
     func testANoteThatIsGoneOrAnIdentifierOfAnotherKindIsLeftOut() async throws {
         let vault = try TemporaryVault.make(prefix: "SiriVault", files: ["Kept.md": "here", "Gone.md": "soon gone"], for: self)
         let defaults = try defaultsHolding([("Home", vault.root)])
-        let identifiers = try await SiriTrialNotes.identifiersOfNotesInTheVaultOpenedLast(defaults: defaults)
+        let identifiers = try await identifiersOfNotesInTheVaultOpenedLast(defaults: defaults)
         let vaultIdentifier = try XCTUnwrap(identifiers.first?.split(separator: "/").first.map(String.init))
         try FileManager.default.removeItem(at: vault.root.appendingPathComponent("Gone.md"))
 
@@ -83,16 +87,28 @@ final class SiriTrialNotesTests: XCTestCase {
         XCTAssertNil(SiriTrialNotes.openingLink(toNoteIdentifiedBy: "nonsense"))
     }
 
-    func testWithoutAVaultItSaysSoAndNothingCountsAsSentUntilItIs() async throws {
+    func testARebuildSendsTheVaultThatWasSentNotTheOneOpenedSince() async throws {
+        let sent = try TemporaryVault.make(prefix: "SiriSent", files: ["Lasagne.md": "73 minutes"], for: self)
+        let personal = try TemporaryVault.make(prefix: "SiriPersonal", files: ["Diary.md": "private"], for: self)
+        let defaults = try defaultsHolding([("Sent", sent.root), ("Personal", personal.root)])
+        let vaults = VaultLibrary(defaults: defaults).vaults
+        SiriTrialNotes.recordSending(ofVault: try XCTUnwrap(vaults.first { vault in vault.name == "Sent" }).id, defaults: defaults)
+
+        let vaultIdentifier = try XCTUnwrap(SiriTrialNotes.sentVault(defaults: defaults))
+        let notes = await SiriTrialNotes.notes(identifiedBy: try await SiriTrialNotes.identifiersOfNotes(inVault: vaultIdentifier, defaults: defaults),
+                                               defaults: defaults)
+
+        XCTAssertNotEqual(vaultIdentifier, try SiriTrialNotes.vaultOpenedLast(defaults: defaults))
+        XCTAssertEqual(notes.map(\.name), ["Lasagne"])
+        SiriTrialNotes.recordSending(ofVault: nil, defaults: defaults)
+        XCTAssertNil(SiriTrialNotes.sentVault(defaults: defaults))
+    }
+
+    func testWithoutAVaultItSaysSoAndNothingCountsAsSent() async throws {
         let defaults = try defaultsHolding([])
-        do {
-            _ = try await SiriTrialNotes.identifiersOfNotesInTheVaultOpenedLast(defaults: defaults)
-            XCTFail("There is no vault")
-        } catch let failure as SiriTrialNotes.Failure {
-            XCTAssertEqual(failure, .noVault)
+        XCTAssertThrowsError(try SiriTrialNotes.vaultOpenedLast(defaults: defaults)) { error in
+            XCTAssertEqual(error as? SiriTrialNotes.Failure, .noVault)
         }
-        XCTAssertFalse(SiriTrialNotes.areSent(defaults: defaults))
-        SiriTrialNotes.recordThatNotesAreSent(true, defaults: defaults)
-        XCTAssertTrue(SiriTrialNotes.areSent(defaults: defaults))
+        XCTAssertNil(SiriTrialNotes.sentVault(defaults: defaults))
     }
 }
