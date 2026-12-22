@@ -2,7 +2,17 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-23.
+
+## Short how-to videos for the Guide: 2026-12-23
+
+[Guide-videos-todo.md](Guide-videos-todo.md) sections 2 to 5 ([#455](https://github.com/Graphite-Note/Graphite/issues/455) to [#458](https://github.com/Graphite-Note/Graphite/issues/458)). The app itself is unchanged, and nothing is published.
+
+- **Built:** `scripts/record-guide-videos.sh`, which plays the 12 scenes of `Guide/Videos` in Graphite in a simulator and records them, and `scripts/guide-videos.py`, which makes each clip, its poster, its page and `videos.json`, keeps a clip whose new recording shows the same, lists the clips older than what they show, checks the guide's video addresses and writes the patch that adds the frames to the lessons. 24 silent clips, 12 for the iPhone and 12 for the iPad, 16 to 40 seconds and at most 2 MB each.
+- **Automated tests, passing:** `scripts/test-guide-videos.py` (9), and `WebFrameInFoldedCalloutTests` (2, on macOS).
+- **Hosted tests, passing in an iPad and an iPhone simulator (iOS 27.2):** `WebFrameInFoldedCalloutHostedTests` (2): a frame in a folded callout asks for nothing until the callout is opened, in the reading view and in Live Preview. `GuideVideosHostedTests` plays the scenes for the recording and does nothing in an ordinary run.
+- **Checked by eye:** the contact sheet of every clip, a picture for each second, and a clip's page in Safari on both simulators.
+- **Not established:** clips for the Mac; a clip played inside a note, from its published address or without a connection; the lessons in Obsidian; the parts of lessons 6, 7, 8, 9 and 11 the clips leave out, listed in the todo.
 
 ## A note opened as an iPhone's window comes up: 2026-12-22
 
