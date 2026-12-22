@@ -2301,7 +2301,7 @@ Format Code Blocks is on by default and formats a block once it was edited, so w
 
 ## 28. Typing, tables and blocks (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#491](https://github.com/Graphite-Note/Graphite/issues/491)
 
 Requested 2026-12-22: go on finding bugs, mostly on the Mac, much of it in code the iPad and the iPhone share. Read in the source; "traced" means proven in the code, "measured" and "tested" mean in a small program or in a test. Package tests: the whole suite passes on macOS (2,769 tests of the core and the index, 4,800 of the interface), without the classes that record, speak or play, and so do the 334 tests of the notebook importer, the plugin runtime's Node tests (179, 47 skipped for plugins not built on this Mac) and the hosted tests named in the entries, on an iPad and an iPhone simulator (iOS 27.2). A ticked item is covered by a test that passed. The changes were not looked at in the running app.
 
@@ -2468,7 +2468,7 @@ Requested 2026-12-22: go on finding bugs, mostly on the Mac, much of it in code 
 
 ## 29. Files, links and the index (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#492](https://github.com/Graphite-Note/Graphite/issues/492)
 
 Read and checked as in section 28.
 
@@ -2639,7 +2639,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 ## 30. PDF (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#493](https://github.com/Graphite-Note/Graphite/issues/493)
 
 Read and checked as in section 28.
 
@@ -2739,7 +2739,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 ## 31. Canvas and graph (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#494](https://github.com/Graphite-Note/Graphite/issues/494)
 
 Read and checked as in section 28.
 
@@ -2781,7 +2781,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 ## 32. Bases (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#495](https://github.com/Graphite-Note/Graphite/issues/495)
 
 Read and checked as in section 28.
 
@@ -2876,7 +2876,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 ## 33. Community plugins (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#496](https://github.com/Graphite-Note/Graphite/issues/496)
 
 Read and checked as in section 28.
 
@@ -2979,7 +2979,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 ## 34. Import, export, print and sharing (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#497](https://github.com/Graphite-Note/Graphite/issues/497)
 
 Read and checked as in section 28.
 
@@ -3034,7 +3034,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 ## 35. Windows, settings, keyboard and VoiceOver (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#498](https://github.com/Graphite-Note/Graphite/issues/498)
 
 Read and checked as in section 28.
 
@@ -3168,7 +3168,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 ## 36. Math Snippets and property sets (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#499](https://github.com/Graphite-Note/Graphite/issues/499)
 
 Read and checked as in section 28.
 
@@ -3228,7 +3228,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 ## 37. Looks, reading, media and calendar (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#500](https://github.com/Graphite-Note/Graphite/issues/500)
 
 Read and checked as in section 28.
 
@@ -3352,7 +3352,7 @@ Tests: as in section 28. The changes were not looked at in the running app.
 
 ## 38. Found, not fixed yet (2026-12-22)
 
-Issue: (to be opened)
+Issue: [#501](https://github.com/Graphite-Note/Graphite/issues/501)
 
 - [ ] A repeating task ticked in Reminders gets no next occurrence (missing feature).
 - [ ] A shape another app drew on a PDF loses its opacity when it is changed: PDFKit neither reads nor writes it.

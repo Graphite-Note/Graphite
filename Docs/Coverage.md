@@ -6,10 +6,10 @@ Last updated: 2026-12-22.
 
 ## Mac bug hunt, fourth to eighth rounds: 2026-12-22
 
-[Bug-hunt-todo.md](Bug-hunt-todo.md) sections 28 to 38.
+[Bug-hunt-todo.md](Bug-hunt-todo.md) sections 28 to 38 ([#491](https://github.com/Graphite-Note/Graphite/issues/491), [#492](https://github.com/Graphite-Note/Graphite/issues/492), [#493](https://github.com/Graphite-Note/Graphite/issues/493), [#494](https://github.com/Graphite-Note/Graphite/issues/494), [#495](https://github.com/Graphite-Note/Graphite/issues/495), [#496](https://github.com/Graphite-Note/Graphite/issues/496), [#497](https://github.com/Graphite-Note/Graphite/issues/497), [#498](https://github.com/Graphite-Note/Graphite/issues/498), [#499](https://github.com/Graphite-Note/Graphite/issues/499), [#500](https://github.com/Graphite-Note/Graphite/issues/500), [#501](https://github.com/Graphite-Note/Graphite/issues/501)).
 
 - **Built:** fixes in typing, tables, blocks and pasting, links and the index, PDF, canvas and graph, bases, community plugins, import and export, windows and the keyboard, Math Snippets, formulas, themes and reading. Much of it is code the iPad and the iPhone share.
-- **Automated tests, passing on macOS:** the whole package suite (2,769 tests of the core and the index, 4,800 of the interface and the Apple layer, 0 failures) without the test classes that record, speak or play, the 334 tests of the notebook importer, and 179 of the plugin runtime's 226 Node tests, the rest skipped for plugins not built on this Mac.
+- **Automated tests, passing on macOS:** the whole package suite (4,309 tests of `GraphiteUITests` and 3,647 of the other targets, 0 failures) without the test classes that record, speak or play, the 334 tests of the notebook importer, and 179 of the plugin runtime's 226 Node tests, the rest skipped for plugins not built on this Mac.
 - **Hosted tests, passing in an iPad and an iPhone simulator (iOS 27.2):** those the entries name, 81 on the iPad and 15 on the iPhone. The other hosted tests were built and not run.
 - **Speed:** `GraphiteBenchmarks work 32000` in turns with `main` (52f44c3c): the same within a few percent, but headings in the quick switcher take 2.4 ms where they took 0.6 ms, as headings with accents are found too. The index migrations 14 to 18 take at most 0.15 s each, and 20 about 0.5 s, for 20,000 made-up notes.
 - **Not established:** the checks by eye listed in the todo sections, what the tests that record or play would show (HUNT-679, 740, 742, 743, 745, 897), VoiceOver on the Mac, a real device.

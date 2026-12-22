@@ -2,7 +2,7 @@
 
 ## 1.0.3
 
-### 2026-12-22 08:50
+### 2026-12-22 10:16
 
 - Added: Base formulas know earliest(), latest(), stddev(), .timestamp and list[-1].
 - Changed: A base's filter on a file name is matched without ".md", as in Obsidian.
