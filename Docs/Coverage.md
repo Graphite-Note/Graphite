@@ -19,10 +19,10 @@ Last updated: 2026-12-22.
 
 - **Built:** 22 fixes. The parts with a type of their own: `MarkdownEditingOverLines`, `LivePreviewBlockDropPlace` and `CommunityPluginPageDialog`.
 - **Automated tests, passing on macOS:** the whole package suite (3,445 tests of the targets other than `GraphiteUITests`, 4,059 of `GraphiteUITests`, 0 failures), without the test classes that record, speak or play.
-- **Hosted tests, passing in an iPhone and an iPad simulator (iOS 27.2):** 16 on each: `CommunityPluginPageDialogHostedTests` (3), `EditorTextMoveHostedTests` (3), `NoteDroppedPicturesHostedTests` (5), `PDFOtherAppsInkHostedTests` (2), `TypedPropertyHostedTests` (2) and the page deletion of `BugHuntLooksHostedTests`. The other hosted tests were built and not run.
+- **Hosted tests, passing in an iPhone and an iPad simulator (iOS 27.2):** 19 on each: `ValueFieldKeyboardHostedTests` (3), `CommunityPluginPageDialogHostedTests` (3), `EditorTextMoveHostedTests` (3), `NoteDroppedPicturesHostedTests` (5), `PDFOtherAppsInkHostedTests` (2), `TypedPropertyHostedTests` (2) and the page deletion of `BugHuntLooksHostedTests`. The other hosted tests were built and not run.
 - **Checked:** `check-rules.py`, `check-imports.py`, `check-defect-tests.py`, `check-invariant-pins.py`, `check-test-registration.py` and `size-report.py`.
 - **Checked by eye:** nothing. No fix was tried by hand in the running app.
-- **Not established:** HUNT-517 and 519, which have no test; Insert, Export and Change Template of HUNT-505; a real drag onto a drawn block (521); the Calendar panel on a device with another calendar (513); a real iPhone, iPad or Pencil.
+- **Not established:** Insert, Export and Change Template of HUNT-505; a real drag onto a drawn block (521); the Calendar panel on a device with another calendar (513); a real iPhone, iPad or Pencil.
 
 ## Mac bug hunt, three rounds: 2026-12-22
 
