@@ -2,6 +2,50 @@
 
 ## 1.0.3
 
+### 2026-12-22 02:00
+
+- Added: Share… on a note lets you choose what to send: the Markdown file, a ZIP of the note with everything it embeds, or a PDF. The ZIP keeps the vault's folders, so links and pictures stay in place.
+- Added: Copy a link to a highlight, an underline or selected text in a PDF: right-click it on the Mac, tap the highlight on the iPad, or touch and hold the text on the iPhone. The link opens the PDF at that place and marks it for a moment.
+- Added: Embedding such a link shows just that part of the page in your note.
+- Added: Property sets: in Settings › Properties View, name a group of properties you use together, such as status and due for a project, and add them all to a note in one step from Add Property.
+- Added: Math Snippets, a core plugin that is off until you switch it on in Settings › Core Plugins, types LaTeX the way Obsidian's LaTeX Suite does: mk starts a formula, @a becomes \alpha, x/ becomes a fraction, and Tab moves to the next place to fill. It uses the snippets and settings your vault already has for LaTeX Suite.
+- Added [iPhone, iPad]: Touch and hold a picture in a note and choose Save Image to Photos to save that picture alone. Save All Images to Photos is in the command palette too.
+- Added [iPhone, iPad]: A new note made from the file list can be undone.
+- Added [iPad]: Keys for PDFs: ⌘+, ⌘- and ⌘0 zoom, the arrows turn pages, ⌘↑ and ⌘↓ go to the first and last page.
+- Added [Mac]: A short tour points at the main buttons the first time you open a note. After an update it waits for the next launch.
+- Added [Mac]: The menus have Open Vault, Reveal in Sidebar, Collapse All Folders, Local Map, File Recovery, All Snapshots and Review Versions, and items that can't be used are dimmed instead of disappearing.
+- Changed: Community plugins start one at a time: opening a note starts only the plugin it uses, and the others wait until you use them.
+- Changed: Where there is room, a base's Filter, Sort, Group and Columns stand on one row with the view's name, in a note too.
+- Changed: Settings explains each group in a line or two, with the rest behind a help button.
+- Changed: Text you jump to from a search is marked as you arrive, and the mark fades by itself. Notices leave by themselves once there was time to read them.
+- Changed [iPhone, iPad]: The buttons over PDFs and videos in a note are larger.
+- Changed [iPad]: The canvas glides on after a flick.
+- Changed [Mac]: Find in PDF is a button that opens a bar over the page, so Search Notes keeps its place.
+- Changed [Mac]: Tabs are chosen as you press the button and close with a middle click. After you close one, the next one's close button is under the pointer.
+- Changed [Mac]: New Note makes an untitled note at once when the file list is hidden, with the cursor in it.
+- Changed [Mac, iPad]: When a vault opens, the sidebar opens the folders of the note in front.
+- Fixed: Text you are typing on a PDF is kept when another device saves the same PDF.
+- Fixed: Renaming or moving a note to a name another note already has no longer redirects links that meant the other note.
+- Fixed: Change Template keeps a page's bookmarks and links.
+- Fixed: Switching from Reading to Live Preview no longer moves the text a little when a picture stands above it.
+- Fixed: Pictures in the reading view no longer push the text down as they load.
+- Fixed: With a theme or CSS snippet on, plugins such as Style Settings keep their styles from the moment a vault opens.
+- Fixed: Search marks only the words that matched in a link. When the match is in the link's hidden target, the result shows the target beside the link's text.
+- Fixed: When a note shows the same recording more than once, every play button shows whether it is playing.
+- Fixed [Mac]: Text typed in a PDF note is saved while the note is open, also when you quit, and a colour chosen for it no longer brings back its older text.
+- Fixed [Mac]: Closing a window saves what you changed last in a community plugin's own view of a file.
+- Fixed [Mac]: Notes no longer correct, replace or complete what you type unless you turn that on in the Edit menu.
+- Fixed [Mac]: After you pick a tab or open a note from the quick switcher, you can type straight away, and a right click in a note opens its menu at once.
+- Fixed [Mac]: A note at its top keeps its title in view when the sidebar or the inspector is shown or hidden in Live Preview.
+- Fixed [Mac]: The sidebar's explanations, as in an empty Bookmarks list and the calendar, show in full where they were cut to one line.
+- Fixed [iPhone, iPad]: A recording inside a table plays when you tap its play button in Live Preview, instead of the cell opening for editing.
+- Fixed [iPhone, iPad]: Sharing a note to an app that takes text, such as Reminders, now sends the note's text.
+- Fixed [iPhone, iPad]: A tap beside a picture closes it at once, and a zoomed picture stays where it was when the window changes size.
+- Fixed [iPad]: The keyboard comes back to your note after a palette or a sheet closes and when you return to its tab.
+- Fixed [iPad]: Opening or closing the sidebar keeps the line you were reading at the top.
+- Fixed [iPad]: A tap on a picture in a selected canvas card zooms it again.
+- Fixed [iPad]: Choosing a tab no longer shifts the others, tabs slide as you open, close or move them, and a line shows where a dragged tab goes.
+
 ### 2026-12-21 21:49
 
 - Added: A Genmoji, sticker or Memoji can be a note's icon or a folder's picture: tap Emoji where you choose the icon and pick one from the keyboard, or from the Character Viewer on the Mac. A note's is saved as an ordinary picture beside its attachments.
