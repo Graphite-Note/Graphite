@@ -1,3 +1,14 @@
+/**
+ * File: NotePreviewSummaryTests.swift
+ * -----------------------------------
+ * Layer: Tests
+ * Description: The start of a note as its library tile shows it: reading text, not source, and the first picture.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
+
 import XCTest
 @testable import GraphiteCore
 
@@ -61,6 +72,14 @@ final class NotePreviewSummaryTests: XCTestCase {
         guard case .paragraph(let text) = try XCTUnwrap(summary.blocks.first) else { return XCTFail("Expected a paragraph") }
         XCTAssertEqual(String(text.characters), "See the site")
         XCTAssertTrue(text.runs.allSatisfy { run in run.link == nil })
+    }
+
+    func testInlineCodeKeepsTheSyntaxItShows() {
+        let note = "`![[Note]]` embeds a note, ==`[[Note]]`== links to it and ``%% `hides` %%`` hides text, not %%this%% [[Note|one]]."
+        XCTAssertEqual(plainBlocks(of: note), ["p ![[Note]] embeds a note, [[Note]] links to it and %% `hides` %% hides text, not  one."])
+        XCTAssertEqual(plainBlocks(of: "A comment %%with `code`%% goes, and ==marked `==` text== stays."),
+                       ["p A comment  goes, and marked == text stays."])
+        XCTAssertEqual(plainBlocks(of: "==🔴a `==` b== then ==🟢c=="), ["p a == b then c"])
     }
 
     func testCodeBlocksShowTheirFirstLinesAndMathIsLeftOut() {

@@ -1,3 +1,14 @@
+/**
+ * File: NotePreviewSummary.swift
+ * ------------------------------
+ * Layer: Core
+ * Description: The start of a note as its library tile shows it: its first blocks as reading text, and its first picture.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
+
 import Foundation
 
 /// The start of a note as its library tile shows it: what reading view would show first,
@@ -159,11 +170,20 @@ public struct NotePreviewSummary: Equatable, Sendable {
         return text
     }
 
-    /// The Obsidian syntax CommonMark does not know, turned into what reading view shows.
+    /// The Obsidian syntax CommonMark does not know, turned into what reading view shows. Inline code stays as written:
+    /// a note that explains `![[Note]]` shows it.
     private static func obsidianSyntaxRemoved(from source: String) -> String {
+        let codeSpans = MarkdownCodeRanges.codeSpans(in: source as NSString, range: NSRange(source.startIndex..., in: source))
+            .compactMap { span in Range(span.range, in: source) }
+        let codeSpanEnds = Dictionary(codeSpans.map { span in (span.lowerBound, span.upperBound) }, uniquingKeysWith: max)
         var output = "", isInsideHighlight = false
         var index = source.startIndex
         while index < source.endIndex {
+            if let codeSpanEnd = codeSpanEnds[index] {
+                output += source[index..<codeSpanEnd]
+                index = codeSpanEnd
+                continue
+            }
             let rest = source[index...]
             if rest.hasPrefix("![["), let close = rest.range(of: "]]") {
                 index = close.upperBound

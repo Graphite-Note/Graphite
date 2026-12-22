@@ -1,17 +1,28 @@
+/**
+ * File: WelcomeTourScreenshotPack.swift
+ * -------------------------------------
+ * Layer: UI
+ * Description: The welcome tour's pictures as a pack: the files each platform takes and the commit they come from.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.5
+ * Date: 22/12/2026
+ */
+
 import Foundation
 import GraphiteCore
 
 /// The welcome tour's screenshots (`AddOnPack`), there when Graphite is first installed and removable in
 /// Settings. iPad and iPhone get the iPad pictures (3142 KB) as the On-Demand Resources tag
 /// `onDemandResourcesTag`, one of the App Store's initial install tags. macOS has no On-Demand Resources,
-/// and a file in the signed app's bundle cannot be removed, so the Mac downloads its own (1680 KB) from the
+/// and a file in the signed app's bundle cannot be removed, so the Mac downloads its own (1966 KB) from the
 /// repository at the first launch, while the last vault reopens (`fetchesPicturesAtLaunch`;
 /// `Docs/App-size-todo.md`, section 2). Where the tag is not there, as in a build run from Xcode without its
 /// host or once iOS took the space back and cannot download it again, iOS downloads the pack the same way.
 /// The files are `AddOns/WelcomeTour` of the repository at `revision`, and the iOS project's resources;
 /// `scripts/check-add-on-packs.py` checks that this list matches both.
 enum WelcomeTourScreenshotPack {
-    static let revision = "d10be4ca83e7dbc2bf74a0aa5528d549f83bd5e7"
+    static let revision = "e0b4289171a12ac03289249c64e73156dbd5d38c"
     /// The tag of the iPad and iPhone pictures in `Graphite.xcodeproj`, an initial install tag of the app target.
     static let onDemandResourcesTag = "WelcomeTourPictures"
     private static let baseAddress = URL(string: "https://raw.githubusercontent.com/Graphite-Note/Graphite/\(revision)/AddOns/WelcomeTour")
@@ -97,33 +108,33 @@ enum WelcomeTourScreenshotPack {
     ]
 
     private static let macFiles: [AddOnFile] = [
-        AddOnFile(name: "WelcomeTourBasesGallery-mac-dark.jpg", byteCount: 166343,
-                  sha256: "f08e360ec39999fa1e2c00973b15cce19175dad713c24312ad62177737295c77"),
-        AddOnFile(name: "WelcomeTourBasesGallery-mac-light.jpg", byteCount: 159809,
-                  sha256: "04a1ed23a7dcec889e6a6d2d4361ea04bb035d4bea7becde1bd96ba897120036"),
-        AddOnFile(name: "WelcomeTourCorePlugins-mac-dark.jpg", byteCount: 131875,
-                  sha256: "c9255e7e09c09d3abd022e1c85b91b4ca6dcd6e06eba2e5e118147b4a1971e2c"),
-        AddOnFile(name: "WelcomeTourCorePlugins-mac-light.jpg", byteCount: 142657,
-                  sha256: "507a3fd86cfc5eed700ab2ab5b64be97f10d1015771a79731777753226b27bee"),
-        AddOnFile(name: "WelcomeTourEmbeddedNote-mac-dark.jpg", byteCount: 125892,
-                  sha256: "1d6b04153f8dab97d79d535f464eddab3274e485f8d1c3b85507734754c2170d"),
-        AddOnFile(name: "WelcomeTourEmbeddedNote-mac-light.jpg", byteCount: 134719,
-                  sha256: "efd87335d7ec494848e22951e7e3395b6d36005caf059584e705c4e86e1bb3d2"),
-        AddOnFile(name: "WelcomeTourEmbeddedPDF-mac-dark.jpg", byteCount: 113132,
-                  sha256: "ef9268298c3b933751a3db9fcf860018ad9c7df383db8094d6f4efa4e0e2b8c4"),
-        AddOnFile(name: "WelcomeTourEmbeddedPDF-mac-light.jpg", byteCount: 108431,
-                  sha256: "844f08bcaf0986d45aab41e41ce66ca8241e4c9d52715f5a563f95bd4b2999a7"),
-        AddOnFile(name: "WelcomeTourLibrary-mac-dark.jpg", byteCount: 52491,
-                  sha256: "5e58ed9908348e3373a03beeda200c4c41f1678251c80e8701d63e06c2bdbc28"),
-        AddOnFile(name: "WelcomeTourLibrary-mac-light.jpg", byteCount: 53067,
-                  sha256: "0d890f2836a1e0543915f2135fb2e35b952e1d649a4a94466678ffe8642b2813"),
-        AddOnFile(name: "WelcomeTourMarkdown-mac-dark.jpg", byteCount: 123983,
-                  sha256: "b46031dee4e4f3fa521092a846f56f49bd0b7dd84344ce59f2282c75676b267a"),
-        AddOnFile(name: "WelcomeTourMarkdown-mac-light.jpg", byteCount: 126757,
-                  sha256: "4e579ffc0e406607a89cfd93c28f6b92e25f5d255f6f13dd87d9c47204041d34"),
-        AddOnFile(name: "WelcomeTourNote-mac-dark.jpg", byteCount: 119313,
-                  sha256: "8de8aa54e7dee719c6832a65ee584673ab0adfd22e938de388d657e0b93c7304"),
-        AddOnFile(name: "WelcomeTourNote-mac-light.jpg", byteCount: 121734,
-                  sha256: "697adaf56cce2565572620d1d568a6c366b12216878e1a7993719e74323a5f75")
+        AddOnFile(name: "WelcomeTourBasesGallery-mac-dark.jpg", byteCount: 181006,
+                  sha256: "4dec1d95457815d9748b018802b82cda75a871e4595a19c6419c02c6fa88065b"),
+        AddOnFile(name: "WelcomeTourBasesGallery-mac-light.jpg", byteCount: 167484,
+                  sha256: "44695d8dee881742d39ab5803740582f771205450371513043f20fd633222510"),
+        AddOnFile(name: "WelcomeTourCorePlugins-mac-dark.jpg", byteCount: 183219,
+                  sha256: "7023813af727275ab419a8ea8e5953fd3af8f135a6e046a2841c774ac95e3e3d"),
+        AddOnFile(name: "WelcomeTourCorePlugins-mac-light.jpg", byteCount: 189597,
+                  sha256: "e10f2836f86cba6270bd1ce854ce1c757f9f95e2d2a6751795a1608a619a4f31"),
+        AddOnFile(name: "WelcomeTourEmbeddedNote-mac-dark.jpg", byteCount: 143359,
+                  sha256: "441c68afff59f66688afb5ef3a98b83e5cc2083d0017f2d493088810338e45e6"),
+        AddOnFile(name: "WelcomeTourEmbeddedNote-mac-light.jpg", byteCount: 137385,
+                  sha256: "fcf97e1a07ee28910fd2fa5da6ccd0807e913101db2f3d2c4e108fd83e61de6e"),
+        AddOnFile(name: "WelcomeTourEmbeddedPDF-mac-dark.jpg", byteCount: 135553,
+                  sha256: "8db3bff2033a1cdcfdcac1449e4870abdd057390ef05e19cbd3d5d1fe276bb38"),
+        AddOnFile(name: "WelcomeTourEmbeddedPDF-mac-light.jpg", byteCount: 127782,
+                  sha256: "b2aa4c8e64903fe4d7b6cc34129ce593ffcd57cd71af071fe0c838ed293d9d97"),
+        AddOnFile(name: "WelcomeTourLibrary-mac-dark.jpg", byteCount: 55443,
+                  sha256: "1dd44ab3627f0db0b0a7c78aadaa6be1ff203d63ca676d4d32139243ffb7ab45"),
+        AddOnFile(name: "WelcomeTourLibrary-mac-light.jpg", byteCount: 53293,
+                  sha256: "0bb15c32bd7f67c7d985cce596a3b5a6b83ae4ca42b1b4a1d1cc4a01c96c4f1f"),
+        AddOnFile(name: "WelcomeTourMarkdown-mac-dark.jpg", byteCount: 152958,
+                  sha256: "957ce19aa03465ca851ffc941cdb0caba2ae69e9d416c85ede5ca53946cced30"),
+        AddOnFile(name: "WelcomeTourMarkdown-mac-light.jpg", byteCount: 156314,
+                  sha256: "1a388e71a4b91415a691fd6adfe53c7700c3df060eff474a9f303841daf2352a"),
+        AddOnFile(name: "WelcomeTourNote-mac-dark.jpg", byteCount: 140678,
+                  sha256: "dd66ecf155e379a4fb95ff2af702c24283638101fd640426f76f452f089a59d8"),
+        AddOnFile(name: "WelcomeTourNote-mac-light.jpg", byteCount: 142391,
+                  sha256: "29e260d18b3bee9f197defbb5b64f97d09e6d7142236c18630858cdb20d3b21d")
     ]
 }

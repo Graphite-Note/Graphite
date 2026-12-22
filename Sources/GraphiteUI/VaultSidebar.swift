@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.71
- * Date: 21/12/2026
+ * Version: 0.72
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -598,7 +598,7 @@ struct VaultSidebar: View {
                 // The window's vault is reopening at launch: its root is listed next.
                 ProgressView().frame(maxWidth: .infinity)
             } else if workspace.store == nil {
-                Text("Open a vault to see its files here.").foregroundStyle(.secondary)
+                Text("Open a vault to see its files here.").foregroundStyle(.secondary).wrappingInList()
             } else if !workspace.searchQuery.isEmpty {
                 SearchNameMatchesSection(filter: workspace.fileTreeContents.searchNameFilter, displayName: workspace.preferences.displayName(for:),
                                          revealFolder: workspace.revealFolder)
@@ -625,7 +625,8 @@ struct VaultSidebar: View {
                 if isCompactWidth {
                     PhoneEmptyVaultRow { workspace.beginNewNote(creation: $creation) }
                 } else {
-                    Text("This vault is empty. Create a note with the \(Image(systemName: "square.and.pencil")) button.").foregroundStyle(.secondary)
+                    Text("This vault is empty. Create a note with the \(Image(systemName: "square.and.pencil")) button.")
+                        .foregroundStyle(.secondary).wrappingInList()
                 }
             } else {
                 FileTreeRows(workspace: workspace) { kind, directory in creation = workspace.creationSheet(kind, in: directory) }

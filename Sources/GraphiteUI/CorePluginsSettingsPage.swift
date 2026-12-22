@@ -7,8 +7,8 @@
  *              when it is turned off.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -63,7 +63,7 @@ struct CorePluginsSettingsPage: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-            } icon: { Image(systemName: plugin.systemImage) }
+            } icon: { pluginIcon(plugin) }
             // A phone at the accessibility text sizes drops the icon, as Settings' list does: beside it "Properties" and
             // "Templates" broke in the middle and the summary started under the icon (checked 2026-12-02).
             .labelStyle(SettingsRowLabelStyle(showsIcon: !(isPhone && dynamicTypeSize.isAccessibilitySize)))
@@ -77,6 +77,17 @@ struct CorePluginsSettingsPage: View {
             Text("Read Aloud is off. Its voices and prepared audio take \(NeuralVoicesSection.size(downloadedVoiceBytes)). "
                 + "Keep them to turn Read Aloud back on without downloading again.")
         }
+    }
+
+    /// The Mac's form gives each icon its own width, so the titles beside them did not line up (seen 2026-12-22); there every
+    /// icon takes the width of the widest, Word Count's. The lists of the iPad and the iPhone line them up themselves.
+    private func pluginIcon(_ plugin: CorePlugin) -> some View {
+        let icon = Image(systemName: plugin.systemImage)
+        #if os(macOS)
+        return icon.frame(width: 22)
+        #else
+        return icon
+        #endif
     }
 
     /// Anchored to Read Aloud's own switch, so on iPad the question points at what was turned off.

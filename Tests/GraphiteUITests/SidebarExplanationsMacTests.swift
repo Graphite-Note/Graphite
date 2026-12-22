@@ -6,8 +6,8 @@
  *              to one line with an ellipsis.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -66,6 +66,19 @@ final class SidebarExplanationsMacTests: XCTestCase {
         XCTAssertGreaterThan(try tallestRow(of: SidebarSearchEmptyRow(state: .problem(problem))), try heightOfARowOfOneLine() + Self.bodyLineHeight)
     }
 
+    func testTheFileListsMessagesWrapWithoutAVaultAndInAnEmptyOne() async throws {
+        let withoutVault = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
+        // Narrower than the other lists: "Open a vault to see its files here." fits one line of 320 points.
+        XCTAssertGreaterThan(try tallestFileListRow(of: withoutVault, width: 200), try heightOfARowOfOneLine())
+
+        let emptyVault = try TemporaryVault.make(prefix: "EmptySidebarExplanations", for: self).root
+        let withEmptyVault = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
+        try await withEmptyVault.openFolderAsVault(emptyVault)
+        try await waitUntil("the vault's root is listed") { withEmptyVault.hasListedRoot }
+        XCTAssertTrue(withEmptyVault.rootEntries.isEmpty)
+        XCTAssertGreaterThan(try tallestFileListRow(of: withEmptyVault, width: Self.sidebarWidth), try heightOfARowOfOneLine())
+    }
+
     private static let bodyLineHeight = NSLayoutManager().defaultLineHeight(for: .preferredFont(forTextStyle: .body))
 
     private func heightOfARowOfOneLine() throws -> CGFloat {
@@ -73,15 +86,24 @@ final class SidebarExplanationsMacTests: XCTestCase {
     }
 
     private func rowHeights(of rows: some View) throws -> [CGFloat] {
+        try rowHeights(ofList: List { rows }.listStyle(.sidebar), width: Self.sidebarWidth)
+    }
+
+    private func rowHeights(ofList list: some View, width: CGFloat) throws -> [CGFloat] {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "SidebarExplanationsMacTests-\(UUID().uuidString)"))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Self.sidebarWidth, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         windows.append(window)
-        window.contentView = NSHostingView(rootView: List { rows }.listStyle(.sidebar).defaultAppStorage(defaults))
+        window.contentView = NSHostingView(rootView: list.defaultAppStorage(defaults))
         window.showInvisibly()
         window.contentView?.layoutSubtreeIfNeeded()
         let table = try XCTUnwrap(Self.firstTableView(in: window.contentView), "The rows are in the list's table.")
         return (0..<table.numberOfRows).map { row in table.rect(ofRow: row).height }
+    }
+
+    private func tallestFileListRow(of workspace: WorkspaceModel, width: CGFloat) throws -> CGFloat {
+        let sidebar = VaultSidebar(workspace: workspace, creation: .constant(nil), showsSettings: .constant(false), showsVaultManager: .constant(false))
+        return try XCTUnwrap(rowHeights(ofList: NavigationStack { sidebar }, width: width).max())
     }
 
     private func tallestRow(of rows: some View) throws -> CGFloat {

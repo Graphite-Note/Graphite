@@ -5,8 +5,8 @@
  * Description: The welcome tour's words, page by page.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 15/12/2026
+ * Version: 0.9
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -52,8 +52,8 @@ enum WelcomeTourCopy {
             WelcomeTourPoint(systemImage: "link", title: .words("Links and backlinks"),
                              detail: "Type [[ to link to another note. The right sidebar shows the outline, backlinks, outgoing links and tags."),
             WelcomeTourPoint(systemImage: "book", title: .words("Read or write"),
-                             detail: "The pencil button at the top right switches between reading and writing. " +
-                                     "In the note's More menu, View picks Reading View, Live Preview or Source Mode."),
+                             detail: "The three buttons at the top right choose the view: Reading, Live Preview, which formats the note as you " +
+                                     "type, or Source, which shows the Markdown itself."),
             WelcomeTourPoint(systemImage: "magnifyingglass", title: .words("Find anything"),
                              detail: "Search every file from the sidebar. The Quick Switcher (⌘O) opens a note by name, and the Command Palette " +
                                      "(⌘P, or ⇧⌘P on the Mac) runs any command.")
