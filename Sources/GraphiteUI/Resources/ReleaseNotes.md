@@ -2,6 +2,18 @@
 
 ## 1.0.3
 
+### 2026-12-22 14:33
+
+- Changed: Graphite finds your notes sooner when you open a large vault for the first time, or after an update that reads the notes again.
+- Changed: In large vaults the graph opens sooner, and so does the first base that shows backlinks.
+- Changed: Opening a note with many tables takes a little less work, most of all on the iPad.
+- Changed: The app is smaller.
+- Fixed: Return in the quick switcher and the command palette opens the result shown. After typing, it could do nothing.
+- Fixed [Mac, iPad]: Page Up and Page Down move through the quick switcher and the command palette.
+- Fixed [Mac, iPad]: The divider of a split can be grabbed just beside its line, on both sides.
+- Fixed [iPhone, iPad]: A file dropped on another file in the list goes into that file's folder, which is marked while you drag.
+- Fixed [iPad]: Writing with Apple Pencil in a formula no longer expands Math Snippets.
+
 ### 2026-12-22 12:17
 
 - Changed: A note with many bases loads them sooner in a large vault, and they use less memory.
