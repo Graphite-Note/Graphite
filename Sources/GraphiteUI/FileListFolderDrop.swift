@@ -8,8 +8,8 @@
  *              delegate is wrapped here and the rows of folders say which folder they are.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -18,8 +18,9 @@ import UIKit
 import UniformTypeIdentifiers
 import GraphiteCore
 
-/// Placed behind a folder's row of the file list: names the folder for `FileListFolderDropInteraction`, which finds it under
-/// the drag, and puts that interaction on the list around the row once the row is in a window.
+/// Placed behind a row of the file list: names the folder a drop on it lands in, the folder itself or the one that holds
+/// the file, for `FileListFolderDropInteraction`, which finds it under the drag, and puts that interaction on the list
+/// around the row once the row is in a window.
 struct FileListFolderDropTarget: UIViewRepresentable {
     let folder: VaultPath
     /// Takes what is dropped on the folder (`WorkspaceModel.receiveDrop(_:into:)`); false when nothing in it can be used.
@@ -34,7 +35,7 @@ struct FileListFolderDropTarget: UIViewRepresentable {
     }
 }
 
-/// The view behind a folder's row; it takes no touches.
+/// The view behind a row; it takes no touches.
 final class FileListFolderDropMarker: UIView {
     var target: FileListFolderDropTarget?
 
@@ -55,13 +56,13 @@ final class FileListFolderDropMarker: UIView {
     }
 }
 
-/// The list's drop delegate in front of SwiftUI's: over a folder's row it takes the drop for that folder, anywhere else it
+/// The list's drop delegate in front of SwiftUI's: over a row it takes the drop for the row's folder, anywhere else it
 /// leaves the drop to SwiftUI's delegate. An interaction of the list, so the list keeps it for as long as it lives.
 final class FileListFolderDropInteraction: NSObject, UIInteraction, UICollectionViewDropDelegate {
     private(set) weak var view: UIView?
     /// SwiftUI's own drop delegate of the list (the list holds it weakly, SwiftUI keeps it).
     private weak var listDelegate: UICollectionViewDropDelegate?
-    /// The folder row the drag is over.
+    /// The row the drag is over.
     private weak var targetedMarker: FileListFolderDropMarker?
 
     /// Puts the interaction on `list`, or puts it back in front of the delegate SwiftUI set again.
@@ -128,7 +129,7 @@ final class FileListFolderDropInteraction: NSObject, UIInteraction, UICollection
 
     // MARK: The folder under the drag
 
-    /// The marker of the folder row at `location`, nil over a file's row or between rows. A cell SwiftUI gave to another row
+    /// The marker of the row at `location`, nil between rows. A cell SwiftUI gave to another row
     /// can still hold the marker of the row it showed before, out of sight or elsewhere: only a marker shown where the drag
     /// is counts.
     func folderMarker(under location: CGPoint, in collectionView: UICollectionView) -> FileListFolderDropMarker? {
@@ -152,7 +153,7 @@ final class FileListFolderDropInteraction: NSObject, UIInteraction, UICollection
         return marker.convert(marker.bounds, to: collectionView).contains(location)
     }
 
-    /// Marks the folder row the drag is over, and unmarks the one it left.
+    /// Marks the folder of the row the drag is over, and unmarks that of the row it left.
     private func target(_ marker: FileListFolderDropMarker?) {
         guard marker !== targetedMarker else { return }
         targetedMarker?.target?.setTargeted(false)

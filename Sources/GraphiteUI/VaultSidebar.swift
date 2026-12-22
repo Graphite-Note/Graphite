@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.72
+ * Version: 0.73
  * Date: 22/12/2026
  */
 
@@ -91,7 +91,6 @@ struct VaultSidebar: View {
     /// Counts the phone's requests for the New picker from the list's ••• menu (`FileListNewItemPickerHost`).
     @State private var newItemPickerRequest = 0
     @FocusState private var isSearchFocused: Bool
-    @Environment(\.accent) private var accent
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Whether the sidebar is shown beside the documents; the root view's column visibility.
     @Environment(\.isSidebarBesideDocuments) private var isSidebarBesideDocuments
@@ -553,11 +552,7 @@ struct VaultSidebar: View {
         // Dropping on the list outside any folder or file moves the item to the vault's root;
         // a file from another app (Files, Photos, Safari, Mail) is copied there.
         .modifier(LibraryDropDestination(folder: .root, actions: LibraryDropActions(receive: workspace.receiveDrop), isTargeted: $isRootDropTargeted))
-        .overlay {
-            if isRootDropTargeted {
-                RoundedRectangle(cornerRadius: 10).strokeBorder(accent, lineWidth: 2).padding(4).allowsHitTesting(false)
-            }
-        }
+        .overlay { FileListRootDropRing(isListTargeted: isRootDropTargeted, contents: workspace.fileTreeContents) }
     }
 
     /// The file list as it usually is: picking a file opens it.
@@ -986,9 +981,7 @@ private struct VaultEntryRow: View, Equatable {
         .modifier(FileRowContextMenu(entry: entry, displayName: workspace.preferences.displayName(for: entry.path),
                                      menu: VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: requestCreation),
                                      reading: { [workspace] dynamicTypeSize in workspace.linkPreviewReading(at: dynamicTypeSize) }))
-        // A drop on a file lands in the file's folder, as in Obsidian. Without this the
-        // list's own destination would take it and move the item to the vault's root.
-        .modifier(LibraryDropDestination(folder: entry.path.parent, actions: LibraryDropActions(receive: workspace.receiveDrop), isTargeted: .constant(false)))
+        .modifier(FileRowDrops(file: entry.path, receive: workspace.receiveDrop, contents: contents))
     }
 
     /// The extension after the name, muted so the name reads first: always for files other

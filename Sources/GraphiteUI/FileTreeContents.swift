@@ -6,7 +6,7 @@
  *              a folder's listing arriving does not rebuild the whole tree.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 22/12/2026
  */
 
@@ -92,7 +92,24 @@ struct FlattenedFileTree {
 /// through `rows`, and only when it changes, so one folder's listing does not invalidate the whole tree.
 @MainActor @Observable final class FileTreeContents {
     private(set) var rows: [FileTreeRow] = []
-    var dropTargetFolder: VaultPath?
+    /// The folder a drop would land in, marked while the drag is held: the folder whose row the drag is over, or the one that
+    /// holds the file whose row it is over; the root for a file in no folder.
+    private(set) var dropTargetFolder: VaultPath?
+    /// The row the drag is over. A drag that goes from one row to the next may tell the new row first, so only this row's
+    /// own leaving ends the mark. No view follows it: every row of the list would be updated as the drag moves.
+    @ObservationIgnored private(set) var dropTargetRow: VaultPath?
+
+    /// Told by a row that a drag came over it, or left it.
+    func setDragged(over row: VaultPath, droppingInto folder: VaultPath, isOver: Bool) {
+        if isOver {
+            dropTargetRow = row
+            if dropTargetFolder != folder { dropTargetFolder = folder }
+        } else if dropTargetRow == row {
+            dropTargetRow = nil
+            dropTargetFolder = nil
+        }
+    }
+
     /// A folder a search result or the filter revealed, marked as the open file is: the list's
     /// selection holds files only.
     var revealedFolder: VaultPath?

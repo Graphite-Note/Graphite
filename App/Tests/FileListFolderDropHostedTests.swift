@@ -11,6 +11,7 @@
  */
 #if os(iOS)
 import XCTest
+import SwiftUI
 import UIKit
 import GraphiteCore
 @testable import GraphiteUI
@@ -18,13 +19,13 @@ import GraphiteCore
 /// Asked for 2026-12-11: "moving files around to other folders in the vault is not easy nor is smooth". A real drag in the
 /// simulator found that no folder of the list ever took a drop: SwiftUI's list sends drops to its own delegate only.
 @MainActor
-final class FileListFolderDropHostedTests: XCTestCase {
+final class FileListFolderDropHostedTests: SettingsHostedTestCase {
     /// SwiftUI's delegate as the list has it; it takes nothing here.
     private final class ListOwnDropDelegate: NSObject, UICollectionViewDropDelegate {
         func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {}
     }
 
-    /// A list of two rows, the first a folder's row (with its marker) and the second a file's.
+    /// A list of two rows, the first with its folder's marker and the second without one.
     private final class TwoRowList: NSObject, UICollectionViewDataSource {
         let list: UICollectionView
         let folder: VaultPath
@@ -79,7 +80,7 @@ final class FileListFolderDropHostedTests: XCTestCase {
         XCTAssertEqual(rows.list.interactions.filter { $0 is FileListFolderDropInteraction }.count, 1)
     }
 
-    func testTheFolderUnderTheDragIsTheFolderOfItsRowAndAFilesRowHasNone() throws {
+    func testTheFolderUnderTheDragIsTheFolderOfItsRowAndARowWithoutAMarkerHasNone() throws {
         let rows = TwoRowList(folder: try VaultPath("Projects/Garden"))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -92,8 +93,47 @@ final class FileListFolderDropHostedTests: XCTestCase {
         let interaction = FileListFolderDropInteraction()
         XCTAssertEqual(interaction.folderMarker(under: CGPoint(x: 150, y: 22), in: rows.list)?.target?.folder, try VaultPath("Projects/Garden"),
                        "The row's own folder, not the hidden marker of the row its cell showed before")
-        XCTAssertNil(interaction.folderMarker(under: CGPoint(x: 150, y: 66), in: rows.list), "A file's row takes no drop into a folder")
+        XCTAssertNil(interaction.folderMarker(under: CGPoint(x: 150, y: 66), in: rows.list), "A row without a marker names no folder")
         XCTAssertNil(interaction.folderMarker(under: CGPoint(x: 150, y: 300), in: rows.list), "Nor does the list below its rows")
+    }
+
+    /// A drop on a file inside a folder never reached that folder: only the folders' rows told the list which folder they were.
+    func testADropOnAFilesRowLandsInItsFolderWhichIsMarkedMeanwhile() async throws {
+        let workspace = device.makeWorkspace()
+        let files = ["Garden/Plan.md": "beds", "Garden/Seeds.md": "peas", "Zoo.md": "animals"]
+        try await workspace.openFolderAsVault(try TemporaryVault.make(prefix: "FileRowDrop", files: files, for: self).root)
+        workspace.expandedFolders = [try VaultPath("Garden")]
+        _ = try host(NavigationStack {
+            VaultSidebar(workspace: workspace, creation: .constant(nil), showsSettings: .constant(false), showsVaultManager: .constant(false))
+        })
+        let window = try XCTUnwrap(window)
+        func markers(in view: UIView) -> [FileListFolderDropMarker] {
+            ((view as? FileListFolderDropMarker).map { marker in [marker] } ?? []) + view.subviews.flatMap { subview in markers(in: subview) }
+        }
+        // Listed here rather than by the folder's row, which in some runs never listed it: the drop is what is tested.
+        let isListed = await workspace.listFoldersInFileTree(above: try VaultPath("Garden/Plan.md"))
+        XCTAssertTrue(isListed)
+        try await waitUntil("the folder's row and the three files' rows are in the list", timeoutSeconds: 20) { markers(in: window).count >= 4 }
+        let list = try XCTUnwrap(scrollViews(in: window).compactMap { scrollView in scrollView as? UICollectionView }.first { list in !markers(in: list).isEmpty })
+        let interaction = try XCTUnwrap(list.dropDelegate as? FileListFolderDropInteraction)
+
+        // What the list finds under a drag held over each row, from the top.
+        let rows = markers(in: list).map { marker in marker.convert(CGPoint(x: marker.bounds.midX, y: marker.bounds.midY), to: list) }.sorted { left, right in left.y < right.y }
+        let targets = rows.compactMap { place in interaction.folderMarker(under: place, in: list)?.target }
+        XCTAssertEqual(targets.map(\.folder.rawValue), ["Garden", "Garden", "Garden", ""], "The folder, its two files, and the file in no folder.")
+        guard targets.count == 4 else { return }
+
+        let contents = workspace.fileTreeContents
+        targets[1].setTargeted(true)
+        XCTAssertEqual(contents.dropTargetFolder?.rawValue, "Garden", "The folder is marked while the drag is over its file.")
+        targets[2].setTargeted(true)
+        targets[1].setTargeted(false)
+        XCTAssertEqual(contents.dropTargetFolder?.rawValue, "Garden", "The next row was told first; the row left does not end its mark.")
+        targets[2].setTargeted(false)
+        XCTAssertNil(contents.dropTargetFolder)
+        targets[3].setTargeted(true)
+        XCTAssertEqual(contents.dropTargetFolder, .root)
+        targets[3].setTargeted(false)
     }
 }
 #endif
