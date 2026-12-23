@@ -203,7 +203,8 @@ struct SettingsView: View {
         let preferences = workspace.preferences
         #if os(macOS)
         let systemSettingsShortcuts = SystemSettingsAppShortcuts.read(from: workspace.deviceDefaults, applicationIdentifier: Bundle.main.bundleIdentifier)
-        let menuBarShortcuts = MenuBarKeyEquivalents.combinationsByTitle(in: NSApp.mainMenu)
+        let holdsMenuBarItems = frontmostWindow?.menuBarItems.areMade == true
+        let menuBarShortcuts = holdsMenuBarItems ? MenuBarKeyEquivalents.combinationsByTitle(in: NSApp.mainMenu) : [:]
         #else
         let systemSettingsShortcuts: [String: KeyCombination?] = [:]
         let menuBarShortcuts: [String: KeyCombination] = [:]

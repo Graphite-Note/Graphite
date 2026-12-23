@@ -3,11 +3,11 @@
  * -----------------------------------
  * Layer: Tests
  * Description: What a person at the Mac waits for that the view switching benchmarks leave out, timed in the whole window
- *              over a vault of the reported size: opening each kind of file, typing, resizing the window, a split, the
+ *              over a vault of the reported size: opening each kind of file, typing, scrolling the reading view, resizing the window, a split, the
  *              palettes, search, the sidebar's panels and a second window.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 #if os(macOS)
@@ -71,6 +71,57 @@ extension PerformanceBenchmarkTests {
                 typing.finish()
             }
             try await session.save()
+        }
+    }
+
+    /// The reading view moved by 32 points a frame, about 2,000 points a second, down and back up: down, its views are new.
+    func testMacScrollingTheReadingView() async throws {
+        let (workspace, window, quietWatch) = try await MacSnappinessWindow.open(for: self)
+        for file in ["Release/Tables.md", "Release/README.md", OwnerShapedVault.longLecturePath] {
+            let path = try VaultPath(file)
+            _ = try await quietWatch.measure({ Task { await workspace.open(path, placement: .currentTab) } }, until: { workspace.selection == path })
+            let session = try XCTUnwrap(workspace.markdownSession)
+            _ = try await quietWatch.measure { session.viewMode = .reading }
+            let scrollView = try XCTUnwrap(MacSnappinessWindow.tallestScrollView(in: window))
+            for round in 1...2 {
+                for (way, step) in [("down", 32.0), ("up", -32.0)] {
+                    let scrolling = BenchmarkMeasurement(scenario: "scroll-reading:\(path.stem.replacingOccurrences(of: " ", with: "_")):\(way)", run: round)
+                    for _ in 0..<150 {
+                        await scrolling.measureFrame {
+                            let lowest = max(0, (scrollView.documentView?.frame.height ?? 0) - scrollView.contentView.bounds.height)
+                            scrollView.contentView.scroll(to: CGPoint(x: 0, y: min(lowest, max(0, scrollView.contentView.bounds.minY + step))))
+                            scrollView.reflectScrolledClipView(scrollView.contentView)
+                            window.layoutIfNeeded()
+                            window.displayIfNeeded()
+                        }
+                    }
+                    scrolling.finish()
+                }
+            }
+        }
+    }
+
+    /// Through the pages of a PDF in the whole window, whose bar and page number follow the page.
+    func testMacScrollingAPDF() async throws {
+        let (workspace, window, quietWatch) = try await MacSnappinessWindow.open(for: self)
+        for file in ["PDFs/Lecture_slides.pdf", "Notebooks/Lab_notebook.pdf"] {
+            let path = try VaultPath(file)
+            _ = try await quietWatch.measure({ Task { await workspace.open(path, placement: .currentTab) } }, until: { workspace.pdfSession?.pdfView != nil })
+            XCTAssertGreaterThan(workspace.pdfSession?.pageCount ?? 0, 1)
+            let scrollView = try XCTUnwrap(MacSnappinessWindow.tallestScrollView(in: window))
+            for round in 1...3 {
+                let scrolling = BenchmarkMeasurement(scenario: "scroll-pdf:\(path.stem.replacingOccurrences(of: " ", with: "_"))", run: round)
+                for step in Array(1...100) + Array((0..<100).reversed()) {
+                    await scrolling.measureFrame {
+                        let lowest = max(0, (scrollView.documentView?.frame.height ?? 0) - scrollView.contentView.bounds.height)
+                        scrollView.contentView.scroll(to: CGPoint(x: scrollView.contentView.bounds.minX, y: lowest * CGFloat(step) / 100))
+                        scrollView.reflectScrolledClipView(scrollView.contentView)
+                        window.layoutIfNeeded()
+                        window.displayIfNeeded()
+                    }
+                }
+                scrolling.finish()
+            }
         }
     }
 
@@ -239,8 +290,14 @@ private enum MacSnappinessWindow {
     }
 
     static func editor(in window: NSWindow) -> MarkdownMacTextView? {
-        func find(in view: NSView) -> MarkdownMacTextView? { (view as? MarkdownMacTextView) ?? view.subviews.lazy.map(find).first { found in found != nil } ?? nil }
-        return window.contentView.flatMap(find)
+        window.contentView?.firstView(of: MarkdownMacTextView.self)
+    }
+
+    /// The scroll view of the page in front: the one with the tallest content that is not a list or a table.
+    static func tallestScrollView(in window: NSWindow) -> NSScrollView? {
+        func all(in view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { scrollView in [scrollView] } ?? []) + view.subviews.flatMap(all) }
+        return window.contentView.map(all)?.filter { scrollView in !(scrollView.documentView is NSTableView) && scrollView.bounds.width > 300 }
+            .max { first, second in (first.documentView?.frame.height ?? 0) < (second.documentView?.frame.height ?? 0) }
     }
 
     private static weak var foundFileTree: FileTreeOutlineView?
@@ -248,8 +305,7 @@ private enum MacSnappinessWindow {
     /// Found once: walking the window's views at each poll keeps the main thread busy (`ViewSwitchingBenchmarks`).
     static func fileTree(in window: NSWindow) -> FileTreeOutlineView? {
         if let foundFileTree, foundFileTree.window === window { return foundFileTree }
-        func find(in view: NSView) -> FileTreeOutlineView? { (view as? FileTreeOutlineView) ?? view.subviews.lazy.map(find).first { found in found != nil } ?? nil }
-        foundFileTree = window.contentView.flatMap(find)
+        foundFileTree = window.contentView?.firstView(of: FileTreeOutlineView.self)
         return foundFileTree
     }
 }

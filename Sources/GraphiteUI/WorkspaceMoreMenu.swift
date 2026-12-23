@@ -6,7 +6,7 @@
  *              sections of a document's More menu, and the window's More menu for a document without one.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 23/12/2026
  */
 
@@ -60,10 +60,8 @@ struct WindowMoreMenu: ToolbarContent {
         ToolbarOverflowMenu { WorkspaceMoreMenuItems().tint(.primary) }
         #else
         ToolbarItem(placement: .primaryAction) {
-            Menu("More", systemImage: "ellipsis") { WorkspaceMoreMenuItems() }
+            ToolbarMenuMadeOnClick(title: "More", systemImage: "ellipsis") { WorkspaceMoreMenuItems() }
                 .help("More")
-                // No ▾ beside the symbol, as the note's, the PDF's and the canvas's More (seen in an empty tab, 2026-12-14).
-                .menuIndicator(.hidden)
                 .tint(.primary)
         }
         #endif

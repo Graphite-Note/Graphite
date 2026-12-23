@@ -3,11 +3,11 @@
  * --------------------------
  * Layer: Tests
  * Description: Reads the entries of the More menu of a hosted window's bar, with the submenus that hold them,
- *              as opening the menu fills it: the system's overflow menu (•••) of the bar.
+ *              as opening the menu fills it: the system's overflow menu (•••) of the bar, and the menu of one of its buttons.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -21,6 +21,15 @@ final class MoreMenuReader {
     /// the navigation item holds as a deferred element filled when the menu opens, as it is filled here.
     func entries(in controller: UIViewController) -> [(path: [String], action: UIAction)] {
         navigationItems(in: controller.view).compactMap(\.additionalOverflowItems).flatMap { overflow in actions(in: [overflow]) }
+    }
+
+    /// The entries of a bar button's own menu, such as a PDF's Add Page; empty while the bar has no such button.
+    func entries(ofBarButton title: String, in controller: UIViewController) -> [(path: [String], action: UIAction)] {
+        let buttons = navigationItems(in: controller.view).flatMap { item in
+            (item.leadingItemGroups + item.trailingItemGroups).flatMap(\.barButtonItems)
+        }
+        let menus = buttons.filter { button in button.title == title || button.accessibilityLabel == title }.compactMap(\.menu)
+        return menus.first.map { menu in actions(in: menu.children) } ?? []
     }
 
     private func navigationItems(in view: UIView) -> [UINavigationItem] {

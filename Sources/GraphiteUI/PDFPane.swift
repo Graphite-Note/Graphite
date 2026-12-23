@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.46
- * Date: 22/12/2026
+ * Version: 0.47
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -364,7 +364,11 @@ private struct PDFPaneContent: View {
             #endif
             if !session.isProtected {
                 if !foldsSecondaryActions {
+                    #if os(macOS)
+                    CurrentPageAddPageToolbarMenu(viewer: viewer, commands: commands)
+                    #else
                     CurrentPageAddPageMenu(session: session, viewer: viewer, commands: commands)
+                    #endif
                 }
                 #if canImport(UIKit)
                 if !usesDocumentControlRow {
@@ -395,9 +399,9 @@ private struct PDFPaneContent: View {
     /// The Mac's markup button, More, and Find in PDF beside the vault's search.
     @ViewBuilder private var macTrailingToolbarItems: some View {
         PDFMarkupToolbarButton(toolbar: markupToolbar, isProtected: session.isProtected)
-        Menu("More", systemImage: "ellipsis") { moreMenuItems }.help("More")
-            // No ▾ beside the symbol: a menu in the Mac toolbar drew one, five arrows in one bar (2026-12-12).
-            .menuIndicator(.hidden)
+        // Made when opened: SwiftUI's menu made its entries each time the bar came back and on each page scrolled to
+        // (Docs/Snappiness-Mac-todo.md section 5).
+        ToolbarMenuMadeOnClick(title: "More", systemImage: "ellipsis") { moreMenuItems }.help("More")
         PDFFindToolbarButton(finder: textFinder)
     }
     #endif
@@ -803,16 +807,27 @@ struct PDFAddPageMenu: View {
 
     var body: some View {
         Menu("Add Page", systemImage: "plus.rectangle.on.rectangle") {
-            Section("After This Page") { templateButtons(insertingAt: insertionIndexAfter) }
-            // A section on a phone, as a submenu inside Add Page was a third level there (the iPhone review of 2026-12-01).
-            if PencilToolbarStyle.isPhone {
-                Section("Before This Page") { templateButtons(insertingAt: insertionIndexBefore) }
-            } else {
-                Menu("Before This Page", systemImage: "arrow.up.doc") { templateButtons(insertingAt: insertionIndexBefore) }
-            }
-            Button("Import Pages from PDF…", systemImage: "square.and.arrow.down") { commands.requestImport(at: insertionIndexAfter) }
+            PDFAddPageMenuContent(commands: commands, insertionIndexAfter: insertionIndexAfter, insertionIndexBefore: insertionIndexBefore)
         }
         .help("Add Page")
+    }
+}
+
+/// The entries of Add Page: the papers for a page after the current one or before it, and a PDF's pages.
+struct PDFAddPageMenuContent: View {
+    let commands: PDFPageCommands
+    let insertionIndexAfter: Int
+    let insertionIndexBefore: Int
+
+    var body: some View {
+        Section("After This Page") { templateButtons(insertingAt: insertionIndexAfter) }
+        // A section on a phone, as a submenu inside Add Page was a third level there (the iPhone review of 2026-12-01).
+        if PencilToolbarStyle.isPhone {
+            Section("Before This Page") { templateButtons(insertingAt: insertionIndexBefore) }
+        } else {
+            Menu("Before This Page", systemImage: "arrow.up.doc") { templateButtons(insertingAt: insertionIndexBefore) }
+        }
+        Button("Import Pages from PDF…", systemImage: "square.and.arrow.down") { commands.requestImport(at: insertionIndexAfter) }
     }
 
     private func templateButtons(insertingAt pageIndex: Int) -> some View {
@@ -912,6 +927,21 @@ private struct CurrentPageAddPageMenu: View {
         PDFAddPageMenu(commands: commands, insertionIndexAfter: viewer.pageIndex + 1, insertionIndexBefore: viewer.pageIndex)
     }
 }
+
+#if os(macOS)
+/// Add Page in the Mac's toolbar, whose entries are made for the current page when it is opened.
+private struct CurrentPageAddPageToolbarMenu: View {
+    let viewer: PDFSessionViewer
+    let commands: PDFPageCommands
+
+    var body: some View {
+        ToolbarMenuMadeOnClick(title: "Add Page", systemImage: "plus.rectangle.on.rectangle") {
+            PDFAddPageMenuContent(commands: commands, insertionIndexAfter: viewer.pageIndex + 1, insertionIndexBefore: viewer.pageIndex)
+        }
+        .help("Add Page")
+    }
+}
+#endif
 
 private struct CurrentPageActionsMenuContent: View {
     let session: PDFSession

@@ -5,7 +5,7 @@
  * Description: The Mac's scenes, menus and the saving that quitting waits for.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.18
+ * Version: 0.19
  * Date: 23/12/2026
  */
 
@@ -47,7 +47,7 @@ public struct GraphiteMacScenes: Scene {
             .handlesExternalEvents(matching: ["*"])
             .commands {
                 GraphiteCommands(keyboardShortcutsOutsideFocus: frontmostWindow.settingsWorkspace.keyboardShortcuts,
-                                 preferencesOutsideFocus: processServices.preferences)
+                                 preferencesOutsideFocus: processServices.preferences, offersItems: frontmostWindow.menuBarItems.areOffered)
                 GuideCommands()
                 ResponsivenessCommands()
             }
@@ -102,6 +102,8 @@ final class FrontmostWindow {
     var isSettingsInFront = false
     /// Runs from the first window to come to the front, as only the scenes' own instance gets one.
     @ObservationIgnored private let furtherShortcuts = FurtherMenuShortcutMonitor()
+    /// When the menu bar's menus get their items.
+    @ObservationIgnored let menuBarItems = MacMenuBarItems()
     /// Settings while no window is open: a workspace with no vault, over the same preferences.
     @ObservationIgnored let workspaceWithoutWindow: WorkspaceModel
     /// Manage Vaults was chosen in Settings with no window open: the window opened for it shows the vaults.
@@ -162,6 +164,8 @@ private struct MacSettingsWindow: View {
             frontmostWindow.manageVaults { openWindow(id: GraphiteWindow.identifier) }
         }
         .environment(frontmostWindow)
+        // The Keyboard Shortcuts page shows the keys the menu bar's items hold.
+        .onAppear { frontmostWindow.menuBarItems.makeAll(in: NSApplication.shared.mainMenu) }
         .onChange(of: controlActiveState, initial: true) { _, state in
             if state == .key { frontmostWindow.isSettingsInFront = true }
         }
