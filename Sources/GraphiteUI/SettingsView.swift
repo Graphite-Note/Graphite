@@ -5,7 +5,7 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.65
+ * Version: 0.66
  * Date: 22/12/2026
  */
 
@@ -204,7 +204,8 @@ struct SettingsView: View {
         let preferences = workspace.preferences
         #if os(macOS)
         let systemSettingsShortcuts = SystemSettingsAppShortcuts.read(from: workspace.deviceDefaults, applicationIdentifier: Bundle.main.bundleIdentifier)
-        let menuBarShortcuts = MenuBarKeyEquivalents.combinationsByTitle(in: NSApp.mainMenu)
+        let holdsMenuBarItems = frontmostWindow?.menuBarItems.areMade == true
+        let menuBarShortcuts = holdsMenuBarItems ? MenuBarKeyEquivalents.combinationsByTitle(in: NSApp.mainMenu) : [:]
         #else
         let systemSettingsShortcuts: [String: KeyCombination?] = [:]
         let menuBarShortcuts: [String: KeyCombination] = [:]

@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.25
- * Date: 22/12/2026
+ * Version: 0.26
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -192,9 +192,9 @@ struct CanvasPane: View {
             DocumentModeToggle(isWriting: $session.isWriting, meaning: .arranging)
             #endif
             #if !os(iOS)
-            Menu("More", systemImage: "ellipsis") { moreMenuItems }
+            // Made when opened, as the note's and the PDF's (Docs/Snappiness-Mac-todo.md section 5).
+            ToolbarMenuMadeOnClick(title: "More", systemImage: "ellipsis") { moreMenuItems }
                 .help("More")
-                .menuIndicator(.hidden)
             #endif
         }.tint(.primary) }
         #if os(iOS)
