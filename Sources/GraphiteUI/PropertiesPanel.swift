@@ -271,9 +271,7 @@ struct PropertiesPanel: View {
 
     /// Obsidian matches property names without regard to case.
     private func declaredType(forKey key: String) -> PropertyType? {
-        declaredTypes[key]
-            ?? declaredTypes.first { entry in entry.key.caseInsensitiveCompare(key) == .orderedSame }?.value
-            ?? NoteProperties.defaultType(forKey: key)
+        NoteProperties.type(declaredFor: key, in: declaredTypes)
     }
 
     /// Adds a property named as the vault names it, with the field of the type the vault gives it (a date picker for a

@@ -5,8 +5,8 @@
  * Description: A Live Preview callout drawn as a box, and the reading-view blocks of its body or of an embedded note.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.4
- * Date: 28/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -25,6 +25,8 @@ struct LivePreviewCalloutView: View {
     var noteReading: RenderedBlockNoteReading? = nil
     /// Which of the callouts with this type and title it is, which its fold key holds.
     var foldOccurrence = 0
+    /// False in an embedded note, whose callouts embed no further notes either (`LivePreviewBlockStack.allowsNoteEmbeds`).
+    var allowsNoteEmbeds = true
     let environment: LivePreviewEnvironment
     let revealSource: () -> Void
     var readingSection: LivePreviewReadingSection? = nil
@@ -52,7 +54,7 @@ struct LivePreviewCalloutView: View {
             return CalloutColumnArrangement.weight(ofColumnStartingAt: column.startOffset, in: source)
         }
         return LivePreviewBlockStack(blocks: sectioned?.map(\.block) ?? bodyBlocks, located: sectioned, noteReading: noteReading, environment: environment,
-                                     allowsNoteEmbeds: true, revealSource: revealSource,
+                                     allowsNoteEmbeds: allowsNoteEmbeds, revealSource: revealSource,
                                      // Read Aloud's sections follow the callout's own blocks, which sectioning may have divided.
                                      readingSection: sectioned?.count == bodyLocated?.count ? readingSection : nil, tableEditing: tableEditing,
                                      arrangesColumns: arrangesColumns, columnWeights: weights)
@@ -69,8 +71,8 @@ struct LivePreviewCalloutView: View {
                         readingSection?.tokens.contains { token in NSIntersectionRange(token.sourceRange, range).length > 0 } ?? false
                     } ?? false), foldKeyTitle: title, foldOccurrence: foldOccurrence) {
             // A tap on a table's cell edits it (the table's own tap), elsewhere it shows the source.
-            LivePreviewBlockStack(blocks: bodyBlocks, located: bodyLocated, noteReading: noteReading, environment: environment, allowsNoteEmbeds: true,
-                                  revealSource: revealSource, readingSection: readingSection, tableEditing: tableEditing)
+            LivePreviewBlockStack(blocks: bodyBlocks, located: bodyLocated, noteReading: noteReading, environment: environment,
+                                  allowsNoteEmbeds: allowsNoteEmbeds, revealSource: revealSource, readingSection: readingSection, tableEditing: tableEditing)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: revealSource)
         }
@@ -155,7 +157,7 @@ struct LivePreviewBlockStack: View {
         case .callout(let type, let title, let folding, let bodyBlocks):
             AnyView(LivePreviewCalloutView(type: type, title: title, folding: folding, bodyBlocks: bodyBlocks,
                                            bodyLocated: located?.indices.contains(index) == true ? located?[index].body : nil, noteReading: noteReading,
-                                           foldOccurrence: foldOccurrence(ofCalloutAt: index),
+                                           foldOccurrence: foldOccurrence(ofCalloutAt: index), allowsNoteEmbeds: allowsNoteEmbeds,
                                            environment: environment, revealSource: revealSource, readingSection: readingSection, tableEditing: tableEditing))
         case .embed(let embed):
             if let video = WebVideo(embed: embed) { AnyView(WebVideoCard(video: video, writtenTitle: embed.label, revealSource: revealSource)) }

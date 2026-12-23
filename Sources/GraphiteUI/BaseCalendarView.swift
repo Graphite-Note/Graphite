@@ -6,8 +6,8 @@
  *              and what every entry does when tapped, dragged, held or read by VoiceOver.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -184,7 +184,7 @@ struct BaseCalendarView: View {
                 return CalendarMonth(containing: day).title(in: calendar)
             }
             // A phone's row has room for "Nov 2026" beside the switch and the arrows, not for "November 2026".
-            return first.formatted(.dateTime.month(.abbreviated).year())
+            return first.formatted(.dateTime.month(.abbreviated).year(), in: calendar)
         case .week:
             let days = BaseCalendarLayout.days(ofWeekContaining: day, calendar: calendar)
             guard let first = days.first?.startDate(in: calendar), let last = days.last?.startDate(in: calendar) else { return "" }
@@ -262,7 +262,7 @@ struct BaseCalendarContext {
             formatter.dateTemplate = "MMMd"
             return formatter.string(from: first, to: last)
         }
-        let dayText = first.formatted(.dateTime.month(.abbreviated).day())
+        let dayText = first.formatted(.dateTime.month(.abbreviated).day(), in: calendar)
         guard let time = entry.startTime else { return dayText }
         return dayText + ", " + time.formatted(.dateTime.hour().minute())
     }

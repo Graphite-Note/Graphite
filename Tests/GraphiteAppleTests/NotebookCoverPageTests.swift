@@ -5,8 +5,8 @@
  * Description: The notebook's cover page: its size, its title as text, its colour, a colour picked included.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -51,6 +51,19 @@ final class NotebookCoverPageTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(document.page(at: 0)?.string).contains("Lab"))
         XCTAssertEqual(document.page(at: 0)?.bounds(for: .mediaBox).size, CGSize(width: 420, height: 595))
         XCTAssertEqual(document.page(at: 1)?.bounds(for: .mediaBox).size, CGSize(width: 420, height: 595))
+    }
+
+    /// A paper template can be a page turned a quarter, as scanners and slide programs write them: it is shown lying on its side.
+    func testTheCoverOfTurnedPagesLiesOnItsSideAsTheyDo() throws {
+        let turned = try XCTUnwrap(PDFDocument(data: try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .ruled, width: 420, height: 595))))
+        try XCTUnwrap(turned.page(at: 0)).rotation = 90
+        let paper = try XCTUnwrap(turned.dataRepresentation())
+        let coverPage = try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank, width: 300, height: 300))
+        for covered in [try NotebookCoverPage.prepending(coverTitled: "Lab", color: .green, to: paper),
+                        try NotebookCoverPage.prepending(coverPageData: coverPage, to: paper)] {
+            let cover = try XCTUnwrap(PDFDocument(data: covered)?.page(at: 0))
+            XCTAssertEqual(LibraryPreviewLoader.displayedSize(of: cover), CGSize(width: 595, height: 420))
+        }
     }
 
     func testTheCoverIsOfItsColorAndNotOnlyWhite() throws {

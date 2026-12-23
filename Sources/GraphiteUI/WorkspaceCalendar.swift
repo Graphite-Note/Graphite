@@ -6,8 +6,8 @@
  *              as a Markdown list at the cursor or in a template's `{{events}}`, and the note made from an event.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -263,5 +263,16 @@ extension Calendar {
         calendar.firstWeekday = personal.firstWeekday
         calendar.minimumDaysInFirstWeek = personal.minimumDaysInFirstWeek
         return calendar
+    }
+}
+
+extension Date {
+    /// The date in the person's language and in `calendar`'s days and months. `formatted(_:)` alone writes it in the
+    /// device's own calendar: on a Mac set to the Persian one the panel headed December 22 "Dey 1".
+    func formatted(_ style: FormatStyle, in calendar: Calendar) -> String {
+        var style = style
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return style.format(self)
     }
 }

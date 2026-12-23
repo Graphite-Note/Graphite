@@ -5,11 +5,11 @@
  * Description: Photos shown side by side at a width are decoded for that width, never as the full camera
  *              image: a Live Preview line of ten 250-point photos, the same photos in a table cell drawn by the
  *              reading view's renderer, and a picture without a width, which keeps the inline limit (issue #102); a
- *              picture inside text drawn and decoded zoomed with the note (HUNT-388).
+ *              picture inside text drawn and decoded zoomed with the note (HUNT-388); an icon that is an SVG file, as wide as the file says.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -18,6 +18,7 @@ import AppKit
 import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
+import GraphiteApple
 import GraphiteCore
 @testable import GraphiteUI
 @testable import Textual
@@ -207,6 +208,64 @@ final class UiInlineImageDecodeSizeTests: XCTestCase {
         let location = vault.appendingPathComponent("Photo.JPG")
         let sizedLocation = PreviewImageFragment.url(for: location, displaySize: EmbedDisplaySize(width: 250, height: nil), version: 0)
         XCTAssertEqual(VaultImageLoader(root: vault, displayScale: 2, zoomScale: 1.5, iconPictures: nil).displayPixelWidth(for: sizedLocation), 750)
+    }
+
+    /// Writes a grey picture of this shape and returns where it is.
+    private func writePicture(named name: String, width: Int, height: Int) throws -> URL {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(gray: 0.5, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let location = vault.appendingPathComponent(name)
+        try ImageEncoding.pngData(from: try XCTUnwrap(context.makeImage())).write(to: location)
+        return location
+    }
+
+    /// A tall screenshot has a longer side so that its width can be read; a panorama is as wide as the column whatever its
+    /// pixels, and one decoded with a longer side took ten times the memory and widened its table's column.
+    func testAPanoramaIsDecodedNoWiderThanAnyOtherPicture() async throws {
+        let panorama = try writePicture(named: "Panorama.png", width: 6000, height: 600)
+        let screenshot = try writePicture(named: "Page.png", width: 600, height: 6000)
+        for kind in [ReadingThumbnailKind.block, .inline] {
+            let wide = try await ReadingImageCache.shared.thumbnail(for: panorama, kind: kind)
+            XCTAssertEqual(wide.image.width, kind.maximumDimension, "\(kind)")
+            let tall = try await ReadingImageCache.shared.thumbnail(for: screenshot, kind: kind)
+            XCTAssertGreaterThan(tall.image.width, 500, "\(kind)")
+        }
+    }
+
+    /// The phone's grid shows the middle of a long picture in a small square: it is not decoded at the size of a page.
+    func testATileOfTheGridHoldsALongPictureInFewPixels() async throws {
+        let screenshot = try writePicture(named: "Chat.png", width: 900, height: 9000)
+        // A tile of 116 points at three pixels a point (`PictureGridTile.displayPixelWidth`).
+        let tile = try await ReadingImageCache.shared.thumbnail(for: screenshot, kind: .tile, displayPixelWidth: 696)
+        XCTAssertGreaterThanOrEqual(tile.image.width, 348, "Sharp across its square.")
+        XCTAssertLessThanOrEqual(tile.image.width * tile.image.height, 1200 * 1210)
+    }
+
+    /// `Press the ![[gear.svg]] button`: an icon of 24 points was drawn at the inline limit's 1,800 pixels and so filled the
+    /// note's column. One without a width of its own still does, as in a browser.
+    func testAnSVGInsideTextIsAsWideAsItsFileSays() async throws {
+        let loader = VaultImageLoader(root: vault, displayScale: 2, iconPictures: nil)
+        let environment = ColorEnvironmentValues(colorScheme: .light, colorSchemeContrast: .standard)
+        func attachment(attributes: String, named name: String, displaySize: EmbedDisplaySize? = nil) async throws -> (first: AnyAttachment, again: AnyAttachment?) {
+            let location = vault.appendingPathComponent(name)
+            try Data("<svg xmlns=\"http://www.w3.org/2000/svg\" \(attributes)><circle cx=\"12\" cy=\"12\" r=\"9\"/></svg>".utf8).write(to: location)
+            let address = PreviewImageFragment.url(for: location, displaySize: displaySize, version: 0)
+            let first = try await loader.attachment(for: address, text: name, environment: environment)
+            return (first, loader.readyAttachment(for: address, text: name, environment: environment))
+        }
+        let icon = try await attachment(attributes: #"width="24" height="24" viewBox="0 0 24 24""#, named: "gear.svg")
+        XCTAssertEqual(icon.first.sizeThatFits(.unspecified, in: TextEnvironmentValues()), CGSize(width: 24, height: 24))
+        XCTAssertEqual(icon.again?.sizeThatFits(.unspecified, in: TextEnvironmentValues()), CGSize(width: 24, height: 24), "Shown again from the cache.")
+        XCTAssertEqual(icon.first.sizeThatFits(.unspecified, in: TextEnvironmentValues(attachmentScale: 1.5)), CGSize(width: 36, height: 36))
+        let drawnIcon = try XCTUnwrap(ReadingImageCache.shared.lastThumbnail(for: vault.appendingPathComponent("gear.svg"), kind: .inline))
+        XCTAssertEqual(drawnIcon.image.width, 96, "Four pixels a point, not the 1,800 of the inline limit.")
+
+        let sized = try await attachment(attributes: #"width="24" height="24""#, named: "sized.svg", displaySize: EmbedDisplaySize(width: 60, height: nil))
+        XCTAssertEqual(sized.first.sizeThatFits(.unspecified, in: TextEnvironmentValues()).width, 60, "The note's width comes first.")
+        let withoutWidth = try await attachment(attributes: #"viewBox="0 0 24 24""#, named: "without width.svg")
+        XCTAssertEqual(withoutWidth.first.sizeThatFits(ProposedViewSize(width: 600, height: nil), in: TextEnvironmentValues()).width, 600)
     }
 }
 #endif

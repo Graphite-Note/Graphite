@@ -6,8 +6,8 @@
  *              between the pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 15/12/2026
+ * Version: 0.15
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -228,10 +228,8 @@ struct PDFPagesSidebar: View {
         } else {
             List(entries) { entry in
                 Button {
-                    if let pageIndex = entry.pageIndex {
-                        session.go(to: pageIndex, in: shownViewer)
-                        didChoosePage?()
-                    }
+                    session.go(to: entry, in: shownViewer)
+                    didChoosePage?()
                 } label: {
                     HStack {
                         if entry.isBookmark { Image(systemName: "bookmark.fill").foregroundStyle(.red).imageScale(.small) }

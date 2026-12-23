@@ -5,7 +5,7 @@
  * Description: Pasting a web page or rich text into the Mac editor as Markdown.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 
@@ -49,6 +49,7 @@ extension MarkdownMacTextView {
             let isTextUnchanged = self.string == textWhenPasted
             guard let pastedText = isTextUnchanged ? (markdown ?? plainText) : plainText, !pastedText.isEmpty else { return }
             let range = isTextUnchanged ? pastedRange : self.selectedRange()
+            if self.replaceSelectedPieces(with: pastedText, pastedAt: range) { return }
             guard insertingFinishedText({ self.shouldChangeText(in: range, replacementString: pastedText) }) else { return }
             replaceCharacters(in: range, with: pastedText)
             didChangeText()

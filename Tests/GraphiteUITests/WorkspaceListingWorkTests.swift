@@ -5,8 +5,8 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 15/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -83,6 +83,60 @@ final class WorkspaceListingWorkTests: XCTestCase {
         } catch {}
         XCTAssertTrue(workspace.store === store)
         XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Note.md"])
+    }
+
+    // MARK: Sorting by modified time
+
+    /// The lists kept the order they had when the vault opened: a note written in stayed under older ones, as only another
+    /// app's change placed a file again.
+    func testANoteSavedInAVaultSortedByModifiedTimeGoesFirst() async throws {
+        let (workspace, vault, store) = try await opened(files: ["Older.md": "text", "Newer.md": "text", "Folder/Inside.md": "text"])
+        for (name, age) in [("Older.md", 2_000.0), ("Newer.md", 1_000), ("Folder/Inside.md", 3_000)] {
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-age)], ofItemAtPath: vault.appendingPathComponent(name).path)
+        }
+        await workspace.refreshDirectory()
+        var settings = workspace.vaultSettings
+        settings.fileSortOrder = .byModifiedTime
+        await workspace.updateVaultSettings(settings)
+        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Folder", "Newer.md", "Older.md"])
+        let listingsBefore = store.directoryListingCount, versionsBefore = workspace.folderListingVersions
+
+        await workspace.open(try VaultPath("Older.md"))
+        let session = try XCTUnwrap(workspace.markdownSession)
+        session.text = "written in"
+        try await session.save()
+
+        let newestFirst = ["Folder", "Older.md", "Newer.md"]
+        try await waitUntil { workspace.rootEntries.map(\.path.rawValue) == newestFirst }
+        try await waitUntil { workspace.folderListingVersions[.root] != versionsBefore[.root] }
+        XCTAssertEqual(store.directoryListingCount, listingsBefore, "Only the file saved is read.")
+
+        // The next saves of the same note, one every few seconds of writing, move nothing.
+        let versionsOnceListed = workspace.folderListingVersions, indexVersionOnceListed = workspace.indexVersion
+        session.text = "written in again"
+        try await session.save()
+        try await waitUntil { workspace.indexVersion > indexVersionOnceListed }
+        XCTAssertEqual(workspace.folderListingVersions, versionsOnceListed)
+
+        // A note in a folder has that folder list itself again.
+        let folder = try VaultPath("Folder")
+        await workspace.open(try VaultPath("Folder/Inside.md"))
+        let sessionInFolder = try XCTUnwrap(workspace.markdownSession)
+        sessionInFolder.text = "written in"
+        try await sessionInFolder.save()
+        try await waitUntil { workspace.folderListingVersions[folder] != versionsOnceListed[folder] }
+    }
+
+    func testASaveInAVaultSortedByNameListsNothing() async throws {
+        let (workspace, _, store) = try await opened(files: ["A.md": "text", "B.md": "text"])
+        await workspace.open(try VaultPath("B.md"))
+        let session = try XCTUnwrap(workspace.markdownSession)
+        let listingsBefore = store.directoryListingCount, versionsBefore = workspace.folderListingVersions, indexVersionBefore = workspace.indexVersion
+        session.text = "written in"
+        try await session.save()
+        try await waitUntil { workspace.indexVersion > indexVersionBefore }
+        XCTAssertEqual(store.directoryListingCount, listingsBefore)
+        XCTAssertEqual(workspace.folderListingVersions, versionsBefore)
     }
 
     // MARK: HUNT-933

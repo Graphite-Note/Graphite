@@ -6,7 +6,7 @@
  *              library is listed in.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 11/12/2026
  */
 
@@ -31,6 +31,15 @@ final class TemplateLibraryTests: XCTestCase {
         XCTAssertNil(TemplateLibraryLayout.classify(relativePath: "Notes.txt"))
         XCTAssertNil(TemplateLibraryLayout.classify(relativePath: "Paper/.hidden.pdf"))
         XCTAssertNil(TemplateLibraryLayout.classify(relativePath: "Canvas.canvas"))
+    }
+
+    /// Every picture the app draws can be a cover or a paper, except SVG, whose drawing ImageIO does not read.
+    func testEveryPictureKindButSVGIsATemplate() {
+        for fileExtension in ["bmp", "avif", "tiff", "heif", "webp", "PNG"] {
+            XCTAssertEqual(TemplateLibraryLayout.classify(relativePath: "Covers/Sea.\(fileExtension)")?.kind, .cover, fileExtension)
+            XCTAssertEqual(TemplateLibraryLayout.classify(relativePath: "Paper/Dots.\(fileExtension)")?.kind, .paper, fileExtension)
+        }
+        XCTAssertNil(TemplateLibraryLayout.classify(relativePath: "Covers/Sea.svg"))
     }
 
     func testTemplatesAreSavedIntoTheirKindsFolder() throws {

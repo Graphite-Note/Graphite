@@ -7,8 +7,8 @@
  *              callout's paragraphs as blocks of their own; lines of an icon and a link stay on one line.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 14/12/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -192,6 +192,39 @@ final class ReadingCoverTests: XCTestCase {
         store.setExpanded(true, notePath: notePath.rawValue, key: ReadingCoverView.foldKey)
         XCTAssertEqual(try drawnHeight(), openHeight)
     }
+
+    #if os(macOS)
+    /// A cover that cannot be read leaves no room; the picture chosen in its place, while the note stays in its reading view
+    /// beside the editor, left none either until the note was opened again.
+    func testACoverChosenInPlaceOfOneThatCannotBeReadIsShown() async throws {
+        let context = CGContext(data: nil, width: 60, height: 30, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let working = vault.appendingPathComponent("Covers/Sea.png")
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(working as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try XCTUnwrap(context?.makeImage()), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+        let notePath = try VaultPath("Course.md")
+        var shownHeight: CGFloat = -1
+        func reading(_ path: String) throws -> some View {
+            let picture = ReadingCover.Picture.vaultFile(path: try VaultPath(path), location: vault.appendingPathComponent(path))
+            return ScrollView {
+                VStack(spacing: 0) { ReadingCoverView(cover: ReadingCover(picture: picture, verticalFocus: 0.5), notePath: notePath) }
+                    .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in shownHeight = height }
+            }
+        }
+        let hostingView = NSHostingView(rootView: try reading("Covers/Hills.png"))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = hostingView
+        window.showInvisibly()
+        defer { window.orderOut(nil) }
+        try await waitUntil("the damaged cover leaves no room") { shownHeight == 0 }
+
+        hostingView.rootView = try reading("Covers/Sea.png")
+
+        try await waitUntil("the new cover is shown") { shownHeight >= ReadingCoverView.smallestExpandedHeightPoints }
+    }
+    #endif
 
     func testTheCoverTakesNotionsThirtyPercentOfTheViewBetweenItsBounds() {
         XCTAssertEqual(ReadingCoverView.expandedHeight(forViewHeight: 768), 230.4, accuracy: 0.01, "Notion's 230 of 768 points.")

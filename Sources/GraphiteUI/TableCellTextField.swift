@@ -5,8 +5,8 @@
  * Description: The native text field of a Live Preview table's cell editor and the keys it gives the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 19/12/2026
+ * Version: 0.10
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -504,7 +504,8 @@ final class TableCellMacTextField: NSTextField {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard currentEditor() != nil, let characters = event.charactersIgnoringModifiers?.lowercased() else { return super.performKeyEquivalent(with: event) }
+        // As typed with ⌘: a Russian or Greek layout types its Latin letter only then.
+        guard currentEditor() != nil, let characters = event.characters?.lowercased() else { return super.performKeyEquivalent(with: event) }
         let modifiers = event.heldModifierKeys
         switch (characters, modifiers) {
         case ("z", [.command]): if handleKey?(.undo) == true { return true }

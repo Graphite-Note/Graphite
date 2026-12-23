@@ -2,11 +2,12 @@
  * File: WorkspaceDailyNoteLanguageTests.swift
  * -------------------------------------------
  * Layer: Tests
- * Description: Opening daily notes in a vault whose Obsidian uses another language makes no second note (HUNT-154).
+ * Description: Opening daily notes in a vault whose Obsidian uses another language (HUNT-154), or keeps them in the folder for new notes, makes no
+ *              second note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -46,6 +47,52 @@ final class WorkspaceDailyNoteLanguageTests: XCTestCase {
 
         XCTAssertEqual(try notes(in: vault), ["Sonntag, 01. November 2026.md"], "With the setting, the existing file opens.")
         XCTAssertEqual(workspace.selection?.rawValue, "Sonntag, 01. November 2026.md")
+    }
+
+    func testADailyNoteWithoutAFolderOpensFromTheFolderForNewNotesOrTheTopLevel() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: [
+            ".obsidian/app.json": #"{"newFileLocation": "folder", "newFileFolderPath": "Inbox"}"#,
+            "Inbox/2026-11-01.md": "From Obsidian\n", "2026-11-02.md": "Made before\n",
+        ])
+        await workspace.openDailyNote(for: try day(2026, 11, 1))
+        XCTAssertEqual(workspace.selection?.rawValue, "Inbox/2026-11-01.md")
+        await workspace.openDailyNote(for: try day(2026, 11, 2))
+        XCTAssertEqual(workspace.selection?.rawValue, "2026-11-02.md")
+        XCTAssertEqual(try notes(in: vault), ["2026-11-02.md"])
+
+        var settings = workspace.vaultSettings
+        settings.newNoteLocation = .vaultFolder
+        await workspace.updateVaultSettings(settings)
+        await workspace.openDailyNote(for: try day(2026, 11, 3))
+        XCTAssertEqual(workspace.selection?.rawValue, "2026-11-03.md", "The folder follows the vault's setting at once.")
+    }
+
+    /// Obsidian or Siri made the folder for new notes, and today's note in it, after the vault opened: the day got a second note
+    /// at the top level.
+    func testAFolderForNewNotesMadeAfterTheVaultOpenedIsLookedIn() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: [
+            ".obsidian/app.json": #"{"newFileLocation": "folder", "newFileFolderPath": "Inbox"}"#,
+        ])
+        XCTAssertEqual(workspace.dailyNoteSettings.folderForNewNotes, "", "There is no such folder yet.")
+        let inbox = vault.appendingPathComponent("Inbox", isDirectory: true)
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        try Data("From Obsidian\n".utf8).write(to: inbox.appendingPathComponent("2026-11-01.md"))
+
+        await workspace.openDailyNote(for: try day(2026, 11, 1))
+        XCTAssertEqual(workspace.selection?.rawValue, "Inbox/2026-11-01.md")
+        try Data("From Obsidian\n".utf8).write(to: inbox.appendingPathComponent("2026-11-02.md"))
+        let isCaptured = await workspace.captureIntoTodaysNote("Call the library", on: try day(2026, 11, 2))
+        XCTAssertTrue(isCaptured)
+        XCTAssertEqual(try notes(in: vault), [], "No second note at the top level.")
+        XCTAssertTrue(try String(contentsOf: inbox.appendingPathComponent("2026-11-02.md"), encoding: .utf8).contains("Call the library"))
+    }
+
+    /// Settings that cannot be read a second time leave the vault's daily notes working as they did.
+    func testSettingsThatBecomeUnreadableStayAsTheyWereRead() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: [".obsidian/daily-notes.json": #"{"folder": "Days"}"#])
+        try Data(count: 1_100_000).write(to: vault.appendingPathComponent(".obsidian/daily-notes.json")) // Over the 1 MiB such a file may hold.
+        await workspace.openDailyNote(for: try day(2026, 11, 1))
+        XCTAssertEqual(workspace.selection?.rawValue, "Days/2026-11-01.md")
     }
 
     /// English stays the default, so a vault's existing names are found and no setting is needed for them.

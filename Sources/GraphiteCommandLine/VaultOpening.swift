@@ -7,11 +7,12 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 import Foundation
 import GraphiteCore
+import System
 
 /// A vault whose files are listed.
 struct OpenVault: Sendable {
@@ -20,15 +21,38 @@ struct OpenVault: Sendable {
 
     /// Where a location is in the vault; nil for one outside it.
     func path(of location: URL) -> VaultPath? {
-        let rootPath = Self.pathWithoutEndingSlash(of: root), path = Self.pathWithoutEndingSlash(of: location)
+        // As written first, so a linked folder inside the vault keeps its name there. The vault and the location may also be
+        // written through different links (`/tmp` and `/private/tmp`).
+        Self.path(of: location.withoutDotSegments, in: root.withoutDotSegments)
+            ?? Self.path(of: location.withoutLinks, in: root.withoutLinks)
+    }
+
+    private static func path(of location: URL, in root: URL) -> VaultPath? {
+        let rootPath = root.path(percentEncoded: false), path = location.path(percentEncoded: false)
         if path == rootPath { return .root }
         guard path.hasPrefix(rootPath + "/") else { return nil }
         return try? VaultPath(String(path.dropFirst(rootPath.count + 1))) // A name no vault file can have.
     }
+}
 
-    private static func pathWithoutEndingSlash(of location: URL) -> String {
-        let path = location.standardizedFileURL.path(percentEncoded: false)
-        return path.hasSuffix("/") ? String(path.dropLast()) : path
+extension URL {
+    /// The location without `.`, `..` and an ending slash, by its text alone. `standardizedFileURL` looks at the disk: it writes
+    /// `/private/tmp` as `/tmp` only for what exists, so a new file would seem to be outside its own vault.
+    var withoutDotSegments: URL { URL(filePath: FilePath(absoluteURL.path(percentEncoded: false)).lexicallyNormalized().string, directoryHint: .notDirectory) }
+
+    /// The location with every symbolic link on the way resolved, as far as it exists.
+    fileprivate var withoutLinks: URL {
+        var existing = FilePath(absoluteURL.path(percentEncoded: false)).lexicallyNormalized(), missing: [FilePath.Component] = []
+        while true {
+            if let resolved = realpath(existing.string, nil) {
+                defer { free(resolved) }
+                return URL(filePath: missing.reversed().reduce(FilePath(String(cString: resolved))) { path, component in path.appending(component) }.string,
+                           directoryHint: .notDirectory)
+            }
+            guard let component = existing.lastComponent else { return withoutDotSegments }
+            missing.append(component)
+            existing.removeLastComponent()
+        }
     }
 }
 
@@ -62,7 +86,8 @@ struct VaultOpening: Sendable {
             throw Self.noAnswer(for: root)
         }
         if case .failure(let reason) = firstListing { throw Self.refused(root, reason: reason) }
-        do { return OpenVault(root: root, walk: try VaultFolderWalk(root: root, access: access)) } catch { throw Self.refused(root, reason: error) }
+        let folder = URL(filePath: root.withoutDotSegments.path(percentEncoded: false), directoryHint: .isDirectory)
+        do { return OpenVault(root: folder, walk: try VaultFolderWalk(root: root, access: access)) } catch { throw Self.refused(root, reason: error) }
     }
 
     static func notInAVault(_ location: URL) -> CommandFailure {

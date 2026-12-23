@@ -12,35 +12,15 @@ The Mac app is offered twice, and people choose: the App Store (TestFlight durin
 
 Homebrew's own list of casks asks for 75 stars, 30 forks or 30 watchers, and three times that when the app's author submits it (checked 2026-12-22: 21 stars). A tap has no such limit.
 
-## Once: the certificate
+## Signing and notarizing
 
-Only the Account Holder of the Apple Developer account can do this.
+Nothing has to be set up on a Mac whose Xcode is signed in to the Apple account of the team's Account Holder (Xcode › Settings › Accounts). It is the sign-in the TestFlight uploads use.
 
-1. Open Xcode, then Xcode › Settings › Accounts (called Apple Accounts in some versions).
-2. Choose the Apple account, then the team JDP856P5D5, then Manage Certificates.
-3. Press + at the bottom left and choose **Developer ID Application**. "Developer ID Installer" is a different one and is not needed.
-4. Check that it arrived:
+- **The certificate** is managed by Apple: Apple made "Developer ID Application: Bahey Shalash (JDP856P5D5)" on 2026-12-22, when `xcodebuild -exportArchive` first asked for it, and signs with it on its own servers. Its private key never reaches a Mac, so there is nothing to back up and nothing to leak, and the keychain does not list it.
+- **The provisioning profile**, which iCloud Drive needs, is made by the same export. iCloud Documents is one of the capabilities Apple allows with Developer ID ([list](https://developer.apple.com/help/account/reference/supported-capabilities-macos/)).
+- **Notarizing** goes through Xcode's sign-in as well: the export uploads the app, and `xcodebuild -exportNotarizedApp` returns it stapled. No app-specific password and no `notarytool` profile are needed.
 
-```bash
-security find-identity -v -p codesigning
-```
-
-The list has a line with `Developer ID Application: … (JDP856P5D5)`.
-
-Apple allows five of these certificates. Its private key exists only in this Mac's keychain, so export it once as a backup (Keychain Access › My Certificates › right-click › Export) and keep the file and its password in a password manager. Never put it in the repository.
-
-The app uses iCloud Drive, so the Developer ID signature also needs a provisioning profile. Xcode makes it during the export. iCloud Documents is one of the capabilities Apple allows with Developer ID ([list](https://developer.apple.com/help/account/reference/supported-capabilities-macos/)).
-
-## Once: the notary credentials
-
-The script sends the app to Apple with an app-specific password, which works for this purpose only and can be revoked at any time.
-
-1. Sign in at [account.apple.com](https://account.apple.com), open Sign-In and Security › App-Specific Passwords, and make one named "Graphite notarization".
-2. Run the following, with the Apple account's address. It asks for the password without showing it and saves it in the keychain:
-
-```bash
-xcrun notarytool store-credentials graphite-notary --team-id JDP856P5D5 --apple-id <address>
-```
+If the export says that no account is found or the session has expired, sign in again in Xcode's settings. Only the owner of the Apple account can do that.
 
 ## Once: the tap
 
@@ -65,13 +45,32 @@ scripts/release-mac-homebrew.sh /tmp/graphite-homebrew
 scripts/release-mac-homebrew.sh /tmp/graphite-homebrew --publish
 ```
 
-The second command does everything on its own if the first is skipped. `--dry-run` sends nothing to anyone, and works without the certificate.
+The second command does everything on its own if the first is skipped. `--dry-run` sends nothing to anyone, and keeps the development signature.
 
 The script builds `origin/main` from a clean export, or the pushed commit given with `--commit`. Use the commit of the App Store upload to give both channels the same code. It stops when the app is over its size budget (see below), when the signature, sandbox, hardened runtime or an entitlement is not as expected, when Apple refuses the app, and when GitHub serves a file with another checksum than the one built. If the release was created but the tap was not updated, `--publish` again updates the tap alone.
 
 The first release is over the size budget, and that is accepted for it alone (decided 2026-12-22, `Docs/Homebrew-todo.md`). Add `--allow-size-growth` to both commands above for that release. The script takes the option up to 88.8 MB, measured on the archive and again on the signed app, and refuses it once a GitHub release has the app's zip. TestFlight's check and `scripts/app-size-budget.json` are unchanged.
 
 Do not replace the zip of a published release: everybody's checksum check would fail. Release a new version instead.
+
+## Trying a build without touching the installed Graphite
+
+Do not open the Homebrew build in the account that uses Graphite: it has the same bundle identifier, so it would read and write the same settings, drafts and Guide vault. A second macOS account on the same Mac has a container of its own and never had Graphite, so it also shows what a new person sees.
+
+1. In System Settings › Users & Groups, add a Standard user named "Graphite Test".
+2. Put the zip where both accounts can read it. The zip has to carry the mark a browser gives a download, so that macOS checks it as it would for anyone (`xattr -p com.apple.quarantine <zip>` prints it):
+
+```bash
+cp <release folder>/run-…/Graphite-1.0.3.zip /Users/Shared/
+```
+
+3. Change to the new user (Apple menu › Lock Screen, or the fast user switching menu). Skip the Apple Account during setup: with the usual account signed in, iCloud Drive would show the real vaults.
+4. In Finder, choose Go › Go to Folder, enter `/Users/Shared`, copy the zip to Downloads and open it. Open the Graphite that appears in Downloads, not the one in Applications, which is the installed copy.
+5. Expected: macOS says that Graphite was downloaded from the internet and that Apple checked it for malicious software, and offers Open. A message without Open, or one about an unidentified developer, is a failure.
+6. In Graphite: Create New Vault in Documents, write a note, close Graphite and open it again. The vault and the note are back. Then open the Guide and a PDF.
+7. Log out, delete the user in Users & Groups with its home folder, and remove `/Users/Shared/Graphite-1.0.3.zip`.
+
+This does not try iCloud Drive, or the change from TestFlight to Homebrew.
 
 ## The recipe
 

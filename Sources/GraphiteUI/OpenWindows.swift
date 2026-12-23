@@ -5,8 +5,8 @@
  * Description: The windows of the process, for what only one may run at a time and for quitting.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 01/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -32,6 +32,9 @@ final class OpenWindow {
     let presentProblem: (String) -> Void
     /// Whether the vault that a link, or a file opened from another app, belongs to is the one open in the window.
     let hasVaultOpen: (_ url: URL) -> Bool
+    let openVaultIdentifier: () -> UUID?
+    /// Whether a tab of the window shows the file at this place.
+    let hasFileInTab: (_ location: URL) -> Bool
     /// Follows a link, or shows a file opened from another app, in the window.
     let follow: @MainActor (_ url: URL) async -> Void
     /// Starts or ends what a core plugin runs in the window, once its switch, which every window shares, has changed.
@@ -44,6 +47,7 @@ final class OpenWindow {
          stopReadingAloud: @escaping () -> Void, saveOpenDocuments: @escaping @MainActor () async throws -> Void,
          keepUnsavedDocuments: @escaping @MainActor (_ writesPDFCopies: Bool) async -> Bool,
          presentProblem: @escaping (String) -> Void, hasVaultOpen: @escaping (_ url: URL) -> Bool,
+         openVaultIdentifier: @escaping () -> UUID?, hasFileInTab: @escaping (_ location: URL) -> Bool,
          follow: @escaping @MainActor (_ url: URL) async -> Void,
          corePluginDidSwitch: @escaping (_ plugin: CorePlugin, _ isEnabled: Bool) -> Void) {
         self.name = name
@@ -54,6 +58,8 @@ final class OpenWindow {
         self.keepUnsavedDocuments = keepUnsavedDocuments
         self.presentProblem = presentProblem
         self.hasVaultOpen = hasVaultOpen
+        self.openVaultIdentifier = openVaultIdentifier
+        self.hasFileInTab = hasFileInTab
         self.follow = follow
         self.corePluginDidSwitch = corePluginDidSwitch
     }
@@ -69,6 +75,8 @@ final class OpenWindows {
     }
 
     private var windows: [WeakWindow] = []
+    /// Who waits for a window to open a vault (`vaultOpenings`).
+    private var vaultOpeningContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
 
     /// Every open window, in the order they opened.
     var all: [OpenWindow] { windows.compactMap(\.window) }
@@ -85,6 +93,24 @@ final class OpenWindows {
     /// Another window that has open the vault `url` belongs to and can come to the front, if any.
     func windowWithVaultOpen(of url: URL, besides window: OpenWindow) -> OpenWindow? {
         all.first { otherWindow in otherWindow !== window && otherWindow.bringToFront != nil && otherWindow.hasVaultOpen(url) }
+    }
+
+    /// Another window with this very vault open, not one around it, that can come to the front, if any.
+    func windowWithVaultOpen(_ vaultIdentifier: UUID, besides window: OpenWindow) -> OpenWindow? {
+        all.first { otherWindow in otherWindow !== window && otherWindow.bringToFront != nil && otherWindow.openVaultIdentifier() == vaultIdentifier }
+    }
+
+    /// Yields each time a window has opened a vault.
+    func vaultOpenings() -> AsyncStream<Void> {
+        let (openings, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let identifier = UUID()
+        vaultOpeningContinuations[identifier] = continuation
+        continuation.onTermination = { [weak self] _ in Task { @MainActor in self?.vaultOpeningContinuations[identifier] = nil } }
+        return openings
+    }
+
+    func vaultDidOpen() {
+        for continuation in vaultOpeningContinuations.values { continuation.yield() }
     }
 
     /// The other window recording, if any.

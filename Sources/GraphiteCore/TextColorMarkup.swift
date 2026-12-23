@@ -5,8 +5,8 @@
  * Description: Reads and removes text colour written with the Colors plugin's syntax, `~={#e93147}text=~`.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -309,6 +309,12 @@ public enum TextColorMarkup {
         var end = NSMaxRange(paragraphRange)
         while end > paragraphRange.location, let scalar = Unicode.Scalar(text.character(at: end - 1)), CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
         return end
+    }
+
+    /// Where a note's text is code or a formula, in which no markup counts.
+    public static func codeAndMathRanges(in text: String) -> [NSRange] {
+        let source = text as NSString
+        return protectedRanges(in: source, codeAndMathBlockRanges: codeAndMathBlockRanges(in: source))
     }
 
     /// Code fences, `$$` blocks, code spans and inline math: markup there is part of the

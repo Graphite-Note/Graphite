@@ -108,7 +108,7 @@ MODULE_ROWS = {
         # The `graphite` command (Docs/Agent-CLI.md): never GraphiteUI, so it stays a small download (section 3.2, added 2026-12-22).
         "folders": ["Sources/GraphiteCommandLine"],
         "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple"},
-        "frameworks": {"PDFKit"},  # PDFKit: opens the PDF whose pages `graphite pdf` changes (PDFCommand.swift).
+        "frameworks": {"PDFKit", "System"},  # PDFKit: opens the PDF whose pages `graphite pdf` changes (PDFCommand.swift). System: paths by their text (VaultOpening.swift).
         "allows_runtime": True,
     },
     "App": {

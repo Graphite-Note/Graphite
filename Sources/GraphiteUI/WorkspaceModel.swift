@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.156
+ * Version: 0.157
  * Date: 22/12/2026
  */
 
@@ -22,7 +22,9 @@ final class WorkspaceModel {
 
     var folderAccess: FolderAccess?
     /// The open vault's entry in `vaultLibrary`.
-    private(set) var currentVaultIdentifier: UUID?
+    private(set) var currentVaultIdentifier: UUID? {
+        didSet { if currentVaultIdentifier != oldValue { processServices.openWindows.vaultDidOpen() } }
+    }
     let vaultLibrary: VaultLibrary
     /// The preferences the per-vault keys below are written to. The app's are the standard
     /// ones; a test or a hosted launch gives its own (`ProcessServices`).
@@ -52,6 +54,10 @@ final class WorkspaceModel {
     /// The root folder's own date just before its last listing, and when, on `clock`, the
     /// window last stopped being in front; together they tell whether coming back needs a listing.
     @ObservationIgnored var rootDateAtLastListing: Date?
+    /// The file Graphite saved last in each folder, in a vault sorted by modified time (`placeSavedFiles`).
+    @ObservationIgnored var lastSavedFileByFolder: [VaultPath: VaultPath] = [:]
+    /// The file another app opened last, being shown or imported: the next one waits for it (`importOpenedFile`).
+    @ObservationIgnored var lastOpenedFile: Task<Void, Never>?
     /// Another app changed what cannot be named, and the next scan says whether it shows.
     @ObservationIgnored var isRefreshWaitingForScan = false
     @ObservationIgnored var timeLeftFront: Duration?
@@ -420,7 +426,9 @@ final class WorkspaceModel {
         keepUnsavedDocuments: { [weak self] writesPDFCopies in await self?.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: writesPDFCopies) ?? true },
         presentProblem: { [weak self] problem in self?.errorMessage = problem },
         hasVaultOpen: { [weak self] url in self?.hasVaultOpen(of: url) ?? false },
-        follow: { [weak self] url in await self?.handle(url) },
+        openVaultIdentifier: { [weak self] in self?.currentVaultIdentifier },
+        hasFileInTab: { [weak self] location in self?.hasFileInTab(at: location) ?? false },
+        follow: { [weak self] url in await self?.followFromAnotherWindow(url) },
         corePluginDidSwitch: { [weak self] plugin, isEnabled in self?.runCorePlugin(plugin, isEnabled) })
     /// Set by indexing when a scan of the whole vault finishes; tests that fill the index
     /// themselves set it too.
@@ -618,7 +626,7 @@ final class WorkspaceModel {
     private func prepareToLeaveCurrentVault(isReopeningCurrentVault: Bool) async throws {
         try refuseToLeaveDuringWork(isReopeningCurrentVault: isReopeningCurrentVault)
         rememberPlacesOfOpenDocuments()
-        try await saveOpenDocuments()
+        try await savingBeforeLeavingVault { try await self.saveOpenDocuments() }
     }
 
     /// Refuses while something runs that is saved through the open vault's store.
@@ -666,7 +674,7 @@ final class WorkspaceModel {
         do {
             // The open editors stayed usable while the vault was read; what was written in
             // them meanwhile is saved before they close. A failed save keeps this vault open.
-            try await saveOpenDocuments()
+            try await savingBeforeLeavingVault { try await self.saveOpenDocuments() }
             // A font size just changed belongs to the vault being left.
             await saveVaultAppearanceNow()
         } catch {
@@ -680,7 +688,7 @@ final class WorkspaceModel {
         // saved now, with nothing to wait for between this and the documents closing. A failed
         // save keeps this vault open with its unsaved work, and its plugins load again.
         do {
-            for document in tabDocuments.values { try await document.saveAllChanges() }
+            try await savingBeforeLeavingVault { for document in self.tabDocuments.values { try await document.saveAllChanges() } }
             // Asked again: a drawing or a recording begun while a slow vault opened would be saved into that vault.
             try refuseToLeaveDuringWork(isReopeningCurrentVault: isReopeningCurrentVault)
         } catch {
@@ -793,7 +801,7 @@ final class WorkspaceModel {
         monitor?.stop(); stopIndexing(); externalChangeTask?.cancel()
         pendingExternalChanges.removeAll(); firstPendingExternalChangeTime = nil
         indexingMessage = ""
-        rootEntries = []; hasListedRoot = false; folderListingVersions = [:]
+        rootEntries = []; hasListedRoot = false; folderListingVersions = [:]; lastSavedFileByFolder = [:]
         rootListingNumber += 1; rootListingInFlight = nil; rootDateAtLastListing = nil; settingsFilesRevisionAtLastReading = nil
         isRefreshWaitingForScan = false
         reportedSettingsProblems = [:]
@@ -913,7 +921,9 @@ final class WorkspaceModel {
             // Another vault may have opened while they were written.
             guard store === self.store else { return }
             let sortOrderChanged = settings.fileSortOrder != vaultSettings.fileSortOrder
+            let newNoteLocationChanged = settings.newNoteLocation != vaultSettings.newNoteLocation
             vaultSettings = settings
+            if newNoteLocationChanged { await rereadDailyNoteSettings() }
             if sortOrderChanged { await refreshDirectory() }
         } catch {
             errorMessage.report(error)
@@ -1224,6 +1234,7 @@ final class WorkspaceModel {
 
     /// Updates only the given files, for Graphite's own saves.
     func refreshIndex(for paths: [VaultPath]) {
+        placeSavedFiles(paths)
         guard index != nil, folderAccess?.root != nil, !paths.isEmpty else { return }
         Task(priority: .utility) { await refreshIndexAndRecordChange(for: paths) }
     }
@@ -1363,8 +1374,9 @@ final class WorkspaceModel {
             // waits for that scan instead of asking the person to try again.
             if await isIndexCompleteAfterRunningScan() {
                 let matchesAfterScan = try await index.resolve(target, from: source, isWiki: isWiki)
-                if matchesAfterScan.isEmpty { await createNote(forLink: target, from: source, isWiki: isWiki) } else { await follow(target,
-                    from: source, isWiki: isWiki, placement: placement) }
+                if matchesAfterScan.isEmpty {
+                    await createNote(forLink: target, from: source, isWiki: isWiki, placement: placement)
+                } else { await follow(target, from: source, isWiki: isWiki, placement: placement) }
             }
             else { errorMessage = "No file matches “\(target)” yet. Graphite is still reading the vault; try again in a moment." }
         } catch { errorMessage.report(error) }
@@ -1414,8 +1426,9 @@ final class WorkspaceModel {
     }
 
     /// Creates the note an unresolved link names: at the path it gives (`[[Folder/Name]]`,
-    /// or a Markdown link relative to the linking note), else in the new-note folder.
-    func createNote(forLink target: String, from source: VaultPath, isWiki: Bool) async {
+    /// or a Markdown link relative to the linking note), else in the new-note folder. A path that starts with `/` starts at
+    /// the vault's top level.
+    func createNote(forLink target: String, from source: VaultPath, isWiki: Bool, placement: TabPlacement = .currentTab) async {
         guard let store else { return }
         var pathText = WikiLinkResolver.pathPart(target)
         if !isWiki { pathText = pathText.removingPercentEncoding ?? pathText }
@@ -1435,17 +1448,19 @@ final class WorkspaceModel {
         }
         do {
             if let problem = FileNameRules.problem(with: stem, isNote: true) { throw GraphiteError.unavailable(problem) }
-            let folderText = (pathText as NSString).deletingLastPathComponent
+            let startsAtTopLevel = pathText.hasPrefix("/")
+            let folderText = String((pathText as NSString).deletingLastPathComponent.drop { character in character == "/" })
             try Self.refuseBackslash(in: folderText)
             let directory: VaultPath
-            if !isWiki { directory = try source.parent.appending(folderText) }
+            if startsAtTopLevel { directory = try VaultPath(folderText) }
+            else if !isWiki { directory = try source.parent.appending(folderText) }
             else if folderText.isEmpty { directory = newFileDirectory(nil) }
             else { directory = try VaultPath(folderText) }
             try await store.createDirectory(directory)
             let path = try directory.appending(stem + ".md")
             _ = try await store.save(Data(), at: path, expecting: .absent)
             refreshIndex(for: [path])
-            await open(path)
+            await open(path, placement: placement)
             await showInListings(path)
         } catch { errorMessage.report(error) }
     }
@@ -1517,7 +1532,7 @@ final class WorkspaceModel {
     }
 
     /// Imports an outside file into the note's attachment folder and embeds it at `range`
-    /// (the cursor when nil).
+    /// (the cursor when nil). A file of the note's own vault is linked where it is.
     @discardableResult
     func importAttachment(from source: URL, into session: MarkdownSession, at range: NSRange? = nil) async -> Bool {
         // The note's own vault, as in `saveAttachment`: a dropped file is read first, and another vault can open meanwhile.
@@ -1525,6 +1540,10 @@ final class WorkspaceModel {
         let textWhenChosen = session.text
         let hasAccess = source.startAccessingSecurityScopedResource()
         defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
+        if let vaultFile = Self.vaultFile(at: source, inVaultAt: store.root) {
+            insertEmbed(await linkText(for: vaultFile, in: session.path), of: vaultFile, into: session, at: range, chosenIn: textWhenChosen)
+            return true
+        }
         do {
             let settings = try await store.settings()
             let directory = try resolver.directory(for: settings.attachmentLocation, note: session.path)
@@ -1612,14 +1631,6 @@ final class WorkspaceModel {
                                 placedByTheEditor: placedByTheEditor && openSession.isEditorAttached)
     }
 
-    /// Where an insertion chosen at `range` of `textWhenChosen` goes in the session's text
-    /// now. When the characters it covered cannot be found again, it goes to the cursor
-    /// without replacing anything: replacing characters other than the ones chosen would
-    /// delete the person's own text.
-    private static func insertionRange(_ range: NSRange, chosenIn textWhenChosen: String, in session: MarkdownSession) -> NSRange {
-        insertionRange(range, chosenIn: textWhenChosen, currentText: session.text) ?? NSRange(location: session.selection.location, length: 0)
-    }
-
     /// Where a range chosen in `originalText` is in `currentText`, the same note's text some
     /// time later. Text changed only before the range, or only after it, leaves the range on
     /// the same characters. Nil when the range itself, or text on both sides of it, changed.
@@ -1674,14 +1685,6 @@ final class WorkspaceModel {
         let linkedPath = LinkCompletion.withExtension(target, of: path)
         let label = VaultIndex.switcherName(path).replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
         return (embeds ? "!" : "") + "[" + label + "](" + (linkedPath.addingPercentEncoding(withAllowedCharacters: unreserved) ?? linkedPath) + ")"
-    }
-
-    /// Inserts a link to a vault file dropped into a note, where it was dropped. Text typed
-    /// while the link is prepared moves that place, or leaves it at the cursor.
-    func insertLink(to path: VaultPath, into session: MarkdownSession, at range: NSRange?) async {
-        let textWhenDropped = session.text
-        let linkText = await linkText(for: path, in: session.path)
-        session.insertBlock(linkText, at: range.map { range in Self.insertionRange(range, chosenIn: textWhenDropped, in: session) })
     }
 
     /// The note shown on the other side of the split from a tab, where quotes from a PDF go.
@@ -2094,7 +2097,10 @@ final class WorkspaceModel {
     /// How PDFs embedded in the vault's notes save. An embed's save is not the tab's own,
     /// so an open tab of that PDF is checked as for a change made elsewhere.
     func embeddedPDFSaving(writer: AtomicFileWriter) -> EmbeddedPDFSessions.VaultSaving {
-        EmbeddedPDFSessions.VaultSaving(writer: writer) { [weak self] savedLocation in
+        EmbeddedPDFSessions.VaultSaving(writer: writer, openNeighbour: { [weak self] address, pdf in
+            guard let self, let path = vaultPath(for: pdf) else { return }
+            Task { await self.openNeighbour(at: address, ofPDF: path) }
+        }) { [weak self] savedLocation in
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
             embeddedFileChanges.recordSave(of: savedPath)
             filesSavedOutsideEditors([savedPath])
@@ -2206,18 +2212,6 @@ extension WorkspaceModel {
             readAloud.readPDF(pdf, firstPageIndex: first, lastPageIndex: max(first, pdf.pageCount - 1))
         } else if activeDocument.oversizedNote != nil {
             errorMessage = "This note is too large to read aloud."
-        }
-    }
-}
-
-/// Why a vault cannot be removed from the vault list.
-enum VaultRemovalRefusal: LocalizedError, Equatable {
-    /// Another window has the vault open.
-    case openInAnotherWindow
-
-    var errorDescription: String? {
-        switch self {
-        case .openInAnotherWindow: "This vault is open in another window. Close it there before removing it from the list."
         }
     }
 }

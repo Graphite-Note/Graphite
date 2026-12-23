@@ -1,0 +1,62 @@
+{
+ "topic": "getting-to-know-graphite",
+ "title": "Getting to know Graphite",
+ "notes": ["Start here.md", "1 Learn Graphite/Learn Graphite.md"],
+ "sources": ["Sources/GraphiteUI/VaultSidebar.swift", "Sources/GraphiteUI/NoteViewModeControl.swift", "Sources/GraphiteUI/FileListPhone.swift"],
+ "ipad": {
+  "opens": "Start here.md",
+  "view": "reading",
+  "steps": [
+   {"wait": 1.8},
+   {"tap": {"label": "6 Everyday examples"}},
+   {"wait": 0.7},
+   {"drag": [{"point": [0.13, 0.7]}, {"point": [0.13, 0.38]}], "seconds": 0.6},
+   {"wait": 0.7},
+   {"tap": {"label": "Recipes"}},
+   {"wait": 0.7},
+   {"tap": {"label": "Pancakes"}},
+   {"wait": 2},
+   {"tap": {"label": "Source"}},
+   {"wait": 1.8},
+   {"tap": {"label": "Live Preview"}},
+   {"wait": 1.4},
+   {"tap": {"label": "Reading"}},
+   {"wait": 1.6},
+   {"drag": [{"point": [0.13, 0.42]}, {"point": [0.13, 0.8]}], "seconds": 0.6},
+   {"wait": 0.7},
+   {"tap": {"label": "6 Everyday examples"}},
+   {"wait": 0.7},
+   {"tap": {"label": "1 Learn Graphite"}},
+   {"wait": 0.7},
+   {"tap": {"label": "Learn Graphite"}},
+   {"wait": 2.6}
+  ]
+ },
+ "iphone": {
+  "steps": [
+   {"wait": 1.5},
+   {"tap": {"label": "6 Everyday examples"}},
+   {"wait": 0.6},
+   {"drag": [{"point": [0.6, 0.72]}, {"point": [0.6, 0.4]}], "seconds": 0.6},
+   {"wait": 0.8},
+   {"tap": {"label": "Recipes"}},
+   {"wait": 0.7},
+   {"tap": {"label": "Pancakes"}},
+   {"wait": 1.8},
+   {"drag": [{"point": [0.6, 0.75]}, {"point": [0.6, 0.35]}], "seconds": 0.6},
+   {"wait": 1.2},
+   {"drag": [{"point": [0.6, 0.4]}, {"point": [0.6, 0.8]}], "seconds": 0.6},
+   {"wait": 0.8},
+   {"tap": {"label": "Source"}},
+   {"wait": 1.6},
+   {"tap": {"label": "Live Preview"}},
+   {"wait": 1.2},
+   {"tap": {"label": "Home"}},
+   {"wait": 1.6},
+   {"tap": {"label": "1 Learn Graphite"}},
+   {"wait": 0.7},
+   {"tap": {"label": "Learn Graphite"}},
+   {"wait": 2.6}
+  ]
+ }
+}

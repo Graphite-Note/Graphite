@@ -124,6 +124,25 @@ final class HighlightColorTests: XCTestCase {
         XCTAssertEqual(try applying(MarkdownEditing.togglingWrap("==", in: text as NSString, selection: firstWord), to: text), "a [one] two three b")
     }
 
+    /// The colour went around all the lines, `==🔴- a\n- b==`: no highlight, and the first item was no item any more.
+    func testAColourOverSeveralLinesHighlightsEachLinesText() {
+        func plainText(_ edit: MarkdownTextEdit, in text: String) -> String { (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement) }
+        let text = "# Title\n- a \n- [ ] b\n\n> c"
+        let all = NSRange(location: 0, length: (text as NSString).length)
+        let red = HighlightColorEditing.highlighting(in: text as NSString, selection: all, color: .red)
+        let redText = plainText(red, in: text)
+        XCTAssertEqual(redText, "# ==🔴Title==\n- ==🔴a== \n- [ ] ==🔴b==\n\n> ==🔴c==")
+        let green = HighlightColorEditing.highlighting(in: redText as NSString, selection: red.selectionAfter, color: .green)
+        XCTAssertEqual(plainText(green, in: redText), redText.replacingOccurrences(of: "🔴", with: "🟢"))
+        XCTAssertEqual(plainText(HighlightColorEditing.highlighting(in: redText as NSString, selection: red.selectionAfter, color: .red), in: redText), text,
+                       "The same colour takes it off again.")
+        let cut = "==🔴one== two\nthree"
+        XCTAssertEqual(plainText(HighlightColorEditing.highlighting(in: cut as NSString, selection: NSRange(location: 6, length: 13), color: .green), in: cut),
+                       "==🟢one two==\n==🟢three==", "A highlight the selection begins in is taken whole.")
+        XCTAssertEqual(plainText(HighlightColorEditing.highlighting(in: "say hello x", selection: NSRange(location: 4, length: 6), color: .red), in: "say hello x"),
+                       "say ==🔴hello== x")
+    }
+
     func testHighlightsInsideTheSelectionJoinTheNewOne() throws {
         let text = "a ==🔴b== c"
         XCTAssertEqual(try applying(HighlightColorEditing.highlighting(in: text as NSString, selection: NSRange(location: 0, length: (text as NSString).length), color: .green), to: text),

@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -87,6 +87,29 @@ final class CheckCommandTests: XCTestCase {
         XCTAssertEqual(findings.map { finding in "\(finding.subject) \(finding.line ?? 0)" }, ["gone.md 1"])
     }
 
+    func testBracketsInAFormulaAreNoLink() async throws {
+        let vault = try makeVault(["Home.md": "$A[[1]]$ and [[Lost]] for $5.\n\n$$\nB[[2]]\n$$\n\n`$` [[Gone]] $x$\n"])
+        let found = try await problems(["."], in: vault)
+        XCTAssertEqual(found, ["unresolved-link Lost", "unresolved-link Gone"])
+    }
+
+    /// Obsidian takes a property for a link only when the link is all of its quoted value.
+    func testLinksInProperties() async throws {
+        let vault = try makeVault(["Home.md": """
+            ---
+            up: "[[Lost]]"
+            related:
+              - '[[Gone|shown]]'
+              - "[text](Away.md)"
+            list: [[Unquoted]]
+            about: "see [[Inside]] there"
+            ---
+
+            """])
+        let found = try await problems(["."], in: vault)
+        XCTAssertEqual(found, ["unresolved-link Lost", "unresolved-link Gone", "unresolved-link Away.md"])
+    }
+
     func testMissingHeadingsBlocksAndFootnotes() async throws {
         let vault = try makeVault([
             "Note.md": "# One\n\n## Two\n\nText ^kept\n",
@@ -124,7 +147,7 @@ final class CheckCommandTests: XCTestCase {
 
     func testBasesAndCanvasesThatCannotBeRead() async throws {
         let vault = try makeVault([
-            "Good.base": "views:\n  - type: table\n    name: All\n", "Bad.base": "views: [\n", "Note.md": "# A\n",
+            "Good.base": "views:\n  - type: table\n    name: All\n", "Bad.base": "views: [\n", "Part.base": "views: 5\n", "Note.md": "# A\n",
             "Good.canvas": #"{"nodes":[{"id":"1","type":"file","file":"Note.md","x":0,"y":0,"width":1,"height":1}],"edges":[]}"#,
             "Bad.canvas": "{\n\"nodes\": [,]}",
             "Links.canvas": """
@@ -134,8 +157,10 @@ final class CheckCommandTests: XCTestCase {
         ])
         let findings = try await report(["."], in: vault).findings
         XCTAssertEqual(findings.map { finding in "\(finding.path) \(finding.rule) \(finding.subject)" }, [
-            "Bad.base invalid-base ", "Bad.canvas invalid-canvas ", "Links.canvas missing-heading Note.md#B", "Links.canvas unresolved-embed Lost one.md"
+            "Bad.base invalid-base ", "Bad.canvas invalid-canvas ", "Links.canvas missing-heading Note.md#B", "Links.canvas unresolved-embed Lost one.md",
+            "Part.base incomplete-base “views” must be a list."
         ])
+        XCTAssertEqual(Set(findings.map(\.severity)), ["error"])
         XCTAssertEqual(findings.first { finding in finding.path == "Bad.canvas" }?.line, 2)
     }
 

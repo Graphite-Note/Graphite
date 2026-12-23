@@ -24,9 +24,9 @@ public struct CommunityPluginDirectoryEntry: Decodable, Identifiable, Equatable,
         func rank(of entry: Self) -> Int? {
             if entry.name.compare(trimmedQuery, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame { return 0 }
             if entry.name.range(of: trimmedQuery, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil { return 1 }
-            if entry.name.localizedCaseInsensitiveContains(trimmedQuery) { return 2 }
+            if entry.name.containsSearchText(trimmedQuery) { return 2 }
             let otherFields = [entry.description, entry.author, entry.id]
-            return otherFields.contains { field in field.localizedCaseInsensitiveContains(trimmedQuery) } ? 3 : nil
+            return otherFields.contains { field in field.containsSearchText(trimmedQuery) } ? 3 : nil
         }
         let rankedEntries = entries.enumerated().compactMap { position, entry in rank(of: entry).map { entryRank in (entryRank, position, entry) } }
         return rankedEntries.sorted { first, second in (first.0, first.1) < (second.0, second.1) }.map { ranked in ranked.2 }

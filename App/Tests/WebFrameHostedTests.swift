@@ -8,8 +8,8 @@
  *              edited tag, with screenshots.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -71,6 +71,27 @@ final class WebFrameHostedTests: XCTestCase {
         let snapshot = try await webView.takeSnapshot(configuration: nil)
         add(attachment(of: snapshot, named: "The page in its frame, as WebKit drew it"))
         attachScreenshot(named: "The reading view with the frame")
+    }
+
+    /// A page's `confirm()` was answered with Cancel, unseen. The alert goes with the frame that asked.
+    func testAPagesQuestionIsShownWithItsSiteAndGoesWithTheNote() async throws {
+        let server = try await LoopbackWebServer(pages: ["/grapher": Self.page("Grapher", color: "#cfe8ff")])
+        self.server = server
+        let note = "<iframe src=\"\(server.address("/grapher").absoluteString)\" width=\"100%\" height=\"300\"></iframe>\n"
+        let controller = try await host(note: note, viewMode: .reading)
+        let webView = try await loadedWebView(showing: server.address("/grapher"), in: controller)
+        _ = try await webView.evaluateJavaScript("setTimeout(() => confirm('Start again?'), 0); 0")
+        var alert: UIAlertController?
+        try await waitUntil("the question is shown") {
+            alert = controller.presentedViewController as? UIAlertController
+            return alert?.viewIfLoaded?.window != nil && alert?.isBeingPresented == false
+        }
+        XCTAssertEqual(alert?.message, "Start again?")
+        XCTAssertEqual(alert?.title?.contains("127.0.0.1"), true, alert?.title ?? "")
+        XCTAssertEqual(alert?.actions.map(\.title), ["OK", "Cancel"])
+        attachScreenshot(named: "A page's question")
+        (webView.uiDelegate as? WebFramePageController)?.detach(webView)
+        try await waitUntil("the question goes with its frame") { controller.presentedViewController == nil }
     }
 
     /// Ten frames 600 points tall: the reading view makes web views only for the few near the screen, and gives those

@@ -5,7 +5,7 @@
  * Description: Live Preview's edit tracking keeps blocks and styling in step with the text whichever path changed it.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 22/12/2026
  */
 import XCTest
@@ -425,6 +425,16 @@ final class UiEditorEditTrackingTests: XCTestCase {
         XCTAssertEqual(TextDifference.merging(edit: "Note\n", with: "Other\n", bothMadeFrom: "Note\n"), "Other\n")
         XCTAssertNil(TextDifference.merging(edit: "Note typed \n", with: "Note typed\n", bothMadeFrom: "Note\n"))
         XCTAssertNil(TextDifference.merging(edit: "Nothing\n", with: "Notary\n", bothMadeFrom: "Note\n"))
+    }
+
+    /// Typing that repeats what stands beside it (a double letter, a second empty line, another empty task) looked as
+    /// if the other text held it already, and was dropped.
+    func testTypingThatRepeatsTheTextBesideItIsMergedToo() {
+        XCTAssertEqual(TextDifference.merging(edit: "saved: 1\nhell", with: "saved: 2\nhel", bothMadeFrom: "saved: 1\nhel"), "saved: 2\nhell")
+        XCTAssertEqual(TextDifference.merging(edit: "saved: 1\ntext\n\n", with: "saved: 2\ntext\n", bothMadeFrom: "saved: 1\ntext\n"), "saved: 2\ntext\n\n")
+        XCTAssertEqual(TextDifference.merging(edit: "a\n- [ ] \n- [ ] ", with: "b\n- [ ] \n", bothMadeFrom: "a\n- [ ] \n"), "b\n- [ ] \n- [ ] ")
+        XCTAssertEqual(TextDifference.merging(edit: "saved: 1\nhell", with: "saved: 2\nhell", bothMadeFrom: "saved: 1\nhel"), "saved: 2\nhell",
+                       "Typing the writer had stays once.")
     }
 
     func testTextDifferenceReplacesOnlyTheChangedFrontmatter() throws {

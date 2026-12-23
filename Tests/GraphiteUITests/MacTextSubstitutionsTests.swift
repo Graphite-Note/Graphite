@@ -2,11 +2,12 @@
  * File: MacTextSubstitutionsTests.swift
  * -------------------------------------
  * Layer: Tests
- * Description: The Mac's automatic text changes are off in a note until chosen in its menus, and the choice is kept.
+ * Description: The Mac's automatic text changes are off in a note until chosen in its menus, the choice is kept, and code and
+ *              markup stay as typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -63,6 +64,52 @@ final class MacTextSubstitutionsTests: XCTestCase {
         XCTAssertEqual(choices.count, 2)
         textView.toggleAutomaticQuoteSubstitution(nil)
         XCTAssertEqual(choices.last, [])
+    }
+
+    /// Smart Dashes made `—` of the line under a table's header and of the lines around the properties, and Smart Quotes
+    /// changed the quotes of code.
+    func testSubstitutionsLeaveCodeLinksPropertiesAndLinesOfDashesAsTyped() async throws {
+        let text = """
+        ---
+        title: "x"
+        ---
+        Say "yes" -- now
+        | a |
+        | --- |
+        Run `echo "b" -- c` and `ls "d
+        See [[Tom's "note"]] and "more"
+        A [site](http://x.y/a--b and <img alt="c"> with 3 < 4 -- so
+        <!-- hidden -->
+        ```swift
+        let name = "e"
+        ```
+        """
+        let fixture = try await MacMarkdownEditorFixture(text: text)
+        defer { fixture.tearDown() }
+        let source = text as NSString
+        /// What is left to change of `typed`, found after `place`, when the paragraph it stands in is checked.
+        func isChanged(_ typed: String, after place: String) -> Bool {
+            let start = NSMaxRange(source.range(of: place))
+            let range = source.range(of: typed, range: NSRange(location: start, length: source.length - start))
+            let paragraph = source.paragraphRange(for: range)
+            let result = NSTextCheckingResult.replacementCheckingResult(range: NSRange(location: range.location - paragraph.location, length: range.length),
+                                                                        replacementString: "—")
+            return !fixture.coordinator.textView(fixture.textView, didCheckTextIn: paragraph, types: 0, options: [:], results: [result],
+                                                 orthography: NSOrthography(dominantScript: "Latn", languageMap: ["Latn": ["en"]]), wordCount: 1).isEmpty
+        }
+        XCTAssertTrue(isChanged("\"", after: "Say "))
+        XCTAssertTrue(isChanged("--", after: "Say "))
+        XCTAssertTrue(isChanged("\"", after: "]] and "))
+        XCTAssertFalse(isChanged("\"", after: "title: "), "Properties")
+        XCTAssertFalse(isChanged("---", after: "title: \"x\"\n"), "The end of the properties")
+        XCTAssertFalse(isChanged("---", after: "| a |"), "A table")
+        XCTAssertFalse(isChanged("--", after: "echo"), "Code")
+        XCTAssertFalse(isChanged("\"", after: "`ls "), "Code whose closing backtick is still to come")
+        XCTAssertFalse(isChanged("\"", after: "[[Tom's "), "A note's name")
+        XCTAssertFalse(isChanged("\"", after: "let name = "), "A code block")
+        XCTAssertFalse(isChanged("--", after: "](http"), "An address still being typed")
+        XCTAssertFalse(isChanged("--", after: "<!"), "An HTML comment")
+        XCTAssertFalse(isChanged("--", after: "hidden"), "An HTML comment's end")
     }
 }
 #endif

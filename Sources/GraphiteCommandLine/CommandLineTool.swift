@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -78,6 +78,6 @@ struct CommandLineTool: Sendable {
     }
 
     func location(ofArgument path: String) -> URL {
-        URL(filePath: (path as NSString).expandingTildeInPath, relativeTo: currentDirectory).standardizedFileURL
+        URL(filePath: (path as NSString).expandingTildeInPath, relativeTo: currentDirectory).withoutDotSegments
     }
 }

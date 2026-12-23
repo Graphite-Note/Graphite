@@ -6,8 +6,8 @@
  *              follow the link at the cursor, as in Obsidian.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -97,6 +97,18 @@ final class EditorLinkMenuMacTests: XCTestCase {
         XCTAssertEqual(editor.textView.selectedRange(), words)
         editor.textView.moveCursorForMenu(of: try mouseEvent(.rightMouseDown, atFraction: 0.2, ofCharacterAt: 12, in: editor.textView))
         XCTAssertEqual(editor.textView.selectedRange(), NSRange(location: 12, length: 0), "Outside it the cursor goes to the click, as before.")
+    }
+
+    /// The menu's Bold and its neighbours change every piece, so a click on any of them keeps them all.
+    func testARightClickOnTheSecondPieceOfASelectionKeepsBothPieces() async throws {
+        let editor = try await MacMarkdownEditorFixture(text: "Some words here\n")
+        fixture = editor
+        let pieces = [NSRange(location: 0, length: 4), NSRange(location: 11, length: 4)].map { piece in NSValue(range: piece) }
+        editor.textView.selectedRanges = pieces
+        editor.textView.moveCursorForMenu(of: try mouseEvent(.rightMouseDown, atFraction: 0.2, ofCharacterAt: 12, in: editor.textView))
+        XCTAssertEqual(editor.textView.selectedRanges, pieces)
+        editor.textView.moveCursorForMenu(of: try mouseEvent(.rightMouseDown, atFraction: 0.2, ofCharacterAt: 7, in: editor.textView))
+        XCTAssertEqual(editor.textView.selectedRange(), NSRange(location: 7, length: 0), "Between the pieces the cursor goes to the click.")
     }
 
     /// Shift-click opened the link or ticked the box instead of selecting up to it (HUNT-488).

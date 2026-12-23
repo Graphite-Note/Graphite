@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -24,14 +24,14 @@ enum VaultLocator {
 
     /// The nearest folder that holds `.obsidian`, from the path itself upwards.
     static func vaultRoot(holding location: URL, access: VaultFileAccess) -> Result<URL, Failure> {
-        var folder = location.standardizedFileURL
+        var folder = location.withoutDotSegments
         while true {
             switch access.status(at: folder.appending(path: configurationFolderName)) {
             case .success(let status) where status.kind == .folder: return .success(folder)
             case .success, .failure(.failed(.ENOENT)), .failure(.failed(.ENOTDIR)): break
             case .failure(let reason): return .failure(.refused(location: folder, reason: reason))
             }
-            let parent = folder.deletingLastPathComponent().standardizedFileURL
+            let parent = folder.deletingLastPathComponent().withoutDotSegments
             guard parent.path != folder.path else { return .failure(.notInAVault) }
             folder = parent
         }

@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 import CoreGraphics
@@ -48,6 +48,22 @@ final class WriteCommandTests: XCTestCase {
         let check = await run(["check", "."], in: vault)
         XCTAssertEqual(check.exitCode, .success, check.output)
         XCTAssertTrue(try text("Home.md", in: vault).contains("New#Part|shown"))
+    }
+
+    /// The shell's folder, the vault and the new name may each be written through another link to the same place.
+    func testMoveInAVaultReachedThroughALinkedFolder() async throws {
+        let vault = try makeVault(["Old.md": "", "Home.md": "[[Old]]\n"]), other = try makeVault([:])
+        let link = other.location(of: "Link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: vault.root)
+        let result = await run(["move", "--vault", link.path, "Old.md", "New.md"], in: vault)
+        XCTAssertEqual(result.exitCode, .success, result.errorOutput)
+        XCTAssertEqual(try text("Home.md", in: vault), "[[New]]\n")
+        let realPath = vault.root.resolvingSymlinksInPath().path
+        let privateFolder = URL(filePath: realPath.hasPrefix("/private/") ? realPath : "/private" + realPath)
+        let back = await CommandLineTool(currentDirectory: privateFolder, cache: CommandCache(directory: vault.location(of: ".cache")))
+            .run(["move", "New.md", "Old.md"])
+        XCTAssertEqual(back.exitCode, .success, back.errorOutput)
+        XCTAssertTrue(exists("Old.md", in: vault))
     }
 
     func testADryRunOfAMoveChangesNothing() async throws {

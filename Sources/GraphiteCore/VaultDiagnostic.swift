@@ -39,8 +39,8 @@ public enum VaultDiagnosticRule: String, Codable, CaseIterable, Sendable {
     public var severity: VaultDiagnosticSeverity {
         switch self {
         case .unresolvedLink, .unresolvedEmbed, .missingHeading, .missingBlock, .missingFootnote, .invalidFrontmatter, .invalidBase,
-             .invalidCanvas, .unreadableFile: .error
-        case .propertyTypeMismatch, .incompleteBase, .unreadableTarget: .warning
+             .incompleteBase, .invalidCanvas, .unreadableFile: .error
+        case .propertyTypeMismatch, .unreadableTarget: .warning
         case .drawingWithoutEditingData, .unverifiedFile, .unverifiedTarget: .information
         }
     }

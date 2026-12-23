@@ -1,0 +1,49 @@
+{
+ "topic": "your-first-note",
+ "title": "Your first note",
+ "notes": ["1 Learn Graphite/Lesson 2 - Your first note.md"],
+ "sources": ["Sources/GraphiteUI/SidebarToolbarButtons.swift", "Sources/GraphiteUI/NewItemPicker.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/InlineTitleEditor.swift"],
+ "ipad": {
+  "opens": "Start here.md",
+  "steps": [
+   {"wait": 1.2},
+   {"tap": {"label": "New"}},
+   {"wait": 1.2},
+   {"tap": {"labelStart": "Note, "}},
+   {"wait": 1.6},
+   {"type": "My first note"},
+   {"wait": 0.5},
+   {"key": "return"},
+   {"wait": 1},
+   {"tap": {"point": [0.6, 0.4]}},
+   {"wait": 0.8},
+   {"type": "Shopping for Sunday:"},
+   {"key": "return"},
+   {"type": "flour, eggs and blueberries"},
+   {"wait": 1.4},
+   {"tap": {"label": "Start here"}},
+   {"wait": 1.8},
+   {"tap": {"label": "My first note"}},
+   {"wait": 2.2}
+  ]
+ },
+ "iphone": {
+  "steps": [
+   {"wait": 1.2},
+   {"tap": {"label": "New Note"}},
+   {"wait": 1.5},
+   {"type": "My first note"},
+   {"wait": 0.5},
+   {"key": "return"},
+   {"wait": 0.8},
+   {"type": "Shopping for Sunday:"},
+   {"key": "return"},
+   {"type": "flour, eggs and blueberries"},
+   {"wait": 1.4},
+   {"tap": {"label": "Home"}},
+   {"wait": 1.8},
+   {"tap": {"label": "My first note"}},
+   {"wait": 2.2}
+  ]
+ }
+}

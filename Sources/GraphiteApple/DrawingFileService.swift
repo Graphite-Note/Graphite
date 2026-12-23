@@ -6,8 +6,8 @@
  *              and decodes images, drawings and SVG files for display (ImageFileService).
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 import Foundation
 import ImageIO
@@ -371,6 +371,16 @@ public actor ImageFileService {
         try await withPreviewImage(at: location, limit: limit) { image in image }
     }
 
+    /// How wide, in points, an SVG or the first page of a PDF says it is: both are drawn at any number of pixels, so their
+    /// pictures do not tell. Nil for any other file, and for an SVG that states no width.
+    public func statedWidth(ofVectorPictureAt location: URL) -> CGFloat? {
+        switch location.pathExtension.lowercased() {
+        case "svg": return SVGStatedWidth.points(ofFileAt: location).map { points in CGFloat(points) }
+        case "pdf": return CGPDFDocument(location as CFURL)?.page(at: 1).map { page in Self.displayedSize(of: page).width }
+        default: return nil
+        }
+    }
+
     /// Whether a PDF is a Graphite drawing (and so should be shown inline like an image).
     public func isEditableDrawingPDF(at location: URL) -> Bool {
         PDFDrawingFile.readMetadata(at: location).payload != nil
@@ -440,14 +450,19 @@ public actor ImageFileService {
         return limit.longestPixelSide(forWidth: isQuarterTurned ? storedHeight : storedWidth, height: isQuarterTurned ? storedWidth : storedHeight)
     }
 
+    /// The size of a page's crop box, turned by its `/Rotate`.
+    private static func displayedSize(of page: CGPDFPage) -> CGSize {
+        let pageBox = page.getBoxRect(.cropBox)
+        let isQuarterTurned = (((Int(page.rotationAngle) % 360) + 360) % 360) % 180 != 0
+        return isQuarterTurned ? CGSize(width: pageBox.height, height: pageBox.width) : pageBox.size
+    }
+
     /// The first page as every PDF viewer shows it: its crop box, turned by its `/Rotate`.
     private func firstPDFPageImage(at location: URL, limit: PreviewPixelLimit) throws -> CGImage {
         guard let document = CGPDFDocument(location as CFURL), let page = document.page(at: 1) else {
             throw GraphiteError.invalidFile("Cannot preview this PDF.")
         }
-        let pageBox = page.getBoxRect(.cropBox)
-        let isQuarterTurned = (((Int(page.rotationAngle) % 360) + 360) % 360) % 180 != 0
-        let displayedSize = isQuarterTurned ? CGSize(width: pageBox.height, height: pageBox.width) : pageBox.size
+        let displayedSize = Self.displayedSize(of: page)
         let longestSide = max(displayedSize.width, displayedSize.height)
         guard longestSide > 0 else { throw GraphiteError.invalidFile("This PDF page has no size.") }
         let maximumPixelDimension = limit.longestPixelSide(forWidth: displayedSize.width, height: displayedSize.height)
@@ -475,8 +490,12 @@ public struct PreviewPixelLimit: Hashable, Sendable {
     static let smallestPixelDimension = 64
     /// Above this, a preview costs more memory than any screen needs.
     static let largestPixelDimension = 4096
+    /// The longest side of a very long image: the graphics hardware shows no picture longer than 16,384 pixels.
+    static let largestElongatedPixelDimension = 16_000
 
-    /// The longest side, in pixels, whatever the image's shape.
+    /// The longest side, in pixels, of an image up to twice as long as it is wide. A longer one, such as a screenshot of a
+    /// whole web page, gets more (`longestPixelSide(ofShapeTimesLongerThanWide:)`): held to this side, its width was left
+    /// with so few pixels that its text could not be read at any zoom.
     public let maximumPixelDimension: Int
     /// The widest the image is shown, in pixels; nil when only the longest side is bounded.
     public let displayPixelWidth: Int?
@@ -488,12 +507,23 @@ public struct PreviewPixelLimit: Hashable, Sendable {
 
     /// The longest side to decode an image of this shape with. An image shown at
     /// `displayPixelWidth` needs that width, so a tall one needs a longer side than a wide
-    /// one; the result never exceeds `maximumPixelDimension`.
+    /// one; the result never exceeds what the image's shape allows.
     public func longestPixelSide(forWidth width: Double, height: Double) -> Int {
-        guard let displayPixelWidth, width.isFinite, height.isFinite, width > 0, height > 0 else { return maximumPixelDimension }
+        guard width.isFinite, height.isFinite, width > 0, height > 0 else { return maximumPixelDimension }
+        let largestSide = longestPixelSide(ofShapeTimesLongerThanWide: max(width, height) / min(width, height))
+        guard let displayPixelWidth else { return largestSide }
         let longestSideAtDisplayWidth = (Double(displayPixelWidth) * max(width, height) / width).rounded(.up)
-        guard longestSideAtDisplayWidth < Double(maximumPixelDimension) else { return maximumPixelDimension }
+        guard longestSideAtDisplayWidth < Double(largestSide) else { return largestSide }
         return max(Self.smallestPixelDimension, Int(longestSideAtDisplayWidth))
+    }
+
+    /// The longest side an image `proportion` times as long as its short side is decoded with: enough that the short side
+    /// keeps half of `maximumPixelDimension`, as long as the image takes no more pixels than a square one of that side.
+    private func longestPixelSide(ofShapeTimesLongerThanWide proportion: Double) -> Int {
+        let sideForShortSide = Double(maximumPixelDimension) * proportion / 2
+        let sideWithinPixelCount = Double(maximumPixelDimension) * proportion.squareRoot()
+        let elongatedSide = min(sideForShortSide, sideWithinPixelCount, Double(Self.largestElongatedPixelDimension)).rounded(.down)
+        return max(maximumPixelDimension, Int(elongatedSide))
     }
 }
 

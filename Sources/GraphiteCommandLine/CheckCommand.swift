@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -26,8 +26,8 @@ struct CheckCommand: Sendable {
           --skip-outside-vault        Do nothing, successfully, for files that are in no vault.
 
         Errors:       unresolved-link, unresolved-embed, missing-heading, missing-block, missing-footnote,
-                      invalid-frontmatter, invalid-base, invalid-canvas, unreadable-file
-        Warnings:     property-type-mismatch, incomplete-base, unreadable-target
+                      invalid-frontmatter, invalid-base, incomplete-base, invalid-canvas, unreadable-file
+        Warnings:     property-type-mismatch, unreadable-target
         Information:  drawing-without-editing-data, unverified-file, unverified-target
 
         Nothing is downloaded: files that are only in iCloud are reported as unverified, which is never an error.

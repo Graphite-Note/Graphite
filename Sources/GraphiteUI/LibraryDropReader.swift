@@ -5,8 +5,8 @@
  * Description: Reads what a drop on the library carries from its item providers.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 28/11/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -71,10 +71,21 @@ enum LibraryDropReader {
 
     /// - Parameter vaultRoot: The vault dropped into. An item of another window's vault is a
     ///   file from outside to it: copied in, rather than moving whatever has that path here.
-    static func read(_ providers: [NSItemProvider], vaultRoot: URL? = nil) async -> [LibraryDropSource] {
+    /// - Parameter draggedFileAddresses: The addresses the drag's own pasteboard gives (`PDFPageListDropReader`), for a drop
+    ///   that links the vault's files where they are: such a file is given as the vault's item, without reading it.
+    static func read(_ providers: [NSItemProvider], vaultRoot: URL? = nil, draggedFileAddresses: [URL] = []) async -> [LibraryDropSource] {
+        // The addresses are in the items' order; with an item that has none, which is whose is not known.
+        let addresses: [URL?] = draggedFileAddresses.count == providers.count ? draggedFileAddresses : providers.map { _ in nil }
         // Every item starts loading at once: loaded one after another, the later items of a Finder drop on the
         // reading view came back empty once the drag had ended, and only the first files of the drop were added.
-        let readings = providers.map { provider in Task { await source(of: provider, vaultRoot: vaultRoot) } }
+        let readings = zip(providers, addresses).map { provider, address in
+            Task { () -> LibraryDropSource? in
+                if let address, let vaultRoot, !isVaultItem(provider), let path = WorkspaceModel.vaultFile(at: address, inVaultAt: vaultRoot) {
+                    return .vaultItem(path.rawValue)
+                }
+                return await source(of: provider, vaultRoot: vaultRoot)
+            }
+        }
         var sources: [LibraryDropSource] = []
         for reading in readings {
             if let source = await reading.value { sources.append(source) }

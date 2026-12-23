@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -117,7 +117,23 @@ struct VaultChecker: Sendable {
     private func links(in text: String) -> [NoteLink] {
         let source = text as NSString
         let links = (try? NoteLinkScanner.links(in: text)) ?? [] // The app shows no links in it either.
-        return links.filter { link in link.isWiki || link.length == 0 || !Self.isDefinitionOrFootnote(source.substring(with: link.range)) }
+        let frontmatterLength = FrontmatterLocator.length(in: source)
+        // A formula such as `$A[[1]]$` is written with the brackets of a link.
+        let formulas = !links.isEmpty && text.contains("$") ? TextColorMarkup.codeAndMathRanges(in: text) : []
+        return links.filter { link in
+            guard link.length > 0 else { return true }
+            let linkText = source.substring(with: link.range)
+            if link.location < frontmatterLength { return Self.isWholeQuotedValue(linkText) }
+            guard !formulas.contains(where: { formula in NSIntersectionRange(formula, link.range).length == link.length }) else { return false }
+            return link.isWiki || !Self.isDefinitionOrFootnote(linkText)
+        }
+    }
+
+    /// Whether a link in the properties is all its quoted value holds (`up: "[[Note]]"`). Obsidian takes no other for a link:
+    /// `[[Note]]` without quotes is a list in a list, and one inside a sentence is text. The scanner gives a link that is alone in
+    /// a quoted value with the quotes.
+    private static func isWholeQuotedValue(_ linkText: String) -> Bool {
+        linkText.wholeMatch(of: /(["'])\s*!?\[.*[\])]\s*\1/.dotMatchesNewlines()) != nil
     }
 
     /// Whether the text of a Markdown link is the definition of a reference (`[name]: Note.md`), whose uses are links of their

@@ -6,8 +6,8 @@
  *              and the Mac, and a month with marks over the chosen day's list and a week as a list for the iPhone.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -255,7 +255,7 @@ struct BaseCalendarCompactMonth: View {
 
     @ViewBuilder private func chosenDayList(_ dayEntries: [BaseCalendarEntry]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(chosenDay.startDate(in: context.calendar)?.formatted(.dateTime.weekday(.wide).month(.wide).day()) ?? chosenDay.isoText)
+            Text(chosenDay.startDate(in: context.calendar)?.formatted(.dateTime.weekday(.wide).month(.wide).day(), in: context.calendar) ?? chosenDay.isoText)
                 .font(.subheadline.weight(.semibold))
             if dayEntries.isEmpty {
                 Text("Nothing on this day").font(.callout).foregroundStyle(.secondary)
@@ -299,7 +299,7 @@ struct BaseCalendarWeekList: View {
 /// What VoiceOver reads for a day.
 enum BaseCalendarAccessibility {
     static func dayLabel(_ day: CalendarDay, entryCount: Int, calendar: Calendar) -> String {
-        let dateText = day.startDate(in: calendar)?.formatted(.dateTime.weekday(.wide).month(.wide).day()) ?? day.isoText
+        let dateText = day.startDate(in: calendar)?.formatted(.dateTime.weekday(.wide).month(.wide).day(), in: calendar) ?? day.isoText
         switch entryCount {
         case 0: return dateText
         case 1: return dateText + ", 1 note"

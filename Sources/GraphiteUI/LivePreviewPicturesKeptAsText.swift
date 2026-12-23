@@ -7,8 +7,8 @@
  *              once, as an image line's view does, for the editor to draw among the line's text (HUNT-380).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -21,6 +21,8 @@ final class LivePreviewPicturesKeptAsText {
     private var cache: (revision: Int, sourceLength: Int, embeds: [EmbedReference])?
     /// The targets whose picture is being found, or was not found.
     private var lookedUpTargets: Set<String> = []
+    /// The note the targets were looked up from; from another folder, once the note is moved, they can name other pictures.
+    private var lookedUpNote: VaultPath?
 
     /// The picture embeds of quotes and tasks outside the rendered blocks, their ranges counted in `source`.
     func embeds(in source: NSString, revision: Int, blockEntries: [LivePreviewBlockEntry]) -> [EmbedReference] {
@@ -31,16 +33,21 @@ final class LivePreviewPicturesKeptAsText {
     }
 
     /// Finds and decodes the picture of `embed`, then tells `found` its target. Each target is looked up once while the
-    /// editor lives; a file found later shows when the note is opened again.
+    /// editor shows the note at its path; a file found later shows when the note is opened again.
     func findPicture(of embed: EmbedReference, environment: LivePreviewEnvironment, columnWidth: CGFloat,
                      found: @escaping @MainActor (String) -> Void) {
+        if lookedUpNote != environment.notePath {
+            lookedUpNote = environment.notePath
+            lookedUpTargets = []
+        }
         guard lookedUpTargets.insert(embed.target).inserted else { return }
         let displayPixelWidth = Int((columnWidth * 3).rounded())
         Task { @MainActor in
             guard let path = await environment.resolve(embed.target, embed.isWiki), DocumentKind(path: path) == .image,
                   let location = try? path.url(in: environment.root), // A path outside the vault has no picture to draw.
-                  case .found = await LivePreviewEmbedImageLocations.lookUpPicture(for: embed, path: path, location: location, in: environment.root,
-                                                                                   displayPixelWidth: displayPixelWidth) else { return }
+                  case .found = await LivePreviewEmbedImageLocations.lookUpPicture(
+                      for: embed, path: path, location: location, in: environment.root, from: environment.notePath,
+                      displayPixelWidth: displayPixelWidth) else { return }
             found(embed.target)
         }
     }

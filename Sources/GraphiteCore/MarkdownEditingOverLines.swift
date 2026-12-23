@@ -2,12 +2,12 @@
  * File: MarkdownEditingOverLines.swift
  * ------------------------------------
  * Layer: Core
- * Description: Bold, italic, strikethrough, highlight and code over a selection of several lines: each line's text gets
+ * Description: Bold, italic, strikethrough, highlight, code and colours over a selection of several lines: each line's text gets
  *              its own markers, after its list, quote or heading marker, since inline markup ends with its paragraph.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -16,26 +16,52 @@ extension MarkdownEditing {
     /// The markers that cannot reach over a line break. A `%%` comment can, and a formula over several lines is no markup.
     private static let markersOfOneLine: Set<String> = ["**", "__", "*", "_", "~~", "==", "`"]
 
+    /// The part of a selection inside one line that `marker` goes around: without the spaces at its ends, since
+    /// `**word **` is no bold and `$x $` no formula. Spaces alone, and a selection for a comment, stay as they are.
+    static func selectionTakingMarkup(_ marker: String, in text: NSString, selection: NSRange) -> NSRange {
+        guard selection.length > 0, NSMaxRange(selection) <= text.length, marker == "$" || markersOfOneLine.contains(marker) else { return selection }
+        let withoutSpaces = trimmingSpaces(from: selection, in: text)
+        return withoutSpaces.length > 0 ? withoutSpaces : selection
+    }
+
+    /// `range` without the spaces and tabs at its ends.
+    private static func trimmingSpaces(from range: NSRange, in text: NSString) -> NSRange {
+        var start = range.location, end = NSMaxRange(range)
+        while start < end, isSpace(text.character(at: start)) { start += 1 }
+        while end > start, isSpace(text.character(at: end - 1)) { end -= 1 }
+        return NSRange(location: start, length: end - start)
+    }
+
     /// `marker` around the text of each selected line, or taken off when every line's text has it. Blank lines, tables,
     /// rules, code blocks and the note's properties are left as written. Nil for a selection inside one line and for a
     /// marker that may reach over lines, which `togglingWrap` puts around the whole selection.
     static func togglingWrapLineByLine(_ marker: String, in text: NSString, selection: NSRange) -> MarkdownTextEdit? {
-        guard markersOfOneLine.contains(marker), NSMaxRange(selection) <= text.length,
-              text.substring(with: selection).contains(where: \.isNewline) else { return nil }
+        guard markersOfOneLine.contains(marker) else { return nil }
         let wrap = LineWrap(marker: marker)
-        let linesRange = text.lineRange(for: selection)
-        let phrases = wrappablePhrases(in: text, linesRange: linesRange, selection: selection).map { phrase in wrap.includingMarkers(around: phrase, in: text) }
+        guard let phrases = phrases(ofLinesIn: selection, in: text)?.map({ phrase in wrap.includingMarkers(around: phrase, in: text) }) else { return nil }
+        let removes = phrases.allSatisfy { phrase in wrap.isAround(text.substring(with: phrase)) }
+        return edit(rewriting: phrases, in: text, selection: selection) { phrase in
+            let written = text.substring(with: phrase)
+            return removes ? wrap.removed(from: written) : wrap.added(to: written)
+        }
+    }
+
+    /// The text of each selected line that can take inline markup; nil for a selection inside one line.
+    static func phrases(ofLinesIn selection: NSRange, in text: NSString) -> [NSRange]? {
+        guard NSMaxRange(selection) <= text.length, text.substring(with: selection).contains(where: \.isNewline) else { return nil }
+        return wrappablePhrases(in: text, linesRange: text.lineRange(for: selection), selection: selection)
+    }
+
+    /// One edit that gives each of `phrases`, in the note's order, the text `rewrite` makes of it, and selects them all.
+    static func edit(rewriting phrases: [NSRange], in text: NSString, selection: NSRange, with rewrite: (NSRange) -> String) -> MarkdownTextEdit {
         guard let first = phrases.first, let last = phrases.last else {
             // Nothing in the selection can take the markup.
             return MarkdownTextEdit(range: NSRange(location: selection.location, length: 0), replacement: "", selectionAfter: selection)
         }
-        let removes = phrases.allSatisfy { phrase in wrap.isAround(text.substring(with: phrase)) }
         let editedRange = NSRange(location: first.location, length: NSMaxRange(last) - first.location)
         let edited = NSMutableString(string: text.substring(with: editedRange))
         for phrase in phrases.reversed() {
-            let written = text.substring(with: phrase)
-            let replacement = removes ? wrap.removed(from: written) : wrap.added(to: written)
-            edited.replaceCharacters(in: NSRange(location: phrase.location - editedRange.location, length: phrase.length), with: replacement)
+            edited.replaceCharacters(in: NSRange(location: phrase.location - editedRange.location, length: phrase.length), with: rewrite(phrase))
         }
         return MarkdownTextEdit(range: editedRange, replacement: edited as String,
                                 selectionAfter: NSRange(location: editedRange.location, length: edited.length))
@@ -64,10 +90,10 @@ extension MarkdownEditing {
             guard !unquoted.hasPrefix("|"), !isRule(unquoted) else { continue }
             let contentStart = lineStart + markerLength(of: line.content)
             let contentEnd = lineStart + line.content.utf16.count
-            var phraseStart = max(contentStart, selection.location), phraseEnd = min(contentEnd, NSMaxRange(selection))
-            while phraseStart < phraseEnd, isSpace(text.character(at: phraseStart)) { phraseStart += 1 }
-            while phraseEnd > phraseStart, isSpace(text.character(at: phraseEnd - 1)) { phraseEnd -= 1 }
-            if phraseEnd > phraseStart { phrases.append(NSRange(location: phraseStart, length: phraseEnd - phraseStart)) }
+            let phraseStart = max(contentStart, selection.location), phraseEnd = min(contentEnd, NSMaxRange(selection))
+            guard phraseEnd > phraseStart else { continue }
+            let phrase = trimmingSpaces(from: NSRange(location: phraseStart, length: phraseEnd - phraseStart), in: text)
+            if phrase.length > 0 { phrases.append(phrase) }
         }
         return phrases
     }

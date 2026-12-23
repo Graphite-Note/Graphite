@@ -306,9 +306,9 @@ final class ReleaseVaultPass {
             !ReleaseVaultFinding.intended.contains(ReleaseVaultFinding(path: path.rawValue, shown: shown, problem: .pictureNotLoaded(target: picture.target)))
         }
         try? await waitUntil("every picture on screen is decoded", timeoutSeconds: 5) {
-            picturesToDraw.allSatisfy { picture in LivePreviewEmbedImageLocations.foundImage(for: picture, in: root) != nil }
+            picturesToDraw.allSatisfy { picture in LivePreviewEmbedImageLocations.foundImage(for: picture, in: root, from: path) != nil }
         }
-        for picture in pictures where LivePreviewEmbedImageLocations.foundImage(for: picture, in: root) == nil {
+        for picture in pictures where LivePreviewEmbedImageLocations.foundImage(for: picture, in: root, from: path) == nil {
             record(ReleaseVaultFinding(path: path.rawValue, shown: shown, problem: .pictureNotLoaded(target: picture.target)))
         }
     }

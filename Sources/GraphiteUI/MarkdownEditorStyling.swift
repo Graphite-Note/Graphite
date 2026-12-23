@@ -5,8 +5,8 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.17
- * Date: 21/12/2026
+ * Version: 0.18
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -133,6 +133,7 @@ final class MarkdownEditorStyling {
         self.configuration = configuration
         self.propertiesSource = propertiesSource
         renderedBlocks = LivePreviewRenderedBlocks(detachedViewsBudgetMegabytes: detachedViewsBudgetMegabytes)
+        renderedBlocks.decodedPictureMegabytes = { [weak self] in self?.environment?.decodedMegabytes(ofPictureIn: $0) }
     }
 
     /// The notification center keeps a block's observer until it is removed, and it went on matching the freed text
@@ -497,12 +498,12 @@ final class MarkdownEditorStyling {
         var pictures = markup.map { markup in
             LivePreviewInlinePictures.pictures(in: textState.blockEntries, revealedMarkup: markup, source: source, columnWidth: columnWidth,
                                                zoomScale: zoomScale) { embed in
-                LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: root)
+                LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: root, from: environment.notePath)
             }
         } ?? []
         pictures += LivePreviewInlinePictures.pictures(keptAsTextFor: embedsKeptAsText(in: source), revealedMarkup: markup, source: source,
                                                       columnWidth: columnWidth, zoomScale: zoomScale) { embed in
-            LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: root)
+            LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: root, from: environment.notePath)
         } missing: { embed in
             findPictureKeptAsText(embed, environment: environment, columnWidth: columnWidth, in: textView)
         }

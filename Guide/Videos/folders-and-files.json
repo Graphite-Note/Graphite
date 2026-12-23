@@ -1,0 +1,63 @@
+{
+ "topic": "folders-and-files",
+ "title": "Folders and files",
+ "notes": ["1 Learn Graphite/Lesson 4 - Folders and files.md"],
+ "sources": ["Sources/GraphiteUI/VaultSidebar.swift", "Sources/GraphiteUI/NewItemPicker.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/FileUndoBar.swift"],
+ "ipad": {
+  "opens": "My first note.md",
+  "notes": {"My first note.md": "# My first note\n\nShopping for Sunday: flour, eggs and blueberries\n"},
+  "steps": [
+   {"wait": 1.2},
+   {"tap": {"label": "New"}},
+   {"wait": 1.2},
+   {"tap": {"label": "Folder"}},
+   {"wait": 1.2},
+   {"type": "My notes"},
+   {"wait": 0.5},
+   {"key": "return"},
+   {"wait": 1.4},
+   {"hold": {"label": "My first note"}, "seconds": 0.9},
+   {"wait": 1.4},
+   {"tap": {"label": "Move to…"}},
+   {"wait": 1.6},
+   {"tap": {"label": "Find a folder"}},
+   {"wait": 0.8},
+   {"type": "My no"},
+   {"wait": 1},
+   {"tap": {"labelStart": "My notes, "}},
+   {"wait": 2},
+   {"tap": {"label": "Undo", "occurrence": -1}},
+   {"wait": 2.4}
+  ]
+ },
+ "iphone": {
+  "notes": {"My first note.md": "# My first note\n\nShopping for Sunday: flour, eggs and blueberries\n"},
+  "steps": [
+   {"wait": 1.2},
+   {"tap": {"label": "Files Options"}},
+   {"wait": 1.2},
+   {"tap": {"label": "New…"}},
+   {"wait": 1.2},
+   {"drag": [{"point": [0.6, 0.8]}, {"point": [0.6, 0.35]}], "seconds": 0.6},
+   {"wait": 1},
+   {"tap": {"label": "Folder"}},
+   {"wait": 1.2},
+   {"type": "My notes"},
+   {"wait": 0.5},
+   {"key": "return"},
+   {"wait": 1.4},
+   {"drag": [{"label": "My first note", "edge": "trailing", "offset": [-60, 0]}, {"label": "My first note", "edge": "trailing", "offset": [-230, 0]}], "seconds": 0.45},
+   {"wait": 1.4},
+   {"tap": {"label": "Move to…"}},
+   {"wait": 1.6},
+   {"tap": {"label": "Find a folder"}},
+   {"wait": 0.8},
+   {"type": "My no"},
+   {"wait": 1},
+   {"tap": {"labelStart": "My notes, "}},
+   {"wait": 2},
+   {"tap": {"label": "Undo"}},
+   {"wait": 2.4}
+  ]
+ }
+}

@@ -30,15 +30,15 @@ A folder is checked with everything in it, and `graphite check .` inside a vault
 | `missing-heading`, `missing-block`, `missing-footnote` | error | the note is there, and what the link names after `#` is not |
 | `invalid-frontmatter` | error | the properties are not valid YAML, or not names with values |
 | `invalid-base` | error | a `.base` file cannot be read |
+| `incomplete-base` | error | a part of a base cannot be read, such as a filter: Graphite leaves it out, Obsidian may not open the base |
 | `invalid-canvas` | error | a `.canvas` file is not valid JSON |
 | `unreadable-file` | error | the system refuses to open a checked file, or it is damaged or not text |
 | `property-type-mismatch` | warning | a value does not fit the property's type in `.obsidian/types.json` |
-| `incomplete-base` | warning | a base opens without a part that cannot be read, such as a filter |
 | `unreadable-target` | warning | the file a link leads into cannot be opened, so its heading or block is not known |
 | `drawing-without-editing-data` | information | a drawing shows but its strokes cannot be edited, which is a legitimate state |
 | `unverified-file`, `unverified-target` | information | the file is only in iCloud, or too large |
 
-What Obsidian does decides where Obsidian and Graphite differ. Graphite also opens links to a heading written as GitHub writes it (`#my-heading`); Obsidian does not, so they are reported.
+What Obsidian does decides where Obsidian and Graphite differ, down to the properties: a link counts there only when it is the whole quoted value (`up: "[[Note]]"`). Graphite also opens links to a heading written as GitHub writes it (`#my-heading`); Obsidian does not, so they are reported.
 
 Nothing is ever downloaded from iCloud. Files that are only there are reported as unverified and never fail a check.
 

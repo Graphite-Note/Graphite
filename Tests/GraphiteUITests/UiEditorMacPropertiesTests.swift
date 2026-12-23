@@ -5,8 +5,8 @@
  * Description: The Mac note editor with properties: what shows, and what edits may reach their YAML.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.5
- * Date: 01/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -123,6 +123,18 @@ final class UiEditorMacPropertiesTests: XCTestCase {
         XCTAssertNotEqual(reservedHeight, estimate, "The measured height replaced the estimate")
         XCTAssertGreaterThan(reservedHeight, 100, "Five properties are taller than a line")
         XCTAssertEqual(propertiesView(in: textView)?.frame.height, reservedHeight)
+    }
+
+    func testAPieceOfASelectionThatLiesInTheConcealedPropertiesIsNotSelected() async throws {
+        let (_, textView) = try await makeEditor()
+        let note = Self.noteText as NSString
+        func ranges(of pieces: [String]) -> [NSValue] { pieces.map { piece in NSValue(range: note.range(of: piece)) } }
+        textView.selectedRanges = ranges(of: ["Body", "text"])
+        XCTAssertEqual(textView.selectedRanges, ranges(of: ["Body", "text"]))
+        textView.selectedRanges = ranges(of: ["Tokyo", "Body", "text"])
+        XCTAssertEqual(textView.selectedRanges, ranges(of: ["Body", "text"]))
+        textView.selectedRanges = ranges(of: ["title", "Tokyo"])
+        XCTAssertEqual(textView.selectedRanges, [NSValue(range: NSRange(location: Self.propertiesEnd, length: 0))])
     }
 
     /// The find bar asks once about every place it replaces, though each is a place of its own.
