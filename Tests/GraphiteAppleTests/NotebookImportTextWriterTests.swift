@@ -97,6 +97,29 @@ final class NotebookImportTextWriterTests: XCTestCase {
         XCTAssertEqual(box.style.fillColor, PDFTextColor(red: 0.98, green: 0.906, blue: 0.471))
     }
 
+    /// A coloured square without text is something the page shows.
+    func testAStickyNoteWithoutTextIsStillOnThePage() throws {
+        let fill = NotebookImportColor(red: 0.98, green: 0.906, blue: 0.471, alpha: 1)
+        let note = ImportedTextBox(content: .runs([]), origin: CGPoint(x: 140, y: 278), width: 139.6, height: 139.6, rotationRadiansClockwise: 0,
+                                   padding: 4.36, fillColor: fill)
+        let (document, writing) = try written([plan(textBoxes: [note], report: [.stickyNotesAsTextBoxes(count: 1)])])
+        let box = try XCTUnwrap(PDFPageManager.textBoxes(on: try XCTUnwrap(document.page(at: 0))).first)
+        XCTAssertEqual(box.plainText, "")
+        XCTAssertEqual(box.height, 139.6, accuracy: Self.accuracy)
+        XCTAssertEqual(box.style.fillColor, PDFTextColor(red: 0.98, green: 0.906, blue: 0.471))
+        XCTAssertEqual(writing.pageReports.first?.written?.textBoxCount, 1)
+    }
+
+    func testAnOlderTextBoxWhoseRTFDoesNotReadIsReported() throws {
+        let textBoxes = ["not rich text", ""].map { rtf in
+            ImportedTextBox(content: .rtf(rtf, pointsPerUnit: 6.0 / 11.0), origin: CGPoint(x: 50, y: 60), width: 200, height: nil,
+                            rotationRadiansClockwise: 0, padding: 5.45, fillColor: nil)
+        }
+        let (document, writing) = try written([plan(textBoxes: textBoxes)])
+        XCTAssertTrue(PDFPageManager.textBoxes(on: try XCTUnwrap(document.page(at: 0))).isEmpty)
+        XCTAssertEqual(writing.pageReports.first?.entries, [.textBoxesNotPlaced(count: 1)])
+    }
+
     func testAnOlderTextBoxReadsItsRTFWithSizesInSourceUnits() throws {
         let rtf = #"{\rtf1\ansi\deff0{\fonttbl{\f0 Helvetica-Bold;}}{\colortbl;\red255\green0\blue0;}\f0\fs48\cf1 Bold red}"#
         let textBox = ImportedTextBox(content: .rtf(rtf, pointsPerUnit: 6.0 / 11.0), origin: CGPoint(x: 50, y: 60), width: 200, height: nil,

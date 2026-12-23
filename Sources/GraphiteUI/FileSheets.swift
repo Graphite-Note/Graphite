@@ -6,7 +6,7 @@
  *              file chooser of Import….
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.11
+ * Version: 0.13
  * Date: 22/12/2026
  */
 
@@ -59,20 +59,9 @@ struct FileManagementPresentation: ViewModifier {
                     .tint(workspace.preferences.accentColor)
                     .closesSheetWithCommandW()
             }
-            .confirmationDialog("Update links?", isPresented: Binding(get: { workspace.pendingMove != nil }, set: { isPresented in
-                if !isPresented { workspace.pendingMove = nil }
-            }), titleVisibility: .visible, presenting: workspace.pendingMove) { pendingMove in
-                Button("Update Links") { Task { await workspace.resolve(pendingMove, updatesLinks: true) } }
-                Button("Always Update Links") { Task { await workspace.resolve(pendingMove, updatesLinks: true, alwaysUpdates: true) } }
-                Button("Don't Update") { Task { await workspace.resolve(pendingMove, updatesLinks: false) } }
-                Button("Cancel", role: .cancel) {}
-            } message: { pendingMove in
-                let linkCount = pendingMove.plan.changedLinkCount, noteCount = pendingMove.plan.updates.count
-                let change = pendingMove.path.parent == pendingMove.destination.parent
-                    ? "Renaming “\(pendingMove.path.name)” to “\(pendingMove.destination.name)”"
-                    : "Moving “\(pendingMove.path.name)” to “\(pendingMove.destination.parent.rawValue.isEmpty ? workspace.title : pendingMove.destination.parent.rawValue)”"
-                Text("\(change) changes \(linkCount == 1 ? "1 link" : "\(linkCount.formatted()) links") in \(noteCount == 1 ? "1 note" : "\(noteCount.formatted()) notes"). Without the update, those links stop working.")
-            }
+            .modifier(LinkUpdateQuestion(question: $workspace.pendingMove, vaultName: workspace.title) { pendingMove, answer in
+                Task { await workspace.resolve(pendingMove, updatesLinks: answer != .leavesLinks, alwaysUpdates: answer == .alwaysUpdatesLinks) }
+            })
             .confirmationDialog("Delete “\(workspace.pendingDeletion?.name ?? "")”?", isPresented: Binding(get: { workspace.pendingDeletion != nil }, set: { isPresented in
                 if !isPresented { workspace.pendingDeletion = nil }
             }), titleVisibility: .visible, presenting: workspace.pendingDeletion) { path in
@@ -85,8 +74,45 @@ struct FileManagementPresentation: ViewModifier {
                                                 deletionMethod: workspace.vaultSettings.deletionMethod) { paths in
                 Task { await workspace.delete(paths) }
             })
-            .modifier(NoteSharePresentation(request: $workspace.noteShareRequest, accentColor: workspace.preferences.accentColor,
-                                            source: workspace.noteShareSource(for:)))
+            .modifier(NoteAndFileSharePresentation(noteRequest: $workspace.noteShareRequest, fileRequest: $workspace.fileShareRequest,
+                                                   accentColor: workspace.preferences.accentColor, noteSource: workspace.noteShareSource(for:)))
+    }
+}
+
+/// "Update links?" before a move that changes links, asked by the window or by a sheet that covers it.
+struct LinkUpdateQuestion: ViewModifier {
+    enum Answer {
+        case updatesLinks, alwaysUpdatesLinks, leavesLinks
+    }
+
+    @Binding var question: PendingMove?
+    /// The top folder is named as the vault is.
+    let vaultName: String
+    let answer: (PendingMove, Answer) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Update links?", isPresented: Binding(get: { question != nil }, set: { isPresented in
+                if !isPresented { question = nil }
+            }), titleVisibility: .visible, presenting: question) { pendingMove in
+                Button("Update Links") { answer(pendingMove, .updatesLinks) }
+                Button("Always Update Links") { answer(pendingMove, .alwaysUpdatesLinks) }
+                Button("Don't Update") { answer(pendingMove, .leavesLinks) }
+                Button("Cancel", role: .cancel) {}
+            } message: { pendingMove in
+                Text(message(about: pendingMove))
+            }
+    }
+
+    private func message(about pendingMove: PendingMove) -> String {
+        let linkCount = pendingMove.plan.changedLinkCount, noteCount = pendingMove.plan.updates.count
+        let destinationFolder = pendingMove.destination.parent
+        let change = pendingMove.path.parent == destinationFolder
+            ? "Renaming “\(pendingMove.path.name)” to “\(pendingMove.destination.name)”"
+            : "Moving “\(pendingMove.path.name)” to “\(destinationFolder.rawValue.isEmpty ? vaultName : destinationFolder.rawValue)”"
+        let links = linkCount == 1 ? "1 link" : "\(linkCount.formatted()) links"
+        let notes = noteCount == 1 ? "1 note" : "\(noteCount.formatted()) notes"
+        return "\(change) changes \(links) in \(notes). Without the update, those links stop working."
     }
 }
 

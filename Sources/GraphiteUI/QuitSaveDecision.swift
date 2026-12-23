@@ -5,8 +5,8 @@
  * Description: Whether Graphite quits once saving the open documents has ended, and what it says when it does not.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -35,7 +35,8 @@ enum QuitBlockingReason: Equatable {
         case .saveFailed(let errorDescription):
             return "Graphite did not quit because a note could not be saved, and quitting would lose what you typed. Resolve the conflict or save a copy of the note, then quit again. " + errorDescription
         case .saveTooSlow:
-            return "Graphite did not quit because saving your notes is taking longer than expected, and quitting now could lose what you typed. Try quitting again in a moment."
+            return "Graphite did not quit because saving your notes is taking longer than expected, "
+                + "and quitting now could lose what you typed or pasted. Try quitting again in a moment."
         }
     }
 }

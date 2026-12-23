@@ -5,8 +5,8 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.20
- * Date: 22/12/2026
+ * Version: 0.22
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -67,6 +67,7 @@ extension WorkspaceModel {
                        findPictures: { [weak self] query in await self?.vaultPictures(matching: query) ?? [] },
                        deleteItems: { [weak self] paths in Task { await self?.delete(paths) } },
                        duplicateItems: { [weak self] paths in Task { await self?.duplicate(paths) } },
+                       shareFiles: { [weak self] paths in Task { await self?.shareFiles(at: paths) } },
                        requestMove: { [weak self] paths in self?.fileSheet = .moveItems(paths) },
                        renameItem: { [weak self] path, name in Task { await self?.rename(path, to: name) } },
                        showKeyboardSelection: { [weak self] entries in
@@ -99,7 +100,8 @@ extension WorkspaceModel {
                                         fileLocation: { [weak self] path in
                                             guard let root = self?.folderAccess?.root else { return nil }
                                             return try? path.url(in: root) // A path outside the vault has no location to share.
-                                        })
+                                        },
+                                        saveEdits: { [weak self] path in await self?.saveEditsBeforeLeaving(of: [path]) })
     }
 
     /// Pictures of the vault whose name matches `query`, from the index; the recent ones for an
@@ -146,8 +148,11 @@ extension WorkspaceModel {
 
     /// The file list's and the library's sort order, Obsidian's "Sort order" setting.
     func setFileSortOrder(_ sortOrder: FileSortOrder) {
-        var settings = vaultSettings
-        settings.fileSortOrder = sortOrder
-        Task { await updateVaultSettings(settings) }
+        Task {
+            // Changed in the settings as they are when they are written: the vault's file may be read before this runs.
+            var settings = vaultSettings
+            settings.fileSortOrder = sortOrder
+            await updateVaultSettings(settings)
+        }
     }
 }

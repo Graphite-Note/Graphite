@@ -7,8 +7,8 @@
  *              (any colour through the colour panel) or deletes it; a popover beside the icon holds the text.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -86,9 +86,10 @@ final class MacPDFNoteTool: NSObject {
 
     func mouseDragged(to viewPoint: CGPoint) {
         guard let pdfView, let drag else { return }
-        let pagePoint = pdfView.convert(viewPoint, to: drag.page)
+        let page = pageNow(for: drag.page)
+        let pagePoint = pdfView.convert(viewPoint, to: page)
         let delta = CGVector(dx: pagePoint.x - drag.start.x, dy: pagePoint.y - drag.start.y)
-        noteUnderWay = (drag.page, drag.note.moved(by: delta, within: drag.page.bounds(for: pdfView.displayBox)))
+        noteUnderWay = (page, drag.note.moved(by: delta, within: page.bounds(for: pdfView.displayBox)))
         surface?.needsDisplay = true
     }
 
@@ -105,15 +106,18 @@ final class MacPDFNoteTool: NSObject {
             let distance = moved.map { moved in hypot(moved.iconBounds.minX - drag.note.iconBounds.minX, moved.iconBounds.minY - drag.note.iconBounds.minY) } ?? 0
             if let moved, distance * (pdfView?.scaleFactor ?? 1) >= Self.shortestMovePoints {
                 perform { try session?.changeNote(drag.annotation, on: drag.page, to: moved, actionName: "Move Note") }
-                selection = session?.noteAnnotation(named: moved.name, on: drag.page).map { annotation in (annotation, drag.page) }
+                let page = pageNow(for: drag.page)
+                selection = session?.noteAnnotation(named: moved.name, on: page).map { annotation in (annotation, page) }
             } else {
                 editor.open(drag.annotation, on: drag.page)
             }
         } else if let placement, let pdfView {
             let note = PDFNote.placed(at: placement.pagePoint, on: placement.page.bounds(for: pdfView.displayBox), contents: "")
             editor.openNew(note, on: placement.page) { [weak self] placed in
-                self?.selection = self?.session?.noteAnnotation(named: placed.name, on: placement.page).map { annotation in (annotation, placement.page) }
-                self?.surface?.needsDisplay = true
+                guard let self else { return }
+                let page = pageNow(for: placement.page)
+                selection = session?.noteAnnotation(named: placed.name, on: page).map { annotation in (annotation, page) }
+                surface?.needsDisplay = true
             }
         }
     }
@@ -164,6 +168,9 @@ final class MacPDFNoteTool: NSObject {
         guard let annotation = session.noteAnnotation(at: pagePoint, on: page, tolerance: tolerance) else { return nil }
         return (annotation, page, pagePoint)
     }
+
+    /// The page a press began on as the document has it now: another device's version of it may have its place.
+    private func pageNow(for page: PDFPage) -> PDFPage { session?.pageNow(for: page) ?? page }
 
     /// The selected note as its page has it now: an edit, a colour or an undo puts a new annotation in the note's place, and
     /// Delete and Return went on asking for the former one.

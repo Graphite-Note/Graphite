@@ -2,17 +2,23 @@
  * File: ImageZoomOverlayMacTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: Zooming into a picture on the Mac: the picture fits the window, magnifies, and closes on a click while fitted.
+ * Description: Zooming into a picture on the Mac: the picture fits the window, magnifies, and closes on a click while fitted;
+ *              stepping past a picture still being read.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 09/11/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
 import AppKit
+import SwiftUI
+import Synchronization
 import XCTest
+import GraphiteApple
+import GraphiteCore
 @testable import GraphiteUI
+import GraphiteTestSupport
 
 /// The Mac's zoomed picture (`MagnifyingImageScrollView`), which the zoom over a note and the
 /// image tab show.
@@ -68,6 +74,86 @@ final class ImageZoomOverlayMacTests: XCTestCase {
         scrollView.magnification = 2
         scrollView.clickedOnce()
         XCTAssertEqual(closeCount, 1)
+    }
+
+    // MARK: Stepping past a picture still being read
+
+    /// A picture whose reader waits until it is let through, as a large one takes long to read: a presenter of the file is
+    /// asked before another one reads it, and answers when the test says.
+    private final class HeldPicture: NSObject, NSFilePresenter, Sendable {
+        let location: URL
+        var presentedItemURL: URL? { location }
+        let presentedItemOperationQueue = OperationQueue()
+        private let waitingReaders = Mutex<[@Sendable () -> Void]>([])
+
+        var isBeingRead: Bool { waitingReaders.withLock { readers in !readers.isEmpty } }
+
+        init(at location: URL) {
+            self.location = location
+            super.init()
+            NSFileCoordinator.addFilePresenter(self)
+        }
+
+        func relinquishPresentedItem(toReader reader: @escaping @Sendable ((@Sendable () -> Void)?) -> Void) {
+            waitingReaders.withLock { readers in readers.append { reader(nil) } }
+        }
+
+        func letThrough() {
+            NSFileCoordinator.removeFilePresenter(self)
+            let readers = waitingReaders.withLock { readers in
+                defer { readers = [] }
+                return readers
+            }
+            for reader in readers { reader() }
+        }
+    }
+
+    private func svg(side: Int) -> String {
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(side)\" height=\"\(side)\"><rect width=\"\(side)\" height=\"\(side)\" fill=\"red\"/></svg>"
+    }
+
+    /// The zoom of a note's two pictures, as the window shows it.
+    private struct ZoomedNotePictures: View {
+        let gallery: PictureGallery
+        var body: some View {
+            ImageZoomOverlay(location: gallery.current.fileLocation, title: gallery.current.fileLocation.lastPathComponent, gallery: gallery, close: {})
+        }
+    }
+
+    /// The picture stepped past took the place of the one stepped to when its reading ended later: a spinner that never ended.
+    func testAPictureSteppedPastThatIsReadLaterDoesNotTakeThePlaceOfTheOneShown() async throws {
+        HostedAccessibility.turnOn(for: self)
+        let vault = try TemporaryVault.make(prefix: "ImageZoomOverlayMacTests", for: self)
+        // A drawing, whose reading goes on to its end when nothing asks for it any more; that of another SVG gives up.
+        let drawing = VectorDrawing(size: CGSize(width: 80, height: 80), background: .white, shapes: [])
+        let drawingFile = try SVGDrawingFile.encode(drawing, payload: DrawingPayload(width: 80, height: 80, background: .white, strokes: Data("strokes".utf8)))
+        let steppedPast = HeldPicture(at: try vault.writeFile("Large.svg", data: drawingFile))
+        let others = try ["One.svg", "Two.svg"].map { name in HeldPicture(at: try vault.writeFile(name, text: svg(side: 10))) }
+        // Also after a failure: a reading still held would keep its place among the pictures read at a time.
+        defer { for picture in [steppedPast] + others { picture.letThrough() } }
+        let steppedTo = try vault.writeFile("Small.svg", text: svg(side: 40))
+        let pictures = [steppedPast.location, steppedTo].map { location in PictureGallery.Picture(path: nil, fileLocation: location, noteLocation: nil) }
+        let gallery = PictureGallery(opening: pictures[0])
+        gallery.takeNotePictures(pictures)
+        let hostingView = NSHostingView(rootView: ZoomedNotePictures(gallery: gallery).frame(width: 800, height: 600))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = hostingView
+        window.showInvisibly()
+        func showsSmallPicture() -> Bool { HostedAccessibility.elements(in: hostingView).contains { element in element.label == "Small.svg" } }
+
+        try await waitUntil("the first picture is being read", timeoutSeconds: 10) { steppedPast.isBeingRead }
+        XCTAssertTrue(gallery.step(by: 1))
+        try await waitUntil("the second picture shows", timeoutSeconds: 10) { showsSmallPicture() }
+        steppedPast.letThrough()
+        // Two pictures are read at a time: once two others are, the first one's reading has ended.
+        let readings = others.map { other in Task { try await ImageFileService().displayImage(at: other.location, maximumPixelDimension: 100) } }
+        try await waitUntil("the first picture's reading has ended", timeoutSeconds: 10) { others.allSatisfy { other in other.isBeingRead } }
+        for other in others { other.letThrough() }
+        for reading in readings { _ = try await reading.value }
+
+        XCTAssertTrue(showsSmallPicture())
     }
 }
 #endif

@@ -5,8 +5,8 @@
  * Description: A PencilKit canvas over one PDF page, drawn as sharp as the page and recorded in the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -42,6 +42,8 @@ final class PDFPageCanvasView: HistoryCanvasView {
     /// How many strokes the drawing had when PencilKit began using a tool: an inking tool's
     /// stroke arrives after the use ends, in PencilKit's own time.
     var strokeCountWhenToolUseBegan = 0
+    /// When an inking tool's use ended whose stroke has not arrived yet; nil once it has.
+    var strokeExpectedSince: TimeInterval?
     /// How many edits the page had when the canvas was let go, while PDFKit may still show it
     /// again (`PDFAnnotationCoordinator.adoptCanvasShownAgain`); nil while it is the page's own.
     var editCountWhenLetGo: Int?

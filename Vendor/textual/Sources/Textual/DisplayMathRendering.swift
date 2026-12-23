@@ -54,7 +54,7 @@ public struct DisplayMathView: View {
           .mathFont(DisplayMathRendering.font(size: fontSize))
           .mathTypesettingStyle(.display)
           // Explicit LaTeX colors take precedence; ordinary formulas keep the surrounding style.
-          .mathRenderingMode(latex.contains("\\color") || latex.contains("\\textcolor") ? .multicolor : .monochrome)
+          .mathRenderingMode(MathAttachment.hasColors(latex) ? .multicolor : .monochrome)
       }
     }
     .overlay {

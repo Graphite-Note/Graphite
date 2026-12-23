@@ -3,6 +3,8 @@ import Foundation
 extension Math {
   final class Accent: Atom {
     var innerList: AtomList?
+    /// Graphite patch 27: `\widehat` and `\widetilde` are as wide as their list; the others keep their size.
+    var isStretchy = false
 
     override var finalized: Math.Atom {
       let finalized = super.finalized
@@ -16,6 +18,7 @@ extension Math {
 
     init(_ accent: Accent) {
       self.innerList = accent.innerList.map { AtomList($0) }
+      self.isStretchy = accent.isStretchy
       super.init(accent)
     }
 

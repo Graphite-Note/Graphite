@@ -6,8 +6,8 @@
  *              (Docs/Lasso-todo.md); the selection's bar is tested in LassoSelectionToolbarHostedTests.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -74,5 +74,14 @@ final class LassoSelectionKindsHostedTests: XCTestCase {
         XCTAssertEqual(controller.selectedStrokeIndices, [0])
     }
 
+    /// A drawing's panel has no Text Boxes switch: with that kind alone on, chosen on a PDF page, the lasso took nothing.
+    func testWithOnlyTextBoxesOnTheLassoTakesADrawingsInk() throws {
+        let controller = try controller(showing: [horizontalStroke(y: 50)])
+        controller.preferences = try preferences(with: [.textBoxes])
+        drawLoopAroundTheStroke(with: controller)
+        XCTAssertEqual(controller.selectedStrokeIndices, [0])
+        controller.clearSelection()
+        XCTAssertTrue(controller.selectStroke(at: CGPoint(x: 50, y: 50)))
+    }
 }
 #endif

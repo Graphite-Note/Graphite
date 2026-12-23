@@ -6,8 +6,8 @@
  *              summaries and what each view type needs besides its columns.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -354,6 +354,8 @@ public struct BaseQueryEngine {
             case .file(let path): return "file:" + path.rawValue
             case .list(let elements) where elements.isEmpty: return "empty"
             case .string(let text) where text.isEmpty: return "empty"
+            // Not by the words of `relative()`: "2 days ago" can be said of two dates.
+            case .date(let date): return value.typeName + ":" + BaseValue.date(date.withoutRelativeText).displayText
             default: return value.typeName + ":" + value.displayText
             }
         }
@@ -493,8 +495,9 @@ public enum BaseSummaryCalculator {
             guard let earliest = dates.min(by: { leftDate, rightDate in leftDate.date < rightDate.date }),
                   let latest = dates.max(by: { leftDate, rightDate in leftDate.date < rightDate.date }) else { return .null }
             return .duration(BaseDateArithmetic.wallClockDuration(from: earliest.date, to: latest.date, calendar: calendar))
-        case "earliest": return dates.min { leftDate, rightDate in leftDate.date < rightDate.date }.map(BaseValue.date) ?? .null
-        case "latest": return dates.max { leftDate, rightDate in leftDate.date < rightDate.date }.map(BaseValue.date) ?? .null
+        // The date itself, as in Obsidian, also of a column that shows how long ago each is.
+        case "earliest": return dates.min { leftDate, rightDate in leftDate.date < rightDate.date }.map { date in .date(date.withoutRelativeText) } ?? .null
+        case "latest": return dates.max { leftDate, rightDate in leftDate.date < rightDate.date }.map { date in .date(date.withoutRelativeText) } ?? .null
         case "checked": return count { value in value == .boolean(true) }
         case "unchecked": return count { value in value == .boolean(false) }
         case "empty": return count(\.isEmptyValue)
@@ -514,6 +517,8 @@ public enum BaseSummaryCalculator {
             return link.isExternal ? "link:" + link.target : "link:" + BaseEvaluator.normalizedLinkText(link.pathPart)
         case .file(let path):
             return "file:" + path.rawValue
+        case .date(let date):
+            return value.typeName + ":" + BaseValue.date(date.withoutRelativeText).displayText
         default:
             return value.typeName + ":" + value.displayText
         }

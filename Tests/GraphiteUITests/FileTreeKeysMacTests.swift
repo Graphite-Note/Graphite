@@ -19,6 +19,7 @@ import SwiftUI
 import XCTest
 import GraphiteApple
 import GraphiteCore
+import GraphiteIndex
 @testable import GraphiteUI
 import GraphiteTestSupport
 
@@ -74,6 +75,137 @@ final class FileTreeKeysMacTests: XCTestCase {
         try press(FileTreeKey.returnKeyCode, modifiers: [], of: outlineView)
         let fieldEditor = try XCTUnwrap(outlineView.window?.firstResponder as? NSTextView, "Return starts the row's name field.")
         XCTAssertEqual(fieldEditor.string, "Course", "Return renames the folder picked, not the open note.")
+    }
+
+    /// After a deletion the open note's row, or the next tab's, was highlighted, so a second ⌘⌫ deleted that note. As in
+    /// Finder, nothing is, until a file is opened.
+    func testNothingIsHighlightedAfterADeletion() async throws {
+        let (workspace, vault, outlineView) = try await showTree(files: ["Lecture.md", "Notes.md", "Summary.md"], folders: ["Course"])
+        let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
+        workspace.vaultSettings.deletionMethod = .vaultTrash
+        await workspace.open(try VaultPath("Notes.md"))
+        await workspace.open(try VaultPath("Lecture.md"), placement: .newTab)
+        try await waitUntil("the open note's row is selected") { outlineView.selectedRow == 1 }
+
+        // A folder, beside the open note.
+        try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 0, of: outlineView)
+        try await waitUntil("the folder left the list") { outlineView.numberOfRows == 3 }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(outlineView.selectedRow, -1)
+        XCTAssertFalse(controller.answer(.delete), "Nothing is chosen, so nothing more is deleted.")
+        XCTAssertEqual(workspace.fileTreeKeyboardSelection, [])
+
+        // The open note itself, whose tab gives way to the other one's.
+        try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 0, of: outlineView)
+        try await waitUntil("the other tab is in front") { outlineView.numberOfRows == 2 && workspace.selection?.name == "Notes.md" }
+        try await waitUntil("the tree knows the other tab") { controller.state.selection?.name == "Notes.md" }
+        XCTAssertEqual(outlineView.selectedRow, -1)
+        XCTAssertFalse(controller.answer(.delete))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Notes.md").path))
+
+        await workspace.open(try VaultPath("Summary.md"))
+        try await waitUntil("a file opened is highlighted again") { outlineView.selectedRow == 1 }
+    }
+
+    /// With nothing highlighted, AppKit's down arrow goes to the first row and its up arrow to the last, which opened a file
+    /// far from the one deleted.
+    func testTheArrowKeysGoOnFromWhereTheDeletedItemWas() async throws {
+        let (workspace, _, outlineView) = try await showTree(files: ["Algebra.md", "Biology.md", "Chemistry.md", "Drawing.md"])
+        workspace.vaultSettings.deletionMethod = .vaultTrash
+        try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 2, of: outlineView)
+        try await waitUntil("the note left the list") { outlineView.numberOfRows == 3 }
+        XCTAssertEqual(outlineView.selectedRow, -1)
+        try press(FileTreeKey.downArrowKeyCode, modifiers: [.function, .numericPad], of: outlineView)
+        XCTAssertEqual(workspace.fileTreeKeyboardSelection.map(\.path.name), ["Drawing.md"])
+        try await waitUntil("the row's note opens") { workspace.selection?.name == "Drawing.md" }
+
+        try press(FileTreeKey.deleteKeyCode, modifiers: .command, of: outlineView)
+        try await waitUntil("the last note left the list") { outlineView.numberOfRows == 2 }
+        try press(FileTreeKey.upArrowKeyCode, modifiers: [.function, .numericPad], of: outlineView)
+        XCTAssertEqual(workspace.fileTreeKeyboardSelection.map(\.path.name), ["Biology.md"])
+    }
+
+    /// The highlight went to the open note, or stayed for the next tab's, when the highlighted item left the list by another
+    /// app's doing: while the tree has the keyboard, it goes only where the person picks.
+    func testNothingIsHighlightedAfterAnotherAppDeletesTheHighlightedFolder() async throws {
+        let (workspace, vault, outlineView) = try await showTree(files: ["Algebra.md", "Zoology.md"], folders: ["Biology", "Course"])
+        await workspace.open(try VaultPath("Zoology.md"))
+        try await waitUntil("the open note's row is selected") { outlineView.selectedRow == 3 }
+        outlineView.window?.makeFirstResponder(outlineView)
+        outlineView.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("Course"))
+        await workspace.refreshDirectory()
+        try await waitUntil("the folder left the list") { outlineView.numberOfRows == 3 }
+        await ManualClock.letResumedTasksRun()
+        XCTAssertEqual(outlineView.selectedRow, -1)
+        XCTAssertEqual(workspace.fileTreeKeyboardSelection, [])
+        try press(FileTreeKey.upArrowKeyCode, modifiers: [.function, .numericPad], of: outlineView)
+        XCTAssertEqual(workspace.fileTreeKeyboardSelection.map(\.path.name), ["Biology"], "The arrows go on from its place.")
+
+        outlineView.deselectAll(nil)
+        outlineView.window?.makeFirstResponder(nil)
+        XCTAssertEqual(outlineView.selectedRow, 2, "Without the keyboard the open note is highlighted.")
+    }
+
+    /// A folder folded with the highlight in it, by its triangle or by Collapse All, gave the highlight to the open note.
+    func testNothingIsHighlightedAfterTheHighlightedRowsFolderCloses() async throws {
+        let (workspace, _, outlineView) = try await showTree(files: ["Course/Week 1.md", "Notes.md"], folders: ["Course", "Course/Labs"])
+        let course = try VaultPath("Course")
+        await workspace.open(try VaultPath("Notes.md"))
+        for collapsesAll in [false, true] {
+            workspace.expandedFolders = [course]
+            // Course, Labs, Week 1, Notes.
+            try await waitUntil("the folder is open") { outlineView.numberOfRows == 4 }
+            outlineView.window?.makeFirstResponder(outlineView)
+            outlineView.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+            if collapsesAll { workspace.collapseAllFolders() } else { outlineView.collapseItem(outlineView.item(atRow: 0)) }
+            try await waitUntil("the folder is closed") { outlineView.numberOfRows == 2 && workspace.expandedFolders.isEmpty }
+            await workspace.refreshDirectory()
+            await ManualClock.letResumedTasksRun()
+            XCTAssertEqual(outlineView.selectedRow, -1, "Collapse All: \(collapsesAll)")
+            XCTAssertEqual(workspace.fileTreeKeyboardSelection, [])
+            try press(FileTreeKey.upArrowKeyCode, modifiers: [.function, .numericPad], of: outlineView)
+            XCTAssertEqual(workspace.fileTreeKeyboardSelection.map(\.path), [course], "The arrows go on from the closed folder.")
+        }
+    }
+
+    /// The open note moved to another folder left the highlight, and so the next ⌘⌫, to whatever row came next.
+    func testNothingIsHighlightedAfterAMoveUntilTheFileIsRevealed() async throws {
+        let (workspace, vault, outlineView) = try await showTree(files: ["Lecture.md", "Notes.md"], folders: ["Course"])
+        let indexFolder = try TemporaryVault.make(prefix: "TreeKeysIndex", for: self).root
+        let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
+        _ = try await index.reconcile(root: vault)
+        workspace.index = index
+        workspace.hasCompletedIndexScan = true
+        let lecture = try VaultPath("Lecture.md"), course = try VaultPath("Course"), movedLecture = try VaultPath("Course/Lecture.md")
+        await workspace.open(lecture)
+        try await waitUntil("the open note's row is selected") { outlineView.selectedRow == 1 }
+        outlineView.window?.makeFirstResponder(outlineView)
+        // The folder is open, so the moved note has a row to highlight.
+        workspace.expandedFolders = [course]
+
+        await workspace.move(lecture, into: course)
+        XCTAssertEqual(workspace.selection, movedLecture)
+        try await waitUntil("the note is listed in its new folder") {
+            outlineView.numberOfRows == 3 && (outlineView.item(atRow: 1) as? FileTreeNode)?.path == movedLecture
+        }
+        await ManualClock.letResumedTasksRun()
+        XCTAssertEqual(outlineView.selectedRow, -1)
+        XCTAssertEqual(workspace.fileTreeKeyboardSelection, [])
+
+        workspace.revealCurrentFile()
+        try await waitUntil("the file asked for is highlighted") { workspace.fileTreeKeyboardSelection.map(\.path) == [movedLecture] }
+    }
+
+    /// The row selected after a deletion is another item's: ⌘⌫ held a moment too long deleted that one too.
+    func testCommandDeleteHeldDownDeletesOnce() async throws {
+        let (workspace, vault, outlineView) = try await showTree(files: ["Lecture.md", "Notes.md"])
+        workspace.vaultSettings.deletionMethod = .permanent
+        try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 0, isRepeat: true, of: outlineView)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertNil(workspace.pendingDeletion, "A repeat of the key asks for nothing.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Lecture.md").path))
+        XCTAssertFalse(FileTreeKey.isRepeat(nil), "A menu item chosen with the pointer deletes.")
     }
 
     func testCommandDeleteMovesToTheVaultsTrashAtOnceAndEditUndoPutsItBack() async throws {
@@ -257,12 +389,12 @@ final class FileTreeKeysMacTests: XCTestCase {
 
     // MARK: Support
 
-    private func press(_ keyCode: UInt16, modifiers: NSEvent.ModifierFlags, onRow row: Int? = nil, of outlineView: NSOutlineView) throws {
+    private func press(_ keyCode: UInt16, modifiers: NSEvent.ModifierFlags, onRow row: Int? = nil, isRepeat: Bool = false, of outlineView: NSOutlineView) throws {
         if let row { outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
         outlineView.window?.makeFirstResponder(outlineView)
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
                                                    windowNumber: outlineView.window?.windowNumber ?? 0, context: nil, characters: "",
-                                                   charactersIgnoringModifiers: "", isARepeat: false, keyCode: keyCode))
+                                                   charactersIgnoringModifiers: "", isARepeat: isRepeat, keyCode: keyCode))
         outlineView.keyDown(with: event)
     }
 

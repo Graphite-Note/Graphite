@@ -97,9 +97,9 @@ public struct CanvasNode: Identifiable, Equatable, Sendable {
     }
 
     /// Unique among the cards Graphite shows. It is the card's `id` in the file, except
-    /// for a card whose `id` another card before it already has.
+    /// for a card whose `id` another card before it already has, or that has none.
     public let id: String
-    /// The card's `id` as the file writes it, which connections name.
+    /// The card's `id` as the file writes it, which connections name; empty for a card without one.
     public let identifierInFile: String
     public var content: Content
     public var frame: CGRect
@@ -163,13 +163,15 @@ public struct CanvasFile: Sendable {
     /// For each of `nodes`, its place in the file's `nodes` list.
     let nodeElementIndexes: [Int]
     let edgeElementIndexes: [Int]
-    /// Entries of `nodes` in the file that are not cards Graphite can show: no `id`, or
+    /// Entries of `nodes` in the file that are not cards Graphite can show: no object, or
     /// no usable position and size. They stay in the file.
     public let unreadableNodeCount: Int
     public let unreadableEdgeCount: Int
     private let nodeIndexesByIdentifier: [String: Int]
     private let edgeIndexesByIdentifier: [String: Int]
     private let nodeIndexesByIdentifierInFile: [String: Int]
+    /// Every `id` that two cards, or two connections, both have.
+    private let sharedIdentifiers: Set<String>
 
     /// The file's bytes, exactly.
     public var data: Data { Data(bytes) }
@@ -197,13 +199,18 @@ public struct CanvasFile: Sendable {
 
         var readNodes: [CanvasNode] = [], readNodeElementIndexes: [Int] = []
         var nodeIndexesByIdentifier: [String: Int] = [:], nodeIndexesByIdentifierInFile: [String: Int] = [:]
+        var sharedIdentifiers: Set<String> = []
         for (elementIndex, value) in nodeValues.enumerated() {
-            guard let identifierInFile = value.member("id")?.value.string, let frame = Self.frame(of: value) else { continue }
-            var identifier = identifierInFile
-            if nodeIndexesByIdentifier[identifier] != nil { identifier = Self.distinctIdentifier(identifierInFile, elementIndex: elementIndex, taken: nodeIndexesByIdentifier) }
+            guard let frame = Self.frame(of: value) else { continue }
+            let writtenIdentifier = value.identifier
+            let identifier = Self.distinctIdentifier(writtenIdentifier, elementIndex: elementIndex, taken: nodeIndexesByIdentifier)
             nodeIndexesByIdentifier[identifier] = readNodes.count
-            if nodeIndexesByIdentifierInFile[identifierInFile] == nil { nodeIndexesByIdentifierInFile[identifierInFile] = readNodes.count }
-            readNodes.append(CanvasNode(id: identifier, identifierInFile: identifierInFile, content: Self.content(of: value), frame: frame,
+            if let writtenIdentifier {
+                if nodeIndexesByIdentifierInFile[writtenIdentifier] == nil {
+                    nodeIndexesByIdentifierInFile[writtenIdentifier] = readNodes.count
+                } else { sharedIdentifiers.insert(writtenIdentifier) }
+            }
+            readNodes.append(CanvasNode(id: identifier, identifierInFile: writtenIdentifier ?? "", content: Self.content(of: value), frame: frame,
                                         color: value.member("color").flatMap { member in CanvasColor(jsonValue: member.value) }))
             readNodeElementIndexes.append(elementIndex)
         }
@@ -211,19 +218,12 @@ public struct CanvasFile: Sendable {
         var readEdges: [CanvasEdge] = [], readEdgeElementIndexes: [Int] = []
         var edgeIndexesByIdentifier: [String: Int] = [:]
         for (elementIndex, value) in edgeValues.enumerated() {
-            guard let identifierInFile = value.member("id")?.value.string, let fromNode = value.member("fromNode")?.value.string,
-                  let toNode = value.member("toNode")?.value.string else { continue }
-            var identifier = identifierInFile
-            if edgeIndexesByIdentifier[identifier] != nil { identifier = Self.distinctIdentifier(identifierInFile, elementIndex: elementIndex, taken: edgeIndexesByIdentifier) }
+            let writtenIdentifier = value.identifier
+            let identifier = Self.distinctIdentifier(writtenIdentifier, elementIndex: elementIndex, taken: edgeIndexesByIdentifier)
+            guard let edge = Self.edge(of: value, identifier: identifier) else { continue }
             edgeIndexesByIdentifier[identifier] = readEdges.count
-            readEdges.append(CanvasEdge(
-                id: identifier, fromNode: fromNode, toNode: toNode,
-                fromSide: value.member("fromSide")?.value.string.flatMap(CanvasSide.init(rawValue:)),
-                toSide: value.member("toSide")?.value.string.flatMap(CanvasSide.init(rawValue:)),
-                fromEnd: value.member("fromEnd")?.value.string.flatMap(CanvasEdgeEnd.init(rawValue:)) ?? .none,
-                toEnd: value.member("toEnd")?.value.string.flatMap(CanvasEdgeEnd.init(rawValue:)) ?? .arrow,
-                color: value.member("color").flatMap { member in CanvasColor(jsonValue: member.value) },
-                label: value.member("label")?.value.string))
+            if let writtenIdentifier, identifier != writtenIdentifier { sharedIdentifiers.insert(writtenIdentifier) }
+            readEdges.append(edge)
             readEdgeElementIndexes.append(elementIndex)
         }
 
@@ -234,6 +234,7 @@ public struct CanvasFile: Sendable {
         self.nodeIndexesByIdentifier = nodeIndexesByIdentifier
         self.edgeIndexesByIdentifier = edgeIndexesByIdentifier
         self.nodeIndexesByIdentifierInFile = nodeIndexesByIdentifierInFile
+        self.sharedIdentifiers = sharedIdentifiers
     }
 
     // MARK: Lookup
@@ -261,7 +262,7 @@ public struct CanvasFile: Sendable {
 
     /// Every `id` the file uses, for cards and connections, so a new one differs from all.
     var identifiersInFile: Set<String> {
-        Set((nodeValues + edgeValues).compactMap { value in value.member("id")?.value.string })
+        Set((nodeValues + edgeValues).compactMap(\.identifier))
     }
 
     // MARK: Reading
@@ -273,18 +274,48 @@ public struct CanvasFile: Sendable {
         return elements
     }
 
-    /// A key for a card or connection whose `id` another one already has. A control
-    /// character keeps it apart from every `id` Obsidian writes.
-    private static func distinctIdentifier(_ identifierInFile: String, elementIndex: Int, taken: [String: Int]) -> String {
-        var candidate = identifierInFile + "\u{1}" + String(elementIndex)
+    /// The connection as the file has it; nil when it does not name the cards at both ends.
+    private static func edge(of value: CanvasJSONValue, identifier: String) -> CanvasEdge? {
+        guard let fromNode = value.member("fromNode")?.value.writtenIdentifier,
+              let toNode = value.member("toNode")?.value.writtenIdentifier else { return nil }
+        return CanvasEdge(
+            id: identifier, fromNode: fromNode, toNode: toNode,
+            fromSide: value.member("fromSide")?.value.string.flatMap(CanvasSide.init(rawValue:)),
+            toSide: value.member("toSide")?.value.string.flatMap(CanvasSide.init(rawValue:)),
+            fromEnd: value.member("fromEnd")?.value.string.flatMap(CanvasEdgeEnd.init(rawValue:)) ?? .none,
+            toEnd: value.member("toEnd")?.value.string.flatMap(CanvasEdgeEnd.init(rawValue:)) ?? .arrow,
+            color: value.member("color").flatMap { member in CanvasColor(jsonValue: member.value) },
+            label: value.member("label")?.value.string)
+    }
+
+    /// The `id` a card or connection has in the file, or a key of its own where another one already has that `id`, or it
+    /// has none. A control character keeps the key apart from every `id` Obsidian writes.
+    private static func distinctIdentifier(_ writtenIdentifier: String?, elementIndex: Int, taken: [String: Int]) -> String {
+        if let writtenIdentifier, taken[writtenIdentifier] == nil { return writtenIdentifier }
+        var candidate = (writtenIdentifier ?? "") + "\u{1}" + String(elementIndex)
         while taken[candidate] != nil { candidate += "\u{1}" }
         return candidate
     }
 
-    /// The card's position and size, or nil when it has none Graphite can draw.
+    /// Whether a card or connection is known by its place in the file, because it has no `id`, or one that others have
+    /// too. In a file whose order changed, the same identifier can name another card.
+    public func isPlaceIdentifier(_ identifier: String) -> Bool { identifier.contains("\u{1}") || sharedIdentifiers.contains(identifier) }
+
+    /// The types of card the format defines.
+    private static let definedCardTypes: Set<String> = ["text", "file", "link", "group"]
+    /// Where Obsidian puts a card, and how large it shows it, when the file does not say.
+    private static let defaultFrame = CGRect(x: 0, y: 0, width: 100, height: 100)
+
+    /// The card's position and size, or nil when it has none Graphite can draw. A card of a type the format defines
+    /// takes what the file leaves out from `defaultFrame`, as in Obsidian: other tools and hand-written canvases leave
+    /// out a height or a position, and the card and its connections were then missing from the board.
     private static func frame(of value: CanvasJSONValue) -> CGRect? {
-        guard let horizontalPosition = value.member("x")?.value.number, let verticalPosition = value.member("y")?.value.number,
-              let width = value.member("width")?.value.number, let height = value.member("height")?.value.number,
+        let takesDefaults = value.member("type")?.value.string.map { type in definedCardTypes.contains(type) } ?? false
+        func measure(_ key: String, otherwise defaultMeasure: CGFloat) -> Double? {
+            value.member(key)?.value.measure ?? (takesDefaults ? Double(defaultMeasure) : nil)
+        }
+        guard let horizontalPosition = measure("x", otherwise: defaultFrame.minX), let verticalPosition = measure("y", otherwise: defaultFrame.minY),
+              let width = measure("width", otherwise: defaultFrame.width), let height = measure("height", otherwise: defaultFrame.height),
               abs(horizontalPosition) <= maximumCoordinate, abs(verticalPosition) <= maximumCoordinate,
               width > 0, height > 0, width <= maximumSideLength, height <= maximumSideLength else { return nil }
         return CGRect(x: horizontalPosition, y: verticalPosition, width: width, height: height)

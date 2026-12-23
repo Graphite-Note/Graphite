@@ -6,7 +6,7 @@
  *              and settings pages, each starting plugins that wait for their first use.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -21,15 +21,25 @@ extension CommunityPluginHost {
         guard isRuntimeRunning else { return }
         await waitForQueuedInsertions()
         await saveFocusedNote()
+        await tellProblem(running: command.name, of: command.pluginIdentifier) {
+            let answer = try await send(["operation": "command.run", "commandIdentifier": command.id,
+                                         "activeDocument": activeDocumentDescription(includingEditor: true)])
+            return (answer["outcome"] as? String, answer["message"] as? String)
+        }
+    }
+
+    /// Runs what the person chose in a plugin, and says so when it is not available or the plugin failed at it.
+    private func tellProblem(running name: String, of pluginIdentifier: String?,
+                             _ run: () async throws -> (outcome: String?, message: String?)) async {
         do {
-            let answer = try await send(["operation": "command.run", "commandIdentifier": command.id, "activeDocument": activeDocumentDescription(includingEditor: true)])
-            switch answer["outcome"] as? String {
-            case "unavailable": showNotice("“\(command.name)” is not available here.", pluginIdentifier: command.pluginIdentifier)
-            case "failed": showNotice("“\(command.name)” failed: \(answer["message"] as? String ?? "")", pluginIdentifier: command.pluginIdentifier)
+            let answer = try await run()
+            switch answer.outcome {
+            case "unavailable": showNotice("“\(name)” is not available here.", pluginIdentifier: pluginIdentifier)
+            case "failed": showNotice("“\(name)” failed: \(answer.message ?? "")", pluginIdentifier: pluginIdentifier)
             default: break
             }
         } catch {
-            showNotice(error.localizedDescription, pluginIdentifier: command.pluginIdentifier)
+            showNotice(error.localizedDescription, pluginIdentifier: pluginIdentifier)
         }
     }
 
@@ -41,7 +51,10 @@ extension CommunityPluginHost {
         await waitForQueuedInsertions()
         await saveFocusedNote()
         _ = try? await send(["operation": "workspace.activeDocument", "activeDocument": activeDocumentDescription(includingEditor: true)])
-        _ = try? await send(["operation": "ribbon.run", "ribbonIdentifier": ribbonAction.id])
+        await tellProblem(running: ribbonAction.title, of: ribbonAction.pluginIdentifier) {
+            let answer = try await send(["operation": "ribbon.run", "ribbonIdentifier": ribbonAction.id])
+            return (answer["outcome"] as? String, answer["message"] as? String)
+        }
     }
 
     func show(_ pluginView: CommunityPluginView) async {

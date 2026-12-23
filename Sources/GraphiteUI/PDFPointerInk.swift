@@ -6,8 +6,8 @@
  *              pointer's places on a page, and which strokes of a page's drawing a point of the eraser touches.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 13/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -34,10 +34,10 @@ enum PDFPointerInk {
     static let shortestStepPoints: CGFloat = 0.5
     /// A click with no movement still leaves a dot: its one place is drawn to a second this far away.
     static let dotLengthPoints: CGFloat = 0.01
-    /// How near a stroke the eraser must pass to remove it, beyond the stroke's own half width, in points.
+    /// How near a stroke's ink the eraser must pass to remove it, in points.
     static let eraserReachPoints: CGFloat = 4
-    /// The step at which a stroke's path is followed when the eraser looks for it, in points.
-    private static let hitTestStepPoints: CGFloat = 1
+    /// The least the eraser's way is divided into when it is followed, in points.
+    private static let shortestEraserStepPoints: CGFloat = 1
 
     /// The stroke through the samples, in the drawing space `coordinates` give, with the
     /// style's colour and width; nil without a sample.
@@ -72,7 +72,7 @@ enum PDFPointerInk {
         var touched: [Int] = []
         for (index, stroke) in drawing.strokes.enumerated().reversed() {
             guard stroke.renderBounds.insetBy(dx: -reach, dy: -reach).contains(drawingPoint) else { continue }
-            if passes(stroke, within: reach, of: drawingPoint) { touched.append(index) }
+            if PencilStrokeSampler.showsInk(of: stroke, within: reach, of: drawingPoint) { touched.append(index) }
         }
         return touched
     }
@@ -83,7 +83,7 @@ enum PDFPointerInk {
     static func indicesOfStrokes(in drawing: PKDrawing, alongSegmentFrom startPoint: CGPoint, to endPoint: CGPoint,
                                  reach: CGFloat = eraserReachPoints) -> [Int] {
         let length = hypot(endPoint.x - startPoint.x, endPoint.y - startPoint.y)
-        let stepCount = max(1, Int((length / max(reach, hitTestStepPoints)).rounded(.up)))
+        let stepCount = max(1, Int((length / max(reach, shortestEraserStepPoints)).rounded(.up)))
         var touched: [Int] = []
         for stepIndex in 0...stepCount {
             let fraction = CGFloat(stepIndex) / CGFloat(stepCount)
@@ -91,15 +91,6 @@ enum PDFPointerInk {
             for index in indicesOfStrokes(in: drawing, touching: point, reach: reach) where !touched.contains(index) { touched.append(index) }
         }
         return touched
-    }
-
-    private static func passes(_ stroke: PKStroke, within reach: CGFloat, of drawingPoint: CGPoint) -> Bool {
-        for point in stroke.path.interpolatedPoints(by: .distance(hitTestStepPoints)) {
-            let location = point.location.applying(stroke.transform)
-            let radius = max(point.size.width, point.size.height) / 2 + reach
-            if hypot(location.x - drawingPoint.x, location.y - drawingPoint.y) <= radius { return true }
-        }
-        return false
     }
 
     /// The drawing space of a page: its crop box in points, from its top-left corner, as the

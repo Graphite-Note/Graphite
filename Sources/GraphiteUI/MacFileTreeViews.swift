@@ -27,7 +27,10 @@ final class FileTreeOutlineView: NSOutlineView {
     }
 
     override func keyDown(with event: NSEvent) {
-        guard let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags), controller?.answer(key) == true else {
+        let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags)
+        if key == .delete, FileTreeKey.isRepeat(event) { return }
+        if let isUpArrow = FileTreeKey.isUpArrow(event), controller?.highlightRowBesideLastHighlight(isAbove: isUpArrow) == true { return }
+        guard let key, controller?.answer(key) == true else {
             return super.keyDown(with: event)
         }
     }
@@ -39,12 +42,14 @@ final class FileTreeOutlineView: NSOutlineView {
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
+        controller?.keyboardArrives()
         controller?.publishKeyboardSelection(treeHasKeyboard: true)
         return true
     }
 
     override func resignFirstResponder() -> Bool {
         guard super.resignFirstResponder() else { return false }
+        controller?.keyboardLeaves()
         controller?.publishKeyboardSelection(treeHasKeyboard: false)
         return true
     }
@@ -67,6 +72,22 @@ enum FileTreeKey: Equatable {
     static let returnKeyCode: UInt16 = 36
     static let keypadEnterKeyCode: UInt16 = 76
     static let deleteKeyCode: UInt16 = 51
+    static let downArrowKeyCode: UInt16 = 125
+    static let upArrowKeyCode: UInt16 = 126
+
+    /// Whether an arrow key pressed with no modifier is the up arrow (true) or the down arrow (false); nil for another key.
+    static func isUpArrow(_ event: NSEvent) -> Bool? {
+        guard event.modifierFlags.isDisjoint(with: [.command, .shift, .option, .control]) else { return nil }
+        return event.keyCode == upArrowKeyCode ? true : event.keyCode == downArrowKeyCode ? false : nil
+    }
+
+    /// Whether the event is a key held down. ⌘⌫ deletes once: the row selected after a deletion is another item's, which a
+    /// key held a moment too long deleted as well.
+    static func isRepeat(_ event: NSEvent?) -> Bool {
+        // Only a key's event can be asked whether it repeats.
+        guard let event, event.type == .keyDown else { return false }
+        return event.isARepeat
+    }
 
     init?(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
         let modifiers = modifiers.intersection([.command, .shift, .option, .control])

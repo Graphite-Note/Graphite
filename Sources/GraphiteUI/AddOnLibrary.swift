@@ -5,8 +5,8 @@
  * Description: The add-on packs on this device, those that came with the app included, and their downloads.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 19/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -210,6 +210,8 @@ final class AddOnLibrary {
     /// connection) is a failed connection; "could not save" is for the files on this device.
     static func failure(for error: Error) -> AddOnFailure {
         switch error {
+        case let urlError as URLError where AddOnPackStore.isAboutThisDevicesFiles(urlError):
+            .couldNotSave
         case is URLError:
             .noConnection
         case AddOnPackStore.InstallError.fileDoesNotMatch:

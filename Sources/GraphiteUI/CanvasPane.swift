@@ -6,7 +6,7 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
+ * Version: 0.25
  * Date: 22/12/2026
  */
 
@@ -558,6 +558,25 @@ struct CanvasFilePicker: View {
             case .base, .canvas, .other: false
             }
         }
+
+        /// The only files the index ranks, so files of the other kind that match the words better cannot push these out of
+        /// the limit.
+        private var searchedFileExtensions: Set<String> {
+            switch self {
+            case .note: ["md", "markdown"]
+            case .media: DocumentKind.imageFileExtensions.union(DocumentKind.audioFileExtensions).union(DocumentKind.videoFileExtensions).union(["pdf"])
+            }
+        }
+
+        private static let matchLimit = 200
+
+        /// The files of this kind whose name matches what was typed, best first.
+        func files(matching query: String, in index: VaultIndex) async throws -> [VaultPath] {
+            let matches = try await index.quickSwitcherMatches(for: query, limit: Self.matchLimit, onlyFileExtensions: searchedFileExtensions,
+                                                               alsoMatchesAliases: self == .note)
+            var seenPaths: Set<VaultPath> = []
+            return matches.map(\.path).filter { path in includes(path) && seenPaths.insert(path).inserted }
+        }
     }
 
     @Bindable var workspace: WorkspaceModel
@@ -567,7 +586,6 @@ struct CanvasFilePicker: View {
     @State private var query = ""
     @State private var paths: [VaultPath] = []
     private static let recentFileCount = 30
-    private static let matchLimit = 200
 
     var body: some View {
         NavigationStack {
@@ -607,9 +625,7 @@ struct CanvasFilePicker: View {
                 }
                 do {
                     try await Task.sleep(for: .milliseconds(150))
-                    let matches = try await workspace.index?.quickSwitcherMatches(for: trimmedQuery, limit: Self.matchLimit) ?? []
-                    var seenPaths: Set<VaultPath> = []
-                    paths = matches.map(\.path).filter { path in kind.includes(path) && seenPaths.insert(path).inserted }
+                    paths = if let index = workspace.index { try await kind.files(matching: trimmedQuery, in: index) } else { [] }
                 } catch is CancellationError {
                 } catch { workspace.errorMessage.report(error) }
             }

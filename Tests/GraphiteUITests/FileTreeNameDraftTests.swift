@@ -56,6 +56,22 @@ final class FileTreeNameDraftTests: XCTestCase {
         XCTAssertNotNil(try newItem(.folder, names: ["Week 2"]).problem(typed: "WEEK 2"))
     }
 
+    /// A name typed or pasted with the new file's extension made "Groceries.md.md", and one already in the folder was not
+    /// found to be there.
+    func testATypedExtensionOfTheNewFileIsNotDoubled() throws {
+        let course = try VaultPath("Course")
+        XCTAssertEqual(try newItem(.note).outcome(typed: "Groceries.md", endedBy: .returnKey), .create(.note, name: "Groceries", in: course))
+        XCTAssertEqual(try newItem(.canvas).outcome(typed: "Map.CANVAS ", endedBy: .focusLeft), .create(.canvas, name: "Map", in: course))
+        XCTAssertNotNil(try newItem(.note, names: ["Groceries.md"]).problem(typed: "groceries.md"))
+        XCTAssertEqual(try newItem(.note).outcome(typed: "Version 1.2", endedBy: .returnKey), .create(.note, name: "Version 1.2", in: course))
+        XCTAssertEqual(try newItem(.folder).outcome(typed: "Old.md", endedBy: .returnKey), .create(.folder, name: "Old.md", in: course),
+                       "A folder has no extension to add.")
+
+        XCTAssertEqual(CreationKind.note.chosenName(typed: " Groceries.md "), "Groceries", "The sheets name files the same way.")
+        XCTAssertEqual(CreationKind.notebook.chosenName(typed: "Physics.pdf"), "Physics")
+        XCTAssertEqual(CreationKind.base.chosenName(typed: ".base"), "Untitled")
+    }
+
     /// A note's name may not hold what breaks links; a base's may.
     func testANotesNameKeepsLinksWorking() throws {
         XCTAssertNotNil(try newItem(.note).problem(typed: "C# notes"))

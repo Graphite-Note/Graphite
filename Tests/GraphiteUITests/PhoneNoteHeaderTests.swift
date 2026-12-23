@@ -181,6 +181,7 @@ final class PhoneNoteHeaderTests: XCTestCase {
         XCTAssertFalse(opens("## Recipes", withName: "Recipes"))
         XCTAssertFalse(opens("", withName: "Untitled"))
         XCTAssertFalse(opens("---\ntags: [a]\n", withName: "Notes"))
+        XCTAssertTrue(opens("---\r\ncover: x.png\r\n---\r\n\r\n# Recipes\r\nText", withName: "Recipes"), "A note written on Windows.")
     }
 
     /// The note's pane follows the opening heading, to leave out a title that repeats it. Following the text there rebuilt

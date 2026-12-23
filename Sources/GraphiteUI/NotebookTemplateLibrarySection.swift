@@ -7,8 +7,8 @@
  *              deletes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 11/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -74,7 +74,18 @@ struct NotebookTemplateLibrarySection: View {
             Task { await open(photo) }
         }
         .onChange(of: model.contents) { keepChosenTemplateListed() }
+        .modifier(LinkUpdateQuestion(question: questionLeftByEditor, vaultName: "the vault") { question, answer in model.answer(question, answer) })
         .modifier(TemplateLibraryAlerts(model: model, problem: $problem))
+    }
+
+    /// "Update links?" about a template of this kind whose rename or move was still being prepared when Edit was closed.
+    private var questionLeftByEditor: Binding<PendingMove?> {
+        Binding {
+            guard !showsEditor, let question = model.linkQuestion, model.contents?.template(at: question.path)?.kind == kind else { return nil }
+            return question
+        } set: { question in
+            if question == nil { model.linkQuestion = nil }
+        }
     }
 
     /// "Covers" and "Paper", named as the folders they come from, so the folder is found in Files.

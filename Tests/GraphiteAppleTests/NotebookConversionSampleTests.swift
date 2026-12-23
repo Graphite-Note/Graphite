@@ -286,7 +286,7 @@ final class NotebookConversionSampleTests: XCTestCase {
         switch entry {
         case .elementsNotYetConverted, .tapeLeftOut, .olderVaryingWidthInkLeftOut, .pictureFilesMissing, .picturesNotDecodable, .backgroundFileMissing,
              .paperRulingNotDrawn, .highlighterNotMultiplied, .pencilTextureNotKept, .textStylesNotKept, .fontsReplaced, .stickyNotesAsTextBoxes,
-             .textBoxesNotPlaced:
+             .textBoxesNotPlaced, .pageSizeAdjusted, .pointsFarOutsidePageLeftOut, .strokesBeyondPagesLeftOut, .picturesBeyondPagesLeftOut:
             true
         case .shapesDrawnAsInk, .dashesNotKept, .picturesMovedUnderInk, .animatedPicturesKeptStill, .pageWidthAssumed,
              .recordingFilesMissing, .recordingsNotCopied, .recordingTimingNotKept, .outlineEntriesWithoutPage, .pageWithoutPaper, .pageGeometryUnknown,

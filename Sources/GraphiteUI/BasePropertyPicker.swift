@@ -38,7 +38,9 @@ struct BasePropertyPicker: View {
                     .frame(minHeight: BaseControlPanelChrome.rowMinimumHeight)
             }
             if listed.recent.isEmpty && listed.sections.isEmpty {
-                Text("No property is called “\(searchText)”.").foregroundStyle(.secondary)
+                // Nothing typed: the choices are still being read, or each is excluded.
+                let isSearching = !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+                Text(isSearching ? "No property is called “\(searchText)”." : "No properties to choose.").foregroundStyle(.secondary)
             }
             if !listed.recent.isEmpty {
                 Section("Recent") { ForEach(listed.recent) { choice in row(choice) } }
@@ -51,7 +53,8 @@ struct BasePropertyPicker: View {
     }
 
     private func row(_ choice: BasePropertyChoice) -> some View {
-        Button {
+        let isSelected = choice.property.ignoringCapitals == selected?.ignoringCapitals
+        return Button {
             isSearchFocused = false
             choose(choice.property)
             if dismissesOnChoice { dismiss() }
@@ -63,7 +66,7 @@ struct BasePropertyPicker: View {
                 Text(choice.title).foregroundStyle(Color.primary)
                 Spacer(minLength: 8)
                 Text(choice.typeTitle).font(.footnote).foregroundStyle(.secondary)
-                if choice.property == selected {
+                if isSelected {
                     Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold)
                 }
             }
@@ -71,6 +74,6 @@ struct BasePropertyPicker: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel("\(choice.title), \(choice.typeTitle)")
-        .accessibilityAddTraits(choice.property == selected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -301,4 +301,114 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         try await assertBothKept("[[Talk]]\nAgain [[Talk]]\n", in: note)
         withExtendedLifetime(owner) {}
     }
+
+    /// Share read the file of a note open in another window only, without what was typed there since its last save.
+    func testANoteSharedFromAnotherWindowHasWhatIsBeingTyped() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Source.md", containing: "Saved.\n", thenTyping: "Just typed.\n")
+
+        let sharing = NoteSharing(source: try XCTUnwrap(otherWindow.noteShareSource(for: note.path)))
+        await sharing.readNote()
+        sharing.choose(.markdownFile)
+        try await waitUntil("the note is ready") { sharing.parcel != nil }
+
+        XCTAssertEqual(sharing.parcel?.text, "Saved.\nJust typed.\n")
+        try await assertBothKept("Saved.\nJust typed.\n", in: note)
+        sharing.shareSheetClosed(sent: false)
+        withExtendedLifetime(owner) {}
+    }
+
+    /// The note waits in the other window for an answer about two versions, so what is typed there is in no file.
+    func testANoteInConflictInAnotherWindowIsNotSharedWithoutAWord() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Source.md", containing: "Saved.\n", thenTyping: "Just typed.\n")
+        try Data("Another app's.\n".utf8).write(to: vault.appendingPathComponent("Source.md"))
+        await note.checkExternalChange()
+        XCTAssertTrue(note.hasExternalConflict)
+
+        let sharing = NoteSharing(source: try XCTUnwrap(otherWindow.noteShareSource(for: note.path)))
+        await sharing.readNote()
+
+        guard case .failed(let message) = sharing.phase else { return XCTFail("The text typed would be missing from what is shared.") }
+        XCTAssertEqual(message, NoteShareWording.unsavedNote)
+        withExtendedLifetime(owner) {}
+    }
+
+    /// A folder of the vault can be open in another window as a vault of its own.
+    func testAFolderCopiedHasWhatIsBeingTypedWhereItIsAVaultOfItsOwn() async throws {
+        let course = vault.appendingPathComponent("Course", isDirectory: true)
+        try FileManager.default.createDirectory(at: course, withIntermediateDirectories: true)
+        try Data("Saved.".utf8).write(to: course.appendingPathComponent("Week.md"))
+        let window = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await window.openFolderAsVault(vault)
+        let windowOnTheFolder = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await windowOnTheFolder.openFolderAsVault(course)
+        await windowOnTheFolder.open(try VaultPath("Week.md"))
+        let note = try XCTUnwrap(windowOnTheFolder.markdownSession)
+        note.text = "Saved. Just typed."
+
+        await window.duplicate([try VaultPath("Course")])
+
+        XCTAssertNil(window.errorMessage)
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Course 1/Week.md"), encoding: .utf8), "Saved. Just typed.")
+        withExtendedLifetime(windowOnTheFolder) {}
+    }
+
+    /// Share… and Make a Copy took the canvas as its file was, without the card just typed in the other window.
+    func testACanvasSharedOrCopiedFromAnotherWindowHasTheCardJustTyped() async throws {
+        try Data(#"{"nodes":[],"edges":[]}"#.utf8).write(to: vault.appendingPathComponent("Board.canvas"))
+        let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await otherWindow.openFolderAsVault(vault)
+        let owner = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await owner.openFolderAsVault(vault)
+        try await waitUntil("the vault to be read") { otherWindow.hasCompletedIndexScan }
+        let board = try VaultPath("Board.canvas")
+        await owner.open(board)
+        let canvas = try XCTUnwrap(owner.canvasSession)
+        canvas.isWriting = true
+        let firstCard = try XCTUnwrap(canvas.addTextCard())
+        canvas.updateTextEdit("Copied")
+
+        await otherWindow.duplicate([board])
+
+        XCTAssertNil(otherWindow.errorMessage)
+        let copy = try CanvasFile(data: Data(contentsOf: vault.appendingPathComponent("Board 1.canvas")))
+        XCTAssertEqual(copy.node(withIdentifier: firstCard)?.content, .text("Copied"))
+
+        canvas.updateTextEdit("Shared")
+        XCTAssertTrue(canvas.hasUnsavedChanges)
+        await otherWindow.shareFiles(at: [board])
+
+        XCTAssertNil(otherWindow.errorMessage)
+        XCTAssertEqual(otherWindow.fileShareRequest?.locations.map(\.lastPathComponent), ["Board.canvas"])
+        let shared = try CanvasFile(data: Data(contentsOf: vault.appendingPathComponent("Board.canvas")))
+        XCTAssertEqual(shared.node(withIdentifier: firstCard)?.content, .text("Shared"))
+    }
+
+    /// A canvas saves a moment after its last change too: the move rewrote its card under it, and the window asked which of
+    /// two versions to keep. The link still being typed in its text card kept the old name.
+    func testAFileRenamedInAnotherWindowUpdatesACanvasWithUnsavedEdits() async throws {
+        try Data(##"{"nodes":[{"id":"1000000000000001","type":"file","file":"Lecture.md","x":0,"y":0,"width":400,"height":400}],"edges":[]}"##.utf8)
+            .write(to: vault.appendingPathComponent("Board.canvas"))
+        let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await otherWindow.openFolderAsVault(vault)
+        let owner = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await owner.openFolderAsVault(vault)
+        try await waitUntil("the vault to be read") { otherWindow.hasCompletedIndexScan }
+        await owner.open(try VaultPath("Board.canvas"))
+        let canvas = try XCTUnwrap(owner.canvasSession)
+        canvas.isWriting = true
+        let card = try XCTUnwrap(canvas.addTextCard())
+        canvas.updateTextEdit("See [[Lecture]]")
+        XCTAssertTrue(canvas.hasUnsavedChanges)
+        otherWindow.vaultSettings.updatesLinksAutomatically = true
+
+        await otherWindow.rename(notePath, to: "Talk")
+
+        XCTAssertNil(otherWindow.errorMessage)
+        await canvas.checkExternalChange()
+        XCTAssertFalse(canvas.hasExternalConflict)
+        let savedCanvas = try CanvasFile(data: Data(contentsOf: vault.appendingPathComponent("Board.canvas")))
+        XCTAssertEqual(savedCanvas.node(withIdentifier: "1000000000000001")?.content, .file(path: "Talk.md", subpath: nil))
+        XCTAssertEqual(savedCanvas.node(withIdentifier: card)?.content, .text("See [[Talk]]"))
+        XCTAssertEqual(canvas.file.data, savedCanvas.data, "The window shows the canvas as it is now.")
+    }
 }

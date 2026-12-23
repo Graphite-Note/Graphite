@@ -122,11 +122,11 @@ final class NotePresentationExternalDisplayHostedTests: XCTestCase {
     }
 
     private static func touchSurface(in view: UIView) -> PresentationTouchSurfaceView? {
-        (view as? PresentationTouchSurfaceView) ?? view.subviews.lazy.compactMap(touchSurface(in:)).first
+        (view as? PresentationTouchSurfaceView) ?? view.subviews.lazy.map(touchSurface(in:)).first { found in found != nil } ?? nil
     }
 
     private static func marksLayer(in view: UIView) -> PresentationMarksView? {
-        (view as? PresentationMarksView) ?? view.subviews.lazy.compactMap(marksLayer(in:)).first
+        (view as? PresentationMarksView) ?? view.subviews.lazy.map(marksLayer(in:)).first { found in found != nil } ?? nil
     }
 }
 #endif

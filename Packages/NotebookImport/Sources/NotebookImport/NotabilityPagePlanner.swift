@@ -29,8 +29,8 @@ public enum NotabilityPagePlanner {
             return .leftOut(sourcePageNumber: page.pageNumber, report: tally.report)
         }
         let transform = PageTransform(topInUnits: page.topInUnits, pointsPerUnit: pointsPerUnit)
-        let background = background(of: page.pageNumber, note: note, tally: &tally)
-        let strokes = strokes(of: page, transform: transform, pageHeightInPoints: pageSize.height, tally: &tally)
+        var background = background(of: page.pageNumber, note: note, tally: &tally)
+        let strokes = strokes(of: page, transform: transform, geometry: note.pageGeometry, pageHeightInPoints: pageSize.height, tally: &tally)
         var flowingText: ImportedFlowingText?
         if page.pageNumber == 1 {
             if note.reflowState == .reflowable { tally.add(.pageWidthAssumed) }
@@ -39,32 +39,45 @@ public enum NotabilityPagePlanner {
             flowingText = NotabilityTextPlanner.flowingText(of: note.typedText, pageSize: pageSize, pointsPerUnit: pointsPerUnit,
                                                             continuationBackground: continuationBackground, tally: &tally)
         }
-        return .planned(ImportedPagePlan(sourcePageNumber: page.pageNumber, sizeInPoints: pageSize, background: background, strokes: strokes,
-                                         pictures: pictures(of: page, transform: transform), flowingText: flowingText,
+        let pictures = pictures(of: page, transform: transform)
+        let recordedPaperColor = paperColor(of: note)
+        if isWithoutItsPDFFile(page.pageNumber, note: note) {
+            // The ink was written on the PDF's page: the note's own paper stays only where that ink shows on it.
+            let visiblePaperColor = ImportedReplacementPaper.color(recordedPaperColor: recordedPaperColor, strokes: strokes, pictures: pictures,
+                                                                   textBoxes: [], flowingText: flowingText?.runs ?? [])
+            if visiblePaperColor != recordedPaperColor { background = .plainColor(visiblePaperColor) }
+        }
+        return .planned(ImportedPagePlan(sourcePageNumber: page.pageNumber, sizeInPoints: pageSize, background: background,
+                                         recordedPaperColor: recordedPaperColor, strokes: strokes,
+                                         pictures: pictures, flowingText: flowingText,
                                          isBookmarked: isBookmarked(page.pageNumber, note: note), report: tally.report))
     }
 
     /// The page's curves in drawing order, each shape drawn just before the first curve its `drawnBeforeCurveIndex`
     /// does not pass (a shape drawn after the page's last curve comes last). A shape that is not a line, or has no
-    /// width, is counted as left out.
-    private static func strokes(of page: NotabilityPage, transform: PageTransform, pageHeightInPoints: Double,
+    /// width, is counted as left out. What reaches beyond the note's pages is named once for the whole note
+    /// (`NotabilityNoteReader.contentBeyondPages`), not on each page it is on.
+    private static func strokes(of page: NotabilityPage, transform: PageTransform, geometry: NotabilityPageGeometry, pageHeightInPoints: Double,
                                 tally: inout ImportReportTally) -> [ImportedStroke] {
         var pendingShapes = page.shapes.enumerated().sorted { first, second in
             (first.element.drawnBeforeCurveIndex, first.offset) < (second.element.drawnBeforeCurveIndex, second.offset)
         }.map(\.element)[...]
+        let placement = NotabilityPagePlacement(geometry: geometry)
         var strokes: [ImportedStroke] = []
         func drawShapes(before curveIndex: Int?) {
             while let shape = pendingShapes.first, curveIndex.map({ index in shape.drawnBeforeCurveIndex <= index }) ?? true {
                 pendingShapes.removeFirst()
-                strokes += shapeStrokes(shape, transform: transform, pageHeightInPoints: pageHeightInPoints, tally: &tally)
+                let planned = shapeStrokes(shape, transform: transform, pageHeightInPoints: pageHeightInPoints, tally: &tally)
+                strokes += tally.usableStrokes(of: planned, isNamedElsewhere: placement.reachesBeyondPages(NotabilityPagePlacement.verticalExtent(of: shape)))
             }
         }
         for curve in page.curves {
             drawShapes(before: curve.index)
             if case .unknown(let rawStyle) = curve.style { tally.add(.notabilityReadingIssue(.curveStyleUnknown(rawStyle: rawStyle))) }
             if curve.style == .highlighter { tally.count(.highlighter) }
-            strokes += NotabilityCurveSampling.strokes(for: curve, transform: transform.point, pointsPerUnit: transform.pointsPerUnit,
-                                                       pageHeightInPoints: pageHeightInPoints)
+            let planned = NotabilityCurveSampling.strokes(for: curve, transform: transform.point, pointsPerUnit: transform.pointsPerUnit,
+                                                          pageHeightInPoints: pageHeightInPoints)
+            strokes += tally.usableStrokes(of: planned, isNamedElsewhere: placement.reachesBeyondPages(NotabilityPagePlacement.verticalExtent(of: curve)))
         }
         drawShapes(before: nil)
         return strokes
@@ -103,12 +116,22 @@ public enum NotabilityPagePlanner {
         note.importedPDFPages.contains { importedPage in importedPage.documentPageNumber == pageNumber && importedPage.isBookmarked }
     }
 
+    private static func paperColor(of note: NotabilityNote) -> NotebookImportColor {
+        note.paper.identifier == .legacyBlack ? black : white
+    }
+
+    /// The page was made from a PDF's page, and the note names no file for that PDF.
+    private static func isWithoutItsPDFFile(_ pageNumber: Int, note: NotabilityNote) -> Bool {
+        let importedPage = note.importedPDFPages.first { importedPage in importedPage.documentPageNumber == pageNumber }
+        return importedPage.map { importedPage in importedPage.pdfFile == nil } ?? false
+    }
+
     private static func background(of pageNumber: Int, note: NotabilityNote, tally: inout ImportReportTally) -> ImportedPageBackground {
         if let importedPage = note.importedPDFPages.first(where: { importedPage in importedPage.documentPageNumber == pageNumber }) {
             if let pdfFile = importedPage.pdfFile { return .pdfPage(ImportedSourceFile(path: pdfFile), pageNumber: importedPage.pdfPageNumber ?? 1) }
             tally.add(.backgroundFileMissing)
         }
-        let paperColor = note.paper.identifier == .legacyBlack ? black : white
+        let paperColor = paperColor(of: note)
         if let ruledPaper = NotabilityPaperRuling.ruledPaper(lineStyle: note.paper.lineStyle, geometry: note.pageGeometry, paperColor: paperColor) {
             return .ruledPaper(ruledPaper)
         }

@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 21/12/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -67,7 +67,7 @@ extension WorkspaceModel {
             return tags.map { tagCount in (tagCount.tag, tagCount.fileCount) }
         }, vaultValues: { [weak self] name, query, limit in
             let values = VaultIndex.propertyValues(await self?.cachedPropertyValues(of: name) ?? [], matching: query, limit: limit)
-            return values.map { value in (value.value, value.fileCount) }
+            return values.map { value in (value.value, value.fileCount, value.isText) }
         }, vaultNames: { [weak self] in
             await self?.cachedPropertySummaries() ?? []
         })
@@ -209,7 +209,7 @@ extension WorkspaceModel {
     /// Renames a property in every note that has it, changing only the name where it is
     /// written. Open notes change through their editors, so each can be undone there;
     /// other notes are written only if they did not change since they were read. Notes
-    /// that could not be renamed are reported and left as they were.
+    /// that could not be renamed are reported and left as they were. Nothing is renamed while the vault is still being read.
     func renameProperty(_ key: String, to newKey: String) async {
         guard let store, let index else { return }
         // Another vault may open meanwhile: this one's folder stays accessible until its last note is written.
@@ -220,15 +220,15 @@ extension WorkspaceModel {
         guard !newName.isEmpty else { errorMessage = "A property needs a name."; return }
         guard newName != key else { return }
         do {
-            try await saveOpenDocuments()
-            let paths = try await index.paths(withPropertyKey: key)
+            guard let paths = try await pathsOfNotesToRename(key, in: store, index: index) else { return }
             var renamedPaths: [VaultPath] = []
             var unchangedNotes: [(path: VaultPath, reason: String)] = []
             for path in paths {
                 do {
                     // Another vault may have opened meanwhile: its open note of the same path is another note, and this
                     // vault's notes, saved before they closed, are then written in their files.
-                    if self.store === store, let session = openNoteTakingChanges(at: path) {
+                    if self.store === store, let session = openNoteTakingChanges(at: path)
+                        ?? openNotesOfEveryWindow(at: path).first(where: { note in !note.hasExternalConflict }) {
                         guard let edit = try PropertyRenaming.edit(renaming: key, to: newName, in: session.text, selection: session.selection) else { continue }
                         session.apply(edit)
                         // An editor applies the edit on its next update and autosaves it like
@@ -265,6 +265,33 @@ extension WorkspaceModel {
                 errorMessage = "“\(key)” was renamed in \(Self.noteCount(renamedPaths.count)), but not in \(Self.noteCount(unchangedNotes.count)):\n" + listed + more
             }
         } catch { errorMessage.report(error) }
+    }
+
+    /// Every note with the property `key`, once what is open is saved and the index has read it; nil when they cannot all be
+    /// found, which is said.
+    private func pathsOfNotesToRename(_ key: String, in store: VaultStore, index: VaultIndex) async throws -> [VaultPath]? {
+        try await saveOpenDocuments()
+        await saveDocumentsOfOtherWindows()
+        // The notes are found through the index: one it has not read would keep the old name, and nobody would hear of it.
+        let isIndexComplete = await isIndexCompleteAfterRunningScan()
+        guard self.store === store else {
+            errorMessage = "“\(key)” was not renamed, because its vault is no longer open here."
+            return nil
+        }
+        guard isIndexComplete else {
+            errorMessage = "Graphite is still reading the vault, so “\(key)” cannot be renamed in every note yet. Try again when reading has finished."
+            return nil
+        }
+        // It reads a saved note a moment later, which is too late for a property just typed.
+        let openNotePaths = openNotesOfEveryWindow(in: store)
+        if !openNotePaths.isEmpty { try await index.refresh(paths: openNotePaths, root: store.root) }
+        return try await index.paths(withPropertyKey: key)
+    }
+
+    /// The notes of the vault open in any window.
+    private func openNotesOfEveryWindow(in store: VaultStore) -> [VaultPath] {
+        let notes = processServices.openNotes.sessions(inFolder: store.root)
+        return Array(Set(notes.compactMap { note in Self.vaultPath(for: note.vaultRoot.appendingPathComponent(note.path.rawValue), root: store.root) }))
     }
 
     private static func noteCount(_ count: Int) -> String { count == 1 ? "1 note" : "\(count) notes" }

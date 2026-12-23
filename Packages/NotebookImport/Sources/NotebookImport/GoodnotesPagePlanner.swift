@@ -10,7 +10,6 @@ import Foundation
 /// Goodnotes draws them.
 public enum GoodnotesPagePlanner {
     static let pointsPerUnit = 6.0 / 11.0
-    private static let white = NotebookImportColor(red: 1, green: 1, blue: 1, alpha: 1)
 
     /// `pageNumber` is the page's place in the notebook, from 1.
     public static func plan(_ page: GoodnotesPage, pageNumber: Int) -> ImportedPageOutcome {
@@ -22,15 +21,22 @@ public enum GoodnotesPagePlanner {
             tally.add(.pageWithoutPaper)
             return .leftOut(sourcePageNumber: pageNumber, report: tally.report)
         }
+        let pageScale = ImportedPageScale(fitting: paper.sizeInPoints)
+        if pageScale.pageSize != paper.sizeInPoints { tally.add(.pageSizeAdjusted) }
+        var content = plannedContent(of: page.elements, tally: &tally)
+        if pageScale.factor != 1 {
+            content = (content.strokes.map(pageScale.stroke), content.pictures.map(pageScale.picture), content.textBoxes.map(pageScale.textBox))
+        }
         let background: ImportedPageBackground
         if let file = paper.attachment?.file {
             background = .pdfPage(ImportedSourceFile(path: file), pageNumber: Int(clamping: paper.pdfPageNumber))
         } else {
-            background = .plainColor(white)
+            // Goodnotes records no paper colour: it is in the PDF that is missing.
+            background = .plainColor(ImportedReplacementPaper.color(recordedPaperColor: nil, strokes: content.strokes, pictures: content.pictures,
+                                                                    textBoxes: content.textBoxes, flowingText: []))
             tally.add(.backgroundFileMissing)
         }
-        let content = plannedContent(of: page.elements, tally: &tally)
-        return .planned(ImportedPagePlan(sourcePageNumber: pageNumber, sizeInPoints: paper.sizeInPoints, background: background,
+        return .planned(ImportedPagePlan(sourcePageNumber: pageNumber, sizeInPoints: pageScale.pageSize, background: background,
                                          strokes: content.strokes, pictures: content.pictures, textBoxes: content.textBoxes,
                                          isBookmarked: page.descriptor.isBookmarked,
                                          report: tally.report))
@@ -47,7 +53,7 @@ public enum GoodnotesPagePlanner {
         for element in elements {
             switch element.content {
             case .stroke(let stroke):
-                let planned = GoodnotesStrokePlanner.strokes(for: stroke, tally: &tally).compactMap { planned in planned.keepingFiniteSamples() }
+                let planned = tally.usableStrokes(of: GoodnotesStrokePlanner.strokes(for: stroke, tally: &tally))
                 if stroke.isHighlighter { highlighterStrokes += planned } else { strokes += planned }
             case .picture(let picture):
                 guard let plannedPicture = GoodnotesPicturePlanner.picture(for: picture, tally: &tally) else { break }

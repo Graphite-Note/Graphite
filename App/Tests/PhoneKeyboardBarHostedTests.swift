@@ -6,16 +6,17 @@
  *              Hide Keyboard apart, Redo faded with nothing to redo, the block button naming the block, the panels in
  *              the keyboard's place, the Aa panel's headings and marks, the block pad's moves, selection mode and a
  *              table's commands, Link to Note's menu on a link, the keyboard's click on each tap and the commit haptic
- *              on each tap that changes the note.
+ *              on each tap that changes the note, and Attach's menu after Bases is turned on or off with the note open.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
 import XCTest
 import UIKit
+import GraphiteCore
 @testable import GraphiteUI
 
 @MainActor
@@ -138,6 +139,33 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
         XCTAssertEqual(paletteOpenings, 1)
         XCTAssertEqual(clickCount, 1, "Commands clicks as a key does.")
         XCTAssertFalse(try button("Commands", in: try showBar(width: 402)).isEnabled, "No palette: Commands is faded.")
+    }
+
+    /// The open note's editor makes its bar once: the menu follows Bases without the note being opened again.
+    func testAttachOffersBaseAsSoonAsBasesIsTurnedOnInTheOpenNoteAndNoLongerOnceItIsOff() async throws {
+        // The bar with the Add menu is the iPhone's; the iPad's row has none.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let vault = try TemporaryVault.make(prefix: "PhoneKeyboardBarHosted", files: ["Note.md": "Words"], for: self)
+        let store = VaultStore(root: vault.root)
+        let path = try VaultPath("Note.md")
+        let session = try MarkdownSession(path: path, snapshot: try await store.read(path), store: store, didSave: { _ in })
+        let editor = NativeMarkdownEditor.Coordinator(session: session, configuration: EditorConfiguration())
+        let textView = MarkdownTextView()
+        func attachMenuTitles() throws -> [String] {
+            editor.updateKeyboardToolbar(of: textView)
+            let bar = try XCTUnwrap(textView.inputAccessoryView as? PhoneKeyboardBar)
+            let sections = try XCTUnwrap(try button("Attach", in: bar).menu).children
+            return sections.flatMap { section in (section as? UIMenu)?.children ?? [] }.compactMap { item in (item as? UIAction)?.title }
+        }
+        editor.actions.offersBase = false
+        XCTAssertEqual(try attachMenuTitles(), ["Link to Note", "Table"])
+        let barWithoutBase = textView.inputAccessoryView
+        XCTAssertEqual(try attachMenuTitles(), ["Link to Note", "Table"])
+        XCTAssertTrue(textView.inputAccessoryView === barWithoutBase, "Nothing changed: the bar stays.")
+        editor.actions.offersBase = true
+        XCTAssertEqual(try attachMenuTitles(), ["Link to Note", "Table", "Base"], "Bases was turned on.")
+        editor.actions.offersBase = false
+        XCTAssertEqual(try attachMenuTitles(), ["Link to Note", "Table"], "Bases was turned off.")
     }
 
     // MARK: The panels in the keyboard's place

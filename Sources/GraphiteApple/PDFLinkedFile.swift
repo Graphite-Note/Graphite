@@ -6,8 +6,8 @@
  *              PDFKit gives such a link without its page; and the place of a PDF that a name stands for.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -61,7 +61,7 @@ public enum PDFLinkedFile {
         return text("UF", in: specification) ?? text("F", in: specification)
     }
 
-    private static func text(_ key: String, in dictionary: CGPDFDictionaryRef) -> String? {
+    static func text(_ key: String, in dictionary: CGPDFDictionaryRef) -> String? {
         var string: CGPDFStringRef?
         guard CGPDFDictionaryGetString(dictionary, key, &string), let string,
               let text = CGPDFStringCopyTextString(string) as String?, !text.isEmpty else { return nil }
@@ -83,20 +83,25 @@ public enum PDFLinkedFile {
     }
 
     private static func fragment(ofPage pageNumber: Int, _ destination: CGPDFArrayRef) -> String {
+        guard let place = place(of: destination), let top = place.top else { return "page=\(pageNumber)" }
+        return "page=\(pageNumber)&offset=\(place.left ?? 0),\(top),0"
+    }
+
+    /// The left and top edges a destination scrolls to, each nil where it leaves it out; nil for one that names a page alone.
+    static func place(of destination: CGPDFArrayRef) -> (left: Double?, top: Double?)? {
         var kind: UnsafePointer<CChar>?
-        guard CGPDFArrayGetName(destination, 1, &kind), let kind else { return "page=\(pageNumber)" }
+        guard CGPDFArrayGetName(destination, 1, &kind), let kind else { return nil }
         func number(_ index: Int) -> Double? {
             var number: CGPDFReal = 0
             return CGPDFArrayGetNumber(destination, index, &number) ? Double(number) : nil
         }
-        let topLeft: (left: Double?, top: Double?) = switch String(cString: kind) {
+        return switch String(cString: kind) {
         case "XYZ": (number(2), number(3))
+        case "FitV", "FitBV": (number(2), nil)
         case "FitH", "FitBH": (nil, number(2))
         case "FitR": (number(2), number(5))
-        default: (nil, nil)
+        default: nil
         }
-        guard let top = topLeft.top else { return "page=\(pageNumber)" }
-        return "page=\(pageNumber)&offset=\(topLeft.left ?? 0),\(top),0"
     }
 
     // MARK: Names
@@ -110,11 +115,19 @@ public enum PDFLinkedFile {
         var names: CGPDFDictionaryRef?, root: CGPDFDictionaryRef?
         guard CGPDFDictionaryGetDictionary(catalog, "Names", &names), let names,
               CGPDFDictionaryGetDictionary(names, "Dests", &root), let root else { return nil }
-        var pendingNodes = [root], entriesLeft = maximumNameCount
+        return search(forPlaceNamed: name, inTreeFrom: root).place
+    }
+
+    /// Looks for `name` in the tree of names below `root`, and says how many branches it read. It reads no more branches than
+    /// names, however often a damaged tree names the same ones.
+    static func search(forPlaceNamed name: String, inTreeFrom root: CGPDFDictionaryRef,
+                       maximumNameCount: Int = maximumNameCount) -> (place: CGPDFArrayRef?, readBranchCount: Int) {
+        var pendingNodes = [root], entriesLeft = maximumNameCount, readBranchCount = 0
         while let node = pendingNodes.popLast(), entriesLeft > 0 {
             var children: CGPDFArrayRef?, entries: CGPDFArrayRef?
             if CGPDFDictionaryGetArray(node, "Kids", &children), let children {
-                for childIndex in 0..<min(CGPDFArrayGetCount(children), entriesLeft) {
+                for childIndex in 0..<min(CGPDFArrayGetCount(children), maximumNameCount - readBranchCount) {
+                    readBranchCount += 1
                     var child: CGPDFDictionaryRef?
                     if CGPDFArrayGetDictionary(children, childIndex, &child), let child { pendingNodes.append(child) }
                 }
@@ -124,13 +137,23 @@ public enum PDFLinkedFile {
             // Each name is followed by its place.
             for nameIndex in stride(from: 0, to: CGPDFArrayGetCount(entries) - 1, by: 2) where entriesLeft > 0 {
                 entriesLeft -= 1
-                var writtenName: CGPDFStringRef?
+                var writtenName: CGPDFStringRef?, object: CGPDFObjectRef?
                 guard CGPDFArrayGetString(entries, nameIndex, &writtenName), let writtenName, CGPDFStringCopyTextString(writtenName) as String? == name,
                       CGPDFArrayGetObject(entries, nameIndex + 1, &object), let object else { continue }
-                return destination(in: object)
+                return (destination(in: object), readBranchCount)
             }
         }
-        return nil
+        return (nil, readBranchCount)
+    }
+
+    /// A place in this file as a link or an outline entry has it: written out, or by its name.
+    static func destination(writtenAs object: CGPDFObjectRef, in catalog: CGPDFDictionaryRef) -> CGPDFArrayRef? {
+        var string: CGPDFStringRef?, name: UnsafePointer<CChar>?
+        if CGPDFObjectGetValue(object, .string, &string), let string, let placeName = CGPDFStringCopyTextString(string) as String? {
+            return destination(named: placeName, in: catalog)
+        }
+        if CGPDFObjectGetValue(object, .name, &name), let name { return destination(named: String(cString: name), in: catalog) }
+        return destination(in: object)
     }
 
     /// A named place, written as it is or in a dictionary's `/D`.

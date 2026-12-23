@@ -7,8 +7,8 @@
  *              archive made by the Mac's own Compress; and the copy an opened file gets, with iOS's Inbox cleared.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -76,6 +76,46 @@ final class ZipArchiveUnpackingTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: workFolder.appendingPathComponent("outside.md").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: workFolder.deletingLastPathComponent().appendingPathComponent("outside.md").path))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: workFolder.path).sorted(), ["Archive.zip", "Unpacked"])
+    }
+
+    #if os(macOS)
+    /// An iPhone and an iPad give a temporary folder under `/private/var`. The system drops that `/private` from the path of
+    /// what is there and keeps it for what is not, so every file seemed to lie outside the folder.
+    func testAFolderWhosePathStartsWithPrivateTakesItsFiles() throws {
+        let folder = try emptyFolder()
+        let canonicalPath = try XCTUnwrap(folder.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath)
+        XCTAssertTrue(canonicalPath.hasPrefix("/private/"), "The temporary folder of a Mac lies there; elsewhere this test shows nothing.")
+        let unpacked = try ZipArchiveUnpacking.unpack(try archive([("Courses/Waves.md", text("# Waves"))]),
+                                                      into: URL(fileURLWithPath: canonicalPath, isDirectory: true))
+        XCTAssertEqual(unpacked.files.map(\.pathComponents), [["Courses", "Waves.md"]])
+        XCTAssertEqual(unpacked.leftOutEntries, [])
+    }
+    #endif
+
+    func testALocationOutsideTheFolderIsRefusedWhateverItsNamesHold() {
+        let folder = URL(fileURLWithPath: "/private/tmp/Unpacked", isDirectory: true)
+        XCTAssertNil(ArchiveEntryPath.location(of: ["..", "outside.md"], in: folder))
+        XCTAssertNil(ArchiveEntryPath.location(of: ["a/../../outside.md"], in: folder))
+        XCTAssertEqual(ArchiveEntryPath.location(of: ["a", "b..md"], in: folder)?.path, "/private/tmp/Unpacked/a/b..md")
+    }
+
+    /// Other unpackers make the link first and then write through it, wherever it leads.
+    func testAFileUnderALinksNameStaysInsideTheFolder() throws {
+        let outside = try emptyFolder("Outside")
+        var archiveBytes = StoredZipArchive.bytes(of: [("Out", text(outside.path)), ("Out/escaped.md", text("x"))])
+        // The first entry of the directory becomes a symbolic link: made on Unix, with a link's file mode.
+        let entryOffset = try XCTUnwrap(archiveBytes.range(of: Data([0x50, 0x4B, 0x01, 0x02]))).lowerBound
+        archiveBytes[entryOffset + 5] = 3
+        archiveBytes.replaceSubrange((entryOffset + 40)..<(entryOffset + 42), with: [0xED, 0xA1])
+        let source = workFolder.appendingPathComponent("Archive.zip")
+        try archiveBytes.write(to: source)
+
+        let folder = try emptyFolder()
+        let unpacked = try ZipArchiveUnpacking.unpack(source, into: folder)
+        XCTAssertEqual(unpacked.leftOutEntries, [UnpackedArchive.LeftOutEntry(name: "Out", reason: .symbolicLink)])
+        XCTAssertEqual(unpacked.files.map(\.pathComponents), [["Out", "escaped.md"]])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: outside.path), [])
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("Out/escaped.md")), text("x"))
     }
 
     func testEntryPlacements() {
@@ -205,6 +245,30 @@ final class ZipArchiveUnpackingTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: unpacked.folder.appendingPathComponent("Lectures/Week 1/Waves.md"), encoding: .utf8),
                        String(repeating: "Waves and optics. ", count: 400))
         XCTAssertEqual(unpacked.leftOutEntries, [])
+    }
+
+    /// A folder zipped by the Finder keeps its files' dates and its symbolic links. A link was written as a note that held
+    /// the path it leads to.
+    func testAnArchiveMadeByTheFinderKeepsItsFilesDatesAndItsLinksAreLeftOut() throws {
+        let folder = workFolder.appendingPathComponent("Notes", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let note = folder.appendingPathComponent("Waves.md")
+        try text("# Waves").write(to: note)
+        let written = Date(timeIntervalSince1970: 1_577_934_245)
+        try FileManager.default.setAttributes([.modificationDate: written], ofItemAtPath: note.path)
+        try FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent("Shared.md").path, withDestinationPath: "../Other/Shared.md")
+        let compressed = workFolder.appendingPathComponent("Notes.zip")
+        let ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = ["-c", "-k", "--keepParent", folder.path, compressed.path]
+        try ditto.run()
+        ditto.waitUntilExit()
+
+        let unpacked = try ZipArchiveUnpacking.unpack(compressed, into: try emptyFolder())
+        XCTAssertEqual(unpacked.files.map(\.pathComponents), [["Notes", "Waves.md"]])
+        XCTAssertEqual(unpacked.leftOutEntries, [UnpackedArchive.LeftOutEntry(name: "Notes/Shared.md", reason: .symbolicLink)])
+        let unpackedNote = try XCTUnwrap(unpacked.files.first?.location)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: unpackedNote.path)[.modificationDate] as? Date, written)
     }
     #endif
 }

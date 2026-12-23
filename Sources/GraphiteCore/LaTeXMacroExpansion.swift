@@ -70,10 +70,10 @@ package struct LaTeXMacroExpansion {
         "mathbf": 1, "mathrm": 1, "mathit": 1, "mathsf": 1, "mathtt": 1, "mathcal": 1, "mathbb": 1, "mathfrak": 1, "mathscr": 1, "bm": 1, "boldsymbol": 1,
         "hat": 1, "widehat": 1, "bar": 1, "vec": 1, "tilde": 1, "widetilde": 1, "dot": 1, "ddot": 1, "overrightarrow": 1,
         "mathrel": 1, "mathbin": 1, "mathop": 1, "mathord": 1, "mathopen": 1, "mathclose": 1, "phantom": 1, "cancel": 1,
-        "href": 2, "textcolor": 2, "colorbox": 2,
+        "href": 2, "textcolor": 2, "colorbox": 2, "underrightarrow": 1, "underleftarrow": 1, "llap": 1, "rlap": 1, "pod": 1, "rule": 2,
     ]
     private static let commandsWithColorArgument: Set<String> = ["color", "textcolor", "colorbox"]
-    private static let commandsWithOptionalArgument: Set<String> = ["sqrt", "cfrac", "xrightarrow", "xleftarrow"]
+    private static let commandsWithOptionalArgument: Set<String> = ["sqrt", "cfrac", "xrightarrow", "xleftarrow", "rule"]
 
     private var source: LaTeXArgumentReader
     private var output: [Character] = []

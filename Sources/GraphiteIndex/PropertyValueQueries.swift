@@ -18,6 +18,8 @@ import GraphiteCore
 public struct PropertyValueCount: Hashable, Sendable {
     public let value: String
     public let fileCount: Int
+    /// Whether most notes write it in quotes, as text: `"1.10"`, which without them is the number 1.1.
+    public var isText = false
 }
 
 extension VaultIndex {
@@ -55,16 +57,26 @@ extension VaultIndex {
     /// A value in all its spellings: how many rows write each, and how many notes have it.
     private struct ValueUse {
         var countsBySpelling: [String: Int] = [:]
+        /// How many of a spelling's rows write it in quotes.
+        var quotedCountsBySpelling: [String: Int] = [:]
         var noteCount = 0
         /// The last note counted, so a note that has the value twice counts once.
         var lastNoteNumber = 0
+
+        /// The value in the spelling most rows write; `folded` for a value with none.
+        func count(ofValue folded: String) -> PropertyValueCount {
+            let mostWritten = countsBySpelling.max { left, right in left.value != right.value ? left.value < right.value : left.key > right.key }
+            guard let mostWritten else { return PropertyValueCount(value: folded, fileCount: noteCount) }
+            return PropertyValueCount(value: mostWritten.key, fileCount: noteCount,
+                                      isText: quotedCountsBySpelling[mostWritten.key, default: 0] * 2 > mostWritten.value)
+        }
     }
 
     /// Counts the values of rows sorted by path, as `propertyValues(of:matching:limit:)` describes. Most notes repeat a
     /// value another note has, so each written node is decoded once.
     private nonisolated static func valueCounts(of rows: RowCursor, matching query: String, limit: Int) throws -> [PropertyValueCount] {
         let decoder = JSONDecoder()
-        var valuesByNode: [String: [(folded: String, spelling: String)]] = [:]
+        var valuesByNode: [String: [(folded: String, spelling: String, isQuoted: Bool)]] = [:]
         var usesByValue: [String: ValueUse] = [:]
         var notePath = "", noteNumber = 0
         while let row = try rows.next() {
@@ -73,44 +85,48 @@ extension VaultIndex {
                 notePath = path
                 noteNumber += 1
             }
-            let values: [(folded: String, spelling: String)]
+            let values: [(folded: String, spelling: String, isQuoted: Bool)]
             if let knownValues = valuesByNode[encodedNode] {
                 values = knownValues
             } else {
                 let node = decodedScalarNode(encodedNode)
                     ?? (try? decoder.decode(BaseFrontmatterNode.self, from: Data(encodedNode.utf8))) // An unreadable row: not counted.
-                values = node.map(scalarTexts)?.compactMap { text in
+                values = node.map(scalarTexts)?.compactMap { text, isPlain in
                     let trimmed = text.trimmingCharacters(in: .whitespaces)
                     guard !trimmed.isEmpty, query.isEmpty || contains(trimmed, query) else { return nil }
-                    return (folded: trimmed.lowercased(), spelling: trimmed)
+                    return (folded: trimmed.lowercased(), spelling: trimmed, isQuoted: !isPlain)
                 } ?? []
                 valuesByNode[encodedNode] = values
             }
             for value in values {
                 usesByValue[value.folded, default: ValueUse()].countsBySpelling[value.spelling, default: 0] += 1
+                if value.isQuoted { usesByValue[value.folded]?.quotedCountsBySpelling[value.spelling, default: 0] += 1 }
                 guard usesByValue[value.folded]?.lastNoteNumber != noteNumber else { continue }
                 usesByValue[value.folded]?.lastNoteNumber = noteNumber
                 usesByValue[value.folded]?.noteCount += 1
             }
         }
-        let counts = usesByValue.map { folded, use in
-            let mostWritten = use.countsBySpelling.max { left, right in left.value != right.value ? left.value < right.value : left.key > right.key }
-            return PropertyValueCount(value: mostWritten?.key ?? folded, fileCount: use.noteCount)
-        }
+        let counts = usesByValue.map { folded, use in use.count(ofValue: folded) }
         return Array(counts.sorted { left, right in
             left.fileCount != right.fileCount ? left.fileCount > right.fileCount : left.value.localizedStandardCompare(right.value) == .orderedAscending
         }.prefix(limit))
     }
 
-    /// A value's texts: the value itself, or each item of a list; nested mappings have none.
-    private nonisolated static func scalarTexts(of node: BaseFrontmatterNode) -> [String] {
+    /// A value's texts and whether each is written without quotes: the value itself, or each item of a list; nested
+    /// mappings and `null` have none.
+    private nonisolated static func scalarTexts(of node: BaseFrontmatterNode) -> [(text: String, isPlain: Bool)] {
         switch node {
-        case .scalar(let text, _): [text]
-        case .sequence(let items): items.compactMap { item -> String? in
-            guard case .scalar(let text, _) = item else { return nil }
-            return text
-        }
-        case .mapping: []
+        case .scalar(let text, let isPlain):
+            // Read as text, which tells a `null` without looking for a number or a date.
+            if NoteProperties.value(ofScalarText: text, isPlain: isPlain, declaredType: .text) == .empty { return [] }
+            return [(text, isPlain)]
+        case .sequence(let items):
+            return items.flatMap { item in
+                if case .scalar = item { return scalarTexts(of: item) }
+                return []
+            }
+        case .mapping:
+            return []
         }
     }
 

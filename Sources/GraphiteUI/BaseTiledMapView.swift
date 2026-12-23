@@ -229,10 +229,7 @@ extension BaseMapCameraTarget {
 
     /// A region showing every coordinate, with a margin.
     static func region(fitting coordinates: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
-        let rectangle = coordinates.reduce(MKMapRect.null) { rectangle, coordinate in
-            rectangle.union(MKMapRect(origin: MKMapPoint(coordinate), size: MKMapSize(width: 0, height: 0)))
-        }
-        let fitted = MKCoordinateRegion(rectangle)
+        let fitted = MKCoordinateRegion(MKMapRect(framing: coordinates))
         return MKCoordinateRegion(center: fitted.center, span: MKCoordinateSpan(
             latitudeDelta: min(max(fitted.span.latitudeDelta * fittingMargin, minimumFittingDelta), BaseMapView.maximumLatitudeDelta),
             longitudeDelta: min(max(fitted.span.longitudeDelta * fittingMargin, minimumFittingDelta), BaseMapView.maximumLongitudeDelta)))

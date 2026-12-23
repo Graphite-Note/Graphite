@@ -77,7 +77,7 @@ struct MathSnippetReplacement: Equatable, Sendable {
         }
     }
 
-    /// Reads `$1` and `${1:default}`.
+    /// Reads `$1` and `${1:default}`. The default can hold braces of its own, as in `${1:\mathbf{x}}`.
     private init(tabstopTemplate template: String) {
         text = ""
         stops = []
@@ -85,14 +85,38 @@ struct MathSnippetReplacement: Equatable, Sendable {
         let source = template as NSString
         var copiedEnd = 0
         for match in Self.tabstopPattern.matches(in: template, range: NSRange(location: 0, length: source.length)) {
-            text += source.substring(with: NSRange(location: copiedEnd, length: match.range.location - copiedEnd))
-            copiedEnd = NSMaxRange(match.range)
+            // A `$1` inside another stop's default is part of that text.
+            guard match.range.location >= copiedEnd else { continue }
             let isPlain = match.range(at: 1).location != NSNotFound
-            let fallback = isPlain ? "" : source.substring(with: match.range(at: 3))
             guard let index = Int(source.substring(with: match.range(at: isPlain ? 1 : 2))) else { continue }
+            var stopEnd = NSMaxRange(match.range), fallback = ""
+            if !isPlain {
+                guard let closing = Self.closingBrace(in: source, from: stopEnd) else { continue }
+                fallback = source.substring(with: NSRange(location: stopEnd, length: closing - stopEnd))
+                stopEnd = closing + 1
+            }
+            text += source.substring(with: NSRange(location: copiedEnd, length: match.range.location - copiedEnd))
+            copiedEnd = stopEnd
             appendStop(index: index, text: fallback)
         }
         text += source.substring(from: copiedEnd)
+    }
+
+    /// The `}` that ends a default starting at `start`: the one that closes no other brace, or the first one when the
+    /// braces do not pair up. Nil without any.
+    private static func closingBrace(in source: NSString, from start: Int) -> Int? {
+        var depth = 0, first: Int?
+        for location in start..<source.length {
+            switch source.character(at: location) {
+            case UInt16(UInt8(ascii: "{")): depth += 1
+            case UInt16(UInt8(ascii: "}")):
+                if depth == 0 { return location }
+                first = first ?? location
+                depth -= 1
+            default: break
+            }
+        }
+        return first
     }
 
     init(nodes: [MathSnippetNode], captures: MathSnippetCaptures) {
@@ -200,6 +224,7 @@ struct MathSnippetReplacement: Equatable, Sendable {
 /// The constant patterns of `MathSnippetReplacement`; `StaticPatternTests` compiles every case.
 enum MathSnippetReplacementPattern: String, StaticPatternSet {
     case capture = #"\[\[(\d+)\]\]"#
-    case tabstop = #"\$(\d)|\$\{(\d+):([^}]*)\}"#
+    /// `$1`, or the start of `${1:default}`.
+    case tabstop = #"\$(\d)|\$\{(\d+):"#
     case lineIndentation = #"\r?\n(\t*)"#
 }

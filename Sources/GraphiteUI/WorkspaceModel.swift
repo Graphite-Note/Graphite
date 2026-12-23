@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.157
- * Date: 22/12/2026
+ * Version: 0.164
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -54,8 +54,8 @@ final class WorkspaceModel {
     /// The root folder's own date just before its last listing, and when, on `clock`, the
     /// window last stopped being in front; together they tell whether coming back needs a listing.
     @ObservationIgnored var rootDateAtLastListing: Date?
-    /// The file Graphite saved last in each folder, in a vault sorted by modified time (`placeSavedFiles`).
-    @ObservationIgnored var lastSavedFileByFolder: [VaultPath: VaultPath] = [:]
+    /// The files Graphite saved, and their folders' listings, in a vault sorted by modified time (`placeSavedFiles`).
+    @ObservationIgnored var folderListingsAfterSaves = FolderListingsAfterSaves()
     /// The file another app opened last, being shown or imported: the next one waits for it (`importOpenedFile`).
     @ObservationIgnored var lastOpenedFile: Task<Void, Never>?
     /// Another app changed what cannot be named, and the next scan says whether it shows.
@@ -168,6 +168,8 @@ final class WorkspaceModel {
     @ObservationIgnored var restorableSidebarPluginViews: (views: [SavedTabLayout.PluginView], shownViewType: String?) = ([], nil)
     /// The native editors of recently hidden notes, kept with their undo history.
     @ObservationIgnored let markdownEditorRetention = MarkdownEditorRetention()
+    /// Pasted and dropped files still being written, or waiting for a move of their note: they are nowhere else yet.
+    @ObservationIgnored var attachmentSavesUnderWay: [UUID: Task<Void, Never>] = [:]
     /// Bases inside the open vault's notes keep their results here while scrolled out of
     /// sight. Replaced when another vault opens, since its models read the old vault.
     @ObservationIgnored private(set) var embeddedBaseModelCache = EmbeddedBaseModelCache()
@@ -194,6 +196,8 @@ final class WorkspaceModel {
     /// Counts the times a tab or a file open already was chosen: when it was in front before, no part of `layout` changes,
     /// and this tells the library home over it to step back (`TabGroupPane`).
     var openDocumentChoiceCount = 0
+    /// Whether the library covers the first side's documents, as the window's home in Library mode (`TabGroupPane` tells it).
+    var isLibraryOverFirstSide = false
     /// The focused tab, kept in step with `layout`; nil until the layout first changes. The
     /// focused document is found through it, so the views that show it, the window's root
     /// view among them, are not updated for every change of the layout, such as each frame
@@ -227,6 +231,10 @@ final class WorkspaceModel {
     /// Where more results start; nil when every result is shown.
     private(set) var searchContinuation: SearchContinuation?
     private(set) var isLoadingMoreSearchResults = false
+    /// The index's version when the last search that ended was asked for, and how long that search took; the sidebar runs an open
+    /// search again by them. No view draws them.
+    @ObservationIgnored private(set) var searchedIndexVersion: Int?
+    @ObservationIgnored private(set) var lastSearchDuration: Duration = .zero
     var errorMessage: String?
     /// Something that happened as asked but not quite as expected; a banner over the
     /// document shows it (`NoticeBanner`) rather than an alert.
@@ -297,6 +305,8 @@ final class WorkspaceModel {
     /// The pending write of a font size or font changed here, which waits for a pinch or
     /// the slider to come to rest.
     @ObservationIgnored var pendingAppearanceSave: Task<Void, Never>?
+    /// The appearance settings as they were before the changes not written yet: only what differs from them is written.
+    @ObservationIgnored var appearanceBeforeUnsavedChanges: ObsidianAppearance?
     /// Obsidian's Templates and Daily notes settings for the open vault, as read from its files
     /// (`WorkspaceTemplates.swift`). Each is replaced whenever a vault opens.
     var templateSettingsReading = VaultSettingsReading.read(TemplateSettings())
@@ -334,6 +344,12 @@ final class WorkspaceModel {
     var conflictVersionsRequest: ConflictVersionsRequest?
     /// The note whose Share is on screen (`NoteSharePresentation`).
     var noteShareRequest: NoteShareRequest?
+    /// The files the system's share sheet is shown with (`FileSharePresentation`).
+    var fileShareRequest: FileShareRequest?
+    /// The Share… chosen last; one chosen before it, still saving, then shows nothing.
+    @ObservationIgnored var latestFileShare: UUID?
+    /// The note on its way to the Templates folder, while its name and group are chosen (`NoteTemplatePresentation`).
+    var noteTemplateSaveRequest: NoteTemplateSaveRequest?
     /// The provider's kept versions; tests replace it with versions of their own making.
     @ObservationIgnored var conflictVersionStore: any ConflictVersionStore = FileProviderConflictVersions()
     @ObservationIgnored var pendingConflictChecks: [VaultPath] = []
@@ -422,6 +438,10 @@ final class WorkspaceModel {
             await self?.typedSettings.save()
             self?.endNamingOnCanvases()
             try await self?.saveOpenDocuments()
+            // A text size changed a moment ago still waits to be written.
+            await self?.saveVaultAppearanceNow()
+            // Quitting then writes a copy of it (`keepUnsavedDocumentsBeforeQuitting`).
+            if let pdf = self?.embeddedPDFSessions.sessionsWithUnsavedChanges().first { throw PDFNotSaved(name: pdf.location.lastPathComponent) }
         },
         keepUnsavedDocuments: { [weak self] writesPDFCopies in await self?.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: writesPDFCopies) ?? true },
         presentProblem: { [weak self] problem in self?.errorMessage = problem },
@@ -429,7 +449,9 @@ final class WorkspaceModel {
         openVaultIdentifier: { [weak self] in self?.currentVaultIdentifier },
         hasFileInTab: { [weak self] location in self?.hasFileInTab(at: location) ?? false },
         follow: { [weak self] url in await self?.followFromAnotherWindow(url) },
-        corePluginDidSwitch: { [weak self] plugin, isEnabled in self?.runCorePlugin(plugin, isEnabled) })
+        corePluginDidSwitch: { [weak self] plugin, isEnabled in self?.runCorePlugin(plugin, isEnabled) },
+        saveCanvases: { [weak self] folder in await self?.saveCanvasesWithUnsavedEdits(inside: folder) ?? [] },
+        saveEdits: { [weak self] item in try await self?.saveEdits(ofItemAt: item) })
     /// Set by indexing when a scan of the whole vault finishes; tests that fill the index
     /// themselves set it too.
     var hasCompletedIndexScan = false
@@ -684,6 +706,7 @@ final class WorkspaceModel {
         // The plugins of the vault being left unload before anything of it closes, unless
         // another window has that vault open.
         await leaveVaultsPlugins()
+        if !isReopeningCurrentVault { await copyEmbeddedPDFEditsBeforeLeavingVault() }
         // The editors stayed editable through the waits above: what was typed meanwhile is
         // saved now, with nothing to wait for between this and the documents closing. A failed
         // save keeps this vault open with its unsaved work, and its plugins load again.
@@ -803,7 +826,7 @@ final class WorkspaceModel {
         monitor?.stop(); stopIndexing(); externalChangeTask?.cancel()
         pendingExternalChanges.removeAll(); firstPendingExternalChangeTime = nil
         indexingMessage = ""
-        rootEntries = []; hasListedRoot = false; folderListingVersions = [:]; lastSavedFileByFolder = [:]
+        rootEntries = []; hasListedRoot = false; folderListingVersions = [:]; folderListingsAfterSaves.forgetAll()
         rootListingNumber += 1; rootListingInFlight = nil; rootDateAtLastListing = nil; settingsFilesRevisionAtLastReading = nil
         isRefreshWaitingForScan = false
         reportedSettingsProblems = [:]
@@ -827,6 +850,8 @@ final class WorkspaceModel {
         resetConflictVersions()
         // Left open, File Recovery would restore the left vault's text over a note of the same path in the next vault.
         fileRecoveryRequest = nil; closeNoteShareOfVaultBeingLeft()
+        // So would Save as Template keep the left vault's note among the next vault's templates.
+        noteTemplateSaveRequest = nil
         searchQuery = ""; searchResults = []; searchContinuation = nil
         // The plugins of the vault being left close their views; a new window's first vault may have the one it starts with.
         if currentVaultIdentifier != nil { sidePanels.pluginView = nil }
@@ -848,12 +873,14 @@ final class WorkspaceModel {
             return
         }
         let savedLocation = vault.location
+        let oldRoot = folderAccess?.root
         let movedLocation = await Task.detached(priority: .userInitiated) {
             // Without a place of its own to write down, the saved one is tried, and says why it does not open.
             (try? VaultLocator.location(savedLocation, afterMoveTo: newLocation)) ?? savedLocation
         }.value
         do {
             try await openVault(identifier: vaultIdentifier, location: movedLocation)
+            if let oldRoot, currentVaultIdentifier == vaultIdentifier { await copyEmbeddedPDFEditsLeftBehind(inVaultFolder: oldRoot) }
         } catch {
             errorMessage = "The vault folder was moved in another app, and Graphite couldn't open it at its new place. " + reopeningAdvice + " " + error.localizedDescription
         }
@@ -884,9 +911,15 @@ final class WorkspaceModel {
             }
             // The copy the settings screen changed, so only the keys the user changed are
             // written over what Obsidian may have changed meanwhile.
-            try await store.saveSettings(settings, changedFrom: vaultSettings)
+            let settingsBeforeChange = vaultSettings
+            try await store.saveSettings(settings, changedFrom: settingsBeforeChange)
             // Another vault may have opened while they were written.
             guard store === self.store else { return }
+            guard vaultSettings == settingsBeforeChange else {
+                // The file iCloud had to download was read meanwhile, or another change was written: `settings` has not got that.
+                await reloadApplicationSettings(from: store)
+                return await rereadDailyNoteSettings()
+            }
             let sortOrderChanged = settings.fileSortOrder != vaultSettings.fileSortOrder
             let newNoteLocationChanged = settings.newNoteLocation != vaultSettings.newNoteLocation
             vaultSettings = settings
@@ -1001,6 +1034,10 @@ final class WorkspaceModel {
             await attachmentSave.value
             do { try await note.save() } catch { firstFailure = firstFailure ?? error }
         }
+        // Those of a note the window has left since: the file at least is in the vault then.
+        for attachmentSave in attachmentSavesUnderWay.values { await attachmentSave.value }
+        // Highlights and ink on the PDFs that notes show. One that cannot be saved is told in its embed, and stops nothing here.
+        await embeddedPDFSessions.save()
         if let firstFailure { throw firstFailure }
     }
 
@@ -1081,36 +1118,6 @@ final class WorkspaceModel {
         cloudNoteReading?.cancel(); cloudNoteReading = nil
         indexLease?.end(); indexLease = nil
         isIndexing = false
-    }
-
-    /// The window is closing: a recording is stopped and saved, then everything open in it is saved. A document whose save fails
-    /// keeps its edits in a copy beside it ("… Graphite edits"), since the window that held
-    /// them goes; the names of those copies, and of documents not even a copy took, are
-    /// returned for another window to show.
-    func saveBeforeWindowCloses() async -> (copied: [String], notCopied: [String]) {
-        await saveRecordingBeforeWindowCloses()
-        await communityPlugins.saveOpenFileViews()
-        endNamingOnCanvases()
-        do {
-            try await saveOpenDocuments()
-            return ([], [])
-        } catch {
-            return await copyUnsavedDocuments()
-        }
-    }
-
-    private func copyUnsavedDocuments() async -> (copied: [String], notCopied: [String]) {
-        var copied: [String] = [], notCopied: [String] = []
-        for document in tabDocuments.values {
-            do {
-                if let note = document.markdownSession, note.hasUnsavedChanges { copied.append(try await note.saveSeparateCopy().name) }
-                if let pdf = document.pdfSession, pdf.hasUnsavedChanges { copied.append(try await pdf.saveSeparateCopy().lastPathComponent) }
-                if let canvas = document.canvasSession, canvas.hasUnsavedChanges { copied.append(try await canvas.saveSeparateCopy().name) }
-            } catch {
-                notCopied.append(document.loadedPath?.name ?? title)
-            }
-        }
-        return (copied, notCopied)
     }
 
     /// The window closed: it stops reading aloud, hearing the vault and what it does again after a while, and lets go of
@@ -1230,24 +1237,42 @@ final class WorkspaceModel {
         return "/\(invalidPattern)/ is not a valid regular expression."
     }
 
-    func search() async {
+    /// Runs the search as typed. `followsChanges` is for the search that runs again unasked because files changed: it reads as many
+    /// files as the list shows, so a list scrolled past its first page does not jump, and one that fails leaves the list as it is
+    /// with no message, which would come back with every save.
+    func search(followsChanges: Bool = false) async {
         guard let index else { return }
         let query = searchQuery, sortOrder = preferences.searchSortOrder
+        let versionAtStart = indexVersion, startTime = clock.now
+        func recordEnd() { searchedIndexVersion = versionAtStart; lastSearchDuration = clock.now - startTime }
         // An invalid pattern matches nothing, so excluding it would list every file.
         guard searchQueryProblem == nil else {
             searchResults = []; searchContinuation = nil
+            recordEnd()
             return
         }
         do {
-            let page = try await index.search(query, sortOrder: sortOrder)
             // Folders `folder:` found lead, as results of their own.
             let folders = try await index.folderResults(for: query)
+            var page = try await index.search(query, sortOrder: sortOrder)
+            var files = page.results
+            // Counted anew each time: the list may have read its next page meanwhile.
+            while followsChanges, files.count < searchResults.count(where: { result in result.kind == .file }), let continuation = page.continuation {
+                page = try await index.search(query, sortOrder: sortOrder, after: continuation)
+                files += page.results
+            }
             guard !Task.isCancelled, query == searchQuery, sortOrder == preferences.searchSortOrder else { return }
-            searchResults = folders + page.results
+            let found = folders + files
+            // Most saves change no result, and then no row is drawn again.
+            if searchResults != found { searchResults = found }
             searchContinuation = page.continuation
+            recordEnd()
         } catch is CancellationError {
             // The query changed while this search ran; the next search shows its results.
-        } catch { errorMessage.report(error) }
+        } catch {
+            recordEnd()
+            if !followsChanges { errorMessage.report(error) }
+        }
     }
 
     /// Adds the next page of results, as the list scrolls to its end.
@@ -1273,9 +1298,9 @@ final class WorkspaceModel {
         if path != selection { await open(path) } else { openDocumentChoiceCount += 1 }
         guard selection == path, let text = markdownSession?.text else { return }
         let source = text as NSString
-        guard NSMaxRange(NSRange(location: match.location, length: match.length)) <= source.length else { return }
-        let precedingHeading = NotePreviewDocument.outline(of: source.substring(to: match.location)).last
-        headingScrollRequest = HeadingScrollRequest(anchor: precedingHeading?.anchor ?? "", textRange: NSRange(location: match.location, length: match.length))
+        let matchRange = NSRange(location: match.location, length: match.length)
+        guard NSMaxRange(matchRange) <= source.length else { return }
+        headingScrollRequest = HeadingLocator.scrollRequest(showing: matchRange, in: source)
     }
 
     // MARK: Links
@@ -1388,12 +1413,11 @@ final class WorkspaceModel {
     func showBlock(_ identifier: String, inTab tabID: UUID) {
         let document = document(for: tabID)
         guard let text = document.markdownSession?.text, let block = NoteBlocks.block(withIdentifier: identifier, in: text) else { return }
-        let precedingHeading = NotePreviewDocument.outline(of: (text as NSString).substring(to: block.range.location)).last
-        document.headingScrollRequest = HeadingScrollRequest(anchor: precedingHeading?.anchor ?? "", textRange: block.range)
+        document.headingScrollRequest = HeadingLocator.scrollRequest(showing: block.range, in: text as NSString)
     }
 
     /// Creates the note an unresolved link names: at the path it gives (`[[Folder/Name]]`,
-    /// or a Markdown link relative to the linking note), else in the new-note folder. A path that starts with `/` starts at
+    /// or relative to the linking note for a Markdown link, `[[./Name]]` and `[[../Folder/Name]]`), else in the new-note folder. A path that starts with `/` starts at
     /// the vault's top level.
     func createNote(forLink target: String, from source: VaultPath, isWiki: Bool, placement: TabPlacement = .currentTab) async {
         guard let store else { return }
@@ -1420,7 +1444,7 @@ final class WorkspaceModel {
             try Self.refuseBackslash(in: folderText)
             let directory: VaultPath
             if startsAtTopLevel { directory = try VaultPath(folderText) }
-            else if !isWiki { directory = try source.parent.appending(folderText) }
+            else if !isWiki || WikiLinkResolver.isExplicitlyRelative(pathText) { directory = try source.parent.appending(folderText) }
             else if folderText.isEmpty { directory = newFileDirectory(nil) }
             else { directory = try VaultPath(folderText) }
             try await store.createDirectory(directory)
@@ -1513,7 +1537,7 @@ final class WorkspaceModel {
         }
         do {
             let settings = try await store.settings()
-            let directory = try resolver.directory(for: settings.attachmentLocation, note: session.path)
+            let directory = try resolver.directory(for: settings.attachmentLocation, note: await session.pathOnceMoved())
             try await store.createDirectory(directory)
             let path = try await store.uniquePath(directory: directory, stem: source.deletingPathExtension().lastPathComponent, extension: source.pathExtension)
             let destination = try path.url(in: store.root)
@@ -1530,23 +1554,6 @@ final class WorkspaceModel {
         }
     }
 
-    /// Saves a pasted or dropped file as an attachment of the note and embeds it at `range`, after the
-    /// attachments asked for before it: the files of one drop all ask for one place, and each goes
-    /// after the one before, rather than in the order their saves happen to end.
-    func saveAttachmentInOrder(_ data: Data, stem: String, fileExtension: String, into session: MarkdownSession, at range: NSRange) {
-        // An open editor follows the note's edits since the drop itself and puts each file after the one before
-        // (`PendingInsertionRequests`); measured again here against the text of the drop, the place of a later file
-        // fell inside an earlier one's embed, and the editor took it for no request of its own.
-        let isPlacedByTheEditor = session.isEditorAttached
-        let textWhenChosen: String? = isPlacedByTheEditor ? nil : session.text
-        let previousSave = session.lastAttachmentSave
-        session.lastAttachmentSave = Task {
-            await previousSave?.value
-            await saveAttachment(data, stem: stem, fileExtension: fileExtension, into: session, at: range, textWhenChosen: textWhenChosen,
-                                 placedByTheEditor: isPlacedByTheEditor)
-        }
-    }
-
     /// Saves pasted, dropped, photographed, or picked data as an attachment, like
     /// Obsidian's "Pasted image …" files, and embeds it at `range` (the cursor when nil).
     /// - Parameter textWhenChosen: The note's text when `range` was chosen; its text now
@@ -1559,7 +1566,7 @@ final class WorkspaceModel {
         let textWhenChosen = textWhenChosen ?? session.text
         do {
             let settings = try await store.settings()
-            let directory = try resolver.directory(for: settings.attachmentLocation, note: session.path)
+            let directory = try resolver.directory(for: settings.attachmentLocation, note: await session.pathOnceMoved())
             try await store.createDirectory(directory)
             let path = try await saveUnderFreeName(data, in: directory, stem: stem, fileExtension: fileExtension, store: store)
             insertEmbed(await embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen,
@@ -1596,6 +1603,7 @@ final class WorkspaceModel {
         }
         openSession.insertBlock(embedText, at: Self.insertionRange(range, chosenIn: textWhenChosen, in: session),
                                 placedByTheEditor: placedByTheEditor && openSession.isEditorAttached)
+        session.rememberLateInsertion(askedAt: range, chosenIn: textWhenChosen)
     }
 
     /// Where a range chosen in `originalText` is in `currentText`, the same note's text some
@@ -1699,10 +1707,12 @@ final class WorkspaceModel {
     func beginNewDrawing(in session: MarkdownSession) {
         // The drawing goes after selected text rather than replacing it: the embed is
         // inserted only when the full-screen editor closes, where a deletion goes unseen.
+        let location = NSMaxRange(session.selection)
         let request = DrawingEditorRequest(
-            target: .newDrawing(notePath: session.path, insertionRange: NSRange(location: NSMaxRange(session.selection), length: 0)),
+            target: .newDrawing(notePath: session.path, insertionRange: NSRange(location: location, length: 0)),
             title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil,
-            background: preferences.drawingBackground, format: preferences.drawingFormat, paper: preferences.drawingPaper)
+            background: preferences.drawingBackground, format: preferences.drawingFormat, paper: preferences.drawingPaper,
+            insertionSurroundings: InsertionSurroundings(of: location, in: session.text))
         noteTextWhenDrawingBegan = (request.id, session.text)
         drawingEditorRequest = request
     }
@@ -1742,6 +1752,8 @@ final class WorkspaceModel {
                     // The note may have been reloaded from another app's version while the
                     // drawing was made; the embed follows the text it was placed in.
                     session.insertBlock(embedText, at: Self.insertionRange(insertionRange, chosenIn: noteTextWhenDrawingBegan.text, in: session))
+                } else if request.isRecoveredDraft {
+                    session.insertBlock(embedText, at: NSRange(location: request.recoveredInsertionLocation(in: session.text), length: 0))
                 } else {
                     session.insertBlock(embedText, at: insertionRange)
                 }
@@ -1818,11 +1830,12 @@ final class WorkspaceModel {
             // During a lecture or meeting of the person's calendars the recording is named after it, and goes with the
             // event's note when no note is open (Docs/Calendar-and-reminders-todo.md).
             let event = await eventUnderWayWithoutAsking(at: .now)
-            var notePath = markdownSession?.path
+            // A note under the library is not the one recorded for: nothing on screen would say the recording goes into it.
+            var notePath = noteInFront?.path
             if notePath == nil, let event { notePath = await existingEventNotePath(for: event) }
             let directory = try await recordingDirectory(note: notePath, store: store)
             try await store.createDirectory(directory)
-            let stem = event.map { event in EventNote.fileSafeTitle(event.displayTitle) } ?? selection?.stem ?? title
+            let stem = event.map { event in EventNote.fileSafeTitle(event.displayTitle) } ?? fileInFront?.stem ?? title
             let path = try await store.uniquePath(directory: directory, stem: "\(stem) Recording \(Self.recordingTimestamp())", extension: kind.fileExtension)
             recordingNotePath = notePath
             recordingVault = (currentVaultIdentifier, folderAccess)
@@ -1838,8 +1851,9 @@ final class WorkspaceModel {
             }
             // Narration in any window stops once the recording runs, not before: a recording refused (microphone or camera
             // denied) leaves the listening session where it was. The narration's audio session is let go only if it is
-            // still the playback one (`AppleReadAloudSpeech.releaseAudio`), so the recording's stays.
-            if recording.state == .recording {
+            // still the playback one (`AppleReadAloudSpeech.releaseAudio`), so the recording's stays. A video whose camera was
+            // taken away as it started is interrupted by now, and records by itself once the camera is back.
+            if recording.state.canStop {
                 for window in processServices.openWindows.all { window.stopReadingAloud() }
             }
         } catch { errorMessage.report(error) }
@@ -2128,17 +2142,8 @@ final class WorkspaceModel {
                 // Reading a large PDF takes a while, and the old session stays on screen.
                 // Another file may have opened in the tab by now, and it stays.
                 guard document.pdfSession === pdfSession else { continue }
-                // Strokes, typing or page changes made meanwhile are kept, and shown as a conflict
-                // with the other app's version, as when they were made before the change.
-                guard !pdfSession.keepsOwnEditsAsConflict() else { continue }
-                // Ink and markup written on another device: the session on screen takes the pages that changed.
-                if pdfSession.takePagesChanged(in: reloadedSession, change: change) { continue }
-                // The reader stays on the page it was reading, at the same place on it, on each side that shows it.
-                reloadedSession.currentPageIndex = min(pdfSession.currentPageIndex, max(reloadedSession.pageCount - 1, 0))
-                let placeOnPage = pdfSession.placeToRemember()
-                reloadedSession.keptPlace = placeOnPage.pageIndex < reloadedSession.pageCount ? placeOnPage : nil
-                replace(pdfSession, with: reloadedSession)
-            } catch { pdfSession.errorMessage.report(error) }
+                takeVersion(reloadedSession, change: change, of: pdfSession)
+            } catch { pdfSession.reportFailedFileCheck(error) }
         }
         await openAgainNotesThatChangedSize(limitedTo: changedPaths)
     }

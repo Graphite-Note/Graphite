@@ -35,13 +35,14 @@ extension BlockHandleEditing {
     /// `location`, a line's start: that of the line below when it is text of a list item, which the block would end
     /// otherwise, and none where the block's own would make code of it. Code written by its indentation keeps it, except
     /// under a list item, whose text it would become: there it gets fences.
-    static func indentedForItsPlace(_ block: HandleBlock, text blockText: String, at location: Int, in text: NSString) -> String {
+    /// - Parameter lineBreak: The note's, as `text`, without the block, can have none left.
+    static func indentedForItsPlace(_ block: HandleBlock, text blockText: String, at location: Int, in text: NSString, lineBreak: String) -> String {
         var blockText = blockText
         var columns = ListItemContainers.leadingColumns(of: blockText)
         if block.kind == .code, columns >= codeColumns,
            MarkdownFenceSyntax.opening(line(at: 0, in: blockText as NSString).trimmingCharacters(in: .whitespaces)) == nil {
             guard isTextOfListItem(columns: codeColumns, above: location, in: text) else { return blockText }
-            blockText = fenced(blockText, lineBreak: lineBreak(of: text))
+            blockText = fenced(blockText, lineBreak: lineBreak)
             columns = 0
         }
         if location < text.length {
@@ -130,10 +131,10 @@ extension BlockHandleEditing {
 
     /// `text` with fences for the code written by its indentation that comes first at or after `location`, for a list item
     /// that comes to stand above it and would take it as its text.
-    static func fencingCode(at location: Int, in text: NSString) -> NSString {
+    static func fencingCode(at location: Int, in text: NSString, lineBreak: String) -> NSString {
         guard let codeRange = indentedCode(at: location, in: text),
               !isTextOfListItem(columns: codeColumns, above: codeRange.location, in: text) else { return text }
-        return text.replacingCharacters(in: codeRange, with: fenced(text.substring(with: codeRange), lineBreak: lineBreak(of: text))) as NSString
+        return text.replacingCharacters(in: codeRange, with: fenced(text.substring(with: codeRange), lineBreak: lineBreak)) as NSString
     }
 
     /// The code below `location`, where lines of `block` were taken out of `text`, which leaves `remaining`, with fences if

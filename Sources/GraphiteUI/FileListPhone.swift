@@ -7,8 +7,8 @@
  *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 21/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -129,9 +129,7 @@ extension DocumentKind {
 extension WorkspaceModel {
     var fileSortOrderBinding: Binding<FileSortOrder> {
         Binding(get: { self.vaultSettings.fileSortOrder }, set: { sortOrder in
-            var settings = self.vaultSettings
-            settings.fileSortOrder = sortOrder
-            Task { await self.updateVaultSettings(settings) }
+            self.setFileSortOrder(sortOrder)
         })
     }
 

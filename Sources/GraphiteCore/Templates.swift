@@ -5,7 +5,7 @@
  * Description: Template and Daily notes settings, and template variables written with Moment date formats.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 22/12/2026
  */
 
@@ -306,6 +306,8 @@ public enum TemplateInsertion {
     public static func edit(inserting renderedTemplate: String, into text: String, at selection: NSRange,
                             declaredTypes: [String: PropertyType] = [:], bodyPrefix: String = "") -> MarkdownTextEdit {
         let source = text as NSString
+        // A template with Windows line breaks takes the note's, and the other way round.
+        let renderedTemplate = NoteLineBreaks.rewritingEveryLineBreak(of: renderedTemplate, asIn: text)
         let frontmatterLength = FrontmatterLocator.length(in: source)
         // The body never goes inside the note's frontmatter.
         let location = min(max(selection.location, frontmatterLength), source.length)
@@ -325,7 +327,7 @@ public enum TemplateInsertion {
         }
         // One edit from the start of the note to the cursor, so it can be undone at once.
         let merged = mergedProperties(note: noteProperties, template: templateProperties)
-        let lineEnding = text.contains("\r\n") ? "\r\n" : "\n"
+        let lineEnding = NoteLineBreaks.lineBreak(in: text, adding: renderedTemplate) == "\r\n" ? "\r\n" : "\n"
         let newFrontmatter: String
         if frontmatterLength > 0 {
             // The note's own properties keep their YAML: comments, quotes, the spelling of numbers.

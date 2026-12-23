@@ -5,8 +5,8 @@
  * Description: A Markdown table read from its source, and the edits of its rows, columns and cells.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 11/11/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -92,7 +92,7 @@ public enum MarkdownTableEditing {
     /// Replacing a cell with its own `editableText` leaves the source unchanged, so a `<br/>`
     /// that the editor showed as a line break is not rewritten as `<br>`. Clearing a cell that
     /// is the first or last of a line without outer pipes adds the pipe that keeps the empty
-    /// cell a cell (`a | b` cleared at `a` becomes `|  | b`). Clearing a cell that does not
+    /// cell a cell (a row `1 | 2` cleared at `1` becomes ` |  | 2`). Clearing a cell that does not
     /// exist changes nothing.
     public static func replacingCell(row: Int, column: Int, with text: String, in source: String) -> String? {
         guard let layout = MarkdownTableLayout(source: source), row >= 0, row <= layout.bodyRowCount, column >= 0 else { return nil }
@@ -362,7 +362,7 @@ public enum MarkdownTableEditing {
         }
         guard isRequired else { return nil }
         // Trailing spaces are not part of a line, so an empty cell at the end needs its own closing pipe.
-        let appended = cellUnits.isEmpty ? " |  |" : " | " + cellText
+        let appended = cellUnits.isEmpty ? " |  |" : " | " + cellText + (ObsidianComments.isAll(of: cellText) ? " |" : "")
         return MarkdownTableReplacement(range: location..<location, units: Array(appended.utf16))
     }
 
@@ -384,8 +384,8 @@ public enum MarkdownTableEditing {
         if cell.isFollowedByPipe {
             if columnIndex == 0, !line.hasLeadingPipe {
                 let nextCell = line.cells[1]
-                if nextCell.isEmpty {
-                    // The pipe stays and becomes the leading pipe, which keeps the next cell empty.
+                if nextCell.isEmpty || nextCell.isOnlyComments {
+                    // The pipe stays and becomes the leading pipe, which keeps the next cell empty, or a cell at all.
                     return MarkdownTableReplacement(range: cell.segmentRange, units: [])
                 }
                 return MarkdownTableReplacement(range: line.trimmedRange.lowerBound..<nextCell.textRange.lowerBound, units: [])
@@ -393,8 +393,8 @@ public enum MarkdownTableEditing {
             return MarkdownTableReplacement(range: cell.segmentRange.lowerBound..<(cell.segmentRange.upperBound + 1), units: [])
         }
         let previousCell = line.cells[columnIndex - 1]
-        if previousCell.isEmpty {
-            // The pipe before stays as the closing pipe so the empty cell before is not lost.
+        if previousCell.isEmpty || previousCell.isOnlyComments {
+            // The pipe before stays as the closing pipe so the cell before is not lost.
             return MarkdownTableReplacement(range: cell.segmentRange, units: [])
         }
         return MarkdownTableReplacement(range: previousCell.textRange.upperBound..<cell.segmentRange.upperBound, units: [])
@@ -429,6 +429,9 @@ struct MarkdownTableCellLayout {
     let textRange: Range<Int>
     /// Whether a pipe ends the cell, which the last cell of a line has only with a trailing pipe.
     let isFollowedByPipe: Bool
+    /// Whether the text is `%%` comments alone. At a line's edge such a cell is one only between two pipes, as an
+    /// empty cell is.
+    let isOnlyComments: Bool
 
     var isEmpty: Bool { textRange.isEmpty }
 }
@@ -476,7 +479,8 @@ struct MarkdownTableLineLayout {
             if location == cellsEnd || isSeparatingPipe(at: location) {
                 let isLastCell = location == cellsEnd
                 cells.append(cellLayout(units: keepsCommentsInCells ? written : units, written: written, segmentRange: segmentStart..<location,
-                                        isFollowedByPipe: !isLastCell || hasTrailingPipe))
+                                        isFollowedByPipe: !isLastCell || hasTrailingPipe,
+                                        isBlankWithoutComments: units[segmentStart..<location].allSatisfy(MarkdownTableUnit.isSpace)))
                 segmentStart = location + 1
             }
             location += 1
@@ -486,7 +490,8 @@ struct MarkdownTableLineLayout {
             hasLeadingPipe: hasLeadingPipe, hasTrailingPipe: hasTrailingPipe, cells: cells)
     }
 
-    private static func cellLayout(units: [UInt16], written: [UInt16], segmentRange: Range<Int>, isFollowedByPipe: Bool) -> MarkdownTableCellLayout {
+    private static func cellLayout(units: [UInt16], written: [UInt16], segmentRange: Range<Int>, isFollowedByPipe: Bool,
+                                   isBlankWithoutComments: Bool) -> MarkdownTableCellLayout {
         var textStart = segmentRange.lowerBound
         var textEnd = segmentRange.upperBound
         while textStart < textEnd, MarkdownTableUnit.isSpace(units[textStart]) { textStart += 1 }
@@ -494,10 +499,12 @@ struct MarkdownTableLineLayout {
             // Never inside a comment that a delimiter cell starts with.
             let startsWithSpace = !segmentRange.isEmpty && MarkdownTableUnit.isSpace(written[segmentRange.lowerBound])
             let insertionPoint = startsWithSpace ? segmentRange.lowerBound + 1 : segmentRange.lowerBound
-            return MarkdownTableCellLayout(segmentRange: segmentRange, textRange: insertionPoint..<insertionPoint, isFollowedByPipe: isFollowedByPipe)
+            return MarkdownTableCellLayout(segmentRange: segmentRange, textRange: insertionPoint..<insertionPoint, isFollowedByPipe: isFollowedByPipe,
+                                           isOnlyComments: false)
         }
         while MarkdownTableUnit.isSpace(units[textEnd - 1]) { textEnd -= 1 }
-        return MarkdownTableCellLayout(segmentRange: segmentRange, textRange: textStart..<textEnd, isFollowedByPipe: isFollowedByPipe)
+        return MarkdownTableCellLayout(segmentRange: segmentRange, textRange: textStart..<textEnd, isFollowedByPipe: isFollowedByPipe,
+                                       isOnlyComments: isBlankWithoutComments)
     }
 }
 
@@ -601,16 +608,49 @@ struct MarkdownTableLayout {
             editedUnits.replaceSubrange(replacement.range, with: replacement.units)
         }
         let edited = String(decoding: editedUnits, as: UTF16.self)
-        return header.hasLeadingPipe ? edited : Self.givingRowsTheHeadersLeadingPipe(in: edited)
+        return lines.allSatisfy(\.hasLeadingPipe) ? edited : givingLinesThePipesTheyNeed(in: edited)
     }
 
-    /// Under a header that starts with a pipe, a line that does not is no row of the table in Live Preview: an edit
-    /// that gives the header of a table without outer pipes its first pipe, to keep an empty cell, gives the rows theirs.
-    private static func givingRowsTheHeadersLeadingPipe(in edited: String) -> String {
-        guard let layout = MarkdownTableLayout(source: edited), layout.header.hasLeadingPipe else { return edited }
+    /// A line without a leading pipe whose first cell is `- milk`, `# 1` or `> said` is a list item, a heading or a
+    /// quote, which ends the table: a line this edit wrote so gets a leading pipe.
+    ///
+    /// A header this edit gives a pipe at one end, so or to keep an empty cell, gets both and so do its dashes: Obsidian's
+    /// editor draws a table whose header starts or ends with a pipe only when both lines start and end with one. The rows
+    /// then need a leading pipe, there and in Live Preview. An indented header keeps to the leading pipe, which Obsidian reads.
+    /// A header this edit ends in an escaped pipe gets both as well, as the editor sees a pipe at that end.
+    private func givingLinesThePipesTheyNeed(in edited: String) -> String {
+        guard let layout = MarkdownTableLayout(source: edited) else { return edited }
+        let rowsBefore = Set(lines.dropFirst().map { line in text(in: line.contentRange) })
+        func isWrittenNow(_ lineIndex: Int) -> Bool {
+            let lineText = layout.text(in: layout.lines[lineIndex].contentRange)
+            return lineIndex == 0 ? lineText != text(in: header.contentRange) : !rowsBefore.contains(lineText)
+        }
+        func startsBlockWrittenNow(_ lineIndex: Int) -> Bool {
+            let line = layout.lines[lineIndex]
+            return !line.hasLeadingPipe && isWrittenNow(lineIndex) && MarkdownTableSyntax.startsAnotherBlock(layout.text(in: line.contentRange))
+        }
+        func isIndented(_ line: MarkdownTableLineLayout) -> Bool { line.trimmedRange.lowerBound > line.contentRange.lowerBound }
+        let headerGetsLeadingPipe = !header.hasLeadingPipe && (layout.header.hasLeadingPipe || startsBlockWrittenNow(0))
+        let headerGetsBothPipes = !isIndented(layout.header) && !header.hasLeadingPipe
+            && (headerGetsLeadingPipe || layout.header.hasTrailingPipe && !header.hasTrailingPipe
+                || isWrittenNow(0) && !layout.header.hasTrailingPipe && layout.units[layout.header.trimmedRange.upperBound - 1] == MarkdownTableUnit.pipe)
+        let rowsGetLeadingPipe = headerGetsLeadingPipe || headerGetsBothPipes
+        let headerHasLeadingPipe = header.hasLeadingPipe || rowsGetLeadingPipe
         var units = layout.units
-        for line in layout.lines.dropFirst(2).reversed() where !line.hasLeadingPipe {
-            units.insert(contentsOf: [MarkdownTableUnit.pipe, MarkdownTableUnit.space], at: line.trimmedRange.lowerBound)
+        for (lineIndex, line) in layout.lines.enumerated().reversed() {
+            let isHeaderOrDashes = lineIndex <= 1
+            if isHeaderOrDashes, headerGetsBothPipes, !line.hasTrailingPipe {
+                units.insert(contentsOf: Array(" |".utf16), at: line.trimmedRange.upperBound)
+            }
+            if lineIndex == 1, !headerGetsBothPipes, startsBlockWrittenNow(lineIndex) {
+                // `- | --` is a list item, and Obsidian takes no pipe before the dashes of a header without one: three dashes.
+                units.insert(contentsOf: Array("--".utf16), at: line.trimmedRange.lowerBound)
+                continue
+            }
+            let needsLeadingPipe = !line.hasLeadingPipe && (startsBlockWrittenNow(lineIndex) || (isHeaderOrDashes ? headerGetsBothPipes : rowsGetLeadingPipe))
+            // Obsidian ends a table whose header has no leading pipe at a line that starts with one: a space goes first.
+            let needsSpace = !headerHasLeadingPipe && !isIndented(line) && (needsLeadingPipe || line.hasLeadingPipe && isWrittenNow(lineIndex))
+            units.insert(contentsOf: Array(((needsSpace ? " " : "") + (needsLeadingPipe ? "| " : "")).utf16), at: line.trimmedRange.lowerBound)
         }
         return String(decoding: units, as: UTF16.self)
     }
@@ -632,9 +672,10 @@ struct MarkdownTableLayout {
         }
         if let lastColumnWithText {
             let appendedTexts = (line.cells.count...lastColumnWithText).map { column in newTexts[column] ?? "" }
+            let closingPipe = !line.hasTrailingPipe && ObsidianComments.isAll(of: appendedTexts.last ?? "") ? " |" : ""
             let appended = appendedTexts.map { appendedText in
                 line.hasTrailingPipe ? " " + appendedText + " |" : " | " + appendedText
-            }.joined()
+            }.joined() + closingPipe
             let location = line.trimmedRange.upperBound
             replacements.append(MarkdownTableReplacement(range: location..<location, units: Array(appended.utf16)))
         }
@@ -652,7 +693,11 @@ struct MarkdownTableLayout {
         guard !text.isEmpty else {
             return clearingReplacement(ofCellAt: column, in: line)
         }
-        let textUnits = Array(text.utf16)
+        var textUnits = Array(text.utf16)
+        if ObsidianComments.isAll(of: text) {
+            if column == 0, !line.hasLeadingPipe { textUnits.insert(contentsOf: Array("| ".utf16), at: 0) }
+            if column == line.cells.count - 1, !line.hasTrailingPipe { textUnits += Array(" |".utf16) }
+        }
         let isFollowedByPipeWithoutSpace = cell.textRange.upperBound < units.count && units[cell.textRange.upperBound] == MarkdownTableUnit.pipe
         if !cell.isEmpty {
             // A backslash right before a pipe would escape it.
@@ -685,6 +730,8 @@ struct MarkdownTableLayout {
             let hasSpaceBefore = needsLeadingPipe || cell.textRange.lowerBound > cell.segmentRange.lowerBound
             clearedUnits += hasSpaceBefore ? [MarkdownTableUnit.pipe] : [MarkdownTableUnit.space, MarkdownTableUnit.pipe]
         }
+        // Obsidian's editor takes `|a||` for no table's header.
+        if clearedUnits.isEmpty, cell.textRange == cell.segmentRange, line.contentRange == header.contentRange { clearedUnits = [MarkdownTableUnit.space] }
         return MarkdownTableReplacement(range: cell.textRange, units: clearedUnits)
     }
 }

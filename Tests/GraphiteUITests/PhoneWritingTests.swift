@@ -141,5 +141,7 @@ final class PhoneWritingTests: XCTestCase {
         XCTAssertTrue(result.hasSuffix("---\nLast sentence\n## Notes"), result)
         XCTAssertEqual(edit.selectionAfter.location, (result as NSString).length)
         XCTAssertEqual(TemplateInsertion.endOfNoteEdit(inserting: "## Notes", into: "a\r\n", declaredTypes: [:]).replacement, "## Notes")
+        XCTAssertEqual(TemplateInsertion.endOfNoteEdit(inserting: "a\r\nb", into: "One line", declaredTypes: [:]).replacement, "\r\na\r\nb",
+                       "A note of one line gets one kind of line break, the template's.")
     }
 }

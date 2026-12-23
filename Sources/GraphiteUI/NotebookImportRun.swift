@@ -167,11 +167,12 @@ struct NotebookImportRun: Sendable {
         }
     }
 
-    /// Each recording beside the PDF, "<PDF name> - <recording name>.m4a"; the ones that could not be copied are left out.
+    /// Each recording beside the PDF, "<PDF name> - <recording name>.m4a", shortened when that is longer than a file name
+    /// may be; the ones that could not be copied are left out.
     private func writeRecordings(of notebook: OpenedNotebook, besidePDFNamed pdfStem: String, in folder: VaultPath) async -> [VaultPath] {
         var written: [VaultPath] = []
         for (recordingIndex, recording) in notebook.recordings.recordings.enumerated() {
-            let stem = pdfStem + Self.recordingNameSeparator + recording.name
+            let stem = FileNameRules.ownedFileStem(ownerStem: pdfStem, separator: Self.recordingNameSeparator, name: recording.name)
             // A path the vault cannot give is a recording not copied, which the report counts.
             guard let path = try? await vault.freePath(folder, stem, ImportedRecording.fileExtension), // counted as not copied
                   let location = try? vault.location(path), // counted as not copied

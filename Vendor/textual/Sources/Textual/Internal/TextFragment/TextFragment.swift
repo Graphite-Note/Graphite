@@ -120,8 +120,10 @@ struct TextFragmentAttribute: TextAttribute {
 }
 
 extension Text.Layout {
+  /// Graphite patch 53: read from the first line that has text. A code block that begins with an empty line, or a
+  /// paragraph that begins with a line break, was no fragment, so it could not be selected and a copy left it out.
   var isTextFragment: Bool {
-    first?.first?[TextFragmentAttribute.self] != nil
+    lazy.compactMap(\.first).first?[TextFragmentAttribute.self] != nil
   }
 }
 

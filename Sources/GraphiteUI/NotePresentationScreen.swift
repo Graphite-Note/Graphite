@@ -7,8 +7,8 @@
  *              keys and the corner controls that move, choose the Pencil's tool and end.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 18/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -52,6 +52,7 @@ struct NotePresentationScreen: View {
         #endif
         #if os(iOS)
         .background { PresentationSceneAccessory().frame(width: 0, height: 0).accessibilityHidden(true) }
+        .background { ScreenAwakeWhileShown().frame(width: 0, height: 0).accessibilityHidden(true) }
         #endif
     }
 

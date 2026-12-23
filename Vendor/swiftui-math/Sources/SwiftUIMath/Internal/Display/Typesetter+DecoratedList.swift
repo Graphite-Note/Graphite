@@ -6,8 +6,8 @@
  *              bold forms of symbols.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import CoreGraphics
@@ -131,6 +131,25 @@ extension Math.Typesetter {
       inner.position = CGPoint(x: (width - inner.width) / 2, y: 0)
       arrow.position = CGPoint(x: (width - arrow.width) / 2, y: inner.ascent + Self.arrowGapInEm * em + arrow.descent)
       return Math.DisplayList(children: [inner, arrow], range: range)
+    case .arrowBelow(let heads):
+      let inner = line(for: decorated.innerList, style: style, cramped: cramped, range: range)
+      let arrow = horizontalArrow(width: inner.width, heads: heads, range: range)
+      let width = max(inner.width, arrow.width)
+      inner.position = CGPoint(x: (width - inner.width) / 2, y: 0)
+      arrow.position = CGPoint(x: (width - arrow.width) / 2, y: -(inner.descent + Self.arrowGapInEm * em + arrow.ascent))
+      return Math.DisplayList(children: [inner, arrow], range: range)
+    case .overlap(let isToTheLeft):
+      let inner = line(for: decorated.innerList, style: style, cramped: cramped, range: range)
+      if isToTheLeft { inner.position = CGPoint(x: -inner.width, y: 0) }
+      let display = Math.DisplayList(children: [inner], range: range)
+      display.width = 0
+      return display
+    case .raised(let raiseInEm):
+      let inner = line(for: decorated.innerList, style: style, cramped: cramped, range: range)
+      inner.position = CGPoint(x: 0, y: raiseInEm * em)
+      return Math.DisplayList(children: [inner], range: range)
+    case .rule(let widthInEm, let heightInEm, let raiseInEm):
+      return rule(CGRect(x: 0, y: raiseInEm * em, width: widthInEm * em, height: heightInEm * em), range: range)
     case .middleDelimiter:
       guard !decorated.nucleus.isEmpty,
         let delimiter = findGlyphForBoundary(decorated.nucleus, withHeight: decorated.stretchedHeight ?? 0)
@@ -218,6 +237,27 @@ extension Math.Typesetter {
   private func line(for list: Math.AtomList?, style: Math.Style.Level, cramped: Bool, range: NSRange) -> Math.DisplayList {
     Math.Typesetter.createLineForMathList(list, font: font, style: style, cramped: cramped)
       ?? Math.DisplayList(children: [], range: range)
+  }
+
+  /// Graphite patch 28: `rectangle` filled, or its room alone when it has no width or no height, a strut.
+  private func rule(_ rectangle: CGRect, range: NSRange) -> Math.DisplayNode {
+    guard !rectangle.isEmpty else {
+      let room = Math.DisplayNode()
+      room.width = rectangle.width
+      room.ascent = max(0, rectangle.maxY)
+      room.descent = max(0, -rectangle.minY)
+      room.range = range
+      return room
+    }
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: 0, y: rectangle.midY))
+    path.addLine(to: CGPoint(x: rectangle.width, y: rectangle.midY))
+    let rule = Math.DisplayStroke(path: path, thickness: rectangle.height, range: range)
+    // A list around it places the stroke, whose size has more than the ink: half its height at each end.
+    rule.width = rectangle.width
+    rule.ascent = max(0, rectangle.maxY)
+    rule.descent = max(0, -rectangle.minY)
+    return Math.DisplayList(children: [rule], range: range)
   }
 
   private func labelAbove(_ decorated: Math.DecoratedList, range: NSRange) -> Math.DisplayList? {

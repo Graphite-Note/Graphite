@@ -188,9 +188,7 @@ enum PropertyDateChipText {
     /// replacing one keeps its written form (a space or `T`, seconds) and the time the picker does not show.
     @MainActor static func storedValue(for pickedDate: Date, includesTime: Bool, replacing originalText: String?) -> PropertyValue {
         if let original = originalText.flatMap(PropertyDateText.parse) {
-            let combinedDate = PropertyDateText.combining(pickedDate: pickedDate, original: original.date, pickerShowsTime: includesTime)
-            let text = PropertyDateText.text(for: combinedDate, pattern: original.pattern)
-            return includesTime ? .dateTime(text) : .date(text)
+            return PropertyDraftCommit.value(picking: pickedDate, over: original, includesTime: includesTime)
         }
         let pattern = includesTime ? PropertyDateText.dateTimePattern : PropertyDateText.datePattern
         let text = PropertyDateText.text(for: pickedDate, pattern: pattern)
@@ -279,6 +277,8 @@ extension PropertyRow {
         // A date property without its date, as Clear Value leaves it, keeps its icon.
         case .empty where declaredType == .date: "calendar"
         case .empty where declaredType == .datetime: "clock"
+        case .empty where declaredType == .number: "number"
+        case .empty where declaredType == .checkbox: "checkmark.square"
         case .text, .empty: "text.alignleft"
         case .list: "list.bullet"
         case .number: "number"
@@ -328,9 +328,16 @@ extension PropertyRow {
         case .dateTime(let dateText) where dateText.isEmpty || PropertyDateText.parse(dateText) != nil:
             AnyView(PropertyDateChip(dateText: dateText, includesTime: true, commit: commit))
         case .checkbox(let isChecked):
-            AnyView(Toggle(property.key, isOn: Binding(get: { isChecked }, set: { isOn in commit(.checkbox(isOn)) })).labelsHidden())
+            AnyView(checkboxSwitch(for: property, isChecked: isChecked, commit: commit))
+        // A checkbox a template left empty (`done:`) is an unchecked one, as in Obsidian.
+        case .empty where declaredType == .checkbox:
+            AnyView(checkboxSwitch(for: property, isChecked: false, commit: commit))
         case .empty, .text, .list, .number, .date, .dateTime, .unsupported: nil
         }
+    }
+
+    private static func checkboxSwitch(for property: NoteProperty, isChecked: Bool, commit: @escaping (PropertyValue) -> Void) -> some View {
+        Toggle(property.key, isOn: Binding(get: { isChecked }, set: { isOn in commit(.checkbox(isOn)) })).labelsHidden()
     }
 
     /// The text a value shows while the panel only shows the note; nil for values drawn the same either way (links,

@@ -5,8 +5,8 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -125,6 +125,113 @@ final class WorkspaceListingWorkTests: XCTestCase {
         sessionInFolder.text = "written in"
         try await sessionInFolder.save()
         try await waitUntil { workspace.folderListingVersions[folder] != versionsOnceListed[folder] }
+    }
+
+    /// Two notes of a folder written in turns had the folder, with thousands of files perhaps, read at each turn.
+    func testNotesSavedInTurnsMoveInTheListingOfTheirFolderWithoutReadingItAgain() async throws {
+        // The clock stands still: a report of the system about these files, after which every folder is read, never comes.
+        let (workspace, vault, store) = try await opened(files: ["Folder/A.md": "text", "Folder/B.md": "text", "Folder/C.md": "text"], clock: ManualClock())
+        for (name, age) in [("A.md", 3_000.0), ("B.md", 2_000), ("C.md", 1_000)] {
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-age)], ofItemAtPath: vault.appendingPathComponent("Folder/" + name).path)
+        }
+        var settings = workspace.vaultSettings
+        settings.fileSortOrder = .byModifiedTime
+        await workspace.updateVaultSettings(settings)
+        let folder = try VaultPath("Folder")
+        func listedNames() async throws -> [String] {
+            try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime).map(\.path.stem)
+        }
+        /// The file list asks for a folder once its version moved.
+        func write(in name: String) async throws {
+            let version = workspace.folderListingVersions[folder]
+            await workspace.open(try VaultPath("Folder/" + name))
+            let session = try XCTUnwrap(workspace.markdownSession)
+            session.text += " more"
+            try await session.save()
+            try await waitUntil { workspace.folderListingVersions[folder] != version }
+        }
+        let namesBefore = try await listedNames()
+        XCTAssertEqual(namesBefore, ["C", "B", "A"])
+        try await write(in: "A.md")
+        let namesOnceSaved = try await listedNames()
+        XCTAssertEqual(namesOnceSaved, ["A", "C", "B"])
+
+        let listingsBefore = store.directoryListingCount
+        for (name, expectedNames) in [("B.md", ["B", "A", "C"]), ("A.md", ["A", "B", "C"]), ("B.md", ["B", "A", "C"])] {
+            try await write(in: name)
+            let names = try await listedNames()
+            XCTAssertEqual(names, expectedNames)
+        }
+        XCTAssertEqual(store.directoryListingCount, listingsBefore, "Only the file saved is read.")
+
+        // What another app does there is read from the folder.
+        try "text".write(to: vault.appendingPathComponent("Folder/D.md"), atomically: true, encoding: .utf8)
+        await workspace.applyExternalChanges(.items(files: [try VaultPath("Folder/D.md")], folders: []))
+        let namesWithTheNewNote = try await listedNames()
+        XCTAssertEqual(namesWithTheNewNote, ["D", "B", "A", "C"])
+        XCTAssertGreaterThan(store.directoryListingCount, listingsBefore)
+        // The folder asked for again without a save, as when it is unfolded, is read too.
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("Folder/C.md"))
+        let namesWithoutTheDeletedNote = try await listedNames()
+        XCTAssertEqual(namesWithoutTheDeletedNote, ["D", "B", "A"])
+    }
+
+    /// A note made in the folder is the newest there: the note saved last kept its place under it, however often it was
+    /// written in after that.
+    func testTheNoteSavedLastGoesFirstAgainOnceAnotherWasMadeInItsFolder() async throws {
+        // As above: only what the test does has a folder read.
+        let (workspace, vault, store) = try await opened(files: ["Folder/A.md": "text", "Folder/B.md": "text"], clock: ManualClock())
+        for (name, age) in [("A.md", 2_000.0), ("B.md", 1_000)] {
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-age)], ofItemAtPath: vault.appendingPathComponent("Folder/" + name).path)
+        }
+        var settings = workspace.vaultSettings
+        settings.fileSortOrder = .byModifiedTime
+        await workspace.updateVaultSettings(settings)
+        let folder = try VaultPath("Folder"), newNote = try VaultPath("Folder/New.md")
+        await workspace.open(try VaultPath("Folder/A.md"))
+        let session = try XCTUnwrap(workspace.markdownSession)
+        for expectedNames in [["A", "B"], ["A", "New", "B"]] {
+            let version = workspace.folderListingVersions[folder]
+            session.text += " more"
+            try await session.save()
+            try await waitUntil { workspace.folderListingVersions[folder] != version }
+            let names = try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime).map(\.path.stem)
+            XCTAssertEqual(names, expectedNames)
+            guard expectedNames.count == 2 else { continue }
+            _ = try await store.save(Data("text".utf8), at: newNote, expecting: .absent)
+            await workspace.showInListings(newNote)
+        }
+    }
+
+    /// Another save has the list ask again and cancel what it asked before: the file of the first save was placed only in the
+    /// listing nobody took.
+    func testAListingAskedForWhileAnotherIsUnderWayHasTheFilesOfBoth() async throws {
+        // As above: only what the test does has a folder read.
+        let (workspace, vault, store) = try await opened(files: ["Folder/A.md": "text", "Folder/B.md": "text", "Folder/C.md": "text"], clock: ManualClock())
+        let folder = try VaultPath("Folder"), noteB = try VaultPath("Folder/B.md"), noteC = try VaultPath("Folder/C.md")
+        func setAge(_ age: TimeInterval, of name: String) throws {
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-age)], ofItemAtPath: vault.appendingPathComponent("Folder/" + name).path)
+        }
+        for (name, age) in [("A.md", 3_000.0), ("B.md", 5_000), ("C.md", 4_000)] { try setAge(age, of: name) }
+        workspace.folderListingsAfterSaves.recordSave(of: try VaultPath("Folder/A.md"))
+        let namesBefore = try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime).map(\.path.stem)
+        XCTAssertEqual(namesBefore, ["A", "C", "B"])
+        let listingsBefore = store.directoryListingCount
+
+        try setAge(2_000, of: "B.md")
+        try setAge(1_000, of: "C.md")
+        workspace.folderListingsAfterSaves.recordSave(of: noteB)
+        // Both begin before either goes on: the main actor runs what was asked of it in turn.
+        let firstListing = Task { try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime) }
+        let secondListing = Task {
+            workspace.folderListingsAfterSaves.recordSave(of: noteC)
+            firstListing.cancel()
+            return try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime)
+        }
+        let names = try await secondListing.value.map(\.path.stem)
+        XCTAssertEqual(names, ["C", "B", "A"])
+        if case .success = await firstListing.result { XCTFail("The list takes the listing it cancelled over the newer one") }
+        XCTAssertEqual(store.directoryListingCount, listingsBefore)
     }
 
     func testASaveInAVaultSortedByNameListsNothing() async throws {

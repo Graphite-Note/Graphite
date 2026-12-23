@@ -8,8 +8,8 @@
  *              a PDF embedded in a note leaves dropped files to the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -104,6 +104,27 @@ final class MacPDFPictureDropTests: XCTestCase {
         XCTAssertEqual(fixture.session.undoManager.undoActionName, "Add Image")
         fixture.session.undoManager.undo()
         XCTAssertTrue(pictures(fixture).isEmpty, "The drop is one step of the history.")
+    }
+
+    /// An application such as Preview drags TIFF data alone. Moving over the page must not read the image.
+    func testATIFFIsTakenByItsTypeAloneAndPlacedWithItsPixelsAsAPNG() async throws {
+        let fixture = try XCTUnwrap(openedHarness)
+        let target = MacPDFPictureDropTarget(session: fixture.session, view: fixture.view)
+        let provider = CountingImageProvider(imageData: try XCTUnwrap(NSBitmapImageRep(data: try Self.pngData())?.tiffRepresentation))
+        let item = NSPasteboardItem()
+        item.setDataProvider(provider, forTypes: [.tiff])
+        let carried = pasteboard { pasteboard in pasteboard.writeObjects([item]) }
+        for _ in 0..<3 { XCTAssertTrue(target.takesDrop(from: carried)) }
+        XCTAssertEqual(provider.requestCount, 0, "Moving over the page reads no image.")
+
+        let imageOnPasteboard = try XCTUnwrap(MacPDFPictureDropTarget.imageData(on: carried))
+        XCTAssertEqual(provider.requestCount, 1)
+        let location = try XCTUnwrap(fixture.view.dropLocation(atViewPoint: fixture.view.convert(CGPoint(x: 140, y: 420), from: fixture.page)))
+        fixture.session.undoManager.beginUndoGrouping()
+        let placedCount = await target.placePictures(from: carried, imageOnPasteboard: imageOnPasteboard, at: location)
+        fixture.session.undoManager.endUndoGrouping()
+        XCTAssertEqual(placedCount, 1)
+        XCTAssertEqual(try XCTUnwrap(pictures(fixture).first).imageData.prefix(4), Data([0x89, 0x50, 0x4E, 0x47]), "A PNG, with every pixel as it was.")
     }
 
     func testSeveralDroppedFilesCascadeFromTheDropPointEachAStep() async throws {
@@ -229,6 +250,21 @@ final class MacPDFPictureDropTests: XCTestCase {
 
     private static func registeredDraggedTypes(in view: NSView) -> Set<NSPasteboard.PasteboardType> {
         view.subviews.reduce(Set(view.registeredDraggedTypes)) { types, subview in types.union(registeredDraggedTypes(in: subview)) }
+    }
+}
+
+/// Gives an image to a pasteboard when it is asked for, and counts how often that is.
+private final class CountingImageProvider: NSObject, NSPasteboardItemDataProvider {
+    private let imageData: Data
+    private(set) var requestCount = 0
+
+    init(imageData: Data) {
+        self.imageData = imageData
+    }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        requestCount += 1
+        item.setData(imageData, forType: type)
     }
 }
 #endif

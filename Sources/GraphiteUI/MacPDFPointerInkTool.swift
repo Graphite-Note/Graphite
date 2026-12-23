@@ -6,8 +6,8 @@
  *              stroke under way drawn over the page, and the strokes written to and removed from the page's ink.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -50,6 +50,8 @@ final class MacPDFPointerInkTool {
 
     func continueStroke(to viewPoint: CGPoint, timeSeconds: TimeInterval) {
         guard let view, var stroke = strokeUnderWay else { return }
+        // Another device's version of the page may have taken its place since the press: the stroke goes on there.
+        stroke.page = session?.pageNow(for: stroke.page) ?? stroke.page
         stroke.samples.append(PDFPointerInkSample(pagePoint: view.convert(viewPoint, to: stroke.page), timeSeconds: timeSeconds))
         strokeUnderWay = stroke
         surface?.needsDisplay = true
@@ -89,11 +91,14 @@ final class MacPDFPointerInkTool {
     // MARK: Erasing
 
     func beginErasing(at viewPoint: CGPoint) {
+        endErasing() // A pass whose mouse button came up unseen is a step of its own.
         guard let session, let view, let page = view.page(for: viewPoint, nearest: false) else { return }
         do {
             let ink = try session.pointerInk(on: page, cached: cachedInk(on: page))
             lastPageInk = (page, ink)
             erasing = (page, ink.drawing, nil)
+            // Undo chosen with the mouse still down takes back what the pass erased so far, before any earlier step.
+            session.registerUnrecordedInkRecorder(for: self) { [weak self] in self?.recordErasedStrokes() }
             erase(at: viewPoint)
         } catch {
             session.reportFailedChange(error)
@@ -107,21 +112,38 @@ final class MacPDFPointerInkTool {
 
     /// Records the pass as one step of the history.
     func endErasing() {
-        guard let session, let erasing else { return }
-        self.erasing = nil
-        guard let ink = cachedInk(on: erasing.page) else { return }
+        guard let session, erasing != nil else { return }
+        recordErasedStrokes()
+        erasing = nil
+        session.unregisterPendingInkRecordWriter(for: self)
+    }
+
+    /// Records what the pass erased since it began, or since it was last recorded, as a step of its own.
+    private func recordErasedStrokes() {
+        guard let session, let erasing, erasing.page.document === session.document, let ink = cachedInk(on: erasing.page) else { return }
         session.registerPointerInkStep(from: erasing.drawingBefore, to: ink.drawing, on: erasing.page)
+        self.erasing?.drawingBefore = ink.drawing
     }
 
     private func erase(at viewPoint: CGPoint) {
-        guard let session, let view, let erasing, let ink = cachedInk(on: erasing.page) else { return }
+        guard let session, let view, var erasing, let page = session.pageNow(for: erasing.page) else { return }
         do {
-            let coordinates = try PDFPointerInk.coordinates(of: erasing.page.bounds(for: .cropBox))
-            let drawingPoint = coordinates.overlayPoint(fromPDF: view.convert(viewPoint, to: erasing.page))
+            let erasedInk = cachedInk(on: page)
+            let ink = try session.pointerInk(on: page, cached: erasedInk)
+            if ink.pageEditCount != erasedInk?.pageEditCount {
+                // An undo, or another device's version of the page, changed the ink meanwhile: the pass goes on from there.
+                // What it erased before a change that was no step of the ink, as a turned page, is recorded first.
+                recordErasedStrokes()
+                lastPageInk = (page, ink)
+                erasing = (page, ink.drawing, erasing.lastDrawingPoint)
+                self.erasing = erasing
+            }
+            let coordinates = try PDFPointerInk.coordinates(of: page.bounds(for: .cropBox))
+            let drawingPoint = coordinates.overlayPoint(fromPDF: view.convert(viewPoint, to: page))
             self.erasing?.lastDrawingPoint = drawingPoint
             let touched = PDFPointerInk.indicesOfStrokes(in: ink.drawing, alongSegmentFrom: erasing.lastDrawingPoint ?? drawingPoint, to: drawingPoint)
             guard !touched.isEmpty else { return }
-            lastPageInk = (erasing.page, try session.removePointerStrokes(at: touched, on: erasing.page, from: ink))
+            lastPageInk = (page, try session.removePointerStrokes(at: touched, on: page, from: ink))
         } catch {
             session.reportFailedChange(error)
         }

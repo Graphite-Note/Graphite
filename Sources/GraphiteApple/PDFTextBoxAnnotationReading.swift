@@ -19,7 +19,10 @@ extension PDFTextBox {
         guard annotation.type == Self.annotationTypeName else { return nil }
         let box = (annotation as? PDFTextBoxAnnotation)?.readTextBox() ?? Self.reading(of: annotation)
         guard let box else { return nil }
-        self = box
+        // The annotation keeps the box as it was first read; one of two boxes in one place is given a name after that
+        // (`PDFEdit.nameTextBox`), and a change of the box without it goes to the other.
+        let name = annotation.persistentName ?? ""
+        self = box.name == name ? box : box.renamed(name)
     }
 
     /// Reads the annotation afresh; `PDFTextBoxAnnotation` keeps what this returns.

@@ -5,7 +5,7 @@
  * Description: Splits a note into the blocks of its reading view, and finds headings by the text a link names.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.23
+ * Version: 0.24
  * Date: 22/12/2026
  */
 
@@ -65,8 +65,8 @@ public enum NotePreviewDocument {
     }
 
     /// Splits a note body (frontmatter already removed) into reading-view blocks.
-    /// Obsidian `%%` comments are removed first, so a comment around a heading, embed or
-    /// formula hides all of it, as in Obsidian.
+    /// Obsidian `%%` comments, and HTML comments over several lines, are removed first, so a comment
+    /// around a heading, embed or formula hides all of it, as in Obsidian.
     public static func blocks(from body: String) -> [NotePreviewBlock] {
         locatedBlocks(from: body).map(\.block)
     }
@@ -84,7 +84,7 @@ public enum NotePreviewDocument {
     /// - Parameter calloutContainerColumn: Where a callout may start when `body` is a callout
     ///   cut out of a list item: the column past which its first line is indented, less three.
     public static func locatedBlocks(from body: String, pluginCodeBlockLanguages: Set<String> = [], calloutContainerColumn: Int = 0) -> [LocatedBlock] {
-        let commentRanges = ObsidianComments.commentRanges(in: body)
+        let commentRanges = ObsidianComments.rangesHidingBlocks(in: body)
         let bodyOffsets = ReplacedTextOffsets(replacements: commentRanges.map { commentRange in (commentRange, 0) })
         var lines: [String] = []
         var lineStartOffsets: [Int] = []
@@ -349,15 +349,16 @@ public enum NotePreviewDocument {
         return (lines[target.lineIndex..<endLineIndex].joined(separator: "\n"), location)
     }
 
-    /// Headings of a note body in order, for the outline. Headings in code or in `%%`
-    /// comments are not headings.
+    /// Headings of a note body in order, for the outline. Headings in code or in comments (`%%`, or
+    /// `<!-- -->` over several lines) are not headings.
     public static func outline(of body: String) -> [(level: Int, text: String, anchor: String)] {
         headingLines(in: body.components(separatedBy: "\n"), of: body).map { heading in (heading.level, heading.text, heading.anchor) }
     }
 
     /// Where the line of the `occurrence`th heading (from zero) with `anchor` starts in `body`
     /// (frontmatter already removed), counting headings as the outline lists them. An anchor
-    /// no heading has may be a heading's GitHub slug, as tables of contents link.
+    /// no heading has may be a heading's GitHub slug, as tables of contents link, or Obsidian's
+    /// heading path, `parent#child`.
     public static func headingLineLocation(ofHeadingWithAnchor anchor: String, occurrence: Int = 0, in body: String) -> Int? {
         let lines = body.components(separatedBy: "\n")
         let headings = headingLines(in: lines, of: body)
@@ -373,10 +374,29 @@ public enum NotePreviewDocument {
         } else if matchingHeadings.isEmpty, occurrence == 0,
                   let slugPosition = HeadingSlug.position(ofSlug: anchor, amongHeadingAnchors: headings.map(\.anchor)) {
             target = headings[slugPosition]
+        } else if matchingHeadings.isEmpty, occurrence == 0,
+                  let pathPosition = headingPosition(ofPath: anchor, among: headings.map { heading in (heading.level, heading.anchor) }) {
+            target = headings[pathPosition]
         } else {
             return nil
         }
         return lines[..<target.lineIndex].reduce(0) { length, line in length + line.utf16.count + 1 }
+    }
+
+    /// The heading whose section holds the place `location` (UTF-16) of `body` (frontmatter already removed), a place in the
+    /// heading's own line included: its anchor, and which of the headings with that anchor it is, from zero. Nil above the first heading.
+    public static func heading(holding location: Int, in body: String) -> (anchor: String, occurrence: Int)? {
+        let lines = body.components(separatedBy: "\n")
+        var lineIndex = 0
+        var nextLineStart = lines[0].utf16.count + 1
+        while nextLineStart <= location, lineIndex + 1 < lines.count {
+            lineIndex += 1
+            nextLineStart += lines[lineIndex].utf16.count + 1
+        }
+        let headingsAbove = headingLines(in: lines, of: body).prefix { heading in heading.lineIndex <= lineIndex }
+        return headingsAbove.last.map { heading in
+            (heading.anchor, headingsAbove.dropLast().count { earlierHeading in earlierHeading.anchor == heading.anchor })
+        }
     }
 
     private struct HeadingLine {
@@ -389,7 +409,7 @@ public enum NotePreviewDocument {
     /// Every heading with its line, found in one pass that follows code fences and
     /// comments across lines, as the outline and sections both need.
     private static func headingLines(in lines: [String], of body: String) -> [HeadingLine] {
-        let commentRanges = ObsidianComments.commentRanges(in: body)
+        let commentRanges = ObsidianComments.rangesHidingBlocks(in: body)
         var fenceTracker = CodeFenceTracker()
         var headings: [HeadingLine] = []
         var nextLineStart = 0
@@ -431,6 +451,13 @@ public enum NotePreviewDocument {
         if let keyPosition = headings.firstIndex(where: { heading in headingLinkKey(forAnchor: heading.anchor) == linkKey }) { return keyPosition }
         if let slugPosition = HeadingSlug.position(ofSlug: headingAnchor, amongHeadingAnchors: headings.map(\.anchor)) { return slugPosition }
         // A heading's own text may contain `#` (`C#`), so the path form is tried second.
+        return headingPosition(ofPath: headingAnchor, among: headings.map { heading in (heading.level, heading.anchor) })
+    }
+
+    /// The heading Obsidian's heading path `parent#child` names: the first `child` inside the section of `parent`, for any number
+    /// of parents. Nil for an anchor that is no path or that leads to no heading.
+    public static func headingPosition(ofPath headingAnchor: String, among headings: [(level: Int, anchor: String)]) -> Int? {
+        guard headingAnchor.contains("#") else { return nil }
         let pathAnchors = headingAnchor.components(separatedBy: "#").map(anchor(forHeading:)).filter { pathAnchor in !pathAnchor.isEmpty }
         guard pathAnchors.count > 1 else { return nil }
         var searchRange = headings.startIndex..<headings.endIndex

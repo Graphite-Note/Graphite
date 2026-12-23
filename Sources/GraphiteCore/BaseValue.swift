@@ -6,10 +6,16 @@ import Foundation
 public struct BaseDate: Hashable, Sendable {
     public var date: Date
     public var hasTime: Bool
-    public init(date: Date, hasTime: Bool) {
+    /// What `relative()` shows for the date, such as "2 days ago". It stays a date otherwise, so a column of them sorts by time.
+    public var relativeText: String?
+    public init(date: Date, hasTime: Bool, relativeText: String? = nil) {
         self.date = date
         self.hasTime = hasTime
+        self.relativeText = relativeText
     }
+
+    /// The date alone, which shows as a date.
+    var withoutRelativeText: BaseDate { BaseDate(date: date, hasTime: hasTime) }
 }
 
 /// A Bases duration. Calendar months and calendar days stay separate from exact
@@ -265,14 +271,25 @@ public struct BaseRegularExpression: Hashable, Sendable {
     }
     public var isGlobal: Bool { flags.contains("g") }
 
-    public func compiled() throws -> NSRegularExpression {
-        var options: NSRegularExpression.Options = []
-        if flags.contains("i") { options.insert(.caseInsensitive) }
-        if flags.contains("m") { options.insert(.anchorsMatchLines) }
-        if flags.contains("s") { options.insert(.dotMatchesLineSeparators) }
-        do { return try NSRegularExpression(pattern: pattern, options: options) }
-        catch { throw BaseExpressionError.evaluation("Invalid regular expression /\(pattern)/.") }
+    /// The expression as Foundation's engine runs it. The pattern is JavaScript's, which reads `[[\]]`, a lone `{`,
+    /// `\w` and `$` in another way, so it is rewritten first, as a math snippet's pattern is.
+    func compiled() throws -> BaseCompiledRegularExpression {
+        let invalidPattern = BaseExpressionError.evaluation("Invalid regular expression /\(pattern)/.")
+        guard let translation = MathSnippetPatternTranslation(source: pattern, flags: flags) else { throw invalidPattern }
+        do {
+            let expression = try NSRegularExpression(pattern: translation.pattern, options: translation.options)
+            return BaseCompiledRegularExpression(expression: expression, groupNumbers: translation.groupNumbers, writtenPattern: pattern)
+        } catch { throw invalidPattern }
     }
+}
+
+/// A `/pattern/flags` literal ready to match.
+struct BaseCompiledRegularExpression {
+    let expression: NSRegularExpression
+    /// The number of each named group, counted from 1 as groups are.
+    let groupNumbers: [String: Int]
+    /// The pattern as the formula has it, for messages.
+    let writtenPattern: String
 }
 
 /// Every value a Bases expression can produce.
@@ -425,7 +442,7 @@ extension BaseValue {
         case .boolean(let isTrue): isTrue ? "true" : "false"
         case .number(let number): Self.formatted(number)
         case .string(let text): text
-        case .date(let date): BaseDateFormatting.defaultText(for: date, calendar: BaseDateFormatting.displayCalendar)
+        case .date(let date): date.relativeText ?? BaseDateFormatting.defaultText(for: date, calendar: BaseDateFormatting.displayCalendar)
         case .duration(let duration): BaseDateFormatting.text(for: duration)
         case .list(let elements): elements.map(\.displayText).joined(separator: ", ")
         case .link(let link): link.displayText
@@ -573,6 +590,12 @@ extension BaseValue {
         case (.string(let text), .date(let rightDate)):
             guard let leftDate = BaseDateParsing.date(from: text, calendar: BaseDateFormatting.displayCalendar) else { return nil }
             return compare(leftDate.date.timeIntervalSince1970, rightDate.date.timeIntervalSince1970)
+        case (.duration(let leftDuration), .string(let text)):
+            guard let rightDuration = BaseDurationParsing.duration(from: text) else { return nil }
+            return compare(leftDuration.totalMilliseconds, rightDuration.totalMilliseconds)
+        case (.string(let text), .duration(let rightDuration)):
+            guard let leftDuration = BaseDurationParsing.duration(from: text) else { return nil }
+            return compare(leftDuration.totalMilliseconds, rightDuration.totalMilliseconds)
         case (.number(let number), .string(let text)):
             guard let parsedNumber = numericValue(ofText: text) else { return nil }
             return compare(number, parsedNumber)

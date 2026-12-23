@@ -33,6 +33,24 @@ public struct CommunityPluginDirectoryEntry: Decodable, Identifiable, Equatable,
     }
 }
 
+/// The entries of one of Obsidian's community directories that can be read. Hundreds of people write them: one entry
+/// without its author, say, is left out rather than keeping every plugin or theme from being listed.
+enum CommunityDirectoryEntryList<Entry: Decodable> {
+    private struct ReadableEntry: Decodable {
+        let entry: Entry?
+        init(from decoder: any Decoder) { entry = try? Entry(from: decoder) } // Not readable: left out, as said above.
+    }
+
+    /// `nil` when the bytes are not a list, or one of which no entry can be read.
+    static func entries(in data: Data) -> [Entry]? {
+        do {
+            let list = try JSONDecoder().decode([ReadableEntry].self, from: data)
+            let entries = list.compactMap(\.entry)
+            return entries.isEmpty && !list.isEmpty ? nil : entries
+        } catch { return nil }
+    }
+}
+
 /// Installs community plugins the way Obsidian does: the plugin's current manifest from its
 /// repository names the release, and that GitHub release's `main.js`, `manifest.json` and
 /// `styles.css` are written into `.obsidian/plugins/<id>/`. A plugin's `data.json` (its
@@ -78,8 +96,9 @@ public struct CommunityPluginInstaller: Sendable {
     /// The entries of a list in the form of Obsidian's directory whose repository and identifier are usable, `nil`
     /// when the bytes are not such a list.
     static func usableEntries(in data: Data) -> [CommunityPluginDirectoryEntry]? {
-        guard let entries = try? JSONDecoder().decode([CommunityPluginDirectoryEntry].self, from: data) else { return nil }
-        return entries.filter { entry in Self.isUsableRepository(entry.repo) && CommunityPluginManifest.isUsableIdentifier(entry.id) }
+        CommunityDirectoryEntryList<CommunityPluginDirectoryEntry>.entries(in: data)?.filter { entry in
+            Self.isUsableRepository(entry.repo) && CommunityPluginManifest.isUsableIdentifier(entry.id)
+        }
     }
 
     /// `owner/name`, each part made of the characters GitHub allows.
@@ -89,6 +108,19 @@ public struct CommunityPluginInstaller: Sendable {
         return parts.count == 2 && parts.allSatisfy { part in
             !part.isEmpty && part != "." && part != ".." && part.unicodeScalars.allSatisfy(allowed.contains)
         }
+    }
+
+    /// The repository (`owner/name`) a person typed or pasted: its page's address on GitHub says the same.
+    public static func repository(typedAs text: String) -> String? {
+        var typedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for beginning in ["https://", "http://", "www.", "github.com/"] where typedText.lowercased().hasPrefix(beginning) {
+            typedText = String(typedText.dropFirst(beginning.count))
+        }
+        // The address of the page's tab or of a heading on it ("?tab=readme-ov-file#install") names the same repository.
+        typedText = String(typedText.prefix { character in character != "?" && character != "#" })
+        if typedText.hasSuffix("/") { typedText.removeLast() }
+        if typedText.hasSuffix(".git") { typedText.removeLast(4) }
+        return isUsableRepository(typedText) ? typedText : nil
     }
 
     // MARK: Installing
@@ -193,10 +225,10 @@ public struct CommunityPluginInstaller: Sendable {
     }
 
     /// The folder that holds the plugin already, whatever its name: a plugin put there by hand keeps its settings and is
-    /// not installed a second time. The last of several is the one that runs.
+    /// not installed a second time. Of several, the one that runs.
     private func installationFolder(for identifier: String) async throws -> VaultPath {
         let installedPlugins = try await store.installedCommunityPlugins().plugins
-        if let installedPlugin = installedPlugins.last(where: { plugin in plugin.id == identifier }) { return installedPlugin.folder }
+        if let installedPlugin = installedPlugins.first(where: { plugin in plugin.id == identifier }) { return installedPlugin.folder }
         return try VaultPath(CommunityPluginList.pluginsFolderPath).appending(identifier)
     }
 

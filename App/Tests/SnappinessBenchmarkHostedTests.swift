@@ -430,7 +430,7 @@ final class SnappinessBenchmarkHostedTests: XCTestCase {
     /// needs the accessibility runtime, whose own work would be in the numbers.
     private func homeAction(in window: UIWindow) -> (() -> Void)? {
         func anchor(in view: UIView) -> PhoneBackSwipeAnchorView? {
-            (view as? PhoneBackSwipeAnchorView) ?? view.subviews.lazy.compactMap(anchor).first
+            (view as? PhoneBackSwipeAnchorView) ?? view.subviews.lazy.map(anchor).first { found in found != nil } ?? nil
         }
         guard let anchor = anchor(in: window) else { return nil }
         return Mirror(reflecting: anchor).children.first { child in child.label == "goHome" }?.value as? () -> Void
@@ -444,7 +444,7 @@ final class SnappinessBenchmarkHostedTests: XCTestCase {
     private static func stack(in controller: UIViewController?) -> UINavigationController? {
         guard let controller else { return nil }
         if let navigation = controller as? UINavigationController, navigation.parent is UISplitViewController { return navigation }
-        return controller.children.lazy.compactMap(stack).first
+        return controller.children.lazy.map(stack).first { found in found != nil } ?? nil
     }
 
     // MARK: Reporting

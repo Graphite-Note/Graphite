@@ -161,7 +161,7 @@ public enum EmbedMoveEditing {
         // On a line of its own the embed is indented as its handle would indent it there, or it would end a list item whose
         // text it is let go among.
         let indentedEmbed = BlockHandleEditing.indentedForItsPlace(HandleBlock(kind: .paragraph, range: taken.range), text: taken.embedText,
-                                                                   at: location, in: remaining)
+                                                                   at: location, in: remaining, lineBreak: lineBreak)
         switch place.container {
         case .listItem(let prefix):
             // Its own indentation behind the marker would make code of the embed.

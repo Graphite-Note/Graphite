@@ -7,8 +7,8 @@
  *              sorted by modified time, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -29,6 +29,7 @@ extension WorkspaceModel {
     /// Lists the root, and has every expanded folder list itself: for a change of Graphite's
     /// own that may have moved anything.
     func refreshDirectory() async {
+        folderListingsAfterSaves.forgetAll()
         await listRoot()
         directoryVersion += 1
     }
@@ -84,9 +85,11 @@ extension WorkspaceModel {
 
     /// Brings the listings up to date with changes to these items and leaves everything else
     /// alone: each top-level item they are in is read and placed in the root's sorted listing,
-    /// and only `foldersToListAgain` list themselves.
-    func refreshListings(changedItems: [VaultPath], foldersToListAgain: Set<VaultPath>) async {
+    /// and only `foldersToListAgain` list themselves; for `isAfterSaves` they place the files saved instead
+    /// (`FolderListingsAfterSaves`).
+    func refreshListings(changedItems: [VaultPath], foldersToListAgain: Set<VaultPath>, isAfterSaves: Bool = false) async {
         guard let store else { return }
+        if !isAfterSaves { folderListingsAfterSaves.forget(foldersToListAgain) }
         // Read after a listing under way, so it cannot bring back what changed since it read.
         await rootListingInFlight?.value
         guard store === self.store else { return }
@@ -131,19 +134,19 @@ extension WorkspaceModel {
     /// the file saved last in its folder, one every few seconds of writing, move nothing and list nothing.
     func placeSavedFiles(_ paths: [VaultPath]) {
         guard vaultSettings.fileSortOrder == .byModifiedTime || vaultSettings.fileSortOrder == .byModifiedTimeReverse else {
-            lastSavedFileByFolder = [:]
+            folderListingsAfterSaves.forgetAll()
             return
         }
-        let movedPaths = paths.filter { path in !path.isHidden && lastSavedFileByFolder[path.parent] != path }
+        let movedPaths = paths.filter { path in !path.isHidden && folderListingsAfterSaves.lastSavedFiles[path.parent] != path }
         guard !movedPaths.isEmpty else { return }
-        for path in movedPaths { lastSavedFileByFolder[path.parent] = path }
-        Task { await refreshListings(changedItems: movedPaths, foldersToListAgain: Set(movedPaths.map(\.parent))) }
+        for path in movedPaths { folderListingsAfterSaves.recordSave(of: path) }
+        Task { await refreshListings(changedItems: movedPaths, foldersToListAgain: Set(movedPaths.map(\.parent)), isAfterSaves: true) }
     }
 
     /// Refreshes what other apps' reported changes touch.
     func applyExternalChanges(_ refresh: ExternalChangeRefresh) async {
         // A file another app wrote may be the newest of its folder now.
-        if refresh != .nothingShown { lastSavedFileByFolder = [:] }
+        if refresh != .nothingShown { folderListingsAfterSaves.forgetAll() }
         switch refresh {
         case .nothingShown:
             break
@@ -197,7 +200,7 @@ extension WorkspaceModel {
     /// A scan found the vault different from the index, so what is keyed on the index runs again.
     func indexScanFoundChanges() async {
         recordIndexChange(paths: nil)
-        if !searchQuery.isEmpty { await search() }
+        if !searchQuery.isEmpty { await search(followsChanges: true) }
         guard isRefreshWaitingForScan else { return }
         isRefreshWaitingForScan = false
         await listRoot()
@@ -253,7 +256,7 @@ extension WorkspaceModel {
     /// again by each embed of it alone (`EmbeddedFileChanges`): every picture of an open note was drawn again whenever
     /// iCloud reported a change anywhere in the vault (HUNT-426). The open documents are rebuilt whole only for what
     /// cannot be told by name (`changeShowsInWholeOpenDocuments`).
-    private func redrawWhatTheChangesShow(files: [VaultPath], folders: [VaultPath]) async {
+    func redrawWhatTheChangesShow(files: [VaultPath], folders: [VaultPath]) async {
         let changedContent = files.filter(Self.isShownAsContent)
         embeddedFileChanges.recordChanges(of: changedContent)
         if await changeShowsInWholeOpenDocuments(changedNotes: files.filter { path in DocumentKind(path: path) == .markdown },

@@ -7,8 +7,8 @@
  *              and the height they take.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -40,15 +40,20 @@ struct KeyboardPanelState: Equatable {
 
 /// The height of the panels: the keyboard's, measured from the last frame the keyboard reported without the bar above
 /// it, so the note keeps its room and does not move. With no keyboard seen yet, or a hardware keyboard showing only the
-/// bar, the panels take the height of the iPhone's keyboard held upright.
+/// bar, the panels take the height of the iPhone's keyboard held upright, or sideways when the phone is. A height measured
+/// before the phone was turned is not used: the upright keyboard's would leave no room for the note on a phone held sideways.
 enum KeyboardPanelHeight {
     static let fallback: CGFloat = 336
+    static let sidewaysFallback: CGFloat = 200
     /// Below this, the frame reported is the bar alone (a hardware keyboard), not a keyboard.
     static let smallestKeyboard: CGFloat = 150
 
-    static func height(keyboardFrameHeight: CGFloat?, barHeight: CGFloat) -> CGFloat {
-        guard let keyboardFrameHeight, keyboardFrameHeight - barHeight >= smallestKeyboard else { return fallback }
-        return keyboardFrameHeight - barHeight
+    /// - Parameter keyboardFrame: The size of the last keyboard seen, the bar included.
+    /// - Parameter width: The width the panels have now, 0 while it is not known.
+    static func height(keyboardFrame: CGSize?, barHeight: CGFloat, width: CGFloat, isSideways: Bool) -> CGFloat {
+        guard let keyboardFrame, keyboardFrame.height - barHeight >= smallestKeyboard,
+              width == 0 || abs(keyboardFrame.width - width) < 100 else { return isSideways ? sidewaysFallback : fallback }
+        return keyboardFrame.height - barHeight
     }
 }
 

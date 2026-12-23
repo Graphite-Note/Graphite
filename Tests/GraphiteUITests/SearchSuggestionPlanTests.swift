@@ -64,6 +64,19 @@ final class SearchSuggestionPlanTests: XCTestCase {
         XCTAssertTrue(SearchNoResultsAdvice.widerQueries(for: "tag:#travel").isEmpty)
     }
 
+    /// Words in quotes, a property's brackets and a group stay whole, so what is offered is a search as the person wrote it.
+    func testAWiderSearchNeverCutsAPhraseAPropertyOrAGroup() {
+        XCTAssertEqual(SearchNoResultsAdvice.widerQueries(for: "path:\"My Folder\" budget"), ["budget", "path:\"My Folder\""])
+        XCTAssertEqual(SearchNoResultsAdvice.widerQueries(for: "budget \"exact phrase\""), ["budget"])
+        XCTAssertEqual(SearchNoResultsAdvice.widerQueries(for: "budget “exact phrase”"), ["budget"], "The keyboard's curly quotes hold a phrase too.")
+        XCTAssertEqual(SearchNoResultsAdvice.widerQueries(for: "budget [due date:next week]"), ["budget"])
+        XCTAssertEqual(SearchNoResultsAdvice.widerQueries(for: "budget -(paris rome)"), ["budget"])
+        XCTAssertEqual(SearchNoResultsAdvice.widerQueries(for: "budget /pa ris/"), ["budget"])
+        XCTAssertEqual(SearchNoResultsAdvice.widerQueries(for: "budget path: Trips"), ["budget"])
+        XCTAssertTrue(SearchNoResultsAdvice.widerQueries(for: "lisbon OR rome").isEmpty, "One of two is not wider than either.")
+        XCTAssertTrue(SearchNoResultsAdvice.tips(for: "\"the path: home\"").first?.contains("spelling") == true)
+    }
+
     func testTheTipsPointToTheOperatorsOrToTheSpellingAndToFilteringByName() {
         XCTAssertTrue(SearchNoResultsAdvice.tips(for: "budget tag:#x").first?.contains("operator") == true)
         XCTAssertTrue(SearchNoResultsAdvice.tips(for: "budget").first?.contains("spelling") == true)

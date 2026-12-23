@@ -113,8 +113,33 @@ enum MirrorJSON {
         return try encoder.encode(value)
     }
 
+    /// The JSON as a statement sends it, without the zero characters (`\u0000`) no text of PostgreSQL can hold: one in a
+    /// note's property (`"a\0b"`) would fail the whole copy.
     static func encodedText(_ value: some Encodable) throws -> String {
-        String(decoding: try encoded(value), as: UTF8.self)
+        String(decoding: withoutZeroCharacters(try encoded(value)), as: UTF8.self)
+    }
+
+    private static let zeroCharacterEscape = Data(#"\u0000"#.utf8)
+
+    private static func withoutZeroCharacters(_ json: Data) -> Data {
+        guard json.range(of: zeroCharacterEscape) != nil else { return json }
+        var kept = Data(capacity: json.count)
+        var index = json.startIndex
+        while index < json.endIndex {
+            guard json[index] == UInt8(ascii: "\\") else {
+                kept.append(json[index])
+                index += 1
+                continue
+            }
+            if json[index...].starts(with: zeroCharacterEscape) {
+                index += zeroCharacterEscape.count
+            } else {
+                // Any other escape is kept whole: in `\\u0000` the note holds a backslash and the text `u0000`.
+                kept.append(contentsOf: json[index..<min(index + 2, json.endIndex)])
+                index += 2
+            }
+        }
+        return kept
     }
 
     /// The first 128 bits of the SHA-256 of `value`'s JSON, in hexadecimal.

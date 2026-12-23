@@ -261,6 +261,46 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Untitled.md").path))
     }
 
+    /// A folder renamed in its row gave the selection to the open note's row, so the next ⌘⌫ or Return acted on that note:
+    /// one beside the folder, and one inside it, which goes with it.
+    func testARenamedFolderStaysSelected() async throws {
+        for openNote in ["Notes.md", "Course/Week 1.md"] {
+            let (workspace, vault) = try makeWorkspace(files: ["Course/Week 1.md", "Notes.md"])
+            let indexFolder = try TemporaryVault.make(prefix: "TreeNamingIndex", for: self).root
+            let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
+            _ = try await index.reconcile(root: vault)
+            workspace.index = index
+            workspace.hasCompletedIndexScan = true
+            workspace.expandedFolders = [try VaultPath("Course")]
+            await workspace.refreshDirectory()
+            let outlineView = try await showSidebar(of: workspace)
+            // Course, Week 1, Notes.
+            try await waitUntil { outlineView.numberOfRows == 3 }
+            await workspace.open(try VaultPath(openNote))
+            let openNoteRow = openNote == "Notes.md" ? 2 : 1
+            try await waitUntil { outlineView.selectedRow == openNoteRow }
+
+            outlineView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+            workspace.requestRename(try VaultPath("Course"))
+            let fieldEditor = try typingEditor(in: outlineView)
+            fieldEditor.insertText("Biology", replacementRange: fieldEditor.selectedRange())
+            fieldEditor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            func shownNames() -> [String] {
+                (0..<outlineView.numberOfRows).compactMap { row in (outlineView.item(atRow: row) as? FileTreeNode)?.path.name }
+            }
+            try await waitUntil { shownNames() == ["Biology", "Week 1.md", "Notes.md"] }
+            await ManualClock.letResumedTasksRun()
+            XCTAssertEqual(workspace.fileTreeKeyboardSelection.map(\.path.rawValue), ["Biology"], "\(openNote) is open.")
+            XCTAssertEqual(outlineView.selectedRow, 0)
+
+            // Renamed from elsewhere than its row, as Edit › Undo and the Rename sheet do, it stays selected too.
+            await workspace.undoLastFileAction()
+            try await waitUntil { shownNames() == ["Course", "Week 1.md", "Notes.md"] }
+            await ManualClock.letResumedTasksRun()
+            XCTAssertEqual(workspace.fileTreeKeyboardSelection.map(\.path.rawValue), ["Course"], "\(openNote) is open.")
+        }
+    }
+
     /// Without a tree on screen, New Note makes and opens "Untitled" and puts the cursor in its text; no sheet asks for a name.
     func testNewNoteWithoutATreeOpensUntitledWithTheCursorInItsText() async throws {
         let (workspace, _) = try makeWorkspace(files: ["Lecture.md"])

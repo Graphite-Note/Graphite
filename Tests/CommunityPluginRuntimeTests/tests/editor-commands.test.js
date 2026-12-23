@@ -223,3 +223,43 @@ test('a command that edits after the person switched notes changes the note it s
         harness.close();
     }
 });
+
+test('a note with Windows line endings is edited with plain ones, and keeps its own', async () => {
+    const harness = await startRuntime({ files: { 'Windows.md': 'one\r\ntwo\r\nthree\r\n' } });
+    try {
+        await installAndLoadPlugin(harness, { manifest, mainSource: editingPlugin(`
+        this.addCommand({ id: 'sort', name: 'Sort lines', editorCallback: (editor) => {
+            this.report = { value: editor.getValue(), selection: editor.getSelection(), cursor: editor.getCursor() };
+            const lines = editor.getValue().trimEnd().split('\\n');
+            editor.replaceSelection(lines.slice().reverse().join('\\n') + '\\r\\nfrom a template\\r\\n');
+        } });`) });
+        // The selection starts at “two” and ends behind “three”, in the note's own characters.
+        assert.deepEqual(await runCommand(harness, 'editing:sort', 'Windows.md', 5, 15), { outcome: 'ran' });
+        await settle();
+        assert.deepEqual(plain(harness.app.plugins.getPlugin('editing').report), {
+            value: 'one\ntwo\nthree\n', selection: 'two\nthree', cursor: { line: 2, ch: 5 },
+        });
+        const session = harness.host.editorSessions.get('Windows.md');
+        const before = 'one\r\nthree\r\ntwo\r\none\r\nfrom a template\r\n';
+        assert.equal(session.text, before + '\r\n', 'every line of the note still ends as before');
+        assert.equal(session.appliedChanges[0].selectionHead, before.length, 'the cursor is counted in the note\'s own characters');
+        const editor = harness.app.workspace.activeEditor.editor;
+        assert.deepEqual(plain(editor.getCursor()), { line: 5, ch: 0 });
+        assert.equal(editor.getValue(), before.replace(/\r/g, '') + '\n');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a note that mixes line endings keeps each of them when a plugin changes one line', async () => {
+    const harness = await startRuntime({ files: { 'Mixed.md': 'one\r\ntwo\nthree' } });
+    try {
+        await installAndLoadPlugin(harness, { manifest, mainSource: editingPlugin(`
+        this.addCommand({ id: 'mark', name: 'Mark', editorCallback: (editor) => editor.replaceRange('- ', { line: 1, ch: 0 }) });`) });
+        await runCommand(harness, 'editing:mark', 'Mixed.md', 0);
+        await settle();
+        assert.equal(harness.host.editorSessions.get('Mixed.md').text, 'one\r\n- two\nthree');
+    } finally {
+        harness.close();
+    }
+});

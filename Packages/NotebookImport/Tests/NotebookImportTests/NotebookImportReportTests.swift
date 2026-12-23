@@ -46,9 +46,13 @@ final class NotebookImportReportTests: XCTestCase {
             (.pencilTextureNotKept(strokeCount: 4), .pencilTextureNotKept, 4, .simplified),
             (.shapesDrawnAsInk(count: 2), .shapesDrawnAsInk, 2, .simplified),
             (.paperRulingNotDrawn, .paperRulingNotDrawn, nil, .simplified),
+            (.pageSizeAdjusted, .pageSizeAdjusted, nil, .simplified),
             (.tapeLeftOut(strokeCount: 1), .tapeLeftOut, 1, .leftOut),
             (.picturesNotDecodable(count: 3), .picturesNotDecodable, 3, .leftOut),
             (.recordingFilesMissing(count: 1), .recordingFilesMissing, 1, .leftOut),
+            (.pointsFarOutsidePageLeftOut(strokeCount: 2), .pointsFarOutsidePageLeftOut, 2, .leftOut),
+            (.strokesBeyondPagesLeftOut(count: 3), .strokesBeyondPagesLeftOut, 3, .leftOut),
+            (.picturesBeyondPagesLeftOut(count: 1), .picturesBeyondPagesLeftOut, 1, .leftOut),
             (.backgroundFileMissing, .backgroundFileMissing, nil, .leftOut),
             (.notabilityReadingIssue(.curveStyleUnknown(rawStyle: 7)), .notabilityReadingIssue(.curveStyleUnknown(rawStyle: 7)), nil, .readingIssue)
         ]

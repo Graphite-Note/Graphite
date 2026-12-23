@@ -225,7 +225,7 @@ final class PDFPictureDropHostedTests: XCTestCase {
 /// A drag over a window as UIKit's drop session describes it to a drop interaction: its items and the touch's place.
 /// UIKit makes its own sessions only from a hand's drag, so a test gives this one in its place.
 @MainActor
-private final class TellingDropSession: NSObject, UIDropSession {
+final class TellingDropSession: NSObject, UIDropSession {
     let items: [UIDragItem]
     /// The touch, in the window's coordinates.
     var windowPoint: CGPoint

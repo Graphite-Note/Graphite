@@ -6,8 +6,8 @@
  *              not know.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import CoreGraphics
@@ -28,9 +28,10 @@ extension Math.Parser {
   /// Graphite patch: whether `command` is one `decoratedList(forCommand:)` reads.
   static func readsDecoratedList(_ command: String) -> Bool {
     switch command {
-    case "boxed", "fbox", "bbox", "textcircled", "cancel", "bcancel", "xcancel", "phantom", "hphantom",
+    case "boxed", "fbox", "bbox", "textcircled", "cancel", "bcancel", "xcancel", "cancelto", "phantom", "hphantom",
       "vphantom", "overset", "underset", "stackrel", "xrightarrow", "xleftarrow",
-      "xleftrightarrow", "overrightarrow", "overleftarrow", "overleftrightarrow", "middle", "href":
+      "xleftrightarrow", "overrightarrow", "overleftarrow", "overleftrightarrow", "middle", "href",
+      "underrightarrow", "underleftarrow", "underleftrightarrow", "llap", "rlap", "raise", "lower", "rule", "TeX", "LaTeX":
       return true
     default:
       return classCommands[command] != nil || sizedDelimiter(command) != nil
@@ -76,6 +77,12 @@ extension Math.Parser {
       return DecoratedList(
         decoration: .strikeOut(isRising: command != "bcancel", isFalling: command != "cancel"),
         innerList: buildInternal(true))
+    case "cancelto":
+      // Graphite patch 27: the value stands at the end of the line; MathJax gives the line an arrow head too.
+      let value = buildInternal(true)
+      let struckOut = DecoratedList(decoration: .strikeOut(isRising: true, isFalling: false), innerList: buildInternal(true))
+      struckOut.superscript = value
+      return struckOut
     case "phantom", "hphantom", "vphantom":
       return DecoratedList(
         decoration: .phantom(keepsWidth: command != "vphantom", keepsHeight: command != "hphantom"),
@@ -100,6 +107,22 @@ extension Math.Parser {
       let heads: DecoratedList.ArrowHeads =
         command == "overrightarrow" ? .right : command == "overleftarrow" ? .left : .both
       return DecoratedList(decoration: .arrowAbove(heads), innerList: buildInternal(true))
+    case "underrightarrow", "underleftarrow", "underleftrightarrow":
+      let heads: DecoratedList.ArrowHeads =
+        command == "underrightarrow" ? .right : command == "underleftarrow" ? .left : .both
+      return DecoratedList(decoration: .arrowBelow(heads), innerList: buildInternal(true))
+    case "llap", "rlap":
+      return DecoratedList(decoration: .overlap(isToTheLeft: command == "llap"), innerList: buildInternal(true))
+    case "raise", "lower":
+      guard let raiseInEm = readLengthInEm() else {
+        setError(.invalidCommand, message: "Missing length for \\\(command)")
+        return nil
+      }
+      return DecoratedList(decoration: .raised(byEm: command == "raise" ? raiseInEm : -raiseInEm), innerList: buildInternal(true))
+    case "rule":
+      return rule()
+    case "TeX", "LaTeX":
+      return DecoratedList(decoration: .plainGroup, innerList: Self.build(fromString: Self.logos[command] ?? command))
     case "middle":
       guard let delimiter = readDelimiter(), let boundary = Math.AtomFactory.boundary(forDelimiter: delimiter) else {
         setError(.invalidDelimiter, message: "Missing or invalid delimiter for \\middle")
@@ -117,6 +140,47 @@ extension Math.Parser {
     default:
       return nil
     }
+  }
+
+  /// Graphite patch 28: the names of TeX and LaTeX as MathJax sets them.
+  private static let logos: [String: String] = [
+    "TeX": "\\mathrm{T}\\hspace{-0.14em}\\lower{0.5ex}{\\mathrm{E}}\\hspace{-0.115em}\\mathrm{X}",
+    "LaTeX": "\\mathrm{L}\\hspace{-0.325em}\\raise{0.21em}{\\scriptstyle\\mathrm{A}}\\hspace{-0.17em}\\TeX",
+  ]
+
+  /// Graphite patch 28: `\rule[raise]{width}{height}`, nil after setting an error when one of its lengths is none.
+  private mutating func rule() -> Math.Atom? {
+    var raiseInEm: CGFloat? = 0
+    skipSpaces()
+    if hasCharacters, string[currentCharIndex] == "[" {
+      let raiseStart = string.index(after: currentCharIndex)
+      raiseInEm = string[raiseStart...].firstIndex(of: "]").flatMap { raiseEnd in
+        currentCharIndex = string.index(after: raiseEnd)
+        return Self.lengthInEm(String(string[raiseStart..<raiseEnd]))
+      }
+    }
+    guard let raiseInEm, let widthInEm = readWrittenArgument().flatMap(Self.lengthInEm), widthInEm >= 0,
+      let heightInEm = readWrittenArgument().flatMap(Self.lengthInEm), heightInEm >= 0
+    else {
+      setError(.invalidCommand, message: "Invalid lengths of \\rule")
+      return nil
+    }
+    return Math.DecoratedList(decoration: .rule(widthInEm: widthInEm, heightInEm: heightInEm, raiseInEm: raiseInEm))
+  }
+
+  /// A length in braces, or a number and its unit without them (`\raise 2pt`), in em; nil when there is none.
+  private mutating func readLengthInEm() -> CGFloat? {
+    skipSpaces()
+    guard hasCharacters else { return nil }
+    if string[currentCharIndex] == "{" { return readWrittenArgument().flatMap(Self.lengthInEm) }
+    let number = string[currentCharIndex...].prefix { character in character.isNumber || "+-. ".contains(character) }
+    let unit = string[number.endIndex...].prefix(2)
+    currentCharIndex = unit.endIndex
+    return Self.lengthInEm(String(number + unit))
+  }
+
+  private static func lengthInEm(_ text: String) -> CGFloat? {
+    lengthInMu(text).map { length in length / muPerEm }
   }
 
   private mutating func sizedDelimiter(heightInEm: CGFloat, type: Math.AtomType, command: String) -> Math.Atom? {
@@ -265,14 +329,71 @@ extension Math.Parser {
     return nil
   }
 
-  /// Graphite patch: the columns of an array's preamble (`{l|cc}`). `p{…}`, `m{…}` and `b{…}`
-  /// columns are left-aligned; `@{…}`, `!{…}` and the dashed `:` are skipped. Nil, with an
+  private static let typedPrimes: Set<Character> = ["'", "\u{2019}"]
+  private static let typedSuperscripts: Set<Character> = Set("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ")
+  private static let typedSubscripts: Set<Character> = Set("₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓₕₖₗₘₙₚₛₜᵢⱼᵣᵤᵥ")
+
+  /// Graphite patch 27: the script typed as characters from `character` on, `''` or `⁻³`, as the list of what they stand
+  /// for; nil when it is none of them. Latin Modern has no raised digits, and a fallback font's are heavy.
+  mutating func readTypedScript(startingWith character: Character) -> (list: Math.AtomList, isSubscript: Bool)? {
+    guard character == "'" || !character.isASCII else { return nil }
+    let sets = [Self.typedPrimes, Self.typedSuperscripts, Self.typedSubscripts]
+    guard let characters = sets.first(where: { characters in characters.contains(character) }) else { return nil }
+    var typedScript = String(character)
+    while hasCharacters, characters.contains(string[currentCharIndex]) { typedScript.append(nextCharacter()) }
+    let list = Math.AtomList()
+    if characters == Self.typedPrimes {
+      for _ in typedScript { Math.AtomFactory.atom(forLatexSymbol: "prime").map(list.append) }
+    } else {
+      let writtenScript = typedScript.precomposedStringWithCompatibilityMapping.replacingOccurrences(of: "\u{2212}", with: "-")
+      list.append(contentsOf: Math.AtomFactory.atomList(for: writtenScript))
+      // As in `\mathbf{x^2}`.
+      for atom in list.atoms { atom.fontStyle = currentFontStyle }
+    }
+    return (list, characters == Self.typedSubscripts)
+  }
+
+  /// Graphite patch 27: `\displaystyle` and its kin last to the end of their braces, which the parser takes away:
+  /// after a group that holds one the style is that of `list`, which the group is about to be added to.
+  func endStyle(of group: Math.AtomList, in list: Math.AtomList) {
+    guard group.atoms.contains(where: { atom in atom is Math.Style }) else { return }
+    let outerStyle = list.atoms.last { atom in atom is Math.Style } as? Math.Style
+    group.append(Math.Style(level: outerStyle?.level))
+  }
+
+  /// Graphite patch 27: `\not` before what has no negated symbol of its own, which gets TeX's slash drawn over it;
+  /// nil when nothing with a sign of its own follows.
+  mutating func negation() -> Math.Atom? {
+    guard let negated = buildInternal(true)?.atoms, negated.count == 1, let atom = negated.first,
+      type(of: atom) == Math.Atom.self, atom.nucleus.count == 1
+    else { return nil }
+    // One character where there is one, as `≮`: Core Text joins the two, and the space after the relation was lost.
+    atom.nucleus = (atom.nucleus + "\u{0338}").precomposedStringWithCanonicalMapping
+    return atom
+  }
+
+  /// Graphite patch 27: reads past the `[t]` of `\begin{aligned}[t]` or `\begin{array}[t]`.
+  mutating func skipVerticalPosition(of environment: String) {
+    guard ["array", "aligned", "gathered", "split"].contains(environment) else { return }
+    let environmentStart = currentCharIndex
+    skipSpaces()
+    let position = string[currentCharIndex...].prefix(3)
+    if ["[t]", "[c]", "[b]"].contains(position) {
+      currentCharIndex = position.endIndex
+    } else {
+      currentCharIndex = environmentStart
+    }
+  }
+
+  /// Graphite patch: the columns of an array's preamble (`{l|cc}`), with the repeated ones of `*{3}{c}`. `p{…}`, `m{…}`
+  /// and `b{…}` columns are left-aligned; `@{…}`, `!{…}`, `>{…}`, `<{…}` and the dashed `:` are skipped. Nil, with an
   /// error set, when there is no preamble.
   mutating func readArrayPreamble() -> (alignments: [Math.Table.ColumnAlignment], verticalRuleColumns: [Int])? {
     guard expectCharacter("{") else {
       setError(.characterNotFound, message: "Missing array preamble")
       return nil
     }
+    let maximumColumnCount = 100
     var alignments: [Math.Table.ColumnAlignment] = []
     var verticalRuleColumns: [Int] = []
     while hasCharacters {
@@ -291,8 +412,18 @@ extension Math.Parser {
       case "p", "m", "b":
         alignments.append(.left)
         skipGroup()
-      case "@", "!":
+      case "@", "!", ">", "<":
         skipGroup()
+      case "*":
+        // Graphite patch 27: the columns take the place of their repetition in the formula, and are read next.
+        guard let count = readWrittenArgument().flatMap(Int.init), let columns = readWrittenArgument(),
+          (0...maximumColumnCount).contains(count), alignments.count + count * columns.count <= maximumColumnCount
+        else {
+          setError(.invalidCommand, message: "Invalid repeated columns in array preamble")
+          return nil
+        }
+        string.replaceSubrange(..<currentCharIndex, with: String(repeating: columns, count: count))
+        currentCharIndex = string.startIndex
       default:
         // `:`, spaces
         continue
@@ -365,12 +496,17 @@ extension Math.Parser {
     guard let number = Double(numberText), let muPerLength = muPerUnit[length.dropFirst(numberText.count)] else {
       return nil
     }
-    return CGFloat(number) * muPerLength
+    // Graphite patch 28: a longer one, or a number too large for a `Double`, is no size a view can have.
+    let lengthInMu = CGFloat(number) * muPerLength
+    return abs(lengthInMu) <= maximumLengthInMu ? lengthInMu : nil
   }
 
-  /// Graphite patch: `\operatorname*{name}`, an upright operator with limits, as `\lim` is.
-  /// A name that is not plain letters is drawn upright, without limits.
-  mutating func operatorWithLimits() -> Math.Atom? {
+  /// TeX's largest length, 16383 pt, at its em of 10 pt.
+  private static let maximumLengthInMu: CGFloat = 1638 * muPerEm
+
+  /// Graphite patch: `\operatorname{name}`, an upright operator as `\sin` is, and `\operatorname*{name}`, one with limits
+  /// as `\lim` is. A name that is not plain letters is drawn upright, without the spaces of an operator and without limits.
+  mutating func namedOperator(limits: Bool) -> Math.Atom? {
     skipSpaces()
     let argumentStart = currentCharIndex
     if hasCharacters, nextCharacter() == "{" {
@@ -378,7 +514,14 @@ extension Math.Parser {
       while hasCharacters {
         let character = nextCharacter()
         if character == "}" {
-          if !name.isEmpty { return Math.AtomFactory.operatorWithName(name, limits: true) }
+          if name.count == 1 {
+            // Graphite patch 27: one letter is a name too, not a symbol such as `∑`, which is centered and enlarged.
+            let letter = Math.Atom(type: .variable, nucleus: name, fontStyle: .roman)
+            let namedOperator = Math.LargeOperator(base: Math.AtomList(atom: letter))
+            namedOperator.limits = limits
+            return namedOperator
+          }
+          if !name.isEmpty { return Math.AtomFactory.operatorWithName(name, limits: limits) }
           break
         }
         if character == "\\", hasCharacters, ",;:> ".contains(string[currentCharIndex]) {

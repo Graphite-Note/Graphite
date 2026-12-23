@@ -5,8 +5,8 @@
  * Description: What a link's preview card shows: what the reading view shows for an embed of the same link.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.3
- * Date: 16/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -58,9 +58,10 @@ struct LinkPreviewReading: Equatable {
 
     /// The card for `request`'s link, built off the main actor; nil when the link shows none.
     func content(for request: LinkPreviewRequest) async -> LinkPreviewContent? {
-        // A link to a heading or block of its own note (`[[#Heading]]`) names that note.
-        let target = request.target.hasPrefix("#") ? request.sourceNote.rawValue + request.target : request.target
-        let isWiki = request.isWiki, source = request.sourceNote
+        // A link to a heading or block of its own note (`[[#Heading]]`) names that note, whose path may hold a “#” of its own.
+        let isInItsOwnNote = request.target.hasPrefix("#")
+        let target = isInItsOwnNote ? WikiLinkResolver.markdownTarget(for: request.sourceNote) + request.target : request.target
+        let isWiki = request.isWiki && !isInItsOwnNote, source = request.sourceNote
         let block = try? await vault.embedPreview(of: target, isWiki: isWiki, from: source, configuration: configuration) // Unreadable: no card.
         return block.flatMap(LinkPreviewContent.init(embedPreview:))
     }

@@ -636,7 +636,9 @@ struct MarkdownTextStyler {
         // Without an opening marker or a span there is nothing to color: the common case, answered without parsing.
         let runRange = NSRange(location: runStart, length: runEnd - runStart)
         let hasColorsMarker = configuration.colorsEnabled && source.range(of: "~={", range: runRange).location != NSNotFound
-        let hasSpan = source.range(of: "<span", options: .caseInsensitive, range: runRange).location != NSNotFound
+        let hasSpan = HTMLColorSpans.tagStarts.contains { tagStart in
+            source.range(of: tagStart, options: .caseInsensitive, range: runRange).location != NSNotFound
+        }
         // Tags that size text are drawn in Live Preview only: source mode shows its HTML as written.
         let hasStyleTag = configuration.mode == .livePreview && InlineHTMLStyleTags.tagStarts.contains { tagStart in
             source.range(of: tagStart, options: .caseInsensitive, range: runRange).location != NSNotFound

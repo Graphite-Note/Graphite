@@ -6,8 +6,8 @@
  *              of a PDF share, and Split Right carrying the focused file to the new side.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 16/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -99,6 +99,15 @@ extension WorkspaceModel {
             sessions.append(session)
         }
         return sessions
+    }
+
+    /// The PDFs of the window with changes their files do not have, each session once: those of its tabs, and those
+    /// embedded in notes.
+    var pdfSessionsWithUnsavedChanges: [PDFSession] {
+        let tabSessions = openPDFSessions
+        return tabSessions.filter(\.hasUnsavedChanges) + embeddedPDFSessions.sessionsWithUnsavedChanges().filter { session in
+            !tabSessions.contains { tabSession in tabSession === session }
+        }
     }
 
     /// The tabs whose document holds `session`.

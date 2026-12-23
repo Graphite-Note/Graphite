@@ -5,8 +5,8 @@
  * Description: Obsidian's Workspace, leaves, views and editor for plugins.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.19
- * Date: 19/12/2026
+ * Version: 0.20
+ * Date: 22/12/2026
  */
 
 // Obsidian's workspace for plugins. Graphite's own tabs show notes and PDFs natively; the
@@ -20,7 +20,7 @@
 
     const runtime = globalScope.GraphitePluginRuntime;
     const exportedApi = runtime.obsidianModule;
-    const { Events, Component, TFile, normalizePath, parseLinktext } = exportedApi;
+    const { Events, Component, TFile, parseLinktext } = exportedApi;
     const hostBridge = runtime.hostBridge;
 
     let nextLeafNumber = 1;
@@ -164,7 +164,12 @@
         return view;
     }
 
-    /// An `Editor` over a copy of the open note's text.
+    const lineEndingWithoutItsPair = /(?:^|[^\r])\n|\r(?!\n)/;
+
+    /// An `Editor` over a copy of the open note's text. As in Obsidian's editor, a plugin sees
+    /// and writes `\n` line endings only: a note with Windows line endings throughout is shown
+    /// without its `\r`, and gets them back in the text sent to Graphite. A note that mixes line
+    /// endings is given as it is, so a plugin's change never rewrites its other lines.
     class SnapshotEditor extends Editor {
         constructor(snapshot) {
             super();
@@ -175,14 +180,27 @@
         adoptSnapshot(snapshot) {
             this.path = snapshot.path;
             this.snapshotIdentifier = snapshot.snapshotIdentifier;
-            this.text = snapshot.text;
+            const hasCarriageReturns = snapshot.text.includes('\r');
+            this.mixesLineEndings = hasCarriageReturns && lineEndingWithoutItsPair.test(snapshot.text);
+            this.usesWindowsLineEndings = hasCarriageReturns && !this.mixesLineEndings;
+            this.text = this.usesWindowsLineEndings ? snapshot.text.replace(/\r/g, '') : snapshot.text;
             this.isReadOnly = Boolean(snapshot.isReadOnly);
             this.lineStarts = null;
-            const anchor = this.offsetToPos(snapshot.selectionAnchor || 0);
-            const head = this.offsetToPos(snapshot.selectionHead === undefined ? snapshot.selectionAnchor || 0 : snapshot.selectionHead);
+            const shownOffset = (offset) => (this.usesWindowsLineEndings ? snapshot.text.slice(0, offset).replace(/\r/g, '').length : offset);
+            const anchor = this.offsetToPos(shownOffset(snapshot.selectionAnchor || 0));
+            const head = this.offsetToPos(shownOffset(snapshot.selectionHead === undefined ? snapshot.selectionAnchor || 0 : snapshot.selectionHead));
             this.selections = [{ anchor, head }];
             this.mainSelectionPosition = 0;
             this.hasUnsentChanges = false;
+        }
+
+        /// The note's text as Graphite holds it, with the note's own line endings.
+        noteText() { return this.usesWindowsLineEndings ? this.text.replace(/\n/g, '\r\n') : this.text; }
+        /// A position as an offset into `noteText()`: each line before it has one more character
+        /// in a note with Windows line endings.
+        noteOffset(position) {
+            const offset = this.posToOffset(position);
+            return this.usesWindowsLineEndings ? offset + this.offsetToPos(offset).line : offset;
         }
 
         computeLineStarts() {
@@ -258,9 +276,14 @@
 
         // Changing.
 
+        /// A plugin may insert text it read from a file with Windows line endings (a template):
+        /// it takes the line endings the plugin sees in this note.
+        withNoteLineEndings(insertedText) { return this.mixesLineEndings ? insertedText : insertedText.replace(/\r\n?/g, '\n'); }
+
         /// Replaces `[fromOffset, toOffset)` and moves every selection past the change.
-        replaceOffsets(fromOffset, toOffset, replacement) {
+        replaceOffsets(fromOffset, toOffset, insertedText) {
             if (this.isReadOnly) runtime.unsupported('Editing a note shown in reading view', 'Switch the note to editing first.');
+            const replacement = this.withNoteLineEndings(insertedText);
             const start = Math.min(fromOffset, toOffset);
             const end = Math.max(fromOffset, toOffset);
             const selectionOffsets = this.selections.map((selection) => [this.posToOffset(selection.anchor), this.posToOffset(selection.head)]);
@@ -284,7 +307,7 @@
             const fromOffset = Math.min(this.posToOffset(selection.anchor), this.posToOffset(selection.head));
             const toOffset = Math.max(this.posToOffset(selection.anchor), this.posToOffset(selection.head));
             this.replaceOffsets(fromOffset, toOffset, replacement);
-            const cursor = this.offsetToPos(fromOffset + replacement.length);
+            const cursor = this.offsetToPos(fromOffset + this.withNoteLineEndings(replacement).length);
             this.selections[this.mainSelectionPosition] = { anchor: cursor, head: cursor };
         }
         setSelection(anchor, head) {
@@ -395,9 +418,9 @@
                 const response = await hostBridge.send('editor.apply', {
                     path: this.path,
                     snapshotIdentifier: this.snapshotIdentifier,
-                    text: this.text,
-                    selectionAnchor: this.posToOffset(selection.anchor),
-                    selectionHead: this.posToOffset(selection.head),
+                    text: this.noteText(),
+                    selectionAnchor: this.noteOffset(selection.anchor),
+                    selectionHead: this.noteOffset(selection.head),
                     pluginIdentifier,
                 });
                 if (response.snapshot && !this.hasUnsentChanges) this.adoptSnapshot(response.snapshot);
@@ -492,9 +515,12 @@
             await this.onOpen();
         }
         async close() {
-            await this.onClose();
-            this.unload();
-            this.containerEl.detach();
+            // A view that fails as it closes still goes: it would hear of every change of the vault, unseen.
+            try {
+                await this.onClose();
+            } finally {
+                try { this.unload(); } finally { this.containerEl.detach(); }
+            }
         }
     }
 
@@ -636,8 +662,9 @@
         /// The file as the vault knows it now, or null once it was deleted.
         fileInVault() {
             if (this.file) {
-                const file = this.app.vault.getFileByPath(this.file.path);
-                if (file && file !== this.file) this.file = file;
+                const file = this.app.vault.itemNamed(this.file.path);
+                if (!(file instanceof TFile)) return null;
+                if (file !== this.file) this.file = file;
                 return file;
             }
             return null;
@@ -810,7 +837,9 @@
         async replaceView(view) {
             const previousView = this.view;
             this.view = view;
-            if (previousView) await previousView.close();
+            if (previousView) {
+                try { await previousView.close(); } catch (error) { console.error(error); }
+            }
             await view.open(this.containerEl);
             this.updateHeader();
             this.app.workspace.trigger('layout-change');
@@ -1047,8 +1076,9 @@
         /// The focused document changed: a note (with the text the editor holds), another
         /// file, or nothing.
         setActiveDocument(description, options) {
-            const path = description && description.path ? normalizePath(description.path) : null;
-            let file = path ? this.app.vault.getFileByPath(path) : null;
+            const path = description && description.path ? runtime.composedPath(description.path) : null;
+            let file = path ? this.app.vault.itemNamed(path) : null;
+            if (!(file instanceof TFile)) file = null;
             // A note Graphite has open exists, even when the report of its creation has not
             // reached the runtime yet (a note just made, or synced in).
             if (!file && path && !runtime.isHiddenPath(path) && description.mode !== 'file') {
@@ -1086,7 +1116,7 @@
         /// asks for a new one (`command.run` does, so each command has its own).
         updateEditorSnapshot(snapshot, options) {
             const view = this.markdownLeaf.view;
-            if (!(view instanceof MarkdownView) || !view.file || normalizePath(snapshot.path) !== view.file.path) return null;
+            if (!(view instanceof MarkdownView) || !view.file || runtime.composedPath(snapshot.path) !== view.file.path) return null;
             const canRefreshEditor = view.editor && view.editor.path === snapshot.path && !(options && options.givesEditorToNewCommand);
             if (canRefreshEditor) view.editor.adoptSnapshot(snapshot);
             else view.editor = new SnapshotEditor(snapshot);
@@ -1119,10 +1149,18 @@
                     return null;
                 }
             };
+            // A view that fails at naming itself keeps no other plugin's views from being listed.
+            const answerOf = (ask, fallback) => {
+                try { return ask(); } catch (error) {
+                    console.error(error);
+                    return fallback;
+                }
+            };
             hostBridge.notify('views.changed', {
                 // A base's plugin view lives in the base's tab, not in a tab or the sidebar of its own.
                 views: this.pluginLeaves.filter((leaf) => !(leaf.view instanceof EmptyView) && leaf.kind !== 'bases').map((leaf) => ({
-                    leafIdentifier: leaf.id, viewType: leaf.view.getViewType(), title: leaf.getDisplayText(), icon: leaf.getIcon(), placement: placementOf(leaf),
+                    leafIdentifier: leaf.id, viewType: leaf.view.getViewType(), title: answerOf(() => leaf.getDisplayText(), ''),
+                    icon: answerOf(() => leaf.getIcon(), 'document'), placement: placementOf(leaf),
                     // A view of a file (Excalidraw's drawing, a Fountain script) is shown live,
                     // taking touches, typing and Pencil directly; other views are shown as copies.
                     isLive: leaf.view instanceof FileView,
@@ -1140,7 +1178,8 @@
             else this.layoutReadyCallbacks.push(callback);
         }
         getActiveFile() {
-            return this.activeFilePath ? this.app.vault.getFileByPath(this.activeFilePath) : null;
+            const file = this.activeFilePath ? this.app.vault.itemNamed(this.activeFilePath) : null;
+            return file instanceof TFile ? file : null;
         }
         getActiveViewOfType(type) {
             const view = this.activeLeaf ? this.activeLeaf.view : null;

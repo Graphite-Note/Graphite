@@ -6,8 +6,8 @@
  *              applied through the note's session.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -60,7 +60,7 @@ extension CommunityPluginHost {
         // Insertions the editor has not applied yet are waited for, so the comparison sees the
         // note as the person sees it.
         for _ in 0..<20 where session.pendingInsertion != nil { try? await Task.sleep(for: .milliseconds(10)) }
-        guard let snapshot = editorSnapshots[snapshotIdentifier], snapshot.path == path, session.text == snapshot.text else {
+        guard let snapshot = editorSnapshots[snapshotIdentifier], snapshot.path == path, session.text.isExactly(snapshot.text) else {
             let pluginName = (message["pluginIdentifier"] as? String).flatMap(pluginName(of:)) ?? "A plugin"
             showNotice("\(pluginName) did not change “\(path.stem)”: the note changed while it was working.", pluginIdentifier: message["pluginIdentifier"] as? String)
             var failure = Self.failure("conflict", "The note changed while the plugin was working.")

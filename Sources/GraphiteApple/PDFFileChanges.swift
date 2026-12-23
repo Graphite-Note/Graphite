@@ -35,11 +35,20 @@ public enum PDFFileComparison {
     /// thread.
     public static func change(from oldLocation: URL, to newLocation: URL) -> PDFFileChange {
         guard let oldFile = PDFFileFingerprint(location: oldLocation), let newFile = PDFFileFingerprint(location: newLocation) else { return .pages }
+        // Written again without a change, as when only the file's date is new.
+        guard !filesAreIdentical(oldLocation, newLocation) else { return .annotations(onPages: []) }
         return change(from: oldFile, to: newFile)
     }
 
+    /// Compares the files in memory: `FileManager.contentsEqual` took half a second for 46 MB on a busy Mac.
+    private static func filesAreIdentical(_ oldLocation: URL, _ newLocation: URL) -> Bool {
+        guard let oldBytes = try? Data(contentsOf: oldLocation, options: .mappedIfSafe), // As below.
+              let newBytes = try? Data(contentsOf: newLocation, options: .mappedIfSafe) else { return false } // Compared page by page then.
+        return oldBytes == newBytes
+    }
+
     /// What changed from one file's fingerprint to another's.
-    public static func change(from oldFile: PDFFileFingerprint, to newFile: PDFFileFingerprint) -> PDFFileChange {
+    static func change(from oldFile: PDFFileFingerprint, to newFile: PDFFileFingerprint) -> PDFFileChange {
         guard oldFile.pages.count == newFile.pages.count, oldFile.outline == newFile.outline else { return .pages }
         var changedPageIndices: [Int] = []
         for (pageIndex, (oldPage, newPage)) in zip(oldFile.pages, newFile.pages).enumerated() {
@@ -48,22 +57,32 @@ public enum PDFFileComparison {
             guard oldPage.linksAndFormFields == newPage.linksAndFormFields else { return .pages }
             changedPageIndices.append(pageIndex)
         }
+        // Last, as it can cost the most: a picture drawn again at the same size leaves its page as it was.
+        var pictureComparison = PDFPictureComparison(oldFile: oldFile, newFile: newFile)
+        guard pictureComparison.picturesAreEqual() else { return .pages }
         return .annotations(onPages: changedPageIndices)
     }
 }
 
-/// What a PDF file holds, page by page, as hashes to compare with another version of it (`PDFFileComparison`).
-public struct PDFFileFingerprint: Sendable {
+/// What a PDF file holds, page by page, as hashes to compare with another version of it (`PDFFileComparison`), and the
+/// pictures, whose bytes are only compared once everything else is equal (`PDFPictureComparison`).
+struct PDFFileFingerprint {
     /// One page: its content and size, and its annotations in order.
-    public struct Page: Equatable, Sendable {
-        /// The page's drawing, boxes, turn and resources.
+    struct Page {
+        /// The page's drawing, boxes, turn and resources, without the bytes of its pictures.
         let content: Int
         /// Each annotation, in the page's order.
         let annotations: [Int]
         /// The links and form fields among them, which an open document cannot take from another one.
         let linksAndFormFields: [Int]
+        /// The pictures and figures among its resources, by their place in `pictures`.
+        let pictureIndices: [Int]
     }
 
+    let location: URL
+    /// Keeps the streams of `pictures` readable.
+    private let document: CGPDFDocument
+    let pictures: [PDFStoredPicture]
     let pages: [Page]
     /// The outline (table of contents and bookmarks), with each entry's page.
     let outline: Int
@@ -74,11 +93,13 @@ public struct PDFFileFingerprint: Sendable {
     static let annotationKeysLeftOut: Set<String> = ["AP", "M", "P", "Parent", "Popup", "StructParent", "AAPL:AKExtras"]
     /// Stream keys that say how its bytes are stored, not what they are.
     static let streamKeysLeftOut: Set<String> = ["Length", "Filter", "DecodeParms", "DL"]
+    /// The ones among them without which equal stored bytes can stand for different pictures.
+    static let compressionKeys = ["Filter", "DecodeParms"]
     /// Outline keys that link the entries together, walked rather than hashed, or say only whether an entry is expanded.
     static let outlineKeysLeftOut: Set<String> = ["Parent", "Prev", "Next", "First", "Last", "Count"]
 
     /// Reads the file at `location`; nil when it cannot be read or is locked.
-    public init?(location: URL) {
+    init?(location: URL) {
         guard let document = CGPDFDocument(location as CFURL), document.isUnlocked else { return nil }
         var pageIndicesByDictionary: [CGPDFDictionaryRef: Int] = [:]
         for pageNumber in stride(from: 1, through: document.numberOfPages, by: 1) {
@@ -91,8 +112,11 @@ public struct PDFFileFingerprint: Sendable {
             guard let page = document.page(at: pageNumber), let dictionary = page.dictionary else { return nil }
             pages.append(Self.page(page, dictionary: dictionary, hashing: &hashing))
         }
+        self.location = location
+        self.document = document
         self.pages = pages
         outline = Self.outline(of: document, hashing: &hashing)
+        pictures = hashing.pictures
     }
 
     private static func page(_ page: CGPDFPage, dictionary: CGPDFDictionaryRef, hashing: inout PDFObjectHashing) -> Page {
@@ -109,10 +133,11 @@ public struct PDFFileFingerprint: Sendable {
             hashing.hash(contents, into: &contentHasher, hashesStreamBytes: true)
         }
         var resources: CGPDFObjectRef?
-        // Pictures and fonts can be large: their dictionaries say enough, as the drawing that uses them is compared whole.
+        // A font's file is compared by its dictionary: other text also changes the drawing that uses it.
         if CGPDFDictionaryGetObject(dictionary, "Resources", &resources), let resources {
             hashing.hash(resources, into: &contentHasher, hashesStreamBytes: false)
         }
+        let pictureIndices = hashing.takePictureIndicesMet()
         var annotations: [Int] = []
         var linksAndFormFields: [Int] = []
         var annotationArray: CGPDFArrayRef?
@@ -131,7 +156,7 @@ public struct PDFFileFingerprint: Sendable {
             }
         }
         if hashing.isOverBudget { contentHasher.combine(UUID()) } // Too large to compare: counted as changed.
-        return Page(content: contentHasher.finalize(), annotations: annotations, linksAndFormFields: linksAndFormFields)
+        return Page(content: contentHasher.finalize(), annotations: annotations, linksAndFormFields: linksAndFormFields, pictureIndices: pictureIndices)
     }
 
     /// The outline's entries in order, each with its title, its place in the tree and its destination.
@@ -167,6 +192,10 @@ struct PDFObjectHashing {
     /// How deep nested objects are followed, which keeps a reference cycle from going on for ever.
     static let maximumDepth = 24
     private var objectsLeft = maximumObjectCount
+    /// The pictures and figures among the pages' resources, in the order they were met.
+    private(set) var pictures: [PDFStoredPicture] = []
+    private var pictureIndicesByStream: [CGPDFStreamRef: Int] = [:]
+    private var pictureIndicesMet: [Int] = []
 
     init(pageIndicesByDictionary: [CGPDFDictionaryRef: Int]) {
         self.pageIndicesByDictionary = pageIndicesByDictionary
@@ -230,17 +259,71 @@ struct PDFObjectHashing {
         }
     }
 
-    /// A stream by its dictionary, without how its bytes are stored, and, `hashesStreamBytes`, its decoded bytes.
+    /// A stream by its dictionary, without how its bytes are stored, and, `hashesStreamBytes`, its decoded bytes. The bytes of
+    /// a picture or a figure are not read here: it is added to `pictures`, for `PDFPictureComparison`.
     private mutating func hash(stream: CGPDFStreamRef, into hasher: inout Hasher, hashesStreamBytes: Bool, depth: Int) {
-        if let dictionary = CGPDFStreamGetDictionary(stream) {
-            hash(dictionary: dictionary, into: &hasher, keysLeftOut: PDFFileFingerprint.streamKeysLeftOut, hashesStreamBytes: hashesStreamBytes, depth: depth)
+        guard hashesStreamBytes || !Self.isPictureOrFigure(stream) else {
+            let pictureIndex = pictureIndicesByStream[stream] ?? addPicture(stream, depth: depth)
+            hasher.combine(pictures[pictureIndex].dictionaryHash)
+            pictureIndicesMet.append(pictureIndex)
+            return
         }
+        hash(dictionaryOf: stream, into: &hasher, hashesStreamBytes: hashesStreamBytes, depth: depth)
         guard hashesStreamBytes else { return }
-        var format = CGPDFDataFormat.raw
-        if let bytes = CGPDFStreamCopyData(stream, &format) {
+        autoreleasepool {
+            var format = CGPDFDataFormat.raw
+            guard let bytes = CGPDFStreamCopyData(stream, &format) as Data? else { return }
             hasher.combine(format.rawValue)
-            hasher.combine(bytes as Data)
+            // Every byte: `Data`'s own hash may read only the first of them.
+            bytes.withUnsafeBytes { buffer in hasher.combine(bytes: buffer) }
         }
+    }
+
+    /// Reads a picture's dictionary once, however many pages show it, as a logo on every page.
+    private mutating func addPicture(_ stream: CGPDFStreamRef, depth: Int) -> Int {
+        let pictureIndex = pictures.count
+        // Before it is read: a figure can name itself among its own resources.
+        pictures.append(PDFStoredPicture(stream: stream))
+        pictureIndicesByStream[stream] = pictureIndex
+        let pictureIndicesMetBefore = pictureIndicesMet
+        pictureIndicesMet = []
+        var pictureHasher = Hasher()
+        hash(dictionaryOf: stream, into: &pictureHasher, hashesStreamBytes: false, depth: depth)
+        pictures[pictureIndex].dictionaryHash = pictureHasher.finalize()
+        pictures[pictureIndex].compressionHash = compressionHash(of: stream, depth: depth)
+        pictures[pictureIndex].nestedPictureIndices = pictureIndicesMet
+        pictureIndicesMet = pictureIndicesMetBefore
+        return pictureIndex
+    }
+
+    /// The hash of how a stream's bytes are to be decompressed.
+    private mutating func compressionHash(of stream: CGPDFStreamRef, depth: Int) -> Int {
+        var hasher = Hasher()
+        guard let dictionary = CGPDFStreamGetDictionary(stream) else { return hasher.finalize() }
+        for key in PDFFileFingerprint.compressionKeys {
+            var object: CGPDFObjectRef?
+            guard CGPDFDictionaryGetObject(dictionary, key, &object), let object else { continue }
+            hasher.combine(key)
+            hash(object, into: &hasher, hashesStreamBytes: true, depth: depth)
+        }
+        return hasher.finalize()
+    }
+
+    /// The pictures and figures met since the last call, by their place in `pictures`.
+    mutating func takePictureIndicesMet() -> [Int] {
+        defer { pictureIndicesMet = [] }
+        return pictureIndicesMet
+    }
+
+    private static func isPictureOrFigure(_ stream: CGPDFStreamRef) -> Bool {
+        var subtype: UnsafePointer<CChar>?
+        guard let dictionary = CGPDFStreamGetDictionary(stream), CGPDFDictionaryGetName(dictionary, "Subtype", &subtype), let subtype else { return false }
+        return ["Image", "Form"].contains(String(cString: subtype))
+    }
+
+    private mutating func hash(dictionaryOf stream: CGPDFStreamRef, into hasher: inout Hasher, hashesStreamBytes: Bool, depth: Int) {
+        guard let dictionary = CGPDFStreamGetDictionary(stream) else { return }
+        hash(dictionary: dictionary, into: &hasher, keysLeftOut: PDFFileFingerprint.streamKeysLeftOut, hashesStreamBytes: hashesStreamBytes, depth: depth)
     }
 
     /// Hashes a dictionary's entries in the order of their keys; a page's dictionary is hashed as its index.

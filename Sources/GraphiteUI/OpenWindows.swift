@@ -5,7 +5,7 @@
  * Description: The windows of the process, for what only one may run at a time and for quitting.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.6
  * Date: 22/12/2026
  */
 
@@ -24,6 +24,10 @@ final class OpenWindow {
     /// Saves every document open in the window, and what plugins' views of files hold, as
     /// quitting does.
     let saveOpenDocuments: @MainActor () async throws -> Void
+    /// Saves the canvases inside a folder that the window holds with edits not in their files yet, and says where they are.
+    let saveCanvases: @MainActor (_ folder: URL) async -> [URL]
+    /// Saves what the window holds of a file, or of those inside a folder, before it leaves Graphite.
+    let saveEdits: @MainActor (_ item: URL) async throws -> Void
     /// Whether what could not be saved is safe from quitting, kept outside the vault. The
     /// argument says whether it may also write copies of PDFs into the vault, which is left
     /// out when the vault's files are not answering.
@@ -49,7 +53,9 @@ final class OpenWindow {
          presentProblem: @escaping (String) -> Void, hasVaultOpen: @escaping (_ url: URL) -> Bool,
          openVaultIdentifier: @escaping () -> UUID?, hasFileInTab: @escaping (_ location: URL) -> Bool,
          follow: @escaping @MainActor (_ url: URL) async -> Void,
-         corePluginDidSwitch: @escaping (_ plugin: CorePlugin, _ isEnabled: Bool) -> Void) {
+         corePluginDidSwitch: @escaping (_ plugin: CorePlugin, _ isEnabled: Bool) -> Void,
+         saveCanvases: @escaping @MainActor (_ folder: URL) async -> [URL] = { _ in [] },
+         saveEdits: @escaping @MainActor (_ item: URL) async throws -> Void = { _ in }) {
         self.name = name
         self.isRecording = isRecording
         self.isReadingAloud = isReadingAloud
@@ -62,6 +68,8 @@ final class OpenWindow {
         self.hasFileInTab = hasFileInTab
         self.follow = follow
         self.corePluginDidSwitch = corePluginDidSwitch
+        self.saveCanvases = saveCanvases
+        self.saveEdits = saveEdits
     }
 }
 

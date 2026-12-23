@@ -5,8 +5,8 @@
  * Description: The pictures of paper the New Notebook sheet shows: the chosen paper large, and every paper of the gallery small.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -32,13 +32,16 @@ final class NotebookPaperPictures {
     private(set) var coverPicture: CGImage?
     @ObservationIgnored private var drawingTask: Task<Void, Never>?
     @ObservationIgnored private var drawnOptions: NewNotebookOptions?
+    /// What the gallery's pictures were drawn for, once every one of them is.
+    @ObservationIgnored private var drawnGalleryOptions: NewNotebookOptions?
     @ObservationIgnored private var coverTask: Task<Void, Never>?
 
     /// Draws the pictures for these options, unless they are already drawn for them.
     func draw(for options: NewNotebookOptions) {
         guard options != drawnOptions else { return }
         let galleryOptions = galleryKey(of: options)
-        let galleryNeedsDrawing = drawnOptions.map(galleryKey(of:)) != galleryOptions
+        // A paper chosen while the gallery is still being drawn cancels that: it is begun again.
+        let galleryNeedsDrawing = drawnGalleryOptions != galleryOptions
         drawnOptions = options
         drawingTask?.cancel()
         drawingTask = Task { [weak self] in
@@ -52,6 +55,7 @@ final class NotebookPaperPictures {
                 guard !Task.isCancelled else { return }
             }
             self?.galleryPictures = drawnPictures
+            self?.drawnGalleryOptions = galleryOptions
         }
     }
 
@@ -76,6 +80,7 @@ final class NotebookPaperPictures {
     func stop() {
         drawingTask?.cancel()
         drawingTask = nil
+        drawnOptions = nil
         coverTask?.cancel()
         coverTask = nil
     }

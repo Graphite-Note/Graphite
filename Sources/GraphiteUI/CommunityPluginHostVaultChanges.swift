@@ -6,8 +6,8 @@
  *              paths in the vault, and how the notes open in Graphite follow what plugins write.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -77,7 +77,7 @@ extension CommunityPluginHost {
         }
         let textBeforeWrite = openNote.text
         await openNote.takeInWriteMadeByGraphite()
-        guard openNote.text != textBeforeWrite, openNote === workspace.markdownSession else { return }
+        guard !openNote.text.isExactly(textBeforeWrite), openNote === workspace.markdownSession else { return }
         // The command that wrote the file goes on in the note's editor (`setCursor` after `processFrontMatter`).
         let activeDocument = activeDocumentDescription(includingEditor: true)
         // Without an answer the editor's next change is refused as made in an older text.

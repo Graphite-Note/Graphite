@@ -6,8 +6,8 @@
  *              .obsidian/appearance.json, and whether the text size keys are offered.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -77,23 +77,26 @@ extension WorkspaceModel {
         // A change made here and not written yet is written first, so it is not lost to the
         // file's older value.
         if pendingAppearanceSave != nil { await saveVaultAppearanceNow() }
+        guard self.store === store else { return }
         do {
-            let shownAppearance = vaultAppearance
             let appearance = try await store.appearance()
             guard self.store === store else { return }
             // Changed here while the file was read (⌘+ pressed again just after a save): what was read has not got that
             // change, and showing it would undo it. Only the change is written over what Obsidian wrote.
-            if let pendingSave = pendingAppearanceSave, vaultAppearance != shownAppearance {
-                pendingSave.cancel()
-                pendingAppearanceSave = nil
-                try await store.saveAppearance(vaultAppearance, changedFrom: shownAppearance)
-                communityPlugins.vaultStylesDidChange()
+            if pendingAppearanceSave != nil || appearanceBeforeUnsavedChanges != nil {
+                // One that could not be saved before, as without a connection, is tried once more now that the file reads.
+                let wasRefusedBefore = pendingAppearanceSave == nil
+                await saveVaultAppearanceNow()
+                guard self.store === store else { return }
+                if wasRefusedBefore, pendingAppearanceSave == nil { appearanceBeforeUnsavedChanges = nil }
                 await reloadVaultAppearance()
                 return
             }
             applyVaultAppearance(appearance)
+            reportSettingsProblem(.appearance, message: nil)
         } catch {
-            errorMessage = "Graphite could not read the Obsidian appearance settings in this vault. " + error.localizedDescription
+            guard self.store === store else { return }
+            reportSettingsProblem(.appearance, message: "Graphite could not read the Obsidian appearance settings in this vault. " + error.localizedDescription)
         }
     }
 
@@ -103,6 +106,7 @@ extension WorkspaceModel {
         var appearance = vaultAppearance
         change(&appearance)
         guard appearance != vaultAppearance else { return }
+        if appearanceBeforeUnsavedChanges == nil { appearanceBeforeUnsavedChanges = vaultAppearance }
         applyVaultAppearance(appearance)
         pendingAppearanceSave?.cancel()
         pendingAppearanceSave = Task { [weak self] in
@@ -113,17 +117,24 @@ extension WorkspaceModel {
 
     /// Writes the appearance settings changed here, if any are waiting.
     func saveVaultAppearanceNow() async {
-        guard let pendingSave = pendingAppearanceSave else { return }
-        pendingSave.cancel()
+        guard pendingAppearanceSave != nil || appearanceBeforeUnsavedChanges != nil else { return }
+        pendingAppearanceSave?.cancel()
         pendingAppearanceSave = nil
         guard let store else { return }
+        let appearanceBeforeChanges = appearanceBeforeUnsavedChanges
+        appearanceBeforeUnsavedChanges = nil
+        let savedAppearance = vaultAppearance
         do {
-            // The store compares with the settings it last read or saved, so only the keys
-            // changed here are written over what Obsidian may have changed meanwhile.
-            try await store.saveAppearance(vaultAppearance)
+            // Only the keys changed here are written over what the file holds. It may not have been read yet, as while
+            // iCloud downloads it: what is shown until then are Obsidian's defaults, not the vault's theme and fonts.
+            try await store.saveAppearance(savedAppearance, changedFrom: appearanceBeforeChanges ?? savedAppearance)
             // Plugins read the saved file through `vault.getConfig`.
             communityPlugins.vaultStylesDidChange()
+            // The file was read while this waited to be written, so what is shown lacks the change.
+            if self.store === store, pendingAppearanceSave == nil, vaultAppearance != savedAppearance { await reloadVaultAppearance() }
         } catch {
+            // Written with the next change, or once the file can be read again.
+            if self.store === store, let appearanceBeforeChanges { appearanceBeforeUnsavedChanges = appearanceBeforeChanges }
             errorMessage = "Graphite could not save the appearance settings to this vault. " + error.localizedDescription
         }
     }

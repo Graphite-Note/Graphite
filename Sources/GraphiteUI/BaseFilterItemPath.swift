@@ -10,6 +10,7 @@
  * Date: 01/12/2026
  */
 
+import Foundation
 import GraphiteCore
 
 /// The positions leading to a line: `[2]` is the third line of the top group, `[2, 0]` the first line of the group on
@@ -116,6 +117,31 @@ extension BaseFilterCondition {
             // A formula has no declared type: a number stays one while a number is typed over it.
             if case .number = value, let number = PropertyNumberText.number(from: trimmed) { return .number(number) }
             return .text(trimmed)
+        }
+    }
+
+    /// The conditions the page lists for a kind of property, with this condition's own first when it is none of them: a line
+    /// written by hand or by Obsidian (`due != "2026-12-01"`) can compare in a way the page does not offer.
+    func offeredOperators(kind: BaseFilterValueKind) -> [BaseFilterOperator] {
+        let isNoteProperty = if case .note = property { true } else { false }
+        let offered = BaseFilterOperator.operators(for: kind, isNoteProperty: isNoteProperty)
+        return offered.contains(filterOperator) ? offered : [filterOperator] + offered
+    }
+
+    /// The value the condition's page leaves it with: what was typed, or for a date never touched in the calendar, the day
+    /// the calendar showed as chosen; nil leaves the condition as it is.
+    func value(leavingPageWithTyped typedText: String, kind: BaseFilterValueKind, shownDay: Date) -> BaseFilterValue? {
+        guard kind == .date else { return value(typed: typedText, kind: kind) }
+        return value == .none ? .date(BaseFilterDay.text(for: shownDay)) : nil
+    }
+
+    /// The day the condition compares with, also when it is written as text: `due == "2026-12-01"` is how Obsidian's filter
+    /// editor writes it, with a time after the day for a property with a time. Nil for a condition without a day.
+    var comparedDay: Date? {
+        switch value {
+        case .date(let day): BaseFilterDay.date(from: day)
+        case .text(let text): BaseFilterDay.date(from: String(text.prefix(10)))
+        case .none, .number: nil
         }
     }
 

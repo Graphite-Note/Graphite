@@ -165,15 +165,17 @@ struct NotePDFExportPresentation: ViewModifier {
                              appearance: appearance)
     }
 
-    /// The note's text: an open note as it is now, another note from its file. Either is printed with the vault's
-    /// assigned property types, so its properties look as they do on screen.
+    /// The note's text: an open note as it is now, with the property or the table's cell being typed, another note from its
+    /// file. Either is printed with the vault's assigned property types, so its properties look as they do on screen.
     static func printedNote(at path: VaultPath?, in vault: ReadingVault, focusedNote: MarkdownSession?,
                             openNote: @MainActor (VaultPath) -> MarkdownSession? = { _ in nil }) async throws
         -> (text: String, path: VaultPath, declaredPropertyTypes: [String: PropertyType]) {
         if let focusedNote, path == nil || path == focusedNote.path {
+            focusedNote.takeInEverythingTyped()
             return (focusedNote.text, focusedNote.path, focusedNote.declaredPropertyTypes)
         }
         if let path, let session = openNote(path) {
+            session.takeInEverythingTyped()
             // A tab not shown yet has not read the types itself.
             return (session.text, session.path, await vault.store?.propertyTypes() ?? session.declaredPropertyTypes)
         }

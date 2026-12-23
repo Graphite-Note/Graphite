@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Fail when a test file would never run: tests are discovered, not registered (testing.md TR 1, section 4.8 `registration-check`).
 
-Two checks, both over files that contain a `func test` method:
+Three checks, all over files that contain a `func test` method:
 
   * Package tests: a file under Tests/<Folder>/ runs only if Package.swift declares a `.testTarget(name: "<Folder>")`
     (SwiftPM finds files by folder, so the folder must be declared once).
   * Hosted tests: a file under App/Tests/ runs only if the hosted target `GraphiteIntegrationTests` in
     Graphite.xcodeproj takes the folder as a synchronized group, or lists the file in a target membership exception.
+  * Package tests for an iPad or an iPhone only: the package's tests run on a Mac, where a file that is one
+    `#if canImport(UIKit)` or `#if os(iOS)` block is empty, so such a file runs only if the hosted target lists it too.
 
 The hosted check reads the project text (groups, synchronized root groups and the target's `fileSystemSynchronizedGroups`),
 so it needs no Xcode. Exit status 0 when every test file is registered, 1 otherwise.
@@ -24,6 +26,7 @@ from graphite_source_scanning import REPOSITORY_ROOT, SourceTree  # noqa: E402
 
 HOSTED_TARGET_NAME = "GraphiteIntegrationTests"
 TEST_METHOD_PATTERN = re.compile(r"\bfunc\s+test\w*\s*\(")
+WHOLLY_TOUCH_DEVICE_PATTERN = re.compile(r"\A\s*#if (?:canImport\(UIKit\)|os\(iOS\))[ \t]*\n")
 
 
 def files_with_test_methods(tree, directory):
@@ -89,6 +92,34 @@ def hosted_synchronized_folders_and_exceptions(root):
     return folders, excluded
 
 
+def files_listed_for_hosted_target(root):
+    """Paths under Tests/ that the project's exceptions add to the hosted target, whose own group is App/Tests."""
+    with open(os.path.join(root, "Graphite.xcodeproj", "project.pbxproj"), encoding="utf-8") as handle:
+        text = handle.read()
+    listed = set()
+    for block in project_blocks(text, "PBXFileSystemSynchronizedBuildFileExceptionSet").values():
+        members = re.search(r"membershipExceptions = \((.*?)\);", block, re.DOTALL)
+        if members and f"/* {HOSTED_TARGET_NAME} */" in block:
+            listed.update(f"Tests/{name}" for name in re.findall(r"([^\s,()]+)", members.group(1)))
+    return listed
+
+
+def is_wholly_for_touch_devices(file):
+    """Whether the file is one `#if` block for iOS: its first condition opens the file and closes it."""
+    text = file.stripped_text
+    if not WHOLLY_TOUCH_DEVICE_PATTERN.match(text):
+        return False
+    depth = 0
+    directives = re.findall(r"^[ \t]*#(if|elseif|else|endif)\b", text, re.MULTILINE)
+    for position, directive in enumerate(directives):
+        depth += {"if": 1, "endif": -1}.get(directive, 0)
+        if directive in ("else", "elseif") and depth == 1:
+            return False
+        if depth == 0:
+            return position == len(directives) - 1
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=REPOSITORY_ROOT)
@@ -108,6 +139,13 @@ def main():
         print(f"FAIL {folder_path}: {len(files)} file(s) with test methods, but Package.swift declares no .testTarget for it (first: {files[0]})")
         problems += 1
     print(f"package tests: {len(package_files)} files with test methods in {len(declared)} declared test targets")
+
+    listed_files = files_listed_for_hosted_target(arguments.root)
+    for file in package_files:
+        path = file.relative_path.replace(os.sep, "/")
+        if is_wholly_for_touch_devices(file) and path not in listed_files:
+            print(f"FAIL {path}: holds nothing on a Mac, where the package's tests run, and {HOSTED_TARGET_NAME} does not list it")
+            problems += 1
 
     folders, excluded = hosted_synchronized_folders_and_exceptions(arguments.root)
     hosted_files = files_with_test_methods(tree, "App/Tests")

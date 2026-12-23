@@ -145,6 +145,21 @@ final class MathSnippetStrokeTests: XCTestCase {
         ])
     }
 
+    /// The default ended at its first `}`, which left the last one in the note after the stop was typed over.
+    func testATabstopsDefaultCanHoldBraces() {
+        let snippets = #"""
+        [{trigger: "vv", replacement: "${0:\\mathbf{x}} + ${1:\\frac{a}{b}}$2", options: "mA"}, {trigger: "ww", replacement: "${0:\\{} x $1", options: "mA"},
+         {trigger: "zz", replacement: "${0:open", options: "mA"}, {trigger: "uu", replacement: "$0 + ${1:a $2 b}", options: "mA"}]
+        """#
+        check([
+            Strokes("$¦$", "vv", "$⟦\\mathbf{x}⟧ + \\frac{a}{b}$"),
+            Strokes("$¦$", "vvy⇥z", "$y + z¦$"),
+            Strokes("$¦$", "ww", "$⟦\\{⟧ x$"),
+            Strokes("$¦$", "zz", "$${0:open¦$"),
+            Strokes("$¦$", "uu⇥", "$ + ⟦a $2 b⟧$")
+        ], snippets: snippets)
+    }
+
     /// The same strokes with Windows line endings: what a snippet writes has the note's own.
     func testANoteWithWindowsLineEndingsKeepsThem() {
         let rows = [

@@ -157,7 +157,7 @@ final class HapticCallsHostedTests: XCTestCase {
         } else {
             (object as? UIView)?.subviews ?? []
         }
-        return children.lazy.compactMap { child in element(labelled: label, in: child) }.first
+        return children.lazy.map { child in element(labelled: label, in: child) }.first { found in found != nil } ?? nil
     }
 
     /// SwiftUI builds its accessibility elements only while an assistive technology asks for them, as VoiceOver would.

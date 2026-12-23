@@ -2,11 +2,11 @@
  * File: WorkspaceMentions.swift
  * -----------------------------
  * Layer: UI
- * Description: Linked and unlinked mentions of a note, and turning a mention into a link.
+ * Description: Linked and unlinked mentions of a note, turning a mention into a link, and the notes a link can be made to.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 03/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -145,5 +145,42 @@ extension WorkspaceModel {
         if let session = openNoteTakingChanges(at: path) { return session.text }
         guard let store, let snapshot = try? await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes) else { return nil }
         return NoteTextEncoding.decode(snapshot.data)?.text
+    }
+}
+
+/// The notes the Link to Note sheet offers.
+extension WorkspaceModel {
+    /// The most notes listed by name before anything is typed.
+    private static let listedNoteCount = 200
+    /// How many notes found by the words inside are enough, and how many pages of files that hold them are read for that many.
+    private static let notesFoundInsideCount = 50
+    private static let maximumSearchPageCount = 10
+
+    /// The notes to offer for `query`: those of that name or alias, as the quick switcher finds them, then those that hold the
+    /// words. Before anything is typed, the notes opened lately and then the vault's notes in path order. The index is asked for
+    /// notes only, so other files never fill the list in their place.
+    func notesToLink(matching query: String, from notePath: VaultPath) async throws -> [VaultPath] {
+        guard let index else { return [] }
+        let words = query.trimmingCharacters(in: .whitespaces)
+        func isNote(_ path: VaultPath) -> Bool { DocumentKind(path: path) == .markdown }
+        var found: [VaultPath]
+        if words.isEmpty {
+            found = existingRecentFiles(limit: RecentFiles.maximumCount, excluding: [notePath])
+            for fileExtension in ["md", "markdown"] { found += try await index.paths(withFileExtension: fileExtension, limit: Self.listedNoteCount) }
+        } else {
+            found = try await index.quickSwitcherMatches(for: words, onlyFileExtensions: ["md", "markdown"], alsoMatchesAliases: true).map(\.path)
+            // Pictures and PDFs whose names hold the words can fill whole pages of the search.
+            var page = try await index.search(words)
+            var notes = page.results.map(\.path).filter(isNote)
+            var pageCount = 1
+            while notes.count < Self.notesFoundInsideCount, pageCount < Self.maximumSearchPageCount, let continuation = page.continuation {
+                page = try await index.search(words, after: continuation)
+                notes += page.results.map(\.path).filter(isNote)
+                pageCount += 1
+            }
+            found += notes
+        }
+        var seenPaths: Set<VaultPath> = []
+        return found.filter { path in isNote(path) && seenPaths.insert(path).inserted }
     }
 }

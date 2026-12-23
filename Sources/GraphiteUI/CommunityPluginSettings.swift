@@ -5,7 +5,7 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
+ * Version: 0.15
  * Date: 22/12/2026
  */
 
@@ -89,7 +89,7 @@ struct CommunityPluginsSettingsPage: View {
                     .textInputAutocapitalization(.never)
                     #endif
                 Button("Install") { Task { await installFromRepository() } }
-                    .disabled(isInstalling || !CommunityPluginInstaller.isUsableRepository(repository.trimmingCharacters(in: .whitespaces)))
+                    .disabled(isInstalling || CommunityPluginInstaller.repository(typedAs: repository) == nil)
             }
             if isInstalling { ProgressView() }
             if let installationMessage { Text(installationMessage).font(.callout).foregroundStyle(.secondary) }
@@ -131,14 +131,19 @@ struct CommunityPluginsSettingsPage: View {
     }
 
     private func installFromRepository() async {
-        guard let store = workspace.store else { return }
+        guard let store = workspace.store, let repository = CommunityPluginInstaller.repository(typedAs: repository) else { return }
         isInstalling = true
         defer { isInstalling = false }
         do {
-            let installation = try await CommunityPluginInstaller(store: store).install(repository: repository.trimmingCharacters(in: .whitespaces), expectedIdentifier: nil)
-            installationMessage = "Installed \(installation.manifest.name) \(installation.manifest.version)." + (installation.isOlderReleaseForCompatibility ? " This is an older release: the newest needs a newer plugin API than Graphite provides." : "") + " Turn it on below."
-            repository = ""
+            let installation = try await CommunityPluginInstaller(store: store).install(repository: repository, expectedIdentifier: nil)
             await host.reloadInventory()
+            let pluginIdentifier = installation.manifest.identifier
+            let installed = "Installed \(installation.manifest.name) \(installation.manifest.version)."
+                + (installation.isOlderReleaseForCompatibility ? " This is an older release: the newest needs a newer plugin API than Graphite provides." : "")
+            installationMessage = CommunityPluginTurningOn.installationOutcome(
+                installed, compatibility: host.inventory.plugins.first { plugin in plugin.id == pluginIdentifier }?.compatibility,
+                isTurnedOn: host.enabledList.isEnabled(pluginIdentifier), isRunning: host.loadStates[pluginIdentifier] == .loaded)
+            self.repository = ""
         } catch {
             installationMessage = error.localizedDescription
         }

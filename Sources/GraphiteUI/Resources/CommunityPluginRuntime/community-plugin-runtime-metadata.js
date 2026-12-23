@@ -6,8 +6,8 @@
  *              plugin that needs it.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 19/12/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 // Obsidian's `MetadataCache` for plugins: the headings, links, embeds, tags, sections,
@@ -22,7 +22,7 @@
 
     const runtime = globalScope.GraphitePluginRuntime;
     const exportedApi = runtime.obsidianModule;
-    const { Events, TFile, normalizePath, parseLinktext, parseYaml, getFrontMatterInfo, stripHeading } = exportedApi;
+    const { Events, TFile, parseLinktext, parseYaml, getFrontMatterInfo, stripHeading } = exportedApi;
     const hostBridge = runtime.hostBridge;
 
     /// Notes larger than this are not read for metadata, so one huge file cannot hold
@@ -462,7 +462,7 @@
             return metadata || null;
         }
         getCache(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const metadata = this.metadataByPath.get(normalizedPath);
             if (!metadata) this.notePluginAskedFor(this.vault.getFileByPath(normalizedPath));
             return metadata || null;

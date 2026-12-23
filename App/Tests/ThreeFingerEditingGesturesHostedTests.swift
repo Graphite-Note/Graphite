@@ -57,7 +57,7 @@ final class ThreeFingerEditingGesturesHostedTests: XCTestCase {
             if let found = view.interactions.first(where: { candidate in String(describing: type(of: candidate)) == "UIUndoGestureInteraction" }) {
                 return found as? NSObject
             }
-            return view.subviews.lazy.compactMap(interaction(in:)).first
+            return view.subviews.lazy.map(interaction(in:)).first { found in found != nil } ?? nil
         }
         for case let listedWindow as UIWindow in allWindows {
             if let found = interaction(in: listedWindow) { return found }

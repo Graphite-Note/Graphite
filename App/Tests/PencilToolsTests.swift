@@ -995,6 +995,28 @@ final class PencilToolsTests: XCTestCase {
         guard case .existingDrawing = try XCTUnwrap(workspace.drawingEditorRequest).target else { return XCTFail("A drawing opens as itself") }
     }
 
+    /// The note was changed by another app between the crash and the next launch.
+    func testADrawingRecoveredAfterACrashGoesIntoItsChangedNoteOutsideItsText() async throws {
+        let (workspace, _) = try await makeWorkspace(notes: ["Note.md": "One.\n\nTwo.\n"])
+        await workspace.open(try VaultPath("Note.md"))
+        let session = try XCTUnwrap(workspace.markdownSession)
+        session.selection = NSRange(location: 5, length: 0)
+        workspace.beginNewDrawing(in: session)
+        let request = try XCTUnwrap(workspace.drawingEditorRequest)
+        let ink = PKDrawing(strokes: [stroke(through: [CGPoint(x: 80, y: 120), CGPoint(x: 240, y: 140), CGPoint(x: 420, y: 110)])])
+        let payload = DrawingPayload(width: 760, height: 200, background: .white, strokes: ink.dataRepresentation())
+        let draft = RecoveredDrawingDraft(draft: DrawingEditorDraft(request: request, vaultIdentifier: UUID()), payload: payload)
+
+        let (laterWorkspace, directory) = try await makeWorkspace(notes: ["Note.md": "Written elsewhere.\n\nOne.\n\nTwo.\n"])
+        await laterWorkspace.open(try VaultPath("Note.md"))
+        let laterSession = try XCTUnwrap(laterWorkspace.markdownSession)
+        try await laterWorkspace.saveDrawing(DrawingContent(strokeData: ink.dataRepresentation(), canvasWidth: 760, background: .white),
+                                             format: .png, for: try draft.editorRequest(inVaultAt: directory))
+        let text = laterSession.text
+        XCTAssertTrue(text.hasPrefix("Written elsewhere.\n\nOne.\n![["), text)
+        XCTAssertTrue(text.hasSuffix("]]\n\nTwo.\n"), text)
+    }
+
     func testDrawingOnAStandaloneImageSavesBesideItAndOpensTheResult() async throws {
         let (workspace, directory) = try await makeWorkspace(notes: [:])
         try FileManager.default.createDirectory(at: directory.appendingPathComponent("Scans"), withIntermediateDirectories: true)

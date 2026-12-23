@@ -212,6 +212,43 @@ final class CanvasSessionTests: XCTestCase {
         XCTAssertEqual(session.undoAvailability.undoActionName, "Resize Card")
     }
 
+    /// Far out, a small card's middle lay within reach of the handles on its sides, so a drag there resized it.
+    func testASelectedSmallCardIsMovedByItsMiddleAndResizedByItsCorner() async throws {
+        let session = try await openSession()
+        session.snapsToGrid = false
+        session.snapsToObjects = false
+        let identifier = try XCTUnwrap(session.addTextCard(centeredAt: CGPoint(x: 1_125, y: 1_030)))
+        session.endEditing()
+        session.viewport = CanvasViewport(scale: 0.5, origin: CGPoint(x: 600, y: 600))
+        XCTAssertEqual(session.selectedNodeIdentifiers, [identifier])
+        drag(session, from: try viewCenter(of: identifier, in: session), by: CGSize(width: 50, height: 50))
+        XCTAssertEqual(session.file.node(withIdentifier: identifier)?.frame, CGRect(x: 1_100, y: 1_100, width: 250, height: 60))
+        drag(session, from: session.viewport.viewPoint(forBoardPoint: CGPoint(x: 1_350, y: 1_160)), by: CGSize(width: 50, height: 50))
+        XCTAssertEqual(session.file.node(withIdentifier: identifier)?.frame, CGRect(x: 1_100, y: 1_100, width: 350, height: 160))
+    }
+
+    func testCardsMovedTogetherByHalfAPixelStayAsTheyWereToEachOther() async throws {
+        let session = try await openSession()
+        session.snapsToGrid = false
+        session.snapsToObjects = false
+        session.viewport = CanvasViewport(scale: 2, origin: CGPoint(x: -100, y: -100))
+        // The group starts left of the board's origin, its cards at it and right of it.
+        drag(session, from: session.viewport.viewPoint(forBoardPoint: CGPoint(x: -40, y: 100)), by: CGSize(width: 1, height: 0))
+        XCTAssertEqual(session.file.node(withIdentifier: "9000000000000001")?.frame, CGRect(x: -39, y: -60, width: 760, height: 320))
+        XCTAssertEqual(session.file.node(withIdentifier: "1000000000000001")?.frame.minX, 1)
+        XCTAssertEqual(session.file.node(withIdentifier: "1000000000000002")?.frame.minX, 401)
+    }
+
+    func testResizingByTheLeftSideLeavesTheRightSideWhereItWas() async throws {
+        let session = try await openSession()
+        session.snapsToGrid = false
+        session.snapsToObjects = false
+        session.viewport = CanvasViewport(scale: 2, origin: CGPoint(x: 350, y: -50))
+        session.selectedNodeIdentifiers = ["1000000000000002"]
+        drag(session, from: session.viewport.viewPoint(forBoardPoint: CGPoint(x: 400, y: 100)), by: CGSize(width: 1, height: 0))
+        XCTAssertEqual(session.file.node(withIdentifier: "1000000000000002")?.frame, CGRect(x: 401, y: 0, width: 249, height: 200))
+    }
+
     // MARK: Connecting and selecting
 
     func testDraggingFromACardsSideToAnotherCardConnectsThem() async throws {
@@ -290,6 +327,30 @@ final class CanvasSessionTests: XCTestCase {
         XCTAssertEqual(session.selectedNodeIdentifiers.count, 4)
         XCTAssertEqual(session.selectedEdgeIdentifiers.count, 1)
         XCTAssertEqual(session.file.data, Data(board.utf8), "Selecting changes nothing in the file.")
+    }
+
+    /// The connection between two cards side by side is a straight line, whose frame has no height.
+    func testZoomToSelectionShowsAConnectionDrawnStraightAcross() async throws {
+        let session = try await openSession()
+        session.selectedEdgeIdentifiers = ["2000000000000001"]
+        session.zoomToSelection(animated: false)
+        let middle = session.viewport.viewPoint(forBoardPoint: CGPoint(x: 325, y: 100))
+        XCTAssertEqual(middle.x, viewSize.width / 2, accuracy: 0.001)
+        XCTAssertEqual(middle.y, viewSize.height / 2, accuracy: 0.001)
+    }
+
+    /// The part of a label away from its line was empty board: a double click there added a card over the label.
+    func testAConnectionsLabelSelectsItAndIsEditedByADoubleTap() async throws {
+        let session = try await openSession()
+        session.viewport = CanvasViewport(scale: 2, origin: CGPoint(x: 100, y: -100))
+        // Set by the view that draws the labels.
+        session.edgeLabelFrames = ["2000000000000001": CGRect(x: 275, y: 80, width: 100, height: 40)]
+        let labelPoint = session.viewport.viewPoint(forBoardPoint: CGPoint(x: 325, y: 115))
+        session.tap(atViewPoint: labelPoint)
+        XCTAssertEqual(session.selectedEdgeIdentifiers, ["2000000000000001"])
+        session.doubleTap(atViewPoint: labelPoint)
+        XCTAssertEqual(session.nameRequest, .edgeLabel(edgeIdentifier: "2000000000000001"))
+        XCTAssertEqual(session.file.data, Data(board.utf8), "No card is added.")
     }
 
     // MARK: Adding and editing

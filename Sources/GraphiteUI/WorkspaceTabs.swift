@@ -271,6 +271,12 @@ extension WorkspaceModel {
         try await session.save()
     }
 
+    /// Saves what was read for a while and then put into a note: another note can have opened in its tab meanwhile, and
+    /// nothing else saves the one it was read for.
+    func saveInsertion(in session: MarkdownSession) async {
+        do { try await saveChange(in: session) } catch { errorMessage.report(error) }
+    }
+
     // MARK: Switching
 
     /// Shows a tab and focuses its side. The tab it replaces on screen is saved, since its

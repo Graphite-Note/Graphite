@@ -5,7 +5,7 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.15
+ * Version: 0.16
  * Date: 23/12/2026
  */
 
@@ -141,6 +141,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
 
     func updateNSView(_ container: MarkdownEditorContainerView, context: Context) {
         let coordinator = context.coordinator
+        session.readForEditorUpdate()
         guard let scrollView = container.scrollViewShownHere else {
             // An earlier view of this note still shows the editor; this view's state
             // reaches it when the editor moves here.
@@ -419,6 +420,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 insertAttachment(data, stem, fileExtension, request.range)
             }
             textView.noteAttachmentSaver = { [weak self] in self?.actions.insertAttachment }
+            textView.pasteDestination = { [weak self] in self?.pasteDestination }
             textView.followPlace = { [weak self, weak textView] range in
                 let revision = self?.textState.history.revision ?? 0
                 return { [weak self, weak textView] in
@@ -781,8 +783,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 return
             }
             let replacement = newSource.substring(with: replacementRange)
-            let edit = CharacterEdit(editedRange: replacementRange, changeInLength: newSource.length - oldSource.length)
-            let selection = TextRangeMapping.insertionTarget(textView.selectedRange(), through: edit)
+            let selection = TextDifference.selection(textView.selectedRange(), from: oldSource, to: newSource, changedAt: (replacedRange, replacementRange))
             isApplyingOwnEdit = true
             defer { isApplyingOwnEdit = false }
             guard textView.shouldChangeText(in: replacedRange, replacementString: replacement) else {

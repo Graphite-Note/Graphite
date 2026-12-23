@@ -5,8 +5,8 @@
  * Description: Vault switching, link following, external changes, and attachment saving in the
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 27/11/2026
+ * Version: 0.15
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -560,6 +560,23 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(workspace.selection, try VaultPath("Homework 2.1.md"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Homework 2.1.md").path))
+    }
+
+    /// `[[./New]]` and `[[../Other/New]]` are read from the note's own folder, so the note is made where the link then finds it.
+    func testFollowingAMissingLinkWrittenFromTheNotesFolderMakesTheNoteWhereTheLinkFindsIt() async throws {
+        let vault = try makeVault(files: ["Course/Source.md": "[[./Summary]] [[../Labs/Lab 1]]"])
+        let workspace = try await openedWorkspace(vault)
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        let source = try VaultPath("Course/Source.md")
+
+        for (link, note) in [("./Summary", "Course/Summary.md"), ("../Labs/Lab 1", "Labs/Lab 1.md")] {
+            await workspace.follow(link, from: source)
+            XCTAssertNil(workspace.errorMessage, link)
+            XCTAssertEqual(workspace.selection, try VaultPath(note))
+            let found = await workspace.resolveLink(link, from: source)
+            XCTAssertEqual(found, try VaultPath(note), "The link finds the note it made.")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Summary.md").path))
     }
 
     /// HUNT-159: a link to a name several files share opens the closest one, as in Obsidian, with no search left in a

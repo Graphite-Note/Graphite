@@ -68,8 +68,8 @@ public enum HTMLToMarkdown {
     /// so unclosed ones would make the output grow with the square of the input.
     private static let maximumContainerNesting = 64
     /// Named character references: the Latin-1 set, typographic punctuation and symbols,
-    /// and Greek letters, which covers what pasted text uses.
-    private static let characterByEntityName: [String: String] = {
+    /// and Greek letters, which covers what pasted text uses. Markup in a base (`BaseHTMLText`) reads them as well.
+    static let characterByEntityName: [String: String] = {
         var characters: [String: String] = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'",
                                             "ndash": "\u{2013}", "mdash": "\u{2014}", "hellip": "\u{2026}", "lsquo": "\u{2018}", "rsquo": "\u{2019}",
                                             "sbquo": "\u{201A}", "ldquo": "\u{201C}", "rdquo": "\u{201D}", "bdquo": "\u{201E}", "lsaquo": "\u{2039}",

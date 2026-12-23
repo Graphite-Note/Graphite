@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -72,6 +72,8 @@ final class MarkdownMacTextView: NSTextView {
     /// What saves a file as the note's attachment without this editor, for a file that arrives after the editor has gone;
     /// set by the coordinator.
     var noteAttachmentSaver: (() -> ((_ data: Data, _ stem: String, _ fileExtension: String, _ range: NSRange) -> Void)?)?
+    /// The note a paste or drop goes into when the editor leaves the screen before it is read; set by the coordinator.
+    var pasteDestination: (() -> PasteDestination?)?
     /// Follows a place in the note past the edits made from now on: the closure returned tells where it is. Set by the
     /// coordinator.
     var followPlace: ((_ range: NSRange) -> @MainActor () -> NSRange)?
@@ -490,17 +492,18 @@ final class MarkdownMacTextView: NSTextView {
             let htmlData = convertsPastedHTML(from: pasteboard) ? pasteboard.data(forType: .html) : nil
             let pastedRange = selectedRange()
             let textWhenPasted = string
+            let destination = pasteDestination?()
             Task { @MainActor [weak self] in
-                let isTakenOver = await offerPasteToPlugins(text, html)
-                guard let self, !isTakenOver else { return }
+                guard !(await offerPasteToPlugins(text, html)) else { return }
+                if let destination, destination.isLeft(by: self) { return await destination.insertPage(htmlData, plainText: text, at: pastedRange) }
+                guard let self else { return }
                 if let htmlData, htmlData.count <= HTMLToMarkdown.maximumConvertedLength {
-                    self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange, textBeforePaste: textWhenPasted)
-                    return
+                    return self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange, textBeforePaste: textWhenPasted, destination: destination)
                 }
                 // The range was the selection's before the plugins answered: a note changed
                 // meanwhile takes the text at its selection now. A note made shorter raised
                 // an exception, and a longer one received the text at the wrong place.
-                let pastedRange = self.string == textWhenPasted ? pastedRange : self.selectedRange()
+                let pastedRange = self.string.isExactly(textWhenPasted) ? pastedRange : self.selectedRange()
                 if self.replaceSelectedPieces(with: text, pastedAt: pastedRange) { return }
                 if self.insertingFinishedText({ self.shouldChangeText(in: pastedRange, replacementString: text) }) {
                     self.replaceCharacters(in: pastedRange, with: text)

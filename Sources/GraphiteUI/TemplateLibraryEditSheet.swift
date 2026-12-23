@@ -6,8 +6,8 @@
  *              group, delete, and make a group; and the group chooser the save sheets share.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -18,7 +18,7 @@ import GraphiteApple
 /// delete (as the vault's "Deleted files" setting says), and New Group. Templates are listed by name, as Files lists them.
 struct TemplateLibraryEditSheet: View {
     let kind: TemplateKind
-    let model: TemplateLibraryModel
+    @Bindable var model: TemplateLibraryModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
     /// The template whose name is a field in its row.
@@ -59,6 +59,7 @@ struct TemplateLibraryEditSheet: View {
         } message: { _ in
             Text("The file is deleted from the Templates folder as Settings › Files and Links › Deleted Files says. Notebooks made from it are not changed.")
         }
+        .modifier(LinkUpdateQuestion(question: $model.linkQuestion, vaultName: "the vault") { question, answer in model.answer(question, answer) })
         .modifier(TemplateLibraryAlerts(model: model, problem: $problem))
     }
 

@@ -89,7 +89,7 @@ final class SidebarAtKeyboardHostedTests: XCTestCase {
 
     private func noteTextView(in root: UIView) -> MarkdownTextView? {
         if let textView = root as? MarkdownTextView, textView.window != nil, !textView.isHidden { return textView }
-        return root.subviews.lazy.compactMap { child in self.noteTextView(in: child) }.first
+        return root.subviews.lazy.map { child in self.noteTextView(in: child) }.first { found in found != nil } ?? nil
     }
 
     /// Waits until `measure` has given the same answer for 15 polls in a row.

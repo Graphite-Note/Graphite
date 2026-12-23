@@ -6,8 +6,8 @@
  *              page's own, gestures under way or left finished with no touch down, a page's scrolling left finished.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 15/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -438,6 +438,8 @@ final class PDFPaneHealthMonitor {
         DiagnosticContext.set(String(format: "%.0f x %.0f", pdfView.window?.bounds.width ?? 0, pdfView.window?.bounds.height ?? 0), for: "window")
         DiagnosticContext.set(String(format: "PDF, %@, zoom %.2f, %d pages", coordinator.isWriting ? "writing" : "reading",
                                      pdfView.scaleFactor, coordinator.session.pageCount), for: "document")
+        // A stroke cancelled, or one whose end PencilKit never reported, holds another device's version back no longer.
+        coordinator.session.takeVersionWaitingForInk()
         var repairs = coordinator.repairCanvases(touchIsDown: observer.hasTouchDown)
         let now = ProcessInfo.processInfo.systemUptime
         switch repairScrollingLeftFinished(in: pdfView, now: now) {

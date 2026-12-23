@@ -31,19 +31,53 @@ struct NotabilityPagePlacement {
 
     /// The number of pages content reaches: the page of the bottom of the ink, of the shapes and of the pictures' turned
     /// frames, or the last page made from an imported PDF when that is later (a lecture is seldom written on to its last
-    /// page), at least 1; nil when the page height is not known. A shape or an imported page of a damaged note that lies
-    /// beyond `greatestPageNumberOfShapesAndImportedPages` counts for nothing, so the note's ink is still imported.
+    /// page), at least 1; nil when the page height is not known. What a damaged note places beyond `greatestPageNumber`
+    /// counts for nothing, so one stray point neither makes millions of pages nor leaves the note without any.
+    func pageCount(ink: NotabilityInk, note: NotabilityNote) -> Int? {
+        guard let bottomOfLastPage else { return nil }
+        return pageCount(inkBottomY: ink.highestY(above: bottomOfLastPage), note: note)
+    }
+
+    /// `inkBottomY` is on a page up to `greatestPageNumber`; nil for a note without ink.
     func pageCount(inkBottomY: Double?, note: NotabilityNote) -> Int? {
-        let pictureBottoms = note.pictures.map { picture in Self.verticalExtent(of: picture).highest }
+        guard let bottomOfLastPage else { return nil }
+        let pictureBottoms = note.pictures.compactMap { picture in
+            let extent = Self.verticalExtent(of: picture)
+            return Self.bottom(ofLowest: extent.lowest, highest: extent.highest, above: bottomOfLastPage)
+        }
         let bottomOfContent = ((inkBottomY.map { bottomY in [bottomY] } ?? []) + pictureBottoms + [0]).max() ?? 0
         let shapePages = note.shapes.compactMap { shape in pageNumber(ofVerticalPosition: Self.verticalExtent(of: shape).highest) }
         let importedPages = note.importedPDFPages.compactMap { page in page.pdfFile == nil ? nil : page.documentPageNumber }
-        let lastOtherPage = (shapePages + importedPages).filter { page in page <= Self.greatestPageNumberOfShapesAndImportedPages }.max() ?? 1
+        let lastOtherPage = (shapePages + importedPages).filter { page in page <= Self.greatestPageNumber }.max() ?? 1
         return pageNumber(ofVerticalPosition: bottomOfContent).map { lastWrittenPage in max(lastWrittenPage, lastOtherPage) }
     }
 
     /// More pages than any note has.
-    static let greatestPageNumberOfShapesAndImportedPages = 10_000
+    static let greatestPageNumber = 10_000
+
+    /// Where the page `greatestPageNumber` ends; nil when the page height is not known.
+    private var bottomOfLastPage: Double? {
+        geometry.pageHeightInUnits.map { pageHeight in pageHeight * Double(Self.greatestPageNumber) }
+    }
+
+    /// Whether an element goes on beyond any page a note has, below them or as far above, or has no position that is a
+    /// number: only a damaged note's does. False when the page height is not known, since no page is made then.
+    func reachesBeyondPages(_ extent: (lowest: Double, highest: Double)) -> Bool {
+        guard let bottomOfLastPage else { return false }
+        return !(extent.lowest > -bottomOfLastPage && extent.lowest <= extent.highest && extent.highest < bottomOfLastPage)
+    }
+
+    /// Whether all of an element is beyond any page a note has.
+    func isBeyondPages(_ extent: (lowest: Double, highest: Double)) -> Bool {
+        guard let bottomOfLastPage else { return false }
+        return !(extent.highest > -bottomOfLastPage && extent.lowest < bottomOfLastPage)
+    }
+
+    /// The bottom of an element's extent; its top when only that is above `limit`, and nil when it is all beyond.
+    static func bottom(ofLowest lowestY: Double, highest highestY: Double, above limit: Double) -> Double? {
+        if highestY < limit { return highestY }
+        return lowestY < limit ? lowestY : nil
+    }
 
     private func pageNumber(ofVerticalPosition verticalPosition: Double) -> Int? {
         geometry.pagePosition(ofVerticalPosition: verticalPosition).flatMap(NotabilityPageGeometry.pageNumber(fromPagePosition:))
@@ -55,6 +89,13 @@ struct NotabilityPagePlacement {
         let halfHeight = abs(Double(picture.size.width) / 2 * sin(picture.rotationRadiansClockwise))
             + abs(Double(picture.size.height) / 2 * cos(picture.rotationRadiansClockwise))
         return (center - halfHeight, center + halfHeight)
+    }
+
+    /// From the lowest to the highest of a curve's points whose position is a number; +∞ and −∞ when it has none.
+    static func verticalExtent(of curve: NotabilityCurve) -> (lowest: Double, highest: Double) {
+        curve.points.reduce((Double.infinity, -Double.infinity)) { extent, point in
+            point.y.isFinite ? (min(extent.0, Double(point.y)), max(extent.1, Double(point.y))) : extent
+        }
     }
 
     /// From the lowest to the highest of a shape's start, end and control point.

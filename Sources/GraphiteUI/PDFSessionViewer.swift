@@ -6,8 +6,8 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -171,9 +171,13 @@ extension PDFSession {
         guard let pageIndex = entry.pageIndex else { return }
         go(to: pageIndex, in: viewer)
         guard !entry.isBookmark, let page = document.page(at: pageIndex),
-              let place = PDFPageManager.outlineItem(at: entry.path, in: document)?.destination?.point else { return }
-        // PDFKit gives this value for the parts a destination leaves out. Without the one that runs down the view, the
-        // entry names the page alone.
+              let item = PDFPageManager.outlineItem(at: entry.path, in: document), var place = item.destination?.point else { return }
+        // PDFKit gives this value for the parts a destination leaves out, and for all of one that is not `/XYZ`. Without the
+        // part that runs down the view, the entry names the page alone.
+        if place.x == kPDFDestinationUnspecifiedValue, place.y == kPDFDestinationUnspecifiedValue,
+           let placeInFile = PDFOutlineFilePlace.point(ofEntryAt: entry.path, labelled: item.label, on: page, in: document) {
+            place = placeInFile
+        }
         let isTurnedSideways = page.rotation % 180 != 0
         guard (isTurnedSideways ? place.x : place.y) != kPDFDestinationUnspecifiedValue,
               let shownPoint = PDFLinkedPlace.point(CGPoint(x: place.x == kPDFDestinationUnspecifiedValue ? 0 : place.x,

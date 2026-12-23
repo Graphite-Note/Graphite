@@ -69,6 +69,8 @@ final class ReadingDiagramSVGExportTests: XCTestCase {
         XCTAssertEqual(try export("flowchart TD\n  A --> B", theme: nil, colorScheme: .light).fileName, "Lecture 4.svg")
         XCTAssertEqual(try export("flowchart TD\n  A --> B", theme: nil, colorScheme: .light, noteName: nil).fileName, "Diagram.svg")
         XCTAssertEqual(ReadingDiagramSVGExport.fileName(title: "A/B: C?", noteName: nil), "A-B- C-.svg")
+        XCTAssertEqual(ReadingDiagramSVGExport.fileName(title: "\u{1F469}\u{200D}\u{1F4BB} Plan\tB", noteName: nil),
+                       "\u{1F469}\u{200D}\u{1F4BB} Plan-B.svg", "The joiner inside an emoji stays, a tab does not.")
         XCTAssertEqual(ReadingDiagramSVGExport.fileName(title: "  ", noteName: ".hidden"), "hidden.svg")
         XCTAssertEqual(ReadingDiagramSVGExport.fileName(title: "...", noteName: "Note"), "Diagram.svg")
         XCTAssertEqual(ReadingDiagramSVGExport.fileName(title: String(repeating: "x", count: 300), noteName: nil),

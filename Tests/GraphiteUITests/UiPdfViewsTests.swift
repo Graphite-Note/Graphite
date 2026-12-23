@@ -112,6 +112,35 @@ final class UiPdfViewsTests: XCTestCase {
         }
     }
 
+    /// A thumbnail drawn while another application's text box was typed in lacked the box. One its application hid stays hidden.
+    func testAThumbnailShowsABoxThatIsHiddenOnlyWhileItIsTypedIn() async throws {
+        let location = try makePDF(named: "Boxes.pdf", pageCount: 1)
+        let written = try XCTUnwrap(PDFDocument(url: location))
+        let box = PDFAnnotation(bounds: CGRect(x: 100, y: 300, width: 300, height: 150), forType: .freeText, withProperties: nil)
+        box.contents = "Box of another application"
+        box.color = .red
+        try XCTUnwrap(written.page(at: 0)).addAnnotation(box)
+        try XCTUnwrap(written.dataRepresentation()).write(to: location)
+
+        let session = try await PDFSession.open(location)
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        let annotation = try XCTUnwrap(page.annotations.first { annotation in annotation.type == "FreeText" })
+        let renderer = PDFThumbnailRenderer()
+        func thumbnail(version: Int) async throws -> CGImage {
+            let image = await renderer.thumbnail(for: page, version: version, fitting: CGSize(width: 150, height: 200), scale: 2)
+            return try XCTUnwrap(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        }
+        let shown = try await thumbnail(version: 0)
+        annotation.setHiddenWhileTypedIn(true)
+        XCTAssertFalse(annotation.shouldDisplay)
+        let typedIn = try await thumbnail(version: 1)
+        XCTAssertEqual(try fractionOfDifferingPixels(shown, typedIn), 0)
+        annotation.setHiddenWhileTypedIn(false)
+        annotation.shouldDisplay = false
+        let hiddenByItsApplication = try await thumbnail(version: 2)
+        XCTAssertGreaterThan(try fractionOfDifferingPixels(shown, hiddenByItsApplication), 0.01)
+    }
+
     /// A scanned page decoded its full-size image on the main thread for every row. The
     /// main thread now only draws the annotations while the content renders elsewhere.
     func testScannedPageThumbnailRendersWithoutBlockingTheMainThread() async throws {

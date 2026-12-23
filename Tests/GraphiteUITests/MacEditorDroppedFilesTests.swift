@@ -196,6 +196,28 @@ final class MacEditorDroppedFilesTests: XCTestCase {
                        "# Note\n\nTyped while the photo came.  line.\nSecond line.\n![[Handout.pdf]]\n![[Picture.png]]")
     }
 
+    /// The note was switched to the reading view while the files came: with no editor to follow their places, each went
+    /// in before the one before it.
+    func testFilesThatArriveAfterTheEditorIsGoneAreInTheirOrder() async throws {
+        let (workspace, fixture) = try await editorOfANote(text: "# Note\n")
+        let sources = try TemporaryVault.make(prefix: "PromisedFiles", files: ["Handout.pdf": "pdf", "Picture.png": "png", "Schedule.csv": "csv"], for: self).root
+        let files = ["Handout.pdf", "Picture.png", "Schedule.csv"].map { name in DroppedFile(location: sources.appendingPathComponent(name), stagingFolder: nil) }
+        let (writtenFiles, promise) = AsyncStream.makeStream(of: [DroppedFile].self)
+        fixture.textView.insertReceivedFiles(at: NSRange(location: 7, length: 0)) {
+            for await files in writtenFiles { return files }
+            return []
+        }
+
+        fixture.coordinator.discardRetainedEditor()
+        fixture.session.isEditorAttached = false
+        promise.yield(files)
+        promise.finish()
+
+        try await waitUntil("the files are in the note") { fixture.session.text.components(separatedBy: "[[").count == 4 }
+        let embeds = fixture.session.text.components(separatedBy: "\n").filter { line in line.contains("[[") }
+        XCTAssertEqual(embeds, ["![[Handout.pdf]]", "![[Picture.png]]", "![[Schedule.csv]]"], workspace.errorMessage ?? fixture.session.text)
+    }
+
     /// A photo can take longer to come than its note stays open: it was lost without a word.
     func testAFileThatArrivesAfterItsNoteWasClosedIsSavedInTheVaultAndThePersonIsTold() async throws {
         let (workspace, fixture) = try await editorOfANote(text: "# Note\n")

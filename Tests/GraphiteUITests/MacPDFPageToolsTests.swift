@@ -7,8 +7,8 @@
  *              step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -199,6 +199,109 @@ final class MacPDFPageToolsTests: XCTestCase {
         XCTAssertEqual(try storedStrokeCount(on: fixture.page), 1, "Undo brings the erased stroke back.")
     }
 
+    /// The pass went on with the ink as it was before the undo, and wrote the stroke taken back into the page's drawing again.
+    func testUndoInTheMiddleOfAnErasersPassTakesBackThePassAndThePassGoesOn() throws {
+        let fixture = try makeFixture(tool: .draw)
+        try drag(through: [CGPoint(x: 50, y: 400), CGPoint(x: 350, y: 400)], in: fixture)
+        try drag(through: [CGPoint(x: 50, y: 300), CGPoint(x: 350, y: 300)], in: fixture)
+        fixture.interaction.input.markupTool = .eraseInk
+        let press = try event(.leftMouseDown, at: CGPoint(x: 200, y: 450), in: fixture)
+        let overTheUpperLine = try event(.leftMouseDragged, at: CGPoint(x: 200, y: 370), in: fixture, time: 1 / 60)
+        let overTheLowerLine = try event(.leftMouseDragged, at: CGPoint(x: 200, y: 250), in: fixture, time: 2 / 60)
+        let release = try event(.leftMouseUp, at: CGPoint(x: 200, y: 250), in: fixture, time: 3 / 60)
+        fixture.tools?.mouseDown(press)
+        fixture.tools?.mouseDragged(overTheUpperLine)
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 1)
+
+        fixture.session.undoManager.groupsByEvent = true
+        fixture.session.undoManager.undo()
+        XCTAssertNil(fixture.session.errorMessage)
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 2, "Undo brings back what the pass erased so far.")
+        fixture.session.undoManager.undo()
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 1, "The next takes back the lower line.")
+
+        fixture.tools?.mouseDragged(overTheLowerLine)
+        fixture.tools?.mouseUp(release)
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 1)
+        XCTAssertEqual(inkAnnotations(on: fixture.page).count, 1, "The page's drawing and its annotations are the same strokes.")
+        XCTAssertNotNil(PDFInkGroups.editableGroup(on: fixture.page))
+    }
+
+    /// The page turned by its shortcut with the eraser still down is another change of the page, after which the pass reads
+    /// the ink again: what it had erased by then was in no step, and Undo could not bring it back.
+    func testAPageTurnedInTheMiddleOfAnErasersPassLosesNothingToUndo() throws {
+        let fixture = try makeFixture(tool: .draw)
+        try drag(through: [CGPoint(x: 50, y: 400), CGPoint(x: 350, y: 400)], in: fixture)
+        try drag(through: [CGPoint(x: 50, y: 300), CGPoint(x: 350, y: 300)], in: fixture)
+        fixture.interaction.input.markupTool = .eraseInk
+        fixture.tools?.mouseDown(try event(.leftMouseDown, at: CGPoint(x: 200, y: 450), in: fixture))
+        fixture.tools?.mouseDragged(try event(.leftMouseDragged, at: CGPoint(x: 200, y: 370), in: fixture, time: 1 / 60))
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 1)
+        let history = fixture.session.undoManager
+        history.beginUndoGrouping()
+        try fixture.session.rotatePages([0], clockwise: true)
+        history.endUndoGrouping()
+        history.beginUndoGrouping()
+        fixture.tools?.mouseDragged(try event(.leftMouseDragged, at: CGPoint(x: 200, y: 250), in: fixture, time: 2 / 60))
+        fixture.tools?.mouseUp(try event(.leftMouseUp, at: CGPoint(x: 200, y: 250), in: fixture, time: 3 / 60))
+        history.endUndoGrouping()
+        XCTAssertEqual(try PDFSession.editableInk(on: fixture.page).drawing.strokes.count, 0)
+
+        history.undo()
+        XCTAssertNil(fixture.session.errorMessage)
+        XCTAssertEqual(try PDFSession.editableInk(on: fixture.page).drawing.strokes.count, 2, "Both lines come back.")
+    }
+
+    /// Adds a line at `verticalPosition` as another device's Pencil does.
+    private func drawElsewhere(at verticalPosition: CGFloat, in otherDevice: PDFSession) throws {
+        let page = try XCTUnwrap(otherDevice.document.page(at: 0))
+        let line = try XCTUnwrap(PDFPointerInk.stroke(through: [
+            PDFPointerInkSample(pagePoint: CGPoint(x: 50, y: verticalPosition), timeSeconds: 0),
+            PDFPointerInkSample(pagePoint: CGPoint(x: 350, y: verticalPosition), timeSeconds: 1),
+        ], style: .default, coordinates: try PDFPointerInk.coordinates(of: page.bounds(for: .cropBox)), creationDate: Date(timeIntervalSince1970: 1)))
+        _ = try otherDevice.addPointerStroke(line, on: page, to: try otherDevice.pointerInk(on: page, cached: nil))
+    }
+
+    /// Ink that came from another device while the mouse was down was left out of the page's drawing, and none of the
+    /// page's ink could be erased or changed any more.
+    func testAStrokeUnderWayWhenAnotherDevicesInkArrivesJoinsIt() async throws {
+        let fixture = try makeFixture(tool: .draw)
+        try drag(through: [CGPoint(x: 50, y: 400), CGPoint(x: 350, y: 400)], in: fixture)
+        let press = try event(.leftMouseDown, at: CGPoint(x: 50, y: 200), in: fixture)
+        let move = try event(.leftMouseDragged, at: CGPoint(x: 200, y: 200), in: fixture, time: 1 / 60)
+        let release = try event(.leftMouseUp, at: CGPoint(x: 300, y: 200), in: fixture, time: 2 / 60)
+        fixture.tools?.mouseDown(press)
+        try await fixture.session.takeVersionOfAnotherDevice { otherDevice in try drawElsewhere(at: 500, in: otherDevice) }
+        fixture.tools?.mouseDragged(move)
+        fixture.tools?.mouseUp(release)
+
+        let page = try XCTUnwrap(fixture.session.document.page(at: 0))
+        XCTAssertEqual(inkAnnotations(on: page).count, 3)
+        XCTAssertEqual(try storedStrokeCount(on: page), 3, "All three strokes can be changed.")
+        let drawn = try XCTUnwrap(try PDFSession.editableInk(on: page).drawing.strokes.last?.renderBounds)
+        XCTAssertEqual(drawn.midY, Self.pageSize.height - 200, accuracy: 3)
+        XCTAssertEqual(drawn.width, 250, accuracy: 6)
+    }
+
+    func testAnErasersPassUnderWayWhenAnotherDevicesInkArrivesKeepsThatInk() async throws {
+        let fixture = try makeFixture(tool: .draw)
+        try drag(through: [CGPoint(x: 50, y: 400), CGPoint(x: 350, y: 400)], in: fixture)
+        fixture.interaction.input.markupTool = .eraseInk
+        let press = try event(.leftMouseDown, at: CGPoint(x: 200, y: 450), in: fixture)
+        let pass = try event(.leftMouseDragged, at: CGPoint(x: 200, y: 350), in: fixture, time: 1 / 60)
+        let release = try event(.leftMouseUp, at: CGPoint(x: 200, y: 340), in: fixture, time: 2 / 60)
+        fixture.tools?.mouseDown(press)
+        try await fixture.session.takeVersionOfAnotherDevice { otherDevice in try drawElsewhere(at: 500, in: otherDevice) }
+        fixture.tools?.mouseDragged(pass)
+        fixture.tools?.mouseUp(release)
+
+        let page = try XCTUnwrap(fixture.session.document.page(at: 0))
+        XCTAssertEqual(inkAnnotations(on: page).count, 1, "The other device's line stays.")
+        XCTAssertEqual(try storedStrokeCount(on: page), 1)
+        fixture.session.undoManager.undo()
+        XCTAssertEqual(try storedStrokeCount(on: page), 2, "The line erased comes back beside it.")
+    }
+
     func testInkDrawnOnTheMacIsSavedAsEditableInk() async throws {
         let fixture = try makeFixture(tool: .draw)
         try drag(through: [CGPoint(x: 60, y: 300), CGPoint(x: 200, y: 310)], in: fixture)
@@ -268,6 +371,159 @@ final class MacPDFPageToolsTests: XCTestCase {
 
         fixture.session.undoAvailability.undo()
         XCTAssertEqual(boxes(fixture).count, 2)
+    }
+
+    func testAClickThatSlipsByTwoPointsSelectsABoxWithoutMovingIt() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        try drag(through: [CGPoint(x: 80, y: 500)], in: fixture)
+        typeInEditor("Bandwidth", in: fixture)
+        try drag(through: [CGPoint(x: 300, y: 100)], in: fixture)
+        let placed = try XCTUnwrap(boxes(fixture).first)
+        let version = fixture.session.changeVersion
+        let slipOfTwoScreenPoints = 2 / fixture.view.scaleFactor
+
+        try drag(through: [placed.middle, CGPoint(x: placed.middle.x + slipOfTwoScreenPoints, y: placed.middle.y)], in: fixture)
+        XCTAssertEqual(fixture.session.textBoxActivity.selection?.boxName, placed.name)
+        XCTAssertEqual(boxes(fixture), [placed])
+        XCTAssertEqual(fixture.session.changeVersion, version, "No step.")
+    }
+
+    /// Two boxes as another application writes them without `/NM`: "Lower" at y 100 and "Upper" at y 400.
+    private func addBoxesWithoutNames(in fixture: Fixture) {
+        for (text, verticalPosition) in [("Lower", 100.0), ("Upper", 400.0)] {
+            let annotation = PDFAnnotation(bounds: CGRect(x: 100, y: verticalPosition, width: 150, height: 30), forType: .freeText, withProperties: nil)
+            annotation.contents = text
+            fixture.page.addAnnotation(annotation)
+        }
+    }
+
+    /// Every box without a name was taken for the page's first one.
+    func testTheBoxClickedIsTheOneChangedWhenBoxesOfAnotherApplicationHaveNoNames() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        addBoxesWithoutNames(in: fixture)
+        let lower = try XCTUnwrap(boxes(fixture).first)
+        XCTAssertEqual(boxes(fixture).map(\.name), ["", ""])
+
+        try drag(through: [CGPoint(x: 175, y: 415), CGPoint(x: 185, y: 415), CGPoint(x: 205, y: 415)], in: fixture)
+        XCTAssertEqual(boxes(fixture).first, lower, "The other box stays as it was.")
+        let moved = try XCTUnwrap(boxes(fixture).last)
+        XCTAssertEqual(moved.plainText, "Upper")
+        XCTAssertEqual(moved.origin.x, 130, accuracy: 0.5)
+        XCTAssertEqual(fixture.session.textBoxActivity.selection?.boxName, moved.name, "The box moved stays selected.")
+
+        step(in: fixture.session) { _ = try? fixture.tools?.handleKeyDown(key(String(UnicodeScalar(UInt8(NSDeleteCharacter))), keyCode: 51, in: fixture)) }
+        XCTAssertEqual(boxes(fixture).map(\.plainText), ["Lower"])
+        fixture.session.undoManager.undo()
+        fixture.session.undoManager.undo()
+        XCTAssertEqual(boxes(fixture).map(\.plainText), ["Lower", "Upper"])
+        XCTAssertEqual(boxes(fixture).last?.origin.x ?? 0, 100, accuracy: 0.5)
+    }
+
+    /// Of two boxes without names in the same rectangle, the change went to the lower one, whose text was lost for good.
+    func testTheUpperOfTwoBoxesWithoutNamesInTheSamePlaceIsTheOneChanged() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        let rectangle = CGRect(x: 100, y: 400, width: 150, height: 30)
+        for text in ["Under", "Over"] {
+            let annotation = PDFAnnotation(bounds: rectangle, forType: .freeText, withProperties: nil)
+            annotation.contents = text
+            fixture.page.addAnnotation(annotation)
+        }
+        let click = [CGPoint(x: 175, y: 415)]
+
+        try drag(through: click, in: fixture)
+        step(in: fixture.session) { _ = try? fixture.tools?.handleKeyDown(key(String(UnicodeScalar(UInt8(NSDeleteCharacter))), keyCode: 51, in: fixture)) }
+        XCTAssertEqual(boxes(fixture).map(\.plainText), ["Under"])
+        fixture.session.undoManager.undo()
+        XCTAssertEqual(boxes(fixture).map(\.plainText), ["Under", "Over"])
+
+        try drag(through: click, in: fixture, clickCount: 2)
+        XCTAssertEqual(fixture.page.annotations.map(\.shouldDisplay), [true, false])
+        fixture.interaction.input.markupTool = .draw
+        fixture.interaction.input.markupTool = .textBox
+
+        try drag(through: click + [CGPoint(x: 185, y: 415), CGPoint(x: 205, y: 415)], in: fixture)
+        XCTAssertEqual(boxes(fixture).map(\.plainText), ["Under", "Over"])
+        XCTAssertEqual(boxes(fixture).first?.origin.x ?? 0, 100, accuracy: 0.5)
+        XCTAssertEqual(boxes(fixture).last?.origin.x ?? 0, 130, accuracy: 0.5)
+        fixture.session.undoManager.undo()
+        XCTAssertEqual(boxes(fixture).map(\.plainText), ["Under", "Over"])
+        XCTAssertEqual(boxes(fixture).last?.origin.x ?? 0, 100, accuracy: 0.5)
+    }
+
+    func testTypingInABoxWithoutANameHidesTheBoxUnderTheTextAndLeavingItChangesNothing() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        addBoxesWithoutNames(in: fixture)
+        let boxesBefore = boxes(fixture)
+        let version = fixture.session.changeVersion
+
+        try drag(through: [CGPoint(x: 175, y: 415)], in: fixture, clickCount: 2)
+        XCTAssertTrue(fixture.session.textBoxActivity.isEditing)
+        XCTAssertEqual(fixture.page.annotations.map(\.shouldDisplay), [true, false], "The text is not shown twice, and the other box stays.")
+
+        fixture.interaction.input.markupTool = .draw
+        XCTAssertFalse(fixture.session.textBoxActivity.isEditing)
+        XCTAssertEqual(fixture.page.annotations.map(\.shouldDisplay), [true, true])
+        XCTAssertEqual(boxes(fixture), boxesBefore)
+        XCTAssertEqual(fixture.session.changeVersion, version, "No step.")
+    }
+
+    /// Escape in a box without a name, with nothing typed, left no box selected: the box was looked for by the name typing gave it.
+    func testEscapeInABoxWithoutANameLeavesItSelected() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        addBoxesWithoutNames(in: fixture)
+        try drag(through: [CGPoint(x: 175, y: 415)], in: fixture, clickCount: 2)
+        let textView = try XCTUnwrap(fixture.window.firstResponder as? NSTextView)
+        step(in: fixture.session) { textView.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
+
+        let selection = try XCTUnwrap(fixture.session.textBoxActivity.selection)
+        XCTAssertFalse(fixture.session.textBoxActivity.isEditing)
+        XCTAssertEqual(fixture.session.textBox(selection)?.plainText, "Upper")
+    }
+
+    /// The box got its first name as typing ended, and the press selected it by the rectangle it had before: nothing was selected.
+    func testAPressBesideTheShorterTextOfABoxWithoutANameSelectsIt() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        let annotation = PDFAnnotation(bounds: CGRect(x: 100, y: 300, width: 150, height: 200), forType: .freeText, withProperties: nil)
+        annotation.contents = "Tall"
+        fixture.page.addAnnotation(annotation)
+        try drag(through: [CGPoint(x: 175, y: 490)], in: fixture, clickCount: 2)
+        typeInEditor("er", in: fixture)
+        try drag(through: [CGPoint(x: 175, y: 310)], in: fixture)
+
+        let selection = try XCTUnwrap(fixture.session.textBoxActivity.selection)
+        XCTAssertFalse(fixture.session.textBoxActivity.isEditing)
+        XCTAssertEqual(fixture.session.textBox(selection), boxes(fixture).first)
+        XCTAssertNotEqual(boxes(fixture).first?.plainText, "Tall")
+    }
+
+    /// The box is hidden under its text while it is typed in; its copy on the duplicated page stayed hidden, with nothing over it.
+    func testAPageDuplicatedWhileABoxIsTypedInShowsTheBox() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        try drag(through: [CGPoint(x: 80, y: 500)], in: fixture)
+        typeInEditor("Gain", in: fixture)
+        try drag(through: [CGPoint(x: 300, y: 100)], in: fixture)
+        try drag(through: [try XCTUnwrap(boxes(fixture).first).middle], in: fixture, clickCount: 2)
+        let typedIn = try XCTUnwrap(fixture.page.annotations.first)
+        XCTAssertTrue(typedIn.isHiddenWhileTypedIn)
+        XCTAssertFalse(typedIn.shouldDisplay)
+
+        step(in: fixture.session) { try? fixture.session.duplicatePages([0]) }
+        let duplicate = try XCTUnwrap(fixture.session.document.page(at: 1))
+        XCTAssertEqual(duplicate.annotations.map(\.shouldDisplay), [true])
+        XCTAssertFalse(typedIn.shouldDisplay, "The text view still shows the box typed in.")
+        fixture.interaction.input.markupTool = .draw
+        XCTAssertEqual(fixture.page.annotations.map(\.shouldDisplay), [true])
+    }
+
+    /// A box with a name that lies over one without, in the same rectangle, was taken for it.
+    func testABoxWithANameIsNotTakenForOneWithoutInTheSamePlace() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        addBoxesWithoutNames(in: fixture)
+        let upper = try XCTUnwrap(boxes(fixture).last)
+        let selection = PDFTextBoxSelection(box: upper, page: fixture.session.historyPage(for: fixture.page))
+        step(in: fixture.session) { try? fixture.session.changeTextBox(from: nil, to: upper.renamed("named"), on: selection.page, actionName: "Add Text Box") }
+        XCTAssertEqual(boxes(fixture).last?.name, "named")
+        XCTAssertEqual(fixture.session.textBox(selection), upper)
     }
 
     /// With the PDF on both sides of a split, the side closed took the other's text controls and selection away (HUNT-566).

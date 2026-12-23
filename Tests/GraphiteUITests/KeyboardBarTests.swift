@@ -7,8 +7,8 @@
  *              their edits, and the panels' height.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -62,11 +62,19 @@ final class KeyboardBarTests: XCTestCase {
     }
 
     func testThePanelsTakeTheKeyboardsHeightOrTheUprightKeyboardsWithoutOne() {
-        XCTAssertEqual(KeyboardPanelHeight.height(keyboardFrameHeight: 392, barHeight: 56), 336)
-        XCTAssertEqual(KeyboardPanelHeight.height(keyboardFrameHeight: 266, barHeight: 56), 210, "A phone turned sideways.")
-        XCTAssertEqual(KeyboardPanelHeight.height(keyboardFrameHeight: 56, barHeight: 56), KeyboardPanelHeight.fallback,
-                       "A hardware keyboard shows only the bar.")
-        XCTAssertEqual(KeyboardPanelHeight.height(keyboardFrameHeight: nil, barHeight: 56), KeyboardPanelHeight.fallback)
+        func height(_ keyboardFrame: CGSize?, width: CGFloat = 402, isSideways: Bool = false) -> CGFloat {
+            KeyboardPanelHeight.height(keyboardFrame: keyboardFrame, barHeight: 56, width: width, isSideways: isSideways)
+        }
+        let uprightKeyboard = CGSize(width: 402, height: 380), sidewaysKeyboard = CGSize(width: 874, height: 266)
+        XCTAssertEqual(height(uprightKeyboard), 324)
+        XCTAssertEqual(height(uprightKeyboard, width: 0), 324, "The bar has no width yet.")
+        XCTAssertEqual(height(sidewaysKeyboard, width: 874, isSideways: true), 210, "A phone held sideways.")
+        XCTAssertEqual(height(CGSize(width: 402, height: 56)), KeyboardPanelHeight.fallback, "A hardware keyboard shows only the bar.")
+        XCTAssertEqual(height(nil), KeyboardPanelHeight.fallback)
+        XCTAssertEqual(height(nil, width: 874, isSideways: true), KeyboardPanelHeight.sidewaysFallback)
+        // Turned with a panel up, no keyboard is measured the new way round.
+        XCTAssertEqual(height(uprightKeyboard, width: 874, isSideways: true), KeyboardPanelHeight.sidewaysFallback)
+        XCTAssertEqual(height(sidewaysKeyboard), KeyboardPanelHeight.fallback)
     }
 
     // MARK: What the selection has

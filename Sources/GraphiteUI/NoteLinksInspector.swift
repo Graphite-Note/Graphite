@@ -283,8 +283,8 @@ struct NoteLinksInspector: View {
             Link(link.target, destination: location)
                 .contextMenu { Button("Copy Link", systemImage: "doc.on.doc") { Pasteboard.copy(location.absoluteString) } }
         } else {
-            Button(link.target) { jump { Task { await workspace.follow(link.target, from: session.path, isWiki: link.isWiki) } } }
-                .contextMenu { workspace.noteLinkMenuItems(target: link.target, isWiki: link.isWiki, source: session.path) }
+            Button(link.target) { jump { Task { await workspace.follow(link.followedTarget, from: session.path, isWiki: link.isWiki) } } }
+                .contextMenu { workspace.noteLinkMenuItems(target: link.followedTarget, isWiki: link.isWiki, source: session.path) }
         }
     }
 

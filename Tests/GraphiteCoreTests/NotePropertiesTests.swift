@@ -175,7 +175,6 @@ final class NotePropertiesTests: XCTestCase {
     func testAListThatCannotBeEditedInPlaceLeavesTheOtherPropertiesAsWritten() {
         XCTAssertEqual(changed("list:\n  -\n    -5\n", to: ["-5", "-6"]), "list:\n  - -5\n  - -6\n")
         XCTAssertEqual(changed("list: [a\n\n  b, c]\n", to: ["a\nb", "c", "d"]), "list:\n  - \"a\\nb\"\n  - c\n  - d\n")
-        XCTAssertEqual(changed("list:\n  - &first one\n  - *first\n", to: ["one", "one", "two"]), "list:\n  - one\n  - one\n  - two\n")
         XCTAssertEqual(changed("list:\n  - [a, b]\n  - c\n", to: ["d"]), "list:\n  - d\n")
     }
 

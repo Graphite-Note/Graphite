@@ -6,8 +6,8 @@
  *              an alert with a text field.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -47,6 +47,14 @@ extension CanvasNameRequest {
         switch self {
         case .groupLabel(let nodeIdentifier): .node(nodeIdentifier)
         case .edgeLabel(let edgeIdentifier): .edge(edgeIdentifier)
+        case .webAddress: nil
+        }
+    }
+
+    /// The card or connection named on the board, as `CanvasFile` knows it.
+    var namedIdentifier: String? {
+        switch self {
+        case .groupLabel(let identifier), .edgeLabel(let identifier): identifier
         case .webAddress: nil
         }
     }

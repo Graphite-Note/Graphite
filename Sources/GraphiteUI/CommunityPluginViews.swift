@@ -6,7 +6,7 @@
  *              view in its own tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
+ * Version: 0.19
  * Date: 22/12/2026
  */
 
@@ -80,6 +80,13 @@ extension CommunityPluginHost {
     func saveOpenFileViews() async {
         guard isRuntimeRunning, pluginViews.contains(where: \.isLive) else { return }
         _ = try? await send(["operation": "views.saveFiles"], timeout: .seconds(4))
+    }
+
+    /// The same when a view shows this file or one inside this folder: the file is about to be shared, copied, dragged or
+    /// deleted. A save that fails is told by the view itself.
+    func saveFileViews(inside path: VaultPath) async {
+        let shownPaths = pluginViews.compactMap(\.filePath).compactMap { filePath in try? VaultPath(filePath) } // No path: no file.
+        if shownPaths.contains(where: { shownPath in shownPath.isInside(path) }) { await saveOpenFileViews() }
     }
 
     // MARK: Live views
@@ -216,7 +223,9 @@ extension CommunityPluginHost {
         case .boolean(let boolean): return ["type": "boolean", "value": boolean]
         case .number(let number): return number.isFinite ? ["type": "number", "value": number] : ["type": "null"]
         case .string(let text): return ["type": "string", "value": text]
-        case .date(let date): return ["type": "date", "value": date.date.timeIntervalSince1970 * 1000, "hasTime": date.hasTime]
+        case .date(let date):
+            if let relativeText = date.relativeText { return ["type": "string", "value": relativeText] }
+            return ["type": "date", "value": date.date.timeIntervalSince1970 * 1000, "hasTime": date.hasTime]
         case .list(let values): return ["type": "list", "value": values.map(pluginValue)]
         case .link(let link): return ["type": "link", "value": "[[" + link.target + (link.display.map { display in "|" + display } ?? "") + "]]"]
         case .file(let path): return ["type": "file", "value": path.rawValue]

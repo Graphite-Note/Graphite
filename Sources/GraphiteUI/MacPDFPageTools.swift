@@ -6,8 +6,8 @@
  *              the pointer from PDFKit through a surface over the view while one of them is chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 16/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -56,7 +56,10 @@ final class MacPDFPageTools {
         self.preferences = preferences
         self.currentDate = currentDate
         // A change of the page's objects, as Undo makes, may move or remove the selected one.
-        session.registerPageObjectsChangeObserver(for: self) { [weak self] in self?.updateArrangeableSelection() }
+        session.registerPageObjectsChangeObserver(for: self) { [weak self] in
+            self?.signatures?.pagesDidChange()
+            self?.updateArrangeableSelection()
+        }
     }
 
     /// Follows the row's tool: a page tool puts the surface over the view, any other takes it away.

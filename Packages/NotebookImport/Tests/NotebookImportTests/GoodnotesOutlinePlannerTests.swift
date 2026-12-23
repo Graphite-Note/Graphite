@@ -33,6 +33,16 @@ final class GoodnotesOutlinePlannerTests: XCTestCase {
         XCTAssertEqual(plan.report, [])
     }
 
+    func testAPointOnAPageLargerThanPDFAllowsIsScaledWithThePage() {
+        let paper = GoodnotesPaper(identifier: "paper-1", attachment: nil, pdfPageNumber: 1, sizeInUnits: CGSize(width: 52_800, height: 26_400), template: nil)
+        let page = GoodnotesPageDescriptor(identifier: "A", layerIdentifier: nil, paper: paper, isBookmarked: false, isFlagged: false)
+        let notebook = GoodnotesNotebook(schemaVersion: 26, title: "", pages: [page], deletedPageCount: 0,
+                                         outlineEntries: [Self.entry("Far corner", on: "A", at: CGPoint(x: 1100, y: 2200))], recordings: [], issues: [])
+        let point = GoodnotesOutlinePlanner.plan(notebook).entries.first?.pointInPoints
+        XCTAssertEqual(point?.x ?? 0, 300, accuracy: 1e-6, "600 points across, on a page made half as wide")
+        XCTAssertEqual(point?.y ?? 0, 600, accuracy: 1e-6)
+    }
+
     func testAnInfinitePointNamesTheTopOfThePage() {
         let plan = GoodnotesOutlinePlanner.plan(Self.notebook(pages: ["A"], outline: [
             Self.entry("Whole page", on: "A", at: CGPoint(x: Double.infinity, y: Double.infinity)),

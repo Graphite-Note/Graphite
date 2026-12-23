@@ -5,8 +5,8 @@
  * Description: Rewrites a note's tasks, colors and highlights for the reading view, and removes block identifiers.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -183,12 +183,12 @@ enum ReadingInlineMarking {
 
 /// The constant patterns of `ReadingInlineMarking`; `StaticPatternTests` compiles every case.
 enum ReadingInlineMarkingPattern: String, StaticPatternSet {
-    /// A single `=` inside is text, as in Obsidian (`==F = ma==`), and so is the `=` of a link's address the reading
+    /// A single `=` inside is text, as in Obsidian (`==F = ma==`), and so are a `==` between spaces (`==a == b==`) and the `=` of a link's address the reading
     /// view writes before highlights are marked (`==see [[Note]]==` becomes `==see [Note](graphite://open?target=Note)==`):
     /// a highlight with a link or a footnote in it showed its `==` (reported 2026-12-13, #412). `\=` is how a formula's
     /// `=` reads here, after `ReadingMathPreparation` protected it.
     /// The text may hold a line break, of a paragraph's lines (`markingHighlights(in:)`).
-    case highlightPattern = #"(?<![=~])==(?![\s=~])((?:[^=]|=(?!=))+?)(?<!\s)==(?!=)"#
+    case highlightPattern = #"(?<![=~])==(?![\s=~])((?:[^=]|=(?!=)|(?<=[ \t])==(?=[ \t]))+?)(?<!\s)==(?!=)"#
     case quotePrefixPattern = #"^[ \t]*(?:>[ \t]?)*"#
     /// A line that is a paragraph of its own: a heading, a table row, a callout's title, a formula's `$$` or a rule.
     case paragraphEndingLinePattern = #"^(?:#{1,6}(?:\s|$)|\[!|\$\$|(?:[-*_=][ \t]*)+$)|\|"#
