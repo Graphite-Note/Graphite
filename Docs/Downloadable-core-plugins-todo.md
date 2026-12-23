@@ -74,6 +74,8 @@ Issue: [#264](https://github.com/Graphite-Note/Graphite/issues/264)
 
 Issue: [#265](https://github.com/Graphite-Note/Graphite/issues/265)
 
+Since 2026-12-23 the mirror has a client of its own over Network.framework, without SwiftNIO and BoringSSL (`App-size-todo.md` section 3), so it costs the app little while this is open, and either way out has less to carry.
+
 Two ways out, to be chosen:
 
 - **A, a separate Mac program** (proposed) in its own repository, `Graphite-Note/PostgreSQLMirror`: a small Mac program, signed and notarized, that watches the chosen vault folder and mirrors it with the PostgresNIO client it has today. It links `GraphiteCore` and `GraphiteIndex` from this repository, which then offers `GraphiteIndex` as a library. The app keeps no part of it on either platform. It keeps the database current while Graphite is closed, and an iPad's edits reach it through the vault's sync. On the iPad, Core Plugins says it runs on a Mac. It does not run on the iPad itself.

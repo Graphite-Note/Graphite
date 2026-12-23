@@ -1,8 +1,7 @@
 import XCTest
 import GraphiteCore
 import GraphiteIndex
-import GraphitePostgreSQLMirror
-import PostgresNIO
+@testable import GraphitePostgreSQLMirror
 @testable import GraphiteUI
 import GraphiteTestSupport
 
@@ -22,14 +21,9 @@ final class UiPostgreSQLMirrorTests: XCTestCase {
 
     override func tearDown() async throws {
         if let testedConfiguration {
-            var logger = Logger(label: "UiPostgreSQLMirrorTests")
-            logger.logLevel = .critical
-            let connection = try await PostgresConnection.connect(
-                configuration: PostgresConnection.Configuration(host: testedConfiguration.host, port: testedConfiguration.port, username: testedConfiguration.userName,
-                                                                password: testedPassword, database: testedConfiguration.databaseName, tls: .disable),
-                id: 4, logger: logger)
-            _ = try? await connection.query(PostgresQuery(unsafeSQL: "DROP SCHEMA IF EXISTS \"\(testedConfiguration.schemaName)\" CASCADE"), logger: logger)
-            try? await connection.close()
+            let connection = try await PostgreSQLConnection.connect(to: testedConfiguration, password: testedPassword, clock: LiveApplicationClock())
+            _ = try? await connection.run("DROP SCHEMA IF EXISTS \"\(testedConfiguration.schemaName)\" CASCADE") // A schema left behind is harmless.
+            await connection.close()
         }
     }
 

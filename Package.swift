@@ -7,8 +7,8 @@
  *              linked by name (AVKit), and the setting that makes a warning in any of its targets fail the build.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.24
- * Date: 22/12/2026
+ * Version: 0.25
+ * Date: 23/12/2026
  */
 import PackageDescription
 
@@ -29,8 +29,6 @@ let package = Package(
         .package(url: "https://github.com/jpsim/Yams.git", exact: "6.2.2"),
         // SwiftDraw (zlib license) draws the SVG files Graphite did not write; Apple's frameworks read no SVG.
         .package(url: "https://github.com/swhitty/SwiftDraw.git", exact: "0.29.0"),
-        // The PostgreSQL Mirror core plugin's client: the PostgreSQL wire protocol over SwiftNIO.
-        .package(url: "https://github.com/vapor/postgres-nio.git", exact: "1.33.1"),
         // Standalone packages (Docs/solid/rewrite-foundations.md section 3.5): they know nothing of Graphite.
         .package(path: "Packages/NotebookImport"),
         // Mermaid diagrams read, laid out and drawn natively, in Pele's style: Graphite's own package, in a repository of its own.
@@ -47,7 +45,7 @@ let package = Package(
         .target(name: "GraphiteApple", dependencies: ["GraphiteCore", .product(name: "NotebookImport", package: "NotebookImport"),
                                             .product(name: "SwiftDraw", package: "SwiftDraw")]),
         // The PostgreSQL Mirror core plugin: a one-way copy of the index into a PostgreSQL database.
-        .target(name: "GraphitePostgreSQLMirror", dependencies: ["GraphiteCore", "GraphiteIndex", .product(name: "PostgresNIO", package: "postgres-nio")]),
+        .target(name: "GraphitePostgreSQLMirror", dependencies: ["GraphiteCore", "GraphiteIndex"]),
         .target(name: "GraphiteUI", dependencies: ["GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphitePostgreSQLMirror", .product(name: "Textual", package: "textual"),
                                           .product(name: "NotebookImport", package: "NotebookImport"),
                                           .product(name: "MermaidDiagrams", package: "MermaidDiagrams"),
@@ -71,10 +69,9 @@ let package = Package(
         .testTarget(name: "GraphiteIndexTests", dependencies: ["GraphiteIndex", "GraphiteBenchmarks", "GraphiteTestSupport", "GraphiteFixtures"]),
         .testTarget(name: "GraphiteAppleTests", dependencies: ["GraphiteApple", "GraphiteTestSupport", "GraphiteFixtures",
                                                           .product(name: "NotebookImport", package: "NotebookImport")]),
-        .testTarget(name: "GraphitePostgreSQLMirrorTests", dependencies: ["GraphitePostgreSQLMirror", "GraphiteIndex", "GraphiteTestSupport", .product(name: "PostgresNIO", package: "postgres-nio")]),
+        .testTarget(name: "GraphitePostgreSQLMirrorTests", dependencies: ["GraphitePostgreSQLMirror", "GraphiteIndex", "GraphiteTestSupport"]),
         .testTarget(name: "GraphiteUITests", dependencies: ["GraphiteUI", "GraphiteTestSupport", "GraphiteFixtures", .product(name: "Textual", package: "textual"),
                                                        .product(name: "NotebookImport", package: "NotebookImport"),
-                                                       .product(name: "PostgresNIO", package: "postgres-nio"),
                                                        .product(name: "MermaidDiagrams", package: "MermaidDiagrams"),
                                                        .product(name: "Importer", package: "Importer")])
     ]
