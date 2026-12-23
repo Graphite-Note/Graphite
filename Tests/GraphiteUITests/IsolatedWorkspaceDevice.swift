@@ -5,8 +5,8 @@
  * Description: The device state of a workspace under test: a preferences suite of its own and temporary
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -75,7 +75,7 @@ struct IsolatedWorkspaceDevice {
     }
 
     /// A workspace on this device whose delays run on `clock`.
-    func makeWorkspace(clock: any ApplicationClock = LiveApplicationClock()) -> WorkspaceModel {
-        WorkspaceModel(processServices: makeServices(), clock: clock)
+    func makeWorkspace(clock: any ApplicationClock = LiveApplicationClock(), vaultAtFirst: LastVaultReading.InWindow? = nil) -> WorkspaceModel {
+        WorkspaceModel(processServices: makeServices(), clock: clock, vaultAtFirst: vaultAtFirst)
     }
 }

@@ -5,7 +5,7 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.40
+ * Version: 0.41
  * Date: 23/12/2026
  */
 
@@ -165,6 +165,8 @@ enum WindowTabsToRestore: Equatable {
 /// A window's tabs, which its scene keeps (`@SceneStorage`) so that after a relaunch each
 /// window shows its own tabs rather than the ones its vault was last left with elsewhere.
 struct WindowTabs: Codable {
+    static let sceneStorageKey = "GraphiteWindowTabs"
+
     let vaultIdentifier: UUID
     let layout: SavedTabLayout
 

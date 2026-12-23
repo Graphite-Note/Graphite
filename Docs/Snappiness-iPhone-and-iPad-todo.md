@@ -179,6 +179,47 @@ A table finds how narrow each column can be from a hidden copy of every cell tha
 
 Before and after, the main thread's time in the tables' own layout over four openings of the note of tables, sampled every millisecond, both ways switched in one build: 305 and 203 ms on the iPad, 94 and 69 ms on the iPhone. What did not change, the visible cells' measuring, took 195 and 201 ms, and 61 and 68 ms, in the same runs. That is about 25 ms of an opening on the iPad and 6 ms on the iPhone; the whole opening (300 to 480 ms of the main thread) moved less than the runs differ.
 
+## 5. Starting Graphite: the first frame shows the vault
+
+Issue: [#529](https://github.com/Graphite-Note/Graphite/issues/529)
+
+A start drew an empty window first and then drew the whole window again as the vault, its settings, its tabs, its file list and its index arrived: 12 to 14 times on both devices, each time with the sidebar, the bars and the document under it. Most of that work changed nothing. A window update that changes nothing cost 37 ms on the iPhone and 31 ms on the iPad.
+
+- [x] Read the vault used last while SwiftUI makes the first window, and show its tabs, fonts and file list in the first frame.
+  Done 2026-12-23: `LastVaultReading`, begun in `GraphiteApp.init` on the iPhone and the iPad. A reading that has not ended when the window is made or starts
+  to open its vault, as when iCloud still downloads a settings file, holds nothing back: the window then opens the vault as before, and so it does when the folder of another vault lies at the last one's place. Tests: `LastVaultReadingTests` (10).
+- [x] Update the window's root view less often: what only one part of it follows is read by that part.
+  Done 2026-12-23: `WindowRequestsFollowing`, `WindowNotePDFExport`, `NoteLinksInspectorColumn` and, in the sidebar, `SidebarPanelLoading`.
+- [x] Update less with it: the actions a window hands to its documents, its sidebar, its menus and its bars compare equal while they do and show the same.
+  Done 2026-12-23: `UnchangingAction` and the window's action values. Tests: `WindowActionsTests` (3).
+
+Before and after in turns in one build, six starts each, on the made-up vault of 1,400 notes with the long lecture in front, load 19 to 98, milliseconds after `GraphiteApp.init`, median (range). What comes before that, loading the system's libraries, is the simulator's and not a device's:
+
+| Start | iPhone | iPad |
+| --- | --- | --- |
+| First frame | 706 (597–778), an empty window; now 577 (520–909), the tabs and the file list | 821 (445–1,033); now 709 (611–991) |
+| The note is there | 2,265 (1,390–2,566); now 1,110 (990–1,620) | 2,124 (1,572–2,761); now 1,354 (1,193–1,992) |
+| Nothing moves or works any more | 3,268 (2,542–3,763); now 2,162 (2,026–2,602) | 3,187 (2,645–5,201); now 2,392 (2,249–2,588) |
+| Main thread in late frames | 2,074; now 728 | 1,542; now 911 |
+| Root view, documents area, sidebar updated | 14, 8, 22 times; now 8, 3, 12 | 12, 8, 22 times; now 9, 3, 14 |
+
+The first frame did not come sooner in every round, as it has the vault to draw where it was an empty window before. In an earlier round of eight starts each, before the change was in its final form, it came later: 692 ms before and 956 with the change on the iPhone (load 18 to 45), 630 and 1,034 on the iPad (load 35 to 205). The note was there sooner in that round too: 2,192 and 1,610 ms, 2,320 and 1,981.
+
+A window update that changes nothing now takes 16 ms on the iPhone and 17 ms on the iPad, and reaches neither the documents nor the sidebar nor the bars. SwiftUI compares the action values only once it has prepared how, in the background, so the first updates of a start still reach some of them.
+
+Not measured: a device, and a vault in iCloud.
+
+## 6. A closed right sidebar reads nothing
+
+Issue: [#530](https://github.com/Graphite-Note/Graphite/issues/530)
+
+SwiftUI makes the views of a closed sidebar too and keeps updating them. So each letter typed in a note updated the closed panel of outline, links and tags, and started its reading of the note again, in every window that never opened the sidebar.
+
+- [x] Make the panels once the sidebar is first opened, and let them rest while it is closed; opened again, they show the note as it is then.
+  Done 2026-12-23: `NoteLinksInspectorColumn`, `NoteLinksInspector.isShown`. Tests: `InspectorRestsWhileClosedTests` (1).
+
+While 60 letters were typed into the long lecture, the closed panel was updated and its reading started 60 times before, and never now. Two pairs of runs in turns: on the iPad in Live Preview a frame's main thread (95th percentile) took 16.5 and 16.2 ms before, 15.8 and 13.5 ms now, with 22 and 14 of 240 frames late before and 29 and 2 now; on the iPhone 12.2 and 11.9 ms before, 11.5 and 11.3 ms now. The iPad's frames differ more from run to run than between the two ways.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -191,3 +232,8 @@ Before and after, the main thread's time in the tables' own layout over four ope
 - 2026-12-22, the iPad's sidebar shown over or beside a note: nearly all of its 184 to 300 ms frame is the system's split view and SwiftUI's layout, about 4 ms is Graphite's own. Without the file list in it the frame is about 50 ms shorter; without the toolbars it only settles sooner.
 - 2026-12-22, opening files: the vault list told every view that the last opened file changed, and each way back to a phone's list was counted in the window's state, which evaluated the whole window again two or three times for each file. Without both, three pairs of runs overlap on the iPhone and the iPad (the short note 301, 289 and 353 ms of the main thread before, 342, 327 and 282 after on the iPhone; 74, 68 and 122 before, 88, 79 and 72 after on the iPad).
 - 2026-12-22, a table, formula or code block of Live Preview prepares its text twice, the second time to look up the files it shows. Once for a block that shows none saved about 1 ms of the main thread for each file opened, too little for the code it takes.
+- 2026-12-22, a new note on the iPhone: its title takes the keyboard once the note has slid in instead of while it slides. The longest frame fell from 377 to 204 ms, but the keyboard came later (601 ms before, 992 after; 337 and 782 in a quieter run) and everything had settled at the same time (1,983 and 1,928 ms). On the iPad nothing changed. One round each way at a load above 120, medians of five.
+- 2026-12-22, a canvas moved by a finger: cards made one a frame, 160 points before they come on screen. Magnifying a board past the size at which cards show their text got smoother (longest frame 383 to 417 ms before, 111 to 123 after on the iPhone; 517 to 1,084 and 167 to 183 on the iPad), but moving it got worse: on a board of 60 cards with lists and a formula, 58 to 96 of 300 frames came late before and 254 to 282 after on the iPad, 20 to 23 and 73 to 89 on the iPhone. Each card kept on the board costs main-thread time in every frame of a move (a median frame of 20 ms on the iPad, 11 on the iPhone), because SwiftUI places them all again.
+- 2026-12-23, moving a canvas: every card in one view of UIKit's own that a pan or a pinch moves and enlarges, so SwiftUI places no card again. On boards of text cards a frame of a pan cost more, 6.4 to 6.9 ms of the main thread before and 8.7 to 9.7 after on the iPhone, 12.1 to 13.1 and 15.9 to 17.6 on the iPad, and the longest frame, in which cards are made, went from 67 to 83 ms to 99 to 115, and from 83 to 100 ms to 132 to 133. On boards without text nothing changed.
+- 2026-12-23, starting Graphite: the window's root view compared by its workspace before SwiftUI makes it again. On the iPhone and the iPad it was made again
+  as often as without it, since the window's shape and phase, which it reads itself, are what changes.

@@ -5,7 +5,7 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.20
+ * Version: 0.21
  * Date: 23/12/2026
  */
 
@@ -118,6 +118,30 @@ public final class ProcessServices {
         let changes = FolderLookChanges(writtenIcons: WrittenFolderIcons(defaults: defaults, vaultIdentifier: vaultIdentifier))
         folderLookChangesByVault[vaultIdentifier] = changes
         return changes
+    }
+
+    /// Drops what the device keeps for a vault taken off the list: its index, its File recovery copies, its folds, tabs,
+    /// places, recent files and graph groups, and its plugins' consent.
+    func forgetVault(_ vaultIdentifier: UUID) {
+        // Its File recovery copies would otherwise stay on the device with nothing to show them.
+        if let fileRecovery = try? FileRecoveryStore.forVault(identifier: vaultIdentifier, in: applicationFolders.applicationSupportFolder) {
+            Task.detached(priority: .utility) { try? fileRecovery.removeAllSnapshots() }
+        }
+        unsavedDrafts.removeAll(inVault: vaultIdentifier)
+        VaultIndex.removeIndex(forVault: vaultIdentifier, in: applicationFolders.cachesFolder)
+        CommunityPluginHost.forgetVault(vaultIdentifier, defaults: defaults)
+        // Opening the folder again makes a new identifier, so nothing would read these again.
+        for key in [WorkspaceModel.expandedFoldersKey(for: vaultIdentifier), WorkspaceModel.tabLayoutKey(for: vaultIdentifier),
+                    WorkspaceModel.foldsKey(for: vaultIdentifier), WorkspaceModel.noteViewsKey(for: vaultIdentifier),
+                    WorkspaceModel.vaultNoteViewKey(for: vaultIdentifier), WorkspaceModel.linkedTasksKey(for: vaultIdentifier),
+                    VideoDownloadRecords.keptDownloadsKey(for: vaultIdentifier), VideoDownloadRecords.lastUseDatesKey(for: vaultIdentifier),
+                    WrittenFolderIcons.defaultsKey(forVault: vaultIdentifier), MirroredVaultCopyStore.defaultsKey(forVault: vaultIdentifier)] {
+            defaults.removeObject(forKey: key)
+        }
+        documentPlaceStore.forgetVault(vaultIdentifier)
+        recentFilesStore.forgetVault(vaultIdentifier)
+        vaultUsageStore.forgetVault(vaultIdentifier)
+        graphColorGroups.forgetVault(vaultIdentifier)
     }
 
     /// The device's photo library on the iPhone and the iPad; none on the Mac, whose sandbox has no photo-library

@@ -7,6 +7,8 @@ import XCTest
 @MainActor
 final class StubStyledTextView: MarkdownStyledTextView {
     let styledTextStorage: NSTextStorage
+    /// A text storage alone has no layout.
+    let textLayoutManager: NSTextLayoutManager? = nil
     private(set) var selectionSetCount = 0
     private var selection: NSRange
     var isComposingText = false

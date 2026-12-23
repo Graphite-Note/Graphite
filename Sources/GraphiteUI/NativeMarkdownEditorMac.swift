@@ -5,7 +5,7 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.16
+ * Version: 0.17
  * Date: 23/12/2026
  */
 
@@ -458,6 +458,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
             textView.didLayOutViewport = { [weak self, weak textView] in
                 guard let self, let textView else { return }
+                self.styling.paragraphsBelowTheScreen.viewportWasLaidOut(by: textView.textLayoutManager)
                 self.placeBlockViews(in: textView)
                 self.positionFoldButtons(in: textView)
                 // The suggestions follow the cursor as the note scrolls.

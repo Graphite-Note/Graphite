@@ -6,8 +6,8 @@
  *              app keeps running with the other window; the last window is never closed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -63,7 +63,8 @@ final class WindowClosingHostedTests: XCTestCase {
         XCTAssertNil(activationError)
         let newScene = try XCTUnwrap(UIApplication.shared.connectedScenes.first { scene in !scenesBefore.contains(ObjectIdentifier(scene)) } as? UIWindowScene)
         try await waitUntil("the new window shows a Graphite window") { newScene.windows.contains { window in window.rootViewController != nil } }
-        XCTAssertEqual(windowSessions.count, windowCountBefore + 1, "A window that connects is counted.")
+        // Counted from the notice that it connected, which can come after its first view.
+        try await waitUntil("the window that connected is counted") { windowSessions.count == windowCountBefore + 1 }
         XCTAssertTrue(windowSessions.offersClosing)
 
         windowSessions.close(newScene)

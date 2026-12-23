@@ -6,8 +6,8 @@
  *              layout width, in light colours and without anything that only works on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -30,7 +30,7 @@ private struct NotePDFBlockWidthFrame: Layout {
 
 /// The fonts and colours a note is printed with: the vault's fonts, Graphite's light colours
 /// whatever the app's theme, and the person's accent for links.
-struct NotePDFAppearance {
+struct NotePDFAppearance: Equatable {
     let typography: NoteTypography
     let codeColorTheme: CodeColorTheme
     let accent: Color

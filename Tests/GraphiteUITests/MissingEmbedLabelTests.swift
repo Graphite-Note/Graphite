@@ -22,7 +22,7 @@ import XCTest
 @MainActor
 final class MissingEmbedLabelTests: XCTestCase {
     @Observable
-    private final class Reading {
+    fileprivate final class Reading {
         var isReadingVault = true
     }
 

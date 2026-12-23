@@ -6,8 +6,8 @@
  *              text still through a switch of view (NoteViewSwitchPlacement). Shared by the iPad's and the Mac's editor.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import CoreGraphics
@@ -66,15 +66,23 @@ struct EditorSwitchSpans {
     let viewTop: CGFloat
     let visibleHeight: CGFloat
 
-    /// The spans on screen and a screen above and below it, as the editor last laid them out.
+    /// The spans on screen and up to a screen above and below it, as far as the editor has them laid out.
+    ///
+    /// A paragraph not laid out yet has its place at 0, above everything on screen, so the walk ends at the first one
+    /// below the screen. Going on would make TextKit create every paragraph to the note's end: a tenth of a second in a
+    /// note of 5,000 lines, and each key typed afterwards three times as slow, since it moves all of them.
     func shownSpans(_ granularity: Granularity) -> [NoteViewSpan] {
         let firstY = viewTop - textTop - visibleHeight
         let lastY = viewTop - textTop + 2 * visibleHeight
         guard let contentManager = textLayoutManager.textContentManager,
               let first = textLayoutManager.textLayoutFragment(for: CGPoint(x: 0, y: max(0, firstY)))?.rangeInElement.location
                 ?? Optional(contentManager.documentRange.location) else { return [] }
+        let screenEnd = textLayoutManager.textViewportLayoutController.viewportRange?.endLocation
         var spans: [NoteViewSpan] = []
         textLayoutManager.enumerateTextLayoutFragments(from: first, options: []) { fragment in
+            guard fragment.state == .layoutAvailable else {
+                return screenEnd.map { end in fragment.rangeInElement.location.compare(end) == .orderedAscending } ?? false
+            }
             guard fragment.layoutFragmentFrame.minY <= lastY else { return false }
             spans += self.spans(of: fragment, granularity, contentManager: contentManager)
             return true
