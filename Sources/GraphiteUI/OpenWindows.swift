@@ -5,8 +5,8 @@
  * Description: The windows of the process, for what only one may run at a time and for quitting.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -24,6 +24,11 @@ final class OpenWindow {
     /// Saves every document open in the window, and what plugins' views of files hold, as
     /// quitting does.
     let saveOpenDocuments: @MainActor () async throws -> Void
+    /// Whether something came up that `saveOpenDocuments` was asked too early for: the window goes on taking typing and
+    /// commands while quitting waits for the others.
+    let hasMoreToSave: () -> Bool
+    /// What would be gone if Graphite quit now, one line each, for the question that offers quitting all the same.
+    let lossesByQuitting: () -> [String]
     /// Saves the canvases inside a folder that the window holds with edits not in their files yet, and says where they are.
     let saveCanvases: @MainActor (_ folder: URL) async -> [URL]
     /// Saves what the window holds of a file, or of those inside a folder, before it leaves Graphite.
@@ -34,6 +39,8 @@ final class OpenWindow {
     let keepUnsavedDocuments: @MainActor (_ writesPDFCopies: Bool) async -> Bool
     /// Shows a problem in the window, as why Graphite did not quit.
     let presentProblem: (String) -> Void
+    /// Set once the person has closed the window, which stays here until what it holds is saved: nothing shown in it is seen.
+    var isClosed = false
     /// Whether the vault that a link, or a file opened from another app, belongs to is the one open in the window.
     let hasVaultOpen: (_ url: URL) -> Bool
     let openVaultIdentifier: () -> UUID?
@@ -49,6 +56,7 @@ final class OpenWindow {
 
     init(name: @escaping () -> String, isRecording: @escaping () -> Bool, isReadingAloud: @escaping () -> Bool,
          stopReadingAloud: @escaping () -> Void, saveOpenDocuments: @escaping @MainActor () async throws -> Void,
+         hasMoreToSave: @escaping () -> Bool = { false }, lossesByQuitting: @escaping () -> [String] = { [] },
          keepUnsavedDocuments: @escaping @MainActor (_ writesPDFCopies: Bool) async -> Bool,
          presentProblem: @escaping (String) -> Void, hasVaultOpen: @escaping (_ url: URL) -> Bool,
          openVaultIdentifier: @escaping () -> UUID?, hasFileInTab: @escaping (_ location: URL) -> Bool,
@@ -61,6 +69,8 @@ final class OpenWindow {
         self.isReadingAloud = isReadingAloud
         self.stopReadingAloud = stopReadingAloud
         self.saveOpenDocuments = saveOpenDocuments
+        self.hasMoreToSave = hasMoreToSave
+        self.lossesByQuitting = lossesByQuitting
         self.keepUnsavedDocuments = keepUnsavedDocuments
         self.presentProblem = presentProblem
         self.hasVaultOpen = hasVaultOpen

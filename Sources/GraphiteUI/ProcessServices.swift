@@ -5,8 +5,8 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.17
- * Date: 22/12/2026
+ * Version: 0.18
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -63,6 +63,10 @@ public final class ProcessServices {
     /// The iPad's windows as UIKit keeps them, for Close Window, which is offered while another window remains.
     let windowSessions = WindowSessions()
     #endif
+    #if os(macOS)
+    /// Has every window's vault hear changes again once its external disk is back.
+    private let vaultDiskReturn = VaultDiskReturn()
+    #endif
     /// The notes open in every window, so a note open in two windows is one text.
     let openNotes = OpenNoteFiles()
     /// The videos the players of every window have open, which no window's pass offloads.
@@ -118,7 +122,7 @@ public final class ProcessServices {
 
     func folderLookChanges(forVault vaultIdentifier: UUID) -> FolderLookChanges {
         if let changes = folderLookChangesByVault[vaultIdentifier] { return changes }
-        let changes = FolderLookChanges()
+        let changes = FolderLookChanges(writtenIcons: WrittenFolderIcons(defaults: defaults, vaultIdentifier: vaultIdentifier))
         folderLookChangesByVault[vaultIdentifier] = changes
         return changes
     }

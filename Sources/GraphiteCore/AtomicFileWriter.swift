@@ -7,7 +7,7 @@
  *              and every new name written in Unicode's composed form (NFC).
  *
  * Authors: Bahey Shalash
- * Version: 0.13
+ * Version: 0.14
  * Date: 23/12/2026
  */
 
@@ -218,7 +218,7 @@ public struct AtomicFileWriter: Sendable {
         }
         if let coordinationError { throw coordinationError }
         guard let appendResult else { throw Self.writeAccessRefused }
-        try appendResult.get()
+        try WriteFailure.naming(url) { try appendResult.get() }
     }
 
     /// - Parameter flushesDriveCache: False when the caller flushes the drive's cache itself
@@ -235,8 +235,10 @@ public struct AtomicFileWriter: Sendable {
         let stagingDirectory = Self.stagingDirectory(for: url)
         let staging = (stagingDirectory ?? url.deletingLastPathComponent()).appendingPathComponent(".\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: stagingDirectory ?? staging) }
-        try produce(staging)
-        try Self.flushBeforeLaterWrites(staging)
+        try WriteFailure.naming(url) {
+            try produce(staging)
+            try Self.flushBeforeLaterWrites(staging)
+        }
         let revision = try FileRevision.read(staging)
         var coordinationError: NSError?
         var replacementResult: Result<Void, Error>?
@@ -259,7 +261,7 @@ public struct AtomicFileWriter: Sendable {
         }
         if let coordinationError { throw coordinationError }
         guard let replacementResult else { throw Self.writeAccessRefused }
-        try replacementResult.get()
+        try WriteFailure.naming(url) { try replacementResult.get() }
         return revision
     }
 
@@ -363,7 +365,7 @@ public extension AtomicFileWriter {
         }
         if let coordinationError { throw coordinationError }
         guard let creationResult else { throw GraphiteError.unavailable("The file provider did not allow creating the folder.") }
-        try creationResult.get()
+        try WriteFailure.naming(url) { try creationResult.get() }
     }
 }
 

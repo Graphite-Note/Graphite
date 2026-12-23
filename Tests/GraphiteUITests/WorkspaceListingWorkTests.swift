@@ -828,6 +828,8 @@ final class FlattenedFileTreeTests: XCTestCase {
 
         XCTAssertTrue(isListed)
         XCTAssertTrue(contents.isShown(note), "The note's row is in the list.")
+        let isMissingRootFileListed = await workspace.listFoldersInFileTree(above: try VaultPath("Gone.md"))
+        XCTAssertFalse(isMissingRootFileListed, "The list waited for the row of a file that is gone, and jumped to one made later under its name.")
         let isMissingFileListed = await workspace.listFoldersInFileTree(above: try VaultPath("Far/Inner/Gone.md"))
         XCTAssertFalse(isMissingFileListed, "No row is on its way for a file that is not there.")
     }

@@ -115,6 +115,42 @@ final class UiCodeHighlightingMacTests: XCTestCase {
         XCTAssertEqual(foregroundColor(of: "int value15", in: textStorage), comment)
     }
 
+    // MARK: Code in a quote
+
+    /// The colors of the quote markers in front of the code lines `int value0` to `int value9`.
+    private func quoteMarkerColors(in textStorage: NSTextStorage) -> [NSColor?] {
+        (0..<10).map { index in
+            let line = (textStorage.string as NSString).range(of: "> int value\(index)")
+            return textStorage.attribute(.foregroundColor, at: line.location, effectiveRange: nil) as? NSColor
+        }
+    }
+
+    private static let quotedNote = "Intro\n\n> ```c\n" + (0..<10).map { index in "> int value\(index) = \(index);\n" }.joined() + "> ```\n\nAfter\n"
+
+    /// Opening a comment recolored the lines below it from their first character, so the `>` hidden under the quote's bar
+    /// showed on top of it.
+    func testOpeningABlockCommentInAQuoteKeepsTheMarkersBelowHidden() async throws {
+        let (coordinator, textView) = try await makeEditor(text: Self.quotedNote, mode: .livePreview)
+        let textStorage = try XCTUnwrap(textView.textStorage)
+        XCTAssertEqual(quoteMarkerColors(in: textStorage), Array(repeating: NSColor.clear, count: 10))
+        let insertion = NSMaxRange((textStorage.string as NSString).range(of: "value2 = 2;"))
+        textView.setSelectedRange(NSRange(location: insertion, length: 0))
+        textView.insertText("/*", replacementRange: NSRange(location: insertion, length: 0))
+        coordinator.textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
+        XCTAssertEqual(foregroundColor(of: "int value8", in: textStorage), CodeSyntaxColors.color(for: .comment, theme: nil))
+        XCTAssertEqual(quoteMarkerColors(in: textStorage), Array(repeating: NSColor.clear, count: 10))
+    }
+
+    /// Source mode shows all markup, so also the `>` in front of quoted code, which was drawn as a bar there.
+    func testSourceModeShowsTheMarkersOfQuotedCode() async throws {
+        let (_, textView) = try await makeEditor(text: Self.quotedNote, mode: .source)
+        let textStorage = try XCTUnwrap(textView.textStorage)
+        let line = (textStorage.string as NSString).range(of: "> int value3")
+        XCTAssertNil(textStorage.attribute(ConcealedReplacement.attributeKey, at: line.location, effectiveRange: nil))
+        XCTAssertEqual(quoteMarkerColors(in: textStorage)[3], foregroundColor(of: "> ```c", in: textStorage), "The same color as in front of the fence")
+        XCTAssertEqual(foregroundColor(of: "int value3", in: textStorage), CodeSyntaxColors.color(for: .typeName, theme: nil))
+    }
+
     // MARK: The block's box
 
     private static let boxNote = "Intro paragraph.\n\n```C++\nuint32_t SumArray(uint32_t *input) {\n    uint32_t sum = 0;\n\n    return sum;\n}\n```\n\nAfter the block.\n"

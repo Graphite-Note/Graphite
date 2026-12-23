@@ -6,8 +6,8 @@
  *              and the chosen day's events once the person lets Graphite read their calendars.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -81,6 +81,15 @@ final class CalendarPanelModel {
     func followToday(reading currentDay: @MainActor () -> CalendarDay) async {
         today = currentDay()
         for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) { today = currentDay() }
+    }
+
+    /// Reads the chosen day's events again after the Mac or the iPad came to another time zone, for as long as the panel
+    /// shows: the day begins and ends elsewhere, and its events' hours, drawn with the old zone's, are drawn anew.
+    func followTimeZones(actions: CalendarPanelActions) async {
+        for await _ in NotificationCenter.default.notifications(named: .NSSystemTimeZoneDidChange) where readsEvents {
+            events = .loading // The same events read again would leave their rows, and the old hours in them, as they are.
+            await loadEvents(actions: actions)
+        }
     }
 
     func showMonth(offsetBy offset: Int) {

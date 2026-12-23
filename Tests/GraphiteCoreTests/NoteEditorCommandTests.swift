@@ -215,7 +215,7 @@ final class NoteEditorCommandTests: XCTestCase {
     }
 
     func testALinkWrittenWithoutThoseCharactersMeetsItsHeading() {
-        for heading in ["P | Q", "Use [x] here", "C# and ^1"] {
+        for heading in ["P | Q", "Use [x] here", "C# and ^1", "~={#D9730D}Write by hand=~", "Ink in ~={#448361}green=~ or ~={red}red=~"] {
             let body = "# First\n\n## \(heading)\n\nText\n"
             let fragment = LinkCompletion.linkFragment(forHeading: heading)
             let location = NotePreviewDocument.headingLineLocation(ofHeadingWithAnchor: NotePreviewDocument.anchor(forHeading: fragment), in: body)

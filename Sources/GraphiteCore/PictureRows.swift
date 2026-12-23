@@ -7,8 +7,8 @@
  *              lines taken out of their paragraphs.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -29,11 +29,14 @@ public enum PictureRows {
     }
 
     /// The pictures of `line` when it is a paragraph line holding nothing but two or more embeds
-    /// of the vault's images, none of them sized; nil otherwise.
+    /// of the vault's images, none of them sized; nil otherwise. Pictures that are links are not
+    /// taken out of their text, where they can be followed.
     public static func pictures(onLine line: String) -> [EmbedReference]? {
         guard line.first.map({ character in character != " " && character != "\t" }) == true,
               let pieces = LivePreviewBlockScanner.imageLinePieces(ofParagraphLine: line) else { return nil }
-        return pictures(in: pieces)
+        guard let pictures = pictures(in: pieces),
+              pictures.allSatisfy({ picture in EmbedLocator.link(holding: picture.range, in: line as NSString) == nil }) else { return nil }
+        return pictures
     }
 
     /// The pictures of an image line's pieces (`ImageLinePiece`) when they are two or more embeds

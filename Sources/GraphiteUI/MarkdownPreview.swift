@@ -637,7 +637,7 @@ actor ReadingViewBuilder {
     }
 
     private func renderEmbed(_ embed: EmbedReference, note: VaultPath, root: URL, index: VaultIndex, configuration: ReadingConfiguration, allowsTransclusion: Bool) async throws -> RenderedBlock {
-        if let video = WebVideo(embed: embed) { return .webVideo(id: identifier(), video: video, writtenTitle: embed.label) }
+        if let video = WebVideo(embed: embed) { return .webVideo(id: identifier(), video: video, writtenTitle: embed.title) }
         guard let path = await resolve(embed.target, isWiki: embed.isWiki, note: note, root: root, index: index),
               let location = try? path.url(in: root) else {
             return .missingEmbed(id: identifier(), target: embed.target)
@@ -808,10 +808,9 @@ actor ReadingViewBuilder {
         let leadingPadding = FrontmatterLocator.length(in: markdown as NSString) > 0 ? "\n" : ""
         let paddingLength = (leadingPadding as NSString).length
         let semantics = try MarkdownSemantics.parse(leadingPadding + markdown)
-        let projected = NSMutableString(string: markdown)
-        // Links are replaced last first, so earlier ranges stay valid; a link around an image
-        // already replaced, as in `[![a](a.png)](b.md)`, no longer has its parsed range.
-        var earliestReplacedLocation = Int.max
+        let written = markdown as NSString
+        // Of a link around a picture, as in `[![a](a.png)](b.md)`, the address and the picture both change.
+        var changes: [(range: NSRange, text: String)] = []
         // A link written over two lines becomes one line, after which the lines no longer
         // have the indices `taskLocation` knows them by.
         var keepsLines = true
@@ -823,14 +822,14 @@ actor ReadingViewBuilder {
             guard let linkRange = link.length > 0 ? NSRange(location: link.location - paddingLength, length: link.length)
                 : Self.writtenImageRange(of: link, at: link.location - paddingLength, in: markdown) else { continue }
             if !link.isWiki, !link.isEmbed {
-                if NSMaxRange(linkRange) <= earliestReplacedLocation, let destinationRange = ReadingBlockText.notePathDestinationRange(of: link,
-                    in: projected, linkRange: linkRange) {
+                if let destinationRange = ReadingBlockText.notePathDestinationRange(of: link, in: written, linkRange: linkRange) {
                     let target = markdownLinkTarget(of: link, in: note)
-                    projected.replaceCharacters(in: destinationRange, with: GraphiteOpenLink.markdownDestination(target: target.target, isWiki: target.isWiki))
-                    earliestReplacedLocation = linkRange.location
+                    changes.append((destinationRange, GraphiteOpenLink.markdownDestination(target: target.target, isWiki: target.isWiki)))
                 }
                 continue
             }
+            // A link holds no other link: an embed in its text that is no picture is the file's name there.
+            let isInLinkText = link.isEmbed && semantics.links.contains { outer in outer.holdsInItsText(link) }
             let replacement: String
             if link.isEmbed, let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index), let location = try? path.url(in: root) {
                 var isInlineImage = DocumentKind(path: path) == .image
@@ -843,6 +842,8 @@ actor ReadingViewBuilder {
                     // A player in the line, as Obsidian has inside text and table cells.
                     inlineAudioLocations.insert(location)
                     replacement = player
+                } else if isInLinkText {
+                    replacement = Self.escapedLabel(path.name)
                 } else {
                     // The path found from this note, which may be an embedded one and is where a
                     // Markdown embed's relative path starts.
@@ -854,6 +855,7 @@ actor ReadingViewBuilder {
             } else if link.isWiki {
                 // An embed the index may not know yet is shown as a link until it does.
                 if link.isEmbed { hasUnresolvedEmbeds = true }
+                let shownText = Self.escapedLabel(Self.displayText(target: link.target, alias: link.label))
                 let target = linkTarget(of: link, in: note)
                 var destination = GraphiteOpenLink.markdownDestination(target: target.target, isWiki: target.isWiki)
                 // With a theme, a link no file answers is marked, and drawn in the theme's unresolved color.
@@ -864,15 +866,14 @@ actor ReadingViewBuilder {
                 // A link to a note with an icon shows it first, outside the link's text, as Notion shows a link to a page.
                 let icon = pageGlyphLinkLocations.contains(linkRange.location) ? pageGlyphPrefix(configuration: configuration)
                     : await iconPrefix(ofLinkTo: link, note: note, root: root, index: index, configuration: configuration)
-                replacement = icon + "[\(Self.escapedLabel(Self.displayText(target: link.target, alias: link.label)))](\(destination))"
+                replacement = isInLinkText ? shownText : icon + "[\(shownText)](\(destination))"
             } else {
                 continue
             }
-            if projected.substring(with: linkRange).contains("\n") || replacement.contains("\n") { keepsLines = false }
-            projected.replaceCharacters(in: linkRange, with: replacement)
-            earliestReplacedLocation = linkRange.location
+            if written.substring(with: linkRange).contains("\n") || replacement.contains("\n") { keepsLines = false }
+            changes.append((linkRange, replacement))
         }
-        return readingText(projected as String, configuration: configuration, taskLocation: keepsLines ? taskLocation : nil)
+        return readingText(LinkRewriter.applying(changes, to: markdown), configuration: configuration, taskLocation: keepsLines ? taskLocation : nil)
     }
 
     /// Where a Markdown image whose range the parser could not give is written, found from where it
@@ -3791,7 +3792,8 @@ struct VaultImageLoader: AttachmentLoader {
         }
         let thumbnail = try await ReadingImageCache.shared.thumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
         return AnyAttachment(VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
-                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth) as any Textual.Attachment)
+                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth,
+                                                  isDrawing: thumbnail.isEditableDrawing) as any Textual.Attachment)
     }
 
     private func isInsideVault(_ fileLocation: URL) -> Bool {
@@ -3826,7 +3828,8 @@ struct VaultImageLoader: AttachmentLoader {
         guard let thumbnail = ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
                 ?? ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline) else { return nil }
         return AnyAttachment(VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
-                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth) as any Textual.Attachment)
+                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth,
+                                                  isDrawing: thumbnail.isEditableDrawing) as any Textual.Attachment)
     }
 }
 
@@ -3843,8 +3846,10 @@ struct VaultImageAttachment: Attachment {
     var iconSide: Double? = nil
     /// How wide a drawing says it is, in points (`ReadingThumbnail.statedWidth`).
     var statedWidth: CGFloat? = nil
+    /// Whether it is a Graphite drawing with see-through parts, shown on white in the dark (`PicturePage`).
+    var isDrawing = false
     @MainActor var body: some View {
-        InlinePictureView(image: image, description: description, path: path)
+        InlinePictureView(image: image, description: description, path: path, isDrawing: isDrawing)
     }
     func baselineOffset(in environment: TextEnvironmentValues) -> CGFloat {
         iconSide.map { side in -side * Self.zoomScale(in: environment) * NoteIconInlineAddress.shareBelowBaseline } ?? 0
@@ -3936,8 +3941,8 @@ struct ReadingThumbnail: @unchecked Sendable {
     let image: CGImage
     /// Width over height, 1 when the image has no size.
     let aspectRatio: CGFloat
-    /// Whether the file is a Graphite drawing that can be edited; false for an inline image,
-    /// which is not checked.
+    /// Whether the file is a Graphite drawing that can be edited. An image inside text or in the grid, which only a white
+    /// page behind it asks this for (`PicturePage`), is checked only when it has see-through parts, and false otherwise.
     let isEditableDrawing: Bool
     /// How wide, in points, an SVG or PDF inside text says it is; nil for a photo, which is as wide as its pixels, and
     /// where the note or the column gives the width.
@@ -4069,7 +4074,7 @@ final class ReadingImageCache: @unchecked Sendable {
                                       displayPixelWidth: displayPixelWidth ?? pixelWidthOfStatedWidth ?? kind.maximumDimension)
         let image = try await ImageFileService().displayImage(at: location, limit: limit)
         let thumbnail = ReadingThumbnail(image: image, aspectRatio: image.height > 0 ? CGFloat(image.width) / CGFloat(image.height) : 1,
-                                         isEditableDrawing: kind == .block && DrawingMetadataReader.hasEditableStrokes(at: location),
+                                         isEditableDrawing: (kind == .block || image.maySeeThrough) && DrawingMetadataReader.hasEditableStrokes(at: location),
                                          statedWidth: statedWidth)
         if let modificationDate, let byteCount {
             entries.setObject(Entry(fileModificationDate: modificationDate, fileByteCount: byteCount, thumbnail: thumbnail), forKey: key,
@@ -4278,6 +4283,7 @@ private struct ReadingImageBlock: View {
                 EmbeddedImageView(image: thumbnail.image, aspectRatio: thumbnail.aspectRatio,
                                   displayWidth: EmbeddedImageDisplayWidth.width(ofAspectRatio: thumbnail.aspectRatio, displaySize: shownDisplaySize,
                                                                                         maximumHeight: maximumHeight),
+                                  isDrawing: thumbnail.isEditableDrawing,
                                   edit: thumbnail.isEditableDrawing ? imageActions?.editDrawing.map { editDrawing in { editDrawing(path) } } : nil,
                                   view: imageActions.map { imageActions in { imageActions.viewImage(path) } },
                                   drawOnImage: DrawableImages.canDrawOn(path) ? imageActions?.drawOnImage.map { drawOnImage in { drawOnImage(path) } } : nil,

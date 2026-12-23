@@ -6,8 +6,8 @@
  *              inputs changed, a web address in Outgoing Links never creates a note, and the quick switcher's rows.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -239,6 +239,12 @@ final class SwitcherQueryTests: XCTestCase {
         XCTAssertEqual(query.newName, "New note")
         XCTAssertEqual(query.noteQuery, "Course/Week 1/New note")
         XCTAssertNil(query.creationProblem)
+    }
+
+    /// A new note gets `.md` anyway: typed after its name it made "Plan.md.md".
+    func testAnExtensionTypedAfterANewNotesNameIsNoPartOfIt() {
+        XCTAssertEqual(SwitcherQuery("Plan.md").newName, "Plan")
+        XCTAssertEqual(SwitcherQuery("Course/Homework 2.1.md").newName, "Homework 2.1")
     }
 
     func testAPlainNameHasNoFolder() {

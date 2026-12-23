@@ -7,7 +7,7 @@
  *              sorted by modified time, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.12
  * Date: 23/12/2026
  */
 
@@ -210,7 +210,15 @@ extension WorkspaceModel {
     /// Whether a scan of this launch has finished, after waiting for the one under way when the
     /// index is complete from an earlier launch, for as long as a person would wait on a tap.
     func isIndexCompleteAfterRunningScan() async -> Bool {
-        guard isIndexUsable, !hasCompletedIndexScan, isIndexing else { return hasCompletedIndexScan }
+        // A vault being left waits for nothing (`moveOnceVaultIsRead`).
+        guard isIndexUsable, !vaultLeaving.isUnderWay else { return hasCompletedIndexScan }
+        await waitForRunningScan()
+        return hasCompletedIndexScan
+    }
+
+    /// Waits for the first scan under way, for as long as a person would wait on a tap.
+    func waitForRunningScan() async {
+        guard !hasCompletedIndexScan, isIndexing else { return }
         let (scanEnd, ended) = AsyncStream.makeStream(of: Void.self)
         runningScanWaits.append(ended)
         let timeLimit = Task { [clock] in
@@ -219,7 +227,6 @@ extension WorkspaceModel {
         }
         for await _ in scanEnd {}
         timeLimit.cancel()
-        return hasCompletedIndexScan
     }
 
     private static let longestWaitForRunningScan = Duration.seconds(10)

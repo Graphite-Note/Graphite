@@ -31,14 +31,13 @@ struct InspectorPlainRow<Label: View>: View {
 extension NoteLinksInspector {
     /// Obsidian's "Bookmark heading" from the outline.
     @ViewBuilder func headingBookmarkButton(_ heading: OutlineHeading) -> some View {
-        let subpath = "#" + heading.text
         if !workspace.preferences.isEnabled(.bookmarks) {
             EmptyView()
-        } else if let bookmark = workspace.bookmarks.fileBookmark(for: session.path, subpath: subpath) {
+        } else if let bookmark = workspace.bookmarks.headingBookmark(for: session.path, heading: heading.text) {
             Button("Remove Bookmark", systemImage: "bookmark.slash") { Task { await workspace.removeBookmark(bookmark) } }
         } else {
             Button("Bookmark Heading", systemImage: "bookmark") {
-                let bookmark = Bookmark.file(session.path, subpath: subpath)
+                let bookmark = Bookmark.heading(heading.text, of: session.path)
                 Task { await workspace.updateBookmarks { bookmarks in bookmarks.add(bookmark) } }
             }
         }

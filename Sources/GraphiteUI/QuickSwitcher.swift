@@ -6,8 +6,8 @@
  *              it also lists the headings and the commands behind ">" and ends a typed list with a search inside the notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -97,7 +97,9 @@ struct QuickSwitcher: View {
         if phone != nil { ranked += headingItems(switcher: switcher) }
         let isExistingNote = matches.contains { match in
             guard match.alias == nil else { return false }
-            let nameText = switcher.reading(for: match.path, alias: nil).nameText
+            let writtenName = switcher.reading(for: match.path, alias: nil).nameText
+            // "Plan.md" names the note Plan, as the note it would create.
+            let nameText = DocumentKind(path: match.path) == .markdown ? RenamedFileName.withoutTypedExtension(writtenName, fileExtension: "md") : writtenName
             let typedPath = nameText.hasPrefix("/") ? String(nameText.dropFirst()) : nameText
             let existingText = typedPath.contains("/") ? VaultIndex.switcherPathText(match.path.rawValue) : VaultIndex.switcherName(match.path)
             return existingText.caseInsensitiveCompare(typedPath) == .orderedSame

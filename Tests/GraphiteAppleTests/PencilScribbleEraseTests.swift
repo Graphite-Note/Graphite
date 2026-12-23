@@ -5,12 +5,18 @@
  * Description: Scribble to Erase on a PencilKit drawing: the strokes a scribble covers go with it, the others stay in order.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import XCTest
 import PencilKit
 @testable import GraphiteApple
+
+#if canImport(UIKit)
+private typealias PlatformBezierPath = UIBezierPath
+#else
+private typealias PlatformBezierPath = NSBezierPath
+#endif
 
 final class PencilScribbleEraseTests: XCTestCase {
     /// A short word's strokes between x 110 and 150, around y 100 to 110.
@@ -70,6 +76,42 @@ final class PencilScribbleEraseTests: XCTestCase {
         let erased = try XCTUnwrap(PencilScribbleErase.drawingErasingScribble(in: PKDrawing(strokes: before.strokes + [scribble]), previousDrawing: before,
                                                                               screenPointsPerDrawingPoint: 1))
         XCTAssertEqual(erased.strokes.map(\.renderBounds), [strokeBelow.renderBounds])
+    }
+
+    /// The pixel eraser leaves a stroke's whole path with a mask: only what still shows counts.
+    func testAScribbleTakesAStrokeCutByThePixelEraserOnlyWhereItStillShows() throws {
+        // A line from x 104 to 304 of which the eraser took all but the last 60 points and a crumb at the start.
+        let line = Self.stroke(through: [CGPoint(x: 104, y: 105), CGPoint(x: 304, y: 105)])
+        let visibleArea = PlatformBezierPath(rect: CGRect(x: 240, y: 90, width: 80, height: 30))
+        visibleArea.append(PlatformBezierPath(rect: CGRect(x: 90, y: 90, width: 20, height: 30)))
+        let cutLine = PKStroke(ink: line.ink, path: line.path, transform: .identity, mask: visibleArea)
+        let word = Self.stroke(through: [CGPoint(x: 130, y: 110), CGPoint(x: 150, y: 100), CGPoint(x: 170, y: 110)])
+        let before = PKDrawing(strokes: [cutLine, word])
+
+        let overTheErasedPart = Self.zigzagStroke(from: CGPoint(x: 106, y: 94), passLength: 130, passCount: 8, advancePerPass: 3)
+        let withoutTheWord = try XCTUnwrap(PencilScribbleErase.drawingErasingScribble(
+            in: PKDrawing(strokes: before.strokes + [overTheErasedPart]), previousDrawing: before, screenPointsPerDrawingPoint: 1))
+        XCTAssertEqual(withoutTheWord.strokes.map(\.renderBounds), [cutLine.renderBounds], "The rest of the line is not under the scribble.")
+
+        let overTheRest = Self.zigzagStroke(from: CGPoint(x: 236, y: 94), passLength: 76, passCount: 8, advancePerPass: 3)
+        let withoutTheLine = try XCTUnwrap(PencilScribbleErase.drawingErasingScribble(
+            in: PKDrawing(strokes: before.strokes + [overTheRest]), previousDrawing: before, screenPointsPerDrawingPoint: 1),
+            "What still shows of the line is under the scribble.")
+        XCTAssertEqual(withoutTheLine.strokes.map(\.renderBounds), [word.renderBounds])
+    }
+
+    /// A crumb the eraser left can be shorter than the points looked at are apart: seen from far away, those are 8 points apart.
+    func testAScribbleTakesACrumbLeftByThePixelEraser() throws {
+        let line = Self.stroke(through: [CGPoint(x: 104, y: 105), CGPoint(x: 304, y: 105)])
+        let crumb = PKStroke(ink: line.ink, path: line.path, transform: .identity, mask: PlatformBezierPath(rect: CGRect(x: 147, y: 90, width: 3, height: 30)))
+        let before = PKDrawing(strokes: [crumb])
+        let overTheCrumb = Self.zigzagStroke(from: CGPoint(x: 100, y: 89), passLength: 100, passCount: 8, advancePerPass: 12)
+        let without = try XCTUnwrap(PencilScribbleErase.drawingErasingScribble(in: PKDrawing(strokes: before.strokes + [overTheCrumb]), previousDrawing: before,
+                                                                               screenPointsPerDrawingPoint: 0.25), "The crumb is under the scribble.")
+        XCTAssertTrue(without.strokes.isEmpty)
+        let overThePaper = Self.zigzagStroke(from: CGPoint(x: 170, y: 89), passLength: 132, passCount: 8, advancePerPass: 12)
+        XCTAssertNil(PencilScribbleErase.drawingErasingScribble(in: PKDrawing(strokes: before.strokes + [overThePaper]), previousDrawing: before,
+                                                                screenPointsPerDrawingPoint: 0.25), "Nothing shows there.")
     }
 
     func testAZoomedInScribbleErasesASmallWordInTheDrawing() throws {

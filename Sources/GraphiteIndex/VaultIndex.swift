@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 22/12/2026
+ * Version: 0.19
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -287,6 +287,8 @@ public actor VaultIndex {
         Self.registerLinksAboveTablesMigrations(in: &migrator)
         Self.registerAliasesAsWrittenMigration(in: &migrator)
         ScriptsWrittenTogetherSearch.registerMigration(in: &migrator)
+        Self.registerLinksInFootnotesMigration(in: &migrator)
+        Self.registerPicturesInLinksMigration(in: &migrator)
         return migrator
     }
 

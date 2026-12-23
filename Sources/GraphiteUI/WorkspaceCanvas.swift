@@ -5,8 +5,8 @@
  * Description: Opening and creating canvases in a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -46,6 +46,7 @@ extension WorkspaceModel {
             try await store.createDirectory(directory)
             let path = try await store.uniquePath(directory: directory, stem: name, extension: "canvas")
             _ = try await store.save(CanvasFile.emptyFileData, at: path, expecting: .absent)
+            guard store === self.store else { return } // Another vault opened meanwhile: the new file is in the one left.
             refreshIndex(for: [path])
             guard opens else { return await showInListings(path) }
             await open(path)

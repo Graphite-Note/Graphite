@@ -8,8 +8,8 @@
  *              web links the finished PDF needs.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -98,11 +98,12 @@ struct PrintedPDFPage: Sendable {
     let fileData: Data
     let pageIndex: Int
 
-    /// The page, read from the bytes, with its annotations; nil when the file is not a PDF
-    /// or has no such page. Each call reads a new document, which stays on the thread that
+    /// The page, read from the bytes, with its annotations; nil when the file is not a PDF,
+    /// has no such page, or needs a password, without which PDFKit gives an empty sheet. Each call reads a new document, which stays on the thread that
     /// asked for it.
     func page() -> PDFPage? {
-        PDFDocument(data: fileData)?.page(at: pageIndex)
+        guard let document = PDFDocument(data: fileData), !document.isLocked else { return nil }
+        return document.page(at: pageIndex)
     }
 }
 

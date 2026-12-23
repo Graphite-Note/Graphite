@@ -6,13 +6,19 @@
  *              it, however its points and transform store it, and whatever zoom the loop is drawn at.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 05/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import XCTest
 import CoreGraphics
 import PencilKit
 @testable import GraphiteUI
+
+#if canImport(UIKit)
+private typealias PlatformBezierPath = UIBezierPath
+#else
+private typealias PlatformBezierPath = NSBezierPath
+#endif
 
 /// HUNT-007: a stroke written while a PDF page is zoomed in, lassoed at another zoom. The lasso's
 /// selection turns the loop's touches into the drawing's coordinates (the page's points at any
@@ -151,6 +157,46 @@ final class InkLassoStrokesTests: XCTestCase {
         let dotBounds = CGRect(x: 9, y: 10.25, width: 2, height: 2)
         XCTAssertTrue(InkLasso.takesStroke(dot, inLoop: loop(around: dotBounds, drawnAtZoom: 1)))
         XCTAssertTrue(InkLasso.stroke(dot, passesWithin: InkLasso.tapReach, of: CGPoint(x: 10, y: 11.25)))
+    }
+
+    /// The pixel eraser leaves a stroke's whole path with a mask in the stroke's own space: only what still shows is
+    /// circled or tapped, however the stroke is stored.
+    func testAStrokeCutByThePixelEraserIsTakenWhereItStillShows() {
+        let line = (0...20).map { pointIndex in CGPoint(x: 100 + CGFloat(pointIndex) * 5, y: 300) }
+        for (storageName, transform) in storedTransforms(drawnAtZoom: 3.3) {
+            let whole = stroke(through: line, storedUnder: transform)
+            // Its first 10 points and its last 15 are left.
+            let mask = PlatformBezierPath(rect: CGRect(x: 90, y: 290, width: 20, height: 20).applying(transform.inverted()))
+            mask.append(PlatformBezierPath(rect: CGRect(x: 185, y: 290, width: 30, height: 20).applying(transform.inverted())))
+            let cut = PKStroke(ink: whole.ink, path: whole.path, transform: transform, mask: mask)
+            let erasedPart = loop(around: CGRect(x: 125, y: 295, width: 30, height: 10), drawnAtZoom: 1)
+            let shownPart = loop(around: CGRect(x: 187, y: 295, width: 12, height: 10), drawnAtZoom: 1)
+            XCTAssertFalse(InkLasso.takesStroke(cut, inLoop: erasedPart), "The paper where it was erased, stored \(storageName)")
+            XCTAssertTrue(InkLasso.takesStroke(cut, inLoop: shownPart), "What is left of it, stored \(storageName)")
+            XCTAssertFalse(InkLasso.stroke(cut, passesWithin: InkLasso.tapReach, of: CGPoint(x: 148, y: 300)), "A tap there, stored \(storageName)")
+            XCTAssertTrue(InkLasso.stroke(cut, passesWithin: InkLasso.tapReach, of: CGPoint(x: 195, y: 300)), "A tap on the rest, stored \(storageName)")
+        }
+    }
+
+    /// A crumb shorter than the points tested along the stroke are apart, and the edge of a highlight whose middle was
+    /// rubbed out, are taken by a loop around them, and by none around the empty paper.
+    func testWhatThePixelEraserLeftBetweenOrBesideTheTestedPointsIsTakenByALoopAroundIt() {
+        let line = (0...80).map { pointIndex in CGPoint(x: 100 + CGFloat(pointIndex) * 5, y: 300) }
+        for (storageName, transform) in storedTransforms(drawnAtZoom: 3.3) {
+            let whole = stroke(through: line, storedUnder: transform)
+            func left(_ area: CGRect) -> PKStroke {
+                PKStroke(ink: whole.ink, path: whole.path, transform: transform, mask: PlatformBezierPath(rect: area.applying(transform.inverted())))
+            }
+            let erasedPart = loop(around: CGRect(x: 150, y: 295, width: 30, height: 10), drawnAtZoom: 1)
+            // The points tested lie four apart from x 100 on.
+            let crumb = left(CGRect(x: 109, y: 290, width: 2, height: 20))
+            XCTAssertTrue(InkLasso.takesStroke(crumb, inLoop: loop(around: CGRect(x: 105, y: 295, width: 10, height: 10), drawnAtZoom: 1)), "A crumb, stored \(storageName)")
+            XCTAssertFalse(InkLasso.takesStroke(crumb, inLoop: erasedPart), "Not the paper beside the crumb, stored \(storageName)")
+            let edge = left(CGRect(x: 105, y: 300.4, width: 10, height: 5))
+            XCTAssertTrue(InkLasso.takesStroke(edge, inLoop: loop(around: CGRect(x: 103, y: 295, width: 14, height: 10), drawnAtZoom: 1)), "An edge, stored \(storageName)")
+            XCTAssertFalse(InkLasso.takesStroke(edge, inLoop: erasedPart), "Not the paper beside the edge, stored \(storageName)")
+            XCTAssertFalse(InkLasso.takesStroke(left(CGRect(x: 105, y: 330, width: 10, height: 5)), inLoop: erasedPart), "Nothing of it shows, stored \(storageName)")
+        }
     }
 
     func testAnEnlargementIsTheTransformsScaleByArea() {

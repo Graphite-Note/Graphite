@@ -69,7 +69,7 @@ extension WorkspaceModel {
                        duplicateItems: { [weak self] paths in Task { await self?.duplicate(paths) } },
                        shareFiles: { [weak self] paths in Task { await self?.shareFiles(at: paths) } },
                        requestMove: { [weak self] paths in self?.fileSheet = .moveItems(paths) },
-                       renameItem: { [weak self] path, name in Task { await self?.rename(path, to: name) } },
+                       renameItem: { [weak self] path, name in await self?.rename(path, to: name) },
                        showKeyboardSelection: { [weak self] entries in
                            guard let self, fileTreeKeyboardSelection != entries else { return }
                            fileTreeKeyboardSelection = entries

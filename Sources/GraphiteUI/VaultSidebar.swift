@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.75
+ * Version: 0.76
  * Date: 23/12/2026
  */
 
@@ -510,13 +510,13 @@ struct VaultSidebar: View {
             filter: workspace.fileTreeContents.filter, isTreeShown: showsFileTreeFilter,
             namesVersion: "\(workspace.currentVaultIdentifier?.uuidString ?? "")|\(workspace.structureVersion)|\(workspace.directoryVersion)",
             fileEntries: { [index = workspace.index] in try await index?.fileEntries() ?? [] },
-            listedEntries: { [workspace] in workspace.rootEntries + workspace.fileTreeContents.listedEntries },
+            listedEntries: { [workspace] in workspace.rootEntries + workspace.fileTreeContents.listedEntries }, vaultRoot: workspace.folderAccess?.root,
             sortOrder: workspace.vaultSettings.fileSortOrder, revealFolder: { folder in workspace.revealFolder(folder) }))
         .modifier(FileTreeFilterLoading(
             filter: workspace.fileTreeContents.searchNameFilter, isTreeShown: false,
             namesVersion: "\(workspace.currentVaultIdentifier?.uuidString ?? "")|\(workspace.structureVersion)|\(workspace.directoryVersion)",
             fileEntries: { [index = workspace.index] in try await index?.fileEntries() ?? [] },
-            listedEntries: { [workspace] in workspace.rootEntries + workspace.fileTreeContents.listedEntries },
+            listedEntries: { [workspace] in workspace.rootEntries + workspace.fileTreeContents.listedEntries }, vaultRoot: workspace.folderAccess?.root,
             sortOrder: workspace.vaultSettings.fileSortOrder, revealFolder: { _ in }))
         // Folders expanded in one vault must not stay expanded, with stale contents, in the next.
         .id(workspace.currentVaultIdentifier)

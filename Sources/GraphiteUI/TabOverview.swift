@@ -353,7 +353,7 @@ extension EnvironmentValues {
 struct TabOverviewSection: Identifiable {
     /// The tab group's identifier.
     let id: UUID
-    /// "Left" or "Right" when the layout is split; nil otherwise.
+    /// "Left" or "Right" when the layout is split, "Top" or "Bottom" when it is split one above the other; nil otherwise.
     let title: String?
     let tabs: [WorkspaceTab]
     /// How many tabs the side has, found or not.
@@ -368,10 +368,11 @@ struct TabOverviewSection: Identifiable {
             let tabs = layout.allTabs.filter { tab in matches(tab, words: words, title: title) }
             return tabs.isEmpty ? [] : [TabOverviewSection(id: firstGroup.id, title: nil, tabs: tabs, tabCount: layout.allTabs.count)]
         }
-        return layout.groups.enumerated().compactMap { groupIndex, group in
+        let sideTitles = layout.splitDirection == .sideBySide ? ["Left", "Right"] : ["Top", "Bottom"]
+        return zip(layout.groups, sideTitles).compactMap { group, sideTitle in
             let tabs = group.tabs.filter { tab in matches(tab, words: words, title: title) }
             guard !tabs.isEmpty else { return nil }
-            return TabOverviewSection(id: group.id, title: layout.isSplit ? (groupIndex == 0 ? "Left" : "Right") : nil, tabs: tabs, tabCount: group.tabs.count)
+            return TabOverviewSection(id: group.id, title: layout.isSplit ? sideTitle : nil, tabs: tabs, tabCount: group.tabs.count)
         }
     }
 

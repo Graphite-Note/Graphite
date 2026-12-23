@@ -258,6 +258,19 @@ final class GuideVaultCopyTests: XCTestCase {
         XCTAssertEqual(other.existingCopyName(), "Graphite Guide for iPad")
     }
 
+    /// A full disk, or a file of the pack that cannot be read: half a vault stayed, and the next try made "Graphite Guide 2".
+    func testACopyThatFailsHalfWayLeavesNothingBehind() throws {
+        let unreadable = packFolder.appendingPathComponent("Zebra.md")
+        try Data("Unreadable.".utf8).write(to: unreadable)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
+        XCTAssertThrowsError(try copy.makeCopy(of: pack, from: packFolder))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: copy.documentsFolder.path), [])
+        XCTAssertNil(copy.existingCopyName())
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: unreadable.path)
+        XCTAssertEqual(try copy.makeCopy(of: pack, from: packFolder), "Graphite Guide")
+    }
+
     func testACopyTheReaderRemovedIsMadeAgain() throws {
         let name = try copy.makeCopy(of: pack, from: packFolder)
         try FileManager.default.removeItem(at: copy.documentsFolder.appendingPathComponent(name))

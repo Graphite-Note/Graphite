@@ -7,8 +7,8 @@
  *              protected PDF refuses.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -184,6 +184,26 @@ final class PDFPageListDropTests: XCTestCase {
         let boxes = (0..<combined.pageCount).flatMap { pageIndex in combined.page(at: pageIndex)?.annotations ?? [] }
         XCTAssertEqual(boxes.filter(PDFTextBox.hasRecord).count, 2)
         XCTAssertEqual(boxes.compactMap(PDFTextBox.init(annotation:)).map(\.plainText), ["/typed in first", "/typed in second"])
+    }
+
+    func testTheLinksOfSeveralDroppedPDFsLeadToTheirOwnPages() throws {
+        /// A PDF of two pages, the first with a link to the second. PDFKit writes a new link right only when it writes the
+        /// list of pages anew, as after a page was put in.
+        func linkedPDF(pageWidths: [CGFloat]) throws -> Data {
+            let document = try XCTUnwrap(PDFDocument(data: try Self.pdfData(pageWidths: [pageWidths[0]])))
+            let secondPage = try XCTUnwrap(PDFDocument(data: try Self.pdfData(pageWidths: [pageWidths[1]]))?.page(at: 0)?.copy() as? PDFPage)
+            document.insert(secondPage, at: 1)
+            let link = PDFAnnotation(bounds: CGRect(x: 10, y: 10, width: 50, height: 20), forType: .link, withProperties: nil)
+            link.destination = PDFDestination(page: secondPage, at: CGPoint(x: 0, y: 100))
+            document.page(at: 0)?.addAnnotation(link)
+            return try XCTUnwrap(document.dataRepresentation())
+        }
+        let droppedPDFs = [try linkedPDF(pageWidths: [301, 302]), try linkedPDF(pageWidths: [303, 304])]
+        let combined = try XCTUnwrap(PDFDocument(data: try PDFPageListDropReader.combined(droppedPDFs)))
+        let widthsOfPagesLedTo = (0..<combined.pageCount).flatMap { pageIndex in combined.page(at: pageIndex)?.annotations ?? [] }.map { link in
+            (link.destination ?? (link.action as? PDFActionGoTo)?.destination)?.page?.bounds(for: .mediaBox).width
+        }
+        XCTAssertEqual(widthsOfPagesLedTo, [302, 304])
     }
 
     func testADroppedPDFsPagesGoWhereItWasLetGoAsOneUndoStep() async throws {

@@ -5,8 +5,8 @@
  * Description: A look chosen in Graphite on the Mac is written where Finder reads it, so the tile
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 21/12/2026
+ * Version: 0.18
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -14,6 +14,9 @@ import CoreGraphics
 import GraphiteCore
 import GraphiteApple
 import GraphiteTestSupport
+#if os(macOS)
+import AppKit
+#endif
 @testable import GraphiteUI
 
 @MainActor
@@ -376,6 +379,92 @@ final class LibraryModelTests: XCTestCase {
         XCTAssertNil(library.failure)
         XCTAssertTrue(attributes.look(of: courses).showsCustomIconFile)
         XCTAssertEqual(library.folderLooks.shownLook(of: courses), .drawnByFinder(style))
+    }
+
+    /// A picture of one color, saved for a folder.
+    private func savedPicture(red: CGFloat, in store: VaultStore) async throws -> FolderPicture {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: red, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        return FolderPicture(path: try await store.saveFolderPicture(FolderIconRenderer.pngData(of: try XCTUnwrap(context.makeImage()))), layout: .onFolder)
+    }
+
+    /// The library as a new launch shows it, with what the device keeps.
+    private func listedLibrary(of identifier: UUID, keptIn defaults: UserDefaults) async -> LibraryModel {
+        var source = source(identifier: identifier)
+        source.folderLookChanges = FolderLookChanges(writtenIcons: WrittenFolderIcons(defaults: defaults, vaultIdentifier: identifier))
+        let library = LibraryModel()
+        await library.reload(source: source, sortOrder: .alphabetical)
+        return library
+    }
+
+    /// Removing a folder's picture in Finder, as Get Info does, was undone by the next listing while the folder had a color.
+    func testAPictureRemovedInFinderStaysRemoved() async throws {
+        let store = VaultStore(root: vault), courses = try VaultPath("Courses"), identifier = UUID()
+        let defaults = try IsolatedDeviceState.make(prefix: "LibraryModel", for: self).preferences, attributes = FinderFolderAttributes(root: vault)
+        let style = FolderStyle(color: .red, mark: .picture(try await savedPicture(red: 1, in: store)))
+        await listedLibrary(of: identifier, keptIn: defaults).setStyle(style, for: courses)
+        XCTAssertTrue(attributes.look(of: courses).showsCustomIconFile)
+
+        XCTAssertTrue(NSWorkspace.shared.setIcon(nil, forFile: vault.appendingPathComponent("Courses").path, options: []))
+        let library = await listedLibrary(of: identifier, keptIn: defaults)
+
+        XCTAssertFalse(attributes.look(of: courses).showsCustomIconFile)
+        XCTAssertEqual(library.folderLooks.shownLook(of: courses), .drawnByFinder(FolderStyle(color: .red)))
+        let storedStyle = try await store.folderStyles().style(for: courses)
+        XCTAssertEqual(storedStyle, FolderStyle(color: .red))
+        XCTAssertNil(defaults.object(forKey: WrittenFolderIcons.defaultsKey(forVault: identifier)), "Chosen again, the picture is written again.")
+    }
+
+    /// A folder put in the place of the one with the icon, as from a backup without it, and a device that knows nothing yet.
+    func testAPictureIsWrittenAgainWhereNothingIsKnownOfItsRemoval() async throws {
+        let store = VaultStore(root: vault), courses = try VaultPath("Courses"), identifier = UUID()
+        let defaults = try IsolatedDeviceState.make(prefix: "LibraryModel", for: self).preferences, attributes = FinderFolderAttributes(root: vault)
+        let style = FolderStyle(color: .red, mark: .picture(try await savedPicture(red: 1, in: store)))
+        await listedLibrary(of: identifier, keptIn: defaults).setStyle(style, for: courses)
+        let location = vault.appendingPathComponent("Courses")
+        try FileManager.default.moveItem(at: location, to: vault.appendingPathComponent("Former"))
+        try FileManager.default.createDirectory(at: location, withIntermediateDirectories: false)
+
+        _ = await listedLibrary(of: identifier, keptIn: defaults)
+        XCTAssertTrue(attributes.look(of: courses).showsCustomIconFile, "Another folder.")
+
+        XCTAssertTrue(NSWorkspace.shared.setIcon(nil, forFile: location.path, options: []))
+        _ = await listedLibrary(of: UUID(), keptIn: defaults)
+        XCTAssertTrue(attributes.look(of: courses).showsCustomIconFile, "Another device.")
+        let storedStyle = try await store.folderStyles().style(for: courses)
+        XCTAssertEqual(storedStyle, style)
+    }
+
+    /// Another picture chosen on the iPad arrives as a style: Finder and the library kept the picture before it.
+    func testAnotherPictureFromAnotherDeviceReplacesTheIconGraphiteWrote() async throws {
+        let store = VaultStore(root: vault), courses = try VaultPath("Courses"), identifier = UUID()
+        let defaults = try IsolatedDeviceState.make(prefix: "LibraryModel", for: self).preferences, attributes = FinderFolderAttributes(root: vault)
+        let former = FolderStyle(color: .red, mark: .picture(try await savedPicture(red: 1, in: store)))
+        let newer = FolderStyle(color: .red, mark: .picture(try await savedPicture(red: 0.5, in: store)))
+        await listedLibrary(of: identifier, keptIn: defaults).setStyle(former, for: courses)
+        let formerFiles = attributes.iconFiles(of: courses)
+        _ = try await store.updateFolderStyles { @Sendable styles in styles.setStyle(newer, for: courses) }
+
+        _ = await listedLibrary(of: identifier, keptIn: defaults)
+        let newerFiles = attributes.iconFiles(of: courses)
+        XCTAssertNotNil(newerFiles?.iconFileNumber)
+        XCTAssertNotEqual(newerFiles, formerFiles)
+        _ = await listedLibrary(of: identifier, keptIn: defaults)
+        XCTAssertEqual(attributes.iconFiles(of: courses), newerFiles, "Written once.")
+
+        // The person's own icon, set in Finder since, is left alone.
+        let ownIcon = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
+            NSColor.blue.setFill()
+            rect.fill()
+            return true
+        }
+        XCTAssertTrue(NSWorkspace.shared.setIcon(ownIcon, forFile: vault.appendingPathComponent("Courses").path, options: []))
+        let ownFiles = attributes.iconFiles(of: courses)
+        _ = try await store.updateFolderStyles { @Sendable styles in styles.setStyle(former, for: courses) }
+        _ = await listedLibrary(of: identifier, keptIn: defaults)
+        XCTAssertEqual(attributes.iconFiles(of: courses), ownFiles)
     }
     #endif
 

@@ -323,3 +323,243 @@ module.exports = ExamplePlugin;`;
         harness.close();
     }
 });
+
+test('attributes set to true or false are written as words, and hiding an element keeps its display', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const { document } = harness.window;
+        const card = document.body.createDiv({ attr: { draggable: true, contenteditable: false, 'aria-expanded': true, 'data-empty': null } });
+        assert.equal(card.outerHTML, '<div draggable="true" contenteditable="false" aria-expanded="true"></div>');
+        card.setAttr('aria-expanded', false);
+        assert.equal(card.getAttribute('aria-expanded'), 'false');
+        card.setAttr('draggable', null);
+        assert.equal(card.hasAttribute('draggable'), false);
+
+        const row = document.body.createDiv();
+        row.style.display = 'flex';
+        row.show();
+        assert.equal(row.style.display, 'flex', 'showing what is shown changes nothing');
+        row.toggle(false);
+        row.toggle(false);
+        assert.equal(row.style.display, 'none');
+        row.toggle(true);
+        assert.equal(row.style.display, 'flex');
+        assert.equal(row.outerHTML, '<div style="display: flex;"></div>');
+    } finally {
+        harness.close();
+    }
+});
+
+test('createEl attaches the listeners its options name, and setText takes any node', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const { document } = harness.window;
+        const heard = [];
+        const button = document.body.createEl('button', { text: 'Add', onclick: () => heard.push('click') });
+        button.addEventListeners({ keydown: () => heard.push('key'), focus: undefined });
+        button.click();
+        button.trigger('keydown');
+        assert.deepEqual(heard, ['click', 'key']);
+        assert.equal(button.outerHTML, '<button>Add</button>');
+        button.setText(document.createElement('b'));
+        assert.equal(button.outerHTML, '<button><b></b></button>');
+    } finally {
+        harness.close();
+    }
+});
+
+test('onNodeInserted tells when its own element comes onto the page, not of every change of the page', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const { document } = harness.window;
+        const list = document.createElement('div');
+        let insertionCount = 0;
+        const stopListening = list.onNodeInserted(() => { insertionCount += 1; list.createDiv({ text: 'drawn' }); });
+        document.body.createDiv();
+        await settle();
+        assert.equal(insertionCount, 0, 'another element is inserted');
+        const holder = document.createElement('div');
+        holder.appendChild(list);
+        document.body.appendChild(holder);
+        await settle();
+        document.body.createDiv();
+        await settle();
+        assert.equal(insertionCount, 1, 'what the listener adds is not an insertion of its element');
+        document.body.appendChild(holder);
+        await settle();
+        assert.equal(insertionCount, 2, 'moved elsewhere');
+        stopListening();
+        document.body.appendChild(holder);
+        await settle();
+        assert.equal(insertionCount, 2);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a delegated listener hears its own element, and matchParent looks at the last parent too', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const { document } = harness.window;
+        const list = document.body.createDiv({ cls: 'list' });
+        const item = list.createDiv({ cls: 'item' });
+        assert.equal(item.matchParent('.list', list), list);
+        assert.equal(item.matchParent('body', list), null);
+        const heard = [];
+        list.on('click', '.list', (event, element) => heard.push(element.className));
+        item.click();
+        list.click();
+        assert.deepEqual(heard, ['list', 'list']);
+    } finally {
+        harness.close();
+    }
+});
+
+test('ajax says that it sends JSON, and ajaxPromise fails with the request', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const requests = [];
+        harness.window.XMLHttpRequest = class {
+            constructor() { this.headers = {}; requests.push(this); }
+            open(method, address) { this.address = address; }
+            setRequestHeader(name, value) { this.headers[name] = value; }
+            send(body) {
+                this.body = body;
+                this.status = this.address.endsWith('missing') ? 404 : 200;
+                this.response = 'answer';
+                this.onload();
+            }
+        };
+        const options = { method: 'POST', url: 'https://example.org/notes', data: { title: 'Notes' } };
+        assert.equal(await harness.window.ajaxPromise(options), 'answer');
+        assert.equal(requests[0].body, '{"title":"Notes"}');
+        assert.deepEqual(requests[0].headers, { 'Content-Type': 'application/json; charset=utf-8' });
+        await harness.window.ajaxPromise({ method: 'POST', url: 'https://example.org/notes', data: { a: 1 }, headers: { 'content-type': 'application/vnd.api+json' } });
+        assert.deepEqual(requests[1].headers, { 'content-type': 'application/vnd.api+json' });
+        await assert.rejects(harness.window.ajaxPromise({ url: 'https://example.org/missing' }), (failure) => failure === requests[2]);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a toggle, a slider and a colour set back by the plugin tell its change callback, text and dropdowns do not', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const { Setting } = harness.obsidian;
+        const heard = [];
+        const setBack = [];
+        new Setting(harness.window.document.body.createDiv())
+            .addToggle((toggle) => { toggle.setValue(true).onChange((value) => heard.push(value)); setBack.push(() => toggle.setValue(false)); })
+            .addSlider((slider) => { slider.setLimits(0, 10, 1).setValue(7).onChange((value) => heard.push(value)); setBack.push(() => slider.setValue(3)); })
+            .addColorPicker((color) => { color.setValue('#ff0000').onChange((value) => heard.push(value)); setBack.push(() => color.setValue('#00FF00')); })
+            .addText((text) => { text.setValue('a').onChange((value) => heard.push(value)); setBack.push(() => text.setValue('b')); })
+            .addDropdown((dropdown) => {
+                dropdown.addOptions({ one: 'One', two: 'Two' }).setValue('two').onChange((value) => heard.push(value));
+                setBack.push(() => dropdown.setValue('one'));
+            });
+        assert.deepEqual(heard, [], 'the values shown at first are no change');
+        for (const act of [...setBack, ...setBack]) act();
+        assert.deepEqual(heard, [false, 3, '#00ff00'], 'each told once');
+        harness.window.document.querySelector('.checkbox-container').click();
+        assert.deepEqual(heard.slice(3), [true]);
+    } finally {
+        harness.close();
+    }
+});
+
+test('Return under "No results found." chooses nothing, and a window opened again starts empty', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const { window } = harness;
+        const chosen = [];
+        class NamePicker extends harness.obsidian.FuzzySuggestModal {
+            getItems() { return ['Alpha', 'Beta', 'Gamma']; }
+            getItemText(name) { return name; }
+            onChooseItem(name) { chosen.push(name); }
+        }
+        const picker = new NamePicker(harness.app);
+        const press = (key, flags) => window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...flags }));
+        const type = (text) => { picker.inputEl.value = text; picker.inputEl.trigger('input'); };
+        picker.open();
+        type('zzz');
+        assert.equal(picker.resultContainerEl.textContent, 'No results found.');
+        press('Enter');
+        assert.deepEqual([chosen.length, picker.isOpen], [0, true]);
+        type('');
+        press('End');
+        assert.equal(picker.chooser.values[picker.chooser.selectedItem].item, 'Gamma');
+        press('p', { ctrlKey: true });
+        press('Enter');
+        assert.deepEqual(chosen, ['Beta']);
+        type('zzz');
+        picker.open();
+        assert.deepEqual([picker.inputEl.value, picker.chooser.values.length], ['', 3]);
+        picker.close();
+    } finally {
+        harness.close();
+    }
+});
+
+test('a modified click, a colour in degrees and percents, and a question kept open answer as in Obsidian', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const { Keymap, ColorComponent, ConfirmationModal, Menu } = harness.obsidian;
+        const click = (flags) => Keymap.isModEvent(new harness.window.MouseEvent('click', flags));
+        assert.deepEqual([click({}), click({ metaKey: true }), click({ metaKey: true, shiftKey: true }), click({ metaKey: true, altKey: true }),
+            click({ metaKey: true, altKey: true, shiftKey: true }), click({ ctrlKey: true }), click({ button: 1 })],
+        [false, 'tab', 'tab', 'split', 'window', false, 'tab']);
+
+        const color = new ColorComponent(harness.window.document.body.createDiv());
+        color.setValueHsl({ h: 210, s: 50, l: 40 });
+        assert.equal(color.getValue(), '#336699');
+        assert.deepEqual(plain(color.getValueHsl()), { h: 210, s: 50, l: 40 });
+
+        const question = new ConfirmationModal(harness.app);
+        let answer = true;
+        question.addButton((button) => button.setButtonText('Save').onClick(() => answer));
+        question.open();
+        const saveButton = question.buttonContainerEl.querySelector('button');
+        saveButton.click();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(question.isOpen, true, 'true keeps it open');
+        answer = false;
+        saveButton.click();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(question.isOpen, false);
+
+        new Menu().addItem((item) => assert.equal(item.setSubmenu(), item.setSubmenu()));
+    } finally {
+        harness.close();
+    }
+});
+
+test('an extension is in small letters however the file writes it, and properties are written into notes only', async () => {
+    const canvas = '{"nodes":[],"edges":[]}';
+    const harness = await startRuntime({ files: { 'IMG_0231.JPG': '', 'README.MD': 'Read me', 'Board.canvas': canvas } });
+    try {
+        const { vault, fileManager } = harness.app;
+        assert.deepEqual([vault.getFileByPath('IMG_0231.JPG').extension, vault.getFileByPath('IMG_0231.JPG').basename], ['jpg', 'IMG_0231']);
+        assert.deepEqual(Array.from(vault.getMarkdownFiles(), (file) => file.path).sort(), ['README.MD']);
+        const mark = (frontmatter) => { frontmatter.done = true; };
+        await fileManager.processFrontMatter(vault.getFileByPath('Board.canvas'), mark);
+        assert.equal(await vault.read(vault.getFileByPath('Board.canvas')), canvas);
+        await fileManager.processFrontMatter(vault.getFileByPath('README.MD'), mark);
+        assert.equal(await vault.read(vault.getFileByPath('README.MD')), '---\ndone: true\n---\nRead me');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a link a plugin asks for within the note names no file, and an alias like the name is no alias', async () => {
+    const harness = await startRuntime({ files: { 'Signals.md': '', 'Other.md': '' } });
+    try {
+        const { vault, fileManager } = harness.app;
+        const link = (...rest) => fileManager.generateMarkdownLink(vault.getFileByPath('Signals.md'), ...rest);
+        assert.deepEqual([link('Signals.md', '#Noise'), link('Other.md', '#Noise'), link('Other.md', '', 'signals'), link('Signals.md')],
+            ['[[#Noise]]', '[[Signals#Noise]]', '[[signals]]', '[[Signals]]']);
+        vault.configuration.useMarkdownLinks = true;
+        assert.deepEqual([link('Signals.md', '#Noise', 'below'), link('Other.md', '#Noise')], ['[below](#Noise)', '[Signals](Signals.md#Noise)']);
+    } finally {
+        harness.close();
+    }
+});

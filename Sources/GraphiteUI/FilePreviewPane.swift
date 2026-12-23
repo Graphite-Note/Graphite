@@ -6,8 +6,8 @@
  *              (EmbeddedImageView), and other files through Quick Look (FilePreviewPane).
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 21/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 import SwiftUI
 import QuickLook
@@ -66,6 +66,10 @@ struct ImagePane: View {
     @State private var hasEditableStrokes = false
     @State private var message: String?
     @State private var previewLocation: URL?
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// A drawing without paper is shown on white in a dark window, as its note shows it.
+    private var isOnWhite: Bool { PicturePage.isWhiteInWindow(isDrawing: hasEditableStrokes, isWindowDark: colorScheme == .dark) }
 
     var body: some View {
         imageContent
@@ -156,7 +160,7 @@ extension ImagePane {
         // Pinch and double-tap zoom, as in Photos.
         VStack(spacing: 0) {
             if let image {
-                ZoomableImageView(image: image)
+                ZoomableImageView(image: image, isOnWhite: isOnWhite)
             } else if message == nil {
                 ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -174,7 +178,7 @@ extension ImagePane {
         // Pinch and double-click zoom, as in Preview.
         VStack(spacing: 20) {
             if let image, let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                MagnifyingImageView(image: picture)
+                MagnifyingImageView(image: picture, isOnWhite: isOnWhite)
             } else if message == nil {
                 ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -194,21 +198,29 @@ extension ImagePane {
 /// An image that fits the view and zooms with a pinch, or to double size with a double tap.
 struct ZoomableImageView: UIViewRepresentable {
     let image: UIImage
+    /// Whether a white page is behind the picture (`PicturePage`).
+    var isOnWhite = false
     static let maximumZoomFactor: CGFloat = 8
 
     func makeUIView(context: Context) -> ZoomingImageScrollView {
         let scrollView = ZoomingImageScrollView()
         scrollView.image = image
+        scrollView.showsWhitePage = isOnWhite
         return scrollView
     }
 
     func updateUIView(_ scrollView: ZoomingImageScrollView, context: Context) {
         if scrollView.image !== image { scrollView.image = image }
+        scrollView.showsWhitePage = isOnWhite
     }
 }
 
 final class ZoomingImageScrollView: UIScrollView, UIScrollViewDelegate {
     private let imageView = UIImageView()
+    /// Whether a white page is behind the picture, for one with see-through parts (`PicturePage`).
+    var showsWhitePage = false {
+        didSet { if showsWhitePage != oldValue { imageView.backgroundColor = showsWhitePage ? .white : nil } }
+    }
     private var fittedBoundsSize: CGSize = .zero
     /// The point of the image in the middle of the view, which stays there when the view's size changes.
     private var middleOfView: CGPoint = .zero

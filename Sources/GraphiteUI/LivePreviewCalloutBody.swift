@@ -5,8 +5,8 @@
  * Description: A Live Preview callout drawn as a box, and the reading-view blocks of its body or of an embedded note.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -160,7 +160,7 @@ struct LivePreviewBlockStack: View {
                                            foldOccurrence: foldOccurrence(ofCalloutAt: index), allowsNoteEmbeds: allowsNoteEmbeds,
                                            environment: environment, revealSource: revealSource, readingSection: readingSection, tableEditing: tableEditing))
         case .embed(let embed):
-            if let video = WebVideo(embed: embed) { AnyView(WebVideoCard(video: video, writtenTitle: embed.label, revealSource: revealSource)) }
+            if let video = WebVideo(embed: embed) { AnyView(WebVideoCard(video: video, writtenTitle: embed.title, revealSource: revealSource)) }
             else { AnyView(LivePreviewEmbedView(embed: embed, environment: environment, allowsNoteEmbeds: allowsNoteEmbeds, revealSource: revealSource)) }
         case .baseDefinition(let yaml):
             AnyView(BaseCodeBlockView(yaml: yaml, context: environment.baseContext))

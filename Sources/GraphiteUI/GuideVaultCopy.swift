@@ -5,8 +5,8 @@
  * Description: The reader's own copy of the Graphite Guide vault, made in Graphite's Documents folder from the pack.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -71,15 +71,20 @@ struct GuideVaultCopy {
     }
 
     /// Copies the pack's folder into the Documents folder under the first free name, without the pack's marker, and
-    /// remembers it as the copy to open, made from `pack`. Returns the copy's folder name.
+    /// remembers it as the copy to open, made from `pack`. Returns the copy's folder name. The copy is made aside and
+    /// moved in whole: a full disk, or Graphite quit in the middle, leaves no half vault that the next try goes beside
+    /// as "Graphite Guide 2", and a folder that took the name meanwhile is left alone.
     func makeCopy(of pack: AddOnPack, from packFolder: URL) throws -> String {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: documentsFolder, withIntermediateDirectories: true)
-        let name = freeName()
-        let destination = documentsFolder.appendingPathComponent(name, isDirectory: true)
-        try fileManager.copyItem(at: packFolder, to: destination)
-        let marker = destination.appendingPathComponent(Self.packMarkerFileName)
+        let stagingFolder = try fileManager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: documentsFolder, create: true)
+        defer { try? fileManager.removeItem(at: stagingFolder) } // the system clears what stays of it
+        let stagedCopy = stagingFolder.appendingPathComponent(Self.folderName, isDirectory: true)
+        try fileManager.copyItem(at: packFolder, to: stagedCopy)
+        let marker = stagedCopy.appendingPathComponent(Self.packMarkerFileName)
         if fileManager.fileExists(atPath: marker.path) { try fileManager.removeItem(at: marker) }
+        let name = freeName()
+        try fileManager.moveItem(at: stagedCopy, to: documentsFolder.appendingPathComponent(name, isDirectory: true))
         defaults.set(name, forKey: Self.copyNameKey + keySuffix)
         record(pack)
         return name

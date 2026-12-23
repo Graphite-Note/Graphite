@@ -7,7 +7,7 @@
  *              tells what an ended app left, and what a vault taken off the list would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 23/12/2026
  */
 
@@ -61,24 +61,6 @@ extension WorkspaceModel {
         for document in Array(tabDocuments.values) {
             if let note = document.markdownSession, await !note.keepUnsavedTextInDraft() { isEverythingSafe = false }
             if let canvas = document.canvasSession, await !canvas.keepUnsavedEditsInDraft() { isEverythingSafe = false }
-        }
-        return isEverythingSafe
-    }
-
-    /// Whether quitting can go ahead with what could not be saved. Notes and canvases go to
-    /// their drafts. A PDF is too large for one, so its edits go to a copy beside it, when the
-    /// caller allows that write. No draft holds a picture just pasted, so quitting waits for its file.
-    func keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: Bool) async -> Bool {
-        // The deadline can come while another window or document still saves, before this one was asked to.
-        endNamingOnCanvases()
-        var isEverythingSafe = await keepUnsavedTextInDrafts()
-        if !attachmentSavesUnderWay.isEmpty { isEverythingSafe = false }
-        // A PDF on both sides is one session: one copy of its edits.
-        for pdf in pdfSessionsWithUnsavedChanges {
-            guard writesPDFCopies, (try? await pdf.copyWithEveryChange()) != nil else { // Counted as not safe, which holds quitting.
-                isEverythingSafe = false
-                continue
-            }
         }
         return isEverythingSafe
     }
@@ -219,7 +201,7 @@ struct VaultRemovalLoss: Equatable {
     let message: String
 }
 
-private extension TabDocument {
+extension TabDocument {
     /// Whether the note or canvas has text that neither its file nor its draft holds, with what is being typed in a table's
     /// cell, a property's field or a card, which it takes in first.
     func takesInTextInNoDraft() -> Bool {

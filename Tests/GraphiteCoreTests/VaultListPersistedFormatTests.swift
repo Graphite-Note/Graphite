@@ -58,6 +58,22 @@ final class VaultListPersistedFormatTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(VaultLocation.self, from: Data(stored.utf8)), location)
     }
 
+    /// Which folder a vault is, and the vaults that gave way to a new one at their place, came on 2026-12-23. An earlier build
+    /// passes over both; without them the list is written as before.
+    func testAFoldersIdentityAndTheVaultsThatGaveWayAreStoredUnderTheseNames() throws {
+        var list = VaultList()
+        list.recordOpening(identifier: studyIdentifier, name: "Study", location: VaultLocation(anchor: .applicationDocuments, relativePath: "Study"), path: "/x/Study",
+                           folderIdentity: VaultFolderIdentity(volume: "V", fileNumber: 7, createdSecond: 9), at: studyOpenedDate)
+        list.giveWay(try XCTUnwrap(list.vault(withIdentifier: studyIdentifier)))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let stored = #"{"vaults":[],"vaultsThatGaveWay":[{"folderIdentity":{"createdSecond":9,"fileNumber":7,"volume":"V"},"# +
+            #""id":"11111111-2222-3333-4444-555555555555","lastKnownPath":"\/x\/Study","lastOpenedDate":800000000,"# +
+            #""location":{"anchor":{"applicationDocuments":{}},"relativePath":"Study"},"name":"Study"}]}"#
+        XCTAssertEqual(String(decoding: try encoder.encode(list), as: UTF8.self), stored)
+        XCTAssertEqual(try JSONDecoder().decode(VaultList.self, from: Data(stored.utf8)), list)
+    }
+
     func testADateWrittenAsSecondsSince1970WouldReadAsAnotherInstant() throws {
         let list = try JSONDecoder().decode(VaultList.self, from: Data(goldenList.utf8))
         let reading = try XCTUnwrap(list.vault(withIdentifier: studyIdentifier)).lastOpenedDate.timeIntervalSince1970

@@ -84,6 +84,37 @@ final class BookmarkTests: XCTestCase {
         XCTAssertFalse(bookmarks.followMove(from: try VaultPath("Signals/Lecture"), to: try VaultPath("X")), "A name that only starts the same is another file.")
     }
 
+    /// Bookmark Heading kept a `#` of the heading, which Obsidian reads as a heading inside another, and did not see that
+    /// Obsidian had bookmarked `Step 1: Setup` already, as `#Step 1 Setup`: a second bookmark was added.
+    func testAHeadingIsBookmarkedAndRecognizedAsObsidianWritesIt() throws {
+        let note = try VaultPath("Course/Summary.md")
+        XCTAssertEqual(Bookmark.heading("C# basics", of: note).subpath, "#C basics")
+        XCTAssertEqual(Bookmark.heading("Plain heading", of: note).subpath, "#Plain heading")
+        for heading in ["C# basics", "Step 1: Setup", "~={#D9730D}Write by hand=~", "Use [x] here"] {
+            var bookmarks = try list()
+            XCTAssertNil(bookmarks.headingBookmark(for: note, heading: heading), "Only a block of the note is bookmarked.")
+            bookmarks.add(.heading(heading, of: note))
+            XCTAssertNotNil(bookmarks.headingBookmark(for: note, heading: heading), heading)
+            XCTAssertNil(bookmarks.headingBookmark(for: note, heading: "Another"), heading)
+            XCTAssertNil(bookmarks.headingBookmark(for: try VaultPath("Course/Lecture 1.md"), heading: heading), heading)
+        }
+        let writtenByObsidian = BookmarkList(items: [.file(note, subpath: "#Step 1 Setup")])
+        XCTAssertNotNil(writtenByObsidian.headingBookmark(for: note, heading: "Step 1: Setup"))
+        let writtenEarlier = BookmarkList(items: [.file(note, subpath: "#C# basics")])
+        XCTAssertNotNil(writtenEarlier.headingBookmark(for: note, heading: "C# basics"), "One of an earlier Graphite can still be removed.")
+        XCTAssertNil(try list().headingBookmark(for: try VaultPath("Course/Lecture 1.md"), heading: "Sampling Aliasing"), "A heading inside another.")
+    }
+
+    /// The Bookmarks list showed `Summary › ~={ D9730D}Write by hand=~`, the colour's code with the heading.
+    func testABookmarkOfAColouredHeadingIsListedWithoutTheColoursCode() throws {
+        let note = try VaultPath("Course/Summary.md")
+        for subpath in ["#~={ D9730D}Write by hand=~", "#~={#D9730D}Write by hand=~", "#Chapter#~={ D9730D}Write by hand=~", "#Write ~={ D9730D}by=~ hand"] {
+            let title = Bookmark.file(note, subpath: subpath).displayTitle
+            XCTAssertEqual(title.split(separator: " ").joined(separator: " "), "Summary › Write by hand", subpath)
+        }
+        XCTAssertEqual(Bookmark.file(note, subpath: "#a =~ b").displayTitle, "Summary › a =~ b")
+    }
+
     func testRefusesFilesThatAreNotObsidiansFormat() {
         XCTAssertThrowsError(try BookmarkList(configurationData: Data("[1, 2]".utf8)))
         XCTAssertThrowsError(try BookmarkList(configurationData: Data(#"{"items": "none"}"#.utf8)))

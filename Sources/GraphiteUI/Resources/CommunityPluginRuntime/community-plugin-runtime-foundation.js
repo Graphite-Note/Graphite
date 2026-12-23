@@ -6,8 +6,8 @@
  *              and the utility functions and library loaders the obsidian module exports.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 23/12/2026
  */
 
 // The base of Graphite's runtime for Obsidian community plugins: the channel to the
@@ -307,7 +307,7 @@
     }
 
     function stripHeadingForLink(heading) {
-        return heading.replace(/[#|^\\%[\]:]/g, ' ').replace(/\s+/g, ' ').trim();
+        return heading.replace(/[:#|^\\\r\n]|%%|\[\[|\]\]/g, ' ').replace(/\s+/g, ' ').trim();
     }
 
     // MARK: Frontmatter
@@ -325,23 +325,27 @@
         return frontmatterValue(frontmatter, keyPattern);
     }
 
-    function parseFrontMatterStringArray(frontmatter, keyPattern, isSplittingAtSpaces) {
+    /// A text is one entry, commas included, as in `authors: Doe, Jane`.
+    function parseFrontMatterStringArray(frontmatter, keyPattern) {
         const value = frontmatterValue(frontmatter, keyPattern);
         if (value === null) return null;
-        const values = Array.isArray(value) ? value : String(value).split(isSplittingAtSpaces ? /[,\s]+/ : /,/);
+        const values = Array.isArray(value) ? value : [value];
         const strings = values.filter((entry) => entry !== null && entry !== undefined).map((entry) => String(entry).trim()).filter((entry) => entry.length > 0);
         return strings.length > 0 ? strings : null;
     }
 
     function parseFrontMatterAliases(frontmatter) {
         if (!frontmatter) return null;
-        return parseFrontMatterStringArray(frontmatter, /^alias(es)?$/i, false);
+        return parseFrontMatterStringArray(frontmatter, /^alias(es)?$/i);
     }
 
     function parseFrontMatterTags(frontmatter) {
         if (!frontmatter) return null;
-        const tags = parseFrontMatterStringArray(frontmatter, /^tags?$/i, true);
-        return tags ? tags.map((tag) => (tag.startsWith('#') ? tag : '#' + tag)) : null;
+        const written = parseFrontMatterStringArray(frontmatter, /^tags?$/i);
+        if (!written) return null;
+        // `tags: fiction, classic` is two tags, as for Graphite's own index.
+        const tags = written.flatMap((text) => text.split(/[,\s]+/)).filter((tag) => tag.length > 0);
+        return tags.length > 0 ? tags.map((tag) => (tag.startsWith('#') ? tag : '#' + tag)) : null;
     }
 
     function getAllTags(cache) {
@@ -388,8 +392,125 @@
         return value === undefined ? null : value;
     }
 
+    /// The core schema with a null that is written as nothing. js-yaml puts a space before what it writes, so the null
+    /// is written as a mark first, which no text can hold: a NUL in a text is escaped.
+    const emptyValueMark = '\u0000';
+    let writingSchema = null;
+    function schemaForWriting() {
+        if (writingSchema) return writingSchema;
+        const { CORE_SCHEMA, Type, types } = yamlLibrary();
+        writingSchema = CORE_SCHEMA.extend({
+            implicit: [new Type(types.null.tag, { kind: 'scalar', resolve: types.null.resolve, construct: types.null.construct,
+                predicate: (value) => value === null, represent: () => emptyValueMark })],
+        });
+        return writingSchema;
+    }
+
+    /// YAML as Obsidian writes it: a date without quotes, an empty value as nothing, a list used twice written twice, a
+    /// key set to undefined left out, and dates and moments as the text they give for JSON.
     function stringifyYaml(value) {
-        return yamlLibrary().dump(value, { lineWidth: -1 });
+        const yaml = yamlLibrary().dump(value, {
+            schema: schemaForWriting(),
+            lineWidth: -1,
+            quotingType: '"',
+            noRefs: true,
+            noCompatMode: true,
+            skipInvalid: true,
+            replacer: (key, entry) => (entry && typeof entry.toJSON === 'function' ? entry.toJSON() : entry),
+        });
+        return yaml.replace(/ ?\u0000/g, '');
+    }
+
+    /// The properties in `yaml`, each with its lines: `lead`, the blank lines and comments above it, and `body`; and
+    /// `tail`, those below the last one. Null when a line at the left edge is no property, as in `{a: 1}`.
+    function writtenProperties(yaml) {
+        const properties = new Map();
+        let lead = '';
+        let body = '';
+        let key = null;
+        const keep = () => { if (key !== null) properties.set(key, { lead, body }); };
+        let gap = '';
+        for (const line of yaml.match(/[^\n]*\n|[^\n]+$/g) || []) {
+            if (/^(#|\s*$)/.test(line)) { gap += line; continue; }
+            const isContinued = /^([ \t]|-\s)/.test(line);
+            if (isContinued) {
+                if (key === null) return null;
+                body += gap + line;
+            } else {
+                const writtenKey = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'].*?)(?=\s*:\s)/.exec(line);
+                if (!writtenKey) return null;
+                keep();
+                lead = gap;
+                body = line;
+                key = Object.keys(parseYaml(writtenKey[0] + ':'))[0];
+            }
+            gap = '';
+        }
+        keep();
+        return { properties, tail: gap };
+    }
+
+    /// `body` without the comment beside its value and those indented below it, which are given apart: they stay when the
+    /// value changes. Both are empty where the `#` belongs to the value.
+    function commentsOf(key, body) {
+        const written = JSON.stringify(parseYaml(body)[key]);
+        const isSameWithout = (shorterBody) => {
+            try { return JSON.stringify(parseYaml(shorterBody)[key]) === written; } catch { return false; } // cut inside a quoted text
+        };
+        const below = (/(?:^[ \t]+#[^\n]*\n)+(?![^])/m.exec(body) || [''])[0];
+        const commentBelow = below !== '' && isSameWithout(body.slice(0, body.length - below.length)) ? below : '';
+        const firstLine = /^[^\r\n]*/.exec(body)[0];
+        for (const beside of firstLine.matchAll(/[ \t]+#/g)) {
+            if (isSameWithout(firstLine.slice(0, beside.index) + body.slice(firstLine.length))) return { commentBeside: firstLine.slice(beside.index), commentBelow };
+        }
+        return { commentBeside: '', commentBelow };
+    }
+
+    /// The order of the properties after a change: as they are written, a new one after the one it follows in `changed`;
+    /// or that of `changed` when a plugin sorted them.
+    function propertyOrder(writtenKeys, previousKeys, changedKeys) {
+        const isKept = (key) => changedKeys.includes(key);
+        const kept = previousKeys.filter(isKept);
+        if (changedKeys.filter((key) => previousKeys.includes(key)).some((key, position) => key !== kept[position])) return changedKeys;
+        const order = writtenKeys.filter(isKept);
+        changedKeys.forEach((key, position) => {
+            if (!order.includes(key)) order.splice(position === 0 ? 0 : order.indexOf(changedKeys[position - 1]) + 1, 0, key);
+        });
+        return order;
+    }
+
+    /// The properties `yaml` with a plugin's changes, from `previous` to `changed`: only the lines of a property that
+    /// changed are written anew, so comments and a number such as `0262033844` stay as the person wrote them. Obsidian
+    /// writes them all anew, as this does where lines cannot be told apart or would not read as the plugin meant.
+    function yamlWithChanges(yaml, previous, changed, lineEnding) {
+        const writtenLines = (value) => stringifyYaml(value).replace(/\n/g, lineEnding);
+        const intended = parseYaml(stringifyYaml(changed)) || {};
+        if (Object.keys(intended).length === 0 && !yaml.includes('#')) return '';
+        const allAnew = Object.keys(intended).length === 0 ? '' : writtenLines(intended);
+        try {
+            const written = writtenProperties(yaml);
+            const previousKeys = Object.keys(previous);
+            if (!written || written.properties.size !== previousKeys.length || !previousKeys.every((key) => written.properties.has(key))) return allAnew;
+            const isUnchanged = (key) => JSON.stringify(previous[key]) === JSON.stringify(intended[key]);
+            let text = '';
+            // What stood above or below a removed property stays where it was, above the next one.
+            const leads = new Map();
+            let leadOfRemoved = '';
+            for (const [key, { lead, body }] of written.properties) {
+                if (Object.hasOwn(intended, key)) { leads.set(key, leadOfRemoved + lead); leadOfRemoved = ''; } else leadOfRemoved += lead + commentsOf(key, body).commentBelow;
+            }
+            for (const key of propertyOrder(Array.from(written.properties.keys()), previousKeys, Object.keys(intended))) {
+                const property = written.properties.get(key);
+                text += leads.get(key) || '';
+                if (property && isUnchanged(key)) { text += property.body; continue; }
+                const comments = property ? commentsOf(key, property.body) : { commentBeside: '', commentBelow: '' };
+                text += writtenLines({ [key]: intended[key] }).replace(/(?=\r?\n)/, () => comments.commentBeside) + comments.commentBelow;
+            }
+            text += leadOfRemoved + written.tail;
+            return JSON.stringify(parseYaml(text) || {}) === JSON.stringify(intended) ? text : allAnew;
+        } catch {
+            return allAnew; // such as a property removed that another repeats by its anchor
+        }
     }
 
     // MARK: Binary data
@@ -475,59 +596,116 @@
 
     // MARK: Search
 
-    /// Obsidian's fuzzy search: every character of the query in order, scored higher for
-    /// matches at word starts and runs of consecutive characters.
+    const combiningAccents = /[\u0300-\u036f]/g;
+    const plainCharacters = /^[\u0000-\u007f]*$/;
+
+    /// `text` in small letters and without accents, as searches compare it, with the place in `text` where each of its
+    /// characters begins and where it ends.
+    function searchableText(text) {
+        const samePlaces = (characters) => ({ characters, startOf: (place) => place, endOf: (place) => place + 1 });
+        if (plainCharacters.test(text)) return samePlaces(text.toLowerCase());
+        // Without an accent of its own in the text no character gives nothing, so an equal length means one for one.
+        if (text.search(combiningAccents) === -1) {
+            const compared = text.normalize('NFD').replace(combiningAccents, '').toLowerCase();
+            if (compared.length === text.length) return samePlaces(compared);
+        }
+        let characters = '';
+        const starts = [];
+        const ends = [];
+        let position = 0;
+        for (const character of text) {
+            const parts = character.normalize('NFD');
+            const letters = parts.replace(combiningAccents, '');
+            const compared = (letters.length < parts.length ? letters : character).toLowerCase();
+            const end = position + character.length;
+            // An accent written as a character of its own belongs to the letter before it.
+            if (compared === '' && ends.length > 0) ends[ends.length - 1] = end;
+            for (let part = 0; part < compared.length; part += 1) { starts.push(position); ends.push(end); }
+            characters += compared;
+            position = end;
+        }
+        return { characters, startOf: (place) => starts[place], endOf: (place) => ends[place] };
+    }
+
+    /// The words of a query as searches compare them, and those with accents, which a text that has them too fits better.
+    function searchedWords(query) {
+        const words = searchableText(query).characters.split(/\s+/).filter((word) => word.length > 0);
+        const accentedWords = query.normalize('NFC').toLowerCase().split(/\s+/).filter((word) => searchableText(word).characters !== word);
+        return { words, accentedWords };
+    }
+
+    /// A result for the `pieces` of the searched text found, each its start and end there: in order, and those that touch
+    /// joined. The best has one piece, near the start of a short text; a piece that begins inside a word counts a little less.
+    function searchResult(pieces, searched, text, { words, accentedWords }) {
+        const joined = [];
+        for (const [start, end] of pieces.sort((first, second) => first[0] - second[0] || first[1] - second[1])) {
+            const last = joined[joined.length - 1];
+            if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+            else joined.push([start, end]);
+        }
+        if (joined.length === 0) return { score: 0, matches: [] };
+        const piecesInsideWords = joined.filter(([start]) => start > 0 && /[^\s\-_/.()[\]]/.test(searched.characters[start - 1])).length;
+        const start = joined[0][0];
+        const looseLength = joined[joined.length - 1][1] - start - words.join('').length;
+        let score = 1 - joined.length - piecesInsideWords / 10 - looseLength / 100 - start / 1000 - text.length / 10000;
+        if (accentedWords.length > 0) {
+            const writtenText = text.normalize('NFC').toLowerCase();
+            if (!accentedWords.every((word) => writtenText.includes(word))) score -= 1;
+        }
+        return { score, matches: joined.map(([from, to]) => [searched.startOf(from), searched.endOf(to - 1)]) };
+    }
+
+    /// The places of `parts` in the text, each after the one before it; null when one is missing.
+    function piecesInOrder(parts, characters) {
+        const pieces = [];
+        let position = 0;
+        for (const part of parts) {
+            const start = characters.indexOf(part, position);
+            if (start === -1) return null;
+            position = start + part.length;
+            pieces.push([start, position]);
+        }
+        return pieces;
+    }
+
+    /// Obsidian's fuzzy search: the words of the query in order, or, when one is not in the text, every character of the
+    /// query in order.
     function prepareFuzzySearch(query) {
-        const queryCharacters = Array.from(query.toLowerCase().replace(/\s+/g, ''));
+        const searchedFor = searchedWords(query);
+        const letters = Array.from(searchedFor.words.join(''));
         return function fuzzySearch(text) {
-            if (queryCharacters.length === 0) return { score: 0, matches: [] };
-            const lowercasedText = text.toLowerCase();
-            const matches = [];
-            let score = 0;
-            let textPosition = 0;
-            let previousMatchEnd = -2;
-            for (const queryCharacter of queryCharacters) {
-                const foundPosition = lowercasedText.indexOf(queryCharacter, textPosition);
-                if (foundPosition === -1) return null;
-                const isWordStart = foundPosition === 0 || /[\s\-_/.()[\]]/.test(lowercasedText[foundPosition - 1]);
-                if (foundPosition === previousMatchEnd) {
-                    matches[matches.length - 1][1] = foundPosition + queryCharacter.length;
-                    score += 1;
-                } else {
-                    matches.push([foundPosition, foundPosition + queryCharacter.length]);
-                    score -= isWordStart ? 0.5 : 1 + (foundPosition - textPosition) * 0.01;
-                }
-                previousMatchEnd = foundPosition + queryCharacter.length;
-                textPosition = previousMatchEnd;
-            }
-            score -= (text.length - query.length) * 0.001;
-            return { score, matches };
+            const searched = searchableText(text);
+            const pieces = piecesInOrder(searchedFor.words, searched.characters) || piecesInOrder(letters, searched.characters);
+            return pieces && searchResult(pieces, searched, text, searchedFor);
         };
     }
 
-    /// Obsidian's simple search: every word of the query somewhere in the text.
+    /// Obsidian's simple search: every word of the query somewhere in the text, with all the places it has there.
     function prepareSimpleSearch(query) {
-        const words = query.toLowerCase().split(/\s+/).filter((word) => word.length > 0);
+        const searchedFor = searchedWords(query);
         return function simpleSearch(text) {
-            const lowercasedText = text.toLowerCase();
-            const matches = [];
-            for (const word of words) {
-                const foundPosition = lowercasedText.indexOf(word);
-                if (foundPosition === -1) return null;
-                matches.push([foundPosition, foundPosition + word.length]);
+            const searched = searchableText(text);
+            const pieces = [];
+            for (const word of searchedFor.words) {
+                const foundCount = pieces.length;
+                for (let start = searched.characters.indexOf(word); start !== -1; start = searched.characters.indexOf(word, start + word.length)) {
+                    pieces.push([start, start + word.length]);
+                }
+                if (pieces.length === foundCount) return null;
             }
-            matches.sort((firstMatch, secondMatch) => firstMatch[0] - secondMatch[0]);
-            return { score: -matches.length, matches };
+            return searchResult(pieces, searched, text, searchedFor);
         };
     }
 
+    /// `characterOffset` shifts the matches, as for the last part of a path that was searched whole: a match that begins
+    /// before the text is shown from its start.
     function renderMatches(element, text, matches, characterOffset) {
         const offset = characterOffset || 0;
         let position = 0;
         for (const match of matches || []) {
-            const start = match[0] + offset;
-            const end = match[1] + offset;
-            if (start < 0 || end > text.length || start < position) continue;
+            const start = Math.max(match[0] + offset, position);
+            const end = Math.min(match[1] + offset, text.length);
+            if (start >= end) continue;
             if (start > position) element.appendText(text.slice(position, start));
             element.createSpan({ cls: 'suggestion-highlight', text: text.slice(start, end) });
             position = end;
@@ -658,8 +836,11 @@
 
     // MARK: Language, background tasks and bundled libraries
 
+    /// The two languages Obsidian tells apart by their region or script keep it.
     function getLanguage() {
         const language = (globalScope.navigator && globalScope.navigator.language) || 'en';
+        if (/^pt-BR\b/i.test(language)) return 'pt-BR';
+        if (/^zh-(Hant|TW|HK|MO)\b/i.test(language)) return 'zh-TW';
         return language.split('-')[0] || 'en';
     }
 
@@ -714,6 +895,7 @@
 
     // MARK: Export
 
+    runtime.yamlWithChanges = yamlWithChanges;
     Object.assign(exportedApi, {
         Events,
         Component,

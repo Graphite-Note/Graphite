@@ -8,8 +8,8 @@
  *              reveals its folder, and the command that puts the cursor in the field.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -56,6 +56,28 @@ final class FileTreeFilterMacTests: XCTestCase {
         workspace.hasCompletedIndexScan = true
         await workspace.refreshDirectory()
         return workspace
+    }
+
+    /// The iPad's and the iPhone's list keeps what a folder last listed, which is not read again while the folder is closed or
+    /// the tree is filtered: the matches held a deleted file, and a renamed one under both names.
+    func testAFileDeletedOrRenamedSinceItsFolderWasListedLeavesTheMatches() async throws {
+        let workspace = try await indexedWorkspace()
+        let store = try XCTUnwrap(workspace.store), index = try XCTUnwrap(workspace.index)
+        let contents = workspace.fileTreeContents, courses = try VaultPath("Courses")
+        try FileManager.default.createDirectory(at: store.root.appendingPathComponent("Courses/Weekly plans"), withIntermediateDirectories: true)
+        contents.apply(rootEntries: workspace.rootEntries, expandedFolders: [courses])
+        contents.setChildren(try await store.children(of: courses), of: courses)
+        try FileManager.default.removeItem(at: store.root.appendingPathComponent("Courses/Week 1.md"))
+        try FileManager.default.moveItem(at: store.root.appendingPathComponent("Courses/Week 2.md"),
+                                         to: store.root.appendingPathComponent("Courses/week 2.md"))
+        _ = try await index.reconcile(root: store.root)
+
+        contents.filter.text = "week"
+        await contents.filter.loadNameIndex(fileEntries: { try await index.fileEntries() }, listedEntries: workspace.rootEntries + contents.listedEntries,
+                                            vaultRoot: store.root, sortOrder: .alphabetical)
+
+        XCTAssertEqual(contents.filter.rows.map(\.entry.path.rawValue), ["Courses", "Courses/Weekly plans", "Courses/week 2.md"],
+                       "An empty folder the index has no file in is found; a file gone is not.")
     }
 
     private func showSidebar(of workspace: WorkspaceModel) async throws -> (window: NSWindow, outlineView: NSOutlineView) {

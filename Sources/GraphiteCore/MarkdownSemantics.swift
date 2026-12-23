@@ -5,8 +5,8 @@
  * Description: Reads a note's links, headings, tags, aliases and properties, with where each link is written.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -23,6 +23,11 @@ public struct NoteLink: Codable, Hashable, Sendable {
     /// MarkdownSemantics.parse); such a link is indexed but never rewritten.
     public let length: Int
     public var range: NSRange { NSRange(location: location, length: length) }
+
+    /// Whether this is a Markdown link with `link` in its text, as the picture of `[![a](a.png)](b.md)` is.
+    public func holdsInItsText(_ link: NoteLink) -> Bool {
+        !isWiki && !isEmbed && location < link.location && NSMaxRange(link.range) < NSMaxRange(range)
+    }
 }
 
 public struct NoteSemantics: Sendable {
@@ -84,7 +89,8 @@ public enum MarkdownSemantics {
         }
         // A note nested too deeply for swift-markdown keeps its wikilinks and tags; it only
         // loses Markdown-syntax links, headings and code exclusions (see MarkdownNesting).
-        let document = BoundedMarkdownParser.document(parsing: body)
+        let bodyForParser = Footnotes.textForParser(body)
+        let document = BoundedMarkdownParser.document(parsing: bodyForParser)
         var links: [NoteLink] = []
         var headings: [String] = []
         var excluded: [NSRange] = [], codeBlocks: [NSRange] = [], inlineHTML: [NSRange] = []
@@ -168,10 +174,12 @@ public enum MarkdownSemantics {
                     linesWithMisplacedCode.insert(lastLineWithMisplacedCode)
                 }
             case .link(let target, let label, let isEmbed):
-                if MarkdownLinkSource.isWritten(sourceText, destination: target, plainText: label, isImage: isEmbed, destinationsByLabel: destinationsByLabel),
-                   markdownLinkRanges.insert(range).inserted {
+                let isWritten = MarkdownLinkSource.isWritten(sourceText, destination: target, plainText: label, isImage: isEmbed,
+                                                             destinationsByLabel: destinationsByLabel)
+                if isWritten, Self.isWikilinkBeforeParentheses(sourceText, to: target) { continue }
+                if isWritten, markdownLinkRanges.insert(range).inserted {
                     links.append(NoteLink(target: target, label: label, isEmbed: isEmbed, isWiki: false, location: prefixCount + range.location, length: range.length))
-                    excluded.append(range)
+                    excluded += Self.rangesAroundEmbeds(inTextOfLinkAt: range, of: bodyString)
                 } else {
                     unplacedLinkIndexes.append(links.count)
                     links.append(NoteLink(target: target, label: label, isEmbed: isEmbed, isWiki: false, location: prefixCount + range.location, length: 0))
@@ -185,20 +193,16 @@ public enum MarkdownSemantics {
         }
         for lines in linesWithMisplacedCode { excluded += MarkdownCodeRanges.codeSpans(in: bodyString, range: lines).map(\.range) }
         if !unplacedLinkIndexes.isEmpty || !tablesUnderText.isEmpty {
-            excluded += placeLinks(unplacedLinkIndexes, of: &links, in: bodyString, startingAt: prefixCount, tablesUnderText: tablesUnderText,
+            // In the text the parser read, where a footnote's `[^1]: Paper.pdf` defines no link.
+            excluded += placeLinks(unplacedLinkIndexes, of: &links, in: bodyForParser as NSString, startingAt: prefixCount, tablesUnderText: tablesUnderText,
                                    outside: codeBlocks + inlineHTML, except: markdownLinkRanges)
-        }
-        func escaped(_ location: Int) -> Bool {
-            var characterIndex = location, backslashCount = 0
-            while characterIndex > 0 && bodyString.character(at: characterIndex - 1) == 92 { backslashCount += 1; characterIndex -= 1 }
-            return backslashCount % 2 == 1
         }
         excluded += codeBlocks
         let codeAndMarkdownLinks = SortedRangeSet(excluded)
         for match in wikilinkPattern.matches(in: body, range: NSRange(location: 0, length: bodyString.length)) {
             var linkRange = match.range
             var isEmbed = match.range(at: 1).length > 0
-            if escaped(linkRange.location) {
+            if MarkdownLinkSyntax.isEscaped(linkRange.location, in: bodyString) {
                 // `\![[E]]` is a literal `!` before an ordinary link; `\[[E]]` is no link.
                 guard isEmbed else { continue }
                 isEmbed = false
@@ -214,36 +218,72 @@ public enum MarkdownSemantics {
         excluded += links.filter(\.isWiki).map { link in NSRange(location: link.location - prefixCount, length: link.length) }
         let codeAndLinks = SortedRangeSet(excluded)
         for match in TagSyntax.pattern.matches(in: body, range: NSRange(location: 0, length: bodyString.length))
-        where !codeAndLinks.intersects(match.range) && !escaped(match.range.location) {
+        where !codeAndLinks.intersects(match.range) && !MarkdownLinkSyntax.isEscaped(match.range.location, in: bodyString) {
             tags.append(bodyString.substring(with: match.range(at: 1)))
         }
         return NoteSemantics(links: links.sorted { leftLink, rightLink in leftLink.location < rightLink.location }, headings: headings,
                              tags: Array(Set(tags)).sorted(), aliases: aliases, body: body, frontmatter: frontmatter)
     }
 
+    /// Whether what the parser takes for a link, `[[Smith 2020]](p.12)` or `![[a.png]](left)`, is a Wikilink or an embed with
+    /// parentheses right after it, as Obsidian and the editor read it. `[[1]](https://example.com/one)`, the reference mark of a
+    /// saved web page, stays the web link it was.
+    private static func isWikilinkBeforeParentheses(_ writtenLink: String, to destination: String) -> Bool {
+        guard writtenLink.hasPrefix("![[")
+                || (writtenLink.hasPrefix("[[") && !WikiLinkResolver.isExternalAddress(destination, isWiki: false)) else { return false }
+        return wikilinkPattern.firstMatch(in: writtenLink, options: .anchored, range: NSRange(location: 0, length: (writtenLink as NSString).length)) != nil
+    }
+
+    /// The place of a Markdown link, less the embeds in its text: the picture of `[![[Plate.png]]](https://example.com)` is an
+    /// embed of the note, as in Obsidian, while the link's other brackets are its own. An image's text holds no embed.
+    private static func rangesAroundEmbeds(inTextOfLinkAt linkRange: NSRange, of text: NSString) -> [NSRange] {
+        guard linkRange.length > 0, text.range(of: "![[", options: .literal, range: linkRange).location != NSNotFound,
+              text.character(at: linkRange.location) != MarkdownLinkSyntax.exclamationMark,
+              let textEnd = MarkdownLinkSyntax.labelEnd(in: text, openingBracket: linkRange.location, limit: NSMaxRange(linkRange)) else { return [linkRange] }
+        var ranges: [NSRange] = []
+        var start = linkRange.location
+        let textRange = NSRange(location: linkRange.location, length: textEnd - linkRange.location)
+        for match in wikilinkPattern.matches(in: text as String, range: textRange)
+        where match.range(at: 1).length > 0 && !MarkdownLinkSyntax.isEscaped(match.range.location, in: text) {
+            ranges.append(NSRange(location: start, length: match.range.location - start))
+            start = NSMaxRange(match.range)
+        }
+        return ranges + [NSRange(location: start, length: NSMaxRange(linkRange) - start)]
+    }
+
     /// Gives the links at `linkIndexes`, which the parser places nowhere or wrongly, the place where `text` writes them, adds
-    /// those it misses because their definition stands right above a table, and returns the places of both in `text`. A link
-    /// that is not found keeps its length of 0.
+    /// those it misses because their definition stands right above a table, and returns the places of both in `text`, less the
+    /// embeds in their texts. A link that is not found keeps its length of 0.
     private static func placeLinks(_ linkIndexes: [Int], of links: inout [NoteLink], in text: NSString, startingAt textLocation: Int,
                                    tablesUnderText: [NSRange], outside codeAndHTML: [NSRange], except placedRanges: Set<NSRange>) -> [NSRange] {
         let codeSpans = MarkdownCodeRanges.codeSpans(in: text, range: NSRange(location: 0, length: text.length)).map(\.range)
         var writtenLinks = MarkdownWrittenLinks(in: text, outside: SortedRangeSet(codeAndHTML + codeSpans))
         var foundRanges: Set<NSRange> = []
+        var wikilinkIndexes: [Int] = []
         for linkIndex in linkIndexes {
             let link = links[linkIndex]
             guard let range = writtenLinks.takeRange(to: link.target, isImage: link.isEmbed, except: placedRanges) else { continue }
+            if isWikilinkBeforeParentheses(text.substring(with: range), to: link.target) {
+                wikilinkIndexes.append(linkIndex)
+                continue
+            }
             links[linkIndex] = NoteLink(target: link.target, label: link.label, isEmbed: link.isEmbed, isWiki: false,
                                         location: textLocation + range.location, length: range.length)
             foundRanges.insert(range)
         }
+        for wikilinkIndex in wikilinkIndexes.reversed() { links.remove(at: wikilinkIndex) }
         for reference in writtenLinks.references(toDefinitionsAboveTables: tablesUnderText, in: text)
         where !placedRanges.contains(reference.range) && foundRanges.insert(reference.range).inserted {
             let written = text.substring(with: reference.range)
+            if isWikilinkBeforeParentheses(written, to: reference.destination) {
+                foundRanges.remove(reference.range)
+                continue
+            }
             let label = written.drop { character in character == "!" || character == "[" }.prefix { character in character != "]" }
             links.append(NoteLink(target: reference.destination, label: String(label), isEmbed: reference.isImage, isWiki: false,
                                   location: textLocation + reference.range.location, length: reference.range.length))
         }
-        return Array(foundRanges)
+        return foundRanges.flatMap { range in rangesAroundEmbeds(inTextOfLinkAt: range, of: text) }
     }
 
     private static func aliasesAndTags(inFrontmatter yaml: String) -> (aliases: [String], tags: [String]) {

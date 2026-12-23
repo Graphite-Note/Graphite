@@ -41,7 +41,7 @@ struct MathSnippetEditingHelpers {
 
     /// The term before the cursor, or the selection, as the numerator of a fraction.
     func fraction(_ fractions: MathSnippetRules.Fractions) -> Change? {
-        guard place.isStrictlyMath, let formulaRange = place.formulaRange, cursor >= formulaRange.location,
+        guard place.isStrictlyMath, let formulaRange = place.formulaRange, cursor >= formulaRange.location, place.holdsAll(of: selection),
               !isInExcludedEnvironment(fractions, formulaRange: formulaRange) else { return nil }
         let start: Int
         if selection.length > 0 {

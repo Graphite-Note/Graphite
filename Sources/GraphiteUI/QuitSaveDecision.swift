@@ -2,10 +2,10 @@
  * File: QuitSaveDecision.swift
  * ----------------------------
  * Layer: UI
- * Description: Whether Graphite quits once saving the open documents has ended, and what it says when it does not.
+ * Description: Whether Graphite quits once saving the open documents has ended, and what it says and asks when it does not.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 23/12/2026
  */
 
@@ -38,6 +38,25 @@ enum QuitBlockingReason: Equatable {
             return "Graphite did not quit because saving your notes is taking longer than expected, "
                 + "and quitting now could lose what you typed or pasted. Try quitting again in a moment."
         }
+    }
+}
+
+/// Asked when Graphite could not quit twice in a row: whether to quit all the same, with what goes then.
+struct QuitAnywayQuestion: Equatable {
+    let title = "Quit Graphite and lose what is not saved?"
+    let message: String
+
+    /// The first refusal gives the save, or the person, another moment.
+    static func isDue(afterRefusalsInARow refusals: Int) -> Bool { refusals >= 2 }
+
+    /// - Parameter losses: One line each; with none, only that something is still being saved is known.
+    init(reason: QuitBlockingReason, losses: [String]) {
+        let cause = switch reason {
+        case .saveFailed(let errorDescription): "Saving failed again. " + errorDescription
+        case .saveTooSlow: "Saving has not ended again. A disk, a server or iCloud Drive may not be answering."
+        }
+        let list = losses.isEmpty ? ["What is still being saved."] : losses
+        message = cause + "\n\nQuitting now loses:\n" + list.map { loss in "• " + loss }.joined(separator: "\n")
     }
 }
 

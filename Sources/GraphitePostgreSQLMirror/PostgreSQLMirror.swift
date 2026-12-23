@@ -13,28 +13,15 @@ public struct MirroredVault: Sendable {
     public let declaredPropertyTypes: [String: PropertyType]
     /// The properties that place a note, as the Map View reads them (`PlacedNote.propertyNames`).
     public let placePropertyNames: [String]
+    /// The vault's last copy from this device. Its rows are deleted when the vault had another name then.
+    public let lastCopy: MirroredVaultCopy?
 
-    public init(name: String, declaredPropertyTypes: [String: PropertyType], placePropertyNames: [String]) {
+    public init(name: String, declaredPropertyTypes: [String: PropertyType], placePropertyNames: [String], lastCopy: MirroredVaultCopy? = nil) {
         self.name = name
+        self.lastCopy = lastCopy
         self.declaredPropertyTypes = declaredPropertyTypes
         self.placePropertyNames = placePropertyNames
     }
-}
-
-/// What one copy did.
-public struct PostgreSQLMirrorReport: Equatable, Sendable {
-    /// The vault's notes in the database once the copy committed.
-    public let copiedNoteCount: Int
-    public let writtenNoteCount: Int
-    public let deletedNoteCount: Int
-    /// Notes whose links were written again.
-    public let rewrittenLinkSourceCount: Int
-    /// Whether the notes have a PostGIS point (`geometry`) beside their latitude and longitude.
-    public let hasGeometry: Bool
-    /// False when nothing had changed in the index since the last copy, which then did not
-    /// connect to the server.
-    public let didConnect: Bool
-    public let elapsedSeconds: Double
 }
 
 /// The server a connection reached.
@@ -201,10 +188,11 @@ public actor PostgreSQLMirror {
         let linkResolutionState = try await index.linkResolutionState()
         let inputs = CopyInputs(revisions: revisions, linkResolutionState: linkResolutionState,
                                 declaredPropertyTypes: vault.declaredPropertyTypes, placePropertyNames: vault.placePropertyNames)
-        if !rechecksDatabase, let lastCopy = lastCopies[vault.name], lastCopy.inputs == inputs {
+        let renamedCopy = vault.lastCopy.flatMap { copy in copy.isOutdated(byName: vault.name, in: configuration) ? copy : nil }
+        if !rechecksDatabase, renamedCopy == nil, let lastCopy = lastCopies[vault.name], lastCopy.inputs == inputs {
             return PostgreSQLMirrorReport(copiedNoteCount: lastCopy.report.copiedNoteCount, writtenNoteCount: 0, deletedNoteCount: 0,
                                           rewrittenLinkSourceCount: 0, hasGeometry: lastCopy.report.hasGeometry, didConnect: false,
-                                          elapsedSeconds: seconds(since: start))
+                                          elapsedSeconds: seconds(since: start), vaultCopy: lastCopy.report.vaultCopy)
         }
         let (computed, resolvedLinks) = try await computeState(of: vault, from: index, revisions: revisions, linkResolutionState: linkResolutionState)
         computedStates[vault.name] = computed
@@ -216,7 +204,12 @@ public actor PostgreSQLMirror {
         do {
             let report = try await withConnection { connection in
                 try await self.write(vault, indexedDigests: indexedDigests, columns: computed.columns, resolvedLinks: resolvedLinks, index: index,
-                                     connection: connection, start: start)
+                                     renamedCopy: renamedCopy, connection: connection, start: start)
+            }
+            if let renamedCopy {
+                // Should the vault get its old name back, its rows are written there anew.
+                copiedStates[renamedCopy.vaultName] = nil
+                lastCopies[renamedCopy.vaultName] = nil
             }
             lastCopies[vault.name] = LastCopy(inputs: inputs, report: report)
             return report
@@ -293,15 +286,16 @@ public actor PostgreSQLMirror {
     }
 
     private func write(_ vault: MirroredVault, indexedDigests: [String: CopiedNoteDigests], columns: [MirroredPropertyColumn],
-                       resolvedLinks: ResolvedLinks, index: VaultIndex, connection: PostgresConnection,
+                       resolvedLinks: ResolvedLinks, index: VaultIndex, renamedCopy: MirroredVaultCopy?, connection: PostgresConnection,
                        start: Duration) async throws -> PostgreSQLMirrorReport {
         let server = try await serverState(on: connection)
         let addsGeometry = try await prepareSchema(on: connection, postGISSchema: server.postGISSchema)
         let columnsByKey = Self.columnsByKey(columns)
-        try await run("BEGIN", on: connection)
         do {
-            try await run(statements.vaultRegistration, on: connection, vault.name)
+            for statement in PostgreSQLMirrorStatements.transactionStart { try await run(statement, on: connection) }
+            // The lock comes first: while it is waited for, another device can delete the row (`deleteRows(of:on:)`).
             try await run(statements.vaultLock, on: connection, vault.name)
+            try await run(statements.vaultRegistration, on: connection, vault.name)
             var copyNumber: Int64 = 0
             for try await number in try await query(statements.copyNumberSelection, on: connection, vault.name).decode(Int64.self) { copyNumber = number }
             var copiedNotes: [String: CopiedNoteDigests]
@@ -360,12 +354,14 @@ public actor PostgreSQLMirror {
                 rewrittenLinkSourceCount += linkSourcePaths.count
             }
 
-            let changesColumns = try await replacePropertyColumns(of: vault, with: columns, on: connection)
+            var changesColumns = try await replacePropertyColumns(of: vault, with: columns, on: connection)
+            // The view's columns are every vault's properties, the deleted rows' until now.
+            if let renamedCopy, try await deleteRows(of: renamedCopy, on: connection) { changesColumns = true }
             let viewExists = try await exists(statements.notesWithPropertiesExistence, on: connection)
             if changesColumns || addsGeometry || !viewExists {
                 try await replaceViews(postGISSchema: server.postGISSchema, validatesInput: server.validatesInput, on: connection)
             }
-            if !plan.isEmpty || changesColumns || addsGeometry || !viewExists {
+            if !plan.isEmpty || changesColumns || addsGeometry || !viewExists || copyNumber < PostgreSQLMirrorStatements.firstTimedCopyNumber {
                 for try await number in try await query(statements.copyNumberIncrement, on: connection, vault.name).decode(Int64.self) { copyNumber = number }
                 try await run(PostgreSQLMirrorStatements.notification, on: connection)
             }
@@ -373,11 +369,26 @@ public actor PostgreSQLMirror {
             copiedStates[vault.name] = CopiedVaultState(copyNumber: copyNumber, notes: copiedNotes)
             return PostgreSQLMirrorReport(copiedNoteCount: copiedNotes.count, writtenNoteCount: writtenNoteCount,
                                           deletedNoteCount: plan.notePathsToDelete.count, rewrittenLinkSourceCount: rewrittenLinkSourceCount,
-                                          hasGeometry: server.postGISSchema != nil, didConnect: true, elapsedSeconds: seconds(since: start))
+                                          hasGeometry: server.postGISSchema != nil, didConnect: true, elapsedSeconds: seconds(since: start),
+                                          vaultCopy: MirroredVaultCopy(vaultName: vault.name, copyNumber: copyNumber, configuration: configuration))
         } catch {
             try? await run("ROLLBACK", on: connection) // The server rolls the transaction back itself when the connection ends.
             throw error
         }
+    }
+
+    /// Deletes the rows a renamed vault left under its old name, and says whether there were any. Rows anyone has written
+    /// since stay: they may be another vault's of that name, or the same vault's on a device that has not renamed it.
+    private func deleteRows(of renamedCopy: MirroredVaultCopy, on connection: PostgresConnection) async throws -> Bool {
+        try await run(statements.vaultLock, on: connection, renamedCopy.vaultName)
+        var bindings = PostgresBindings()
+        bindings.append(renamedCopy.vaultName)
+        bindings.append(renamedCopy.copyNumber)
+        var deletedVaultCount = 0
+        for try await _ in try await connection.query(PostgresQuery(unsafeSQL: statements.renamedVaultDeletion, binds: bindings), logger: logger) {
+            deletedVaultCount += 1
+        }
+        return deletedVaultCount > 0
     }
 
     /// Creates the schema the first time, and the geometry column once PostGIS is installed.

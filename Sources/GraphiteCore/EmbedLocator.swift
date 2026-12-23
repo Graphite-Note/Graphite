@@ -6,8 +6,8 @@
  *              the pictures of a line or list item that shows images among its text.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 03/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -47,8 +47,10 @@ public enum EmbedLocator {
     /// viewer: two PDFs on one line were left as link text (HUNT-351). A web image, a note or
     /// any other file embedded in the line stays text, and so does an embed in code. An audio
     /// file stays in the text too, which draws it as a player among the words, as Obsidian
-    /// does: a line embedding one is drawn as well. Nil when the line embeds no image, PDF or
-    /// audio file.
+    /// does: a line embedding one is drawn as well. A picture that is a link
+    /// (`[![[a.png]]](https://example.com)`) is the picture, without the link's brackets and
+    /// address beside it, and words beside it in the link are a link each side of it.
+    /// Nil when the line embeds no image, PDF or audio file.
     static func imageLinePieces(onLine line: String) -> [ImageLinePiece]? {
         guard line.contains("![") else { return nil }
         let source = line as NSString
@@ -56,25 +58,52 @@ public enum EmbedLocator {
         let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
         let embedRanges = (wikiEmbedPattern.matches(in: line, range: wholeLine) + markdownEmbedPattern.matches(in: line, range: wholeLine))
             .map(\.range).filter { range in !codeRanges.intersects(range) }.sorted { leftRange, rightRange in leftRange.location < rightRange.location }
-        var pieces: [ImageLinePiece] = []
-        var textStart = 0
+        var reading = ImageLineReading(source: source)
         var embedsAudio = false
-        func appendText(upTo end: Int) {
-            let text = source.substring(with: NSRange(location: textStart, length: end - textStart)).trimmingCharacters(in: .whitespaces)
-            if !text.isEmpty { pieces.append(.text(text)) }
-        }
-        for embedRange in embedRanges where embedRange.location >= textStart {
+        for embedRange in embedRanges where embedRange.location >= reading.textStart {
             guard let embed = embed(at: embedRange.location + 1, in: source), embed.range == embedRange, !embed.isRemoteImage else { continue }
             let fileExtension = (WikiLinkResolver.pathPart(embed.target) as NSString).pathExtension.lowercased()
             embedsAudio = embedsAudio || DocumentKind.audioFileExtensions.contains(fileExtension)
             guard [.image, .pdf].contains(DocumentKind(fileExtension: fileExtension)) else { continue }
-            appendText(upTo: embedRange.location)
-            pieces.append(.image(embed))
-            textStart = NSMaxRange(embedRange)
+            reading.add(embed, inLink: link(holding: embedRange, in: source))
         }
-        guard textStart > 0 || embedsAudio else { return nil }
-        appendText(upTo: source.length)
-        return pieces
+        guard reading.textStart > 0 || embedsAudio else { return nil }
+        return reading.finished()
+    }
+
+    /// The Markdown link of `line` whose text holds the embed at `embedRange`; nil when there is none.
+    static func link(holding embedRange: NSRange, in line: NSString) -> MarkdownLinkSyntax.InlineLink? {
+        let textAfter = NSRange(location: NSMaxRange(embedRange), length: line.length - NSMaxRange(embedRange))
+        guard line.range(of: "](", options: .literal, range: textAfter).location != NSNotFound else { return nil }
+        var textBefore = NSRange(location: 0, length: embedRange.location)
+        for _ in 0..<maximumBracketsBeforeEmbed {
+            let opening = line.range(of: "[", options: [.literal, .backwards], range: textBefore)
+            guard opening.location != NSNotFound else { return nil }
+            textBefore.length = opening.location
+            guard !MarkdownLinkSyntax.isEscaped(opening.location, in: line),
+                  let link = MarkdownLinkSyntax.inlineLink(in: line, openingBracket: opening.location, limit: line.length),
+                  NSMaxRange(embedRange) <= NSMaxRange(link.labelRange) else { continue }
+            let isPicture = opening.location > 0 && line.character(at: opening.location - 1) == MarkdownLinkSyntax.exclamationMark
+            return isPicture ? nil : link
+        }
+        return nil
+    }
+
+    /// Whether the embed at `embedRange` of `text` is in the text of a Markdown link on its line, which holds no other link.
+    package static func isInLinkText(_ embedRange: NSRange, of text: NSString) -> Bool {
+        let lineRange = text.lineRange(for: embedRange)
+        let rangeInLine = NSRange(location: embedRange.location - lineRange.location, length: embedRange.length)
+        return link(holding: rangeInLine, in: text.substring(with: lineRange) as NSString) != nil
+    }
+
+    /// The opening brackets before an embed that are tried for the link around it, which bounds the work on a line of thousands.
+    private static let maximumBracketsBeforeEmbed = 32
+
+    /// The place of the embed at `embedRange` with the link that holds nothing else around it, which moves or goes with it.
+    static func rangeWithItsLink(_ embedRange: NSRange, in line: NSString) -> NSRange {
+        guard let link = link(holding: embedRange, in: line),
+              line.substring(with: link.labelRange).trimmingCharacters(in: .whitespaces) == line.substring(with: embedRange) else { return embedRange }
+        return link.range
     }
 
     /// The Markdown embeds of vault files in `text` (`![alt|200](Photos/a.png)`), outside code,
@@ -172,4 +201,51 @@ enum EmbedLocatorPattern: String, StaticPatternSet {
     /// A list item's marker (and a task's checkbox) before an embed that is all its text.
     case listItemEmbedPattern = #"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+(?:\[.\][ \t]+)?(!\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:<[^<>\n]*>[^)\n]*|[^()\n]+(?:\([^()\n]*\)[^()\n]*)?)\))[ \t]*$"#
     case standaloneEmbedPattern = #"^[ \t]*(!\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:<[^<>\n]*>[^)\n]*|[^()\n]+(?:\([^()\n]*\)[^()\n]*)?)\))[ \t]*$"#
+}
+
+/// Splits a line at its pictures (`EmbedLocator.imageLinePieces`). A link around a picture is taken apart: its words on each
+/// side of the picture become a link of their own.
+private struct ImageLineReading {
+    let source: NSString
+    private var pieces: [ImageLinePiece] = []
+    /// Where the text not yet in a piece starts.
+    private(set) var textStart = 0
+    /// The link whose text the last picture is in, until its end is reached.
+    private var openLink: MarkdownLinkSyntax.InlineLink?
+
+    init(source: NSString) { self.source = source }
+
+    mutating func add(_ embed: EmbedReference, inLink link: MarkdownLinkSyntax.InlineLink?) {
+        leaveLink(before: embed.range.location)
+        if openLink == nil, let link, link.range.location >= textStart {
+            appendText(upTo: link.range.location)
+            openLink = link
+            textStart = link.labelRange.location
+        }
+        appendText(upTo: embed.range.location)
+        pieces.append(.image(embed))
+        textStart = NSMaxRange(embed.range)
+    }
+
+    mutating func finished() -> [ImageLinePiece] {
+        leaveLink(before: source.length)
+        appendText(upTo: source.length)
+        return pieces
+    }
+
+    private mutating func appendText(upTo end: Int) {
+        let text = source.substring(with: NSRange(location: textStart, length: end - textStart)).trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        guard let openLink else { pieces.append(.text(text)); return }
+        let labelEnd = NSMaxRange(openLink.labelRange)
+        let addressPart = source.substring(with: NSRange(location: labelEnd, length: NSMaxRange(openLink.range) - labelEnd))
+        pieces.append(.text("[" + text + addressPart))
+    }
+
+    private mutating func leaveLink(before location: Int) {
+        guard let link = openLink, NSMaxRange(link.labelRange) <= location else { return }
+        appendText(upTo: NSMaxRange(link.labelRange))
+        openLink = nil
+        textStart = NSMaxRange(link.range)
+    }
 }
