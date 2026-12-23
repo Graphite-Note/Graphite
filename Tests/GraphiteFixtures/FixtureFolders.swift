@@ -25,9 +25,20 @@ public enum FixtureFolders {
     /// (`Tests/ReleaseVault/README.md` lists what each note shows; Docs/Release-test-vault-todo.md).
     public static let releaseVault = repositoryRoot.appendingPathComponent("Tests/ReleaseVault", isDirectory: true)
 
-    /// The Graphite Guide vault: notes that show each feature beside its syntax, which the Guide downloads and opens
-    /// (`GuideVaultPack`, Docs/Guide-vault-todo.md).
-    public static let guideVault = repositoryRoot.appendingPathComponent("Guide/Graphite Guide", isDirectory: true)
+    /// The Graphite Guide vault of a device ("iPhone", "iPad", "Mac", "iPhone Duo"): notes that show each feature beside its
+    /// syntax, which the Guide downloads and opens (`GuideVaultPack`, Docs/Guide-vault-todo.md, section 13).
+    public static func guideVault(ofDevice deviceName: String) -> URL {
+        repositoryRoot.appendingPathComponent("Guide/Built/\(deviceName)", isDirectory: true)
+    }
+
+    /// The guide of the Mac on a Mac, and the iPad's elsewhere.
+    public static var guideVault: URL {
+        #if os(macOS)
+        guideVault(ofDevice: "Mac")
+        #else
+        guideVault(ofDevice: "iPad")
+        #endif
+    }
 
     /// The Mac and iPad application's property lists.
     public static let applicationFolder = repositoryRoot.appendingPathComponent("App", isDirectory: true)

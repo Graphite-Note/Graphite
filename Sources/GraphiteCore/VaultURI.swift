@@ -41,8 +41,8 @@ public struct VaultURI: Equatable, Sendable {
         case plugin(action: String, parameters: [String: String])
         /// Graphite's own: opens the Graphite Guide vault, Graphite's copy of the downloaded guide, made the first time or
         /// again when `freshCopy` asks, at the note `file` resolves to (`Start here` when nil). It names no vault: the
-        /// guide is always its own.
-        case guide(file: String?, freshCopy: Bool)
+        /// guide is always its own. `device` asks for the guide of another device; nil is this device's.
+        case guide(file: String?, freshCopy: Bool, device: GuideDevice? = nil)
     }
 
     /// What `new` does when the note exists already.
@@ -92,7 +92,8 @@ public struct VaultURI: Equatable, Sendable {
             guard let file = nonEmpty("file") else { return nil }
             self.init(vault: nonEmpty("vault"), action: .read(file: file))
         case "guide":
-            self.init(vault: nil, action: .guide(file: nonEmpty("file"), freshCopy: Self.isOn("fresh", in: parameters)))
+            self.init(vault: nil, action: .guide(file: nonEmpty("file"), freshCopy: Self.isOn("fresh", in: parameters),
+                                                  device: nonEmpty("device").flatMap { name in GuideDevice(rawValue: name.lowercased()) }))
         case "vault":
             // `obsidian://vault/Physics/Course/Lecture 1`: the vault, then the file.
             let parts = components.path.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true).map(String.init)
@@ -116,12 +117,14 @@ public struct VaultURI: Equatable, Sendable {
         return "\(scheme)://open?vault=\(encoded(vaultName))&file=\(encoded(file))"
     }
 
-    /// The link that opens the Graphite Guide vault at `file`, or makes a fresh copy of it first.
-    public static func guideLink(to file: String?, freshCopy: Bool = false) -> URL? {
+    /// The link that opens the Graphite Guide vault at `file`, or makes a fresh copy of it first; `device` for another
+    /// device's guide.
+    public static func guideLink(to file: String?, freshCopy: Bool = false, device: GuideDevice? = nil) -> URL? {
         var link = "\(scheme)://guide"
         var parameters: [String] = []
         if let file { parameters.append("file=\(encoded(file))") }
         if freshCopy { parameters.append("fresh=true") }
+        if let device { parameters.append("device=\(device.rawValue)") }
         if !parameters.isEmpty { link += "?" + parameters.joined(separator: "&") }
         return URL(string: link)
     }

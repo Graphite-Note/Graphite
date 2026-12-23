@@ -1,5 +1,4 @@
 ---
-icon: 🍓
 stage: resting
 sown: 2026-04-02
 harvest: June and July

@@ -1,5 +1,4 @@
 ---
-icon: 🍅
 stage: harvesting
 sown: 2026-03-14
 harvest: July to October

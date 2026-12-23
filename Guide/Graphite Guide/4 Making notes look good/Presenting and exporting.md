@@ -1,7 +1,3 @@
----
-tags:
-  - guide/look
----
 # Presenting and exporting
 
 A note can leave Graphite in four ways: as slides on a screen, as a PDF, on paper, or as pictures in Photos.
@@ -35,13 +31,13 @@ $$V = IR$$
 > [!mac]- Mac
 > View › **Start Presentation**, or ⌥⌘P.
 
-Move between slides with the arrow keys, Space or Return, by swiping left and right, or by tapping (the left quarter of the screen goes back, anywhere else goes forward; on the Mac a click goes forward). Esc or **End Presentation** ends it. The slide number shows for a moment after each move.
+Move between slides with the arrow keys, Space or Return,⟦iphone ipad duo:  by swiping left and right, or by tapping (the left quarter of the screen goes back, anywhere else goes forward).⟧⟦mac:  or with a click, which goes forward.⟧ Esc or **End Presentation** ends it. The slide number shows for a moment after each move.
 
 **With a second screen.** Connect a display, a projector or AirPlay, and the slides go there while your device shows the presenter's view: this slide, the next one, the number and the time, with **Previous Slide**, **Next Slide** and **End**.
 
-On iPad, the Pencil menu of a presentation turns Apple Pencil into a **Laser Pointer** or **Fading Ink**, in red, blue, green, orange or any colour. The ink fades a few seconds after you stop, and nothing is saved in the note. A slide taller than an iPhone's screen is shown a part at a time.
+⟦ipad duo: The Pencil menu of a presentation turns Apple Pencil into a **Laser Pointer** or **Fading Ink**, in red, blue, green, orange or any colour. The ink fades a few seconds after you stop, and nothing is saved in the note.⟧⟦iphone: A slide taller than the screen is shown a part at a time.⟧
 
-Presenting is the **Slides** feature, on by default (Settings › Core Plugins, on iPhone **Features**). It never changes the note.
+Presenting is the **Slides** feature, on by default (Settings › ⟦iphone duo: Features⟧⟦ipad mac: Core Plugins⟧). It never changes the note.
 
 ## Make a PDF of a note
 
@@ -58,11 +54,11 @@ A preview shows the first pages. Choose the **Page Size** (A4, Letter, A5, A3, L
 
 ## Print
 
-**•••** › **File** › **Print…** on iPad and iPhone, File › **Print…** (⌘P) on the Mac.
+⟦iphone ipad duo: **•••** › **File** › **Print…**⟧⟦mac: File › **Print…** (⌘P).⟧
 
 ## Save a note's pictures to Photos
 
-On iPad and iPhone, **•••** › **File** › **Save All Images to Photos** copies every picture the note shows into Photos, drawings included, each once with its own name. The first time, Graphite asks to add to your Photos. The note is not changed.
+⟦iphone ipad duo: **•••** › **File** › **Save All Images to Photos** copies every picture the note shows into Photos, drawings included, each once with its own name. The first time, Graphite asks to add to your Photos. The note is not changed.⟧
 
 ## Share a link to a note
 

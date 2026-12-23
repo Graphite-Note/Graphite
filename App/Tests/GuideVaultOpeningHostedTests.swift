@@ -36,7 +36,7 @@ final class GuideVaultOpeningHostedTests: XCTestCase {
         }
         let device = try IsolatedWorkspaceDevice.make(for: self)
         let workspace = device.makeWorkspace()
-        let pack = try XCTUnwrap(GuideVaultPack.pack)
+        let pack = try XCTUnwrap(GuideVaultPack.pack(for: .current, on: .current))
 
         workspace.processServices.addOns.download(pack)
         try await waitUntil("the guide is downloaded", timeoutSeconds: 120) { workspace.processServices.addOns.state(of: pack) != .downloading }
@@ -48,7 +48,7 @@ final class GuideVaultOpeningHostedTests: XCTestCase {
         XCTAssertTrue(firstCopy.lastPathComponent.hasPrefix(GuideVaultCopy.folderName))
         try await waitUntil("the note is open", timeoutSeconds: 30) { workspace.activeDocument.loadedPath?.rawValue == "5 Connecting notes/Bases.md" }
         XCTAssertFalse(FileManager.default.fileExists(atPath: firstCopy.appendingPathComponent(GuideVaultCopy.packMarkerFileName).path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: firstCopy.appendingPathComponent("Attachments/Screenshots/iPad - The screen.jpg").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstCopy.appendingPathComponent("Attachments/Screenshots").path))
 
         await workspace.handle(try XCTUnwrap(VaultURI.guideLink(to: nil)))
         XCTAssertEqual(workspace.folderAccess?.root.standardizedFileURL, firstCopy.standardizedFileURL, "The same copy opens again.")
@@ -58,6 +58,12 @@ final class GuideVaultOpeningHostedTests: XCTestCase {
         let secondCopy = try XCTUnwrap(workspace.folderAccess?.root)
         XCTAssertNotEqual(secondCopy.standardizedFileURL, firstCopy.standardizedFileURL, "A fresh copy goes beside the first.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: firstCopy.path), "Nothing of the first copy is deleted.")
+
+        let otherDevice: GuideDevice = GuideDevice.current == .iPad ? .iPhone : .iPad
+        await workspace.handle(try XCTUnwrap(VaultURI.guideLink(to: nil, device: otherDevice)))
+        XCTAssertNil(workspace.errorMessage)
+        let otherGuide = try XCTUnwrap(workspace.folderAccess?.root)
+        XCTAssertTrue(otherGuide.lastPathComponent.hasPrefix("Graphite Guide for \(otherDevice.name)"), "The link downloads the other device's guide itself.")
     }
 }
 #endif

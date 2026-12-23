@@ -1,6 +1,5 @@
 ---
-tags:
-  - guide/handwriting
+devices: [ipad, duo]
 ---
 # Pencil tools
 
@@ -12,16 +11,20 @@ From the top: the eight inks (pen, monoline, fountain pen, reed pen, pencil, cra
 
 ## A bar or a palette
 
-Settings › Pencil Drawings › Pencil Tools › **Tools** chooses where the tools are:
+Settings › ⟦iphone duo: Drawings⟧⟦ipad mac: Pencil Drawings⟧ › Pencil Tools › **Tools** chooses where the tools are:
 
 - **Fixed Bar**: a row of tools above the page, in the tab bar, as Goodnotes has it.
 - **Floating Palette**: Apple's palette, which you can move around the screen or make smaller.
 
-On iPhone the palette is always used.
+⟦duo: When your iPhone Duo is closed, the palette is always used.
 
-The fixed bar over the example course's slides, on iPad, with the inks, the eraser and lasso, and the colour row:
+⟧The fixed bar, from the left: the inks, the eraser, the lasso, the laser pointer, the text highlighter and text boxes, then three widths and the colour row:
 
-![[iPad - Slides.jpg|460]]
+![[iPad - The fixed bar.jpg|560]]
+
+The floating palette. **…** at its end has its options:
+
+![[iPad - The floating palette.jpg|460]]
 
 ## The tools
 
@@ -59,6 +62,6 @@ With **Hold to Make a Shape** on, draw a line, circle, triangle or rectangle and
 
 ## Your hand on the page
 
-**Palm Rejection** keeps a hand resting on the page from scrolling, zooming or tapping while Apple Pencil writes. **Draw with Finger** lets a finger draw when you have no Pencil.
+**Palm Rejection** keeps a hand resting on the page from scrolling, zooming or tapping while Apple Pencil writes. **Draw with Finger** lets a finger draw when the Pencil is in the other room.
 
 Next: [[Notebooks and paper]].

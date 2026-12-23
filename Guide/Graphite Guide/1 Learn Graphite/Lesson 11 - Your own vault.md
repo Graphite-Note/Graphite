@@ -1,63 +1,27 @@
----
-lesson: 11
-tags:
-  - guide/learn
----
 # Lesson 11: Your own vault
 
-**You will learn** to make a vault for your own notes, choose where it lives, switch between vaults, and keep your notes safe.
+⟦video: your-own-vault⟧
+Last one. Until now you have been writing in this guide. Your notes deserve a home of their own.
 
-**Time:** about 5 minutes. **You need:** nothing. This is the last lesson.
+That home is called a **vault**. It is just a folder. Every note in it is an ordinary file you can see in ⟦iphone ipad duo: the Files app⟧⟦mac: the Finder⟧, and it belongs to you.
 
-## What a vault is
+1. ⟦iphone duo: In your files, tap the vault's name at the top⟧⟦ipad: Tap the vault's name at the bottom of your files⟧⟦mac: Click the vault's name at the bottom of your files⟧, then **Manage Vaults…**.
+2. Choose **Create New Vault**, and give it a name, such as *Notes*.
+3. Choose where it lives, then **Create**.
 
-A **vault** is a folder that Graphite keeps your notes in. Every note, notebook, drawing and photo in it is an ordinary file you can see in the Files app or the Finder. This guide is a vault. Your notes deserve one of their own. [[What a vault is]] explains why files are good for you.
+**Where should it live?** If you have more than one device, pick **iCloud Drive** with **Choose Folder…**, and your notes are on all of them. ⟦iphone ipad duo: If this is the only one, leave it as it is.⟧⟦mac: If this is the only one, your Documents folder is fine.⟧ [[Where a vault can live]] has more.
 
-## Make your vault
+To come back here, ⟦iphone ipad duo: tap⟧⟦mac: click⟧ the vault's name again and pick *Graphite Guide*.
 
-![[iPad - Welcome screen.jpg|420]]
+## Your turn
 
-1. Tap the vault's name at the bottom of the file list (on iPhone, the name at the top of the list) and choose **Manage Vaults…**. When no vault is open, Graphite shows its welcome screen instead.
-2. Choose **Create New Vault**.
-3. Type a **Vault name**, such as *Notes*.
-4. Choose where it lives with **Choose Folder…** (see below), then **Create**.
-
-Your new vault opens, empty and ready. Make your first note with **New**, as in [[Lesson 2 - Your first note|lesson 2]].
-
-## Where should it live?
-
-| Where | Good for |
-| --- | --- |
-| **On this device** (the default on iPad and iPhone: Files › On My iPad › Graphite) | Notes that stay on one device |
-| **iCloud Drive** | The same notes on your iPad, iPhone and Mac, kept in step by iCloud |
-| **Another drive or a USB stick** | Notes kept where you already keep your files |
-
-If you have more than one Apple device, choose **iCloud Drive**: open Graphite on each device, choose **Open Folder as Vault**, and pick the same folder. [[Where a vault can live]] explains each choice.
-
-## Switch between vaults
-
-Tap the vault's name and pick another. Keep the Graphite Guide as a second vault to come back to: it stays where it is.
-
-## Keep your notes safe
-
-- **Undo** takes back the last changes, in a note or in the file list.
-- **File Recovery** keeps earlier versions of every note on the device: the note's **•••** menu › **File Recovery…**.
-- **A copy of the folder** is the best backup: iCloud Drive, Time Machine on the Mac, or a copy on another drive.
-
-[[Backups]] shows each one.
-
-## Try it
-
-- [ ] Make a vault of your own and write one note in it.
-- [ ] Switch back to the Graphite Guide, then to your vault again.
-- [ ] Find your vault's folder in the Files app or the Finder.
+- [ ] Make a vault of your own, and write one note in it.
+- [ ] Switch back to this guide, then to your vault again.
 
 ## You did it
 
-That is everything you need every day. When you want more:
+That is everything you need for every day. When you get curious:
 
-- [[What Graphite can do]]: the tour of everything else, with pictures.
-- [[Everything you can learn]]: find the page for one particular task.
-- [[Everyday examples]]: real collections of notes to copy ideas from.
-
-[[Learn Graphite|Back to all the lessons]]
+- [[What Graphite can do]] shows the rest, on one page.
+- [[Ideas for you]] has things other people keep in Graphite.
+- [[Backups]] is worth five minutes, once you have notes you would hate to lose.

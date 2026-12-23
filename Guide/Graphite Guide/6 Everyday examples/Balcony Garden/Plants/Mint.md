@@ -1,5 +1,4 @@
 ---
-icon: 🍃
 stage: growing
 sown: 2026-05-10
 harvest: May to October

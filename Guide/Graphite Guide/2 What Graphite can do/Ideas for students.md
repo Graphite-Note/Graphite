@@ -1,7 +1,3 @@
----
-tags:
-  - guide/ideas
----
 # Ideas for students
 
 > Handwriting and typed notes in one place, next to the slides, linked to everything else.
@@ -9,12 +5,14 @@ tags:
 **This is for you if** you like writing by hand *and* typing, or switch between them depending on the class. Most apps make you pick one. Graphite keeps both side by side, as ordinary files.
 
 ### Write on the slides, type around them
-Import the lecture's PDF and write straight on the slides with Apple Pencil while the professor talks. Put the slide you are talking about inside your typed note with `![[Week 1 slides.pdf#page=3]]`, and your ink shows there too.
-**See it:** [[Week 1 - Voltage and current]] · **How:** [[Writing on slides]]
+Import the lecture's PDF and ⟦ipad duo: write straight on the slides with Apple Pencil⟧⟦iphone: highlight what matters⟧⟦mac: highlight and note on the slides⟧ while the professor talks. Put the slide you are talking about inside your typed note with `![[Week 1 slides.pdf#page=3]]`, and your marks show there too.
+**See it:** [[Week 1 - Voltage and current]] · **How:** ⟦ipad duo: [[Writing on slides]]⟧⟦iphone: [[Reading and highlighting PDFs]]⟧⟦mac: [[PDF markup on the Mac]]⟧
 
-### Maths by hand, maths in type
+⟦iphone ipad duo: ### Maths by hand, maths in type
 Derive it by hand in a drawing inside the note, then write the result in LaTeX so it is searchable: $V = IR$.
-**See it:** [[Week 2 - Capacitors]] · **How:** [[Drawings in notes]], [[Math]]
+**See it:** [[Week 2 - Capacitors]] · **How:** [[Drawings in notes]], [[Math]]⟧⟦mac: ### Maths in type
+Write formulas in LaTeX, so they are searchable: $V = IR$.
+**See it:** [[Week 2 - Capacitors]] · **How:** [[Math]]⟧
 
 ### Record the lecture while you write
 Start a recording and keep writing: notes, PDFs and drawings, while it records. Listen back to the part you missed.

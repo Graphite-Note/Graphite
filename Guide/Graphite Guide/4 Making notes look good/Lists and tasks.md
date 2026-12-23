@@ -1,7 +1,3 @@
----
-tags:
-  - guide/markdown
----
 # Lists and tasks
 
 ## Bullets and numbers
@@ -47,10 +43,10 @@ Press Return at the end of an item and the next one starts by itself. Tab moves 
 - [x] Ask Sam for the guidebook
 - [ ] Read week 2 before Tuesday
 
-Tap (on the Mac, click) a box to tick it, while writing, while reading, and even inside an embedded note. With a keyboard, ⌘L ticks the task the cursor is on.
+⟦iphone ipad duo: Tap⟧⟦mac: Click⟧ a box to tick it, while writing, while reading, and even inside an embedded note. With a keyboard, ⌘L ticks the task the cursor is on.
 
 **Find every open task.** Search for `task-todo:` to list every unticked task in the vault, or `task-todo: Lisbon` for the ones about the trip.
 
 ## Folding
 
-A heading or a list item with something under it has a small arrow beside it. Tap it to fold away what is under it. **Fold All** and **Unfold All** are in the Command Palette.
+A heading or a list item with something under it has a small arrow beside it. Tap it to fold away what is under it. **Fold All** and **Unfold All** are in ⟦iphone duo: **Commands**, above the keyboard⟧⟦ipad mac: the Command Palette⟧.

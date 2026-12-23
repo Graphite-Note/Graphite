@@ -1,6 +1,5 @@
 ---
-tags:
-  - guide/handwriting
+devices: [ipad, duo]
 ---
 # Handwriting and PDFs
 
@@ -16,11 +15,9 @@ Both use the same tools: [[Pencil tools]].
 | [[Drawings in notes]] | Draw, insert, edit later; PNG, PDF or SVG |
 | [[Pencil tools]] | Pens, colours arranged by dragging, the lasso, shapes, the eraser, palm rejection |
 | [[Notebooks and paper]] | New notebooks, paper templates, pages, bookmarks |
-| [[Writing on slides]] | Ink, highlights and text boxes on any PDF, slides in notes, sections of notes on slides |
+| [[Writing on slides]] | Ink, highlights and text boxes on any PDF |
+| [[Slides in your notes]] | A slide inside a note, a piece of a note on a slide |
 | [[Recording a lecture]] | Audio or video while you write |
 | [[Read aloud]] | Notes and PDFs read to you, each word highlighted |
-| [[PDF markup on the Mac]] | Highlight, draw, text boxes, signatures and shapes with a mouse or trackpad |
-
-On the Mac there is no Pencil, but everything written on the iPad shows there, and PDFs have their own [[PDF markup on the Mac|markup row]].
 
 The example course, [[Everyday Electronics]], uses all of it: slides with notes written on them, a notebook, and a drawing in the lecture notes.

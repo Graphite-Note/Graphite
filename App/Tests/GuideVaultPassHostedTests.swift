@@ -29,7 +29,7 @@ final class GuideVaultPassHostedTests: XCTestCase {
     private func pass(_ topLevelNames: Set<String>) async throws {
         // Returns rather than skipping: the suites' skip count may not rise (FR-93), and this is not a missing capability.
         guard ProcessInfo.processInfo.environment[ReleaseVaultPass.switchVariable] == "1" else { return print(ReleaseVaultPass.skipReason) }
-        let pass = try await ReleaseVaultPass.open(for: self, vault: FixtureFolders.guideVault)
+        let pass = try await ReleaseVaultPass.open(for: self, vault: FixtureFolders.guideVault(ofDevice: GuideDevice.current.name))
         try await pass.runFiles(inTopLevel: topLevelNames)
         pass.printReport()
         XCTAssertGreaterThan(pass.openedFileCount, 20, "The pass found the guide's files.")

@@ -50,6 +50,22 @@ final class VaultURITests: XCTestCase {
         }
     }
 
+    func testTheGuideLinkNamesTheDeviceWhoseGuideItOpens() {
+        for device in GuideDevice.allCases {
+            XCTAssertEqual(uri("graphite://guide?device=\(device.rawValue)"), VaultURI(vault: nil, action: .guide(file: nil, freshCopy: false, device: device)))
+            XCTAssertEqual(VaultURI.guideLink(to: "Start here", device: device).flatMap(VaultURI.init(url:)),
+                           VaultURI(vault: nil, action: .guide(file: "Start here", freshCopy: false, device: device)))
+        }
+        XCTAssertEqual(uri("graphite://guide?device=toaster"), VaultURI(vault: nil, action: .guide(file: nil, freshCopy: false)), "This device's guide.")
+    }
+
+    func testTheModelIdentifierTellsAPhoneThatOpensFromOneThatDoesNot() {
+        XCTAssertEqual(GuideDevice(modelIdentifier: "iPhone19,4", isPhone: true), .iPhoneDuo)
+        XCTAssertEqual(GuideDevice(modelIdentifier: "iPhone18,1", isPhone: true), .iPhone)
+        XCTAssertEqual(GuideDevice(modelIdentifier: "iPad17,3", isPhone: false), .iPad)
+        XCTAssertEqual(GuideDevice(modelIdentifier: "?", isPhone: true), .iPhone)
+    }
+
     func testReadsNewNotes() {
         XCTAssertEqual(uri("graphite://new?vault=Inbox&name=Idea&content=Buy%20milk%0Aand%20bread"),
                        VaultURI(vault: "Inbox", action: .new(name: "Idea", file: nil, path: nil, content: "Buy milk\nand bread", opensNote: true, mode: .unique)))

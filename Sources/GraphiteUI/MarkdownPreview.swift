@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.133
+ * Version: 0.134
  * Date: 22/12/2026
  */
 
@@ -307,8 +307,8 @@ enum GraphiteOpenLink {
     }
 }
 
-/// A note's reading-view blocks, and whether any Wikilink embed in its text could not be
-/// found, so the note is built again once the index knows more files.
+/// A note's reading-view blocks, and whether any Wikilink embed in its text, its cover or its
+/// picture icon could not be found, so the note is built again once the index knows more files.
 struct ReadingViewBuild: Sendable {
     let blocks: [RenderedBlock]
     let hasUnresolvedEmbeds: Bool
@@ -395,7 +395,8 @@ actor ReadingViewBuilder {
     private let imageService = ImageFileService()
     /// The note being built; blocks of a note it embeds are built with that note's path.
     private var hostNote: VaultPath?
-    private var hasUnresolvedEmbeds = false
+    /// Whether an embed, the cover or the picture icon names a file not found yet.
+    var hasUnresolvedEmbeds = false
     /// The audio files played inside text, whose players the note keeps as it does a block's.
     private var inlineAudioLocations: Set<URL> = []
     /// Heading anchors given to a heading already, so only the first heading with an anchor

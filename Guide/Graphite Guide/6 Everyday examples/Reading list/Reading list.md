@@ -1,7 +1,3 @@
----
-tags:
-  - guide/examples
----
 # Reading list
 
 Books to read, being read and finished, each a note with a cover, an author, a status and your thoughts. The books and their authors are made up for this guide.

@@ -7,8 +7,8 @@
  *              callout's paragraphs as blocks of their own; lines of an icon and a link stay on one line.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 14/12/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -79,6 +79,11 @@ final class ReadingCoverTests: XCTestCase {
         configuration.drawsCover = true
         let missing = try await build("---\nbanner: \"[[Missing.png]]\"\n---\n", configuration: configuration)
         XCTAssertNil(missing.pageLook.cover)
+        XCTAssertTrue(missing.hasUnresolvedEmbeds, "Built again once the index knows more files.")
+        configuration.drawsPageLook = true
+        let missingIcon = try await build("---\nicon: \"[[Missing.png]]\"\n---\n", configuration: configuration)
+        XCTAssertNil(missingIcon.pageLook.icon)
+        XCTAssertTrue(missingIcon.hasUnresolvedEmbeds)
         let note = try await build("---\nbanner: \"[[Lab]]\"\n---\n", configuration: configuration)
         XCTAssertNil(note.pageLook.cover, "A note is not a picture.")
         let none = try await build("No frontmatter.", configuration: configuration)

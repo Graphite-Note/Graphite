@@ -1,7 +1,3 @@
----
-tags:
-  - guide/new-to-files
----
 # What the files are
 
 Every kind of thing you make in Graphite is a file type that other apps already know.
@@ -23,11 +19,11 @@ Graphite shows it formatted as you type: the heading big, the bold word bold, th
 
 ## Notebooks and slides are PDF
 
-A handwritten notebook is a PDF. Its pages carry their paper (blank, dotted, squared, ruled, Cornell and more) and your ink is saved as standard PDF annotations, so Preview, Acrobat and Obsidian show what you wrote. Slides and papers you write on stay PDFs too. See [[Notebooks and paper]] and [[Writing on slides]].
+A handwritten notebook is a PDF. Its pages carry their paper (blank, dotted, squared, ruled, Cornell and more) and your ink is saved as standard PDF annotations, so Preview, Acrobat and Obsidian show what you wrote. Slides and papers you write on stay PDFs too. See ⟦ipad duo: [[Notebooks and paper]] and [[Writing on slides]]⟧⟦iphone: [[Reading and highlighting PDFs]]⟧⟦mac: [[PDF markup on the Mac]]⟧.
 
 ## Drawings are pictures
 
-A drawing inside a note is a picture file, PNG by default (or PDF or SVG, in Settings › Pencil Drawings › **Save Drawings As**). Graphite keeps your strokes inside the file, so you can open it again and change it stroke by stroke; every other app simply sees a picture. See [[Drawings in notes]].
+A drawing inside a note is a picture file, PNG by default (or PDF or SVG, in Settings › ⟦iphone duo: Drawings⟧⟦ipad mac: Pencil Drawings⟧ › **Save Drawings As**). Graphite keeps your strokes inside the file, so you can open it again and change it stroke by stroke; every other app simply sees a picture.⟦iphone ipad duo:  See [[Drawings in notes]].⟧
 
 ## Recordings are audio or video
 

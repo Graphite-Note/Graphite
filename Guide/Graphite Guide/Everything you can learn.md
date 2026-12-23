@@ -1,8 +1,3 @@
----
-aliases:
-  - Index
-  - What do you want to do
----
 # Everything you can learn
 
 Every task this guide teaches, in plain words, grouped by what you are trying to do. Find your task, then pick how you like to learn:
@@ -11,11 +6,11 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 - **All the details**: everything about it, with the syntax and every option.
 - **Try it**: a finished example in this guide that already uses it.
 
-**Faster than scrolling.** Search this page for a word: on iPad and the Mac press ⌘F, and on iPhone tap **Commands** in the bar above the keyboard › **Find in Note**. Or search the whole guide: [[Lesson 9 - Finding anything]].
+**Faster than scrolling.** Search this page for a word: ⟦ipad mac: press ⌘F.⟧⟦iphone duo: tap **Commands** in the bar above the keyboard › **Find in Note**.⟧ Or search the whole guide: [[Lesson 9 - Finding anything]].
 
 **Not sure what to use it for yet?** Start from who you are: [[Ideas for you]] has ideas and finished examples for students, cooks, travellers, small businesses, families and more.
 
-## ~={#337EA9}Getting started=~
+## Getting started
 
 | I want to… | Lesson | All the details | Try it |
 | --- | --- | --- | --- |
@@ -27,7 +22,7 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 | Make my own vault | [[Lesson 11 - Your own vault\|Lesson 11]] | [[What a vault is]] | |
 | Keep my notes in iCloud Drive or another drive | [[Lesson 11 - Your own vault\|Lesson 11]] | [[Where a vault can live]] | |
 
-## ~={#D44C47}Writing and formatting=~
+## Writing and formatting
 
 | I want to… | Lesson | All the details | Try it |
 | --- | --- | --- | --- |
@@ -44,26 +39,28 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 | Insert anything by typing `/` | | [[Editing faster]] | [[Practice note]] |
 | Move a paragraph or turn it into a heading or a callout | | [[Editing faster]] | [[Practice note]] |
 | Find and replace a word | | [[Editing faster]] | |
-| Make a page like a Notion page, with a cover, an icon and columns | | [[Building a dashboard]] | [[Campus Courier]] |
+| Make a page like a Notion page, with a cover, an icon and columns | | [[Building a dashboard]] | [[Signals and Sound]] |
 
-## ~={#D9730D}Handwriting and PDFs=~
+## ⟦ipad duo: Handwriting and PDFs⟧⟦iphone mac: PDFs and recordings⟧
 
 | I want to… | Lesson | All the details | Try it |
 | --- | --- | --- | --- |
-| Draw inside a note | [[Lesson 6 - Writing by hand\|Lesson 6]] | [[Drawings in notes]] | [[Week 2 - Capacitors]] |
+⟦ipad duo: | Draw inside a note | [[Lesson 6 - Writing by hand\|Lesson 6]] | [[Drawings in notes]] | [[Week 2 - Capacitors]] |
 | Choose pens, colours and the eraser | [[Lesson 6 - Writing by hand\|Lesson 6]] | [[Pencil tools]] | [[Practice note]] |
 | Select handwriting and move it | [[Lesson 6 - Writing by hand\|Lesson 6]] | [[Pencil tools]] | |
 | Draw a clean circle, line or arrow | | [[Pencil tools]] | |
 | Make a notebook with lined or squared paper | [[Lesson 7 - Notebooks and PDFs\|Lesson 7]] | [[Notebooks and paper]] | [[Everyday Electronics]] |
 | Write on lecture slides or a PDF | [[Lesson 7 - Notebooks and PDFs\|Lesson 7]] | [[Writing on slides]] | [[Everyday Electronics]] |
 | Highlight text in a PDF | [[Lesson 7 - Notebooks and PDFs\|Lesson 7]] | [[Writing on slides]] | |
-| Mark up a PDF on the Mac | | [[PDF markup on the Mac]] | |
-| Add, move or delete pages | | [[Notebooks and paper]] | |
-| Put a slide inside my lecture note | | [[Writing on slides]] | [[Week 1 - Voltage and current]] |
-| Record a lecture while I write | | [[Recording a lecture]] | |
+| Add, move or delete pages | | [[Notebooks and paper]] | |⟧⟦iphone: | Sketch something inside a note | [[Lesson 6 - Drawing with a finger\|Lesson 6]] | [[Drawings in notes]] | [[Week 2 - Capacitors]] |
+| Highlight text in a PDF | [[Lesson 7 - PDFs in your pocket\|Lesson 7]] | [[Reading and highlighting PDFs]] | [[Everyday Electronics]] |
+| Fill in a form | | [[Reading and highlighting PDFs]] | |⟧⟦mac: | Highlight, draw and type on a PDF | [[Lesson 6 - Marking up a PDF\|Lesson 6]] | [[PDF markup on the Mac]] | [[Everyday Electronics]] |
+| Sign a PDF | | [[PDF markup on the Mac]] | |⟧
+| Put a slide inside my lecture note | | [[Slides in your notes]] | [[Week 1 - Voltage and current]] |
+| Record a lecture while I take notes | | [[Recording a lecture]] | |
 | Have a note or a PDF read aloud to me | | [[Read aloud]] | |
 
-## ~={#9F6B53}Pictures and files=~
+## Pictures and files
 
 | I want to… | Lesson | All the details | Try it |
 | --- | --- | --- | --- |
@@ -73,7 +70,7 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 | Show a PDF or another note inside a note | | [[Pictures and embeds]] | [[Week 1 - Voltage and current]] |
 | Save a note's pictures to Photos | | [[Presenting and exporting]] | |
 
-## ~={#448361}Connecting and organising=~
+## Connecting and organising
 
 | I want to… | Lesson | All the details | Try it |
 | --- | --- | --- | --- |
@@ -94,7 +91,7 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 | Add a line to today's note without opening Graphite | | [[Quick capture and calendar]] | |
 | Put my calendar's events or reminders in a note | | [[Quick capture and calendar]] | |
 
-## ~={#9065B0}Sharing and presenting=~
+## Sharing and presenting
 
 | I want to… | Lesson | All the details | Try it |
 | --- | --- | --- | --- |
@@ -103,17 +100,17 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 | Share a folder with a friend or a team | | [[Sharing a folder]] | [[Recipes]], [[Travel journal]] |
 | Use Obsidian on the same notes | | [[Using both apps]] | |
 
-## ~={#CB912F}Making it yours=~
+## Making it yours
 
 | I want to… | Lesson | All the details | Try it |
 | --- | --- | --- | --- |
 | Change how Graphite looks | | [[Themes and snippets]] | |
 | Turn features on or off | | [[Plugins]] | |
 | See my files as a list or as a library of thumbnails | | [[Library and list]] | |
-| Work with tabs, two notes side by side, or several windows | | [[Library and list]] | |
-| Learn the keyboard shortcuts | | [[Keyboard shortcuts]] | |
+| Work with tabs⟦ipad mac: , two notes side by side, or several windows⟧⟦duo:  and two notes side by side⟧ | | [[Library and list]] | |
+⟦mac: | Learn the keyboard shortcuts | [[Lesson 7 - Hands on the keyboard\|Lesson 7]] | [[Keyboard shortcuts]] | |⟧⟦ipad duo: | Learn the keyboard shortcuts | | [[Keyboard shortcuts]] | |⟧
 
-## ~={#787774}Moving in=~
+## Moving in
 
 | I want to… | Lesson | All the details | Try it |
 | --- | --- | --- | --- |

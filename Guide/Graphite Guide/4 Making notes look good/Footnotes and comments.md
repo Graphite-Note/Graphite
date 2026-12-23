@@ -1,7 +1,3 @@
----
-tags:
-  - guide/markdown
----
 # Footnotes and comments
 
 ## Footnotes
@@ -20,7 +16,7 @@ Risotto wants a short-grain rice.[^rice] Stir it often.^[But not all the time.]
 
 [^rice]: Arborio or Carnaroli both work.
 
-The footnotes are listed at the end of the note when you read it. The **Footnotes** panel in the right sidebar lists them too.
+The footnotes are listed at the end of the note when you read it. ⟦iphone duo: **Links and Outline** › **Footnotes**⟧⟦ipad mac: The **Footnotes** panel in the right sidebar⟧ lists them too.
 
 ## Comments only you see
 

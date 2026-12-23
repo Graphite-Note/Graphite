@@ -240,9 +240,9 @@ struct SettingsView: View {
         switch page {
         case .general:
             // The Guide's own link, which reaches a window of notes on the Mac even when none is open.
-            GeneralSettingsPage(workspace: workspace, manageVaults: { dismiss(); manageVaults() }, openGuideVault: {
+            GeneralSettingsPage(workspace: workspace, manageVaults: { dismiss(); manageVaults() }, openGuideVault: { device in
                 dismiss()
-                if let link = VaultURI.guideLink(to: nil, freshCopy: false) { openURL(link) }
+                if let link = VaultURI.guideLink(to: nil, device: device) { openURL.openInThisApplication(link) }
             }, startGettingStartedTour: {
                 // Settings closes first: the tour points at the note's buttons, which Settings covers.
                 dismiss()
@@ -290,7 +290,7 @@ struct SettingsView: View {
 private struct GeneralSettingsPage: View {
     @Bindable var workspace: WorkspaceModel
     let manageVaults: () -> Void
-    let openGuideVault: () -> Void
+    let openGuideVault: (GuideDevice) -> Void
     let startGettingStartedTour: () -> Void
     @State private var showsWelcomeTour = false
     @State private var showsWhatsNew = false

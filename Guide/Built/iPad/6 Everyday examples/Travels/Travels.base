@@ -1,0 +1,43 @@
+filters:
+  and:
+    - file.hasTag("trip")
+properties:
+  file.name:
+    displayName: Trip
+  note.start:
+    displayName: From
+  note.end:
+    displayName: To
+  note.with:
+    displayName: With
+views:
+  - type: map
+    name: Map
+    coordinates: note.coordinates
+    order:
+      - file.name
+      - start
+      - with
+  - type: cards
+    name: Gallery
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 0.7
+    cardSize: 200
+    order:
+      - file.name
+      - start
+      - with
+    sort:
+      - property: start
+        direction: DESC
+  - type: table
+    name: List
+    order:
+      - file.name
+      - start
+      - end
+      - with
+    sort:
+      - property: start
+        direction: DESC

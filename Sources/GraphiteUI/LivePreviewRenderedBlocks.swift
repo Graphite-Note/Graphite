@@ -1088,7 +1088,7 @@ enum LivePreviewBlockHeightEstimate {
         case .mermaidDiagram: return 300
         // The tag gives the height, so the lines below are where they will stay before the page loads; the view's
         // vertical padding is the rest.
-        case .webFrame(let frame): return CGFloat(frame.shownHeight) + 8
+        case .webFrame(let frame): return CGFloat(frame.shownHeight(columnWidth: Double(columnWidth))) + 8
         // A row a `<tr>`, the header's included.
         case .htmlTable: return 40 * CGFloat(max(1, block.markdown.components(separatedBy: "<tr").count - 1)) + 16
         case .embed(let embed):

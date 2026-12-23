@@ -1,69 +1,38 @@
----
-lesson: 5
-tags:
-  - guide/learn
----
 # Lesson 5: Linking notes
 
-**You will learn** to link one note to another, and to see which notes link back.
+⟦video: linking-notes⟧
+This is where notes get interesting. ⟦iphone ipad duo: Tap⟧⟦mac: Click⟧ this: [[Pancakes]]. You just followed a link. Come back, and let's make one.
 
-**Time:** about 5 minutes. **You need:** two notes of your own, or the [[Practice note]].
+1. In the [[Practice note]], type two square brackets: `[[`
+2. Start typing a note's name, such as *tom*. A list appears.
+3. Pick **Tomato soup**. Done, that is a link.
 
-## Why link?
+⟦iphone: **Link to Note** in the bar above the keyboard does the same, without the brackets.
 
-A folder puts a note in one place. A link connects it to every place it belongs: a recipe to the dinner where you made it, a lecture to the exam it is for, a book to the friend who lent it to you. Following links, you move through your notes the way you think, not the way they are filed.
+⟧⟦ipad: **Link to note** in the bar above the keyboard does the same, without the brackets.
 
-## Make a link
+⟧Why bother? A folder puts a note in one place. Links let a recipe belong to the dinner you made it for, *and* the trip where you first ate it.
 
-Type two square brackets, `[[`, and start typing a note's name. A list of matching notes appears: pick one. Graphite writes the link for you:
+**No such note yet?** Link to it anyway, `[[Holiday ideas]]` say. ⟦iphone ipad duo: Tap⟧⟦mac: Click⟧ the link, and Graphite makes the note.
 
-```
-I made [[Pancakes]] for breakfast.
-```
+## Links work backwards too
 
-It looks like this: I made [[Pancakes]] for breakfast. Tap it to open the note.
-
-> [!iphone]- iPhone
-> **Link to Note** in the bar above the keyboard does the same without typing the brackets.
-
-> [!ipad]- iPad
-> **Link to note** in the bar above the keyboard.
-
-**Link to a note that does not exist yet.** Type a name no note has, such as `[[Holiday ideas]]`. Tapping the link makes that note. It is a quick way to start a note while you write another.
-
-## See what links back
-
-Every link works both ways. Open [[Pancakes]], then:
+Open [[Pancakes]] and see which notes mention it:
 
 > [!iphone]- iPhone
 > Tap **Links and Outline** at the bottom left.
 
 > [!ipad]- iPad
-> Tap **Inspector** at the top right and choose **Backlinks** (the arrow that turns back).
+> Tap **Inspector** at the top right, then **Backlinks** (the arrow that turns back).
+>
+> ![[iPad - Backlinks.jpg|480]]
 
 > [!mac]- Mac
-> Click **Inspector** at the top right and choose **Backlinks** (the arrow that turns back).
+> Click **Inspector** at the top right, then **Backlinks** (the arrow that turns back).
 
-![[iPad - Backlinks.jpg|560]]
+## Your turn
 
-Under **Linked Mentions**, Backlinks lists every note that links to this one, with the line where each link is. Below them, **Unlinked Mentions** lists notes that name this one without a link yet.
+- [ ] In the [[Practice note]], link to [[Tomato soup]], and follow the link.
+- [ ] Look at what links to *Tomato soup*. Your Practice note is there.
 
-## Show a note inside another
-
-Put `!` before a link and the whole note shows inside yours, not just its name:
-
-```
-![[Soil and pots]]
-```
-
-Change the original, and every note that shows it shows the change. It works for pictures and PDF pages too: see [[Pictures and embeds]].
-
-## Try it
-
-- [ ] In the [[Practice note]], link to [[Tomato soup]] and tap the link.
-- [ ] Open the Backlinks of *Tomato soup* and find the Practice note there.
-- [ ] Make a link to a note that does not exist yet, and tap it to make the note.
-
-More: [[Links and backlinks]], and [[Graph and map]], which draws all your links as a picture.
-
-**Next:** [[Lesson 6 - Writing by hand]] · [[Learn Graphite|All the lessons]]
+**Next:** ⟦iphone: [[Lesson 6 - Drawing with a finger]]⟧⟦ipad duo: [[Lesson 6 - Writing by hand]]⟧⟦mac: [[Lesson 6 - Marking up a PDF]]⟧

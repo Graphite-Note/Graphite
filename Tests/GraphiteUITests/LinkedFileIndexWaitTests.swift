@@ -2,12 +2,12 @@
  * File: LinkedFileIndexWaitTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: A link that arrives before the vault is read opens its note as soon as the scan has found it, and says the
- *              note is missing once the scan ended or a person would no longer wait.
+ * Description: A link that arrives before the vault is read opens a note at the path it writes at once and any other as
+ *              soon as the scan has found it, and says the note is missing once the scan ended or a person would no longer wait.
  *
  * Authors: Bahey Shalash
- * Version: 0.01
- * Date: 21/12/2026
+ * Version: 0.02
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -21,8 +21,8 @@ import GraphiteTestSupport
 final class LinkedFileIndexWaitTests: XCTestCase {
     private let clock = ManualClock()
 
-    /// A workspace whose vault has a note its index has not read.
-    private func makeUnreadWorkspace(files: [String: String] = ["Target.md": "The linked note."]) throws -> (WorkspaceModel, VaultIndex, URL) {
+    /// A workspace whose vault has a note its index has not read, in a folder the link does not name.
+    private func makeUnreadWorkspace(files: [String: String] = ["Notes/Target.md": "The linked note."]) throws -> (WorkspaceModel, VaultIndex, URL) {
         let vault = try TemporaryVault.make(prefix: "LinkedFileWait", files: files, for: self).root.resolvingSymlinksInPath()
         let indexFolder = try TemporaryVault.make(prefix: "LinkedFileWaitIndex", for: self).root
         let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
@@ -42,8 +42,20 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         workspace.hasCompletedIndexScan = true
 
         let opened = await opening.value
-        XCTAssertEqual(opened, try VaultPath("Target.md"))
+        XCTAssertEqual(opened, try VaultPath("Notes/Target.md"))
         XCTAssertEqual(clock.now, .zero, "No time had to pass.")
+    }
+
+    /// The Guide vault's first opening said "No file in “Graphite Guide” matches “Start here”" when the scan of the new
+    /// folder took more than ten seconds, with the note there (2026-12-22).
+    func testANoteAtThePathTheLinkWritesOpensBeforeTheScanFindsIt() async throws {
+        let (workspace, _, _) = try makeUnreadWorkspace(files: ["Start here.md": "Welcome.", "1 Learn/Lesson 1.md": "## First\n\nA lesson."])
+        let start = await workspace.openLinkedFile("Start here")
+        XCTAssertEqual(start, try VaultPath("Start here.md"))
+        let lesson = await workspace.openLinkedFile("1 Learn/Lesson 1#First")
+        XCTAssertEqual(lesson, try VaultPath("1 Learn/Lesson 1.md"))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(clock.pendingSleepDurations, [], "Nothing was waited for.")
     }
 
     /// The link that starts the app made a second note at the vault's top.
@@ -80,5 +92,22 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         let opened = await opening.value
         XCTAssertNil(opened)
         XCTAssertNotNil(workspace.errorMessage)
+    }
+
+    /// The cover of the first note shown in a new vault stayed "Cover not found" (2026-12-22).
+    func testACoverWaitsForTheScanToFindItsPicture() async throws {
+        let (workspace, index, vault) = try makeUnreadWorkspace(files: ["Start here.md": "Welcome.", "Attachments/Cover.png": "A picture."])
+        let note = try VaultPath("Start here.md")
+        let finding = Task { await workspace.notePicture(.vaultFile(linkTarget: "Cover.png"), from: note) }
+        try await waitUntil("the cover waits for the scan") { self.clock.pendingSleepDurations.contains(.seconds(10)) }
+
+        _ = try await index.reconcile(root: vault)
+        workspace.hasCompletedIndexScan = true
+
+        let picture = await finding.value
+        let path = try VaultPath("Attachments/Cover.png")
+        XCTAssertEqual(picture, .vaultFile(path: path, location: try path.url(in: vault)))
+        let missing = await workspace.notePicture(.vaultFile(linkTarget: "Nowhere.png"), from: note)
+        XCTAssertNil(missing, "Once the scan has ended, a missing picture is said to be missing.")
     }
 }
