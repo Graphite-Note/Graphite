@@ -7,8 +7,8 @@
  *              every tab named, folders with their name and whether they are open, and touch targets of 44 points.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 10/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -17,8 +17,8 @@ import SwiftUI
 import GraphiteCore
 @testable import GraphiteUI
 
-/// The whole window at an iPhone's width, read through the accessibility tree as VoiceOver reads it. Needs an iPhone
-/// simulator: the file list takes its phone form only on a phone. Nothing plays sound.
+/// The whole window at an iPhone's width, read through the accessibility tree as VoiceOver reads it. Checks on an iPhone
+/// simulator: the file list takes its phone form only on a phone, and the iPad has nothing of it to check. Nothing plays sound.
 @MainActor
 final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
     /// The names SF Symbols read when nothing else names them: what the review heard where the list drew a folder icon, a
@@ -58,6 +58,7 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
     }
 
     func testNoDecorativeIconIsInTheTreeEvenAsAPartOfAnotherNode() async throws {
+        guard SettingsDevice.current == .phone else { return }
         let (_, controller) = try await openFileList(files: ["Recipes/Pancakes.md": "# Pancakes\n", "Soup.md": "# Soup\n"])
         let tree = labelsOfEveryNode(in: controller.view)
         for name in symbolDefaultNames {
@@ -66,6 +67,7 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
     }
 
     func testNoDecorativeIconIsReadAsAnElementOfItsOwn() async throws {
+        guard SettingsDevice.current == .phone else { return }
         let (_, controller) = try await openFileList(files: ["Recipes/Pancakes.md": "# Pancakes\n", "Soup.md": "# Soup\n"])
         let tree = labels(in: controller)
         for name in symbolDefaultNames {
@@ -74,6 +76,7 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
     }
 
     func testEveryTabIsNamedAndTheFolderReadsItsNameWhetherItIsOpenAndAnActionToOpenIt() async throws {
+        guard SettingsDevice.current == .phone else { return }
         let (_, controller) = try await openFileList(files: ["Recipes/Pancakes.md": "# Pancakes\n", "Soup.md": "# Soup\n"])
         let tree = labels(in: controller)
         for name in ["Files", "Tags", "Properties", "Bookmarks", "Calendar"] {
@@ -94,13 +97,36 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
         XCTAssertTrue((openFolder.accessibilityCustomActions ?? []).map(\.name).contains("Collapse"))
     }
 
+    /// HUNT-155 on the iPhone: while a search shows its results, no tab above them is chosen; a tap on a tab ends the search
+    /// and chooses that tab.
+    func testNoTabIsChosenWhileSearchingAndATapOnOneEndsTheSearch() async throws {
+        guard SettingsDevice.current == .phone else { return }
+        let (workspace, controller) = try await openFileList(files: ["Recipes/Pancakes.md": "# Pancakes\n"])
+        let tabNames = ["Files", "Tags", "Properties", "Bookmarks", "Calendar"]
+        func chosenTabs() -> [String] {
+            accessibilityElements(in: controller.view)
+                .filter { object in tabNames.contains(object.accessibilityLabel ?? "") && object.accessibilityTraits.contains(.selected) }
+                .compactMap(\.accessibilityLabel)
+        }
+        try await waitUntil("the Files tab is chosen before searching") { chosenTabs() == ["Files"] }
+
+        workspace.searchQuery = "pancakes"
+        try await waitUntil("no tab is chosen while the results show") { chosenTabs().isEmpty }
+
+        await follow(try await element(in: controller, "the Tags tab") { object in object.accessibilityLabel == "Tags" })
+        try await waitUntil("the tab tapped ends the search") { workspace.searchQuery.isEmpty }
+        try await waitUntil("that tab is chosen") { chosenTabs() == ["Tags"] }
+    }
+
     func testTheVaultTitleIsOneButtonNamedAfterTheVault() async throws {
+        guard SettingsDevice.current == .phone else { return }
         let (workspace, controller) = try await openFileList(files: ["Recipes/Pancakes.md": "# Pancakes\n"])
         let title = try await element(in: controller, "the vault title") { object in (object.accessibilityLabel ?? "").hasPrefix("Vault, ") }
         XCTAssertEqual(title.accessibilityLabel, "Vault, \(workspace.title)")
     }
 
     func testTheCalendarsMonthButtonsAndDayRowsAreAtLeast44PointsEachWay() async throws {
+        guard SettingsDevice.current == .phone else { return }
         let vault = try TemporaryVault.make(prefix: "FileListPhoneCalendar", files: ["Daily/2026-12-01.md": "# One\n"], for: self).root
         device.defaults.set(SidebarPanel.calendar.rawValue, forKey: SidebarPanelSettingKey.panel)
         let workspace = device.makeWorkspace()

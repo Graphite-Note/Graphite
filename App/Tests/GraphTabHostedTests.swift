@@ -7,8 +7,8 @@
  *              and dark on a small demo vault of made-up course notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -139,6 +139,8 @@ final class GraphTabHostedTests: SettingsHostedTestCase {
     /// The graph's button one tap from the file list, in the row of the panels, on the 11-inch
     /// iPad's narrow sidebar, turned and upright; before, it was in the bar's "…" menu.
     func testTheGraphButtonIsOneTapFromTheFileList() async throws {
+        // No iPhone has a window this wide with the iPad's sidebar in it; its list is checked below.
+        guard SettingsDevice.current == .pad else { return }
         let workspace = device.makeWorkspace()
         _ = try await openDemoVault(in: workspace)
         await workspace.open(try VaultPath("Signals/Sampling.md"))
@@ -153,6 +155,20 @@ final class GraphTabHostedTests: SettingsHostedTestCase {
             try await waitUntil("the graph's tab in front") { workspace.layout.activeTab.coreView == .graph }
             await workspace.open(try VaultPath("Signals/Sampling.md"))
         }
+    }
+
+    /// The same button in the bar over the iPhone's file list, at the list's right after the vault's name.
+    func testTheGraphButtonIsOneTapFromTheFileListOfAnIPhone() async throws {
+        guard SettingsDevice.current == .phone else { return }
+        let workspace = device.makeWorkspace()
+        _ = try await openDemoVault(in: workspace)
+        let controller = try host(GraphiteRootView(workspace: workspace), size: CGSize(width: 402, height: 874), horizontalSizeClass: .compact)
+        let graphButton = try await elementOnScreen(in: controller, "the Graph View button, in view") { object in
+            object.accessibilityLabel == "Graph View" && object.accessibilityTraits.contains(.button)
+        }
+        attachScreenshot(named: "File list on an iPhone")
+        await follow(graphButton)
+        try await waitUntil("the graph's tab in front") { workspace.layout.activeTab.coreView == .graph }
     }
 }
 #endif
