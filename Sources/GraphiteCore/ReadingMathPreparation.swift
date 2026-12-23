@@ -8,7 +8,7 @@ package enum ReadingMathPreparation {
     private static let tableDisplayMathPattern = ReadingMathPreparationPattern.tableDisplayMathPattern.compiled()
     /// `$$…$$` within a line, or inline `$…$` as `MarkdownInlineMathSyntax` reads it, in one
     /// pass over each line (`InlineMathRuleTests` holds the second half to that rule).
-    private static let mathSpanPattern = ReadingMathPreparationPattern.mathSpanPattern.compiled()
+    static let mathSpanPattern = ReadingMathPreparationPattern.mathSpanPattern.compiled()
     private static let quotePrefixPattern = ReadingMathPreparationPattern.quotePrefixPattern.compiled()
 
     /// A `$$…$$` inside a table row would render as a block and break the row, so it is

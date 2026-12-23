@@ -6,7 +6,7 @@
  *              tasks, callout fold keys, raw HTML, tags, reference links and nested heading links.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 23/12/2026
  */
 
@@ -77,6 +77,20 @@ final class ReadingBlockTextTests: XCTestCase {
         let noteWithoutFile = try await build("[![[Gone.png]]](https://example.com)")
         let missing = try XCTUnwrap(markdownRuns(noteWithoutFile.blocks).first)
         XCTAssertTrue(missing.contains("[Gone.png](https://example.com)"), "A link holds no other link: \(missing)")
+    }
+
+    func testAMarkdownEmbedOfASectionOrAViewWithASpaceShowsIt() async throws {
+        try Data("# Lecture\nIntro.\n\n## Second law\nHeat flows.\n\n## Later\nMore.\n".utf8).write(to: vault.appendingPathComponent("Lecture.md"))
+        try Data("views:\n  - type: table\n    name: This course\n".utf8).write(to: vault.appendingPathComponent("My Courses.base"))
+        let noteWithASection = try await build("![law](Lecture.md#Second%20law)")
+        guard case .transclusion(_, _, let heading, let body)? = noteWithASection.blocks.first else { return XCTFail("\(noteWithASection.blocks)") }
+        XCTAssertEqual(heading, "Second law")
+        let text = markdownRuns(body).joined(separator: "\n")
+        XCTAssertTrue(text.contains("Heat flows."), text)
+        XCTAssertFalse(text.contains("More."), text)
+        let noteWithABase = try await build("![My Courses](My%20Courses.base#This%20course)")
+        guard case .baseFile(_, _, let viewName)? = noteWithABase.blocks.first else { return XCTFail("\(noteWithABase.blocks)") }
+        XCTAssertEqual(viewName, "This course")
     }
 
     // MARK: Footnotes and tasks in a callout (HUNT-131, HUNT-135)

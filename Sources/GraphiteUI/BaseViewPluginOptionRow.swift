@@ -5,8 +5,8 @@
  * Description: One option of a view a community plugin draws, as a row of the view editor.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -34,12 +34,18 @@ struct BaseViewPluginOptionRow: View {
         return option.minimum ?? 0
     }
 
+    /// The value a typed text sets. An empty one takes the option out of the file, unless that would bring back the plugin's
+    /// default: then it is written, as the text was filled in again the moment its last letter was deleted.
+    static func value(ofText text: String, defaultValue: BaseViewOptionValue?) -> BaseViewOptionValue? {
+        text.isEmpty && [nil, .text("")].contains(defaultValue) ? nil : .text(text)
+    }
+
     var body: some View {
         switch option.kind {
         case .text:
             // Labelled apart: a form's text field shows its label only while it is empty.
             LabeledContent(option.displayName) {
-                TextField(option.displayName, text: Binding(get: { text }, set: { newText in value = newText.isEmpty ? nil : .text(newText) }))
+                TextField(option.displayName, text: Binding(get: { text }, set: { newText in value = Self.value(ofText: newText, defaultValue: option.defaultValue) }))
                     .multilineTextAlignment(.trailing)
             }
         case .toggle:

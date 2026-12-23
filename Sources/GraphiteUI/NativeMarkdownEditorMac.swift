@@ -1014,7 +1014,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             guard let blockRange = renderedBlocks.rangeOfBlock(withKey: key, editedBy: editor, in: textState.blockEntries, source: source) else { return }
             let placement = RenderedBlockCaretPlacement(beside: blockRange, side: side, in: source)
             if let lineBreakLocation = placement.lineBreakLocation {
-                replaceText(with: source.replacingCharacters(in: NSRange(location: lineBreakLocation, length: 0), with: "\n"), in: textView)
+                replaceText(with: source.replacingCharacters(in: NSRange(location: lineBreakLocation, length: 0), with: placement.lineBreak), in: textView)
             }
             textView.window?.makeFirstResponder(textView)
             textView.setSelectedRange(NSRange(location: placement.caretLocation, length: 0))

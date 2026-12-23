@@ -6,8 +6,8 @@
  *              pages share.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -60,19 +60,54 @@ extension WelcomeTourCopy {
         #endif
     }
 
-    /// Canvases are edited on iPad and iPhone; the Mac shows them.
-    static var canvasDetail: String {
+    /// The Mac's search is in the window's toolbar, not in the sidebar.
+    static var findingDetail: String {
+        let palettes = "The Quick Switcher (⌘O) opens a note by name, and the Command Palette (⌘P, or ⇧⌘P on the Mac) runs any command."
         #if os(macOS)
-        "Boards of notes, images and cards, saved as Obsidian .canvas files. Open them here; arrange them on iPad and iPhone."
+        return "Search every file from the field at the top right of the window. " + palettes
         #else
-        "Arrange notes, images and cards on a board, saved as an Obsidian .canvas file."
+        return "Search every file from the sidebar. " + palettes
         #endif
     }
 
-    /// The Mac's New Note button has a menu and no Import.
+    /// The Mac starts a recording from its menu bar: its toolbar shows no microphone.
+    static var recordingDetail: String {
+        #if os(macOS)
+        "Tools › Record Audio or Record Video records into the vault while you keep writing."
+        #else
+        "The microphone button records audio or video into the vault while you keep writing."
+        #endif
+    }
+
+    static var newBaseDetail: String {
+        #if os(macOS)
+        "New Base, in the New Note button's menu, makes one, and a note can embed it as it embeds another note."
+        #else
+        "New › Base makes one, and a note can embed it as it embeds another note."
+        #endif
+    }
+
+    static var dailyNoteDetail: String {
+        #if os(macOS)
+        "Insert a template into a note, or open today's daily note from the New Note button's menu."
+        #else
+        "Insert a template into a note, or open today's daily note from New."
+        #endif
+    }
+
+    /// The Mac has no choice of app icons.
+    static var appearanceDetail: String {
+        #if os(macOS)
+        "Light or dark, the accent color, fonts, and your vault's Obsidian theme and snippets."
+        #else
+        "Light or dark, the accent color, fonts, the app icon, and your vault's Obsidian theme and snippets."
+        #endif
+    }
+
+    /// The Mac's New Note button has a menu; a notebook, written in with Apple Pencil, is not made there.
     static var newItemDetail: String {
         #if os(macOS)
-        "The New Note button and its menu make a note, a notebook, a base, a canvas, today's daily note or a folder."
+        "The New Note button makes a note; its menu makes a canvas, a base, today's daily note or a folder, and imports PDFs and images."
         #else
         "The New button makes a note, a notebook, a canvas, a base or today's daily note, and imports PDFs and images."
         #endif

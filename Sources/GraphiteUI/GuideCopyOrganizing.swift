@@ -5,8 +5,8 @@
  * Description: The Guide's words for organizing a vault: folders, links, search, the command palette and bookmarks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 15/12/2026
+ * Version: 0.15
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -23,7 +23,7 @@ enum GuideOrganizingCopy {
         summary: "Search reads every note's name and text. Operators narrow it to a folder, a tag, a section or unfinished tasks.",
         steps: [
             GuideStep(forPlatform(touch: "Type in **Search** in the sidebar. With a keyboard, ⇧⌘F goes straight there.",
-                                  mac: "Type in **Search** at the top right of the window, or press ⇧⌘F.")),
+                                  mac: "Type in **Search Notes** at the top right of the window, or press ⇧⌘F.")),
             GuideStep("Narrow the search with operators. The search field suggests them as you type:",
                       example: "path:VLSI\nfolder:bati\ntag:#exam\nsection:Coefficients\ntask-todo:\n[course:VLSI 3]"),
             GuideStep("**folder:** finds folders by part of their name and lists them above the notes; with other words, " +
@@ -34,7 +34,7 @@ enum GuideOrganizingCopy {
                       "the list keeps what matches, with the folders above it open. Clear the field to see the whole list again.")
         ],
         tips: [forPlatform(touch: "To search inside the open note, use **Find in note** on the bar above the keyboard.",
-                           mac: "To search inside the open note, run **Search current file** in the Command Palette.")])
+                           mac: "To search inside the open note, choose Edit › **Find in Note…** or press ⌘F.")])
 
     static let quickSwitcherAndCommands = GuideTopicContent(
         systemImage: "command",
@@ -112,9 +112,14 @@ enum GuideOrganizingCopy {
                       "**Zoom to Fit** shows the whole board."),
             GuideStep("The **Write** button, a hand on a card, switches between arranging the board and only looking at it.")
         ], mac: [
-            GuideStep("Open a .canvas file from the sidebar to see it. " +
-                      "Drag to move around and pinch to zoom; **Zoom to Fit** shows the whole board."),
-            GuideStep("Making and editing canvases is on iPad and iPhone for now. A canvas made there, or in Obsidian, opens here.")
+            GuideStep("Open the menu of the **New Note** button › **New Canvas** and name it. It opens ready for arranging."),
+            GuideStep("The bar at the bottom adds things: **Add Text Card**, **Add Note from Vault**, **Add Media from Vault**, **Add Web Link** " +
+                      "and **Add Group**."),
+            GuideStep("Drag a card to move it, or its handles to resize it. " +
+                      "To connect two cards, select one and drag from the dot on its side to the other."),
+            GuideStep("With cards selected, the bar above them colors, duplicates, deletes and arranges them. ⌫ deletes them too."),
+            GuideStep("Scroll to move around and pinch, or scroll with ⌘ held, to zoom. **Zoom to Fit** shows the whole board."),
+            GuideStep("The **Write** button, a hand on a card, switches between arranging the board and only looking at it.")
         ]))
 
     static let graphAndMap = GuideTopicContent(
@@ -163,8 +168,10 @@ enum GuideOrganizingCopy {
             GuideStep(forPlatform(touch: "In a note, choose **More** › **Insert** › **Template…** and pick one. It goes in at the cursor.",
                                   mac: "In a note, choose **Insert** › **Template…** in the toolbar, or Edit › **Insert Template…**, and pick " +
                                        "one. It goes in at the cursor.")),
-            GuideStep("Start a note from one with **New** › **Note from Template**, and keep a note as a template with its **More** › " +
-                      "**File** › **Save as Template…**. A folder inside the templates folder is a group in both lists."),
+            GuideStep(forPlatform(touch: "Start a note from one with **New** › **Note from Template**, ",
+                                  mac: "Start a note from one with the menu of the **New Note** button › **New Note from Template…**, ") +
+                      "and keep a note as a template with its **More** › **File** › **Save as Template…**. " +
+                      "A folder inside the templates folder is a group in both lists."),
             GuideStep(forPlatform(touch: "For today's note, choose **New** › **Today's Daily Note**. It opens the note, or makes it first.",
                                   mac: "For today's note, open the menu of the **New Note** button › **Today's Daily Note**, or Go › **Today's " +
                                        "Daily Note**.")),

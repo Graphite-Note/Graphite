@@ -5,8 +5,8 @@
  * Description: The sheet that lists a note's saved snapshots, to read, restore or copy.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -170,7 +170,7 @@ private struct NoteSnapshotList: View {
 }
 
 /// A copy's text, read-only, with Restore and Copy.
-private struct SnapshotPreview: View {
+struct SnapshotPreview: View {
     @Bindable var workspace: WorkspaceModel
     let path: VaultPath
     let snapshot: FileRecoveryStore.Snapshot
@@ -181,38 +181,32 @@ private struct SnapshotPreview: View {
     private var text: String? { reading.value }
 
     var body: some View {
-        ScrollView {
-            Text(text ?? "")
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
-        }
-        .overlay {
-            switch reading {
-            case .reading: ProgressView()
-            case .failed(let reason): FileRecoveryReadFailure(title: "This Snapshot Could Not Be Read", reason: reason) { await loadText() }
-            case .read: EmptyView()
+        PlainTextReader(text: text ?? "", padding: 20)
+            .overlay {
+                switch reading {
+                case .reading: ProgressView()
+                case .failed(let reason): FileRecoveryReadFailure(title: "This Snapshot Could Not Be Read", reason: reason) { await loadText() }
+                case .read: EmptyView()
+                }
             }
-        }
-        .navigationTitle(snapshot.date.formatted(date: .abbreviated, time: .shortened))
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Copy", systemImage: "doc.on.doc") { if let text { Pasteboard.copy(text) } }
-                    .disabled(text == nil)
-                Button("Restore", systemImage: "arrow.uturn.backward") { isConfirmingRestore = true }
-                    .disabled(text == nil)
+            .navigationTitle(snapshot.date.formatted(date: .abbreviated, time: .shortened))
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Copy", systemImage: "doc.on.doc") { if let text { Pasteboard.copy(text) } }
+                        .disabled(text == nil)
+                    Button("Restore", systemImage: "arrow.uturn.backward") { isConfirmingRestore = true }
+                        .disabled(text == nil)
+                }
             }
-        }
-        .confirmationDialog(restoreQuestion, isPresented: $isConfirmingRestore, titleVisibility: .visible) {
-            Button("Restore This Version") {
-                close()
-                Task { await workspace.restore(snapshot, of: path) }
+            .confirmationDialog(restoreQuestion, isPresented: $isConfirmingRestore, titleVisibility: .visible) {
+                Button("Restore This Version") {
+                    close()
+                    Task { await workspace.restore(snapshot, of: path) }
+                }
+            } message: {
+                Text(restoreExplanation)
             }
-        } message: {
-            Text(restoreExplanation)
-        }
-        .task { await loadText() }
+            .task { await loadText() }
     }
 
     private func loadText() async {

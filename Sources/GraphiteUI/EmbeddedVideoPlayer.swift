@@ -7,8 +7,8 @@
  *              while it plays.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import AVFoundation
@@ -34,6 +34,8 @@ struct EmbeddedMediaPlayer: View {
     @State private var isInCloud = false
     /// The cloud refused the last Offload, as it does for a file it has not finished syncing; said in the bar.
     @State private var offloadWasRefused = false
+    /// The last download left the video in the cloud, as without a connection; said in the bar until it is tried again.
+    @State private var downloadFailed = false
 
     enum Transfer: Equatable {
         /// Downloading, then playing: Play on a video only the cloud had.
@@ -79,7 +81,7 @@ struct EmbeddedMediaPlayer: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.3)))
                 .modifier(EmbeddedVideoMenuPlacement(video: location, player: shownPlayer, state: { menuState }, perform: perform))
             } else {
-                unplayableNotice
+                UnplayableVideoNotice(location: location)
             }
         }
         // A player the picture viewer made for this video, which plays on in the note once the viewer closes on it.
@@ -88,7 +90,7 @@ struct EmbeddedMediaPlayer: View {
         }
         .task(id: location) {
             if playback?.plays(location) != true { playback = mediaPlayers?.existingPlayback(for: location) }
-            if loadedPosterLocation != location { transfer = nil; offloadWasRefused = false }
+            if loadedPosterLocation != location { transfer = nil; offloadWasRefused = false; downloadFailed = false }
             await readPoster()
         }
         .onDisappear {
@@ -201,12 +203,18 @@ struct EmbeddedMediaPlayer: View {
             if offloadWasRefused {
                 Text("\(cloudName == "iCloud" ? "iCloud" : "The cloud") is still syncing it")
             } else if needsDownload {
-                Text("In \(cloudName)")
+                Text(Self.cloudOnlyWords(cloudName: cloudName, downloadFailed: downloadFailed))
             } else if let durationSeconds = poster?.durationSeconds {
                 Text(Duration.seconds(durationSeconds).formatted(.time(pattern: durationSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond)))
                     .monospacedDigit()
             }
         }
+    }
+
+    /// What the bar says of a video only the cloud has: where it is, or that it could not be downloaded, without which a
+    /// failed download looked as if the click had not been heard.
+    static func cloudOnlyWords(cloudName: String, downloadFailed: Bool) -> String {
+        downloadFailed ? "Couldn't download it from \(cloudName)" : "In \(cloudName)"
     }
 
     /// A fingertip's target on the iPhone and the iPad; the pointer's on the Mac.
@@ -295,13 +303,17 @@ struct EmbeddedMediaPlayer: View {
         var downloadedToPlay = false
         if needsDownload || EmbeddedMediaDownload.isNotDownloaded(playedLocation) {
             transfer = downloading
+            downloadFailed = false
             await EmbeddedMediaDownload.makeLocal(playedLocation, evenWhenDownloaded: true)
             let readPoster = await EmbeddedVideoPosters.shared.poster(for: playedLocation, wasJustDownloaded: true)
             guard playedLocation == location else { return nil }
             transfer = nil
             loadedPoster = readPoster
             loadedPosterLocation = playedLocation
-            guard readPoster.availability == .playable else { return nil }
+            guard readPoster.availability == .playable else {
+                downloadFailed = readPoster.availability == .inCloud
+                return nil
+            }
             downloadedToPlay = true
         }
         let newPlayback: EmbeddedMediaPlayback
@@ -320,9 +332,11 @@ struct EmbeddedMediaPlayer: View {
     private func download() async {
         let downloadedLocation = location
         transfer = .downloading
+        downloadFailed = false
         if let videoDownloads { await videoDownloads.download(downloadedLocation) } else { await EmbeddedMediaDownload.makeLocal(downloadedLocation) }
         guard downloadedLocation == location else { return }
         transfer = nil
+        downloadFailed = EmbeddedMediaDownload.isNotDownloaded(downloadedLocation)
         await readPoster()
     }
 
@@ -331,11 +345,12 @@ struct EmbeddedMediaPlayer: View {
     private func keepDownloaded(_ isKept: Bool, videoDownloads: VideoDownloads) async {
         let keptLocation = location
         let downloadsNow = isKept && needsDownload
-        if downloadsNow { transfer = .downloading }
+        if downloadsNow { transfer = .downloading; downloadFailed = false }
         await videoDownloads.setKeptDownloaded(isKept, keptLocation)
         playback?.offloadsWhenReleased = playback.map { playback in videoDownloads.offloadsWhenReleased(playback.location) } ?? false
         guard keptLocation == location, downloadsNow else { return }
         transfer = nil
+        downloadFailed = EmbeddedMediaDownload.isNotDownloaded(keptLocation)
         await readPoster()
     }
 
@@ -345,6 +360,7 @@ struct EmbeddedMediaPlayer: View {
         let offloadedLocation = location
         transfer = .offloading
         offloadWasRefused = false
+        downloadFailed = false
         playback?.player.pause()
         playback?.offloadsWhenReleased = false
         playback = nil
@@ -366,18 +382,25 @@ struct EmbeddedMediaPlayer: View {
         offloadWasRefused = wasRefused
         await readPoster()
     }
+}
 
-    /// Shown instead of a play button that could not play; the file can still be opened
-    /// in another app.
-    private var unplayableNotice: some View {
+/// Shown instead of a play button that could not play; the file can still be opened in another app. On the Mac a share link
+/// opens no app: its menu only sends the file (Mail, AirDrop), so the app the Mac opens such files with is opened.
+private struct UnplayableVideoNotice: View {
+    let location: URL
+
+    var body: some View {
         HStack(spacing: 12) {
-            Label("“\(name)” can't be played in Graphite.", systemImage: "film")
+            Label("“\(location.lastPathComponent)” can't be played in Graphite.", systemImage: "film")
                 .font(.callout).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            ShareLink(item: location) { Label("Open In…", systemImage: "square.and.arrow.up") }
+            #if os(macOS)
+                Button("Open in Default App", systemImage: "arrow.up.forward.app") { NSWorkspace.shared.open(location) }
+            #else
+                ShareLink(item: location) { Label("Open In…", systemImage: "square.and.arrow.up") }
+            #endif
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
     }
 }
-

@@ -6,8 +6,8 @@
  *              corner, a page smaller than its writing grows to hold it, and its annotations and Graphite's keys are kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -91,9 +91,9 @@ final class PDFPaperChangeTests: XCTestCase {
 
     func testATallerPageGainsRoomBelowAndTheWritingStaysAtTheTop() throws {
         let (page, _) = try change(try annotatedPage(), to: CGSize(width: 842, height: 1191)) { size in try self.textPage("Lined", width: size.width, height: size.height) }
-        // PDFKit writes the box from zero and moves what is on the page with it: distances from the top-left corner count.
+        // The page begins below zero, so a link in a note to a place on it still shows that place.
         let box = page.bounds(for: .cropBox)
-        XCTAssertEqual(box.size, CGSize(width: 842, height: 1191))
+        XCTAssertEqual(box, CGRect(x: 0, y: 842 - 1191, width: 842, height: 1191))
         let link = try XCTUnwrap(page.annotations.first { annotation in annotation.type == "Link" })
         XCTAssertEqual(box.maxY - link.bounds.maxY, 842 - 720, accuracy: 0.5, "The link is as far from the top as before.")
         XCTAssertEqual(link.bounds.minX - box.minX, 50, accuracy: 0.5)

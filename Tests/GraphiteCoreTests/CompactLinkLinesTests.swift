@@ -30,6 +30,14 @@ final class CompactLinkLinesTests: XCTestCase {
         XCTAssertEqual(CompactLinkLines.compacted("![[A.png]]\n\n![[B.png]]"), "![[A.png]]\n\n![[B.png]]", "Embeds are pictures, not links.")
     }
 
+    /// A checkbox ticks the line of its number in the run: with the blank lines taken out, the second task ticked the first.
+    func testARunWithTasksOfAnyListMarkerKeepsItsLines() {
+        for marker in ["* ", "+ ", "1. ", "2) ", "-  ", "-\t", "> * "] {
+            let note = "[[A]]\n\n[[B]]\n\n\(marker)[ ] First\n\(marker)[x] Second"
+            XCTAssertEqual(CompactLinkLines.compacted(note), note, "With the list marker “\(marker)”.")
+        }
+    }
+
     func testALinkLineHoldsOneWikilinkAndNothingElse() {
         XCTAssertTrue(CompactLinkLines.isLinkLine("  [[Note|Alias]] "))
         XCTAssertFalse(CompactLinkLines.isLinkLine("[[A]] and [[B]]"))

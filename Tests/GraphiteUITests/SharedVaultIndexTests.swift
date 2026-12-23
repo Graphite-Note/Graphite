@@ -5,8 +5,8 @@
  * Description: Two windows of one process on the same vault share its index (decision 12 of
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/11/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -90,9 +90,10 @@ final class SharedVaultIndexTests: XCTestCase {
 
         await firstWindow.createNote(named: "Written in the first window", in: .root)
         try await waitUntil { await self.searchedPaths("Written", in: secondWindow).contains("Written in the first window.md") }
-        let versionBeforeRescan = secondWindow.indexVersion
         secondWindow.startIndexing()
-        try await waitUntil { !secondWindow.isIndexing && secondWindow.indexVersion > versionBeforeRescan }
+        XCTAssertTrue(secondWindow.isIndexing, "From the asking on, so that its end is the end of this scan")
+        // Not for a new index version: a scan that finds nothing changed gives none.
+        try await waitUntil { !secondWindow.isIndexing }
         // The first window hears the scan the second asked for.
         try await waitUntil { !firstWindow.isIndexing }
 

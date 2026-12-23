@@ -5,7 +5,7 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.26
+ * Version: 0.27
  * Date: 23/12/2026
  */
 import Foundation
@@ -471,8 +471,9 @@ public enum PDFPageManager {
         }
     }
 
-    /// Replays edits on a document that will be written.
-    static func replay(_ edits: [PDFEdit], on document: PDFDocument) throws {
+    /// Replays edits on a document that will be written, and returns whether PDFKit then writes every page anew.
+    @discardableResult
+    static func replay(_ edits: [PDFEdit], on document: PDFDocument) throws -> Bool {
         var rewritesPageTree = edits.contains(where: \.changesPageTree)
         let changesOutline = edits.contains(where: \.changesOutline)
         // Resolving every page's links reads all annotations, so only documents that will
@@ -510,6 +511,7 @@ public enum PDFPageManager {
         }
         linkDestinations?.restore(in: document)
         if rewritesPageTree { preserveGraphiteKeysThroughPageTreeRewrite(in: document) }
+        return rewritesPageTree
     }
 
     /// A PDF with only the given pages. The document is written and read back first so
@@ -539,13 +541,15 @@ public enum PDFPageManager {
 
     /// The document's bytes as saving leaves them: without the objects nothing refers to any more, and with the texts PDFKit
     /// writes as names put right (`TextBoxRichTextPromotion`), without which a note or an outline title starting with a
-    /// slash is empty as soon as the bytes are read. As PDFKit wrote them when the compacted PDF does not open with every page.
+    /// slash is empty as soon as the bytes are read. As PDFKit wrote them when the compacted PDF does not open with every page;
+    /// nil when neither has every page beginning where it does in `document` (`PDFPageOrigins`).
     public static func writtenData(of document: PDFDocument) -> Data? {
+        let pageOrigins = PDFPageOrigins(of: document)
         guard let writtenData = document.dataRepresentation() else { return nil }
-        guard let compacted = PDFObjectCompaction.compacted(writtenData)?.data, PDFDocument(data: compacted)?.pageCount == document.pageCount else {
-            return writtenData
-        }
-        return compacted
+        if let compacted = PDFObjectCompaction.compacted(writtenData, pageOrigins: pageOrigins)?.data,
+           let compactedDocument = PDFDocument(data: compacted), compactedDocument.pageCount == document.pageCount,
+           pageOrigins.areKept(in: compactedDocument) { return compacted }
+        return pageOrigins.isEmpty || PDFDocument(data: writtenData).map(pageOrigins.areKept) == true ? writtenData : nil
     }
 }
 
@@ -572,8 +576,8 @@ public actor PDFFileService {
                         guard let document = PDFDocument(url: source), !document.isLocked else { throw GraphiteError.invalidFile("This PDF is locked or unreadable.") }
                         PDFPageManager.prepareForWriting(document)
                         guard document.allowsDocumentChanges, document.allowsCommenting else { throw GraphiteError.unavailable("This PDF does not permit editing.") }
-                        try PDFPageManager.replay(edits, on: document)
-                        guard Self.write(document, to: staging) else {
+                        let writesPagesAnew = try PDFPageManager.replay(edits, on: document)
+                        guard Self.write(document, to: staging, writesPagesAnew: writesPagesAnew) else {
                             throw GraphiteError.invalidFile("PDF verification failed. The original file was preserved.")
                         }
                     }
@@ -594,24 +598,32 @@ public actor PDFFileService {
         try writer.replace(destination, expecting: .absent) { staging in
             guard let document = PDFDocument(url: baselineURL) else { throw GraphiteError.invalidFile("The open PDF snapshot is unavailable.") }
             PDFPageManager.prepareForWriting(document)
-            try PDFPageManager.replay(edits, on: document)
-            guard Self.write(document, to: staging) else { throw GraphiteError.invalidFile("Could not verify the PDF copy.") }
+            let writesPagesAnew = try PDFPageManager.replay(edits, on: document)
+            guard Self.write(document, to: staging, writesPagesAnew: writesPagesAnew) else { throw GraphiteError.invalidFile("Could not verify the PDF copy.") }
         }
     }
 
     /// Writes the document, then rewrites the file without the objects nothing refers to
     /// any more (see `PDFObjectCompaction`), and returns whether the file opens with every
-    /// page. A compacted file that does not open is not used; the file PDFKit wrote stays.
-    static func write(_ document: PDFDocument, to destination: URL) -> Bool {
+    /// page, each beginning where it did (`PDFPageOrigins`). A compacted file that does not is
+    /// not used; the file PDFKit wrote stays.
+    /// - Parameter writesPagesAnew: Whether pages or outline entries changed (`PDFPageManager.replay`); only then can a
+    ///   page begin elsewhere in the file, and only then is each page of the document looked at.
+    static func write(_ document: PDFDocument, to destination: URL, writesPagesAnew: Bool = true) -> Bool {
+        let pageOrigins = writesPagesAnew ? PDFPageOrigins(of: document) : nil
+        func isComplete(_ location: URL) -> Bool {
+            guard let written = PDFDocument(url: location), written.pageCount == document.pageCount else { return false }
+            return pageOrigins?.areKept(in: written) ?? true
+        }
         guard document.write(to: destination) else { return false }
         let compactedLocation = destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)-compacted.pdf")
         defer { try? FileManager.default.removeItem(at: compactedLocation) }
-        if (try? PDFObjectCompaction.compact(fileAt: destination, writingTo: compactedLocation)) != nil,
-           PDFDocument(url: compactedLocation)?.pageCount == document.pageCount,
+        if (try? PDFObjectCompaction.compact(fileAt: destination, writingTo: compactedLocation, pageOrigins: pageOrigins)) != nil,
+           isComplete(compactedLocation),
            (try? FileManager.default.replaceItemAt(destination, withItemAt: compactedLocation)) != nil {
             return true
         }
-        return PDFDocument(url: destination)?.pageCount == document.pageCount
+        return isComplete(destination)
     }
     public func export(baselineURL: URL, edits: [PDFEdit], pages: [Int]) throws -> Data {
         let document = try Self.snapshot(at: baselineURL)

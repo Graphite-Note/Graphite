@@ -6,8 +6,8 @@
  *              for the reading view and Live Preview's editor alike.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -101,12 +101,9 @@ public struct InlineHTMLStyleTags: Equatable, Sendable {
     public static func found(in text: NSString) -> InlineHTMLStyleTags {
         var pairing = Pairing(text: text)
         if text.range(of: "<", options: .literal).location != NSNotFound {
-            let matches = tagPattern.matches(in: text as String, range: NSRange(location: 0, length: text.length))
-            let codeRanges = matches.isEmpty ? SortedRangeSet() : MarkdownCodeRanges.rangeSet(in: text)
+            let matches = tagsOutsideCodeAndComments(in: text)
             var previousEnd = 0
-            // A comment matches without a tag's groups, so the tags inside it are not read.
-            for match in matches where match.range(at: 1).location != NSNotFound || match.range(at: 3).location != NSNotFound {
-                guard !codeRanges.intersects(match.range) else { continue }
+            for match in matches {
                 if containsBlankLine(in: text, from: previousEnd, to: match.range.location) { pairing.closeAll() }
                 previousEnd = NSMaxRange(match.range)
                 if match.range(at: 1).location != NSNotFound {
@@ -119,6 +116,20 @@ public struct InlineHTMLStyleTags: Equatable, Sendable {
             pairing.closeAll()
         }
         return InlineHTMLStyleTags(elements: pairing.elements, wrapperTagRanges: pairing.wrappers, unpairedTagRanges: pairing.unpaired)
+    }
+
+    /// The tags of `text`, those in code and in comments left out.
+    private static func tagsOutsideCodeAndComments(in text: NSString) -> [NSTextCheckingResult] {
+        let matches = tagPattern.matches(in: text as String, range: NSRange(location: 0, length: text.length))
+        guard !matches.isEmpty else { return [] }
+        var codeRanges = MarkdownCodeRanges.rangeSet(in: text)
+        guard HTMLCommentsOnALine.mayHoldAny(in: text) else { return matches.filter { match in !codeRanges.intersects(match.range) } }
+        let comments = SortedRangeSet(HTMLCommentsOnALine.ranges(in: text, codeRanges: codeRanges)
+            + HTMLCommentsOverLines.ranges(in: text as String, outside: []))
+        if comments.intervals.contains(where: codeRanges.intersects) {
+            codeRanges = HTMLCommentsOnALine.codeRanges(in: text, outside: comments.intervals)
+        }
+        return matches.filter { match in !codeRanges.intersects(match.range) && !comments.intersects(match.range) }
     }
 
     /// Whether a line with only spaces and tabs lies between `start` and `end`.
@@ -138,20 +149,29 @@ public struct InlineHTMLStyleTags: Equatable, Sendable {
 
     /// Whether the tag at `range` is all its line holds, and the next line is blank or there is none.
     private static func isAloneBeforeBlankLine(_ range: NSRange, in text: NSString) -> Bool {
-        let lineRange = text.lineRange(for: range)
-        guard text.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines) == text.substring(with: range) else { return false }
-        let nextLineStart = NSMaxRange(lineRange)
-        guard nextLineStart < text.length else { return true }
-        let nextLine = text.substring(with: text.lineRange(for: NSRange(location: nextLineStart, length: 0)))
-        return nextLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // Read outward from the tag: a long line of many tags is not read whole for each.
+        var before = range.location
+        while before > 0, text.character(at: before - 1) != 0x0A {
+            guard isSpace(text.character(at: before - 1)) else { return false }
+            before -= 1
+        }
+        var lineBreakCount = 0
+        for offset in NSMaxRange(range)..<max(NSMaxRange(range), text.length) {
+            let character = text.character(at: offset)
+            guard isSpace(character) || character == 0x0A else { return false }
+            if character == 0x0A { lineBreakCount += 1 }
+            if lineBreakCount == 2 { return true }
+        }
+        return true
     }
+
+    private static func isSpace(_ character: unichar) -> Bool { character == 0x20 || character == 0x09 || character == 0x0D }
 }
 
 /// The constant patterns of `InlineHTMLStyleTags`; `StaticPatternTests` compiles every case.
 enum InlineHTMLStyleTagsPattern: String, StaticPatternSet {
-    /// A comment, matched so the tags in it are not; an opening tag with its attributes (groups 1 and 2); or a
-    /// closing tag (group 3).
-    case tag = #"<!--[\s\S]*?-->|<(span|font|small|big|div|p|center)(?:\h+([^<>\n]*))?>|</(span|font|small|big|div|p|center)\h*>"#
+    /// An opening tag with its attributes (groups 1 and 2), or a closing tag (group 3).
+    case tag = #"<(span|font|small|big|div|p|center)(?:\h+([^<>\n]*))?>|</(span|font|small|big|div|p|center)\h*>"#
 
     var options: NSRegularExpression.Options { [.caseInsensitive] }
 }

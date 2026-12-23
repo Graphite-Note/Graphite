@@ -5,8 +5,8 @@
  * Description: Obsidian's footnotes: references, definitions with all their paragraphs, inline footnotes, and the numbers they are shown as.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -52,8 +52,8 @@ public enum Footnotes {
         var openDefinition: (label: String, text: String, start: Int, end: Int)?
         // Blank lines after a definition's last line: they belong to it only when an indented line follows.
         var blankLinesAfterDefinition = 0
-        // A footnote written inside a `%%` comment is not in the note, so it takes no number.
-        let comments = SortedRangeSet(ObsidianComments.commentRanges(inNoteText: text))
+        // A footnote written inside a comment is not in the note, so it takes no number.
+        let comments = ObsidianComments.rangesHidingText(inNoteText: text)
         func closeDefinition() {
             blankLinesAfterDefinition = 0
             guard let definition = openDefinition else { return }
@@ -72,9 +72,7 @@ public enum Footnotes {
             if !isIndentedUnderDefinition, tracker.isCodeLine(quotedLine: line) { closeDefinition(); continue }
             let lineLength = (line as NSString).length
             // A line the comment hides altogether neither opens nor ends a definition.
-            if !comments.isEmpty, contentsEnd > lineRange.location, comments.intervals.contains(where: { interval in
-                interval.location <= lineRange.location && NSMaxRange(interval) >= contentsEnd
-            }) { continue }
+            if contentsEnd > lineRange.location, comments.contains(NSRange(location: lineRange.location, length: contentsEnd - lineRange.location)) { continue }
             if openDefinition != nil, line.trimmingCharacters(in: .whitespaces).isEmpty {
                 blankLinesAfterDefinition += 1
                 continue
@@ -133,26 +131,41 @@ public enum Footnotes {
     private static func references(inLine line: String, startingAt lineStart: Int, hiddenBy comments: SortedRangeSet) -> [Reference] {
         let source = line as NSString
         let wholeLine = NSRange(location: 0, length: source.length)
-        let codeSpans = SortedRangeSet(MarkdownCodeRanges.codeSpans(in: source, range: wholeLine).map(\.range))
+        let codeSpans = MarkdownCodeRanges.codeSpans(in: source, range: wholeLine).map(\.range)
+        func isInComment(_ range: NSRange) -> Bool {
+            !comments.isEmpty && comments.intersects(NSRange(location: lineStart + range.location, length: range.length))
+        }
+        // `$x^[2]$` is a formula.
+        let formulas = line.utf8.contains(UInt8(ascii: "$"))
+            ? MarkdownInlineMathSyntax.matches(of: ReadingMathPreparation.mathSpanPattern, in: line, range: wholeLine).map(\.range) : []
+        let codeAndMath = SortedRangeSet(codeSpans + formulas)
+        /// Whether both ends of a match are written outside code and formulas: an inline footnote may have them in its text.
         func isShown(_ range: NSRange) -> Bool {
-            !codeSpans.intersects(range) && (comments.isEmpty || !comments.intersects(NSRange(location: lineStart + range.location, length: range.length)))
+            !codeAndMath.intersects(NSRange(location: range.location, length: 2))
+                && !codeAndMath.intersects(NSRange(location: NSMaxRange(range) - 1, length: 1)) && !isInComment(range)
         }
         var references: [Reference] = []
-        for match in referencePattern.matches(in: line, range: wholeLine) where isShown(match.range) {
-            references.append(Reference(label: source.substring(with: match.range(at: 1)), inlineText: nil,
+        var inlineFootnotes = SortedRangeSet()
+        for match in inlinePattern.matches(in: line, range: wholeLine) where isShown(match.range) {
+            inlineFootnotes.insert(match.range)
+            references.append(Reference(label: nil, inlineText: source.substring(with: match.range(at: 1)),
                                         range: NSRange(location: lineStart + match.range.location, length: match.range.length)))
         }
-        for match in inlinePattern.matches(in: line, range: wholeLine) where isShown(match.range) {
-            references.append(Reference(label: nil, inlineText: source.substring(with: match.range(at: 1)),
+        // A reference written in an inline footnote (`^[see [^1]]`) is that footnote's text: replaced as well, it would take
+        // the text after the footnote with it.
+        for match in referencePattern.matches(in: line, range: wholeLine) where isShown(match.range) && !inlineFootnotes.intersects(match.range) {
+            references.append(Reference(label: source.substring(with: match.range(at: 1)), inlineText: nil,
                                         range: NSRange(location: lineStart + match.range.location, length: match.range.length)))
         }
         return references
     }
 
     /// The footnotes as the Footnotes view lists them: numbered as when reading, each with
-    /// where it is first referenced (or defined, when nothing refers to it).
+    /// where it is first referenced (or defined, when nothing refers to it). A footnote it refers to is named by its number, as `[2]`.
     public static func listed(in text: String) -> [(note: Note, location: Int)] {
-        numbered(text).notes
+        numbered(text).footnotes.enumerated().map { index, footnote in
+            (footnote.note(number: index + 1) { number in "\\[\(number)\\]" }, footnote.location)
+        }
     }
 
     /// Where each reference that has a footnote is in `text` and the number it is shown as,
@@ -173,7 +186,7 @@ public enum Footnotes {
     /// `preparedForReading`, with where the characters of the prepared text were in `text`.
     public static func preparedForReadingKeepingOffsets(_ text: String, render: (Int) -> String) -> (text: String, notes: [Note], offsets: ReplacedTextOffsets) {
         let numbering = numbered(text)
-        guard !numbering.notes.isEmpty || !numbering.definitionRanges.isEmpty else { return (text, [], ReplacedTextOffsets(replacements: [])) }
+        guard !numbering.footnotes.isEmpty || !numbering.definitionRanges.isEmpty else { return (text, [], ReplacedTextOffsets(replacements: [])) }
         let replacements = numbering.referenceNumbers.map { reference in (range: reference.range, text: render(reference.number)) }
             + numbering.definitionRanges.map { range in (range: range, text: "") }
         let prepared = NSMutableString(string: text)
@@ -181,7 +194,8 @@ public enum Footnotes {
             prepared.replaceCharacters(in: replacement.range, with: replacement.text)
         }
         let offsets = ReplacedTextOffsets(replacements: replacements.map { replacement in (replacement.range, replacement.text.utf16.count) })
-        return (prepared as String, numbering.notes.map(\.note), offsets)
+        let notes = numbering.footnotes.enumerated().map { index, footnote in footnote.note(number: index + 1, render: render) }
+        return (prepared as String, notes, offsets)
     }
 
     /// `preparedForReadingKeepingOffsets` for a part of a note embedded in another: a heading's section or a block. A
@@ -191,43 +205,140 @@ public enum Footnotes {
                                                         render: (Int) -> String) -> (text: String, notes: [Note], offsets: ReplacedTextOffsets) {
         guard part.contains("[^"), part.utf16.count < body.utf16.count else { return preparedForReadingKeepingOffsets(part, render: render) }
         let (ownDefinitions, references) = parse(part)
-        var missingLabels = Set(references.compactMap { reference in reference.label?.lowercased() })
-        missingLabels.subtract(ownDefinitions.map { definition in definition.label.lowercased() })
-        guard !missingLabels.isEmpty else { return preparedForReadingKeepingOffsets(part, render: render) }
+        var knownLabels = Set(ownDefinitions.map { definition in definition.label.lowercased() })
+        var soughtLabels = labels(of: references, andInTextsOf: ownDefinitions).subtracting(knownLabels)
+        guard !soughtLabels.isEmpty else { return preparedForReadingKeepingOffsets(part, render: render) }
         let bodySource = body as NSString
+        let bodyDefinitions = parse(body).definitions
+        var missingDefinitions: [Definition] = []
+        // A footnote may refer to another one, which is taken too.
+        while !soughtLabels.isEmpty {
+            let found = bodyDefinitions.filter { definition in soughtLabels.contains(definition.label.lowercased()) }
+            missingDefinitions += found
+            knownLabels.formUnion(soughtLabels)
+            soughtLabels = labels(of: [], andInTextsOf: found).subtracting(knownLabels)
+        }
         // Written after the part, where they move nothing; they are taken out again as every definition is.
-        let missingDefinitions = parse(body).definitions.filter { definition in missingLabels.contains(definition.label.lowercased()) }
-            .map { definition in "\n\n" + bodySource.substring(with: definition.range) }
-        return preparedForReadingKeepingOffsets(part + missingDefinitions.joined(), render: render)
+        let writtenDefinitions = missingDefinitions.map { definition in "\n\n" + bodySource.substring(with: definition.range) }
+        return preparedForReadingKeepingOffsets(part + writtenDefinitions.joined(), render: render)
     }
 
-    /// Numbers footnotes in the order of their first reference; labels ignore case.
-    private static func numbered(_ text: String) -> (notes: [(note: Note, location: Int)], referenceNumbers: [(range: NSRange, number: Int)], definitionRanges: [NSRange]) {
-        let (definitions, references) = parse(text)
-        var definitionsByLabel: [String: Definition] = [:]
-        for definition in definitions where definitionsByLabel[definition.label.lowercased()] == nil { definitionsByLabel[definition.label.lowercased()] = definition }
-        var numbersByLabel: [String: Int] = [:]
-        var notes: [(note: Note, location: Int)] = []
+    /// The labels `references` name, and those named in the footnotes' own texts.
+    private static func labels(of references: [Reference], andInTextsOf definitions: [Definition]) -> Set<String> {
+        var labels: Set<String> = []
+        var remaining = references + definitions.flatMap { definition in Self.references(inFootnote: definition.text) }
+        while let reference = remaining.popLast() {
+            if let label = reference.label { labels.insert(label.lowercased()) }
+            if let inlineText = reference.inlineText { remaining += Self.references(inFootnote: inlineText) }
+        }
+        return labels
+    }
+
+    /// The references written in a footnote's text.
+    private static func references(inFootnote text: String) -> [Reference] {
+        text.contains("[^") || text.contains("^[") ? parse(text).references : []
+    }
+
+    /// A footnote in the order it is numbered.
+    private struct NumberedFootnote {
+        /// Its text as written.
+        let text: String
+        /// The footnotes referred to in `text`.
         var referenceNumbers: [(range: NSRange, number: Int)] = []
-        for reference in references {
+        let isInline: Bool
+        /// Where it is first referenced, or defined.
+        let location: Int
+
+        /// The footnote as it is listed: each reference in its text replaced by `render(number)`, as those of the body are.
+        func note(number: Int, render: (Int) -> String) -> Note {
+            guard !referenceNumbers.isEmpty else { return Note(number: number, text: text) }
+            let renderedText = NSMutableString(string: text)
+            for reference in referenceNumbers.reversed() { renderedText.replaceCharacters(in: reference.range, with: render(reference.number)) }
+            return Note(number: number, text: renderedText as String)
+        }
+    }
+
+    /// The footnotes as they get their numbers, one reference after another.
+    private struct Numbering {
+        let definitionsByLabel: [String: Definition]
+        private(set) var footnotes: [NumberedFootnote] = []
+        /// The place in `footnotes` of each label that has a number.
+        private var indicesByLabel: [String: Int] = [:]
+
+        init(definitions: [Definition]) {
+            definitionsByLabel = Dictionary(definitions.map { definition in (definition.label.lowercased(), definition) },
+                                            uniquingKeysWith: { first, _ in first })
+        }
+
+        /// The number of the footnote `reference` names, a new one the first time; nil when it has no definition.
+        mutating func number(of reference: Reference, at location: Int) -> Int? {
             if let inlineText = reference.inlineText {
-                notes.append((Note(number: notes.count + 1, text: inlineText), reference.range.location))
-                referenceNumbers.append((reference.range, notes.count))
-            } else if let label = reference.label?.lowercased(), let definition = definitionsByLabel[label] {
-                let number: Int
-                if let existing = numbersByLabel[label] { number = existing } else {
-                    notes.append((Note(number: notes.count + 1, text: definition.text), reference.range.location))
-                    number = notes.count
-                    numbersByLabel[label] = number
+                footnotes.append(NumberedFootnote(text: inlineText, isInline: true, location: location))
+                return footnotes.count
+            }
+            guard let label = reference.label?.lowercased(), definitionsByLabel[label] != nil else { return nil }
+            return index(ofLabel: label, at: location).map { index in index + 1 }
+        }
+
+        /// The numbers of `references`, which are written in the footnote or definition at `location`.
+        mutating func numbers(of references: [Reference], at location: Int) -> [(range: NSRange, number: Int)] {
+            references.compactMap { reference in number(of: reference, at: location).map { number in (reference.range, number) } }
+        }
+
+        /// The place of a defined footnote, listed now when it is not yet.
+        @discardableResult
+        mutating func index(ofLabel label: String, at location: Int) -> Int? {
+            if let index = indicesByLabel[label] { return index }
+            guard let definition = definitionsByLabel[label] else { return nil }
+            footnotes.append(NumberedFootnote(text: definition.text, isInline: false, location: location))
+            indicesByLabel[label] = footnotes.count - 1
+            return footnotes.count - 1
+        }
+
+        /// Numbers what the inline footnotes refer to, those written in one of them included.
+        mutating func numberReferencesInInlineFootnotes() {
+            var index = 0
+            while index < footnotes.count {
+                if footnotes[index].isInline {
+                    footnotes[index].referenceNumbers = numbers(of: Footnotes.references(inFootnote: footnotes[index].text), at: footnotes[index].location)
                 }
-                referenceNumbers.append((reference.range, number))
+                index += 1
             }
         }
-        for definition in definitions where numbersByLabel[definition.label.lowercased()] == nil {
-            notes.append((Note(number: notes.count + 1, text: definition.text), definition.range.location))
-            numbersByLabel[definition.label.lowercased()] = notes.count
+
+        mutating func setReferenceNumbers(_ numbers: [(range: NSRange, number: Int)], ofLabel label: String, at location: Int) {
+            guard let index = index(ofLabel: label, at: location) else { return }
+            footnotes[index].referenceNumbers = numbers
         }
-        return (notes, referenceNumbers, definitions.map(\.range))
+    }
+
+    /// Numbers footnotes in the order of their first reference; labels ignore case. As in Obsidian a reference in a
+    /// definition counts where the definition is written, and an inline footnote there is a footnote of its own. What an
+    /// inline footnote refers to is numbered after those, and a definition nothing refers to last.
+    private static func numbered(_ text: String) -> (footnotes: [NumberedFootnote], referenceNumbers: [(range: NSRange, number: Int)],
+                                                     definitionRanges: [NSRange]) {
+        let (definitions, references) = parse(text)
+        var numbering = Numbering(definitions: definitions)
+        var referenceNumbers: [(range: NSRange, number: Int)] = []
+        var numbersInDefinitions: [[(range: NSRange, number: Int)]] = []
+        var remainingReferences = references[...]
+        func numberReferences(before location: Int) {
+            while let reference = remainingReferences.first, reference.range.location < location {
+                remainingReferences.removeFirst()
+                if let number = numbering.number(of: reference, at: reference.range.location) { referenceNumbers.append((reference.range, number)) }
+            }
+        }
+        let shownDefinitions = definitions.filter { definition in numbering.definitionsByLabel[definition.label.lowercased()] == definition }
+        for definition in shownDefinitions {
+            numberReferences(before: definition.range.location)
+            numbersInDefinitions.append(numbering.numbers(of: Self.references(inFootnote: definition.text), at: definition.range.location))
+        }
+        numberReferences(before: .max)
+        numbering.numberReferencesInInlineFootnotes()
+        for (definition, numbers) in zip(shownDefinitions, numbersInDefinitions) {
+            numbering.setReferenceNumbers(numbers, ofLabel: definition.label.lowercased(), at: definition.range.location)
+        }
+        return (numbering.footnotes, referenceNumbers, definitions.map(\.range))
     }
 }
 
@@ -236,8 +347,9 @@ enum FootnotesPattern: String, StaticPatternSet {
     /// After text on its line a reference may have a colon after it (`Two reasons[^1]:`); only spaces, quote markers
     /// or a list marker before one make it a definition, or what was meant as one.
     case referencePattern = #"(?:(?<=[^\s>*+\-][ \t]{0,3})|(?!\[\^[^\]\s]+\]:))\[\^([^\]\s]+)\]"#
-    /// The text may hold brackets of its own, such as a `[[link]]` or `[text](url)`, nested two deep.
-    case inlinePattern = #"(?<![\\!\]])\^\[((?:[^\[\]\n]|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\])+)\]"#
+    /// The text may hold brackets of its own, such as a `[[link]]` or `[text](url)`, nested two deep. It may follow any
+    /// text (`Really!^[Yes.]`, `[^1]^[And this.]`) but the backslash that takes its meaning away.
+    case inlinePattern = #"(?<!\\)\^\[((?:[^\[\]\n]|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\])+)\]"#
     /// Indented by up to three columns it is a definition too, as any block is.
     case definitionPattern = #"^ {0,3}\[\^([^\]\s]+)\]:[ \t]?(.*)$"#
 }

@@ -170,6 +170,10 @@ final class LivePreviewTableKeysAndSelectionTests: XCTestCase {
         XCTAssertEqual(RenderedBlockCaretPlacement(beside: wholeRange, side: .before, in: tableOnly), RenderedBlockCaretPlacement(lineBreakLocation: 0, caretLocation: 0))
         XCTAssertEqual(RenderedBlockCaretPlacement(beside: wholeRange, side: .after, in: tableOnly),
                        RenderedBlockCaretPlacement(lineBreakLocation: tableOnly.length, caretLocation: tableOnly.length + 1))
+        let windowsTable = "| A |\r\n| - |" as NSString
+        XCTAssertEqual(RenderedBlockCaretPlacement(beside: NSRange(location: 0, length: windowsTable.length), side: .after, in: windowsTable),
+                       RenderedBlockCaretPlacement(lineBreakLocation: windowsTable.length, lineBreak: "\r\n", caretLocation: windowsTable.length + 2),
+                       "The line added has the note's own line ending.")
     }
 
     func testGripsGoOutsideTheTableWhereTheBlockHasRoomAndOverThePaddingWhereNot() {

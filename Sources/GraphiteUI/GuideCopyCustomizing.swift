@@ -5,8 +5,8 @@
  * Description: The words of the Guide's Making It Yours section, and which words belong to which topic.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -92,7 +92,8 @@ enum GuideCustomizingCopy {
             GuideStep(forPlatform(touch: "**Undo** and **Redo** are at the top of a note on iPad, and above the keyboard on iPhone. " +
                                          "Touch and hold **Undo** for **Move Through Changes…**.",
                                   mac: "Edit › **Undo** and **Redo** (⌘Z and ⇧⌘Z) undo recent changes.")),
-            GuideStep("Graphite also keeps snapshots of your notes on this device. Open them with **More** › **File Recovery…**."),
+            GuideStep("Graphite also keeps snapshots of your notes on this device. Open them with " +
+                      forPlatform(touch: "**More** › **File** › **File Recovery…**.", mac: "File › **File Recovery…**.")),
             GuideStep("Pick a time to see that version, then **Restore This Version**."),
             GuideStep("Settings › File Recovery sets how often snapshots are taken and how long they are kept; **View Snapshots** lists them all.")
         ])
@@ -110,7 +111,8 @@ enum GuideCustomizingCopy {
                           "forward."),
                 GuideStep("Writing: ⌘B bold, ⌘I italic, ⇧⌘H highlight, ⇧⌘X strikethrough, ⌃⌘C code, ⌘/ comment, ⌘K link, ⌘L tick a task, ⌃⌘1 to " +
                           "⌃⌘6 headings, ⌥⌘↑ and ⌥⌘↓ move a line."),
-                GuideStep("Text size, with **Quick Font Size Adjustment** on: ⌘+ bigger, ⌘- smaller, ⌘0 back to normal."),
+                GuideStep(forPlatform(touch: "Text size, with **Quick Font Size Adjustment** on: ", mac: "Text size: ") +
+                          "⌘+ bigger, ⌘- smaller, ⌘0 back to normal."),
                 GuideStep(forPlatform(touch: "Settings: ⌘,.", mac: "Settings: ⌘,. This Guide: ⌘?.")),
                 GuideStep(forPlatform(
                     touch: "On iPad, **Settings › Keyboard Shortcuts** lists every command. Find one by name or by shortcut, tap **Record Shortcut** and " +

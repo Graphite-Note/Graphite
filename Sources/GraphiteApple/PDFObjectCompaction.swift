@@ -38,6 +38,8 @@ import ImageIO
 /// then draw the text in another font. Such a stream is given its length
 /// (`StreamLengthRepair`).
 ///
+/// Pages PDFKit moved to begin at zero are given their beginning back (`PDFPageOriginRestoration`).
+///
 /// Only the single-section, uncompressed cross-reference table PDFKit writes is
 /// understood. Anything else (an incremental update, a cross-reference stream, an
 /// encrypted file, a syntax error) leaves the file as PDFKit wrote it.
@@ -62,9 +64,10 @@ public enum PDFObjectCompaction {
     /// Writes the compacted PDF to `destination` and reports what changed. Returns nil, and
     /// creates nothing, when nothing would change or the file is not in the form PDFKit
     /// writes.
-    public static func compact(fileAt source: URL, writingTo destination: URL) throws -> Report? {
+    /// - Parameter pageOrigins: Where the pages of the document written begin; nil leaves them where PDFKit put them.
+    public static func compact(fileAt source: URL, writingTo destination: URL, pageOrigins: PDFPageOrigins? = nil) throws -> Report? {
         let fileBytes = try Data(contentsOf: source, options: .alwaysMapped)
-        guard let plan = fileBytes.withUnsafeBytes({ buffer in CompactionPlanner(bytes: buffer).plan() }) else { return nil }
+        guard let plan = fileBytes.withUnsafeBytes({ buffer in CompactionPlanner(bytes: buffer, pageOrigins: pageOrigins).plan() }) else { return nil }
         FileManager.default.createFile(atPath: destination.path, contents: nil)
         let handle = try FileHandle(forWritingTo: destination)
         defer { try? handle.close() }
@@ -76,8 +79,9 @@ public enum PDFObjectCompaction {
 
     /// The compacted PDF, or nil when nothing would change or the data is not in the form
     /// PDFKit writes.
-    public static func compacted(_ pdfData: Data) -> (data: Data, report: Report)? {
-        guard let plan = pdfData.withUnsafeBytes({ buffer in CompactionPlanner(bytes: buffer).plan() }) else { return nil }
+    /// - Parameter pageOrigins: See `compact(fileAt:writingTo:pageOrigins:)`.
+    public static func compacted(_ pdfData: Data, pageOrigins: PDFPageOrigins? = nil) -> (data: Data, report: Report)? {
+        guard let plan = pdfData.withUnsafeBytes({ buffer in CompactionPlanner(bytes: buffer, pageOrigins: pageOrigins).plan() }) else { return nil }
         var sink = DataSink()
         // A data sink cannot fail.
         try? plan.write(from: pdfData, into: &sink)
@@ -123,7 +127,7 @@ private struct CompactionPlan {
         let generation: Int
         /// The object's bytes in the source, from its header to the next object.
         let sourceRange: Range<Int>
-        /// The object's new bytes, for a picture image written as its JPEG.
+        /// The object's new bytes, for a picture image written as its JPEG and the like; an added object has only these.
         let replacement: Data?
     }
 
@@ -134,6 +138,8 @@ private struct CompactionPlan {
     /// The generation each number that is free in the written file is next used with.
     let freeGenerations: [Int: Int]
     let trailerDictionaryRange: Range<Int>
+    /// The trailer's number of objects, `crossReferenceSize` when no object was added.
+    let trailerSizeRange: Range<Int>
     let report: PDFObjectCompaction.Report
 
     func write<Sink: CompactionSink>(from source: Data, into sink: inout Sink) throws {
@@ -183,7 +189,9 @@ private struct CompactionPlan {
         }
         try write(Data(table.utf8))
         try write(Data("trailer\n".utf8))
-        try write(sourceBytes(trailerDictionaryRange))
+        try write(sourceBytes(trailerDictionaryRange.lowerBound..<trailerSizeRange.lowerBound))
+        try write(Data(String(crossReferenceSize).utf8))
+        try write(sourceBytes(trailerSizeRange.upperBound..<trailerDictionaryRange.upperBound))
         try write(Data("\nstartxref\n\(crossReferenceOffset)\n%%EOF\n".utf8))
     }
 
@@ -239,33 +247,21 @@ private struct CompactionPlanner {
     private static let trailerSearchDistance = 4_096
 
     let bytes: UnsafeRawBufferPointer
+    let pageOrigins: PDFPageOrigins?
 
     func plan() -> CompactionPlan? {
         var scanner = PDFSyntaxScanner(bytes: bytes)
         guard let crossReferenceOffset = findCrossReferenceOffset(), crossReferenceOffset < bytes.count else { return nil }
         scanner.position = crossReferenceOffset
         guard scanner.readKeyword() == "xref" else { return nil }
-        var entries: [Int: (offset: Int, generation: Int, inUse: Bool)] = [:]
-        // Subsections until the trailer.
-        while true {
-            let keywordStart = scanner.position
-            if scanner.readKeyword() == "trailer" { break }
-            scanner.position = keywordStart
-            guard let firstNumber = scanner.readUnsignedInteger(), let count = scanner.readUnsignedInteger(),
-                  entries.count + count <= Self.maximumObjectCount else { return nil }
-            for entryIndex in 0..<count {
-                guard let offset = scanner.readUnsignedInteger(), let generation = scanner.readUnsignedInteger() else { return nil }
-                let kind = scanner.readKeyword()
-                guard kind == "n" || kind == "f" else { return nil }
-                entries[firstNumber + entryIndex] = (offset, generation, kind == "n")
-            }
-        }
+        guard let entries = Self.crossReferenceEntries(with: &scanner) else { return nil }
         let trailerStart = scanner.skipWhitespaceAndComments()
         guard case .dictionary(let trailer)? = scanner.readValue() else { return nil }
         let trailerRange = trailerStart..<scanner.position
         // An incremental update, a hybrid file or an encrypted one is left as it is.
         guard trailer.entries["Prev"] == nil, trailer.entries["XRefStm"] == nil, trailer.entries["Encrypt"] == nil,
-              case .integer(let crossReferenceSize)? = trailer.entries["Size"], crossReferenceSize > 0, crossReferenceSize <= Self.maximumObjectCount,
+              case .integer(let crossReferenceSize)? = trailer.entries["Size"], let trailerSizeRange = trailer.sourceRanges["Size"],
+              crossReferenceSize > 0, crossReferenceSize <= Self.maximumObjectCount,
               entries.keys.allSatisfy({ number in number < crossReferenceSize }) else { return nil }
 
         let inUseEntries = entries.filter { _, entry in entry.inUse && entry.offset < crossReferenceOffset }
@@ -307,8 +303,15 @@ private struct CompactionPlanner {
             }
         }
         let removedNumbers = objects.keys.filter { number in !reachable.contains(number) }
+        let replacement = { (number: Int) -> Data? in
+            pictureImages[number]?.objectBytes ?? picturesWithoutMarkupCopy[number] ?? textBoxes.replacements[number]
+                ?? repairedStreams[number] ?? inkWithoutMarkupCopy[number] ?? profiles.replacements[number]
+        }
+        let movedPages = restoredPages(catalog: trailer.entries["Root"], firstFreeNumber: crossReferenceSize) { number in
+            replacement(number) ?? objects[number].map { object in Data(UnsafeRawBufferPointer(rebasing: bytes[object.range])) }
+        }
         guard !removedNumbers.isEmpty || !pictureImages.isEmpty || !picturesWithoutMarkupCopy.isEmpty || !textBoxes.replacements.isEmpty
-                || !repairedStreams.isEmpty || !inkWithoutMarkupCopy.isEmpty || !profiles.replacements.isEmpty else {
+                || !repairedStreams.isEmpty || !inkWithoutMarkupCopy.isEmpty || !profiles.replacements.isEmpty || movedPages != nil else {
             return nil
         }
 
@@ -318,19 +321,48 @@ private struct CompactionPlanner {
         let keptObjects = orderedNumbers.filter(reachable.contains).compactMap { number -> CompactionPlan.KeptObject? in
             guard let object = objects[number] else { return nil }
             return CompactionPlan.KeptObject(number: number, generation: object.generation, sourceRange: object.range,
-                                             replacement: pictureImages[number]?.objectBytes ?? picturesWithoutMarkupCopy[number]
-                                                 ?? textBoxes.replacements[number]
-                                                ?? repairedStreams[number] ?? inkWithoutMarkupCopy[number] ?? profiles.replacements[number])
+                                             replacement: movedPages?.replacements[number] ?? replacement(number))
+        }
+        let addedObjects = (movedPages?.addedObjects ?? []).map { added in
+            CompactionPlan.KeptObject(number: added.number, generation: 0, sourceRange: 0..<0, replacement: added.bytes)
         }
         let removedByteCount = removedNumbers.reduce(0) { total, number in total + (objects[number]?.range.count ?? 0) }
         let headerEnd = inUseEntries[firstNumber]!.offset
-        return CompactionPlan(headerRange: 0..<headerEnd, keptObjects: keptObjects, crossReferenceSize: crossReferenceSize,
-                              freeGenerations: freeGenerations, trailerDictionaryRange: trailerRange,
+        return CompactionPlan(headerRange: 0..<headerEnd, keptObjects: keptObjects + addedObjects, crossReferenceSize: crossReferenceSize + addedObjects.count,
+                              freeGenerations: freeGenerations, trailerDictionaryRange: trailerRange, trailerSizeRange: trailerSizeRange,
                               report: .init(removedObjectCount: removedNumbers.count, removedByteCount: removedByteCount,
                                             picturesStoredAsJPEG: pictureImages.count, pictureMarkupCopiesRemoved: picturesWithoutMarkupCopy.count,
                                             textBoxRichTextsNamed: textBoxes.richTextsNamed, streamLengthsRepaired: repairedStreams.count,
                                             inkMarkupCopiesRemoved: inkWithoutMarkupCopy.count,
                                             colorProfileCopiesShared: profiles.keptCopyByDuplicate.count))
+    }
+
+    private typealias CrossReferenceEntry = (offset: Int, generation: Int, inUse: Bool)
+
+    /// What the cross-reference table says of each object number, read up to the word `trailer`; nil when it can't be read.
+    private static func crossReferenceEntries(with scanner: inout PDFSyntaxScanner) -> [Int: CrossReferenceEntry]? {
+        var entries: [Int: CrossReferenceEntry] = [:]
+        while true {
+            let keywordStart = scanner.position
+            if scanner.readKeyword() == "trailer" { return entries }
+            scanner.position = keywordStart
+            guard let firstNumber = scanner.readUnsignedInteger(), let count = scanner.readUnsignedInteger(),
+                  entries.count + count <= Self.maximumObjectCount else { return nil }
+            for entryIndex in 0..<count {
+                guard let offset = scanner.readUnsignedInteger(), let generation = scanner.readUnsignedInteger() else { return nil }
+                let kind = scanner.readKeyword()
+                guard kind == "n" || kind == "f" else { return nil }
+                // Core Graphics lists numbers it reserved and never used, as it does beside many embedded fonts, as objects at
+                // the file's first byte, where none can be: readers find nothing under them.
+                entries[firstNumber + entryIndex] = (offset, generation, kind == "n" && offset > 0)
+            }
+        }
+    }
+
+    /// The pages PDFKit moved, back where they began; nil when none was.
+    private func restoredPages(catalog: PDFSyntaxValue?, firstFreeNumber: Int, currentBytes: @escaping (Int) -> Data?) -> PDFPageOriginRestoration? {
+        guard let pageOrigins, case .reference(let catalogNumber)? = catalog else { return nil }
+        return PDFPageOriginRestoration(origins: pageOrigins, catalogNumber: catalogNumber, firstFreeNumber: firstFreeNumber, currentBytes: currentBytes)
     }
 
     private static func reachableNumbers(from roots: [Int], references: (Int) -> [Int]) -> Set<Int> {

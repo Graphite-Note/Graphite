@@ -6,8 +6,8 @@
  *              it adds, its one undo step, and the zoom saved for writing.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -132,6 +132,49 @@ final class PDFPageAtEndTests: XCTestCase {
             XCTAssertEqual(newPage.bounds(for: .cropBox).size, CGSize(width: 960, height: 540))
             XCTAssertNotNil(try PDFPlainPaper.pageData(withPaperOf: newPage), "The new page is paper only.")
         }
+    }
+
+    /// A page exported by another app holds its handwriting as lines of the page itself: the paper under it cannot be told
+    /// from it, so the writing is not repeated either.
+    func testAfterAPageWithHandwritingInItComesTheOtherPaper() async throws {
+        for isInGroup in [false, true] {
+            let session = try await openNotebook(try pageWrittenOnInAnotherApp(isInGroup: isInGroup))
+            XCTAssertNil(try PDFPlainPaper.pageData(withPaperOf: try XCTUnwrap(session.document.page(at: 0))))
+            try await session.addPageAtEnd(otherPaper: otherPaper)
+            XCTAssertNotNil(try PDFPlainPaper.pageData(withPaperOf: try XCTUnwrap(session.document.page(at: 1))), "The new page is paper only.")
+        }
+    }
+
+    func testEveryPaperOfGraphiteIsTakenForPaper() throws {
+        for template in PaperTemplate.allCases {
+            let data = try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: template), pageCount: 1)
+            let page = try XCTUnwrap(PDFDocument(data: data)?.page(at: 0))
+            XCTAssertNotNil(try PDFPlainPaper.pageData(withPaperOf: page), "\(template)")
+        }
+    }
+
+    /// Ruled lines and a wave drawn over them, in the page itself or in a group of its own.
+    private func pageWrittenOnInAnotherApp(isInGroup: Bool) throws -> Data {
+        let output = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 600, height: 800)
+        let context = try XCTUnwrap(CGContext(consumer: try XCTUnwrap(CGDataConsumer(data: output)), mediaBox: &box, nil))
+        context.beginPDFPage(nil)
+        for row in 1..<20 {
+            context.move(to: CGPoint(x: 0, y: row * 40))
+            context.addLine(to: CGPoint(x: 600, y: row * 40))
+        }
+        context.strokePath()
+        if isInGroup {
+            context.setAlpha(0.5)
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+        }
+        context.move(to: CGPoint(x: 100, y: 400))
+        for step in 1...60 { context.addLine(to: CGPoint(x: 100 + Double(step) * 6, y: 400 + 30 * sin(Double(step) / 3))) }
+        context.strokePath()
+        if isInGroup { context.endTransparencyLayer() }
+        context.endPDFPage()
+        context.closePDF()
+        return output as Data
     }
 
     private func slide(holdsPicture: Bool) throws -> Data {

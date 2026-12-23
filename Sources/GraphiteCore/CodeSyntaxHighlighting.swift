@@ -127,6 +127,12 @@ public enum CodeSyntaxHighlighter {
     private struct CachedTokensKey: Hashable, Sendable {
         let languageName: String
         let code: String
+
+        /// Two spellings of an accent (`é`, and `e` with an accent after it) are one text to Swift's `==`, and their tokens
+        /// are at other places.
+        static func == (firstKey: CachedTokensKey, secondKey: CachedTokensKey) -> Bool {
+            firstKey.languageName == secondKey.languageName && firstKey.code.utf8.elementsEqual(secondKey.code.utf8)
+        }
     }
 
     /// The most recently tokenized blocks, up to a total length, oldest dropped first.
@@ -166,6 +172,9 @@ private struct CodeLineScanner {
     /// The kind a C preprocessor line gives its code after the directive: the whole of
     /// `#pragma HLS INTERFACE m_axi port=input` reads as one directive.
     private var directiveLineKind: CodeTokenKind?
+    /// The first `{`, `;` or `}` after the CSS name looked at last, or the line's end, and whether it makes the name a property's.
+    /// It answers for every name before it, so a long line of names is not read once per name.
+    private var cssDeclarationEnd: (position: Int, isDeclaration: Bool)?
 
     init(language: CodeLanguage, units: UnsafeBufferPointer<UInt16>, state: CodeLineState, collectsTokens: Bool) {
         self.language = language
@@ -435,12 +444,12 @@ private struct CodeLineScanner {
 
     /// Whether what follows a name and its colon is a declaration's value, not the rest of a
     /// selector: a `;`, a `}` or the line's end comes before any `{`.
-    private func isCSSDeclaration(from start: Int, lineEnd: Int) -> Bool {
-        for position in start..<lineEnd {
-            if units[position] == CodeUnits.openingBrace { return false }
-            if units[position] == CodeUnits.semicolon || units[position] == CodeUnits.closingBrace { return true }
-        }
-        return true
+    private mutating func isCSSDeclaration(from start: Int, lineEnd: Int) -> Bool {
+        if let cssDeclarationEnd, start <= cssDeclarationEnd.position { return cssDeclarationEnd.isDeclaration }
+        let ends = [CodeUnits.openingBrace, CodeUnits.semicolon, CodeUnits.closingBrace]
+        let end = units[start..<lineEnd].firstIndex(where: ends.contains) ?? lineEnd
+        cssDeclarationEnd = (end, isDeclaration: end == lineEnd || units[end] != CodeUnits.openingBrace)
+        return cssDeclarationEnd?.isDeclaration ?? true
     }
 
     /// `url(https://…)` without quotes, whose address may hold `//` and `/*`, which start no

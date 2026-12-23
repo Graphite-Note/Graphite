@@ -6,8 +6,8 @@
  *              formatting, links, embeds, lists, tables, callouts, pictures, properties and tags.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -45,7 +45,10 @@ enum GuideBasicsCopy {
         steps: [
             GuideStep(forPlatform(touch: "Tap **New** at the top of the sidebar, then **Note**.",
                                   mac: "Click **New Note** at the top of the sidebar, or press ⌘N.")),
-            GuideStep("Type a **Note name** and choose **Create**. The note opens, ready for typing."),
+            GuideStep(forPlatform(
+                touch: "The note opens at once, called Untitled. Type its name and press Return.",
+                mac: "The note opens at once, called Untitled, and its name is ready to be typed in the sidebar's file list. Type it and press " +
+                     "Return.")),
             GuideStep("Write something. A heading, some bold text and a list look like this in Markdown:",
                       example: "# My first note\n\nSome **bold** text, and a list:\n\n- one\n- two"),
             GuideStep("There is no Save button to remember: every change is saved as you type."),
@@ -65,12 +68,11 @@ enum GuideBasicsCopy {
             GuideStep("While you write, the note is in **Live Preview**: a heading looks like a heading, and its # marks show only on the line " +
                       "you are editing."),
             GuideStep(forPlatform(
-                touch: "To read without editing, tap the **pencil** button at the top right of the note (on iPhone, the **book** at the top; " +
-                       "the **eye** brings Live Preview back). Tap it again to write. With a keyboard, ⌘E does the same.",
-                mac: "To read without editing, click the **pencil** button at the top right of the note, or press ⌘E (View › Reading). " +
-                     "Do it again to write.")),
-            GuideStep("To see the plain Markdown, open the note's **More** menu (…) › **View** › **Source Mode** (on iPhone, tap **</>** " +
-                      "at the top of the note). **Live Preview** brings the formatting back."),
+                touch: "Three buttons at the top of the note choose the view. To read without editing, tap the book (**Reading**); the page with a " +
+                       "pencil (**Live Preview**) goes back to writing. With a keyboard, ⌘E does the same.",
+                mac: "Three buttons at the top right of the note choose the view. To read without editing, click the book (**Reading**), or press " +
+                     "⌘E; the page with a pencil (**Live Preview**), or ⌘E again, goes back to writing.")),
+            GuideStep("To see the plain Markdown, choose the third button, </> (**Source**). **Live Preview** brings the formatting back."),
             GuideStep("To choose how notes open, go to Settings › Editor › **Default View for New Notes** and **Default Editing Mode**. " +
                       "**Remember View** keeps the view you switch to for that note only (Per Note) or for every note in the vault (Per Vault).")
         ])
@@ -99,11 +101,12 @@ enum GuideBasicsCopy {
             GuideStep("Select words, then use the bar above the keyboard: **Bold**, **Italic**, **Strikethrough**, **Highlight**, **Code** and " +
                       "**Heading**."),
             GuideStep("Or type the Markdown yourself:", example: "**bold**  *italic*  ~~struck through~~  ==highlighted==  `code`"),
-            GuideStep("More choices are in the note's **More** menu › **Format**: Comment, Color, lists, Table, Math Block and Callout."),
+            GuideStep("More choices are in the note's **More** menu: **Format** has Comment, Color and lists, **Insert** has Table, Math Block " +
+                      "and Callout."),
             GuideStep("With a keyboard: ⌘B bold, ⌘I italic, ⇧⌘H highlight, ⇧⌘X strikethrough, ⌃⌘1 to ⌃⌘6 for headings.")
         ], mac: [
-            GuideStep("Select words, then use the **Format** menu in the note's toolbar: Bold, Italic, Strikethrough, Highlight, Code, Heading " +
-                      "and more."),
+            GuideStep("Select words, then use the **Format** menu in the note's toolbar: Bold, Italic, Strikethrough, Highlight, Code and " +
+                      "more, with the headings under **Paragraph**."),
             GuideStep("Or type the Markdown yourself:", example: "**bold**  *italic*  ~~struck through~~  ==highlighted==  `code`"),
             GuideStep("Right-click selected text for **Format**, **Paragraph** (lists, headings, quote) and **Insert**."),
             GuideStep("With the keyboard: ⌘B bold, ⌘I italic, ⇧⌘H highlight, ⇧⌘X strikethrough, ⌃⌘1 to ⌃⌘6 for headings.")
@@ -116,19 +119,19 @@ enum GuideBasicsCopy {
         summary: "A link between two notes is their name in double brackets. Links turn a folder of notes into something you can walk through.",
         steps: [
             GuideStep(forPlatform(touch: "Type [[ and start typing a note's name, then pick it from the suggestions.",
-                                  mac: "Type the note's name between double brackets."),
+                                  mac: "Type [[ and start typing a note's name, then pick it from the suggestions with ↑ or ↓ and Return."),
                       example: "[[Fourier Series]]"),
             GuideStep("To link to a heading or a single paragraph inside a note, add # or #^ after the name:",
                       example: "[[Fourier Series#Coefficients]]"),
             GuideStep("Tap (on the Mac, click) a link to open it. ⌘ with the click opens it in a new tab."),
             GuideStep("A link to a note that does not exist yet makes that note when you follow it."),
             GuideStep(forPlatform(
-                touch: "To see which notes link to this one, open the right sidebar (**Sidebar** at the top right on iPad, the **Links** button in " +
+                touch: "To see which notes link to this one, open the right sidebar (**Inspector** at the top right on iPad, the **Links** button in " +
                        "the bottom bar on iPhone) and choose **Backlinks**.",
-                mac: "To see which notes link to this one, open the right sidebar with **Sidebar** at the top right of the note and choose " +
+                mac: "To see which notes link to this one, open the right sidebar with **Inspector** at the top right of the note and choose " +
                      "**Backlinks**."))
         ],
-        tips: ["Backlinks also lists **Unlinked mentions**: places a note's name appears without a link. **Link** turns one into a link."])
+        tips: ["Backlinks also lists **Unlinked Mentions**: places a note's name appears without a link. **Link** turns one into a link."])
 
     static let embeds = GuideTopicContent(
         systemImage: "rectangle.on.rectangle",
@@ -159,7 +162,7 @@ enum GuideBasicsCopy {
             GuideStep(forPlatform(
                 touch: "The bar above the keyboard has **Bulleted list**, **Numbered list**, **Task**, **Indent** and **Outdent**. " +
                        "With a keyboard, ⌘L ticks a task.",
-                mac: "**Format** › **Bulleted List**, **Numbered List** and **Task** in the note's toolbar make them.")),
+                mac: "**Format** › **Paragraph** in the note's toolbar has **Bulleted List**, **Numbered List** and **Task**. ⌘L ticks a task.")),
             GuideStep("To find unfinished tasks in the whole vault, search for task-todo: followed by any words:", example: "task-todo: homework")
         ])
 
@@ -168,10 +171,10 @@ enum GuideBasicsCopy {
         title: "Tables",
         summary: "Tables are edited in place: tap a cell and type, or use a cell's menu to add and move rows and columns.",
         steps: [
-            GuideStep(forPlatform(touch: "Choose **More** › **Format** › **Table**, or run **Insert table** in the Command Palette.",
-                                  mac: "Choose **Format** › **Table** in the note's toolbar, or run **Insert table** in the Command Palette.")),
+            GuideStep(forPlatform(touch: "Choose **More** › **Insert** › **Table**, or run **Insert table** in the Command Palette.",
+                                  mac: "Choose **Insert** › **Table** in the note's toolbar, or run **Insert table** in the Command Palette.")),
             GuideStep(forPlatform(touch: "Tap a cell to type in it. With a keyboard, Tab and ⇧Tab move between cells.",
-                                  mac: "Click a cell to type in it.")),
+                                  mac: "Click a cell to type in it. Tab and ⇧Tab move between cells.")),
             GuideStep(forPlatform(touch: "Touch and hold a cell for **Row** and **Column**: add, move, align or delete them.",
                                   mac: "Right-click a cell for **Row** and **Column**: add, move, align or delete them.")),
             GuideStep("**Edit Source** shows the table's Markdown, which looks like this:",
@@ -191,8 +194,8 @@ enum GuideBasicsCopy {
                       example: "The average is $a_0$.\n\n$$\nx(t) = \\sum_k a_k e^{jk\\omega_0 t}\n$$"),
             GuideStep("Code goes between three backticks, with its language for colors:", example: "```python\nprint(\"hello\")\n```"),
             GuideStep(forPlatform(
-                touch: "**More** › **Format** has **Callout** and **Math Block**. Touch and hold in the text for **Insert** › **Code Block**.",
-                mac: "**Format** has **Callout** and **Math Block**. Right-click in the text for **Insert** › **Code Block**."))
+                touch: "**More** › **Insert** has **Callout**, **Code Block** and **Math Block**. Touch and hold in the text for the same menu.",
+                mac: "**Insert** in the note's toolbar has **Callout**, **Code Block** and **Math Block**. Right-click in the text for the same menu."))
         ],
         tips: ["Settings › Editor › **Code Theme** picks the colors of code blocks."])
 
@@ -216,8 +219,8 @@ enum GuideBasicsCopy {
         steps: [
             GuideStep("Properties are the lines between --- at the very top of a note:",
                       example: "---\ncourse: VLSI 3\nlecture: 3\ntags:\n  - cmos\n---"),
-            GuideStep("Once a note has them, they show as a panel. " +
-                      "**Add Property** adds one; a property's menu has **Change Type** and **Remove Property**."),
+            GuideStep("Once a note has them, they show as a panel. **Add Property** adds one; the menu of the symbol before a property's name " +
+                      "changes its type and has **Rename** and **Remove**."),
             GuideStep("Tag a note by writing #tag anywhere in its text, or by listing tags in its tags property."),
             GuideStep("The left sidebar's **Tags** and **Properties** panels list every tag and property in the vault. " +
                       "Choose one to find the notes that have it.")

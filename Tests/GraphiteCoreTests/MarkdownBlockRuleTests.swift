@@ -286,6 +286,31 @@ final class MarkdownBlockRuleTests: XCTestCase {
         XCTAssertEqual(prepared("```html\n<br><!-- keep -->\n```"), "```html\n<br><!-- keep -->\n```")
     }
 
+    /// A web link in a comment was replaced too: the text after the comment went with it, and at the end of the text Graphite quit.
+    func testWhatIsWrittenInAnHTMLCommentGoesWithIt() {
+        func prepared(_ markdown: String) -> String {
+            ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: false, paletteHexByName: [:])
+        }
+        XCTAssertEqual(prepared("a <!-- <a href=\"https://example.com\">site</a> -->"), "a ")
+        XCTAssertEqual(prepared("<!-- <a href=\"https://example.com\">site</a> --> and 👩‍🔬 the rest"), " and 👩‍🔬 the rest")
+        XCTAssertEqual(prepared("a <!-- <small>x</small> <br> <u>y</u> --> b"), "a  b")
+        XCTAssertEqual(prepared("a <!-- see `code` --> b"), "a  b")
+    }
+
+    /// The tags between a `<!--` and a `-->` that are both only words about HTML were printed as written.
+    func testACommentsMarkInCodeHidesNoTagAfterIt() {
+        func prepared(_ markdown: String) -> String {
+            ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: false, paletteHexByName: [:])
+        }
+        let underlined = "\(ReadingMarkers.underlineStartMarker)word\(ReadingMarkers.underlineEndMarker)"
+        XCTAssertEqual(prepared("`<!--` <u>word</u> `-->`"), "`<!--` \(underlined) `-->`")
+        XCTAssertEqual(prepared("`<!--` <small>word</small> `-->`").contains("<small>"), false)
+        XCTAssertEqual(prepared("```\n  <!--\n```\n<small>word</small>\n\n```\n-->\n```").contains("<small>"), false)
+        XCTAssertEqual(prepared("An open <!-- mark.\n\n<small>word</small>\n\nAnd --> one.").contains("<small>"), false)
+        XCTAssertEqual(InlineHTMLStyleTags.found(in: "<!--\n\n<small>word</small>\n\n-->").elements, [])
+        XCTAssertEqual(InlineHTMLStyleTags.found(in: "text <!--\n<small>word</small>\n-->").elements, [])
+    }
+
     /// HUNT-399: a table made smaller with HTML showed its tags in Graphite.
     func testHTMLThatSizesOrColorsTextIsMarkedNotPrinted() {
         func prepared(_ markdown: String) -> String {

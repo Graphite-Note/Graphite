@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.140
+ * Version: 0.141
  * Date: 23/12/2026
  */
 
@@ -601,16 +601,16 @@ actor ReadingViewBuilder {
             return .missingEmbed(id: identifier(), target: embed.target)
         }
         let fileExtension = path.fileExtension
-        let subpath = embed.target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init)
         if DocumentKind.videoFileExtensions.contains(fileExtension) { return .video(id: identifier(), location: location) }
         if DocumentKind.audioFileExtensions.contains(fileExtension) { return .audio(id: identifier(), location: location, name: path.name) }
         switch DocumentKind(path: path) {
         case .base:
-            return .baseFile(id: identifier(), path: path, viewName: subpath)
+            return .baseFile(id: identifier(), path: path, viewName: embed.subpath)
         case .pdf where !(await imageService.isEditableDrawingPDF(at: location)):
-            return .pdf(id: identifier(), path: path, location: location, options: subpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions())
+            let options = embed.writtenSubpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions()
+            return .pdf(id: identifier(), path: path, location: location, options: options)
         case .markdown where allowsTransclusion:
-            return try await renderEmbeddedNote(at: path, location: location, subpath: subpath, root: root, index: index, configuration: configuration)
+            return try await renderEmbeddedNote(at: path, location: location, subpath: embed.subpath, root: root, index: index, configuration: configuration)
         case .image, .pdf:
             // A PDF reaches here only when it is a Graphite drawing.
             return picture(embed, path: path, location: location, configuration: configuration)

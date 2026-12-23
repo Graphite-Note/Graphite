@@ -48,6 +48,15 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
 
     // MARK: Quotes, addresses and escapes that are not what they look like
 
+    /// The block written second got the ranges kept for the first: past its end in the reading view, which quit Graphite.
+    func testTheTwoSpellingsOfAnAccentHaveTheirOwnTokens() throws {
+        let swift = try XCTUnwrap(CodeLanguage.named("swift"))
+        for code in ["let cafe\u{301} = \"e\u{301}te\u{301}\"", "let caf\u{e9} = \"\u{e9}t\u{e9}\""] {
+            XCTAssertEqual(CodeSyntaxHighlighter.tokens(in: code, language: swift).map(\.range),
+                           CodeSyntaxHighlighter.uncachedTokens(in: code, language: swift).map(\.range))
+        }
+    }
+
     func testAnApostropheInAPlainYAMLValueStartsNoString() throws {
         let code = "title: Don't panic # a note\ntags: ['a', \"b\"]"
         try assertKind(.comment, of: ["# a note"], in: code, "yaml")
@@ -532,6 +541,16 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
         try assertKind(.keyword, of: ["return"], in: "π = \"ü\" 🎉; return", "c")
         XCTAssertTrue(try tokens("", "c").isEmpty)
         XCTAssertNotNil(try tokens("\"unterminated\n'x", "c"))
+    }
+
+    /// Whether a name is a property's was looked for up to the line's end, once per name.
+    func testALongLineOfCSSNamesIsReadOnce() throws {
+        let css = try XCTUnwrap(CodeLanguage.named("css"))
+        ScalingChecks.assertScalesLinearly(smallSize: 1_000, largeSize: 4_000, "names and colons on one line") { count in
+            _ = CodeSyntaxHighlighter.uncachedTokens(in: String(repeating: "key: value ", count: count), language: css)
+        }
+        XCTAssertEqual(try texts(.property, in: "a:hover { color: red; margin: 0 } b:focus { top: 1px }", "css"), ["color", "margin", "top"])
+        XCTAssertEqual(try texts(.property, in: "color: red; a:hover {\n  top: 1px", "css"), ["color", "top"])
     }
 
     /// A 2,000-line block is tokenized well within a frame in an optimized build; this test

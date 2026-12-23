@@ -6,8 +6,8 @@
  *              that have their text unless Settings asks for it in every PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -88,6 +88,22 @@ final class PDFViewDocumentAnalysisTests: XCTestCase {
         XCTAssertEqual(PDFViewDocumentAnalysis.isOn(in: view), true, "turned on in Settings while the PDF is open")
         analysis.update(analysesEveryPDF: false)
         XCTAssertEqual(PDFViewDocumentAnalysis.isOn(in: view), false, "and off again")
+    }
+
+    /// A PDF that opens only with a password was read for its text from a copy still locked, taken for a scan and analysed.
+    func testATypedPDFUnlockedWithItsPasswordIsNotTakenForAScan() async throws {
+        let typed = try XCTUnwrap(PDFDocument(url: try makePDF(named: "typed", pages: Array(repeating: .typed, count: 4))))
+        let address = folder.location(of: "protected.pdf")
+        XCTAssertTrue(typed.write(to: address, withOptions: [.userPasswordOption: "reader", .ownerPasswordOption: "owner"]))
+        let document = try XCTUnwrap(PDFDocument(url: address))
+        XCTAssertTrue(document.isLocked)
+        XCTAssertTrue(document.unlock(withPassword: "reader"))
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
+        let analysis = PDFPageAnalysis(view: view, document: document, analysesEveryPDF: false)
+        view.document = document
+        await analysis.waitForTextLayerCheck()
+        XCTAssertEqual(analysis.documentHasTextLayer, true)
+        XCTAssertEqual(PDFViewDocumentAnalysis.isOn(in: view), false)
     }
 
     /// The analysis is set before the document is shown, so a typed PDF's first pages are never analysed while its

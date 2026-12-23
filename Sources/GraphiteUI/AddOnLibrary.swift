@@ -5,8 +5,8 @@
  * Description: The add-on packs on this device, those that came with the app included, and their downloads.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -23,6 +23,14 @@ enum AddOnPackState: Equatable {
     case downloaded
     /// The last download or removal failed, for this reason.
     case failed(AddOnFailure)
+
+    /// Whether a download asked for before is over, well or not.
+    var endsDownload: Bool {
+        switch self {
+        case .downloaded, .failed: true
+        case .notDownloaded, .checking, .downloading: false
+        }
+    }
 }
 
 /// How far a pack's download has come: the files on the device out of the pack's files.

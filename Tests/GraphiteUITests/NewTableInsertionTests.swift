@@ -76,6 +76,23 @@ final class NewTableInsertionTests: XCTestCase {
         XCTAssertEqual(gridInsertion.edit.selectionAfter.location, text.length)
     }
 
+    /// The table goes into such a note with the note's line endings, and was not found there: its Markdown stayed on the screen.
+    func testTheGridInsertionFindsTheTableInANoteWithWindowsLineEndings() throws {
+        let windowsTable = table.replacingOccurrences(of: "\n", with: "\r\n")
+        let source = "Text\r\n\r\n"
+        let edit = MarkdownSession.menuBlockEdit(table, in: source as NSString, after: 8)
+        let gridInsertion = try XCTUnwrap(NewTableCellEditing.insertionLeavingTheGrid(edit, in: source as NSString))
+        let text = applied(gridInsertion.edit, to: source)
+        XCTAssertEqual(text, source + windowsTable + "\r\n")
+        XCTAssertEqual(gridInsertion.tableStart, 8)
+        XCTAssertEqual(gridInsertion.edit.selectionAfter.location, text.utf16.count)
+
+        let editAtTheEnd = MarkdownTextEdit(range: NSRange(location: 8, length: 0), replacement: windowsTable, selectionAfter: NSRange(location: 8, length: 0))
+        let insertionAtTheEnd = try XCTUnwrap(NewTableCellEditing.insertionLeavingTheGrid(editAtTheEnd, in: source as NSString))
+        XCTAssertEqual(applied(insertionAtTheEnd.edit, to: source), source + windowsTable + "\r\n", "The line added has the note's own line ending.")
+        XCTAssertEqual(insertionAtTheEnd.edit.selectionAfter.location, text.utf16.count)
+    }
+
     func testAnEditWithoutATableIsLeftAlone() {
         let edit = MarkdownTextEdit(range: NSRange(location: 0, length: 0), replacement: "**", selectionAfter: NSRange(location: 1, length: 0))
         XCTAssertNil(NewTableCellEditing.insertionLeavingTheGrid(edit, in: ""))
