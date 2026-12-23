@@ -6,7 +6,8 @@ made again the same way:
 
 - the pictures of the everyday examples: dishes seen from above for the recipes, book covers for the reading list, a
   banner for the trip and the travel journal's landscapes, drawn as flat shapes (no photo, no person);
-- the covers of Start here and of Signals and Sound (`banner`), and the Solar Boat Team's picture icon (`icon`), an SVG;
+- the covers of Start here and of Signals and Sound (`banner`), the examples' pictures in Start here's gallery,
+  and the Solar Boat Team's picture icon (`icon`), an SVG;
 - the slides of the example course, a PDF with an outline, drawn with the release vault's PDF writer;
 - copies of files Graphite's own writers made for the release test vault (Tests/ReleaseVault): a drawing of every Pencil
   tool, a circuit drawing and a Cornell notebook, so they open for editing stroke by stroke;
@@ -294,6 +295,55 @@ def signals_cover():
     return picture
 
 
+def solar_boat_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(250, 206, 150), (150, 196, 222), (70, 128, 186)]))
+    picture.circle(250, 118, 54, (255, 238, 176))
+    picture.rectangle(0, 214, COVER_WIDTH, COVER_HEIGHT, (40, 96, 150))
+    wave(picture, 214, 6, 120, 5, (40, 96, 150))
+    wave(picture, 256, 5, 160, 3, (90, 150, 196), phase=0.8)
+    picture.polygon([(620, 196), (840, 196), (812, 222), (648, 222)], (246, 246, 242))
+    picture.rectangle(668, 168, 792, 196, (30, 46, 80), 4)
+    for panel in range(4):
+        picture.rectangle(674 + panel * 30, 172, 700 + panel * 30, 192, (64, 112, 190), 2)
+    return picture
+
+
+def balcony_garden_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(246, 236, 214), (214, 232, 196), (150, 196, 150)]))
+    picture.rectangle(0, 250, COVER_WIDTH, COVER_HEIGHT, (196, 176, 150))
+    for left, leaf_color, fruit_color in ((180, (84, 146, 84), (220, 70, 56)), (520, (64, 128, 76), None), (860, (96, 156, 92), (236, 186, 60))):
+        for offset_x, offset_y in ((-30, -10), (30, -10), (0, -44), (-24, -74), (24, -74)):
+            picture.ellipse(left + 60 + offset_x, 170 + offset_y, 26, 16, leaf_color)
+        if fruit_color:
+            picture.circle(left + 40, 186, 11, fruit_color).circle(left + 84, 150, 10, fruit_color)
+        picture.polygon([(left, 206), (left + 120, 206), (left + 106, 266), (left + 14, 266)], (196, 108, 72))
+        picture.rectangle(left - 6, 198, left + 126, 212, (176, 92, 60), 3)
+    return picture
+
+
+def campus_courier_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(236, 228, 214), (246, 240, 228), (214, 202, 184)]))
+    ink, rule, photo = (48, 44, 40), (150, 140, 128), (120, 142, 168)
+    for left, tilt in ((330, 0), (640, 0)):
+        page_left = left + tilt
+        picture.rectangle(page_left, 38, page_left + 250, 300, (252, 250, 245))
+        picture.rectangle(page_left + 20, 58, page_left + 230, 82, ink, 3)
+        picture.rectangle(page_left + 20, 92, page_left + 230, 95, rule)
+        picture.rectangle(page_left + 20, 108, page_left + 120, 190, photo, 3)
+        for line in range(7):
+            picture.rectangle(page_left + 132, 110 + line * 12, page_left + 230, 115 + line * 12, rule, 2)
+        for column in range(3):
+            for line in range(7):
+                picture.rectangle(page_left + 20 + column * 72, 206 + line * 12, page_left + 82 + column * 72, 211 + line * 12, rule, 2)
+    # A camera for the photographers, a page of notes for the writers.
+    picture.rectangle(168, 132, 210, 150, (214, 96, 72), 4).rectangle(130, 144, 270, 236, (214, 96, 72), 12)
+    picture.circle(200, 190, 34, (252, 236, 220)).circle(200, 190, 22, (60, 56, 52)).circle(192, 182, 6, (200, 196, 190))
+    picture.rectangle(940, 110, 1060, 250, (70, 96, 140), 10)
+    for line in range(5):
+        picture.rectangle(960, 134 + line * 22, 1040, 142 + line * 22, (226, 232, 242), 3)
+    return picture
+
+
 def guide_cover():
     """A page of a notebook with writing, and three linked notes: the start page's cover."""
     picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(30, 58, 104), (52, 104, 158), (112, 170, 200)]))
@@ -326,6 +376,57 @@ def clipped(shape, left, right):
     return (inside, color, (left, top, right, bottom))
 
 
+def recipes_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(238, 226, 206), (232, 214, 190), (222, 198, 170)]))
+    for center_x, food, topping in ((350, (240, 206, 96), (252, 246, 224)), (600, (214, 84, 56), (250, 236, 220)), (850, (206, 152, 92), (92, 142, 82))):
+        picture.circle(center_x, 150, 112, PLATE_RIM).circle(center_x, 150, 102, PLATE).circle(center_x, 150, 74, food)
+        for offset_x, offset_y in ((-26, -20), (24, -28), (4, 26), (-34, 24), (36, 16)):
+            picture.circle(center_x + offset_x, 150 + offset_y, 9, topping)
+    for left in (468, 718):
+        picture.rectangle(left, 62, left + 12, 238, (176, 178, 184), 6)
+    return picture
+
+
+def travels_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(252, 214, 170), (246, 178, 150), (176, 150, 190)]))
+    picture.circle(690, 118, 44, (255, 242, 206))
+    picture.polygon([(180, 230), (400, 70), (600, 230)], (120, 116, 156)).polygon([(420, 230), (560, 120), (740, 230)], (96, 98, 142))
+    picture.polygon([(352, 105), (400, 70), (444, 105), (420, 116), (400, 102), (376, 118)], (250, 246, 244))
+    picture.rectangle(0, 226, COVER_WIDTH, COVER_HEIGHT, (74, 112, 156))
+    wave(picture, 226, 5, 130, 4, (74, 112, 156))
+    wave(picture, 262, 4, 170, 2, (140, 176, 206), phase=0.6)
+    picture.polygon([(770, 238), (872, 238), (852, 258), (788, 258)], (250, 246, 240))
+    picture.polygon([(818, 138), (818, 230), (872, 230)], (232, 104, 84)).polygon([(812, 156), (812, 230), (778, 230)], (250, 246, 240))
+    return picture
+
+
+def bakery_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(250, 232, 214), (246, 214, 196), (236, 190, 176)]))
+    picture.rectangle(0, 238, COVER_WIDTH, COVER_HEIGHT, (168, 112, 80))
+    crust, crumb = (196, 128, 66), (236, 186, 116)
+    for center_x in (360, 850):
+        picture.ellipse(center_x, 196, 104, 52, crust)
+        for offset in (-48, 0, 48):
+            picture.polygon([(center_x + offset - 16, 166), (center_x + offset - 4, 160), (center_x + offset + 16, 206), (center_x + offset + 4, 212)], crumb)
+    # A cake on its stand between the loaves.
+    picture.rectangle(590, 206, 614, 238, (244, 244, 240)).rectangle(492, 196, 712, 208, (244, 244, 240), 6)
+    picture.rectangle(520, 122, 684, 196, (250, 240, 226), 8).rectangle(520, 152, 684, 166, (214, 96, 104))
+    picture.rectangle(520, 112, 684, 134, (232, 130, 140), 10)
+    for berry in range(4):
+        picture.circle(546 + berry * 38, 106, 11, (196, 48, 62))
+    return picture
+
+
+def budget_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(214, 236, 224), (170, 214, 200), (112, 170, 166)]))
+    picture.rectangle(0, 256, COVER_WIDTH, COVER_HEIGHT, (64, 116, 116))
+    for position, (height, color) in enumerate(((72, (96, 156, 150)), (104, (240, 184, 84)), (88, (96, 156, 150)), (142, (232, 116, 92)), (176, (44, 92, 100)))):
+        picture.rectangle(346 + position * 70, 256 - height, 394 + position * 70, 256, color, 6)
+    for coin in range(5):
+        picture.ellipse(800, 246 - coin * 20, 58, 17, (206, 150, 52)).ellipse(800, 240 - coin * 20, 58, 17, (250, 208, 104))
+    return picture
+
+
 SOLAR_BOAT_ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <circle cx="44" cy="18" r="10" fill="#f5b83d"/>
   <rect x="14" y="26" width="30" height="10" rx="2" fill="#24406e"/>
@@ -355,7 +456,14 @@ PICTURES = {
     "Attachments/Travels - Old Brennick, by day.png": lambda: old_town(False),
     "Attachments/Travels - Old Brennick, by night.png": lambda: old_town(True),
     "Attachments/Cover - Signals and Sound.png": signals_cover,
+    "Attachments/Cover - Solar Boat Team.png": solar_boat_cover,
+    "Attachments/Cover - Balcony Garden.png": balcony_garden_cover,
+    "Attachments/Cover - Campus Courier.png": campus_courier_cover,
     "Attachments/Cover - Graphite Guide.png": guide_cover,
+    "Attachments/Cover - Recipes.png": recipes_cover,
+    "Attachments/Cover - Travel journal.png": travels_cover,
+    "Attachments/Cover - Crumb and Co.png": bakery_cover,
+    "Attachments/Cover - Budget 2026.png": budget_cover,
 }
 
 

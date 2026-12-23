@@ -1,4 +1,5 @@
 ---
+icon: 👋
 banner: "[[Attachments/Cover - Graphite Guide.png]]"
 ---
 # Welcome to Graphite
@@ -6,24 +7,32 @@ banner: "[[Attachments/Cover - Graphite Guide.png]]"
 ⟦video: getting-to-know-graphite⟧
 Hi! This is a notebook about Graphite, made in Graphite. Type in it, tick its boxes, move its notes around: it is your own copy, and nothing you do here can break anything.
 
-**First time?** Let's make a note together. It takes two minutes.
-
-**[[Learn Graphite|Start the first lesson]]**
-
-**Rather look around?** [[What Graphite can do|See everything Graphite does]], on one page.
-
-**Have notes somewhere else?** Bring them: [[What Graphite opens|from Obsidian]], [[Moving in from Notion|from Notion]], [[Moving in from Goodnotes and Notability|from Goodnotes or Notability]].
+> [!multi-column]
+> > [!blank]
+> > ## ~={#337EA9}Learn it=~
+> > First time? Let's make a note together. It takes two minutes.
+> >
+> > **[[Learn Graphite|Start the first lesson]]**
+>
+> > [!blank]
+> > ## ~={#D9730D}Look around=~
+> > Everything Graphite does, on one page.
+> >
+> > **[[What Graphite can do|Take the tour]]**
+>
+> > [!blank]
+> > ## ~={#448361}Move in=~
+> > Bring the notes you already have.
+> >
+> > **[[What Graphite opens|Obsidian]]**  
+> > **[[Moving in from Notion|Notion]]**  
+> > **[[Moving in from Goodnotes and Notability|Goodnotes, Notability]]**
 
 ## What will you keep in it?
 
 These are finished. Open one, and change whatever you like.
 
-- [[Recipes]]: every dish with its picture, and the shopping list
-- [[Travel journal]]: trips, their photos and a map
-- [[Budget 2026]]: where the money goes, month by month
-- [[Signals and Sound]]: a course, from its lectures to its exam
-- [[Balcony Garden]]: what is growing, and what to do this week
-- [[Crumb and Co]]: a small bakery's orders and customers
+![[Examples.base#Gallery]]
 
 [[Ideas for you|More ideas]] · [[Everything you can learn|Find one particular thing]]
 

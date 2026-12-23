@@ -1,4 +1,5 @@
 ---
+icon: ✏️
 banner: "[[Attachments/Cover - Graphite Guide.png]]"
 ---
 # Welcome to Graphite
@@ -6,24 +7,32 @@ banner: "[[Attachments/Cover - Graphite Guide.png]]"
 ⟦video: getting-to-know-graphite⟧
 Hi! This is a notebook about Graphite, made in Graphite. Type in it, tick its boxes, scribble on its pages: it is your own copy, and nothing you do here can break anything.
 
-**First time?** Let's make a note together. It takes two minutes.
-
-**[[Learn Graphite|Start the first lesson]]**
-
-**Pencil in hand?** Write on a slide, or draw in the middle of a note: [[Lesson 6 - Writing by hand|try writing by hand]].
-
-**Have notes somewhere else?** Bring them: [[Moving in from Goodnotes and Notability|from Goodnotes or Notability]], [[Moving in from Notion|from Notion]], [[What Graphite opens|from Obsidian]].
+> [!multi-column]
+> > [!blank]
+> > ## ~={#337EA9}Learn it=~
+> > First time? Let's make a note together. It takes two minutes.
+> >
+> > **[[Learn Graphite|Start the first lesson]]**
+>
+> > [!blank]
+> > ## ~={#D9730D}Pick up your Pencil=~
+> > Write on a slide, or draw in the middle of a note.
+> >
+> > **[[Lesson 6 - Writing by hand|Try writing by hand]]**
+>
+> > [!blank]
+> > ## ~={#448361}Move in=~
+> > Bring the notes you already have.
+> >
+> > **[[Moving in from Goodnotes and Notability|Goodnotes, Notability]]**  
+> > **[[Moving in from Notion|Notion]]**  
+> > **[[What Graphite opens|Obsidian]]**
 
 ## What will you keep in it?
 
 These are finished. Open one, and change whatever you like.
 
-- [[Recipes]]: every dish with its picture, and the shopping list
-- [[Travel journal]]: trips, their photos and a map
-- [[Budget 2026]]: where the money goes, month by month
-- [[Signals and Sound]]: a course, from its lectures to its exam
-- [[Balcony Garden]]: what is growing, and what to do this week
-- [[Crumb and Co]]: a small bakery's orders and customers
+![[Examples.base#Gallery]]
 
 [[What Graphite can do|See everything Graphite does]] · [[Ideas for you|More ideas]] · [[Everything you can learn|Find one particular thing]]
 

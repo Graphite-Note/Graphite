@@ -1,4 +1,5 @@
 ---
+icon: 👋
 banner: "[[Attachments/Cover - Graphite Guide.png]]"
 ---
 # Welcome to Graphite
@@ -17,12 +18,7 @@ Hi! This is a notebook about Graphite, made in Graphite. Poke around: it is your
 
 These are finished. Open one, and change whatever you like.
 
-- [[Recipes]]: every dish with its picture, and the shopping list
-- [[Travel journal]]: trips, their photos and a map
-- [[Budget 2026]]: where the money goes, month by month
-- [[Signals and Sound]]: a course, from its lectures to its exam
-- [[Balcony Garden]]: what is growing, and what to do this week
-- [[Crumb and Co]]: a small bakery's orders and customers
+![[Examples.base#Gallery]]
 
 [[Ideas for you|More ideas]] · [[Everything you can learn|Find one particular thing]]
 

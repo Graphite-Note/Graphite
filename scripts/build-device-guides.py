@@ -16,7 +16,7 @@ written, everything only the iPad has, and the steps of both where they differ. 
 `⟦video: your-first-note⟧` on a line of its own shows that clip of `Guide/videos.json`, in a frame that streams it from GitHub,
 where the clip exists for the device, and nothing where it does not.
 
-The pages are plain Markdown: columns, coloured words, icons and covers only on the pages that teach them (`DECORATED_PAGES`).
+The pages are plain Markdown: columns, coloured words, icons and covers only on `Start here` and the pages that teach them (`DECORATED_PAGES`).
 
 Usage:
   python3 scripts/build-device-guides.py            build the four guides
@@ -58,7 +58,7 @@ DECORATED_PAGES = {
     "4 Making notes look good/Headings and text.md": {"coloured words"},
     "6 Everyday examples/Signals and Sound/": {"columns", "coloured words", "an icon", "a cover"},
     "6 Everyday examples/Solar Boat Team/Solar Boat Team.md": {"an icon"},
-    "Start here.md": {"a cover"},
+    "Start here.md": {"columns", "coloured words", "an icon", "a cover"},
 }
 SPAN = re.compile(r"⟦([a-z ]+):((?:(?![⟦⟧]).)*)⟧", re.DOTALL)
 SPAN_RUN = re.compile(r"(?:⟦[a-z ]+:(?:(?![⟦⟧]).)*⟧)+", re.DOTALL)
@@ -104,7 +104,8 @@ def say_it_for_a_mac(text):
     pieces.append(text[last:])
     for index in range(0, len(pieces), 2):
         for touch, mouse in MAC_WORDS:
-            pieces[index] = re.sub(rf"\b{touch}(s|ped|ping)?\b", lambda match, mouse=mouse: mouse + {"ped": "ed", "ping": "ing"}.get(match.group(1), match.group(1) or ""), pieces[index])
+            pieces[index] = re.sub(rf"\b{touch}(s|ped|ping)?\b", lambda match, mouse=mouse: mouse + {"ped": "ed", "ping": "ing"}.get(
+                match.group(1), match.group(1) or ""), pieces[index])
     return "".join(pieces)
 
 
@@ -195,7 +196,10 @@ def build(device, videos):
         else:
             guide[path_for(path, device)] = contents
     written = "\n".join(contents.decode("utf-8") for path, contents in guide.items() if path.endswith((".md", ".base", ".canvas")))
-    guide.update({path: contents for path, contents in pictures.items() if os.path.basename(path) in written})
+    # Start here's gallery names no picture: `Examples.base` lists the examples and works out "Cover - <example>.png" from each name.
+    gallery = "\n".join(contents.decode("utf-8") for path, contents in guide.items() if path.endswith("/Examples.base"))
+    gallery_pictures = {f"Cover - {example}.png" for example in re.findall(r'"([^"]+)"', gallery)}
+    guide.update({path: contents for path, contents in pictures.items() if os.path.basename(path) in written or os.path.basename(path) in gallery_pictures})
     return dict(sorted(guide.items()))
 
 
@@ -263,7 +267,8 @@ def main():
             for path in left_over:
                 os.remove(built[path])
         pages = sum(path.endswith(".md") for path in guide)
-        print(f"{folder_name}: {pages} pages, {len(guide)} files, {sum(map(len, guide.values())) / 1_048_576:.2f} MB, {len(changed)} changed, {len(left_over)} removed")
+        print(f"{folder_name}: {pages} pages, {len(guide)} files, {sum(map(len, guide.values())) / 1_048_576:.2f} MB, "
+              f"{len(changed)} changed, {len(left_over)} removed")
         if arguments.other_devices:
             print("\n".join("  " + line for line in other_devices_named(device, guide)))
     for problem in problems:
