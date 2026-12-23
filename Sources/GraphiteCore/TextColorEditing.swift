@@ -72,7 +72,7 @@ public enum TextColorEditing {
            let section = innermostSection(around: selection, in: text, paletteHexByName: paletteHexByName) {
             return section.hexColor
         }
-        guard text.range(of: "<span", options: .caseInsensitive).location != NSNotFound else { return nil }
+        guard ASCIIMarkerSearch.mayContainAnyCaseInsensitively(HTMLColorSpans.tagStarts, in: text) else { return nil }
         return HTMLColorSpans.spans(in: text).filter { span in span.textHex != nil && contains(span.contentRange, selection) }
             .max { firstSpan, secondSpan in firstSpan.depth < secondSpan.depth }?.textHex
     }

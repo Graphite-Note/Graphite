@@ -5,8 +5,8 @@
  * Description: The files whose names hold the texts of one search, from one reading of the index on names.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -113,7 +113,16 @@ struct SearchedNames {
         "%" + VaultIndex.escapedForLike(text) + "%"
     }
 
-    private static func notesFirst(on column: String) -> String {
+    /// The kinds of file Graphite writes, which lead the pictures and documents a search or the quick switcher finds.
+    static let noteExtensions: Set<String> = ["md", "canvas", "base"]
+
+    /// An SQL value that is 0 for a note and 1 for another file.
+    static func notesFirst(on column: String) -> String {
         "CASE WHEN \(column) LIKE '%.md' OR \(column) LIKE '%.canvas' OR \(column) LIKE '%.base' THEN 0 ELSE 1 END"
+    }
+
+    /// Whether `notesFirst` puts a file of this name first.
+    static func isNote(fileName: String) -> Bool {
+        noteExtensions.contains { noteExtension in fileName.lowercased().hasSuffix("." + noteExtension) }
     }
 }

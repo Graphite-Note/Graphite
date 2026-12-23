@@ -6,8 +6,8 @@
  *              a drop inserts is in MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -412,6 +412,8 @@ final class MarkdownTextView: UITextView {
     /// content loads and saves asynchronously while the note may change.
     var insertAttachment: ((_ data: Data, _ stem: String, _ fileExtension: String, _ request: InsertionRequest) -> Void)?
     var insertLinkToVaultFile: ((VaultPath, InsertionRequest) -> Void)?
+    /// The note a paste or drop goes into when the editor leaves the screen before it is read; set by the coordinator.
+    var pasteDestination: (() -> PasteDestination?)?
     /// The vault of the note shown: a link to an item of another window's vault would name
     /// whatever has that path here.
     var currentVaultRoot: URL?
@@ -496,15 +498,17 @@ final class MarkdownTextView: UITextView {
             let pastedRange = selectedRange
             let textWhenPasted = self.text ?? ""
             let revisionWhenPasted = textRevision?() ?? 0
+            let destination = pasteDestination?()
             Task { [weak self] in
-                let isTakenOver = await offerPasteToPlugins(text, html)
-                guard let self, !isTakenOver else { return }
+                guard !(await offerPasteToPlugins(text, html)) else { return }
+                if let destination, destination.isLeft(by: self) { return await destination.insertPage(htmlData, plainText: text, at: pastedRange) }
+                guard let self else { return }
                 if let htmlData, htmlData.count <= HTMLToMarkdown.maximumConvertedLength {
-                    self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange, revisionBeforePaste: revisionWhenPasted)
+                    self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange, revisionBeforePaste: revisionWhenPasted, destination: destination)
                 } else if let text, !text.isEmpty {
                     // Where the paste was asked for, unless the note changed meanwhile; then
                     // at the cursor. It went in at the cursor, wherever it had moved.
-                    if self.text == textWhenPasted, NSMaxRange(pastedRange) <= (textWhenPasted as NSString).length { self.selectedRange = pastedRange }
+                    if self.text.isExactly(textWhenPasted), NSMaxRange(pastedRange) <= (textWhenPasted as NSString).length { self.selectedRange = pastedRange }
                     self.insertPastedText(text)
                 }
             }
@@ -549,15 +553,16 @@ final class MarkdownTextView: UITextView {
     /// The pasteboard is read before, as iOS allows reading it only during the paste. The
     /// Markdown goes where the paste was asked for while the note is unchanged; after an
     /// edit that place may no longer exist, so the plain text goes at the cursor instead.
-    private func insertConvertedHTML(_ htmlData: Data, plainText: String?, at pastedRange: NSRange, revisionBeforePaste: Int? = nil) {
+    private func insertConvertedHTML(_ htmlData: Data, plainText: String?, at pastedRange: NSRange, revisionBeforePaste: Int? = nil,
+                                     destination: PasteDestination? = nil) {
         let revisionAtPaste = revisionBeforePaste ?? textRevision?() ?? 0
+        let destination = destination ?? pasteDestination?()
         Task { [weak self] in
-            let markdown = await Task.detached(priority: .userInitiated) { () -> String? in
-                guard let html = String(data: htmlData, encoding: .utf8) ?? String(data: htmlData, encoding: .utf16) else { return nil }
-                if plainText?.isEmpty == false, HTMLToMarkdown.isPictureOfItsPlainText(html) { return nil }
-                let markdown = HTMLToMarkdown.markdown(from: html)
-                return markdown.isEmpty ? nil : markdown
-            }.value
+            let markdown = await PastedWebPage.markdown(of: htmlData, plainText: plainText)
+            if let destination, destination.isLeft(by: self) {
+                if let pastedText = markdown ?? plainText, !pastedText.isEmpty { await destination.insert(pastedText, at: pastedRange) }
+                return
+            }
             guard let self else { return }
             let isTextUnchanged = (self.textRevision?() ?? 0) == revisionAtPaste
             guard let pastedText = isTextUnchanged ? (markdown ?? plainText) : plainText, !pastedText.isEmpty else { return }
@@ -568,8 +573,13 @@ final class MarkdownTextView: UITextView {
 
     /// Encodes an image as PNG off the main thread, then saves it as an attachment.
     private func insertEncodedAttachment(of image: UIImage, stem: String, request: InsertionRequest) {
+        let destination = pasteDestination?()
         Task { [weak self] in
             let pngData = await Task.detached(priority: .userInitiated) { image.pngData() }.value
+            if let destination, destination.isLeft(by: self) {
+                destination.insertAttachments([pngData.map { data in PastedAttachment(data: data, stem: stem, fileExtension: "png") }], at: request.range)
+                return
+            }
             guard let self else { return }
             guard let pngData else {
                 self.reportUnreadableItem?()

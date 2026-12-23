@@ -7,8 +7,8 @@
  *              and every new name written in Unicode's composed form (NFC).
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -400,8 +400,15 @@ public enum ComposedFileNames {
     /// the same item. Across volumes, or where the volume has no exclusive rename, Foundation
     /// moves it and the name is composed after.
     public static func moveItem(at source: URL, to destination: URL) throws {
-        if renamex_np(source.path, composedPath(of: destination), UInt32(RENAME_EXCL)) == 0 { return }
-        let renameFailure = errno
+        try moveItem(at: source, to: destination) { sourcePath, destinationPath in
+            renamex_np(sourcePath, destinationPath, UInt32(RENAME_EXCL)) == 0 ? nil : errno
+        }
+    }
+
+    /// `moveItem(at:to:)` with the volume's exclusive rename, which gives its error, or nil when it renamed. A test answers
+    /// for a volume in another format.
+    static func moveItem(at source: URL, to destination: URL, renamingExclusively: (_ sourcePath: String, _ destinationPath: String) -> Int32?) throws {
+        guard let renameFailure = renamingExclusively(source.path, composedPath(of: destination)) else { return }
         // A volume in Mac OS Extended format says the name is taken when only its capitals change: by the item itself.
         if renameFailure == EEXIST, isSameName(source, destination), rename(source.path, composedPath(of: destination)) == 0 { return }
         guard renameFailure == EXDEV || renameFailure == ENOTSUP || renameFailure == EINVAL else {

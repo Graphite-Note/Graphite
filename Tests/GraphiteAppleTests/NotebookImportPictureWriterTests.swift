@@ -201,6 +201,27 @@ final class NotebookImportPictureWriterTests: XCTestCase {
         assertColor(try storedImage(imageData, colorAt: (x: 5, y: 10)).color, [0, 0, 0], "The clear margin, transparent black")
     }
 
+    /// A picture still too large after four smaller encodings ended the import of the whole notebook. No picture of real size was
+    /// found that needs a fifth; a small limit does.
+    func testAPictureIsMadeSmallerUntilItFitsHoweverOftenThatTakes() throws {
+        let width = 400, height = 4
+        var state: UInt64 = 20_261_223
+        var noise = [UInt8](repeating: 255, count: width * height * 4)
+        for byteIndex in noise.indices where byteIndex % 4 != 3 {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            noise[byteIndex] = UInt8(truncatingIfNeeded: state >> 33)
+        }
+        let noiseImage = try noise.withUnsafeMutableBytes { buffer in
+            try XCTUnwrap(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                    space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        }
+        let limit = 250
+        let prepared = try ImportedPictureImage.imageData(fromFile: Data(encoded([noiseImage], as: .png)), for: picture(pngFile, frame: .zero),
+                                                          maximumBytes: limit)
+        XCTAssertLessThanOrEqual(prepared.count, limit)
+        XCTAssertNotNil(CGImageSourceCreateWithData(prepared as CFData, nil).flatMap { source in CGImageSourceCreateImageAtIndex(source, 0, nil) })
+    }
+
     func testFlipsMirrorTheStoredImage() throws {
         let files = try twoHalvesFiles()
         let (horizontalPage, _) = try write(plan(pictures: [picture(pngFile, frame: CGRect(x: 0, y: 0, width: 40, height: 20), isFlippedHorizontally: true)]),

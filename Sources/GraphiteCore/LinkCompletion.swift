@@ -5,8 +5,8 @@
  * Description: Suggestions for what is being typed as a link or tag, and finding the link around a character.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.10
- * Date: 21/12/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -440,7 +440,7 @@ public enum LinkLocator {
         if let match = markdownLinkPattern.matches(in: line, range: wholeLine).first(where: { match in contains(match.range) }) {
             let destination = linkDestination(writtenAs: (line as NSString).substring(with: match.range(at: 1)))
             if let webLocation = URL(string: destination), webLocation.scheme != nil { return LocatedLinkInText(link: .web(webLocation), range: match.range) }
-            return LocatedLinkInText(link: .note(target: destination, isWiki: false), range: match.range)
+            return LocatedLinkInText(link: .note(target: markdownLinkTarget(destination: destination), isWiki: false), range: match.range)
         }
         // A bare web address, unless it is written inside a link or an embed (`![](https://…)`).
         guard let address = WebAddressSyntax.addresses(in: line as NSString, range: wholeLine).first(where: { address in contains(address.range) }),
@@ -452,6 +452,16 @@ public enum LinkLocator {
     /// What a wikilink names, without the spaces around it and the backslash before a table's pipe.
     private static func wikilinkTarget(of match: NSTextCheckingResult, in text: NSString) -> String {
         WikiLinkResolver.targetAndLabel(of: String(text.substring(with: match.range).dropFirst(2).dropLast(2))).target
+    }
+
+    /// The target for a Markdown link's destination as written, such as `../Syllabus.md`,
+    /// `Lecture.pdf#page=3` or `#Some%20Heading`. The path stays percent-encoded, as link
+    /// following expects of a Markdown link (so an encoded `#` in a file name is not taken
+    /// for a heading); the heading or page after the `#` is decoded.
+    public static func markdownLinkTarget(destination: String) -> String {
+        let parts = destination.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2 else { return destination }
+        return parts[0] + "#" + (parts[1].removingPercentEncoding ?? parts[1])
     }
 
     /// What a Markdown link's parentheses hold, without what only the syntax needs: a title
@@ -480,7 +490,8 @@ extension LinkLocator {
         where !links.contains(where: { wikilink in NSIntersectionRange(wikilink.range, match.range).length > 0 }) {
             let destination = linkDestination(writtenAs: source.substring(with: match.range(at: 1)))
             let webLocation = URL(string: destination).flatMap { location in location.scheme == nil ? nil : location }
-            links.append(LocatedLinkInText(link: webLocation.map(LinkInText.web) ?? .note(target: destination, isWiki: false), range: match.range))
+            let link = webLocation.map(LinkInText.web) ?? .note(target: markdownLinkTarget(destination: destination), isWiki: false)
+            links.append(LocatedLinkInText(link: link, range: match.range))
         }
         for address in WebAddressSyntax.addresses(in: source, range: wholeText)
         where !linksAndEmbeds.contains(where: { written in NSIntersectionRange(written, address.range).length > 0 }) {

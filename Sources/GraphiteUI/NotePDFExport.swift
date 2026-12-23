@@ -6,8 +6,8 @@
  *              progress and cancellation, and the finished PDF handed to the file exporter.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 01/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -40,6 +40,8 @@ final class NotePDFExport {
     private(set) var phase = Phase.choosing
     private(set) var previewPages: [NotePDFPreviewPage] = []
     private(set) var isPreparingPreview = false
+    /// Whether the first pages could not be drawn with the options shown.
+    private(set) var hasPreviewFailed = false
     /// The options shown; changing one makes a new preview.
     var options: NotePDFOptions {
         didSet { if options != oldValue { startPreview() } }
@@ -68,6 +70,9 @@ final class NotePDFExport {
 
     var title: String { source.title }
 
+    /// The name the PDF is saved under, with its extension: of "Lecture 1.2" alone, ".2" could be taken for one.
+    var fileName: String { title + ".pdf" }
+
     var isExporting: Bool {
         if case .exporting = phase { return true }
         return false
@@ -87,18 +92,30 @@ final class NotePDFExport {
         previewTask?.cancel()
         let renderer = NotePDFRenderer(source: source, options: options)
         isPreparingPreview = true
+        hasPreviewFailed = false
         previewTask = Task { [weak self] in
             do {
                 let pdf = try await renderer.render(pageLimit: Self.previewPageCount) { _ in }
                 let pages = await Self.previewPages(of: pdf.data)
                 guard !Task.isCancelled else { return }
-                self?.previewPages = pages
-                self?.isPreparingPreview = false
+                self?.finishPreview(pages.isEmpty ? .failure(NotePDFExportError.drawnPDFUnreadable) : .success(pages))
             } catch is CancellationError {
             } catch {
-                self?.isPreparingPreview = false
-                self?.phase = .failed(message: Self.message(for: error))
+                guard !Task.isCancelled else { return }
+                self?.finishPreview(.failure(error))
             }
+        }
+    }
+
+    /// Shows the pages drawn, or says why there are none: the pages of the options before would pass for these.
+    func finishPreview(_ result: Result<[NotePDFPreviewPage], any Error>) {
+        isPreparingPreview = false
+        switch result {
+        case .success(let pages): previewPages = pages
+        case .failure(let error):
+            previewPages = []
+            hasPreviewFailed = true
+            if case .choosing = phase { phase = .failed(message: Self.message(for: error)) }
         }
     }
 

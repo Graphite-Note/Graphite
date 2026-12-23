@@ -73,6 +73,21 @@ final class WorkspaceDeepLinkVaultNamesTests: XCTestCase {
         XCTAssertNil(workspace.noteShareRequest)
     }
 
+    /// Left open over the next vault, Save as Template kept the first vault's note among the next vault's templates.
+    func testSaveAsTemplateClosesWhenAnotherVaultOpens() async throws {
+        let firstVault = try makeVault(named: "Biology", in: "One", files: ["Lab report.md": "# Aim\n"])
+        let secondVault = try makeVault(named: "Physics", in: "Two", files: ["Note.md": "Second."])
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(firstVault)
+        await workspace.open(try VaultPath("Lab report.md"))
+        workspace.startSavingNoteAsTemplate()
+        XCTAssertEqual(workspace.noteTemplateSaveRequest?.suggestedName, "Lab report")
+
+        try await workspace.openFolderAsVault(secondVault)
+
+        XCTAssertNil(workspace.noteTemplateSaveRequest)
+    }
+
     /// A message being written in the system's share sheet went when a link opened another vault: Share closed under it.
     func testShareStaysUnderTheSystemsShareSheetWhenAnotherVaultOpensAndClosesWithIt() async throws {
         let firstVault = try makeVault(named: "Biology", in: "One", files: ["Note.md": "First."])

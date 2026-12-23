@@ -7,8 +7,8 @@
  *              written.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -45,9 +45,13 @@ public enum NoteFrontmatterArrangement {
               let layout = EntryLayout(frontmatter: frontmatter, keys: current.map(\.key)) else { return nil }
         let blocksByKey = Dictionary(uniqueKeysWithValues: zip(current.map(\.key), layout.entryBlocks))
         let rearrangedFrontmatter = layout.opening + properties.compactMap { property in blocksByKey[property.key] }.joined() + layout.closing
-        // The moved YAML must read back as the same properties in the new order, or nothing is written.
-        guard let movedYAML = try? MarkdownSemantics.parse(rearrangedFrontmatter).frontmatter, // Unreadable after the move: nothing written.
-              NoteProperties.parse(movedYAML, declaredTypes: declaredTypes) == properties else { return nil }
+        // The moved YAML must read back as the same properties in the new order, or nothing is written. Both are read with
+        // the last line's break, which `frontmatter` leaves out: without it a text block (`desc: |`) at the end has another
+        // value than anywhere else.
+        guard let wholeProperties = NoteProperties.parse(yaml + "\n", declaredTypes: declaredTypes),
+              let movedYAML = try? MarkdownSemantics.parse(rearrangedFrontmatter).frontmatter, // Unreadable after the move: nothing written.
+              let movedProperties = NoteProperties.parse(movedYAML + "\n", declaredTypes: declaredTypes),
+              movedProperties.map(\.key) == properties.map(\.key), Set(movedProperties) == Set(wholeProperties) else { return nil }
         return rearrangedFrontmatter + source.substring(from: frontmatterLength)
     }
 

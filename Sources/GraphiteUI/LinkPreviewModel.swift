@@ -6,8 +6,8 @@
  *              reads notes with.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import CoreGraphics
@@ -57,6 +57,14 @@ struct LinkPreviewRequest: Equatable, Sendable {
     let anchor: CGRect
     let trigger: LinkPreviewTrigger
     let source: LinkPreviewSource
+
+    /// The target as a person reads it: a Markdown link's `Files/My%20Lecture.pdf` with its space. The heading after the “#” is
+    /// decoded already (`LinkLocator.markdownLinkTarget`).
+    var readableTarget: String {
+        guard !isWiki else { return target }
+        let path = target.prefix { character in character != "#" }
+        return (path.removingPercentEncoding ?? String(path)) + target.dropFirst(path.count)
+    }
 }
 
 /// Where a preview card stands: one link at a time.

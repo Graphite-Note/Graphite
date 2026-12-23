@@ -7,8 +7,8 @@
  *              Select bar's wording and the preview of a file row.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -288,6 +288,30 @@ final class WorkspaceFileBatchTests: XCTestCase {
         XCTAssertNil(workspace.fileUndo.lastAction)
     }
 
+    /// The items left went on being deleted by their paths, in the vault opened meanwhile.
+    func testDeletingSeveralFilesStopsWhenAnotherVaultIsOpened() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b"])
+        let otherVault = try TemporaryVault.make(prefix: "FileUndoOtherVault", files: ["A.md": "other a", "B.md": "other b"], for: self)
+        // A second window whose save takes so long that the first one opens the other vault meanwhile.
+        let slowWindow = OpenWindow(name: { "Slow" }, isRecording: { false }, isReadingAloud: { false }, stopReadingAloud: {}, saveOpenDocuments: {},
+                                    keepUnsavedDocuments: { _ in true }, presentProblem: { _ in }, hasVaultOpen: { _ in false },
+                                    openVaultIdentifier: { nil }, hasFileInTab: { _ in false }, follow: { _ in }, corePluginDidSwitch: { _, _ in },
+                                    saveEdits: { _ in
+                                        workspace.folderAccess = FolderAccess(root: otherVault.root)
+                                        workspace.store = VaultStore(root: otherVault.root)
+                                    })
+        workspace.processServices.openWindows.add(slowWindow)
+
+        await workspace.delete([try VaultPath("A.md"), try VaultPath("B.md")])
+
+        withExtendedLifetime(slowWindow) {}
+        for name in ["A.md", "B.md"] {
+            XCTAssertTrue(exists(name, in: otherVault.root), "\(name) of the vault opened meanwhile stays.")
+            XCTAssertTrue(exists(name, in: vault))
+        }
+        XCTAssertNil(workspace.fileUndo.offer)
+    }
+
     func testMovingSeveralFilesOffersOneUndoThatMovesAllOfThemBack() async throws {
         let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "Archive/Old.md": "o"])
         await workspace.move([try VaultPath("A.md"), try VaultPath("B.md")], into: try VaultPath("Archive"))
@@ -406,6 +430,42 @@ final class WorkspaceFileBatchTests: XCTestCase {
         await workspace.undoLastFileAction()
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("A.md"), encoding: .utf8), "first")
+    }
+
+    /// A move back refused because the vault was still being read said to try again, but its Undo had gone; so it had when
+    /// the question about links was dismissed.
+    func testUndoOfAMoveKeepsItsOfferWhateverRefusesIt() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "Linker.md": "[a](A.md)", "Archive/Old.md": "o"])
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        await workspace.move([try VaultPath("A.md")], into: try VaultPath("Archive"))
+        XCTAssertTrue(exists("Archive/A.md", in: vault))
+
+        workspace.hasCompletedIndexScan = false
+        await workspace.undoLastFileAction()
+        XCTAssertNotNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved “A” to Archive")
+
+        workspace.errorMessage = nil
+        workspace.hasCompletedIndexScan = true
+        workspace.vaultSettings.updatesLinksAutomatically = false
+        await workspace.undoLastFileAction()
+        XCTAssertNotNil(workspace.pendingMove, "Moving it back asks about the link.")
+        workspace.pendingMove = nil
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved “A” to Archive", "Dismissing the question leaves the Undo.")
+
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        await workspace.undoLastFileAction()
+        XCTAssertTrue(exists("A.md", in: vault))
+        XCTAssertNil(workspace.fileUndo.lastAction)
+    }
+
+    /// Nothing is left to undo once the moved file has gone: its Undo must not come back with an error each time.
+    func testUndoOfAMoveIsForgottenOnceTheFileHasGone() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "Archive/Old.md": "o"])
+        await workspace.move([try VaultPath("A.md")], into: try VaultPath("Archive"))
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("Archive/A.md"))
+        await workspace.undoLastFileAction()
+        XCTAssertNil(workspace.fileUndo.lastAction)
     }
 
     func testDeletingOneFileFromTheListStaysASingleOffer() async throws {

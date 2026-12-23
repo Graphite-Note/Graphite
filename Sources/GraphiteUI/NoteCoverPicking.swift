@@ -60,13 +60,10 @@ struct NoteCoverPicking: ViewModifier {
         Binding(get: { source == presentedSource }, set: { isPresented in if !isPresented, source == presentedSource { source = nil } })
     }
 
-    /// Photos arrive as JPEG, PNG or GIF: the picker's compatible encoding turns HEIC into JPEG, which Obsidian shows.
     private func saveCover(from photo: PhotosPickerItem) async {
         do {
-            guard let data = try await photo.loadTransferable(type: Data.self) else { return }
-            let type = photo.supportedContentTypes.first { type in type.conforms(to: .image) }
-            let fileExtension = type.flatMap { type in type == .heic || type == .heif ? "jpg" : type.preferredFilenameExtension } ?? "jpg"
-            await destination.savePicture(data, fileExtension == "jpeg" ? "jpg" : fileExtension)
+            guard let contents = try await photo.pictureFileContents() else { return }
+            await destination.savePicture(contents.data, contents.fileExtension)
         } catch { destination.report(error) }
     }
 }

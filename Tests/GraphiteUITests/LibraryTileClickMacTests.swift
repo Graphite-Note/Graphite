@@ -96,10 +96,10 @@ final class LibraryTileClickMacTests: XCTestCase {
                 TextField("Search", text: $choice.typedText)
                 if choice.selection.isSelecting {
                     LibrarySelectionHeader(content: LibrarySelectionBarContent(chosenCount: choice.selection.chosenCount, hasChosenAll: false,
-                                                                               shareLocations: nil),
+                                                                               canShare: false),
                                            actions: LibrarySelectionBarActions(
                                                toggleSelectAll: { choice.selection.selectAll(of: inputs.library.items.map(\.path)) },
-                                               duplicate: {}, move: {}, delete: {}, done: { choice.selection.end() }),
+                                               share: {}, duplicate: {}, move: {}, delete: {}, done: { choice.selection.end() }),
                                            usesMenu: false)
                 }
                 Color.clear.modifier(LibraryGridKeyboard(selection: $choice.selection, inputs: inputs))
@@ -132,7 +132,7 @@ final class LibraryTileClickMacTests: XCTestCase {
 
     private func textField(in view: NSView) -> NSTextField? {
         if let field = view as? NSTextField, field.isEditable { return field }
-        return view.subviews.lazy.compactMap { subview in self.textField(in: subview) }.first
+        return view.subviews.lazy.map { subview in self.textField(in: subview) }.first { found in found != nil } ?? nil
     }
 
     /// A key as the application hands it on: to the window's key equivalents first, then as a key press.

@@ -91,7 +91,9 @@ struct MacSignatureCanvas: NSViewRepresentable {
 
     func updateNSView(_ view: MacSignatureCanvasView, context: Context) {
         view.strokesChanged = { strokes in signature.strokes = strokes }
-        if view.strokes != signature.strokes { view.strokes = signature.strokes }
+        // The signature gets a stroke once it ends: taken back before that, the one being drawn would lose its beginning and go on
+        // as part of the stroke before it.
+        if !view.isDrawingStroke, view.strokes != signature.strokes { view.strokes = signature.strokes }
     }
 }
 
@@ -100,6 +102,8 @@ struct MacSignatureCanvas: NSViewRepresentable {
 final class MacSignatureCanvasView: NSView {
     var strokes: [[PDFPointerInkSample]] = [] { didSet { needsDisplay = true } }
     var strokesChanged: (([[PDFPointerInkSample]]) -> Void)?
+    /// From the press to the release, while the last of the strokes is not yet part of the signature.
+    private(set) var isDrawingStroke = false
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -109,6 +113,7 @@ final class MacSignatureCanvasView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        isDrawingStroke = true
         strokes.append([sample(of: event)])
     }
 
@@ -119,6 +124,7 @@ final class MacSignatureCanvasView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         mouseDragged(with: event)
+        isDrawingStroke = false
         strokesChanged?(strokes)
     }
 

@@ -7,8 +7,8 @@
  *              compares only what was touched.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 15/12/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 #if canImport(UIKit)
 import PDFKit
@@ -206,7 +206,11 @@ extension PDFAnnotationCoordinator {
     /// stroke, and recording then used up the shape a stroke held at its end was to become (HUNT-428). The canvas
     /// stays marked as possibly holding unrecorded ink, so the next save or step of the history compares it.
     func recordUnrecordedInk(of canvas: PDFPageCanvasView, isGoingAway: Bool = false) {
-        if isGoingAway { finishRestoringAtOnce(canvas) }
+        if isGoingAway {
+            finishRestoringAtOnce(canvas)
+            // Its touch is lost with the canvas: the ink dragged goes back where it was.
+            if canvas.isDraggingInkSelection { canvas.endInteractionsBeforeHistory() }
+        }
         guard canvas.delegate === self, canvas.hasRestoredStoredInk, !canvas.isRestoringStoredInk else { return }
         guard isGoingAway || !Self.waitsForAStroke(canvas) else { return }
         everyStrokeComparisonCount += 1
@@ -214,12 +218,14 @@ extension PDFAnnotationCoordinator {
             canvas.mayHoldUnrecordedInk = false
             return
         }
-        canvasViewDrawingDidChange(canvas)
+        recordDrawing(of: canvas)
     }
 
-    /// Whether a stroke is under way on the canvas, or has ended and is still to arrive.
+    /// Whether a stroke is under way on the canvas, or has ended and is still to arrive, or the lasso's selection is being
+    /// dragged. The page shows without the ink dragged: a save meanwhile recorded that ink as erased, and as new ink
+    /// once the drag ended.
     static func waitsForAStroke(_ canvas: PDFPageCanvasView) -> Bool {
-        canvas.hasStrokeUnderWay || canvas.awaitsArrivingStroke
+        canvas.hasStrokeUnderWay || canvas.awaitsArrivingStroke || canvas.isDraggingInkSelection
     }
 
     /// Before a step of the history: ink a canvas shows that its history has not recorded is recorded now, as a step of

@@ -5,7 +5,7 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, copies and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.33
+ * Version: 0.36
  * Date: 22/12/2026
  */
 
@@ -155,8 +155,9 @@ extension WorkspaceModel {
     }
 
     /// Plans the link updates; asks first unless "Automatically update internal links" is on.
+    /// - Parameter ask: Asks the question in a sheet that covers the window, whose own question would stay behind it.
     @discardableResult
-    func move(_ path: VaultPath, to destination: VaultPath) async -> FileMoveOutcome {
+    func move(_ path: VaultPath, to destination: VaultPath, asking ask: ((PendingMove) -> Void)? = nil) async -> FileMoveOutcome {
         guard let fileOperations else { return .refused(.noVaultOpen) }
         guard !pathsBeingMoved.contains(path) else {
             notice = FileMoveRefusal.alreadyMoving.message
@@ -190,7 +191,7 @@ extension WorkspaceModel {
             errorMessage = refusal.message
             return .refused(refusal)
         }
-        return await planAndCompleteMove(of: path, to: destination, through: fileOperations)
+        return await planAndCompleteMove(of: path, to: destination, through: fileOperations, asking: ask)
     }
 
     /// Whether the window still has the vault `fileOperations` acts on. Paths mean nothing in
@@ -214,7 +215,7 @@ extension WorkspaceModel {
         do {
             // Changes made while the question was open are saved before anything moves.
             try await saveOpenDocuments()
-            await saveNotesOfOtherWindows()
+            await saveDocumentsOfOtherWindows()
             guard isVaultOpen(fileOperations) else { return refuseMoveInClosedVault(of: path) }
             // Before anything can suspend: from here until the file has its new place, no save
             // aims at the old path. Typing goes on, and is saved once the move is over.
@@ -223,6 +224,8 @@ extension WorkspaceModel {
             await heldSaves.waitForSavesInFlight()
             let revisionsBeforeMove = await revisionsOfOpenDocuments(inside: path)
             let sectionLinkPDFs = updatesLinks ? await pdfsLinkingToSections(of: plan.moves) : []
+            // Told first: the links are rewritten after the item has moved, and the file list may be read again meanwhile.
+            fileTreeNaming?.itemIsMoved(path, to: destination)
             let report = try await fileOperations.move(path, to: destination, applying: updatesLinks ? plan : nil)
             guard isVaultOpen(fileOperations) else {
                 return finishMoveInClosedVault(vaultIdentifier, report, from: path, to: destination, updatesLinks: updatesLinks)
@@ -237,7 +240,7 @@ extension WorkspaceModel {
             // Read before the tabs let go of their sessions, with no suspension in between,
             // so every keystroke made during the move is kept.
             let editsDuringMove = unsavedEdits(inside: path, movedTo: destination, revisionsBeforeMove: revisionsBeforeMove)
-            let pdfsEditedDuringMove = pdfSessionsWithEdits(inside: path)
+            let pdfsEditedDuringMove = pdfSessionsLeftBehind(inside: path)
             expandedFolders = Set(expandedFolders.map { folder in (try? folder.replacingPrefix(path, with: destination)) ?? folder })
             // Tabs whose session could not follow load their files again from the new place.
             followMoveInNavigation(from: path, to: destination)
@@ -252,6 +255,7 @@ extension WorkspaceModel {
             refreshIndexFollowingMove(Array(movedFiles.keys) + Array(movedFiles.values) + report.updatedNotes + keptEditPaths + keptPDFPaths + relinked.written)
             await checkOpenDocuments(changedByMove: Set(report.updatedNotes + keptEditPaths))
             await refreshDirectory()
+            redrawEmbedsOfMovedFiles(Array(movedFiles.keys) + Array(movedFiles.values), in: fileOperations.store)
             tellAbout(report, problems: editProblems + pdfProblems + relinked.problems, movedItemName: destination.name, updatesLinks: updatesLinks)
             fileUndo.present(.move(from: path, to: destination))
             await readAgainRelinkedPDFs(relinked.written)
@@ -274,6 +278,15 @@ extension WorkspaceModel {
     func pdfSessionsWithEdits(inside path: VaultPath) -> [PDFSession] {
         openPDFSessions.filter { session in
             session.hasUnsavedChanges && vaultPath(for: session.location)?.isInside(path) == true
+        }
+    }
+
+    /// The PDFs of a moved item with changes their files do not have, those embedded in open notes included.
+    func pdfSessionsLeftBehind(inside path: VaultPath) -> [PDFSession] {
+        let tabSessions = pdfSessionsWithEdits(inside: path)
+        guard let root = folderAccess?.root, let location = try? path.url(in: root) else { return tabSessions } // Outside the vault: nothing embeds it.
+        return tabSessions + embeddedPDFSessions.sessionsWithUnsavedChanges(inside: location).filter { session in
+            !tabSessions.contains { tabSession in tabSession === session }
         }
     }
 
@@ -313,14 +326,17 @@ extension WorkspaceModel {
         return revisions
     }
 
-    private func planAndCompleteMove(of path: VaultPath, to destination: VaultPath, through fileOperations: VaultFileOperations) async -> FileMoveOutcome {
+    private func planAndCompleteMove(of path: VaultPath, to destination: VaultPath, through fileOperations: VaultFileOperations,
+                                     asking ask: ((PendingMove) -> Void)?) async -> FileMoveOutcome {
         do {
             // The save below writes them too, which would come too late for the list.
             for document in tabDocuments.values { document.markdownSession?.takeInEverythingTyped() }
             let editedNotePaths = tabDocuments.values.compactMap(\.markdownSession).filter(\.hasUnsavedChanges).map(\.path)
                 + tabDocuments.values.compactMap(\.canvasSession).filter(\.hasUnsavedChanges).map(\.path)
             try await saveOpenDocuments()
-            let savedNotePaths = editedNotePaths + (await saveNotesOfOtherWindows())
+            let savedNotePaths = editedNotePaths + (await saveDocumentsOfOtherWindows())
+            // The item's PDFs of other windows too. One that cannot be saved does not hold up the move: its window keeps it.
+            try? await saveEditsInEveryWindow(of: [path])
             guard isVaultOpen(fileOperations) else { return refuseMoveInClosedVault(of: path) }
             // Links just typed into those notes are planned only once the index has read them.
             if let index, let root = folderAccess?.root, !savedNotePaths.isEmpty { try await index.refresh(paths: savedNotePaths, root: root) }
@@ -340,7 +356,8 @@ extension WorkspaceModel {
                 pendingMove.queuedMoves.append(path, to: destination)
                 return .queued
             } else if plan.changedLinkCount > 0 && !vaultSettings.updatesLinksAutomatically {
-                pendingMove = PendingMove(path: path, destination: destination, plan: plan, fileOperations: fileOperations)
+                let question = PendingMove(path: path, destination: destination, plan: plan, fileOperations: fileOperations)
+                if let ask { ask(question) } else { pendingMove = question }
                 return .awaitingAnswer
             } else {
                 return await completeMove(path, to: destination, plan: plan, updatesLinks: true, through: fileOperations)
@@ -354,7 +371,8 @@ extension WorkspaceModel {
     /// The person's answer to "Update links?". The move is passed in: the dialog clears
     /// `pendingMove` as it closes, before its button's action runs. Dismissing the question
     /// without an answer cancels the moves queued behind it too.
-    func resolve(_ pendingMove: PendingMove, updatesLinks: Bool, alwaysUpdates: Bool = false) async {
+    /// - Parameter ask: Asks the questions of the queued moves in a sheet that covers the window, as in `move(_:to:asking:)`.
+    func resolve(_ pendingMove: PendingMove, updatesLinks: Bool, alwaysUpdates: Bool = false, asking ask: ((PendingMove) -> Void)? = nil) async {
         if self.pendingMove?.id == pendingMove.id { self.pendingMove = nil }
         // Marked before the first suspension, so whoever waits for one of these moves never
         // sees it neither asked about nor moving while the answer is carried out.
@@ -366,12 +384,14 @@ extension WorkspaceModel {
             settings.updatesLinksAutomatically = true
             await updateVaultSettings(settings)
         }
+        // Written on a PDF in another window while the question was open; one that cannot be saved is as in `planAndCompleteMove`.
+        if isVaultOpen(pendingMove.fileOperations) { try? await saveEditsInEveryWindow(of: [pendingMove.path]) }
         answeredMoveOutcomes[pendingMove.path] = await completeMove(pendingMove.path, to: pendingMove.destination, plan: pendingMove.plan,
                                                                     updatesLinks: updatesLinks, through: pendingMove.fileOperations)
         guard isVaultOpen(pendingMove.fileOperations) else { return } // The moves queued behind it name paths of that vault.
         // A queued move that needs its own question asks it, and the rest queue behind that one.
         for request in pendingMove.queuedMoves.removeAll() {
-            let outcome = await move(request.path, to: request.destination)
+            let outcome = await move(request.path, to: request.destination, asking: ask)
             // A move that asks its own question is answered by a later `resolve`.
             if outcome != .awaitingAnswer && outcome != .queued { answeredMoveOutcomes[request.path] = outcome }
         }
@@ -433,6 +453,7 @@ extension WorkspaceModel {
         guard let store else { return }
         do {
             try await saveOpenDocuments()
+            try await saveEditsInEveryWindow(of: [path])
             let filesInFolder = isDirectory(path) ? (try await index?.paths(inside: path) ?? []) : []
             let copy = try await store.duplicate(path)
             // A copied folder's files are indexed one by one; the folder itself has no row.
@@ -447,7 +468,10 @@ extension WorkspaceModel {
     /// the copies. An item whose copy fails is named in the message; the others are still copied.
     func duplicate(_ paths: [VaultPath]) async {
         guard let store, !paths.isEmpty else { return }
-        do { try await saveOpenDocuments() } catch {
+        do {
+            try await saveOpenDocuments()
+            try await saveEditsInEveryWindow(of: paths)
+        } catch {
             errorMessage = "Open documents could not be saved before copying, so nothing was copied."
             return
         }
@@ -476,11 +500,13 @@ extension WorkspaceModel {
             // complete, and a deletion that fails loses nothing. The tabs close only once the
             // deletion succeeds (`forgetInNavigation`); a save attempted after that finds the
             // file gone and fails rather than bringing it back.
-            try await saveDocuments(inside: path)
+            try await saveEditsInEveryWindow(of: [path])
+            guard self.store === store else { return } // Another vault was opened meanwhile, where the path is another item's.
             let removedFiles = isDirectory(path) ? (try await index?.paths(inside: path) ?? []) : [path]
             // Copies first, with any unsaved edits: the vault's settings may delete permanently.
             let notesWithoutCopy = await snapshotBeforeDeleting(removedFiles)
             let (outcome, trashedLocation) = try await store.deleteKeepingRestorePoint(path, method: vaultSettings.deletionMethod)
+            fileTreeNaming?.itemLeftItsFolder(path)
             offerUndoOfDeletion(of: path, removedFiles: removedFiles, outcome: outcome, trashedLocation: trashedLocation)
             await forgetDrafts(inside: path)
             expandedFolders = expandedFolders.filter { folder in !folder.isInside(path) }
@@ -506,32 +532,15 @@ extension WorkspaceModel {
         return (try? location.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
 
-    /// Saves the open notes and PDFs of `path` or of files inside it.
-    private func saveDocuments(inside path: VaultPath) async throws {
-        for document in tabDocuments.values where document.loadedPath?.isInside(path) == true { try await document.save() }
-    }
-
-    /// Refreshes the index rows of moved files, with the next move waiting for it. A scan would
-    /// leave no way to wait short of the whole vault, and it reads these same files.
-    func refreshIndexFollowingMove(_ paths: [VaultPath]) {
-        guard let index, let root = folderAccess?.root else { return }
-        let uniquePaths = Array(Set(paths))
-        let previousRefresh = indexRefreshFollowingMoves
-        indexRefreshFollowingMoves = Task(priority: .userInitiated) { [weak self] in
-            await previousRefresh?.value
-            do { try await index.refresh(paths: uniquePaths, root: root) } catch { self?.indexingMessage = "Index needs attention" }
-            // Everything is read again for the move, so the next save has none of it left to report.
-            let factsVersion = await index.refreshedFactsVersion
-            if let self, self.index === index { shownIndexFactsVersion = shownIndexFactsVersion.merged(with: factsVersion) }
-            self?.recordIndexChange(paths: nil)
+    /// Saves the open notes and PDFs of `path` or of files inside it, those community plugins show in views of their own,
+    /// and the PDFs of them that notes show. The first failure is thrown after all were tried, as by `saveOpenDocuments`.
+    func saveDocuments(inside path: VaultPath) async throws {
+        await communityPlugins.saveFileViews(inside: path) // First: saved even when a note cannot be.
+        var firstFailure: (any Error)?
+        for document in tabDocuments.values where document.loadedPath?.isInside(path) == true {
+            do { try await document.save() } catch { firstFailure = firstFailure ?? error }
         }
-    }
-
-    /// Refreshes the index rows of changed files; beyond a few hundred, one scan is cheaper.
-    /// A scan already running may have passed these files, and starting another does
-    /// nothing until it ends, so the rows are then refreshed one by one instead.
-    private func refreshIndexAfterFileChanges(_ paths: [VaultPath]) {
-        let uniquePaths = Array(Set(paths))
-        if uniquePaths.count > Self.maximumIncrementalRefreshCount, !isIndexing { startIndexing() } else { refreshIndex(for: uniquePaths) }
+        if let root = folderAccess?.root { await embeddedPDFSessions.save(inside: try path.url(in: root)) }
+        if let firstFailure { throw firstFailure }
     }
 }

@@ -189,6 +189,8 @@ private struct TabGroupPane: View {
             && workspace.store != nil && workspace.layout.groups.first?.id == group.id
     }
 
+    private var isLibraryOverDocuments: Bool { showsLibraryHome && library?.isShownAsHome == true }
+
     /// The first side's bar leads with the library's home button in Library mode (`TabBar.showsLibraryHome`).
     private var showsLibraryHomeButton: Bool {
         workspace.preferences.library.presentation == .library && workspace.layout.groups.first?.id == group.id
@@ -219,7 +221,7 @@ private struct TabGroupPane: View {
                        showsDocumentControls: showsDocumentControlsInTabBar)
                 Hairline()
             }
-            if let library, showsLibraryHome, library.isShownAsHome {
+            if let library, isLibraryOverDocuments {
                 libraryHome(library)
             } else {
                 ConflictVersionsBanner(workspace: workspace, path: tab.path)
@@ -231,6 +233,11 @@ private struct TabGroupPane: View {
                 }
                 .onChange(of: TabLoadKey(tabID: tab.id, path: tab.path), initial: true) { captureThumbnailOnceSettled(tab) }
             }
+        }
+        // The commands on the file in front leave a document under the library alone. The second side, which the library
+        // never covers, says nothing.
+        .onChange(of: isLibraryOverDocuments, initial: true) { _, isCovered in
+            if workspace.layout.groups.first?.id == group.id { workspace.isLibraryOverFirstSide = isCovered }
         }
         // Choosing a tab or opening a file on this side steps back from the library.
         .onChange(of: group.activeTabID) { library?.leaveHome() }

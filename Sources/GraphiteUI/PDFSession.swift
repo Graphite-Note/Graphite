@@ -5,8 +5,8 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.35
- * Date: 22/12/2026
+ * Version: 0.38
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -332,6 +332,8 @@ final class PDFSession {
     /// shapes (`PDFEdit.changesPageObjects`), keyed by the view that draws or arranges them
     /// (`registerPageObjectsChangeObserver`).
     @ObservationIgnored private var pageObjectsChangeObservers: [ObjectIdentifier: () -> Void] = [:]
+    /// Another device's version of the PDF while it waits for ink in hand (`PDFSessionArrivedVersion.swift`).
+    @ObservationIgnored let versionWaitingForInk = PDFVersionWaitingForInk()
     #if canImport(UIKit)
     /// The views whose Pencil canvases show this PDF's ink, told when another changes a page's ink (`PDFInkSides`).
     @ObservationIgnored let inkSides = PDFInkSides()
@@ -435,6 +437,7 @@ final class PDFSession {
     private(set) var outlineVersion = 0
     @ObservationIgnored private var cachedOutlineEntries: (version: Int, entries: [PDFOutlineEntry])?
     var errorMessage: String?
+    @ObservationIgnored private var failedFileCheck = FailedFileCheck()
     /// This PDF's undo history: ink, markup, and page changes. It belongs to the session,
     /// not to a view or a page canvas, so it survives the view being rebuilt (switching
     /// tabs) and page canvases being released far from the page shown, and never mixes
@@ -452,7 +455,11 @@ final class PDFSession {
                                                                               valueOptions: .strongMemory)
 
     var isSaving: Bool { runningSave != nil }
-    var hasUnsavedChanges: Bool { changeVersion != savedVersion }
+    var hasUnsavedChanges: Bool { changeVersion != savedVersion && changeVersion != versionLetGo }
+    /// The changes this session let go of, as a copy has them (`letGoOfChangesInLastCopy`); anything written after them is unsaved again.
+    private var versionLetGo: Int?
+    /// The copy written last, and the changes that are in it.
+    @ObservationIgnored private var lastCopy: (location: URL, version: Int)?
     /// A password-protected (encrypted) PDF is shown without being changed: PDFKit would
     /// write it back without its encryption, and Graphite does not know its owner password.
     /// Its permissions are checked too, because PDFKit silently drops the ink, markup and
@@ -668,6 +675,7 @@ final class PDFSession {
             // A full page's record takes a while to archive, and a stroke begun meanwhile does not
             // wait for it (HUNT-017). Another save may have begun by the time it is done.
             if !hasExternalConflict {
+                takeWaitingPagesBeforeSaving()
                 for writeInBackground in Array(backgroundInkRecordWriters.values) { await writeInBackground() }
             }
         } while runningSave != nil
@@ -742,6 +750,14 @@ final class PDFSession {
         }
     }
 
+    /// The PDF moved, or its vault closes, and the changes are in a copy: this session has nothing left to save at the place
+    /// it names. What was written after the copy was begun stays unsaved.
+    func letGoOfChangesInLastCopy() {
+        guard let lastCopy else { return }
+        autosaveTask?.cancel()
+        versionLetGo = lastCopy.version
+    }
+
     /// Saves before the viewer releases the session. Errors leave the edits in memory.
     func saveBeforeClosing() async throws {
         autosaveTask?.cancel()
@@ -757,11 +773,20 @@ final class PDFSession {
         // The copy has a place even when another app renamed or removed the PDF's folder.
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         writePendingInkRecords()
-        let currentBaseline = baseline
+        let currentBaseline = baseline, copiedVersion = changeVersion
         _ = try await fileService.saveCopy(baselineURL: currentBaseline.location, edits: edits, destination: destination)
         withExtendedLifetime(currentBaseline) {}
+        lastCopy = (destination, copiedVersion)
         didSave?(destination)
         return destination
+    }
+
+    /// The copy that has every change, written now unless the last one still does: closing a window asks twice on the iPad,
+    /// and quitting asks again after Save a Copy, or each time it was held up.
+    func copyWithEveryChange() async throws -> URL {
+        writePendingInkRecords()
+        if let lastCopy, lastCopy.version == changeVersion, FileManager.default.fileExists(atPath: lastCopy.location.path) { return lastCopy.location }
+        return try await saveSeparateCopy()
     }
 
     func export(pages: [Int]) async throws -> Data {
@@ -800,20 +825,29 @@ final class PDFSession {
         // A file with the size and modification date it had at the last check that found it
         // unchanged is not read again: an embed checked its whole PDF, hashing every byte,
         // whenever any file of the vault changed.
-        let stamp = Self.fileStamp(of: location)
-        if let stamp, let unchangedStamp, unchangedStamp.stamp == stamp, unchangedStamp.revision == revisionBeforeRead { return false }
-        let currentRevision = try await Task.detached { try Self.readRevision(of: location, writer: writer) }.value
+        let stamp = PDFFileStamp(of: location)
+        if let stamp, let unchangedStamp, unchangedStamp.stamp == stamp, unchangedStamp.revision == revisionBeforeRead {
+            if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
+            return false
+        }
+        let currentRevision = try await Task.detached { try PDFFileStamp.revision(of: location, writer: writer) }.value
         // A save that ran during the read replaced the file, so the hash may be of the
         // file before it. The next check compares with the revision that save wrote.
         guard !isSaving, revision == revisionBeforeRead else { return false }
         let changed = currentRevision != revision
-        if !changed, let stamp { unchangedStamp = (stamp, revisionBeforeRead) }
+        if !changed {
+            if let stamp { unchangedStamp = (stamp, revisionBeforeRead) }
+            if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
+        }
         // Text being typed in a box or a note is an unsaved change too: without it the page typed on was taken from the
         // file and what was typed had nowhere to go.
         if changed && !hasExternalConflict { writePendingInkRecords() }
         if changed && hasUnsavedChanges { hasExternalConflict = true; errorMessage = GraphiteError.conflict.localizedDescription }
         return changed
     }
+
+    /// The file could not be looked at or read again; the message goes once a check finds the file as it is here.
+    func reportFailedFileCheck(_ error: any Error) { failedFileCheck.report(error, in: &errorMessage) }
 
     /// The private copy of the file this session's saves replay its edits on.
     var currentBaseline: PDFBaselineSnapshot { baseline }
@@ -824,6 +858,7 @@ final class PDFSession {
         revision = reloaded.revision
         baseline = reloaded.baseline
         unchangedStamp = nil
+        if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil } // Gone at an earlier check, and back with other ink.
         guard pagesReplaced else { return }
         pageListVersion += 1
         changeVersion += 1
@@ -833,34 +868,7 @@ final class PDFSession {
 
     /// The file's size and modification date, read before a check, and the revision the
     /// check found the file still at.
-    @ObservationIgnored private var unchangedStamp: (stamp: FileStamp, revision: FileRevision)?
-
-    struct FileStamp: Equatable {
-        let modificationDate: Date
-        let size: Int
-    }
-
-    nonisolated private static func fileStamp(of location: URL) -> FileStamp? {
-        // A URL keeps the values it read; this one is read fresh each time.
-        var freshLocation = location
-        freshLocation.removeAllCachedResourceValues()
-        guard let values = try? freshLocation.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
-              let modificationDate = values.contentModificationDate, let size = values.fileSize else { return nil }
-        return FileStamp(modificationDate: modificationDate, size: size)
-    }
-
-    /// Hashes the file inside a coordinated read, so a sync provider that is writing it
-    /// finishes first and the hash is never of a partly written file.
-    nonisolated private static func readRevision(of location: URL, writer: AtomicFileWriter) throws -> FileRevision {
-        var coordinationError: NSError?
-        var readResult: Result<FileRevision, Error>?
-        writer.makeCoordinator().coordinate(readingItemAt: location, options: [], error: &coordinationError) { coordinatedLocation in
-            readResult = Result { try FileRevision.read(coordinatedLocation) }
-        }
-        if let coordinationError { throw coordinationError }
-        guard let readResult else { throw GraphiteError.unavailable("The PDF is unavailable.") }
-        return try readResult.get()
-    }
+    @ObservationIgnored private var unchangedStamp: (stamp: PDFFileStamp, revision: FileRevision)?
 
     // MARK: Navigation
 

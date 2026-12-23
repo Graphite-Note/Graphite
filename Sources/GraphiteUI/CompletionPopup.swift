@@ -7,8 +7,8 @@
  *              at once, in rows of a menu's height.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -137,6 +137,12 @@ struct CompletionPopup: View {
             .onChange(of: model.selectedIndex) { _, newIndex in
                 guard model.items.indices.contains(newIndex) else { return }
                 scrollProxy.scrollTo(model.items[newIndex].id)
+            }
+            // A list scrolled by hand goes back to the chosen row as typing goes on: the first row can be the chosen one
+            // before and after, and the newer suggestions then stood scrolled away from the one Return inserts.
+            .onChange(of: model.context) {
+                guard model.items.indices.contains(model.selectedIndex) else { return }
+                scrollProxy.scrollTo(model.items[model.selectedIndex].id)
             }
         }
         .frame(width: width, height: height)

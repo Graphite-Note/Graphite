@@ -19,6 +19,8 @@ final class SearchTermCompletionTests: XCTestCase {
         XCTAssertEqual(SearchTermCompletion(query: "tag:#"), .tag(query: ""))
         XCTAssertEqual(SearchTermCompletion(query: "tag:#co")?.completion(of: "tag:#co", choosing: "course/math"), "tag:#course/math ")
         XCTAssertEqual(SearchTermCompletion(query: "lecture tag:co")?.completion(of: "lecture tag:co", choosing: "course"), "lecture tag:#course ")
+        XCTAssertEqual(SearchTermCompletion(query: "exam -tag:co")?.completion(of: "exam -tag:co", choosing: "course"), "exam -tag:#course ", "A tag to leave out is a tag too.")
+        XCTAssertEqual(SearchTermCompletion(query: "exam -(tag:co")?.completion(of: "exam -(tag:co", choosing: "course"), "exam -(tag:#course ")
         XCTAssertNil(SearchTermCompletion(query: "lecture notes"))
         XCTAssertNil(SearchTermCompletion(query: "path:tag"))
     }

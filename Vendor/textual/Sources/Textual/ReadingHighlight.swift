@@ -67,6 +67,13 @@ extension AnyAttachment {
   /// Graphite patch: whether this draws a later piece of the formula drawn by the attachment
   /// before it; a formula a line may break inside is drawn in pieces.
   public var continuesFormula: Bool { (base as? MathAttachment)?.continuesFormula ?? false }
+
+  /// Graphite patch 54: the whole formula instead of a later piece of it, and every other attachment as it is.
+  var wholeFormula: AnyAttachment {
+    guard let mathAttachment = base as? MathAttachment, mathAttachment.continuesFormula else { return self }
+    let wholeFormula: any Attachment = mathAttachment.wholeFormula
+    return AnyAttachment(wholeFormula)
+  }
 }
 
 struct ReadingSourceRange: TextAttribute {

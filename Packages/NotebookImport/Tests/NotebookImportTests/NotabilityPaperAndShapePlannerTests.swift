@@ -46,6 +46,22 @@ final class NotabilityPaperAndShapePlannerTests: XCTestCase {
         XCTAssertEqual(plan.background, .pdfPage(ImportedSourceFile(path: .fixture("PDFs/Document.pdf")), pageNumber: 2))
     }
 
+    func testAPDFPageWhoseFileTheNoteDoesNotNameKeepsThePaperItsInkShowsOn() throws {
+        let importedPage = NotabilityImportedPDFPage(documentPageNumber: 1, pdfFile: nil, pdfPageNumber: 2, isBookmarked: false)
+        func plan(inkColor: NotebookImportColor) throws -> ImportedPagePlan {
+            let line = NotabilityShape(kind: .line, drawnBeforeCurveIndex: 0, start: CGPoint(x: 0, y: 10), end: CGPoint(x: 100, y: 10),
+                                       quadraticControlPoint: nil, width: 3, color: inkColor, dashPattern: nil)
+            return try Self.plan(lineStyle: .lines(parameters: []), importedPDFPages: [importedPage], page: Self.page(curves: [], shapes: [line]))
+        }
+        let darkInkPlan = try plan(inkColor: Self.inkColor)
+        guard case .ruledPaper(let ruledPaper) = darkInkPlan.background else { return XCTFail("\(darkInkPlan.background)") }
+        XCTAssertEqual(ruledPaper.paperColor, Self.white)
+        XCTAssertEqual(darkInkPlan.recordedPaperColor, Self.white)
+        let whiteInkPlan = try plan(inkColor: Self.white)
+        XCTAssertEqual(whiteInkPlan.background, .plainColor(NotebookImportColor(red: 0, green: 0, blue: 0, alpha: 1)))
+        XCTAssertEqual(whiteInkPlan.report, [.backgroundFileMissing, .shapesDrawnAsInk(count: 1)])
+    }
+
     func testOnlyAPageMadeFromABookmarkedPDFPageIsBookmarked() throws {
         let importedPages = [NotabilityImportedPDFPage(documentPageNumber: 1, pdfFile: .fixture("PDFs/Document.pdf"), pdfPageNumber: 1, isBookmarked: true),
                              NotabilityImportedPDFPage(documentPageNumber: 2, pdfFile: .fixture("PDFs/Document.pdf"), pdfPageNumber: 2, isBookmarked: false)]

@@ -5,8 +5,8 @@
  * Description: A PencilKit canvas whose undo history belongs to its document rather than to the canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.35
- * Date: 18/12/2026
+ * Version: 0.38
+ * Date: 23/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -30,8 +30,12 @@ class HistoryCanvasView: PKCanvasView {
     /// The drawing as of the last change the history knows, to tell what the next change
     /// removed and added.
     var recordedDrawing = PKDrawing() {
-        didSet { changeFollowsInkingStroke = false }
+        didSet { changeFollowsInkingStroke = false; reportedDrawingHeldBack = nil }
     }
+
+    /// The drawing as the last report left it, while reports wait to be recorded because another device's version of the page
+    /// waits for the ink (`drawingBeforeReport`). Nil while every report is recorded.
+    var reportedDrawingHeldBack: PKDrawing?
 
     /// Whether the change since `recordedDrawing` comes from a stroke of an inking tool,
     /// which only adds a stroke after the others.
@@ -41,11 +45,13 @@ class HistoryCanvasView: PKCanvasView {
     /// A stroke an inking tool just added after the others is recognized from its neighbour,
     /// without comparing every stroke of the drawing, so a pen-up costs the same on a full
     /// page as on an empty one (`FR-104`); any other change compares them all.
-    func changeSinceRecorded(to drawing: PKDrawing) -> PencilDrawingChange? {
-        if changeFollowsInkingStroke, let appendingChange = PencilDrawingChange(appendingLastStrokeOf: drawing, to: recordedDrawing) {
+    /// - Parameter earlierDrawing: What to compare with instead of the drawing recorded.
+    func changeSinceRecorded(to drawing: PKDrawing, comparedWith earlierDrawing: PKDrawing? = nil) -> PencilDrawingChange? {
+        let drawingBefore = earlierDrawing ?? recordedDrawing
+        if changeFollowsInkingStroke, let appendingChange = PencilDrawingChange(appendingLastStrokeOf: drawing, to: drawingBefore) {
             return appendingChange
         }
-        return PencilDrawingChange(from: recordedDrawing, to: drawing)
+        return PencilDrawingChange(from: drawingBefore, to: drawing)
     }
 
     private static let discardingUndoManager: UndoManager = {
@@ -289,7 +295,7 @@ class HistoryCanvasView: PKCanvasView {
 
     // MARK: Selecting ink
 
-    private var hasInkSelection = false
+    private(set) var hasInkSelection = false
     /// Graphite's lasso on this canvas (`InkSelectionController`).
     private(set) lazy var inkSelection: InkSelectionController = {
         hasInkSelection = true
@@ -511,15 +517,15 @@ class HistoryCanvasView: PKCanvasView {
         let drawnDrawing = evenDrawing ?? reportedDrawing
         // One stroke more than before is, nearly always, a stroke just drawn. An even
         // highlighter stroke leaves its even footprint, so a shape dragged from a hold is even too.
-        if drawnDrawing.strokes.count == recordedDrawing.strokes.count + 1, let newStroke = drawnDrawing.strokes.last {
+        if drawnDrawing.strokes.count == drawingBeforeReport.strokes.count + 1, let newStroke = drawnDrawing.strokes.last {
             rememberFootprint(of: newStroke)
         }
         // A held stroke becomes the shape that was shown, not whatever a second recognition makes of it.
         let shapedDrawingOrNil: PKDrawing?
         if let shapeShownAtHold {
-            shapedDrawingOrNil = PencilShapes.replacingNewStroke(in: drawnDrawing, previousDrawing: recordedDrawing, with: shapeShownAtHold)
+            shapedDrawingOrNil = PencilShapes.replacingNewStroke(in: drawnDrawing, previousDrawing: drawingBeforeReport, with: shapeShownAtHold)
         } else if shapeToolIsOn {
-            shapedDrawingOrNil = PencilShapes.replacingNewStroke(in: drawnDrawing, previousDrawing: recordedDrawing)
+            shapedDrawingOrNil = PencilShapes.replacingNewStroke(in: drawnDrawing, previousDrawing: drawingBeforeReport)
         } else {
             shapedDrawingOrNil = nil
         }
@@ -550,9 +556,9 @@ class HistoryCanvasView: PKCanvasView {
         // Asked at every stroke: the comparison of the whole drawing waits until a
         // highlighter stroke has arrived to be looked at.
         guard let lastStroke = reportedDrawing.strokes.last, evenHighlighterInk != nil || EvenHighlighter.isInvisible(lastStroke.ink),
-              reportedDrawing.strokes.count == recordedDrawing.strokes.count + 1,
+              reportedDrawing.strokes.count == drawingBeforeReport.strokes.count + 1,
               reportedDrawing.strokes.last?.ink.inkType == .marker,
-              let change = changeSinceRecorded(to: reportedDrawing), let newStrokeIndex = change.appendedStrokeIndex,
+              let change = changeSinceRecorded(to: reportedDrawing, comparedWith: drawingBeforeReport), let newStrokeIndex = change.appendedStrokeIndex,
               newStrokeIndex < reportedDrawing.strokes.count,
               let evenStroke = evenHighlighterStroke(reportedDrawing.strokes[newStrokeIndex]) else { return nil }
         var strokes = reportedDrawing.strokes
@@ -566,7 +572,7 @@ class HistoryCanvasView: PKCanvasView {
     /// while drawing went (HUNT-431). Only the strokes past those recorded are looked at, and always the last.
     private func drawingWithStandInStrokesMadeVisible(_ reportedDrawing: PKDrawing) -> PKDrawing? {
         var strokes = reportedDrawing.strokes
-        let newStrokeCount = max(1, strokes.count - recordedDrawing.strokes.count)
+        let newStrokeCount = max(1, strokes.count - drawingBeforeReport.strokes.count)
         var madeVisible = false
         for strokeIndex in strokes.indices.suffix(newStrokeCount) where EvenHighlighter.isInvisible(strokes[strokeIndex].ink) {
             guard let visibleStroke = evenHighlighterStroke(strokes[strokeIndex]) else { continue }
@@ -639,6 +645,8 @@ class HistoryCanvasView: PKCanvasView {
         case dragged(shape: RecognizedShape, heldPoint: CGPoint, draggedPoint: CGPoint, ink: PKInk, footprint: StrokeFootprint)
     }
     private var heldShape: HeldShape?
+    /// Whether a held shape is being stretched and becomes a stroke at the lift; PencilKit, its own discarded, reports none.
+    var isDraggingHeldShape: Bool { if case .dragged = heldShape { true } else { false } }
 
     private lazy var strokeHoldRecognizer: StrokeHoldRecognizer = {
         let recognizer = StrokeHoldRecognizer(target: nil, action: nil)
@@ -711,10 +719,7 @@ class HistoryCanvasView: PKCanvasView {
 
     /// The touch drawing a stroke lifted, or was cancelled.
     func strokeTouchDidEnd(wasCancelled: Bool) {
-        defer {
-            heldShape = nil
-            resumeDrawing()
-        }
+        defer { heldShape = nil; resumeDrawing() }
         switch heldShape {
         case .overStroke(_, let drawingShape, _):
             // The shape stays until PencilKit reports the stroke, which then becomes it.

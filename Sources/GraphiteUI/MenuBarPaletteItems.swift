@@ -185,7 +185,7 @@ extension WorkspaceModel {
         if preferences.isEnabled(.fileRecovery) {
             actions.showAllSnapshots = { [weak self] in self?.fileRecoveryRequest = FileRecoveryRequest(path: nil) }
         }
-        guard let path = selection else { return actions }
+        guard let path = fileInFront else { return actions }
         if preferences.isEnabled(.fileRecovery), DocumentKind(path: path) == .markdown {
             actions.showFileRecovery = { [weak self] in self?.fileRecoveryRequest = FileRecoveryRequest(path: path) }
         }
@@ -268,9 +268,9 @@ extension WorkspaceModel {
                 window?.showSidebar()
             }
         }
-        if selection != nil { actions.revealInSidebar = { [weak self] in self?.revealCurrentFile() } }
+        if fileInFront != nil { actions.revealInSidebar = { [weak self] in self?.revealCurrentFile() } }
         if !expandedFolders.isEmpty { actions.collapseAllFolders = { [weak self] in self?.collapseAllFolders() } }
-        if let note = markdownSession {
+        if let note = noteInFront {
             actions.foldAll = { note.foldAll() }
             if !note.foldedKeys.isEmpty { actions.unfoldAll = { note.unfoldAll() } }
         }
@@ -280,9 +280,9 @@ extension WorkspaceModel {
     /// Find in Note and its other items: a palette, the zoomed picture and the tab overview close first, as the find bar
     /// they lie over takes the keyboard.
     func findInNote(_ request: MarkdownSession.FindRequest, window: WindowActions?) {
-        guard let markdownSession else { return }
+        guard let noteInFront else { return }
         window?.uncoverDocuments?()
-        markdownSession.requestFind(request, editingMode: defaultEditingMode)
+        noteInFront.requestFind(request, editingMode: defaultEditingMode)
     }
 
     /// The tab items for the tab in front, as the command palette offers them. None acts on a tab behind a sheet, and

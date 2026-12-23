@@ -39,8 +39,9 @@ final class MarkdownBlockContextCheckpoints: NSObject {
     /// Whether the text may hold a color's opening marker; nil until looked for. Once
     /// true it stays true: a note whose last marker is deleted is searched as before.
     private var mayContainColorMarker: Bool?
-    /// The Colors syntax's opening marker and the HTML tags that can colour or size text (`InlineHTMLStyleTags`).
-    private static let colorOpeningMarkerStarts = ["~={"] + InlineHTMLStyleTags.tagStarts
+    /// The Colors syntax's opening marker and the HTML tags that can colour or size text (`InlineHTMLStyleTags`), or give
+    /// it a background (`HTMLColorSpans`).
+    private static let colorOpeningMarkerStarts = ["~={", "<mark"] + InlineHTMLStyleTags.tagStarts
     /// The spans returned last, newest first, by the range asked for. Two are kept: a
     /// cursor jumping between two lines asks for both.
     private var recentSpans: [(range: NSRange, spans: [MarkdownStyleSpan])] = []

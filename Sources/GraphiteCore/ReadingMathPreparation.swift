@@ -2,7 +2,8 @@ import Foundation
 
 /// Prepares a note's math for the reading view: display math in table cells made inline,
 /// every formula protected from Markdown parsing, and formulas with equation numbers kept
-/// between `ReadingMarkers` for the view to lay out.
+/// between `ReadingMarkers` for the view to lay out. A formula stays as it is written, which
+/// a copy of the text takes; the view draws it from `drawnLatex(of:isBlock:)`.
 package enum ReadingMathPreparation {
     private static let tableDisplayMathPattern = ReadingMathPreparationPattern.tableDisplayMathPattern.compiled()
     /// `$$…$$` within a line, or inline `$…$` as `MarkdownInlineMathSyntax` reads it, in one
@@ -86,12 +87,17 @@ package enum ReadingMathPreparation {
         return leadingText + displayMath(latex) + trailingText
     }
 
-    /// A display formula as the reading view takes it: between `$$`, in LaTeX the
-    /// typesetter draws, or, when it has equation numbers, as written between the
-    /// numbered-equation markers.
+    /// The LaTeX the typesetter draws for a formula as it is written: a display formula's equation numbers after
+    /// their rows, as where a number cannot stand at the right of the column.
+    package static func drawnLatex(of latex: String, isBlock: Bool) -> String {
+        (isBlock ? LaTeXCompatibility.numberedEquation(latex)?.latexWithTagsInline : nil) ?? LaTeXCompatibility.normalized(latex)
+    }
+
+    /// A display formula as the reading view takes it: between `$$`, or, when it has
+    /// equation numbers, between the numbered-equation markers.
     private static func displayMath(_ latex: String) -> String {
         guard LaTeXCompatibility.numberedEquation(latex) != nil else {
-            return "$$ " + escapedForMarkdown(LaTeXCompatibility.normalized(latex), isInTableRow: false) + " $$"
+            return "$$ " + escapedForMarkdown(latex, isInTableRow: false) + " $$"
         }
         return String(ReadingMarkers.numberedEquationStartMarker) + escapedForMarkdown(latex, isInTableRow: false)
             + String(ReadingMarkers.numberedEquationEndMarker)
@@ -113,8 +119,8 @@ package enum ReadingMathPreparation {
         return LaTeXCompatibility.numberedEquation(unescapedFromMarkdown(String(String.UnicodeScalarView(escapedLatex))))
     }
 
-    /// Writes every display formula with equation numbers between `$$`, its numbers after
-    /// their rows, for text drawn where a number cannot stand at the right of the column.
+    /// Writes every display formula with equation numbers between `$$`, for text drawn where
+    /// a number cannot stand at the right of the column (`drawnLatex(of:isBlock:)`).
     package static func inliningEquationNumbers(in markdown: String) -> String {
         let scalars = markdown.unicodeScalars
         guard scalars.contains(ReadingMarkers.numberedEquationStartScalar) else { return markdown }
@@ -123,9 +129,9 @@ package enum ReadingMathPreparation {
         while let start = remainder.firstIndex(of: ReadingMarkers.numberedEquationStartScalar),
               let end = remainder[start...].firstIndex(of: ReadingMarkers.numberedEquationEndScalar) {
             output.append(contentsOf: remainder[..<start])
-            let latex = unescapedFromMarkdown(String(String.UnicodeScalarView(remainder[remainder.index(after: start)..<end])))
-            let drawnLatex = LaTeXCompatibility.numberedEquation(latex)?.latexWithTagsInline ?? LaTeXCompatibility.normalized(latex)
-            output.append(contentsOf: ("$$ " + escapedForMarkdown(drawnLatex, isInTableRow: false) + " $$").unicodeScalars)
+            output.append(contentsOf: "$$ ".unicodeScalars)
+            output.append(contentsOf: remainder[remainder.index(after: start)..<end])
+            output.append(contentsOf: " $$".unicodeScalars)
             remainder = remainder[remainder.index(after: end)...]
         }
         output.append(contentsOf: remainder)
@@ -141,7 +147,7 @@ package enum ReadingMathPreparation {
         let isInTableRow = line.trimmingCharacters(in: .whitespaces).hasPrefix("|")
         let output = NSMutableString(string: line)
         let codeRangeSet = SortedRangeSet(codeRanges)
-        let mathSpans = MarkdownInlineMathSyntax.matches(of: mathSpanPattern, in: line, range: wholeLine).filter { match in
+        let mathSpans = MarkdownInlineMathSyntax.matches(of: mathSpanPattern, in: withoutDollars(in: codeRanges, of: line), range: wholeLine).filter { match in
             !codeRangeSet.intersects(match.range)
         }
         // An escaped `$` is a dollar. Unescaped by the parse, two of them would be read as a formula after it.
@@ -162,10 +168,19 @@ package enum ReadingMathPreparation {
             if isDisplayMath, !isInTableRow, LaTeXCompatibility.numberedEquation(latex) != nil {
                 output.replaceCharacters(in: match.range, with: displayMath(latex.trimmingCharacters(in: .whitespaces)))
             } else {
-                output.replaceCharacters(in: contentRange, with: escapedForMarkdown(LaTeXCompatibility.normalized(latex), isInTableRow: isInTableRow))
+                output.replaceCharacters(in: contentRange, with: escapedForMarkdown(latex, isInTableRow: isInTableRow))
             }
         }
         return output as String
+    }
+
+    /// `line` with every dollar in its code spans replaced, as long as before: one of `` `$$` `` opened a formula that ended at the
+    /// `$$` of the formula after it, which was then none.
+    private static func withoutDollars(in codeRanges: [NSRange], of line: String) -> String {
+        guard !codeRanges.isEmpty else { return line }
+        let result = NSMutableString(string: line)
+        for codeRange in codeRanges { result.replaceOccurrences(of: "$", with: "-", options: .literal, range: codeRange) }
+        return result as String
     }
 
     /// Whether the line at `lineIndex` is code by its indentation: four columns past the text of the list item it is in, or

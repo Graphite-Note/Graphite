@@ -52,26 +52,36 @@ extension VaultIndex {
     }
 
     /// Every property name in the vault, names differing only in capitals, in any language, counted once, as
-    /// Obsidian counts them, and written as most notes write them.
+    /// Obsidian counts them, and written as most notes write them; of two spellings in as many notes, as the first note by path.
     public nonisolated func propertyUsages(sampleCount: Int = 5) async throws -> [PropertyUsage] {
         try await readOnAReader { database in
-            // The names' index holds a name's rows sorted by note, so SQLite counts them without reading the table.
+            // The names' index holds a name's rows sorted by note, so SQLite counts them without reading the table. A note
+            // has a spelling once, as YAML asks: only a name the vault writes in several ways needs its notes told apart.
             let names = try Row.fetchAll(database, sql: """
-                SELECT MIN(key), COUNT(DISTINCT path) FROM properties GROUP BY key COLLATE NOCASE ORDER BY key COLLATE NOCASE
+                SELECT MIN(key), MAX(key), COUNT(*) FROM properties GROUP BY key COLLATE NOCASE ORDER BY key COLLATE NOCASE
                 """)
             // A few rows of each name through the same index; ranking every property of the vault took as long as counting them.
-            let samples = try database.cachedStatement(sql: "SELECT key, node FROM properties WHERE key = ? COLLATE NOCASE ORDER BY path LIMIT ?")
+            let samples = try database.cachedStatement(sql: "SELECT path, node FROM properties WHERE key = ? COLLATE NOCASE ORDER BY path LIMIT ?")
+            let noteCount = try database.cachedStatement(sql: "SELECT COUNT(DISTINCT path) FROM properties WHERE key = ? COLLATE NOCASE")
             let decoder = JSONDecoder()
             // SQLite groups spellings that differ in ASCII capitals; `Étude` and `étude` are grouped here.
             var foldedKeys: [String] = []
-            var spellingsByKey: [String: [(key: String, fileCount: Int)]] = [:]
+            var namesByKey: [String: [(key: String, fileCount: Int)]] = [:]
+            var spellingsByKey: [String: [PropertySpelling]] = [:]
             var samplesByKey: [String: [BaseFrontmatterNode]] = [:]
             for name in names {
-                let rows = try Row.fetchAll(samples, arguments: [name[0] as String, max(sampleCount, 1)])
-                let spelling: String = rows.first.map { row in row[0] } ?? name[0]
-                let foldedKey = spelling.lowercased()
-                if spellingsByKey[foldedKey] == nil { foldedKeys.append(foldedKey) }
-                spellingsByKey[foldedKey, default: []].append((spelling, name[1]))
+                let key: String = name[0], greatestSpelling: String = name[1], rowCount: Int = name[2]
+                let rows = try Row.fetchAll(samples, arguments: [key, max(sampleCount, 1)])
+                let foldedKey = key.lowercased()
+                if namesByKey[foldedKey] == nil { foldedKeys.append(foldedKey) }
+                // Compared by their bytes, as SQLite does: `é` in one character or in two is equal in Swift.
+                if key.utf8.elementsEqual(greatestSpelling.utf8) {
+                    spellingsByKey[foldedKey, default: []].append(PropertySpelling(key: key, fileCount: rowCount, firstPath: rows.first?[0] ?? ""))
+                    namesByKey[foldedKey, default: []].append((key, rowCount))
+                } else {
+                    namesByKey[foldedKey, default: []].append((key, try Int.fetchOne(noteCount, arguments: [key]) ?? rowCount))
+                    spellingsByKey[foldedKey, default: []] += try PropertySpelling.spellings(of: key, in: database)
+                }
                 for row in rows.prefix(sampleCount) {
                     let encodedNode: String = row[1]
                     guard let node = try? decoder.decode(BaseFrontmatterNode.self, from: Data(encodedNode.utf8)) else { continue } // Unreadable: no sample.
@@ -79,13 +89,36 @@ extension VaultIndex {
                 }
             }
             return try foldedKeys.compactMap { foldedKey in
-                let spellings = spellingsByKey[foldedKey] ?? []
-                guard let mostUsed = spellings.max(by: { left, right in left.fileCount < right.fileCount }) else { return nil }
+                let names = namesByKey[foldedKey] ?? []
+                guard let mostUsed = spellingsByKey[foldedKey]?.min(by: { left, right in left.isPreferred(to: right) }) else { return nil }
                 // One note may use several spellings, so their counts cannot be added.
-                let fileCount = spellings.count == 1 ? mostUsed.fileCount
-                    : try Self.paths(withPropertyKeysSpelled: spellings.map(\.key), in: database).count
+                let fileCount = names.count == 1 ? names[0].fileCount
+                    : try Self.paths(withPropertyKeysSpelled: names.map(\.key), in: database).count
                 return PropertyUsage(key: mostUsed.key, fileCount: fileCount, sampleValues: Array((samplesByKey[foldedKey] ?? []).prefix(sampleCount)))
             }
+        }
+    }
+
+    /// One way the vault writes a property's name.
+    private struct PropertySpelling {
+        let key: String
+        let fileCount: Int
+        let firstPath: String
+
+        /// The ways the vault writes the name, spellings that differ in ASCII capitals.
+        static func spellings(of key: String, in database: Database) throws -> [PropertySpelling] {
+            let counts = try database.cachedStatement(sql: """
+                SELECT key, COUNT(*), MIN(path) FROM properties WHERE key = ? COLLATE NOCASE GROUP BY key
+                """)
+            return try Row.fetchAll(counts, arguments: [key]).map { row in
+                PropertySpelling(key: row[0], fileCount: row[1], firstPath: row[2])
+            }
+        }
+
+        func isPreferred(to other: PropertySpelling) -> Bool {
+            if fileCount != other.fileCount { return fileCount > other.fileCount }
+            if firstPath != other.firstPath { return firstPath < other.firstPath }
+            return key < other.key
         }
     }
 

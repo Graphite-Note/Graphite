@@ -5,8 +5,8 @@
  * Description: Reads PencilKit strokes as geometry that other formats can store.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 13/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 import CoreGraphics
 import PencilKit
@@ -102,6 +102,17 @@ public enum PencilStrokeSampler {
         #endif
         let maskPath = usesEvenOddRule ? mask.cgPath.normalized(using: .evenOdd) : mask.cgPath
         return maskPath.copy(using: &transform)
+    }
+
+    /// Whether a stroke shows ink within `reach` of a point of the drawing: as wide as it is drawn, and not where the
+    /// pixel eraser took it.
+    public static func showsInk(of stroke: PKStroke, within reach: CGFloat, of drawingPoint: CGPoint) -> Bool {
+        let isNearStroke = centerLineSamples(of: stroke).contains { sample in
+            hypot(sample.point.x - drawingPoint.x, sample.point.y - drawingPoint.y) <= CGFloat(sample.width) / 2 + reach
+        }
+        guard isNearStroke, let visibleArea = visibleArea(of: stroke) else { return isNearStroke }
+        let reachedArea = CGPath(ellipseIn: CGRect(x: drawingPoint.x - reach, y: drawingPoint.y - reach, width: reach * 2, height: reach * 2), transform: nil)
+        return visibleArea.contains(drawingPoint, using: .winding) || visibleArea.intersects(reachedArea, using: .winding)
     }
 
     /// The whole center line in drawing coordinates, erased parts included, each sample as wide as PencilKit draws

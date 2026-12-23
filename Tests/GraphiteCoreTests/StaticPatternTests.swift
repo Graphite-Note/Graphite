@@ -33,6 +33,7 @@ final class StaticPatternTests: XCTestCase {
         assertEveryCaseCompiles(HTMLToMarkdownPattern.self)
         assertEveryCaseCompiles(LaTeXCompatibilityPattern.self)
         assertEveryCaseCompiles(LinkLocatorPattern.self)
+        assertEveryCaseCompiles(NotePropertyAliasesPattern.self)
         assertEveryCaseCompiles(WebAddressSyntaxPattern.self)
         assertEveryCaseCompiles(WebLinkDetailsPattern.self)
         assertEveryCaseCompiles(MarkdownBlockIdentifierSyntaxPattern.self)

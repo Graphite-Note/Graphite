@@ -6,7 +6,7 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.74
+ * Version: 0.75
  * Date: 22/12/2026
  */
 
@@ -172,6 +172,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         toolPickerHost.takesFirstResponderBackFromSelections = false
         toolPickerHost.resignFirstResponderOnNextTurn()
         isParked = true
+        takeVersionWaitingForInkOnTheNextTurn()
     }
 
     /// The kept view is shown again; its window change brings back the palette and first responder.
@@ -260,6 +261,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             await self?.writeDeferredInkRecordsInBackground()
         }) { [weak self] in self?.writeDeferredInkRecords() }
         session.registerUnrecordedInkRecorder(for: self) { [weak self] in self?.recordUnrecordedInkBeforeHistoryStep() }
+        session.versionWaitingForInk.register(self)
         zoomObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: view, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleRenderingScaleUpdate() }
         }
@@ -426,6 +428,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         for canvas in canvasesByPage.values { release(canvas) }
         canvasesByPage.removeAll()
         session.unregisterPendingInkRecordWriter(for: self)
+        session.versionWaitingForInk.unregister(self)
+        takeVersionWaitingForInkOnTheNextTurn()
         stopBeingASideOfTheSession()
         restoreEnclosingScrollViews()
         pageObserver?.stop()
@@ -1032,12 +1036,19 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         (canvasView as? PDFPageCanvasView)?.mayHoldUnrecordedInk = true
+        (canvasView as? PDFPageCanvasView)?.strokeExpectedSince = nil
         // Drawn before the stored ink arrived: recorded after it once it has (`mergeStoredInk`).
         if let canvas = canvasView as? PDFPageCanvasView, canvas.isRestoringStoredInk {
             applyHeldStoredInkOnTheNextTurn(on: canvas)
             return
         }
-        guard let canvas = canvasView as? PDFPageCanvasView, !canvas.isShowingWithoutRecording, let page = canvas.page,
+        guard let canvas = canvasView as? PDFPageCanvasView, !canvas.isShowingWithoutRecording, !waitsForTheVersionHeldBack(canvas) else { return }
+        recordDrawing(of: canvas)
+    }
+
+    /// Records what the canvas shows as a change of its page's ink.
+    func recordDrawing(of canvas: PDFPageCanvasView) {
+        guard !canvas.isShowingWithoutRecording, let page = canvas.page,
               canvas.bounds.width > 0, canvas.bounds.height > 0 else { return }
         let pageIndex = session.document.index(for: page)
         guard pageIndex != NSNotFound else { return }
@@ -1094,6 +1105,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     var drawsWithFinger: Bool { input.drawsWithFinger }
     var isWriting: Bool { input.isEnabled }
+    var drawsShapes: Bool { input.drawsShapes }
 
     /// Puts right what must hold for every canvas on screen, and says what it changed: the
     /// canvas is the page's own, counted as shown, recording its changes, and taking touches
@@ -1223,7 +1235,11 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         canvas.toolUseBeginTime = nil
         // An inking tool's stroke still to arrive looks at held stored ink when it does.
         let strokeMayStillArrive = canvas.tool is PKInkingTool && canvas.drawing.strokes.count == canvas.strokeCountWhenToolUseBegan
-        if !strokeMayStillArrive { applyHeldStoredInkOnTheNextTurn(on: canvas) }
+        canvas.strokeExpectedSince = strokeMayStillArrive ? PencilActivity.now : nil
+        if !strokeMayStillArrive {
+            applyHeldStoredInkOnTheNextTurn(on: canvas)
+            takeVersionWaitingForInkOnTheNextTurn()
+        }
     }
 
     /// - Parameter isInsideViewUpdate: True when SwiftUI is updating its views, as in

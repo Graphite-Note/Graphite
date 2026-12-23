@@ -113,6 +113,33 @@ final class BaseSharedControlsTests: XCTestCase {
         XCTAssertEqual(model.views.map(\.name), ["Table", "Reading list"])
     }
 
+    func testEditingTheSecondOfTwoViewsWithOneNameKeepsItShown() async throws {
+        try write("views:\n  - type: table\n    name: Books\n  - type: cards\n    name: Books\n    unknownKey: kept\n", to: "Library.base")
+        let model = try await loadedModel()
+        await model.selectView(1)
+        let shownView = try XCTUnwrap(model.selectedView)
+        let original = BaseViewDraft(view: shownView)
+        var draft = original
+        draft.hasLimit = true
+        draft.limit = 2
+        let refusal = await model.saveViewDraft(draft, original: original, viewPosition: shownView.id)
+        await finishVaultReloads()
+        XCTAssertNil(refusal)
+        XCTAssertEqual(model.selectedView?.type, .cards, "The view that was edited stays shown, not the first of its name.")
+        XCTAssertEqual(model.result?.view.type, .cards)
+        XCTAssertEqual(model.views.map(\.limit), [nil, 2])
+        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("Library.base"), encoding: .utf8).contains("unknownKey: kept"))
+    }
+
+    func testANewViewDoesNotTakeTheColumnSortOfTheViewShownBefore() async throws {
+        let model = try await loadedModel()
+        await model.setSort(on: .note("author"), direction: .descending)
+        await model.duplicateSelectedView()
+        await finishVaultReloads()
+        XCTAssertEqual(model.selectedView?.name, "Table copy")
+        XCTAssertNil(model.sortOverride, "The sort by a column title belongs to the view it was made in.")
+    }
+
     // MARK: A new base
 
     func testABaseNeverListsItsOwnFileAndTheStarterLeavesPicturesOut() async throws {

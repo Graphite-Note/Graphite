@@ -222,8 +222,15 @@
         backRow.createSpan({ text: 'Back' });
         container.createEl('h2', { cls: 'setting-page-title', text: pageDefinition.name });
         let customPage = null;
+        const hideCustomPage = () => {
+            const page = customPage;
+            customPage = null;
+            if (page) page.hide();
+        };
+        // A page may save what was typed in it as it goes, also when the settings are left from it.
+        settingTab.renderCleanups = (settingTab.renderCleanups || []).concat([hideCustomPage]);
         backRow.addEventListener('click', () => {
-            if (customPage) customPage.hide();
+            try { hideCustomPage(); } catch (error) { console.error(error); }
             runtime.pluginSurface.refreshSettingTab(settingTab);
         });
         if (pageDefinition.page) {
@@ -265,13 +272,17 @@
         this.plugin.settings[key] = value;
         await this.plugin.saveData(this.plugin.settings);
     };
-    const originalHide = SettingTab.prototype.hide;
-    SettingTab.prototype.hide = function hide() {
-        for (const cleanup of (this.renderCleanups || []).splice(0)) {
+    /// Runs what the drawn options asked to have run once they go, each once.
+    function cleanUp(settingTab) {
+        for (const cleanup of (settingTab.renderCleanups || []).splice(0)) {
             try { cleanup(); } catch (error) { console.error(error); }
         }
+    }
+    const originalHide = SettingTab.prototype.hide;
+    SettingTab.prototype.hide = function hide() {
+        cleanUp(this);
         return originalHide.call(this);
     };
 
-    runtime.declarativeSettings = { render };
+    runtime.declarativeSettings = { render, cleanUp };
 })(globalThis);

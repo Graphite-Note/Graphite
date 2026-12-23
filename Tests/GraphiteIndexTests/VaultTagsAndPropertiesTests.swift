@@ -64,21 +64,31 @@ final class VaultTagsAndPropertiesTests: XCTestCase {
         XCTAssertEqual(VaultIndex.levels(ofTag: "/exam"), ["/exam"])
     }
 
-    /// The list shows the spelling of the first note by path and takes the values of the first notes, whichever was indexed or saved last.
-    func testAPropertyIsNamedAndTypedAfterItsFirstNotesByPath() async throws {
+    /// The list shows the spelling most notes use and takes the values of the first notes by path, whichever was indexed or saved last.
+    func testAPropertyIsNamedAsMostNotesWriteItAndTypedAfterItsFirstNotes() async throws {
         let otherDirectory = try TemporaryVault.make(prefix: "TemporaryFolder", for: self).root
         let otherIndex = try VaultIndex(databaseURL: otherDirectory.appendingPathComponent("index.sqlite"))
         for number in 0..<8 {
-            let markdown = "---\n\(number == 7 ? "Mark" : "mark"): \(number)\nMARK: again\n---\n"
+            // The first note by path, the last one indexed, is alone in writing "Mark".
+            let markdown = "---\n\(number == 7 ? "Mark" : "mark"): \(number)\n\(number < 2 ? "MARK: again\n" : "")---\n"
             try await otherIndex.update([IndexedFile(path: try VaultPath("Note \(9 - number).md"), size: 1, modified: .now, markdown: markdown)], generation: "test")
         }
 
         let usages = try await otherIndex.propertyUsages(sampleCount: 3)
 
-        XCTAssertEqual(usages.map(\.key), ["Mark"])
+        XCTAssertEqual(usages.map(\.key), ["mark"])
         XCTAssertEqual(usages.map(\.fileCount), [8], "A note with the name in two spellings counts once.")
-        XCTAssertEqual(usages.first?.sampleValues.count, 3)
-        XCTAssertEqual(usages.first?.sampleValues.first, .scalar(text: "7", isPlain: true))
+        XCTAssertEqual(usages.first?.sampleValues, [7, 6, 5].map { number in .scalar(text: "\(number)", isPlain: true) })
+    }
+
+    func testOfTwoSpellingsInAsManyNotesTheFirstNotesIsShown() async throws {
+        let otherDirectory = try TemporaryVault.make(prefix: "TemporaryFolder", for: self).root
+        let otherIndex = try VaultIndex(databaseURL: otherDirectory.appendingPathComponent("index.sqlite"))
+        try await otherIndex.update([("B.md", "Status"), ("A.md", "status"), ("C.md", "Étude"), ("D.md", "étude")].map { path, key in
+            IndexedFile(path: try VaultPath(path), size: 1, modified: .now, markdown: "---\n\(key): x\n---\n")
+        }, generation: "test")
+        let usages = try await otherIndex.propertyUsages()
+        XCTAssertEqual(Set(usages.map(\.key)), ["status", "Étude"])
     }
 
     func testPropertyUsagesIgnoreCapitalsAndKeepSampleValues() async throws {

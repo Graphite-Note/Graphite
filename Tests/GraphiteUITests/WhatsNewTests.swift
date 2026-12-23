@@ -6,8 +6,8 @@
  *              and the What's New page draws it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import GraphiteCore
@@ -32,5 +32,20 @@ final class WhatsNewTests: XCTestCase {
         let olderMoment = try XCTUnwrap(history.versions.last?.groups.last?.moment)
         let renderer = ImageRenderer(content: WhatsNewPage(history: history, newSince: olderMoment).frame(width: 600, height: 800))
         XCTAssertNotNil(renderer.cgImage, "the page draws")
+    }
+
+    func testAGroupsDateIsTheSameOnADeviceSetToAnotherCalendar() throws {
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Zurich"))
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = timeZone
+        let moment = try XCTUnwrap(ReleaseMoment(buildNumber: "20261128.1405"))
+        let timed = ReleaseNoteGroup(heading: "2026-11-28 14:05", moment: moment, entries: [])
+        let dated = ReleaseNoteGroup(heading: "2026-11-28", moment: moment, entries: [])
+        for identifier in [Calendar.Identifier.gregorian, .buddhist, .japanese, .hebrew, .islamicUmmAlQura] {
+            var personal = Calendar(identifier: identifier)
+            personal.timeZone = timeZone
+            XCTAssertEqual(timed.date(following: personal), gregorian.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 14, minute: 5)), "\(identifier)")
+            XCTAssertEqual(dated.date(following: personal), gregorian.date(from: DateComponents(year: 2026, month: 11, day: 28)), "\(identifier)")
+        }
     }
 }

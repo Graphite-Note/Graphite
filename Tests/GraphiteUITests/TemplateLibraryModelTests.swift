@@ -6,8 +6,8 @@
  *              the pictures of the tiles, the move of My Templates, and a page chosen of a PDF or a picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -20,6 +20,10 @@ import GraphiteTestSupport
 
 @MainActor
 final class TemplateLibraryModelTests: XCTestCase {
+    private let testBed = WorkspaceModelTestBed()
+
+    override func tearDown() async throws { testBed.tearDown() }
+
     private func textPDF(_ pageTexts: [String]) throws -> Data {
         let output = NSMutableData()
         var box = CGRect(x: 0, y: 0, width: 595, height: 842)
@@ -36,10 +40,17 @@ final class TemplateLibraryModelTests: XCTestCase {
         return output as Data
     }
 
+    /// A vault's templates with no window open, for what does not rename, move or delete one.
+    private func source(of vault: TemporaryVault, vaultIdentifier: UUID = UUID()) -> TemplateLibraryModel.Source {
+        TemplateLibraryModel.Source(vaultIdentifier: vaultIdentifier, store: VaultStore(root: vault.root), fileChanges: TemplateFileChanges(
+            move: { _, _, _ in "No window has the vault open." }, answer: { _, _, _ in nil },
+            delete: { _ in "No window has the vault open." }, askInWindow: { _ in }, tellInWindow: { _ in }))
+    }
+
     private func makeModel(files: [String: String] = [:]) throws -> (TemplateLibraryModel, TemporaryVault) {
         let vault = try TemporaryVault.make(prefix: "TemplateLibraryModel", files: files, for: self)
         let model = TemplateLibraryModel()
-        model.use(TemplateLibraryModel.Source(vaultIdentifier: UUID(), store: VaultStore(root: vault.root)) { .permanent })
+        model.use(source(of: vault))
         return (model, vault)
     }
 
@@ -69,11 +80,11 @@ final class TemplateLibraryModelTests: XCTestCase {
         let formerPlace = try TemporaryVault.make(prefix: "TemplateLibraryFormerPlace", files: ["Templates/Before.md": "# Before"], for: self)
         let newPlace = try TemporaryVault.make(prefix: "TemplateLibraryNewPlace", files: ["Templates/After.md": "# After"], for: self)
         let model = TemplateLibraryModel()
-        model.use(TemplateLibraryModel.Source(vaultIdentifier: identifier, store: VaultStore(root: formerPlace.root)) { .permanent })
+        model.use(source(of: formerPlace, vaultIdentifier: identifier))
         await model.waitForChanges()
         XCTAssertEqual(model.templates(of: .note).map(\.name), ["Before"])
 
-        model.use(TemplateLibraryModel.Source(vaultIdentifier: identifier, store: VaultStore(root: newPlace.root)) { .permanent })
+        model.use(source(of: newPlace, vaultIdentifier: identifier))
         await model.waitForChanges()
         XCTAssertEqual(model.templates(of: .note).map(\.name), ["After"])
         _ = await model.save(Data("# Lab".utf8), as: .note, group: "", named: "Lab")
@@ -97,25 +108,181 @@ final class TemplateLibraryModelTests: XCTestCase {
         try await add(pdf, named: "B", to: model)
         await model.waitForChanges()
         XCTAssertEqual(model.templates(of: .paper).map(\.name), ["A", "B", "C"], "Listed by name, not in the order kept.")
-        let template = try XCTUnwrap(model.templates(of: .paper).first)
-        model.move(template, toGroup: "Old")
-        await model.waitForChanges()
-        XCTAssertEqual(paperPaths(model), ["Templates/Paper/B.pdf", "Templates/Paper/C.pdf", "Templates/Paper/Old/A.pdf"])
     }
 
-    func testRenamingAndDeleting() async throws {
-        let (model, vault) = try makeModel()
-        let pdf = try textPDF(["Page"])
-        try await add(pdf, named: "A", to: model)
-        try await add(pdf, named: "B", to: model)
+    // MARK: Changing files that are open
+
+    /// A window with `files` and the paper `Templates/Paper/Grid.pdf`, and its library, listed in an open sheet. Deleted files go to `.trash`.
+    private func openedLibrary(files: [String: String] = [:]) async throws -> (window: WorkspaceModel, model: TemplateLibraryModel, vault: URL) {
+        let settings = [".obsidian/app.json": #"{"trashOption": "local", "alwaysUpdateLinks": false}"#]
+        let vault = try testBed.makeVault(files: files.merging(settings) { file, _ in file })
+        let paperFolder = vault.appendingPathComponent("Templates/Paper")
+        try FileManager.default.createDirectory(at: paperFolder, withIntermediateDirectories: true)
+        try textPDF(["Grid"]).write(to: paperFolder.appendingPathComponent("Grid.pdf"))
+        let window = try testBed.isolatedDevice().makeWorkspace()
+        try await window.openFolderAsVault(vault)
+        try await waitUntil("the vault to be read") { window.hasCompletedIndexScan }
+        let model = TemplateLibraryModel()
+        model.use(try XCTUnwrap(window.templateLibrarySource))
+        model.sheetOpened()
         await model.waitForChanges()
-        model.rename(try XCTUnwrap(model.templates(of: .paper).first), to: "Weekly")
+        return (window, model, vault)
+    }
+
+    private func grid(in model: TemplateLibraryModel) throws -> TemplateLibraryEntry { try XCTUnwrap(model.templates(of: .paper).first) }
+
+    /// Shows the paper in a tab of `window` and adds a page to it that is not in its file yet.
+    private func openGridWithAnUnsavedPage(in window: WorkspaceModel, vault: URL) async throws -> UUID {
+        let tabID = try await testBed.open("Templates/Paper/Grid.pdf", in: window)
+        let session = try XCTUnwrap(window.tabDocuments[tabID]?.pdfSession)
+        try await session.importPages(from: vault.appendingPathComponent("Templates/Paper/Grid.pdf"), at: 1)
+        XCTAssertTrue(session.hasUnsavedChanges)
+        return tabID
+    }
+
+    /// The library moved the file by itself: the tab kept the old place, where its next save made the template again.
+    func testATemplateOpenInATabIsFollowedWhenItIsRenamedAndMovedWithItsUnsavedEdits() async throws {
+        let (window, model, vault) = try await openedLibrary()
+        let tabID = try await openGridWithAnUnsavedPage(in: window, vault: vault)
+
+        model.rename(try grid(in: model), to: "Weekly")
         await model.waitForChanges()
-        XCTAssertEqual(model.templates(of: .paper).map(\.name), ["B", "Weekly"])
-        model.delete(try XCTUnwrap(model.templates(of: .paper).first))
+
+        XCTAssertNil(model.failure)
+        XCTAssertEqual(paperPaths(model), ["Templates/Paper/Weekly.pdf"])
+        XCTAssertEqual(window.layout.tab(withID: tabID)?.path?.rawValue, "Templates/Paper/Weekly.pdf")
+        XCTAssertEqual(PDFPageCount.of(vault.appendingPathComponent("Templates/Paper/Weekly.pdf")), 2, "The page added before is saved first.")
+
+        model.move(try grid(in: model), toGroup: "Planners")
         await model.waitForChanges()
-        XCTAssertEqual(model.templates(of: .paper).map(\.name), ["Weekly"])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.location(of: "Templates/Paper/B.pdf").path))
+
+        XCTAssertEqual(paperPaths(model), ["Templates/Paper/Planners/Weekly.pdf"])
+        XCTAssertEqual(window.layout.tab(withID: tabID)?.path?.rawValue, "Templates/Paper/Planners/Weekly.pdf")
+    }
+
+    func testADeletedTemplateLeavesItsTabAndIsKeptWithTheEditsOfEveryWindow() async throws {
+        let (window, model, vault) = try await openedLibrary()
+        let otherWindow = WorkspaceModel(processServices: window.processServices, clock: LiveApplicationClock())
+        try await otherWindow.openFolderAsVault(vault)
+        _ = try await openGridWithAnUnsavedPage(in: otherWindow, vault: vault)
+        let tabID = try await testBed.open("Templates/Paper/Grid.pdf", in: window)
+
+        model.delete(try grid(in: model))
+        await model.waitForChanges()
+
+        XCTAssertNil(model.failure)
+        XCTAssertTrue(model.templates(of: .paper).isEmpty)
+        XCTAssertNotEqual(window.layout.tab(withID: tabID)?.path?.rawValue, "Templates/Paper/Grid.pdf")
+        XCTAssertEqual(PDFPageCount.of(vault.appendingPathComponent(".trash/Grid.pdf")), 2, "The other window's page is in the copy kept.")
+    }
+
+    /// The question is the sheet's to ask: the window's own would stay behind it.
+    func testARenameThatChangesLinksIsAskedAboutInTheLibrary() async throws {
+        let (window, model, vault) = try await openedLibrary(files: ["Lecture.md": "[[Templates/Paper/Grid.pdf]]\n"])
+
+        model.rename(try grid(in: model), to: "Weekly")
+        await model.waitForChanges()
+
+        let question = try XCTUnwrap(model.linkQuestion)
+        XCTAssertNil(window.pendingMove)
+        XCTAssertEqual(paperPaths(model), ["Templates/Paper/Grid.pdf"], "Nothing moves before the answer.")
+        model.linkQuestion = nil // As the dialog closes.
+        model.answer(question, .updatesLinks)
+        await model.waitForChanges()
+        XCTAssertEqual(paperPaths(model), ["Templates/Paper/Weekly.pdf"])
+        XCTAssertFalse(try testBed.text(of: "Lecture.md", in: vault).contains("Grid"))
+    }
+
+    /// The second question replaced the first, whose rename then never happened.
+    func testRenamesThatEachChangeLinksAreAskedAboutOneAfterTheOther() async throws {
+        let (window, model, vault) = try await openedLibrary(files: ["Lecture.md": "[[Templates/Paper/Grid.pdf]] [[Templates/Paper/Lines.pdf]]\n"])
+        try textPDF(["Lines"]).write(to: vault.appendingPathComponent("Templates/Paper/Lines.pdf"))
+        model.refresh()
+        await model.waitForChanges()
+        let templates = Dictionary(uniqueKeysWithValues: model.templates(of: .paper).map { template in (template.name, template) })
+
+        model.rename(try XCTUnwrap(templates["Grid"]), to: "Weekly")
+        model.rename(try XCTUnwrap(templates["Lines"]), to: "Ruled")
+        await model.waitForChanges()
+        for name in ["Weekly", "Ruled"] {
+            let question = try XCTUnwrap(model.linkQuestion)
+            XCTAssertEqual(question.destination.name, name + ".pdf")
+            model.linkQuestion = nil // As the dialog closes.
+            model.answer(question, .updatesLinks)
+            await model.waitForChanges()
+        }
+
+        XCTAssertNil(model.linkQuestion)
+        XCTAssertNil(model.failure)
+        XCTAssertNil(window.pendingMove)
+        XCTAssertEqual(paperPaths(model), ["Templates/Paper/Ruled.pdf", "Templates/Paper/Weekly.pdf"])
+        let text = try testBed.text(of: "Lecture.md", in: vault)
+        XCTAssertTrue(text.contains("Weekly") && text.contains("Ruled"), text)
+    }
+
+    /// A question that came after the sheet was closed, or was left open in it, was shown by nothing.
+    func testTheWindowAsksAQuestionTheClosedSheetLeft() async throws {
+        let (window, model, _) = try await openedLibrary(files: ["Lecture.md": "[[Templates/Paper/Grid.pdf]]\n"])
+        model.rename(try grid(in: model), to: "Weekly")
+        await model.waitForChanges()
+        XCTAssertNotNil(model.linkQuestion)
+
+        model.sheetClosed()
+
+        XCTAssertNil(model.linkQuestion)
+        XCTAssertEqual(window.pendingMove?.destination.name, "Weekly.pdf")
+
+        window.pendingMove = nil // Cancel.
+        model.rename(try grid(in: model), to: "Monthly")
+        await model.waitForChanges()
+        XCTAssertNil(model.linkQuestion)
+        XCTAssertEqual(window.pendingMove?.destination.name, "Monthly.pdf")
+    }
+
+    func testAPageAddedInAnotherWindowWhileTheQuestionIsOpenMovesWithTheTemplate() async throws {
+        let (window, model, vault) = try await openedLibrary(files: ["Lecture.md": "[[Templates/Paper/Grid.pdf]]\n"])
+        let otherWindow = WorkspaceModel(processServices: window.processServices, clock: LiveApplicationClock())
+        try await otherWindow.openFolderAsVault(vault)
+        model.rename(try grid(in: model), to: "Weekly")
+        await model.waitForChanges()
+        let question = try XCTUnwrap(model.linkQuestion)
+
+        _ = try await openGridWithAnUnsavedPage(in: otherWindow, vault: vault)
+        model.linkQuestion = nil // As the dialog closes.
+        model.answer(question, .leavesLinks)
+        await model.waitForChanges()
+
+        XCTAssertNil(model.failure)
+        XCTAssertEqual(PDFPageCount.of(vault.appendingPathComponent("Templates/Paper/Weekly.pdf")), 2)
+    }
+
+    /// What another window holds would be missing from the copy in the trash.
+    func testATemplateAnotherWindowCannotSaveIsNotDeleted() async throws {
+        let (window, model, vault) = try await openedLibrary()
+        let otherWindow = WorkspaceModel(processServices: window.processServices, clock: LiveApplicationClock())
+        try await otherWindow.openFolderAsVault(vault)
+        _ = try await openGridWithAnUnsavedPage(in: otherWindow, vault: vault)
+        // Another app changes the file meanwhile, so the page added in Graphite is not written over it.
+        try textPDF(["Changed", "Elsewhere", "Today"]).write(to: vault.appendingPathComponent("Templates/Paper/Grid.pdf"))
+
+        model.delete(try grid(in: model))
+        await model.waitForChanges()
+
+        XCTAssertNotNil(model.failure)
+        XCTAssertNil(window.errorMessage)
+        XCTAssertEqual(paperPaths(model), ["Templates/Paper/Grid.pdf"])
+    }
+
+    func testARenameToATakenNameIsToldInTheLibraryAndNotBehindItsSheet() async throws {
+        let (window, model, vault) = try await openedLibrary()
+        try textPDF(["Other"]).write(to: vault.appendingPathComponent("Templates/Paper/Weekly.pdf"))
+
+        model.rename(try grid(in: model), to: "Weekly")
+        await model.waitForChanges()
+
+        XCTAssertEqual(model.failure, .fileChange(message: "“Templates/Paper/Weekly.pdf” already exists."))
+        XCTAssertNil(window.errorMessage)
+        XCTAssertEqual(PDFPageCount.of(vault.appendingPathComponent("Templates/Paper/Grid.pdf")), 1)
     }
 
     func testANoteTemplateIsSavedAndAGroupMade() async throws {
@@ -160,7 +327,7 @@ final class TemplateLibraryModelTests: XCTestCase {
         try vault.writeFile(".obsidian/graphite-templates/Grid.pdf", data: try textPDF(["Grid"]))
         try vault.writeFile(".obsidian/graphite-templates/Old.pdf", data: try textPDF(["Old"]))
         let model = TemplateLibraryModel()
-        model.use(TemplateLibraryModel.Source(vaultIdentifier: UUID(), store: VaultStore(root: vault.root)) { .permanent })
+        model.use(source(of: vault))
         await model.waitForChanges()
         XCTAssertNil(model.failure)
         XCTAssertEqual(paperPaths(model), ["Templates/Paper/Grid.pdf", "Templates/Paper/Hidden/Old.pdf"])
@@ -172,7 +339,7 @@ final class TemplateLibraryModelTests: XCTestCase {
         await model.waitForChanges()
         XCTAssertEqual(model.templates(of: .paper).count, 1)
         let other = try TemporaryVault.make(prefix: "OtherVault", for: self)
-        model.use(TemplateLibraryModel.Source(vaultIdentifier: UUID(), store: VaultStore(root: other.root)) { .permanent })
+        model.use(source(of: other))
         XCTAssertTrue(model.templates(of: .paper).isEmpty)
         await model.waitForChanges()
         XCTAssertTrue(model.isListed)

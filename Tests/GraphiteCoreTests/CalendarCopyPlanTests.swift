@@ -6,8 +6,8 @@
  *              the vault without touching anything else, and the vault's choice of base in its settings file.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -59,6 +59,24 @@ final class CalendarCopyPlanTests: XCTestCase {
         XCTAssertEqual(quizEnd.timeIntervalSince(quizStart), CalendarCopyEvents.defaultTimedDuration)
         XCTAssertTrue(events[1].notes.contains("Courses/Lab report.md"))
         XCTAssertTrue(events.allSatisfy { event in event.link.hasPrefix(prefix) })
+    }
+
+    /// EventKit reads the calendar up to the window's end: an event from there on is not found again, and was added at
+    /// every copy.
+    func testOnlyEventsTheWindowReadsBackAreCopied() throws {
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 12)))
+        let window = CalendarCopyEvents.window(around: now, calendar: calendar)
+        let entries = [
+            try entry("Last day.md", start: "2029-11-25"),
+            try entry("Last hour.md", start: "2029-11-25T23:00"),
+            try entry("Day after.md", start: "2029-11-26"),
+            try entry("Hour after.md", start: "2029-11-26T09:00"),
+            try entry("First day.md", start: "2025-11-20", end: "2025-11-26"),
+            // Copied as one hour on November 20, before the window.
+            try entry("Hour before.md", start: "2025-11-20T09:00", end: "2025-11-26"),
+        ]
+        let events = CalendarCopyEvents.events(of: entries, titles: [:], vaultName: "Study Vault", window: window, calendar: calendar)
+        XCTAssertEqual(events.map(\.title), ["Last day", "Last hour", "First day"])
     }
 
     func testThePlanAddsChangesAndRemovesOnlyGraphitesEventsOfThisVault() throws {

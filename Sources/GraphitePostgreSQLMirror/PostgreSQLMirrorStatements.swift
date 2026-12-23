@@ -248,7 +248,8 @@ struct PostgreSQLMirrorStatements: Sendable {
 
     /// The property columns: merged by lowercased name (the spelling used by most notes wins),
     /// the most used first, renamed when a fixed column has the name, left out when the name
-    /// is too long for an identifier. A nil type means the vaults disagree, read as text.
+    /// is too long for an identifier or empty (`"": text` in a note's properties), which
+    /// PostgreSQL refuses with the whole copy. A nil type means the vaults disagree, read as text.
     static func viewColumns(from columns: [MirroredPropertyColumn]) -> [ViewColumn] {
         struct Merged { var spellings: [(name: String, noteCount: Int)]; var types: Set<PropertyType>; var noteCount: Int }
         var mergedByKey: [String: Merged] = [:]
@@ -276,7 +277,7 @@ struct PostgreSQLMirrorStatements: Sendable {
             }.map(\.name)
             var columnName = spellings[0]
             if usedNames.contains(columnName) { columnName += " (property)" }
-            guard columnName.utf8.count <= maximumIdentifierBytes, !usedNames.contains(columnName) else { continue }
+            guard !columnName.isEmpty, columnName.utf8.count <= maximumIdentifierBytes, !usedNames.contains(columnName) else { continue }
             usedNames.insert(columnName)
             viewColumns.append(ViewColumn(columnName: columnName, spellings: spellings, type: merged.types.count == 1 ? merged.types.first : nil))
             if viewColumns.count == maximumPropertyColumns { break }

@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -14,7 +14,7 @@ import GraphiteCore
 
 /// A vault settings file that can fail to read, for `reportSettingsProblem`.
 enum SettingsProblem {
-    case templatesOrDailyNotes, obsidianAppSettings
+    case templatesOrDailyNotes, obsidianAppSettings, appearance, bookmarks
 }
 
 /// Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
@@ -41,16 +41,23 @@ extension WorkspaceModel {
         dailyNoteSettingsReading = .unreadable(reason: "Its Daily notes settings are still being read.")
         bookmarks = BookmarkList()
         keyboardShortcuts.show(.read(HotkeyFile()))
+        // A text size changed as the vault was left would be written into the next one.
+        pendingAppearanceSave?.cancel()
+        pendingAppearanceSave = nil
+        appearanceBeforeUnsavedChanges = nil
     }
 
     /// Tells the person that a settings file cannot be read, once: the same message is not
     /// shown again while the problem lasts, as the window comes to the front or the files
     /// are read again. A message of nil says the file reads fine, so a later failure is new.
+    /// The files are read again when the window next comes to the front: one iCloud could not download
+    /// keeps its date, so nothing else would tell that it can be read by now.
     func reportSettingsProblem(_ problem: SettingsProblem, message: String?) {
         guard let message else {
             reportedSettingsProblems[problem] = nil
             return
         }
+        settingsFilesRevisionAtLastReading = nil
         guard reportedSettingsProblems[problem] != message else { return }
         reportedSettingsProblems[problem] = message
         errorMessage = message
@@ -112,6 +119,8 @@ extension WorkspaceModel {
                 let edit = TemplateInsertion.edit(inserting: rendered, into: session.text, at: session.selection, declaredTypes: declaredTypes)
                 session.apply(placesCursorAtTextStart ? TemplateInsertion.placingCursorAtTextStart(edit, in: session.text) : edit)
             }
+            // Another note can have opened in the tab while the calendars were read: then nothing else saves this one.
+            try await saveChange(in: session)
             if !propertiesLeftOut.isEmpty { throw TemplateInsertionProblem.notePropertiesUnreadable(leftOut: propertiesLeftOut) }
         } catch { errorMessage.report(error) }
     }
@@ -293,6 +302,8 @@ extension WorkspaceModel {
     /// `vaultStore` is of the vault the settings were typed for, which may have been left since.
     func updateTemplateSettings(_ settings: TemplateSettings, in vaultStore: VaultStore) async {
         guard vaultStore !== store || settings != templateSettings else { return }
+        // Until the file is read the page shows Obsidian's defaults, which would be written over the vault's own settings.
+        guard vaultStore !== store || templateSettingsReading.settings != nil else { return errorMessage = unreadableSettingsMessage }
         do {
             try await vaultStore.saveTemplateSettings(settings)
             if vaultStore === store { templateSettingsReading = .read(settings) }
@@ -302,6 +313,8 @@ extension WorkspaceModel {
     /// `vaultStore` is of the vault the settings were typed for, which may have been left since.
     func updateDailyNoteSettings(_ settings: DailyNoteSettings, in vaultStore: VaultStore) async {
         guard vaultStore !== store || settings != dailyNoteSettings else { return }
+        // As for the Templates settings.
+        guard vaultStore !== store || dailyNoteSettingsReading.settings != nil else { return errorMessage = unreadableSettingsMessage }
         do {
             try await vaultStore.saveDailyNoteSettings(settings)
             // Read again: the folder typed is spelled as the vault has it.
@@ -316,6 +329,6 @@ extension TemplateInsertion {
         let end = NSRange(location: (text as NSString).length, length: 0)
         let startsALine = text.isEmpty || NoteLineBreaks.endsWithLineBreak(text)
         return edit(inserting: renderedTemplate, into: text, at: end, declaredTypes: declaredTypes,
-                    bodyPrefix: startsALine ? "" : NoteLineBreaks.lineBreak(in: text))
+                    bodyPrefix: startsALine ? "" : NoteLineBreaks.lineBreak(in: text, adding: renderedTemplate))
     }
 }

@@ -5,8 +5,8 @@
  * Description: Renders and caches small page images for the pages sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 19/12/2026
+ * Version: 0.12
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -173,10 +173,11 @@ final class PDFThumbnailRenderer {
     /// one turned while its content was drawn. PDFKit's page and annotation drawing both
     /// apply the page rotation themselves, in a context with the PDF's upward y axis.
     /// Graphite's ink, text boxes and pictures, and shapes, which the document hides while a
-    /// page's overlay shows them (the ink under its canvas, the objects over the ink in it).
+    /// page's overlay shows them (the ink under its canvas, the objects over the ink in it), and any
+    /// application's text box while it is typed in.
     private static func isHiddenUnderLiveOverlay(_ annotation: PDFAnnotation) -> Bool {
         annotation.value(forAnnotationKey: PDFPageManager.groupKey) != nil || annotation.value(forAnnotationKey: PDFPageManager.textBoxRecordKey) != nil
-            || PDFPageManager.isPicture(annotation) || PDFShape.isShape(annotation)
+            || PDFPageManager.isPicture(annotation) || PDFShape.isShape(annotation) || annotation.isHiddenWhileTypedIn
     }
 
     private func render(_ page: PDFPage, fitting pointSize: CGSize, scale: CGFloat) -> PDFThumbnailImage {

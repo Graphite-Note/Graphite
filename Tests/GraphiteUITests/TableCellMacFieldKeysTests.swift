@@ -7,8 +7,8 @@
  *              selected cells, ⌘Z and ⇧⌘Z, ⌘C, ⌘X and ⌘V.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -95,14 +95,14 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         @Bindable var editor: LivePreviewTableEditor
         var body: some View {
             TableCellTextField(text: $editor.draftText, font: .systemFont(ofSize: 16), focusRequest: editor.focusRequest, caret: { [editor] in editor.caret },
-                               handleKey: editor.handle, actions: editor.fieldActions, hidesCaret: editor.hasCellSelection,
+                               keptSelection: editor.keptSelection, handleKey: editor.handle, actions: editor.fieldActions, hidesCaret: editor.hasCellSelection,
                                focusDidChange: { [editor] isFocused in if !isFocused { editor.focusDidLeave() } })
         }
     }
 
     private static func cellField(in view: NSView) -> TableCellMacTextField? {
         if let field = view as? TableCellMacTextField { return field }
-        return view.subviews.lazy.compactMap(cellField(in:)).first
+        return view.subviews.lazy.map(cellField(in:)).first { found in found != nil } ?? nil
     }
 
     private func keyEquivalent(_ characters: String, _ modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
@@ -123,6 +123,96 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         XCTAssertEqual(editor.editingCell, TableCellPosition(row: 2, column: 0), "Return goes to the cell below.")
         fieldEditor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         XCTAssertNil(editor.editingCell, "Escape closes the editor.")
+    }
+
+    /// The table's view can be made again while a cell is edited. After Tab the new field selected all of the cell's text,
+    /// and the next letter replaced what had been typed.
+    func testAFieldMadeAgainWhileItsCellIsEditedKeepsTheCaret() async throws {
+        let (_, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 1, column: 0))
+        fieldEditor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        fieldEditor.insertText("new", replacementRange: fieldEditor.selectedRange())
+        fieldEditor.setSelectedRange(NSRange(location: 2, length: 0))
+
+        try makeFieldAgain()
+
+        var fieldEditorOfNewField: NSTextView?
+        try await waitUntil("the new field takes the keyboard", timeoutSeconds: 5) {
+            self.host?.layoutSubtreeIfNeeded()
+            fieldEditorOfNewField = self.host.flatMap(Self.cellField(in:))?.currentEditor() as? NSTextView
+            return fieldEditorOfNewField?.selectedRange() == NSRange(location: 2, length: 0)
+        }
+        XCTAssertEqual(editor.editingCell, TableCellPosition(row: 1, column: 1))
+        try XCTUnwrap(fieldEditorOfNewField).insertText("!", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(editor.draftText, "ne!w")
+    }
+
+    /// The field made again answers for the cell from then on: the keyboard going elsewhere still closes it, as does the table
+    /// going with nothing in its place, and what was typed is in the note.
+    func testAFieldMadeAgainStillClosesItsCellWhenItLosesTheKeyboard() async throws {
+        let cell = TableCellPosition(row: 1, column: 0)
+        for isTableRemoved in [false, true] {
+            _ = try await fieldEditor(editing: cell)
+            try makeFieldAgain()
+            let (_, fieldEditor) = try await fieldEditorOfFieldMadeAgain()
+            fieldEditor.insertText(isTableRemoved ? "gamma" : "omega", replacementRange: NSRange(location: 0, length: (fieldEditor.string as NSString).length))
+
+            if isTableRemoved { host?.rootView = AnyView(EmptyView()); host?.layoutSubtreeIfNeeded() } else { window?.makeFirstResponder(nil) }
+
+            XCTAssertNil(editor.editingCell)
+            XCTAssertTrue(note.contains(isTableRemoved ? "| gamma | 1 |" : "| omega | 1 |"), note)
+        }
+    }
+
+    private func fieldEditorOfFieldMadeAgain() async throws -> (TableCellMacTextField, NSTextView) {
+        var found: (TableCellMacTextField, NSTextView)?
+        try await waitUntil("the new field takes the keyboard", timeoutSeconds: 5) {
+            self.host?.layoutSubtreeIfNeeded()
+            guard let field = self.host.flatMap(Self.cellField(in:)), let fieldEditor = field.currentEditor() as? NSTextView else { return false }
+            found = (field, fieldEditor)
+            return true
+        }
+        return try XCTUnwrap(found)
+    }
+
+    /// A cell opened with Tab had all of its text selected again when the note's cell changed, as by a sync, and the next
+    /// letter replaced it.
+    func testTheCaretStaysInACellWhoseTextChangesInTheNote() async throws {
+        let (field, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 1, column: 0))
+        fieldEditor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        fieldEditor.insertText("new", replacementRange: fieldEditor.selectedRange())
+        editor.commitDraft()
+        XCTAssertTrue(note.contains("| alpha | new |"), note)
+
+        note = note.replacingOccurrences(of: "| alpha | new |", with: "| alpha | a new |")
+        viewUpdates()
+        try await waitUntil("the field shows the note's text", timeoutSeconds: 5) {
+            self.host?.layoutSubtreeIfNeeded()
+            return field.stringValue == "a new"
+        }
+        XCTAssertEqual(fieldEditor.selectedRange(), NSRange(location: 5, length: 0), "After the word typed.")
+    }
+
+    /// The table's update for Tab comes after the key, and put the caret there again: a letter typed before it was selected,
+    /// and the next one replaced it.
+    func testLettersTypedRightAfterTabStayWhenTheTableIsUpdatedForTheKey() async throws {
+        let (_, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 1, column: 0))
+        fieldEditor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        fieldEditor.insertText("n", replacementRange: fieldEditor.selectedRange())
+        viewUpdates()
+        for _ in 0..<5 {
+            host?.layoutSubtreeIfNeeded()
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        }
+        fieldEditor.insertText("e", replacementRange: fieldEditor.selectedRange())
+        XCTAssertEqual(editor.draftText, "ne")
+    }
+
+    private func makeFieldAgain() throws {
+        let host = try XCTUnwrap(host)
+        let fieldBefore = try XCTUnwrap(Self.cellField(in: host))
+        host.rootView = AnyView(CellField(editor: editor).id(UUID()).frame(width: 240))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertFalse(Self.cellField(in: host) === fieldBefore)
     }
 
     func testShiftReturnPutsALineBreakInTheCell() async throws {

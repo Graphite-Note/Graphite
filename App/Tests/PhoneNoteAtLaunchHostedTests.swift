@@ -63,7 +63,7 @@ final class PhoneNoteAtLaunchHostedTests: XCTestCase {
 
     private func stack(below controller: UIViewController) -> UINavigationController? {
         if let stack = controller as? UINavigationController, stack.parent is UISplitViewController { return stack }
-        return controller.children.lazy.compactMap { child in self.stack(below: child) }.first
+        return controller.children.lazy.map { child in self.stack(below: child) }.first { found in found != nil } ?? nil
     }
 
     /// HUNT-1190: the window comes up with nothing open and asks for its file list; the note opened at that moment slid in

@@ -5,8 +5,8 @@
  * Description: The graphite:// and obsidian:// links Graphite reads and writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -109,6 +109,8 @@ final class VaultURITests: XCTestCase {
     func testWritesLinksAsObsidianDoes() throws {
         XCTAssertEqual(VaultURI.openingLink(to: try VaultPath("Course/Lecture 1.md"), inVaultNamed: "My Physics"),
                        "graphite://open?vault=My%20Physics&file=Course/Lecture%201")
+        XCTAssertEqual(VaultURI.openingLink(to: try VaultPath("Plan.markdown"), inVaultNamed: "V"), "graphite://open?vault=V&file=Plan.markdown",
+                       "Without its ending the link names Plan.md.")
         XCTAssertEqual(VaultURI.openingLink(to: try VaultPath("Media/Figure #2.png"), inVaultNamed: "V"), "graphite://open?vault=V&file=Media/Figure%20%232.png")
         let link = VaultURI.openingLink(to: try VaultPath("Études/Zoë & co?.md"), inVaultNamed: "Café")
         XCTAssertEqual(uri(link), VaultURI(vault: "Café", action: .open(file: "Études/Zoë & co?", path: nil)), "What is written reads back.")

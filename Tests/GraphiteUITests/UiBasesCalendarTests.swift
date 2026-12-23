@@ -115,6 +115,41 @@ final class UiBasesCalendarTests: XCTestCase {
         XCTAssertEqual(try text(at: "Courses/Signals exam.md"), "---\ncourse: Signals\ndue: 2026-12-04 09:00\n---\n")
     }
 
+    func testASecondMoveBeforeTheViewShowsTheFirstGoesOnFromIt() async throws {
+        let model = try await calendarModel()
+        let path = try VaultPath("Courses/Lab report.md")
+        let nextDayTwice = [1, 1].map { dayOffset in Task { await model.reschedule(path, byDays: dayOffset) } }
+        for move in nextDayTwice {
+            let isMoved = await move.value
+            XCTAssertTrue(isMoved)
+        }
+        XCTAssertNil(model.actionErrorMessage)
+        XCTAssertEqual(try text(at: "Courses/Lab report.md"), labReport.replacingOccurrences(of: "2026-12-01", with: "2026-12-03")
+            .replacingOccurrences(of: "2026-12-03 #", with: "2026-12-05 #"))
+        XCTAssertTrue(model.calendarMoves.isEmpty, "The view shows both moves, so the next one counts from the day shown.")
+
+        // Dragged from the day still shown, 3 December, to the 5th and then to the 8th: it stays on the 8th.
+        let draggedTwice = [2, 5].map { dayOffset in Task { await model.reschedule(path, byDays: dayOffset, from: .shownDay) } }
+        for move in draggedTwice { _ = await move.value }
+        XCTAssertEqual(try entries(model)["Lab report"]?.first, "2026-12-08")
+    }
+
+    func testAnEntryThatMovedWhileDraggedIsDroppedWhereTheFingerIs() async throws {
+        let model = try await calendarModel()
+        let calendar = BaseCalendarLayout.calendar(weekStartDay: .monday)
+        let path = try VaultPath("Courses/Reading.md")
+        let secondDay = try XCTUnwrap(CalendarDay(isoText: "2026-12-02"))
+        let payload = BaseCalendarDragPayload.text(path: path, grabbedDay: secondDay, startDay: secondDay)
+        let isMoved = await model.reschedule(path, byDays: 2)
+        XCTAssertTrue(isMoved)
+        var dayOffsets: [Int] = []
+        let moves = BaseCalendarMoves(canMove: { _ in true }, move: { _, dayOffset, _ in dayOffsets.append(dayOffset) })
+        let entriesNow = BaseCalendarEntry.entries(of: try XCTUnwrap(model.result), calendar: calendar)
+        XCTAssertTrue(BaseCalendarDrop.move([payload], onto: try XCTUnwrap(CalendarDay(isoText: "2026-12-07")), entries: entriesNow, moves: moves,
+                                            calendar: calendar))
+        XCTAssertEqual(dayOffsets, [3], "It stands on the 4th by now, so three days bring it to the 7th.")
+    }
+
     func testNotesWhoseDatesAreNotTheirOwnPropertiesDoNotMove() async throws {
         let byFormula = try await calendarModel(startDate: "formula.week_later", endDate: "note.until")
         XCTAssertFalse(byFormula.canReschedule(try VaultPath("Courses/Reading.md")))
@@ -165,7 +200,7 @@ final class UiBasesCalendarTests: XCTestCase {
         let calendar = BaseCalendarLayout.calendar(weekStartDay: .monday)
         let entries = BaseCalendarEntry.entries(of: result, calendar: calendar)
         var moved: [(String, Int)] = []
-        let moves = BaseCalendarMoves(canMove: { path in path.stem != "Reading" }, move: { path, dayOffset in moved.append((path.stem, dayOffset)) })
+        let moves = BaseCalendarMoves(canMove: { path in path.stem != "Reading" }, move: { path, dayOffset, _ in moved.append((path.stem, dayOffset)) })
         let lab = try VaultPath("Courses/Lab report.md")
         let thirdDay = try XCTUnwrap(CalendarDay(isoText: "2026-12-03"))
         // The lab report spans 1 to 3 December: picked up on its last day and dropped on the 8th, it moves five days.
@@ -181,6 +216,25 @@ final class UiBasesCalendarTests: XCTestCase {
         XCTAssertFalse(BaseCalendarDrop.move([BaseCalendarDragPayload.text(path: lab, grabbedDay: thirdDay)], onto: thirdDay, entries: entries, moves: moves,
                                              calendar: calendar), "Dropped where it was picked up, nothing moves.")
         XCTAssertEqual(moved.count, 1)
+    }
+
+    func testTodayGoesBackToTodayFromADayChosenInTheSameMonthAndFollowsMidnight() {
+        let today = CalendarDay(year: 2026, month: 12, day: 22)
+        let tomorrow = CalendarDay(year: 2026, month: 12, day: 23)
+        let calendar = Calendar(identifier: .gregorian)
+        var place = BaseCalendarPlace()
+        place.chosenDay = CalendarDay(year: 2026, month: 12, day: 3)
+        XCTAssertEqual(place.listedDay(today: today), CalendarDay(year: 2026, month: 12, day: 3))
+        place.showToday()
+        XCTAssertEqual(place.listedDay(today: today), today, "Today lists today's notes in the month shown already.")
+        XCTAssertEqual(place.listedDay(today: tomorrow), tomorrow)
+
+        place.move(by: 1, scope: .month, today: today, calendar: calendar)
+        XCTAssertEqual(place.listedDay(today: today), CalendarDay(year: 2027, month: 1, day: 1))
+        place.move(by: -1, scope: .week, today: today, calendar: calendar)
+        XCTAssertEqual(place.shownDay, CalendarDay(year: 2026, month: 12, day: 25))
+        place.showToday()
+        XCTAssertNil(place.shownDay, "A week or month shown with Today moves on with the day.")
     }
 
     func testEachViewRemembersItsOwnScopeAndTheOldestAreForgotten() {

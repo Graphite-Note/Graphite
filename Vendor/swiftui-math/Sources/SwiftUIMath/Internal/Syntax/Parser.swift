@@ -5,8 +5,8 @@
  * Description: Parses LaTeX into a list of atoms.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 02/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -74,6 +74,9 @@ extension Math {
 
     /// Graphite patch: the commands whose argument is text, with its spaces and its characters as written.
     private static let textCommands: Set<String> = ["text", "textrm", "textbf", "textit", "textsf", "texttt"]
+
+    /// Graphite patch 27: the commands a star after the name belongs to.
+    private static let starredCommands: Set<String> = ["operatorname*", "hspace*"]
 
     // gets the next character and increments the index
     mutating func nextCharacter() -> Character {
@@ -263,8 +266,7 @@ extension Math {
       // Note: For inline mode, we insert \textstyle to match LaTeX behavior.
       if mode == .inline && list != nil && !list!.atoms.isEmpty {
         // Prepend \textstyle to force inline rendering
-        let styleAtom = Style(level: .text)
-        list!.atoms.insert(styleAtom, at: 0)
+        list!.begin(in: .text)
       }
 
       return list
@@ -322,6 +324,25 @@ extension Math {
           continue
         }
 
+        if !spacesAllowed, let script = self.readTypedScript(startingWith: char) {
+          // Graphite patch 27: `f'` is `f^\prime` and `x²` is `x^2`, and a `^` after it goes on with the same superscript.
+          if oneCharOnly {
+            return script.list
+          }
+          self.skipSpaces()
+          if self.hasCharacters, string[currentCharIndex] == (script.isSubscript ? "_" : "^") {
+            _ = self.nextCharacter()
+            if let rest = self.buildInternal(true) { script.list.append(contentsOf: rest) }
+          }
+          let earlierScript = script.isSubscript ? prevAtom?.`subscript` : prevAtom?.superscript
+          if prevAtom == nil || earlierScript != nil || !prevAtom!.allowsScripts {
+            prevAtom = Atom(type: .ordinary, nucleus: "")
+            list.append(prevAtom!)
+          }
+          if script.isSubscript { prevAtom!.`subscript` = script.list } else { prevAtom!.superscript = script.list }
+          continue
+        }
+
         if char == "^" {
           assert(!oneCharOnly, "This should have been handled before")
           if prevAtom == nil || prevAtom!.superscript != nil || !prevAtom!.allowsScripts {
@@ -350,6 +371,7 @@ extension Math {
           // this puts us in a recursive routine, and sets oneCharOnly to false and no stop character
           if let subList = self.buildInternal(false, stopChar: "}") {
             prevAtom = subList.atoms.last
+            if !oneCharOnly { self.endStyle(of: subList, in: list) }
             list.append(contentsOf: subList)
             if oneCharOnly {
               return list
@@ -359,10 +381,11 @@ extension Math {
         } else if char == "}" {
           // \ means a command
           assert(!oneCharOnly, "This should have been handled before")
-          assert(stop == nil, "This should have been handled before")
+          // Graphite patch 27: a brace may also close before the `]` of `\sqrt[…]` was read, in a formula that is being
+          // typed (`\sqrt [ \cfrac } x`); an assert stopped debug builds.
           // Special case: } terminates implicit table (name == nil) created by \\
           // This happens when \\ is used inside braces: \substack{a \\ b}
-          if self.currentEnvironment != nil && self.currentEnvironment!.name == nil {
+          if stop == nil && self.currentEnvironment != nil && self.currentEnvironment!.name == nil {
             // Mark environment as ended, don't consume the }
             self.currentEnvironment!.ended = true
             return list
@@ -398,6 +421,7 @@ extension Math {
               spacesAllowed = oldSpacesAllowed
 
               prevAtom = sublist.atoms.last
+              if !oneCharOnly { self.endStyle(of: sublist, in: list) }
               list.append(contentsOf: sublist)
               if oneCharOnly {
                 return list
@@ -427,13 +451,14 @@ extension Math {
               return nil
             }
           }
-        } else if spacesAllowed && char == " " {
+        } else if char == " " ? spacesAllowed : char == "~" && !spacesAllowed {
           // If spaces are allowed then spaces do not need escaping with a \ before being used.
+          // Graphite patch 27: `~` in math is a space, as `\ ` is. In text MathJax draws the sign.
           atom = AtomFactory.atom(forLatexSymbol: " ")
         } else {
           atom = AtomFactory.atom(forCharacter: char)
-          if spacesAllowed, let accentedLetter = atom as? Accent {
-            // Graphite patch: the letter under the accent of `é` in text is upright, as its neighbors are.
+          if let accentedLetter = atom as? Accent {
+            // Graphite patch: the letter under the accent of `é` in text or `\mathrm` is upright, as its neighbors are.
             for letter in accentedLetter.innerList?.atoms ?? [] { letter.fontStyle = currentFontStyle }
           }
           if atom == nil {
@@ -457,7 +482,8 @@ extension Math {
           assertionFailure("Atom shouldn't be nil")
           continue
         }
-        atom.fontStyle = currentFontStyle
+        // Graphite patch 27: the letter struck out by `\not\mathcal{D}` has its font already.
+        if atom.fontStyle == .default { atom.fontStyle = currentFontStyle }
         list.append(atom)
         prevAtom = atom
 
@@ -647,7 +673,7 @@ extension Math {
             }
           } else if atom.type == .style {
             if let style = atom as? Style {
-              if let command = Self.styleToCommands[style.level] {
+              if let level = style.level, let command = Self.styleToCommands[level] {
                 str += "\\\(command) "
               }
             }
@@ -719,9 +745,9 @@ extension Math {
         skipSpaces()
         if hasCharacters && string[currentCharIndex] == "[" {
           _ = nextCharacter()  // consume '['
-          let alignmentChar = nextCharacter()
-          if alignmentChar == "l" || alignmentChar == "r" || alignmentChar == "c" {
-            frac.alignment = String(alignmentChar)
+          // Graphite patch 27: a formula that ends here has no character to read.
+          if hasCharacters, "lrc".contains(string[currentCharIndex]) {
+            frac.alignment = String(nextCharacter())
           }
           // Consume closing ']'
           if hasCharacters && string[currentCharIndex] == "]" {
@@ -750,6 +776,7 @@ extension Math {
       } else if command == "sqrt" {
         // A sqrt command with one argument
         let rad = Radical()
+        self.skipSpaces()  // Graphite patch 27: `\sqrt [3]{2}`
         guard self.hasCharacters else {
           rad.radicand = self.buildInternal(true)
           return rad
@@ -816,6 +843,8 @@ extension Math {
         // The content may already be a table if \\ was encountered
         // Check if we got a table from the \\ parsing
         if content!.atoms.count == 1, let tableAtom = content!.atoms.first as? Table {
+          // Graphite patch 27: the rows are centered, as in TeX.
+          for column in 0..<tableAtom.numberOfColumns { tableAtom.setAlignment(.center, forColumn: column) }
           return tableAtom
         }
 
@@ -836,12 +865,17 @@ extension Math {
         if env == nil {
           return nil
         }
+        // Graphite patch 27: the columns' alignment of `pmatrix*`, and where `array` or `aligned` stands on the line,
+        // which is not drawn, are no part of the first cell.
+        let alignment = env!.hasSuffix("matrix*") ? self.readOptionalAlignment() : nil
+        self.skipVerticalPosition(of: env!)
         // Graphite patch: an array's columns are aligned and ruled as its preamble says.
-        let preamble = env == "array" ? self.readArrayPreamble() : nil
-        if env == "array" && preamble == nil {
+        let hasPreamble = env == "array" || env == "subarray"
+        let preamble = hasPreamble ? self.readArrayPreamble() : nil
+        if error != nil || hasPreamble && preamble == nil {
           return nil
         }
-        let table = self.buildTable(environment: env, firstList: nil, isRow: false)
+        let table = self.buildTable(environment: env, alignment: alignment, firstList: nil, isRow: false)
         if let table = table as? Table, let preamble {
           for (column, alignment) in preamble.alignments.enumerated() where column < table.numberOfColumns {
             table.setAlignment(alignment, forColumn: column)
@@ -879,6 +913,16 @@ extension Math {
         mathColorbox.colorString = color!
         mathColorbox.innerList = self.buildInternal(true)
         return mathColorbox
+      } else if command == "pod" {
+        // Graphite patch 28: \pmod without the word.
+        return Inner(
+          innerList: self.buildInternal(true), leftBoundary: AtomFactory.boundary(forDelimiter: "("),
+          rightBoundary: AtomFactory.boundary(forDelimiter: ")"))
+      } else if command == "smallint" {
+        // Graphite patch 28: the integral sign in the size it has in a line, in a display too.
+        let smallIntegral = LargeOperator(base: AtomList(atom: Atom(type: .ordinary, nucleus: "\u{222B}")))
+        smallIntegral.limits = false
+        return smallIntegral
       } else if command == "pmod" {
         // A pmod command has 1 argument - creates (mod n)
         let inner = Inner()
@@ -910,6 +954,8 @@ extension Math {
         if let negatedUnicode = Self.notCombinations[nextCommand] {
           self.consumeNextCommand()  // Remove base symbol from stream
           return Atom(type: .relation, nucleus: negatedUnicode)
+        } else if let struckOut = self.negation() {
+          return struckOut  // Graphite patch 27
         } else {
           let errorMessage = "Unsupported \\not\\\(nextCommand) combination"
           self.setError(.invalidCommand, message: errorMessage)
@@ -927,9 +973,9 @@ extension Math {
         frac.leftDelimiter = "("
         frac.rightDelimiter = ")"
         return frac
-      } else if command == "operatorname*" {
-        // Graphite patch: an operator name with limits, as \lim has them.
-        return self.operatorWithLimits()
+      } else if command == "operatorname" || command == "operatorname*" {
+        // Graphite patch: an operator name, with limits as \lim has them when it has the star.
+        return self.namedOperator(limits: command == "operatorname*")
       } else if command == "mathop" {
         // Graphite patch: a list as one operator, with limits as \lim has them.
         return LargeOperator(base: self.buildInternal(true) ?? AtomList())
@@ -986,16 +1032,10 @@ extension Math {
       return mutable
     }
 
+    // Graphite patch 27: only spaces; a typed `⟨` or `é` is what the caller is looking for.
     mutating func skipSpaces() {
-      while self.hasCharacters {
-        let ch = self.nextCharacter().utf32
-        if ch < 0x21 || ch > 0x7E {
-          // skip non ascii characters and spaces
-          continue
-        } else {
-          self.unlookCharacter()
-          return
-        }
+      while self.hasCharacters, string[currentCharIndex].isWhitespace {
+        _ = self.nextCharacter()
       }
     }
 
@@ -1134,9 +1174,9 @@ extension Math {
         skipSpaces()
         if hasCharacters && string[currentCharIndex] == "[" {
           _ = nextCharacter()  // consume '['
-          let alignmentChar = nextCharacter()
-          if alignmentChar == "l" || alignmentChar == "r" || alignmentChar == "c" {
-            frac.alignment = String(alignmentChar)
+          // Graphite patch 27: a formula that ends here has no character to read.
+          if hasCharacters, "lrc".contains(string[currentCharIndex]) {
+            frac.alignment = String(nextCharacter())
           }
           // Consume closing ']'
           if hasCharacters && string[currentCharIndex] == "]" {
@@ -1300,7 +1340,7 @@ extension Math {
     }
 
     func assertNotSpace(_ ch: Character) {
-      assert(ch >= "\u{21}" && ch <= "\u{7E}", "Expected non-space character \(ch)")
+      assert(!ch.isWhitespace, "Expected non-space character \(ch)")
     }
 
     mutating func buildTable(
@@ -1422,7 +1462,12 @@ extension Math {
           self.unlookCharacter()
         }
       }
-      return self.readString()
+      // Graphite patch 27: only the commands with a starred form take a star after their name: `2\pi*r` is a product.
+      let nameStart = currentCharIndex
+      let name = String(self.readString().prefix { character in character != "*" })
+      let command = Self.starredCommands.contains(name + "*") && string[nameStart...].dropFirst(name.count).first == "*" ? name + "*" : name
+      currentCharIndex = string.index(nameStart, offsetBy: command.count)
+      return command
     }
 
     mutating func readString() -> String {

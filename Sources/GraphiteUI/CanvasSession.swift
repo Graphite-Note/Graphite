@@ -5,7 +5,7 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.9
+ * Version: 0.11
  * Date: 22/12/2026
  */
 
@@ -102,6 +102,7 @@ final class CanvasSession {
     /// The change the draft on disk holds, nil when this session has no draft there.
     @ObservationIgnored var draftChangeVersion: Int?
     var errorMessage: String?
+    @ObservationIgnored private var failedFileCheck = FailedFileCheck()
     var hasExternalConflict = false
     /// Read or Write, as for notes and PDFs. Read never changes the file.
     var isWriting = false {
@@ -150,6 +151,8 @@ final class CanvasSession {
     /// Where each group's label is drawn, on the board, for touches on it. Set by the
     /// view that draws the labels.
     @ObservationIgnored var groupLabelFrames: [String: CGRect] = [:]
+    /// Where each connection's label is drawn, on the board, set as the groups' are.
+    @ObservationIgnored var edgeLabelFrames: [String: CGRect] = [:]
     @ObservationIgnored private var cachedReadingPositions: (changeVersion: Int, positions: [String: Int])?
 
     // MARK: Selection and gestures
@@ -279,11 +282,34 @@ final class CanvasSession {
             // Text being typed is set aside: the step may remove the card it is typed in.
             textEdit = nil
             let result = try file.applying(patch)
+            releaseItemsKnownByPlace()
             adopt(result.file)
             registerUndo(result.undoPatch, named: actionName)
         } catch {
             errorMessage.report(error)
         }
+    }
+
+    /// Leaves the cards and connections without an `id` of their own unselected and unnamed, before the file's order may
+    /// change: the identifier that says their place would then select, and Delete would delete, another card.
+    private func releaseItemsKnownByPlace() {
+        selectedNodeIdentifiers = selectedNodeIdentifiers.filter { identifier in !file.isPlaceIdentifier(identifier) }
+        selectedEdgeIdentifiers = selectedEdgeIdentifiers.filter { identifier in !file.isPlaceIdentifier(identifier) }
+        if let focusedNodeIdentifier, file.isPlaceIdentifier(focusedNodeIdentifier) { self.focusedNodeIdentifier = nil }
+        if let textEdit, file.isPlaceIdentifier(textEdit.nodeIdentifier) { self.textEdit = nil }
+        if let namedIdentifier = nameRequest?.namedIdentifier, file.isPlaceIdentifier(namedIdentifier) { nameRequest = nil }
+    }
+
+    /// Moves the selected cards over or under all others, which is their order in the file.
+    func reorderSelection(toFront: Bool) {
+        let moved = selectedNodeIdentifiers
+        guard isWriting, !moved.isEmpty else { return }
+        // A card without an `id` is known by its place in the file, which changes here: its typing or naming ends first, and
+        // the cards moved, now the last or the first of the file, are selected again.
+        if let typedInIdentifier = textEdit?.nodeIdentifier ?? nameRequest?.namedIdentifier, file.isPlaceIdentifier(typedInIdentifier) { endEditing() }
+        guard perform([toFront ? .moveToFront(nodeIdentifiers: moved) : .moveToBack(nodeIdentifiers: moved)],
+                      named: toFront ? "Bring to Front" : "Send to Back") else { return }
+        selectedNodeIdentifiers = Set((toFront ? file.nodes.suffix(moved.count) : file.nodes.prefix(moved.count)).map(\.id))
     }
 
     private func adopt(_ newFile: CanvasFile) {
@@ -429,7 +455,7 @@ final class CanvasSession {
                     hasExternalConflict = false
                     errorMessage = nil
                     try? await save() // A failure shows in the banner, and the draft keeps the edits.
-                }
+                } else if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
                 return
             }
             if hasUnsavedChanges {
@@ -438,7 +464,7 @@ final class CanvasSession {
             } else {
                 try adopt(snapshot)
             }
-        } catch { errorMessage.report(error) }
+        } catch { failedFileCheck.report(error, in: &errorMessage) }
     }
 
     /// What the person made of the board so far. Read before a wait and again after it, it says whether they went on
@@ -466,6 +492,7 @@ final class CanvasSession {
     private func adopt(_ snapshot: FileSnapshot) throws {
         let newFile = try CanvasFile(data: snapshot.data)
         autosave?.cancel()
+        releaseItemsKnownByPlace()
         file = newFile
         // A card being typed in stays open while it is on the board: closed, the next keys went to the board, where Delete
         // deletes the card.

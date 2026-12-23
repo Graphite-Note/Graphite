@@ -6,8 +6,8 @@
  *              and the picture of a graph too large to draw node by node.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 19/12/2026
+ * Version: 0.9
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -141,6 +141,8 @@ final class GraphCanvasModel {
         nameCharacterCounts = contents.nameCharacterCounts
         let simulator = GraphSimulator(layout: contents.layout)
         self.simulator = simulator
+        // A node dragged while this graph was made ready set the layout before it going again.
+        stop()
         guard contents.startsFromNothing, !graph.nodes.isEmpty else {
             isCalming = false
             show(contents.layout.positions)
@@ -232,7 +234,7 @@ final class GraphCanvasModel {
         }
         Task {
             await simulator.pin(identifier, at: position)
-            run()
+            runAgain(simulator)
         }
     }
 
@@ -245,7 +247,7 @@ final class GraphCanvasModel {
         guard let simulator else { return }
         Task {
             await simulator.change(forces: forces)
-            run()
+            runAgain(simulator)
         }
     }
 
@@ -268,6 +270,11 @@ final class GraphCanvasModel {
     static func stepsPerUpdate(nodeCount: Int) -> Int {
         if nodeCount > 20_000 { return 24 }
         return nodeCount > 3_000 ? 8 : 2
+    }
+
+    /// Lets a layout that was changed move on, unless another graph's layout has replaced it meanwhile.
+    private func runAgain(_ changedSimulator: GraphSimulator) {
+        if simulator === changedSimulator { run() }
     }
 
     private func run() {

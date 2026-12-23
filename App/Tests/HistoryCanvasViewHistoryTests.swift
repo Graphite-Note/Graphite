@@ -1,4 +1,15 @@
-#if canImport(UIKit)
+/**
+ * File: HistoryCanvasViewHistoryTests.swift
+ * -----------------------------------------
+ * Layer: Tests
+ * Description: A canvas given a drawing back by its document's history, and the footprint it remembers of each tool's
+ *              strokes for shapes made from a hold. Only an iPad or an iPhone has this canvas, so the tests are hosted.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 23/12/2026
+ */
+#if os(iOS)
 import XCTest
 import PencilKit
 import UIKit

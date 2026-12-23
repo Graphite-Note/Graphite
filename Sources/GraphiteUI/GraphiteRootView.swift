@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.91
- * Date: 22/12/2026
+ * Version: 0.93
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -44,8 +44,6 @@ struct GraphiteRootView: View {
     @State private var tabOverview = TabOverviewModel(clock: LiveApplicationClock())
     /// The person's own paper templates, which the New Notebook sheets of the window read from the environment.
     @State private var templateLibrary = TemplateLibraryModel()
-    /// The note in front on its way to the Templates folder (File › Save as Template…).
-    @State private var noteTemplateSaveRequest: NoteTemplateSaveRequest?
     @State private var showsInspector = false
     @State private var activePalette: ActivePalette?
     @State private var windowCover = WindowCover()
@@ -344,7 +342,11 @@ struct GraphiteRootView: View {
         // So does a file a link opened that was already the selection, as with the list in front (iPhone review, 2026-12-02).
         .onChange(of: workspace.linkedFileShowRequest) { showDocumentColumn() }
         // A vault opened with nothing to show, as a new one, shows its files on a phone.
-        .onChange(of: workspace.currentVaultIdentifier) { if !isRestoringVault { showFileListWhenNothingIsOpen() } }
+        .onChange(of: workspace.currentVaultIdentifier) {
+            // Left open, New Note in a folder of the vault left would make that folder and the note in the next vault.
+            creation = nil
+            if !isRestoringVault { showFileListWhenNothingIsOpen() }
+        }
         // So does the graph, opened from the file list's button or the palette.
         .onChange(of: workspace.activeCoreView) { _, coreView in if coreView != nil { showDocumentColumn() } }
         #if canImport(UIKit)
@@ -398,13 +400,12 @@ struct GraphiteRootView: View {
     /// used last; from then on the window's content follows the vault it shows.
     private func openVaultOfWindow() async {
         if let windowContent, let vaultIdentifier = windowContent.vaultIdentifier {
-            let tabs: WindowTabsToRestore = windowContent.opensFreshTabs ? .none
-                : WindowTabs.layout(in: keptWindowTabs, forVault: vaultIdentifier).map(WindowTabsToRestore.window) ?? .vaultsLast
-            await workspace.openVaultOfWindow(vaultIdentifier, tabs: tabs, showing: windowContent.file, atFragment: windowContent.fragment)
+            await workspace.openVaultOfWindow(vaultIdentifier, tabs: windowContent.tabsToRestore(keptTabs: keptWindowTabs),
+                                              showing: windowContent.file, atFragment: windowContent.fragment)
         } else {
             await workspace.restoreVault()
         }
-        windowContent = GraphiteWindowContent(vaultIdentifier: workspace.currentVaultIdentifier)
+        windowContent = .kept(afterOpening: windowContent, shownVault: workspace.currentVaultIdentifier)
         #if canImport(UIKit)
         InteractionHints.shared.watchHardwareKeyboard()
         #endif
@@ -420,7 +421,7 @@ struct GraphiteRootView: View {
 
     /// Save as Template… in a note's menu, and New Note from Template in a New menu.
     private var noteTemplatePresentation: NoteTemplatePresentation {
-        NoteTemplatePresentation(model: templateLibrary, saveRequest: $noteTemplateSaveRequest, accentColor: workspace.preferences.accentColor,
+        NoteTemplatePresentation(model: templateLibrary, saveRequest: $workspace.noteTemplateSaveRequest, accentColor: workspace.preferences.accentColor,
                                  newNoteFromTemplateRequestCount: { [workspace] in workspace.newNoteFromTemplateRequestCount },
                                  templateSaved: { [workspace] in Task { await workspace.rereadTemplateSettings() } },
                                  showNewNoteTemplatePicker: showNewNoteTemplatePicker)
@@ -686,7 +687,7 @@ struct GraphiteRootView: View {
                 case .newNoteTemplatePicker:
                     TemplatePicker(workspace: workspace, createsNewNote: true) { self.activePalette = nil }
                 case .commandPalette:
-                    NotePDFPaletteCommands(hasNoteInFront: workspace.markdownSession != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
+                    NotePDFPaletteCommands(hasNoteInFront: workspace.noteInFront != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
                         CommandPalette(commands: WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: !isCompactWidth) + noteCommands,
                                        recentCommandIdentifiers: recentCommandIdentifiers, frecency: workspace.commandFrecency,
                                        didRunCommand: workspace.recordCommandUse,
@@ -716,7 +717,7 @@ struct GraphiteRootView: View {
     /// The quick switcher; on a phone also the command palette, behind a first ">" in its field, as the phone has no ⌘ button.
     @ViewBuilder private var quickSwitcher: some View {
         if isCompactWidth {
-            NotePDFPaletteCommands(hasNoteInFront: workspace.markdownSession != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
+            NotePDFPaletteCommands(hasNoteInFront: workspace.noteInFront != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
                 // Opening the quick switcher from inside it would only close it.
                 let allCommands = WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: false) + noteCommands
                 let commands = SettingsDevice.current == .phone ? WorkspaceCommandList.phoneCommands(allCommands)
@@ -830,15 +831,12 @@ struct GraphiteRootView: View {
 
     private var saveNoteAsTemplateAction: SaveNoteAsTemplateAction? {
         guard workspace.preferences.isEnabled(.templates) else { return nil }
-        return SaveNoteAsTemplateAction {
-            guard let session = workspace.markdownSession else { return }
-            noteTemplateSaveRequest = NoteTemplateSaveRequest(text: session.text, suggestedName: session.path.stem)
-        }
+        return SaveNoteAsTemplateAction { [workspace] in workspace.startSavingNoteAsTemplate() }
     }
 
     /// Opens the template list, in place of the command palette when that chose it.
     private func showTemplatePicker() {
-        guard workspace.markdownSession != nil else { return }
+        guard workspace.noteInFront != nil else { return }
         activePalette = .templatePicker
     }
 
@@ -904,6 +902,7 @@ struct GraphiteRootView: View {
             await save()
             // What was typed in Settings without Return is saved as its page closes, which is too late once iPadOS ends the app.
             await workspace.typedSettings.save()
+            await workspace.saveVaultAppearanceNow()
             // Plugins' views of files (an Excalidraw drawing) save what they hold too, as when
             // Obsidian closes; their writes go through the vault like any plugin write.
             await workspace.communityPlugins.saveOpenFileViews()

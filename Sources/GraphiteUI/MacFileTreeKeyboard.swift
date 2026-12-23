@@ -7,8 +7,8 @@
  *              keyboard, and the right-click menu of a row or of several chosen together.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 07/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -50,12 +50,16 @@ extension FileTreeController {
         guard !writers.isEmpty else { return }
         pasteboard.clearContents()
         pasteboard.writeObjects(writers)
+        Task { [workspace] in await workspace.saveEditsBeforeLeaving(of: Array(outermostPaths)) } // Pasted in Finder, it is the file itself.
     }
+
+    /// Whether the window's keys go to the tree.
+    var treeHasKeyboard: Bool { outlineView.map { view in view.window?.firstResponder === view } ?? false }
 
     /// Tells the workspace the rows the File menu's file commands act on: the chosen ones while the tree has the keyboard.
     /// `treeHasKeyboard` is given while the keyboard moves, before the window records it.
     func publishKeyboardSelection(treeHasKeyboard: Bool? = nil) {
-        let hasKeyboard = treeHasKeyboard ?? outlineView.map { view in view.window?.firstResponder === view } ?? false
+        let hasKeyboard = treeHasKeyboard ?? self.treeHasKeyboard
         let entries = hasKeyboard ? chosenNodes().map(\.entry) : []
         if workspace.fileTreeKeyboardSelection != entries { workspace.fileTreeKeyboardSelection = entries }
     }

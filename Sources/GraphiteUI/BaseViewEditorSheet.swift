@@ -191,18 +191,21 @@ struct BaseViewEditorSheet: View {
 
     /// Every property a view can show: note properties seen in the results, those the
     /// base already names, file properties and formulas.
-    private var choices: [BasePropertyIdentifier] {
-        var properties: [BasePropertyIdentifier] = []
-        func add(_ property: BasePropertyIdentifier) { if !properties.contains(property) { properties.append(property) } }
-        availablePropertyKeys.map(BasePropertyIdentifier.note).forEach(add)
-        definition.views.flatMap(\.order).forEach(add)
-        definition.formulas.map { formula in BasePropertyIdentifier.formula(formula.name) }.forEach(add)
-        Self.fileProperties.forEach(add)
-        return properties
+    private var choices: [BasePropertyIdentifier] { choices(including: nil) }
+
+    /// The choices of a picker showing `chosen`, which is one of them as it is spelled, also when no note has it now.
+    private func choices(including chosen: BasePropertyIdentifier?) -> [BasePropertyIdentifier] {
+        Self.choices(availablePropertyKeys: availablePropertyKeys, definition: definition, including: chosen)
     }
 
-    private var noteAndFormulaChoices: [BasePropertyIdentifier] {
-        choices.filter { property in if case .file = property { return false } else { return true } }
+    static func choices(availablePropertyKeys: [String], definition: BaseDefinition, including chosen: BasePropertyIdentifier?) -> [BasePropertyIdentifier] {
+        let named = [chosen].compactMap { property in property } + definition.views.flatMap(\.order)
+        let formulas = definition.formulas.map { formula in BasePropertyIdentifier.formula(formula.name) }
+        return BasePropertyCatalog.onePerProperty(availablePropertyKeys.map(BasePropertyIdentifier.note) + named + formulas + fileProperties, spelledAs: named)
+    }
+
+    private func noteAndFormulaChoices(including chosen: BasePropertyIdentifier?) -> [BasePropertyIdentifier] {
+        choices(including: chosen).filter { property in if case .file = property { return property == chosen } else { return true } }
     }
 
     private var filterProblems: [Int: String] {
@@ -249,7 +252,7 @@ struct BaseViewEditorSheet: View {
                 }
                 if draft.type == .cards { cardsSection }
                 if draft.type == .map { mapSection }
-                if draft.type == .calendar { BaseCalendarOptionsSection(draft: $editing.draft, choices: choices, displayName: displayName) }
+                if draft.type == .calendar { BaseCalendarOptionsSection(draft: $editing.draft, choices: choices(including:), displayName: displayName) }
                 pluginOptionsSection
             }
             .formStyle(.grouped)
@@ -314,8 +317,9 @@ struct BaseViewEditorSheet: View {
     }
 
     private func propertyMenu(title: String, systemImage: String, excluding excluded: [BasePropertyIdentifier], select: @escaping (BasePropertyIdentifier) -> Void) -> some View {
-        Menu {
-            ForEach(choices.filter { property in !excluded.contains(property) }, id: \.self) { property in
+        let excluded = Set(excluded.map(\.ignoringCapitals))
+        return Menu {
+            ForEach(choices.filter { property in !excluded.contains(property.ignoringCapitals) }, id: \.self) { property in
                 Button(displayName(property) + (displayName(property) == property.rawValue ? "" : "  (\(property.rawValue))")) { select(property) }
             }
         } label: {
@@ -374,7 +378,7 @@ struct BaseViewEditorSheet: View {
         Section("Group By") {
             Picker("Property", selection: $editing.draft.groupProperty) {
                 Text("None").tag(BasePropertyIdentifier?.none)
-                ForEach(choices, id: \.self) { property in Text(displayName(property)).tag(BasePropertyIdentifier?.some(property)) }
+                BasePropertyMenuItems(properties: choices(including: draft.groupProperty), displayName: displayName)
             }
             if draft.groupProperty != nil {
                 Picker("Order", selection: $editing.draft.groupDirection) {
@@ -430,7 +434,7 @@ struct BaseViewEditorSheet: View {
         Section("Cards") {
             Picker("Cover Image", selection: $editing.draft.imageProperty) {
                 Text("None").tag(BasePropertyIdentifier?.none)
-                ForEach(noteAndFormulaChoices, id: \.self) { property in Text(displayName(property)).tag(BasePropertyIdentifier?.some(property)) }
+                BasePropertyMenuItems(properties: noteAndFormulaChoices(including: draft.imageProperty), displayName: displayName)
             }
             Picker("Image Fit", selection: $editing.draft.imageFit) {
                 Text("Cover").tag(BaseImageFit.cover)
@@ -446,15 +450,15 @@ struct BaseViewEditorSheet: View {
         Section {
             Picker("Coordinates", selection: $editing.draft.coordinatesProperty) {
                 Text("None").tag(BasePropertyIdentifier?.none)
-                ForEach(noteAndFormulaChoices, id: \.self) { property in Text(displayName(property)).tag(BasePropertyIdentifier?.some(property)) }
+                BasePropertyMenuItems(properties: noteAndFormulaChoices(including: draft.coordinatesProperty), displayName: displayName)
             }
             Picker("Marker Icon", selection: $editing.draft.markerIconProperty) {
                 Text("None").tag(BasePropertyIdentifier?.none)
-                ForEach(noteAndFormulaChoices, id: \.self) { property in Text(displayName(property)).tag(BasePropertyIdentifier?.some(property)) }
+                BasePropertyMenuItems(properties: noteAndFormulaChoices(including: draft.markerIconProperty), displayName: displayName)
             }
             Picker("Marker Color", selection: $editing.draft.markerColorProperty) {
                 Text("None").tag(BasePropertyIdentifier?.none)
-                ForEach(noteAndFormulaChoices, id: \.self) { property in Text(displayName(property)).tag(BasePropertyIdentifier?.some(property)) }
+                BasePropertyMenuItems(properties: noteAndFormulaChoices(including: draft.markerColorProperty), displayName: displayName)
             }
             Toggle("Default Zoom", isOn: Binding(get: { draft.defaultZoom != nil }, set: { isOn in draft.defaultZoom = isOn ? BaseMapOptions.defaultZoom : nil }))
             if let zoom = draft.defaultZoom {

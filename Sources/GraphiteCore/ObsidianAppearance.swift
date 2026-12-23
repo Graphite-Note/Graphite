@@ -185,11 +185,24 @@ public struct ObsidianAppearance: Equatable, Sendable {
         var configuration: ApplicationConfigurationObject
         do { configuration = try ApplicationConfigurationObject(data: existingData) }
         catch { throw GraphiteError.invalidFile("The Obsidian appearance file is not a JSON object, so Graphite will not change it.") }
-        let previousValueTexts = Dictionary((previousAppearance ?? ObsidianAppearance(configuration: configuration)).ownedValueTexts) { firstText, _ in firstText }
-        let changedValueTexts = ownedValueTexts.filter { key, valueText in previousValueTexts[key] != valueText }
+        let fileAppearance = ObsidianAppearance(configuration: configuration), startingAppearance = previousAppearance ?? fileAppearance
+        let previousValueTexts = Dictionary(startingAppearance.ownedValueTexts) { firstText, _ in firstText }
+        var changedValueTexts = ownedValueTexts.filter { key, valueText in previousValueTexts[key] != valueText }
+        if let snippetsPosition = changedValueTexts.firstIndex(where: { key, _ in key == Self.enabledCssSnippetsKey }) {
+            let snippets = snippets(over: fileAppearance.enabledCssSnippets, changedFrom: startingAppearance.enabledCssSnippets)
+            changedValueTexts[snippetsPosition].valueText = Self.memberText(for: snippets)
+        }
         if changedValueTexts.isEmpty, let existingData { return existingData }
         for (key, valueText) in changedValueTexts { configuration.setValueText(valueText, forName: key) }
         return configuration.formattedData
+    }
+
+    /// The snippets turned on in the file, with those turned on or off here since `previousSnippets`: another turned on in Obsidian, or
+    /// all of them when the file had not been read yet, stays on.
+    private func snippets(over fileSnippets: [String], changedFrom previousSnippets: [String]) -> [String] {
+        guard fileSnippets != previousSnippets else { return enabledCssSnippets }
+        let keptSnippets = fileSnippets.filter { name in enabledCssSnippets.contains(name) || !previousSnippets.contains(name) }
+        return keptSnippets + enabledCssSnippets.filter { name in !previousSnippets.contains(name) && !fileSnippets.contains(name) }
     }
 
     /// Every key Graphite writes with the JSON text Obsidian stores for its value. The font

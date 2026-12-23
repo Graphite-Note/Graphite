@@ -6,8 +6,8 @@
  *              event notes, and the Reminders lists tasks are sent to and brought in from.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -19,7 +19,8 @@ struct CalendarSettingsActions {
     /// Whether a vault is open, whose settings the page shows.
     let hasVault: Bool
     let settings: @MainActor () async -> CalendarSettings
-    let saveSettings: @MainActor (CalendarSettings) async -> Void
+    /// Writes what differs from the settings given second, and tells whether it could.
+    let saveSettings: @MainActor (CalendarSettings, CalendarSettings) async -> Bool
     /// Calendar or Reminders access, asking the person when they never answered and the argument is true.
     let access: @MainActor (CalendarStoreEntity, _ asking: Bool) async -> CalendarAccess
     let lists: @MainActor (CalendarStoreEntity) -> [CalendarList]
@@ -138,9 +139,11 @@ struct CalendarSettingsPage: View {
         // Once per opening of the page: coming back from a folder picker must not read the settings over a choice still being saved.
         guard !hasLoaded else { return }
         hasLoaded = true
+        let settingsShownBefore = savedSettings
         let loaded = await actions.settings()
-        draft = loaded
-        savedSettings = loaded
+        // What was chosen while the file was awaited, as from iCloud, stays, and is written over nothing else.
+        draft = draft.carryingChanges(since: settingsShownBefore, onto: loaded)
+        savedSettings = savedSettings.carryingChanges(since: settingsShownBefore, onto: loaded)
         await readAccess(asking: nil)
     }
 
@@ -161,7 +164,11 @@ struct CalendarSettingsPage: View {
         settings.eventNoteFolders = settings.eventNoteFolders.mapValues { folder in folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }
             .filter { _, folder in !folder.isEmpty }
         guard settings != savedSettings else { return }
+        let settingsBeforeChange = savedSettings
         savedSettings = settings
-        actions.typedSettings.isBeingWritten(by: Task { await actions.saveSettings(settings) })
+        actions.typedSettings.isBeingWritten(by: Task {
+            // Not written: the next save tries it again with its own change.
+            if await !actions.saveSettings(settings, settingsBeforeChange) { savedSettings = settingsBeforeChange }
+        })
     }
 }

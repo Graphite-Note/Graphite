@@ -6,8 +6,8 @@
  *              editing it.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -71,7 +71,9 @@ final class BaseDocumentModel {
     private(set) var definition: BaseDefinition?
     private(set) var loadErrorMessage: String?
     private(set) var viewSelectionErrorMessage: String?
-    private(set) var result: BaseQueryResult?
+    private(set) var result: BaseQueryResult? { didSet { emptyCellKinds = [:] } }
+    /// The editors `kindOfEmptyCell` found for the result's columns, since every empty cell looks its own up.
+    @ObservationIgnored private var emptyCellKinds: [BasePropertyIdentifier: BasePropertyEditorKind] = [:]
     private(set) var isLoading = false
     /// A run following a change in the vault, while the rows stay on screen: the toolbar stays still.
     private var isRefreshingBehindRows = false
@@ -89,6 +91,11 @@ final class BaseDocumentModel {
     private(set) var requestedCheckboxValues: [String: Bool] = [:]
     /// Property writes run one after another, so each reads the note the previous one saved.
     @ObservationIgnored private var propertyWrites: Task<Void, Never>?
+    /// The newest save of a note's properties. The next save waits for it: two at once would both start from the note as
+    /// it was, and the second be refused.
+    @ObservationIgnored private var newestPropertySave: Task<PropertySaveOutcome, Never>?
+    /// Calendar moves the shown rows do not have yet, by note (`BaseDocumentModelCalendar.swift`).
+    @ObservationIgnored var calendarMoves: [VaultPath: BaseCalendarMoveUnderWay] = [:]
     /// Note property names seen in the loaded records, for choosing columns.
     private(set) var availablePropertyKeys: [String] = []
     /// The revision `definition` was parsed from. Set together with `definition`, so an
@@ -199,7 +206,8 @@ final class BaseDocumentModel {
     private var isOfAnEarlierDay: Bool {
         guard let runDay, let parsedSourceText else { return false }
         let today = BaseRunDay(at: currentDate())
-        return runDay.timeZone != today.timeZone || (runDay.day != today.day && Self.dayReadingFunctions.contains(where: parsedSourceText.contains))
+        return runDay.timeZone != today.timeZone
+            || (runDay.day != today.day && Self.dayReadingFunctions.contains(where: parsedSourceText.lowercased().contains))
     }
 
     /// What a formula or filter writes to ask which day it is.
@@ -214,11 +222,13 @@ final class BaseDocumentModel {
         guard let definition, !definition.views.isEmpty, result != nil, loadErrorMessage == nil, let parsedSourceText,
             paths.count <= Self.maximumCheckedChangedFiles else { return false }
         if case .file(let basePath) = source, paths.contains(basePath) { return false }
-        if ["file.size", "file.mtime", "file.ctime"].contains(where: parsedSourceText.contains) { return false }
+        // Names count whatever their capitals.
+        let lowercasedText = parsedSourceText.lowercased()
+        if ["file.size", "file.mtime", "file.ctime"].contains(where: lowercasedText.contains) { return false }
         // A formula that reads other notes (a rollup through backlinks or links) changes with notes no row is.
         if result?.readsLinkedNotes == true { return false }
         if isOfAnEarlierDay { return false }
-        if Self.otherNotesReadingFunctions.contains(where: parsedSourceText.contains) { return false }
+        if Self.otherNotesReadingFunctions.contains(where: lowercasedText.contains) { return false }
         let environment = BaseEvaluationEnvironment(now: .now, calendar: BaseDateFormatting.displayCalendar, declaredTypes: declaredTypes)
         for path in paths {
             guard let record = try? await index.baseRecord(at: path) else { return false } // Not known: the base runs.
@@ -241,7 +251,7 @@ final class BaseDocumentModel {
     }
 
     /// What a formula writes to read notes other than its row: backlinks, a link's file, a link's links, a named file.
-    private static let otherNotesReadingFunctions = ["backlinks", "asFile(", "linksTo(", "file("]
+    private static let otherNotesReadingFunctions = ["backlinks", "asfile(", "linksto(", "file("]
 
     /// More files saved at once than this runs the base, rather than looking at each.
     private static let maximumCheckedChangedFiles = 16
@@ -278,7 +288,7 @@ final class BaseDocumentModel {
             let loadedDeclaredTypes = await store.propertyTypes()
             // A newer reload started while this one read or parsed; its definition wins.
             guard generation == reloadGeneration else { return }
-            let previouslySelectedView = selectedView
+            let previousViews = views
             sourceRevision = loadedRevision
             parsedSourceText = sourceText
             declaredTypes = loadedDeclaredTypes
@@ -286,7 +296,7 @@ final class BaseDocumentModel {
                                                    uniquingKeysWith: { firstType, _ in firstType })
             definition = parsedDefinition
             loadErrorMessage = nil
-            restoreSelection(in: parsedDefinition, previouslySelectedView: previouslySelectedView)
+            restoreSelection(in: parsedDefinition, previousViews: previousViews)
         } catch {
             guard generation == reloadGeneration else { return }
             if error is CancellationError {
@@ -307,12 +317,23 @@ final class BaseDocumentModel {
         await runQuery()
     }
 
-    private func restoreSelection(in parsedDefinition: BaseDefinition, previouslySelectedView: BaseView?) {
+    private func restoreSelection(in parsedDefinition: BaseDefinition, previousViews: [BaseView]) {
         let views = parsedDefinition.views
+        let previouslySelectedView = previousViews.indices.contains(selectedViewIndex) ? previousViews[selectedViewIndex] : nil
         if let preferredViewName {
             self.preferredViewName = nil
+            // Two views may have one name: the shown one stays shown when it has it, such as after an edit of it.
+            if previouslySelectedView != nil, selectedView?.name == preferredViewName {
+                viewSelectionErrorMessage = nil
+                return
+            }
             if let namedIndex = views.firstIndex(where: { view in view.name == preferredViewName }) {
-                selectedViewIndex = namedIndex
+                if namedIndex != selectedViewIndex {
+                    // Another view is shown, such as one just added: the former one's header sort and rows are not its own.
+                    selectedViewIndex = namedIndex
+                    sortOverride = nil
+                    result = nil
+                }
                 viewSelectionErrorMessage = nil
                 return
             }
@@ -321,13 +342,12 @@ final class BaseDocumentModel {
             sortOverride = nil
             return
         }
-        guard let previouslySelectedView else {
+        guard previouslySelectedView != nil else {
             selectedViewIndex = max(0, min(selectedViewIndex, views.count - 1))
             return
         }
-        if views.indices.contains(selectedViewIndex), views[selectedViewIndex].name == previouslySelectedView.name { return }
-        if let movedIndex = views.firstIndex(where: { view in view.name == previouslySelectedView.name }) {
-            selectedViewIndex = movedIndex
+        if let shownIndex = BaseView.index(ofViewAt: selectedViewIndex, of: previousViews, in: views) {
+            selectedViewIndex = shownIndex
             return
         }
         // The selected view is gone: its header sort belongs to no remaining view.
@@ -405,6 +425,7 @@ final class BaseDocumentModel {
             runDay = BaseRunDay(at: runDate)
             // Publishing an identical result would lay out every visible row again.
             if !(result.map { shownResult in Self.hasSameContent(shownResult, outcome.result) } ?? false) { result = outcome.result }
+            calendarMoves = calendarMoves.filter { _, move in !move.isSaved }
             availablePropertyKeys = outcome.availablePropertyKeys
             actionErrorMessage = nil
         } catch is CancellationError {
@@ -669,7 +690,27 @@ final class BaseDocumentModel {
         case .text: return .text
         case nil: break
         }
-        switch currentValue {
+        return Self.editorKind(for: currentValue) ?? kindOfEmptyCell(of: property)
+    }
+
+    /// The editor of an empty cell of a property without a declared type: the one of the first value in its column, as
+    /// Obsidian takes the type from the property's other values. A number typed there as text would be written in quotes.
+    private func kindOfEmptyCell(of property: BasePropertyIdentifier) -> BasePropertyEditorKind {
+        // `tags`, `aliases` and `cssclasses` are lists by their names.
+        if NoteProperties.defaultType(forKey: property.name.lowercased()) != nil { return .list }
+        if let knownKind = emptyCellKinds[property] { return knownKind }
+        var kind = BasePropertyEditorKind.text
+        if let result, let column = result.columns.firstIndex(where: { column in column.property == property }) {
+            kind = result.groups.lazy.flatMap(\.rows).compactMap { row in Self.editorKind(for: row.cells[column].value) }.first ?? .text
+        }
+        emptyCellKinds[property] = kind
+        return kind
+    }
+
+    /// The editor of a value by what it is; nil for an empty one.
+    private nonisolated static func editorKind(for value: BaseValue?) -> BasePropertyEditorKind? {
+        switch value {
+        case nil, .null: return nil
         case .boolean: return .checkbox
         case .number: return .number
         case .date(let date): return date.hasTime ? .dateTime : .date
@@ -710,25 +751,24 @@ final class BaseDocumentModel {
     /// - Returns: Whether the note was saved (or already had these values).
     @discardableResult
     func setProperties(_ writes: [BasePropertyWrite], of path: VaultPath) async -> Bool {
-        guard !writes.isEmpty, writes.allSatisfy({ write in canEdit(write.property, of: path) }) else { return false }
-        let store = store
-        let declaredTypes = declaredTypes
-        await saveOpenNote?(path)
-        do {
-            let snapshot = try await store.read(path, maximumBytes: Self.maximumEditableNoteBytes)
-            guard let noteFileText = UTF8FileText(snapshot.data) else { throw GraphiteError.invalidFile("This note is not UTF-8 text.") }
-            let noteText = noteFileText.text
-            let updatedText = try await Task.detached(priority: .userInitiated) {
-                try writes.reduce(noteText) { text, write in
-                    try BasePropertyEditing.settingProperty(write.property.name, to: write.value, in: text, declaredTypes: declaredTypes)
-                }
-            }.value
-            guard updatedText != noteText else { return true }
-            let savedRevision = try await store.save(noteFileText.encoded(updatedText), at: path, expecting: .revision(snapshot.revision))
-            editHistory.record(BaseEditStep(file: .note(path), previousText: noteText, savedRevision: savedRevision))
-        } catch {
-            actionErrorMessage = error.localizedDescription
-            return false
+        await setProperties(writes.map(\.property), of: path) { _ in writes }
+    }
+
+    /// Writes `properties` with the values `writes` finds for the note's text, read once every earlier save has ended.
+    /// - Returns: Whether the note was saved (or already had these values).
+    func setProperties(_ properties: [BasePropertyIdentifier], of path: VaultPath,
+                       writes: @escaping @Sendable (_ noteText: String) -> [BasePropertyWrite]) async -> Bool {
+        guard !properties.isEmpty, properties.allSatisfy({ property in canEdit(property, of: path) }) else { return false }
+        let previousSave = newestPropertySave
+        let save = Task {
+            _ = await previousSave?.value
+            return await self.saveProperties(of: path, writes: writes)
+        }
+        newestPropertySave = save
+        switch await save.value {
+        case .failed: return false
+        case .unchanged: return true
+        case .saved: break
         }
         // The note is saved from here on, so a failure to refresh the index is reported as
         // that, never as a failed edit that the person might repeat.
@@ -737,11 +777,39 @@ final class BaseDocumentModel {
         do {
             try await index.refresh(paths: [path], root: store.root)
         } catch {
-            indexErrorMessage = "The change was saved to “\(path.name)”, but the base can't show it until the vault index updates. \(error.localizedDescription)"
+            indexErrorMessage = "The change was saved to “\(path.name)”, but the base can't show it"
+                + " until the vault index updates. \(error.localizedDescription)"
         }
         await runQuery()
         if let indexErrorMessage { actionErrorMessage = indexErrorMessage }
         return true
+    }
+
+    private enum PropertySaveOutcome {
+        case saved, unchanged, failed
+    }
+
+    private func saveProperties(of path: VaultPath, writes: @escaping @Sendable (_ noteText: String) -> [BasePropertyWrite]) async -> PropertySaveOutcome {
+        let store = store
+        let declaredTypes = declaredTypes
+        await saveOpenNote?(path)
+        do {
+            let snapshot = try await store.read(path, maximumBytes: Self.maximumEditableNoteBytes)
+            guard let noteFileText = UTF8FileText(snapshot.data) else { throw GraphiteError.invalidFile("This note is not UTF-8 text.") }
+            let noteText = noteFileText.text
+            let updatedText = try await Task.detached(priority: .userInitiated) {
+                try writes(noteText).reduce(noteText) { text, write in
+                    try BasePropertyEditing.settingProperty(write.property.name, to: write.value, in: text, declaredTypes: declaredTypes)
+                }
+            }.value
+            guard updatedText != noteText else { return .unchanged }
+            let savedRevision = try await store.save(noteFileText.encoded(updatedText), at: path, expecting: .revision(snapshot.revision))
+            editHistory.record(BaseEditStep(file: .note(path), previousText: noteText, savedRevision: savedRevision))
+            return .saved
+        } catch {
+            actionErrorMessage = error.localizedDescription
+            return .failed
+        }
     }
 
     // MARK: Moving cards between a board's columns
@@ -797,15 +865,17 @@ final class BaseDocumentModel {
     func writtenPropertyNode(_ property: BasePropertyIdentifier, of path: VaultPath) async -> BaseFrontmatterNode? {
         guard let snapshot = try? await store.read(path, maximumBytes: Self.maximumEditableNoteBytes),
               let noteText = UTF8FileText(snapshot.data)?.text else { return nil }
+        return await Task.detached(priority: .userInitiated) { Self.writtenNode(of: property, in: noteText) }.value
+    }
+
+    nonisolated static func writtenNode(of property: BasePropertyIdentifier, in noteText: String) -> BaseFrontmatterNode? {
         let propertyName = property.name.trimmingCharacters(in: .whitespaces)
-        return await Task.detached(priority: .userInitiated) {
-            guard let yaml = BasePropertyEditing.frontmatterYAML(in: noteText),
-                  let entries = BaseFrontmatter.entries(fromYAML: yaml) else { return nil }
-            // The same entry `BasePropertyEditing.settingProperty` changes on saving.
-            let entry = entries.first { entry in entry.key == propertyName }
-                ?? entries.first { entry in entry.key.caseInsensitiveCompare(propertyName) == .orderedSame }
-            return entry?.node
-        }.value
+        guard let yaml = BasePropertyEditing.frontmatterYAML(in: noteText),
+              let entries = BaseFrontmatter.entries(fromYAML: yaml) else { return nil }
+        // The same entry `BasePropertyEditing.settingProperty` changes on saving.
+        let entry = entries.first { entry in entry.key == propertyName }
+            ?? entries.first { entry in entry.key.caseInsensitiveCompare(propertyName) == .orderedSame }
+        return entry?.node
     }
 }
 

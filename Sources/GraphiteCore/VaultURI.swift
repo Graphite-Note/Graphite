@@ -5,8 +5,8 @@
  * Description: graphite:// and obsidian:// links that open Graphite, with Obsidian's actions and parameters.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -123,9 +123,9 @@ public struct VaultURI: Equatable, Sendable {
     }
 
     /// A link that opens `path` in the vault named `vaultName`, written as Obsidian writes
-    /// them: spaces as `%20`, a note without `.md`.
+    /// them: spaces as `%20`, a note without `.md`. `Plan.markdown` keeps its ending, as the link would name `Plan.md`.
     public static func openingLink(to path: VaultPath, inVaultNamed vaultName: String) -> String {
-        let file = DocumentKind(path: path) == .markdown ? (path.rawValue as NSString).deletingPathExtension : path.rawValue
+        let file = path.rawValue.hasSuffix(".md") ? WikiLinkResolver.withoutNoteExtension(path.rawValue) : path.rawValue
         return "\(scheme)://open?vault=\(encoded(vaultName))&file=\(encoded(file))"
     }
 

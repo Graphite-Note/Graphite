@@ -5,8 +5,8 @@
  * Description: The line-oriented scanner that finds what the editor styles, and the block state from line to line.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 22/12/2026
+ * Version: 0.18
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -803,9 +803,10 @@ enum MarkdownStyleScannerPattern: String, StaticPatternSet {
     case footnoteDefinition = #"^ {0,3}\[\^[^\]\s]+\]:"#
     /// The text's brackets pair up (`[text [inner] more](address)`), as in the renderer.
     case markdownLink = #"(!?)\[((?:[^\[\]\\\n]|\\.|\[[^\[\]\n]*\])*)\]\((?:[^()\n]|\([^()\n]*\))*\)"#
-    case strikethrough = #"(?<!(?<!\\)(?:\\\\){0,8}\\)~~(?!\s)[^~\n]+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)~~"#
-    /// A single `=` inside is text, as in the reading view (`==F = ma==`).
-    case highlight = #"(?<!(?<!\\)(?:\\\\){0,8}\\)==(?![\s=])(?:[^=\n]|=(?!=))+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)=="#
+    /// A single `~` inside is text, as in the reading view, and so is a `~~` between spaces.
+    case strikethrough = #"(?<!(?<!\\)(?:\\\\){0,8}\\)~~(?![\s~])(?:[^~\n]|~(?!~)|(?<=[ \t])~~(?=[ \t]))+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)~~"#
+    /// A single `=` inside is text, as in the reading view (`==F = ma==`), and so is a `==` between spaces.
+    case highlight = #"(?<!(?<!\\)(?:\\\\){0,8}\\)==(?![\s=])(?:[^=\n]|=(?!=)|(?<=[ \t])==(?=[ \t]))+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)=="#
     /// A backslash before ASCII punctuation: the backslash hides, as Markdown reads it.
     case backslashEscape = #"\\[!-/:-@\[-`{-~]"#
     /// An HTML opening or closing tag with its attributes, whose quoted values may hold `<`, `>` and `#`.

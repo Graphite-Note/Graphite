@@ -211,7 +211,7 @@ final class PDFLinkFollowingTests: XCTestCase {
     }
 
     private func firstResponder(in view: UIView) -> UIView? {
-        view.isFirstResponder ? view : view.subviews.lazy.compactMap(firstResponder).first
+        view.isFirstResponder ? view : view.subviews.lazy.map(firstResponder).first { found in found != nil } ?? nil
     }
 
     /// Has the text view find the view under a finger at a point of the window, as UIKit

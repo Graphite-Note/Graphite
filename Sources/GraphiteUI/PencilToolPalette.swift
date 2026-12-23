@@ -7,8 +7,8 @@
  *              box, the Read Aloud pen and, on the iPad, Use Fixed Bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -197,13 +197,14 @@ enum PencilToolPalette {
     /// also takes up the lasso, and the last kind on cannot be turned off.
     static func lassoKindActions(inkSelection: PaletteInkSelection, offersTextBoxes: Bool,
                                  defaults: UserDefaults = .standard) -> [UIAction] {
-        let kinds = LassoSelectionKinds.stored(in: defaults)
-        return LassoOptionsPanel.shownKinds(offersTextBoxes: offersTextBoxes).map { kind in
+        let shownKinds = LassoOptionsPanel.shownKinds(offersTextBoxes: offersTextBoxes)
+        let kinds = LassoSelectionKinds.stored(in: defaults).effective(among: shownKinds)
+        return shownKinds.map { kind in
             let action = UIAction(title: kind.title, image: UIImage(systemName: kind.symbolName), state: kinds.includes(kind) ? .on : .off) { _ in
-                kinds.setting(kind, included: !kinds.includes(kind)).store(in: defaults)
+                kinds.setting(kind, included: !kinds.includes(kind), shownKinds: shownKinds).store(in: defaults)
                 inkSelection.isOn = true
             }
-            if kinds.includes(kind), !kinds.canExclude(kind) { action.attributes = .disabled }
+            if kinds.includes(kind), !kinds.canExclude(kind, shownKinds: shownKinds) { action.attributes = .disabled }
             return action
         }
     }

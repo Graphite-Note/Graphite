@@ -31,7 +31,7 @@ public struct NotebookImportWriter: Sendable {
     ///     page its outcome leaves out is not written and keeps its report.
     ///   - outline: The notebook's outline entries, written before the bookmarks.
     ///   - sourceFiles: Reads the files the plans' backgrounds and pictures name.
-    ///   - strokeCreationDate: The PencilKit creation date of every imported stroke.
+    ///   - strokeCreationDate: The PencilKit creation date of a page's first imported stroke; the others follow it.
     ///   - pageWillBeWritten: Hears each source page's index, in order, before its strokes, pictures and text are written.
     public func write(sourcePageCount: Int, outcomeForPage: (Int) throws -> ImportedPageOutcome, outline: [ImportedOutlineEntry],
                       sourceFiles: any ImportSourceFiles, strokeCreationDate: Date, to destination: URL,
@@ -55,7 +55,8 @@ public struct NotebookImportWriter: Sendable {
                 if paperDocument.outlineEntriesWithoutPage > 0 {
                     notebookEntries.append(.outlineEntriesWithoutPage(count: paperDocument.outlineEntriesWithoutPage))
                 }
-                var written = DocumentBeingWritten(document: paperDocument.document, sourceFiles: sourceFiles, strokeCreationDate: strokeCreationDate)
+                var written = DocumentBeingWritten(document: paperDocument.document, sourceFiles: sourceFiles, strokeCreationDate: strokeCreationDate,
+                                                   pageIndexesWithoutTheirBackground: papers.pageIndexesWithoutTheirBackground)
                 for sourcePageIndex in outcomes.indices {
                     try Task.checkCancellation()
                     guard let outcome = outcomes[sourcePageIndex] else { continue }
@@ -87,10 +88,13 @@ private struct DocumentBeingWritten {
     private var flowingText = ImportedFlowingTextPlacement()
     /// How many pages have their contents: the next planned page is the paper at this index.
     private var pagesWrittenOn = 0
+    /// The pages on plain paper because their own background could not be read, which their reports say.
+    private var pageIndexesWithoutTheirBackground: Set<Int>
 
     /// `document` holds every planned page's paper, in order (`ImportedPaperDocument`).
-    init(document: PDFDocument, sourceFiles: any ImportSourceFiles, strokeCreationDate: Date) {
+    init(document: PDFDocument, sourceFiles: any ImportSourceFiles, strokeCreationDate: Date, pageIndexesWithoutTheirBackground: Set<Int>) {
         self.document = document
+        self.pageIndexesWithoutTheirBackground = pageIndexesWithoutTheirBackground
         self.sourceFiles = sourceFiles
         self.strokeCreationDate = strokeCreationDate
         backgrounds = ImportedBackgroundPages(sourceFiles: sourceFiles)
@@ -112,7 +116,11 @@ private struct DocumentBeingWritten {
         while let plan = flowingText.continuationPlan(sourcePageNumber: firstPageNumber + reports.count) {
             try Task.checkCancellation()
             // A page of text holds a few annotations: its paper is inserted as it comes.
-            document.insert(try backgrounds.page(for: plan, pageIndex: pagesWrittenOn), at: pagesWrittenOn)
+            let paper = try backgrounds.paper(for: plan, pageIndex: pagesWrittenOn) { [flowingText] in
+                flowingText.runsOnNextPage(height: Double(plan.sizeInPoints.height))
+            }
+            if paper.replacesUnreadableBackground { pageIndexesWithoutTheirBackground.insert(pagesWrittenOn) }
+            document.insert(paper.page, at: pagesWrittenOn)
             reports.append(try autoreleasepool { try appendPage(plan, addsBookmark: plan.isBookmarked) })
         }
         return reports
@@ -138,9 +146,13 @@ private struct DocumentBeingWritten {
         }
         text.add(try flowingText.placeLines(onPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints, top: flowingTextTop))
         let placedPictureCount = plan.pictures.count - picturesLeftOut.missingFileCount - picturesLeftOut.notDecodableCount
+        var plannedReport = plan.report
+        if pageIndexesWithoutTheirBackground.contains(pageIndex), !plannedReport.contains(.backgroundFileMissing) {
+            plannedReport.append(.backgroundFileMissing)
+        }
         return ImportedPageReport(sourcePageNumber: plan.sourcePageNumber,
                                   written: ImportedPageContents(strokeCount: plan.strokes.count, pictureCount: placedPictureCount,
                                                                 textBoxCount: text.boxCount, isBookmarked: plan.isBookmarked),
-                                  entries: ImportedPageText.report(ImportedPagePictures.report(plan.report, adding: picturesLeftOut), adding: text))
+                                  entries: ImportedPageText.report(ImportedPagePictures.report(plannedReport, adding: picturesLeftOut), adding: text))
     }
 }

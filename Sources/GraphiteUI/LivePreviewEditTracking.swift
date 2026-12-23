@@ -5,8 +5,8 @@
  * Description: What Live Preview must restyle and scan again after an edit, and moving blocks past it.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.20
- * Date: 22/12/2026
+ * Version: 0.22
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -554,12 +554,16 @@ enum LivePreviewBlockShifting {
                                         source: NSString) -> Bool {
         switch entry.block.kind {
         case .callout:
-            // A body line: the header's `[!type]` decides whether the lines are a callout at all.
-            return editedLine.before.location > entry.range.location
+            // A body line: the header's `[!type]` decides whether the lines are a callout at all. A comment that runs out of
+            // the callout would not be found in its lines alone, and in the same quote code left open above makes it text.
+            return !entry.block.isCutByComment && editedLine.before.location > entry.range.location
+                && !(holdsCommentMarker(sourceBeforeEdit, in: entry.range) && isBelowQuoteOrTable(entry.range.location, in: sourceBeforeEdit))
                 && isCalloutBodyLine(sourceBeforeEdit, lineRange: editedLine.before) && isCalloutBodyLine(source, lineRange: editedLine.after)
         case .mathBlock:
-            // A comment hides blocks, and a pipe can make the line a table's row.
-            return !holds("%%", sourceBeforeEdit, in: editedLine.before) && !holds("%%", source, in: editedLine.after)
+            // A comment hides blocks, and a pipe can make the line a table's row. A comment in a formula nothing closes is one
+            // only in the formula's lines alone.
+            return !holdsCommentMarker(sourceBeforeEdit, in: entry.range) && !holdsCommentMarker(source, in: editedLine.after)
+                && !(editedLine.before.location == entry.range.location && isBelowQuoteOrTable(editedLine.after.location, in: source))
                 && holds("|", sourceBeforeEdit, in: editedLine.before) == holds("|", source, in: editedLine.after)
                 && !UnstyledEdit.containsLineAffectingFollowingLines(source, in: editedLine.after)
                 && UnstyledEdit.displayMathEffects(sourceBeforeEdit, in: editedLine.before)
@@ -569,6 +573,14 @@ enum LivePreviewBlockShifting {
         }
     }
 
+    /// Whether the line above the one that starts at `location` is a quote's or a table's, which take in the next line once
+    /// it is text: `$$x$$` right below a callout is a formula, and `$$x$$$` a line of the callout.
+    private static func isBelowQuoteOrTable(_ location: Int, in text: NSString) -> Bool {
+        guard location > 0 else { return false }
+        let lineAbove = text.lineRange(for: NSRange(location: location - 1, length: 0))
+        return holds(">", text, in: lineAbove) || holds("|", text, in: lineAbove)
+    }
+
     private static func containsLineBreak(_ text: NSString, in range: NSRange) -> Bool {
         text.rangeOfCharacter(from: .newlines, options: [], range: range).location != NSNotFound
     }
@@ -576,7 +588,11 @@ enum LivePreviewBlockShifting {
     /// A `>` line that opens or closes no code, display math or comment. Inline math and code (`> with $C_L$`) are text.
     private static func isCalloutBodyLine(_ text: NSString, lineRange: NSRange) -> Bool {
         lineRange.length > 0 && text.character(at: lineRange.location) == UInt16(UInt8(ascii: ">"))
-            && !["```", "~~~", "$$", "%%"].contains { marker in holds(marker, text, in: lineRange) }
+            && !["```", "~~~", "$$", "%%", "<!--", "-->"].contains { marker in holds(marker, text, in: lineRange) }
+    }
+
+    private static func holdsCommentMarker(_ text: NSString, in range: NSRange) -> Bool {
+        ["%%", "<!--", "-->"].contains { marker in holds(marker, text, in: range) }
     }
 
     private static func holds(_ marker: String, _ text: NSString, in lineRange: NSRange) -> Bool {
@@ -586,16 +602,22 @@ enum LivePreviewBlockShifting {
     /// What an ordinary line can do to the blocks around it. While it stays the same, typing on the line moves the
     /// blocks; a picture, a comment or a formula typed after other text once stayed undrawn until the next scan.
     private struct LineRole: Equatable {
-        /// The indentation and the heading, list, quote and number marks the line starts with.
+        /// The indentation and the heading, list, quote, number and code marks the line starts with.
         let markers: Substring
         /// A pipe makes the line above a delimiter row a table's header, and the line below a table its next row.
         let hasPipe: Bool
         /// What a `$$` in the line opens or closes.
         let displayMathEffect: DisplayMathLineEffect?
+        /// An HTML comment written whole on the line closes one opened above it.
+        let closesHTMLComment: Bool
         /// A `---` below a line that ends in `$$` is a rule, not the line's underline.
         let endsWithDisplayMath: Bool
+        /// The marks of code and formulas on a line with both a backtick and `$$`, anything between them as one point; nil
+        /// for any other line. A backtick typed or deleted takes a `$$` into code or gives it back, and with it the formula
+        /// the lines below are in; a word typed beside them changes neither.
+        let codeAndMathMarks: String?
 
-        private static let markerCharacters = CharacterSet(charactersIn: "#-*+>_=:.)[]0123456789").union(.whitespaces)
+        private static let markerCharacters = CharacterSet(charactersIn: "#-*+>_=:.)[]`~0123456789").union(.whitespaces)
 
         /// Nil for a line that is nothing but marks, and for one holding a comment, a picture or HTML that can be a
         /// block of its own: those are found again by a scan. A quote keeps its pictures in its text.
@@ -605,14 +627,41 @@ enum LivePreviewBlockShifting {
             markers = line[..<textStart]
             hasPipe = line.utf8.contains(UInt8(ascii: "|"))
             let hasMath = line.utf8.contains(UInt8(ascii: "$"))
+            closesHTMLComment = line.utf8.contains(UInt8(ascii: ">")) && (line as NSString).range(of: "-->", options: .literal).location != NSNotFound
             displayMathEffect = hasMath ? MarkdownStyleScanner.displayMathEffect(ofLine: line) : nil
             endsWithDisplayMath = hasMath && line.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("$$")
+            let hasCodeBesideMath = hasMath && line.utf8.contains(UInt8(ascii: "`")) && (line as NSString).range(of: "$$", options: .literal).location != NSNotFound
+            codeAndMathMarks = hasCodeBesideMath ? Self.codeAndMathMarks(in: line) : nil
+        }
+
+        private static func codeAndMathMarks(in line: String) -> String {
+            line.unicodeScalars.reduce(into: "") { marks, scalar in
+                if "`$\\".unicodeScalars.contains(scalar) { marks.unicodeScalars.append(scalar) } else if marks.last != "." { marks.append(".") }
+            }
+        }
+
+        /// Whether the line holds a marker of an HTML comment that is not written whole on it: such a comment runs over
+        /// other lines and hides the blocks in it.
+        private static func leavesHTMLCommentOpenOrClosesOne(_ line: NSString) -> Bool {
+            var rest = NSRange(location: 0, length: line.length)
+            while true {
+                let opening = line.range(of: "<!--", options: .literal, range: rest)
+                let closing = line.range(of: "-->", options: .literal, range: rest)
+                guard opening.location != NSNotFound else { return closing.location != NSNotFound }
+                if closing.location < opening.location { return true }
+                // `<!-->` and `<!--->` are whole comments.
+                rest = NSRange(location: opening.location + 2, length: line.length - opening.location - 2)
+                let end = line.range(of: "-->", options: .literal, range: rest)
+                guard end.location != NSNotFound else { return true }
+                rest = NSRange(location: NSMaxRange(end), length: line.length - NSMaxRange(end))
+            }
         }
 
         private static func canChangeBlocksAnywhere(_ line: String) -> Bool {
             let text = line as NSString
             func holds(_ marker: String) -> Bool { text.range(of: marker, options: [.literal, .caseInsensitive]).location != NSNotFound }
             if holds("%%") || (holds("![") && !line.trimmingCharacters(in: .whitespaces).hasPrefix(">")) { return true }
+            if line.utf8.contains(UInt8(ascii: "-")), leavesHTMLCommentOpenOrClosesOne(text) { return true }
             return line.utf8.contains(UInt8(ascii: "<")) && (holds("<iframe") || holds("</iframe") || holds("<table") || holds("</table"))
         }
     }
@@ -878,6 +927,15 @@ enum HeadingLocator {
         let frontmatterLength = FrontmatterLocator.length(in: source)
         return NotePreviewDocument.headingLineLocation(ofHeadingWithAnchor: anchor, occurrence: occurrence, in: source.substring(from: frontmatterLength))
             .map { bodyLocation in frontmatterLength + bodyLocation }
+    }
+
+    /// Shows and marks `textRange` while editing, and in reading view the heading whose section holds it: the second “Exercises”
+    /// for a place under that one, and the heading itself for a place in its line. The top of the note above the first heading.
+    static func scrollRequest(showing textRange: NSRange, in source: NSString) -> HeadingScrollRequest {
+        let frontmatterLength = FrontmatterLocator.length(in: source)
+        let heading = textRange.location < frontmatterLength ? nil
+            : NotePreviewDocument.heading(holding: textRange.location - frontmatterLength, in: source.substring(from: frontmatterLength))
+        return HeadingScrollRequest(anchor: heading?.anchor ?? "", occurrence: heading?.occurrence ?? 0, textRange: textRange)
     }
 }
 

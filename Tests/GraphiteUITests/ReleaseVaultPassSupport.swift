@@ -6,8 +6,8 @@
  *              time, the copy of the vault whose web frames point at the pass's own loopback server, and the Mac's load.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 19/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -145,19 +145,27 @@ enum ReleaseVaultWindow {
     #endif
 }
 
-/// Scrolling the shown note a page at a time: the largest scroll view on screen, which is the note's text view in Live
-/// Preview and source mode and the reading view's scroll view in reading view.
+/// Scrolling the shown note a page at a time: the scroll view that covers the most of the window, which is the note's text
+/// view in Live Preview and source mode and the reading view's scroll view in reading view.
 @MainActor
 enum ReleaseVaultScrolling {
     /// A page is nine tenths of the visible height, so each screenshot overlaps the one before by a line or two.
     static let pageFraction: CGFloat = 0.9
 
+    /// How much of `root` a view covers, as it is seen. Its own bounds do not tell: the canvas PDFKit lays over a page is a
+    /// scroll view of the page's 792 by 612 points shown scaled down, which is more than an iPhone's screen, so the pass
+    /// went on with an embedded PDF's canvas in place of the note (HUNT-1125).
+    private static func coveredArea(of view: ReleaseVaultViews.PlatformView, in root: ReleaseVaultViews.PlatformView) -> CGFloat {
+        let coveredPart = view.convert(view.bounds, to: root).intersection(root.bounds)
+        return coveredPart.isNull ? 0 : coveredPart.width * coveredPart.height
+    }
+
     #if canImport(UIKit)
-    /// The largest scroll view shown, scrollable or not: a short note does not scroll, and the sidebar's list or an embedded
-    /// PDF must not be scrolled for it.
+    /// The scroll view that covers the most, scrollable or not: a short note does not scroll, and the sidebar's list or an
+    /// embedded PDF must not be scrolled for it.
     static func pageScroller(in root: UIView) -> UIScrollView? {
         ReleaseVaultViews.descendants(of: root, ofType: UIScrollView.self).filter(ReleaseVaultViews.isShown)
-            .max { first, second in first.bounds.width * first.bounds.height < second.bounds.width * second.bounds.height }
+            .max { first, second in coveredArea(of: first, in: root) < coveredArea(of: second, in: root) }
     }
 
     static func topOffset(of scroller: UIScrollView) -> CGFloat { -scroller.adjustedContentInset.top }
@@ -176,11 +184,11 @@ enum ReleaseVaultScrolling {
         scroller.setContentOffset(CGPoint(x: scroller.contentOffset.x, y: offset), animated: false)
     }
     #else
-    /// The largest scroll view shown, scrollable or not: a short note does not scroll, and the sidebar's list or an embedded
-    /// PDF must not be scrolled for it.
+    /// The scroll view that covers the most, scrollable or not: a short note does not scroll, and the sidebar's list or an
+    /// embedded PDF must not be scrolled for it.
     static func pageScroller(in root: NSView) -> NSScrollView? {
         ReleaseVaultViews.descendants(of: root, ofType: NSScrollView.self).filter(ReleaseVaultViews.isShown)
-            .max { first, second in first.bounds.width * first.bounds.height < second.bounds.width * second.bounds.height }
+            .max { first, second in coveredArea(of: first, in: root) < coveredArea(of: second, in: root) }
     }
 
     static func topOffset(of scroller: NSScrollView) -> CGFloat { 0 }

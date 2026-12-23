@@ -30,6 +30,10 @@ final class PDFPageCommandsExportFilenameTests: XCTestCase {
         XCTAssertEqual(PDFPageCommands.exportFilename(stem: "Book", pageIndices: Array(0..<500)), "Book pages 1-500")
     }
 
+    func testTheFileIsOfferedWithItsExtensionWhateverDotsItsNameHas() {
+        XCTAssertEqual(PDFPageCommands.offeredFilename(stem: "Lecture 1.2", pageIndices: [2]), "Lecture 1.2 page 3.pdf")
+    }
+
     func testTheStemIsKeptAsGiven() {
         XCTAssertEqual(PDFPageCommands.exportFilename(stem: "Lecture 3 – Fourier", pageIndices: [4]), "Lecture 3 – Fourier page 5")
     }

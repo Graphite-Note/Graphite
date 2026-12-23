@@ -100,6 +100,14 @@ final class FileListReviewTests: XCTestCase {
         XCTAssertEqual(SearchNames.nameText(for: "bread OR rye"), "")
     }
 
+    /// Any name with a hyphen between spaces was listed for its first word and gone from "-" on, though the text search
+    /// takes a "-" for an exclusion only when a word follows it at once.
+    func testAHyphenOnItsOwnIsAWordOfTheName() {
+        XCTAssertEqual(SearchNames.nameText(for: "2024 - Budget"), "2024 - Budget")
+        XCTAssertEqual(SearchNames.nameText(for: "Meeting -"), "Meeting -")
+        XCTAssertEqual(SearchNames.nameText(for: "2024 - Budget -draft"), "")
+    }
+
     func testTheXOfARestingFieldPutsTheKeyboardBackDownWhicheverComesFirst() {
         var clearedFirst = SearchClearButtonTap()
         XCTAssertFalse(clearedFirst.queryChanged(from: "[icon]", to: "", at: .seconds(10)))

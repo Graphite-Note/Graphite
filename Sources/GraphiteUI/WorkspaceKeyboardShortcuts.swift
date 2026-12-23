@@ -12,6 +12,8 @@ extension WorkspaceModel {
         if let reason = reading.unreadableReason, keyboardShortcuts.fileReading.unreadableReason != reason {
             errorMessage = "Graphite could not read this vault’s keyboard shortcuts, so the default shortcuts are in use. The file is left as it is. " + reason
         }
+        // Read again when the window next comes to the front, as `reportSettingsProblem` says.
+        if reading.unreadableReason != nil { settingsFilesRevisionAtLastReading = nil }
         keyboardShortcuts.show(reading)
     }
 

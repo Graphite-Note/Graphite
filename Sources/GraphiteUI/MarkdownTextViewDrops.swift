@@ -25,9 +25,12 @@ extension MarkdownTextView {
             let mimeType = provider.registeredTypeIdentifiers.first.flatMap { identifier in UTType(identifier)?.preferredMIMEType }
             return (name: provider.suggestedName ?? "", type: mimeType ?? "")
         }
+        let destination = pasteDestination?()
         Task { [weak self] in
-            guard !(await offerDropToPlugins(files, nil)), let self else { return }
-            self.insertDroppedItems(itemProviders, dropRequest: request)
+            guard !(await offerDropToPlugins(files, nil)) else { return }
+            if let destination, destination.isLeft(by: self) { return await destination.insertItems(of: itemProviders, at: request.range) }
+            guard let self else { return }
+            self.insertDroppedItems(itemProviders, dropRequest: request, destination: destination)
         }
     }
 
@@ -35,15 +38,22 @@ extension MarkdownTextView {
     /// text or a web link dragged from Safari, is text: the text view inserts it itself. Pictures
     /// and files, a photo Messages offers by its file's address included, are saved in the vault
     /// in the items' order and embedded one after another (`PastedContentClassifier`).
-    func insertDroppedItems(_ itemProviders: [NSItemProvider], dropRequest: InsertionRequest) {
+    func insertDroppedItems(_ itemProviders: [NSItemProvider], dropRequest: InsertionRequest, destination: PasteDestination? = nil) {
+        // The drop's own, whose text the request is in, when plugins were asked about it since.
+        let destination = destination ?? pasteDestination?()
         let kinds = itemProviders.map(PastedContentClassifier.kind(of:))
         let textProviders = zip(itemProviders, kinds).filter { _, kind in kind == .text }.map { provider, _ in provider }
         if !textProviders.isEmpty { super.paste(itemProviders: textProviders) }
-        for (provider, kind) in zip(itemProviders, kinds) where kind == .vaultItem { insertLink(toVaultItemOf: provider, request: dropRequest) }
+        for (provider, kind) in zip(itemProviders, kinds) where kind == .vaultItem {
+            insertLink(toVaultItemOf: provider, request: dropRequest, destination: destination)
+        }
         let attachmentItems = zip(itemProviders, kinds).filter { _, kind in kind.isAttachment }
         guard !attachmentItems.isEmpty, insertAttachment != nil else { return }
         Task { [weak self] in
             let attachments = await PastedContentImporter.attachments(of: attachmentItems.map(\.0), kinds: attachmentItems.map(\.1))
+            if let destination, destination.isLeft(by: self) {
+                return destination.insertAttachments(attachments, at: dropRequest.range)
+            }
             guard let self else { return }
             for attachment in attachments.compactMap({ attachment in attachment }) {
                 self.insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, dropRequest)
@@ -81,24 +91,28 @@ extension MarkdownTextView {
             }
             return
         }
+        let destination = pasteDestination?()
         Task { [weak self] in
-            guard let location = await PastedContentImporter.address(of: provider), location.isFileURL, let self else {
+            guard let location = await PastedContentImporter.address(of: provider), location.isFileURL else {
                 item.setDefaultResult()
                 return
             }
             item.setNoResult()
-            await self.insertFile(atAddress: location, request: request)
+            await Self.insertFile(atAddress: location, request: request, into: self, or: destination)
         }
     }
 
-    /// Saves and embeds the file at the address an item offers as its text.
-    private func insertFile(atAddress location: URL, request: InsertionRequest) async {
-        guard let attachment = await PastedContentImporter.attachment(atFileAddress: location, suggestedStem: nil) else {
-            reportUnreadableItem?()
+    /// Saves and embeds the file at the address an item offers as its text, without the text view once it left the note.
+    private static func insertFile(atAddress location: URL, request: InsertionRequest, into textView: MarkdownTextView?,
+                                   or destination: PasteDestination?) async {
+        let attachment = await PastedContentImporter.attachment(atFileAddress: location, suggestedStem: nil)
+        if let destination, destination.isLeft(by: textView) { return destination.insertAttachments([attachment], at: request.range) }
+        guard let attachment else {
+            textView?.reportUnreadableItem?()
             return
         }
-        insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, request)
-        playInsertionHaptic()
+        textView?.insertAttachment?(attachment.data, attachment.stem, attachment.fileExtension, request)
+        textView?.playInsertionHaptic()
     }
 
     /// The texts let go on a drawn block, gathered as the attachments are, go in together beside it, a line each. A file
@@ -110,20 +124,29 @@ extension MarkdownTextView {
             return
         }
         droppedTextsAwaiting = (providers: [provider], request: request)
+        let destination = pasteDestination?()
         Task { @MainActor [weak self] in
             guard let awaiting = self?.droppedTextsAwaiting else { return }
             self?.droppedTextsAwaiting = nil
             var texts: [String] = []
             for provider in awaiting.providers {
                 if let location = await PastedContentImporter.address(of: provider), location.isFileURL {
-                    await self?.insertFile(atAddress: location, request: awaiting.request)
+                    await Self.insertFile(atAddress: location, request: awaiting.request, into: self, or: destination)
                 } else if let text = await PastedContentImporter.text(of: provider) {
                     texts.append(text)
+                } else if let destination, destination.isLeft(by: self) {
+                    destination.reportUnreadableItem()
                 } else {
                     self?.reportUnreadableItem?()
                 }
             }
-            if !texts.isEmpty { insertText(texts.joined(separator: "\n"), awaiting.request) }
+            guard !texts.isEmpty else { return }
+            let text = texts.joined(separator: "\n")
+            if let destination, destination.isLeft(by: self) {
+                await destination.insert(text, at: awaiting.request.range, onLinesOfItsOwn: true)
+            } else {
+                insertText(text, awaiting.request)
+            }
         }
     }
 
@@ -159,15 +182,20 @@ extension MarkdownTextView {
     }
 
     /// A file or folder dragged from the sidebar or the library is linked where it was let go.
-    private func insertLink(toVaultItemOf provider: NSItemProvider, request: InsertionRequest) {
+    private func insertLink(toVaultItemOf provider: NSItemProvider, request: InsertionRequest, destination: PasteDestination?) {
         // Read here, on the main actor: the item arrives on another thread.
         let vaultRoot = currentVaultRoot
         _ = provider.loadTransferable(type: VaultItemTransfer.self) { [weak self] result in
             guard case .success(let item) = result, let path = item.path(inVaultAt: vaultRoot) else {
-                Task { @MainActor in self?.reportUnreadableItem?() }
+                Task { @MainActor in
+                    if let destination, destination.isLeft(by: self) { destination.reportUnreadableItem() } else { self?.reportUnreadableItem?() }
+                }
                 return
             }
-            Task { @MainActor in self?.insertLinkToVaultFile?(path, request) }
+            Task { @MainActor in
+                if let destination, destination.isLeft(by: self) { return destination.insertLink(to: path, at: request.range) }
+                self?.insertLinkToVaultFile?(path, request)
+            }
         }
     }
 

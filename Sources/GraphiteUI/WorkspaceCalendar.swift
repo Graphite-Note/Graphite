@@ -6,8 +6,8 @@
  *              as a Markdown list at the cursor or in a template's `{{events}}`, and the note made from an event.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -99,6 +99,7 @@ extension WorkspaceModel {
             }
             session.apply(BlockInsertion.edit(inserting: list, into: session.text, at: session.selection))
         } catch { errorMessage = CalendarFailureWording.words(for: error, doing: .readingEvents) }
+        await saveInsertion(in: session)
     }
 
     /// `rendered` with `{{events}}` filled in with `day`'s events, when the Calendar core plugin is on; with it off, the
@@ -185,10 +186,17 @@ extension WorkspaceModel {
         (try? await store?.calendarSettings()) ?? CalendarSettings() // An unreadable file: the defaults, and it is left as it is.
     }
 
-    /// `vaultStore` is of the vault the settings were read from, which may have been left since.
-    func updateCalendarSettings(_ settings: CalendarSettings, in vaultStore: VaultStore?) async {
-        guard let vaultStore else { return }
-        do { try await vaultStore.saveCalendarSettings(settings) } catch { errorMessage = CalendarFailureWording.words(for: error, doing: .savingSettings) }
+    /// `vaultStore` is of the vault the settings were read from, which may have been left since. False, with the reason
+    /// shown, when they could not be saved.
+    func updateCalendarSettings(_ settings: CalendarSettings, changedFrom previous: CalendarSettings, in vaultStore: VaultStore?) async -> Bool {
+        guard let vaultStore else { return false }
+        do {
+            try await vaultStore.saveCalendarSettings(settings, changedFrom: previous)
+            return true
+        } catch {
+            errorMessage = CalendarFailureWording.words(for: error, doing: .savingSettings)
+            return false
+        }
     }
 
     /// What Settings › Calendar reads and changes.
@@ -199,9 +207,10 @@ extension WorkspaceModel {
         return CalendarSettingsActions(
             hasVault: store != nil,
             settings: { [weak self] in await self?.calendarSettings() ?? CalendarSettings() },
-            saveSettings: { [weak self] settings in
-                await self?.updateCalendarSettings(settings, in: vaultStore)
+            saveSettings: { [weak self] settings, previous in
+                let isSaved = await self?.updateCalendarSettings(settings, changedFrom: previous, in: vaultStore) ?? false
                 withExtendedLifetime(folderAccess) {}
+                return isSaved
             },
             access: { [weak self] entity, asking in await self?.calendarAccess(to: entity, asking: asking) ?? .refused },
             lists: { [weak self] entity in self?.calendarLists(of: entity) ?? [] },

@@ -55,16 +55,16 @@ final class InkSelectionControllerTests: XCTestCase {
 
     // MARK: Which strokes a loop takes
 
-    func testALoopTakesAStrokeWhenFortyPercentOfItIsInsideAndMarksAnAreaWhenTwentyPercentIs() throws {
+    func testALoopTakesAStrokeWhenTwentyPercentOfItIsInsideAndMarksAnAreaWhenTenPercentIs() throws {
         let (_, controller) = try controller(showing: [horizontalStroke(y: 50)])
-        drawLoop(box(from: -10, to: 40), with: controller)
-        XCTAssertEqual(controller.selectedStrokeIndices, [0], "40 % of the stroke is inside.")
+        drawLoop(box(from: -10, to: 20), with: controller)
+        XCTAssertEqual(controller.selectedStrokeIndices, [0], "20 % of the stroke is inside.")
         XCTAssertNotNil(controller.shownLoopLayers, "The loop shows closed around the selection.")
 
         controller.clearSelection()
         XCTAssertNil(controller.shownLoopLayers)
-        drawLoop(box(from: -10, to: 20), with: controller)
-        XCTAssertEqual(controller.selectedStrokeIndices, [], "20 % is a graze.")
+        drawLoop(box(from: -10, to: 10), with: controller)
+        XCTAssertEqual(controller.selectedStrokeIndices, [], "10 % is a graze.")
         XCTAssertTrue(controller.isShowingLassoedArea, "A loop that takes nothing marks its area.")
     }
 

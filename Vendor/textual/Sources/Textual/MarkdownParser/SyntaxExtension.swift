@@ -39,13 +39,25 @@ extension AttributedStringMarkdownParser.SyntaxExtension {
 
   /// Replaces inline and block math expressions with attachments.
   public static var math: Self {
+    math { latex, _ in latex }
+  }
+
+  /// Graphite patch 55: as ``math``, for a host that writes formulas in LaTeX the typesetter does not read as written.
+  ///
+  /// A copy of the text has each formula as it is written in the Markdown.
+  ///
+  /// - Parameter drawnLatex: The LaTeX to typeset for a formula as it is written, and whether it is a block of its own.
+  public static func math(
+    drawnAs drawnLatex: @escaping (_ writtenLatex: String, _ isBlock: Bool) -> String
+  ) -> Self {
     .init(patterns: [.mathBlock, .mathInline]) { token, attributes in
-      guard let latex = token.capturedContent else {
+      guard let writtenLatex = token.capturedContent else {
         return nil
       }
+      let latex = drawnLatex(writtenLatex, token.type == .mathBlock)
       // Graphite patch: inline math is drawn in pieces a line may break between, as TeX and
       // MathJax break it, so a long formula wraps and a table column holding one can shrink.
-      if token.type == .mathInline, let pieces = MathAttachment.inlinePieces(of: latex) {
+      if token.type == .mathInline, let pieces = MathAttachment.inlinePieces(of: latex, writtenAs: writtenLatex) {
         return pieces.reduce(into: AttributedString()) { output, piece in
           output.append(AttributedString("\u{FFFC}", attributes: attributes.attachment(.init(piece))))
         }
@@ -58,7 +70,8 @@ extension AttributedStringMarkdownParser.SyntaxExtension {
 
       let attachment = MathAttachment(
         latex: latex,
-        style: token.type == .mathBlock ? .block : .inline
+        style: token.type == .mathBlock ? .block : .inline,
+        writtenAs: writtenLatex
       )
       return AttributedString("\u{FFFC}", attributes: attributes.attachment(.init(attachment)))
     }

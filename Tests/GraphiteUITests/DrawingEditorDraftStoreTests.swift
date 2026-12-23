@@ -31,6 +31,25 @@ final class DrawingEditorDraftStoreTests: XCTestCase {
         XCTAssertEqual(reopened.background, chosenBackground)
     }
 
+    /// A drawing recovered after a crash went in at its old number of characters, in the middle of a word of a changed note.
+    @MainActor
+    func testARecoveredDrawingFindsItsPlaceInANoteThatChangedSince() async throws {
+        let store = DrawingEditorDraftStore(directory: temporaryDirectory.appendingPathComponent("Drafts", isDirectory: true))
+        let vaultIdentifier = UUID()
+        let request = DrawingEditorRequest(target: .newDrawing(notePath: try VaultPath("Note.md"), insertionRange: NSRange(location: 5, length: 0)),
+                                           title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil, background: .white, format: .png,
+                                           insertionSurroundings: InsertionSurroundings(of: 5, in: "One.\n\nTwo.\n"))
+        let drawing = VectorDrawing(size: CGSize(width: 760, height: 200), background: .white, shapes: [])
+        let drawingFile = try SVGDrawingFile.encode(drawing, payload: DrawingPayload(width: 760, height: 200, background: .white, strokes: Data("strokes".utf8)))
+        store.preserve(DrawingEditorDraft(request: request, vaultIdentifier: vaultIdentifier)) { drawingFile }
+        let recoveredDrafts = await store.drafts(forVault: vaultIdentifier)
+        let reopened = try XCTUnwrap(recoveredDrafts.first).editorRequest(inVaultAt: temporaryDirectory)
+
+        XCTAssertEqual(reopened.recoveredInsertionLocation(in: "One.\n\nTwo.\n"), 5)
+        XCTAssertEqual(reopened.recoveredInsertionLocation(in: "Before it.\n\nOne.\n\nTwo.\n"), 17)
+        XCTAssertEqual(reopened.insertionSurroundings, request.insertionSurroundings, "Kept again with the next draft.")
+    }
+
     /// Drafts written by earlier versions also described the paper; that copy is ignored.
     func testDraftDescriptionWrittenWithAnEarlierPaperFieldStillDecodes() throws {
         let requestIdentifier = UUID(), vaultIdentifier = UUID()
@@ -44,5 +63,8 @@ final class DrawingEditorDraftStoreTests: XCTestCase {
 
         XCTAssertEqual(draft.requestIdentifier, requestIdentifier)
         XCTAssertEqual(draft.format, .png)
+        let payload = DrawingPayload(width: 760, height: 200, background: .white, strokes: Data())
+        let reopened = try RecoveredDrawingDraft(draft: draft, payload: payload).editorRequest(inVaultAt: temporaryDirectory)
+        XCTAssertEqual(reopened.recoveredInsertionLocation(in: "Text"), 4, "It says nothing of the note's text: the end.")
     }
 }

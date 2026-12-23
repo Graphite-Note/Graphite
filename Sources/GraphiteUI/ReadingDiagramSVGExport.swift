@@ -5,8 +5,8 @@
  * Description: A drawn diagram as an SVG file in the note's colors, copied to the pasteboard or saved.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -40,9 +40,12 @@ struct ReadingDiagramSVGExport: Sendable {
 
     /// The diagram's title (`accTitle`, else its title), else the note's name, else "Diagram", with ".svg"; the
     /// characters a file name cannot hold on the Mac, the iPad or Windows (a folder separator, a colon, control
-    /// characters) are dashes, and a name that starts with a dot does not hide the file.
+    /// characters) are dashes, and a name that starts with a dot does not hide the file. The invisible characters that
+    /// join an emoji or shape a Persian word stay, as in a note's name (`FileNameRules`): `CharacterSet.controlCharacters`
+    /// has them too.
     static func fileName(title: String?, noteName: String?) -> String {
-        let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
+        let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.newlines)
+            .union(CharacterSet(charactersIn: "\u{0}"..."\u{1F}")).union(CharacterSet(charactersIn: "\u{7F}"..."\u{9F}"))
         let candidates = [title, noteName].compactMap { name in name?.trimmingCharacters(in: .whitespacesAndNewlines) }
         let name = candidates.first { name in !name.isEmpty } ?? "Diagram"
         var cleaned = String(String.UnicodeScalarView(name.unicodeScalars.map { scalar in forbidden.contains(scalar) ? "-" : scalar }))

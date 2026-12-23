@@ -79,6 +79,20 @@ final class ListMarkerAndHeadingLevelHostedTests: XCTestCase {
         try await waitUntil { session.text == "- a\n- - b" }
     }
 
+    // MARK: Maths keys
+
+    /// `x` typed right after the Aa panel's α made `\\alphax`; the closing dollar needs no space before it.
+    func testALetterTypedAfterAMathsKeyIsKeptApartFromItsCommand() async throws {
+        let (editor, session) = try await openNote("$$", viewMode: .source)
+        try await startEditing(editor, at: 1)
+        let alpha = try XCTUnwrap(MathSymbol.greekLetters.first { symbol in symbol.name == "Alpha" })
+        editor.runCommand?(.insertMath(alpha))
+        typeAsKeyboard("x", in: editor)
+        editor.runCommand?(.insertMath(alpha))
+        typeAsKeyboard("+", in: editor)
+        try await waitUntil { session.text == editor.text }
+        XCTAssertEqual(session.text, "$\\alpha x\\alpha+$")
+    }
 
     // MARK: Headings for VoiceOver
 

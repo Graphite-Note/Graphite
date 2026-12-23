@@ -227,7 +227,7 @@ enum PDFDrawingStreamDecoder {
         }
     }
 
-    private static func firstOffset(of pattern: [UInt8], in buffer: UnsafeRawBufferPointer, from start: Int, to end: Int) -> Int? {
+    static func firstOffset(of pattern: [UInt8], in buffer: UnsafeRawBufferPointer, from start: Int, to end: Int) -> Int? {
         guard let baseAddress = buffer.baseAddress, start < end, end <= buffer.count else { return nil }
         return pattern.withUnsafeBytes { patternBuffer in
             guard let match = memmem(baseAddress + start, end - start, patternBuffer.baseAddress, pattern.count) else { return nil }
@@ -235,11 +235,11 @@ enum PDFDrawingStreamDecoder {
         }
     }
 
-    private static func followsEnd(_ offset: Int, in buffer: UnsafeRawBufferPointer) -> Bool {
+    static func followsEnd(_ offset: Int, in buffer: UnsafeRawBufferPointer) -> Bool {
         offset >= 3 && buffer[offset - 3] == UInt8(ascii: "e") && buffer[offset - 2] == UInt8(ascii: "n") && buffer[offset - 1] == UInt8(ascii: "d")
     }
 
-    private static func lastOffset(of pattern: [UInt8], in buffer: UnsafeRawBufferPointer, before end: Int, searchDistance: Int) -> Int? {
+    static func lastOffset(of pattern: [UInt8], in buffer: UnsafeRawBufferPointer, before end: Int, searchDistance: Int) -> Int? {
         var candidateStart = end - pattern.count
         let lowestStart = max(0, end - searchDistance)
         while candidateStart >= lowestStart {
@@ -262,7 +262,7 @@ enum PDFDrawingStreamDecoder {
     }
 
     /// The `stream` keyword is followed by CRLF or LF, then the data.
-    private static func streamDataStart(after keywordEnd: Int, in buffer: UnsafeRawBufferPointer) -> Int? {
+    static func streamDataStart(after keywordEnd: Int, in buffer: UnsafeRawBufferPointer) -> Int? {
         let carriageReturn = UInt8(ascii: "\r"), lineFeed = UInt8(ascii: "\n")
         guard keywordEnd < buffer.count else { return nil }
         if buffer[keywordEnd] == lineFeed { return keywordEnd + 1 }
@@ -271,7 +271,7 @@ enum PDFDrawingStreamDecoder {
     }
 
     /// Writers put an optional end-of-line, and sometimes a space, before `endstream`.
-    private static func isEndOfStream(at dataEnd: Int, in buffer: UnsafeRawBufferPointer) -> Bool {
+    static func isEndOfStream(at dataEnd: Int, in buffer: UnsafeRawBufferPointer) -> Bool {
         let endKeyword = Array("endstream".utf8)
         let whitespace: Set<UInt8> = [UInt8(ascii: "\r"), UInt8(ascii: "\n"), UInt8(ascii: " ")]
         var keywordStart = dataEnd

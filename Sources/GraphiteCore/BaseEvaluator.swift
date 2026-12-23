@@ -5,8 +5,8 @@
  * Description: Evaluates a base's formulas and filters over file records.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -49,7 +49,7 @@ public final class BaseEvaluator {
     private var declaredTypesByKey: [String: PropertyType?] = [:]
     /// A `/pattern/` in a filter or formula is evaluated once per row; compiling it once
     /// per run keeps a regex filter over thousands of rows from recompiling each time.
-    private var compiledRegularExpressions: [BaseRegularExpression: Result<NSRegularExpression, BaseExpressionError>] = [:]
+    private var compiledRegularExpressions: [BaseRegularExpression: Result<BaseCompiledRegularExpression, BaseExpressionError>] = [:]
     /// Whether an expression read a field of a link, as `project.status` does: the value then
     /// comes from the linked note, not from the row's own file.
     private(set) var hasReadLinkedNotes = false
@@ -331,7 +331,7 @@ public final class BaseEvaluator {
 
     /// `this.name` and `this["name"]`: the embedding note's file, properties, or one property.
     private func thisMember(_ name: String) throws -> BaseValue {
-        switch name {
+        switch BaseExpressionNames.record(name) {
         case "file": return thisRecord.map { record in .file(record.path) } ?? .null
         case "note": return noteObject(of: thisRecord)
         case "formula": throw BaseExpressionError.evaluation("Use this.formula.name to read a formula.")
@@ -339,19 +339,21 @@ public final class BaseEvaluator {
         }
     }
 
+    /// The names of dates, durations, text and lists count whatever their capitals, as in Obsidian. A link's are read as
+    /// written first of all: `author.Name` is the linked note's property.
     private func field(_ name: String, of value: BaseValue) throws -> BaseValue {
         switch value {
         case .null:
             return .null
         case .file(let path):
-            return try fileField(name, of: path)
+            return try fileField(BaseExpressionNames.fileField(name), of: path)
         case .link(let link):
             hasReadLinkedNotes = true
             guard let path = resolveLink(link) else { return .null }
             return try fileField(name, of: path)
         case .date(let date):
             let parts = environment.calendar.dateComponents([.era, .year, .month, .day, .hour, .minute, .second], from: date.date)
-            switch name {
+            switch name.lowercased() {
             case "year": return .number(Double(Self.astronomicalYear(era: parts.era, year: parts.year ?? 0)))
             case "month": return .number(Double(parts.month ?? 0))
             case "day": return .number(Double(parts.day ?? 0))
@@ -364,7 +366,7 @@ public final class BaseEvaluator {
             }
         case .duration(let duration):
             let total = duration.totalMilliseconds
-            switch name {
+            switch name.lowercased() {
             case "years": return .number(total / (365.2425 * BaseDuration.millisecondsPerDay))
             case "months": return .number(total / (BaseDuration.averageDaysPerMonth * BaseDuration.millisecondsPerDay))
             case "weeks": return .number(total / (7 * BaseDuration.millisecondsPerDay))
@@ -377,9 +379,9 @@ public final class BaseEvaluator {
             }
         case .string(let text), .html(let text):
             // In UTF-16 units, as JavaScript counts: "👍🏽".length is 4 in Obsidian.
-            if name == "length" { return .number(Double(text.utf16.count)) }
+            if name.lowercased() == "length" { return .number(Double(text.utf16.count)) }
         case .list(let elements):
-            if name == "length" { return .number(Double(elements.count)) }
+            if name.lowercased() == "length" { return .number(Double(elements.count)) }
         case .object(let object):
             return object[name] ?? .null
         default:
@@ -408,7 +410,7 @@ public final class BaseEvaluator {
 
     private func subscriptValue(_ value: BaseValue, key: BaseValue) throws -> BaseValue {
         switch (value, key) {
-        case (.null, _): return .null
+        case (.null, _), (_, .null): return .null
         // Only a whole number that is a valid position indexes; a fractional, non-finite or
         // out-of-range number gives an empty value. A negative one counts from the end.
         case (.list(let elements), .number(let number)):
@@ -552,7 +554,7 @@ public final class BaseEvaluator {
     // MARK: Equality
 
     /// `==` semantics: links and files are equal when they point at the same file;
-    /// numbers and numeric text, dates and date text compare by value; a date without a
+    /// numbers and numeric text, dates and date text, durations and duration text compare by value; a date without a
     /// time equals any time of its day; and a list of one value equals that value.
     func isEqual(_ leftValue: BaseValue, _ rightValue: BaseValue) -> Bool {
         switch (leftValue, rightValue) {
@@ -587,7 +589,7 @@ public final class BaseEvaluator {
         case (.date, .string(let text)):
             return BaseDateParsing.date(from: text, calendar: environment.calendar).map { date in isEqual(leftValue, .date(date)) } ?? false
         case (.string, .date): return isEqual(rightValue, leftValue)
-        case (.number, .string), (.string, .number):
+        case (.number, .string), (.string, .number), (.duration, .string), (.string, .duration):
             return BaseValue.orderedComparison(leftValue, rightValue) == .orderedSame
         default:
             return leftValue == rightValue
@@ -643,9 +645,12 @@ public final class BaseEvaluator {
     /// Obsidian's syntax help describes `now() - file.ctime` as the difference in
     /// milliseconds, so filters such as `(now() - file.ctime) > 86400000` compare the
     /// duration's length in milliseconds. The difference stays a duration so `.days` works.
+    /// A date next to a number is its timestamp, as there.
     private static func millisecondsIfComparedWithNumber(_ value: BaseValue, _ otherValue: BaseValue) -> BaseValue {
-        guard case .duration(let duration) = value, case .number = otherValue else { return value }
-        return .number(duration.totalMilliseconds)
+        guard case .number = otherValue else { return value }
+        if case .duration(let duration) = value { return .number(duration.totalMilliseconds) }
+        if case .date(let date) = value { return .number((date.date.timeIntervalSince1970 * 1_000).rounded()) }
+        return value
     }
 
     private func duration(from value: BaseValue) -> BaseDuration? {
@@ -841,13 +846,17 @@ public final class BaseEvaluator {
             case .null: return .null
             case .date: return values[0]
             case .string(let text):
-                guard let date = BaseDateParsing.date(from: text, calendar: environment.calendar) else { throw BaseExpressionError.evaluation("“\(text)” is not a date. Use YYYY-MM-DD or YYYY-MM-DD HH:mm:ss.") }
+                guard let date = BaseDateParsing.date(from: text, calendar: environment.calendar)
+                        ?? BaseDateParsing.date(fromDigits: text, calendar: environment.calendar) else {
+                    throw BaseExpressionError.evaluation("“\(text)” is not a date. Use YYYY-MM-DD or YYYY-MM-DD HH:mm:ss.")
+                }
                 return .date(date)
             case .link(let link):
                 // Daily-note links are often aliased, as in [[2024-01-05|Friday]], so the
                 // linked note's name comes first and the alias is only a fallback.
                 let noteName = BaseLink(target: (link.pathPart as NSString).lastPathComponent).displayText
                 guard let date = BaseDateParsing.date(from: noteName, calendar: environment.calendar)
+                        ?? BaseDateParsing.date(fromDigits: noteName, calendar: environment.calendar)
                         ?? BaseDateParsing.date(from: link.displayText, calendar: environment.calendar) else {
                     throw BaseExpressionError.evaluation("“\(link.displayText)” is not a date.")
                 }
@@ -945,6 +954,9 @@ public final class BaseEvaluator {
         if case .list(let elements) = receiver, ["filter", "map", "reduce"].contains(name) {
             return try listCallback(name, elements: elements, arguments: arguments, in: scope)
         }
+        if case .object(let object) = receiver, ["filter", "map"].contains(name) {
+            return try objectCallback(name, object: object, arguments: arguments, in: scope)
+        }
         let values = try arguments.map { argument in try evaluate(argument, in: scope) }
         if case .list(let elements) = receiver, name.hasPrefix("contains"), Self.namesTags(receiverExpression, in: scope),
            let result = try listMethod(name, elements: elements, arguments: values, isElement: Self.isTag) { return result }
@@ -955,9 +967,9 @@ public final class BaseEvaluator {
         case "toString": return .string(receiver.displayText)
         case "isType":
             guard let typeName = values.first?.displayText.lowercased() else { throw BaseExpressionError.evaluation("isType() needs a type name.") }
-            // Markup is a kind of text in Obsidian, so it is a string as well.
+            // Markup, a link, an image and an icon are kinds of text in Obsidian, so they are strings as well.
             return .boolean(receiver.typeName == typeName || (typeName == "regex" && receiver.typeName == "regexp")
-                            || (typeName == "string" && receiver.typeName == "html"))
+                            || (typeName == "string" && ["html", "link", "image", "icon"].contains(receiver.typeName)))
         default: break
         }
         if receiver.isNull { return .null }
@@ -1015,7 +1027,7 @@ public final class BaseEvaluator {
         }
     }
 
-    private func compiledRegularExpression(_ expression: BaseRegularExpression) throws -> NSRegularExpression {
+    private func compiledRegularExpression(_ expression: BaseRegularExpression) throws -> BaseCompiledRegularExpression {
         if let cachedResult = compiledRegularExpressions[expression] { return try cachedResult.get() }
         let result = Result { try expression.compiled() }.mapError { error in
             (error as? BaseExpressionError) ?? .evaluation(error.localizedDescription)
@@ -1059,10 +1071,8 @@ public final class BaseEvaluator {
             if case .regularExpression(let expression) = arguments[0] {
                 let compiled = try compiledRegularExpression(expression)
                 let matches = try Self.matches(of: compiled, in: text, maximumMatchCount: expression.isGlobal ? .max : 1)
-                let patternHasNamedGroups = JavaScriptReplacementTemplate.hasNamedGroups(expression.pattern)
-                let template = JavaScriptReplacementTemplate(arguments[1].displayText)
-                let templateMatches = matches.map { match in JavaScriptReplacementTemplate.Match(match, patternHasNamedGroups: patternHasNamedGroups) }
-                return .string(template.replacing(templateMatches, in: text as NSString))
+                let template = JavaScriptReplacementTemplate(arguments[1].displayText, groupNumbers: compiled.groupNumbers)
+                return .string(template.replacing(matches.map(JavaScriptReplacementTemplate.Match.init), in: text as NSString))
             }
             // Unlike JavaScript's `replace`, Obsidian replaces every occurrence of a text
             // pattern and takes the replacement as written, `$` included.
@@ -1092,7 +1102,7 @@ public final class BaseEvaluator {
     /// JavaScript's `split` with a regular expression: captured groups join the pieces (an
     /// unmatched group as an empty value), an empty match splits between characters, and
     /// empty text gives no pieces when the pattern matches it.
-    private static func regularExpressionSplit(_ text: String, separator: NSRegularExpression) throws -> [BaseValue] {
+    private static func regularExpressionSplit(_ text: String, separator: BaseCompiledRegularExpression) throws -> [BaseValue] {
         let foundationText = text as NSString
         guard foundationText.length > 0 else { return try matches(of: separator, in: text, maximumMatchCount: 1).isEmpty ? [.string("")] : [] }
         var pieces: [BaseValue] = []
@@ -1115,13 +1125,13 @@ public final class BaseEvaluator {
     /// Matches of a formula's `/pattern/`, given up after `TimeLimitedRegularExpression`'s
     /// limit: a pattern such as `/(a+)+$/` can backtrack for minutes on one value, and a
     /// base runs it on every row.
-    private static func matches(of regularExpression: NSRegularExpression, in text: String, maximumMatchCount: Int = .max) throws -> [NSTextCheckingResult] {
+    private static func matches(of compiled: BaseCompiledRegularExpression, in text: String, maximumMatchCount: Int = .max) throws -> [NSTextCheckingResult] {
         do {
-            return try TimeLimitedRegularExpression.matches(of: regularExpression, in: text, maximumMatchCount: maximumMatchCount)
+            return try TimeLimitedRegularExpression.matches(of: compiled.expression, in: text, maximumMatchCount: maximumMatchCount)
         } catch TimeLimitedRegularExpression.Interruption.timeLimitExceeded {
-            throw BaseExpressionError.evaluation("The regular expression /\(regularExpression.pattern)/ took too long to match.")
+            throw BaseExpressionError.evaluation("The regular expression /\(compiled.writtenPattern)/ took too long to match.")
         } catch {
-            throw BaseExpressionError.evaluation("The regular expression /\(regularExpression.pattern)/ stopped before it finished.")
+            throw BaseExpressionError.evaluation("The regular expression /\(compiled.writtenPattern)/ stopped before it finished.")
         }
     }
 
@@ -1298,6 +1308,19 @@ public final class BaseEvaluator {
         }
     }
 
+    /// `filter()` and `map()` of an object, which see `key` and `value`. What is left of a filtered object is an object.
+    private func objectCallback(_ name: String, object: BaseObject, arguments: [BaseExpression], in scope: Scope) throws -> BaseValue {
+        guard arguments.count == 1 else { throw BaseExpressionError.evaluation("\(name)() takes one expression that uses key and value.") }
+        let results = try object.entries.map { entry in
+            var entryScope = scope
+            entryScope.variables["key"] = .string(entry.key)
+            entryScope.variables["value"] = entry.value
+            return try evaluate(arguments[0], in: entryScope)
+        }
+        guard name == "filter" else { return .list(results) }
+        return .object(BaseObject(entries: zip(object.entries, results).compactMap { entry, result in result.isTruthy ? entry : nil }))
+    }
+
     private func dateMethod(_ name: String, date: BaseDate, arguments: [BaseValue]) throws -> BaseValue? {
         switch name {
         case "date": return .date(BaseDateArithmetic.startOfDay(date, calendar: environment.calendar))
@@ -1305,7 +1328,9 @@ public final class BaseEvaluator {
             guard let pattern = arguments.first?.displayText else { throw BaseExpressionError.evaluation("format() needs a pattern such as \"YYYY-MM-DD\".") }
             return .string(BaseDateFormatting.format(date.date, pattern: pattern, calendar: environment.calendar))
         case "time": return .string(BaseDateFormatting.format(date.date, pattern: "HH:mm:ss", calendar: environment.calendar))
-        case "relative": return .string(BaseDateFormatting.relativeText(from: date.date, to: environment.now))
+        case "relative":
+            let relativeText = BaseDateFormatting.relativeText(from: date.date, to: environment.now)
+            return .date(BaseDate(date: date.date, hasTime: date.hasTime, relativeText: relativeText))
         case "isEmpty": return .boolean(false)
         default: return nil
         }
@@ -1366,8 +1391,9 @@ public final class BaseEvaluator {
                 self.link(outgoingLink.target, from: linkedPath, isWiki: outgoingLink.isWiki, pointsTo: destination)
             })
         default:
-            // A link otherwise behaves like its text, so `author.contains("Smith")` works.
-            return try stringMethod(name, text: link.displayText, arguments: arguments)
+            // A link otherwise behaves like text, so `author.contains("Smith")` works. That text is what the link names, as in
+            // Obsidian, not the label `[[Zadie Smith|Zadie]]` shows.
+            return try stringMethod(name, text: link.isWiki ? link.target : link.pathPart, arguments: arguments)
         }
     }
 
@@ -1410,25 +1436,20 @@ private struct JavaScriptReplacementTemplate {
     struct Match {
         let range: NSRange
         let groupRanges: [NSRange]
-        /// Nil when the pattern has no named groups, where JavaScript keeps `$<name>` as written.
-        let checkingResult: NSTextCheckingResult?
 
-        init(_ checkingResult: NSTextCheckingResult, patternHasNamedGroups: Bool) {
+        init(_ checkingResult: NSTextCheckingResult) {
             range = checkingResult.range
             groupRanges = (1..<checkingResult.numberOfRanges).map { groupIndex in checkingResult.range(at: groupIndex) }
-            self.checkingResult = patternHasNamedGroups ? checkingResult : nil
         }
     }
 
-    /// Whether a pattern declares a group such as `(?<year>…)`, as opposed to a lookbehind.
-    static func hasNamedGroups(_ pattern: String) -> Bool {
-        pattern.range(of: "\\(\\?<[A-Za-z]", options: .regularExpression) != nil
-    }
-
     private let characters: [Character]
+    /// The number of each named group. Without any, JavaScript keeps `$<name>` as written.
+    private let groupNumbers: [String: Int]
 
-    init(_ template: String) {
+    init(_ template: String, groupNumbers: [String: Int]) {
         characters = Array(template)
+        self.groupNumbers = groupNumbers
     }
 
     /// `text` with each match, in order and not overlapping, replaced by the expanded template.
@@ -1475,8 +1496,10 @@ private struct JavaScriptReplacementTemplate {
                 position += 2
                 continue
             case "<":
-                if let checkingResult = match.checkingResult, let closingPosition = characters[(position + 2)...].firstIndex(of: ">") {
-                    expandedText += substring(checkingResult.range(withName: String(characters[(position + 2)..<closingPosition])))
+                if !groupNumbers.isEmpty, let closingPosition = characters[(position + 2)...].firstIndex(of: ">") {
+                    if let groupNumber = groupNumbers[String(characters[(position + 2)..<closingPosition])] {
+                        expandedText += substring(match.groupRanges[groupNumber - 1])
+                    }
                     position = closingPosition + 1
                     continue
                 }

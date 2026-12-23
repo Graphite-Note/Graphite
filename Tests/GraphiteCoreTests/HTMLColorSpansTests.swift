@@ -35,8 +35,24 @@ final class HTMLColorSpansTests: XCTestCase {
         XCTAssertEqual(HTMLColorSpans.hex(ofCSSColor: "rgb(224, 62, 62)"), "#e03e3e")
         XCTAssertEqual(HTMLColorSpans.hex(ofCSSColor: "rgba(224, 62, 62, 0.5)"), "#e03e3e80")
         XCTAssertEqual(HTMLColorSpans.hex(ofCSSColor: "#E03E3E !important"), "#e03e3e")
-        XCTAssertNil(HTMLColorSpans.hex(ofCSSColor: "red"), "Named colours are not read.")
-        XCTAssertNil(HTMLColorSpans.hex(ofCSSColor: "rgb(300, 0, 0)"))
+        XCTAssertEqual(HTMLColorSpans.hex(ofCSSColor: "Yellow"), "#ffff00")
+        XCTAssertEqual(HTMLColorSpans.hex(ofCSSColor: "hsl(0, 100%, 50%)"), "#ff0000")
+        XCTAssertEqual(HTMLColorSpans.hex(ofCSSColor: "rgb(255 0 0 / 50%)"), "#ff000080")
+        XCTAssertEqual(HTMLColorSpans.hex(ofCSSColor: "rgb(300, 0, 0)"), "#ff0000", "CSS keeps a channel within its limits.")
+        XCTAssertNil(HTMLColorSpans.hex(ofCSSColor: "var(--color-red)"), "A theme's colour is not known here.")
+        XCTAssertNil(HTMLColorSpans.hex(ofCSSColor: "inherit"))
+    }
+
+    /// A background with a name was not drawn, and beside a background as hex the text's named colour was lost.
+    func testASpanWithNamedColoursIsDrawnListedAndEdited() {
+        let note = "<span style=\"color: red; background: #ffff00\">both</span> <span style=\"background-color:yellow\">pale</span>"
+        let spans = HTMLColorSpans.spans(in: note as NSString)
+        XCTAssertEqual(spans.map(\.textHex), ["#ff0000", nil])
+        XCTAssertEqual(spans.map(\.backgroundHex), ["#ffff00", "#ffff00"])
+        XCTAssertEqual(HTMLColorSpans.textWithoutTags(note), "both pale")
+        let cursor = NSRange(location: (note as NSString).range(of: "pale").location + 1, length: 0)
+        XCTAssertEqual(applying(HTMLColorSpans.removingColor(in: note as NSString, selection: cursor), to: note),
+                       "<span style=\"color: red; background: #ffff00\">both</span> pale")
     }
 
     func testNestedSpansCodeAndUnclosedSpans() {
@@ -86,5 +102,28 @@ final class HTMLColorSpansTests: XCTestCase {
                        "Admin and dates")
         XCTAssertEqual(HTMLColorSpans.textWithoutTags("Plain <b>bold</b>"), "Plain <b>bold</b>", "Other HTML is not a colour span.")
         XCTAssertEqual(HTMLColorSpans.textWithoutTags("`<span style=\"color:red\">code</span>`"), "`<span style=\"color:red\">code</span>`")
+    }
+
+    /// The community plugin Highlightr writes each highlight as a `<mark>` with a background: all were drawn in one colour.
+    func testAMarkWithABackgroundTakesItInPlaceOfThePlainHighlight() {
+        let note = "<mark style=\"background: #FF5582A6;\">pink <span style=\"color:red\">red</span></mark> and <mark>plain</mark>"
+        let spans = HTMLColorSpans.spans(in: note as NSString)
+        XCTAssertEqual(spans.map(\.backgroundHex), ["#ff5582a6", nil])
+        XCTAssertEqual(spans.map(\.textHex), [nil, "#ff0000"])
+        XCTAssertEqual(spans.map(\.depth), [0, 1])
+        XCTAssertTrue(HTMLColorSpans.spans(in: "<mark style=\"color:red\">highlighted</mark>" as NSString).isEmpty, "Without a background it stays a highlight.")
+
+        let prepared = ReadingInlineHTML.prepared("<mark style=\"background:#ff5582\">pink</mark> <mark>plain</mark>")
+        XCTAssertEqual(prepared, String(ReadingMarkers.backgroundStartMarker) + "#ff5582" + String(ReadingMarkers.colorHexEndMarker) + "pink"
+            + String(ReadingMarkers.backgroundEndMarker) + " " + String(ReadingMarkers.highlightStartMarker) + "plain" + String(ReadingMarkers.highlightEndMarker))
+
+        for noBackground in ["none", "transparent"] {
+            XCTAssertEqual(HTMLColorSpans.spans(in: "<mark style=\"background: \(noBackground)\">plain</mark>" as NSString).map(\.backgroundHex), ["#00000000"])
+        }
+        XCTAssertTrue(HTMLColorSpans.spans(in: "<mark style=\"background: url('a;b.png')\">picture</mark>" as NSString).isEmpty)
+
+        // Tags that cross pair by their names.
+        let crossing = "<mark>a <span style=\"color:#111111\">b</mark> c</span>" as NSString
+        XCTAssertEqual(HTMLColorSpans.spans(in: crossing).map { span in crossing.substring(with: span.contentRange) }, ["b</mark> c"])
     }
 }

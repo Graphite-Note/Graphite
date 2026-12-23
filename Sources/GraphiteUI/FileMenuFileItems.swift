@@ -48,14 +48,25 @@ struct FileMenuFileActions {
 }
 
 extension WorkspaceModel {
-    /// The tree's selected row while it has the keyboard, or else the file in front; nil when there is neither.
+    /// Whether the library covers the focused side, whose document stays open under it. The window's title does not name
+    /// that document, and no command acts on it.
+    private var isFocusedSideUnderLibrary: Bool { isLibraryOverFirstSide && layout.focusedGroup.id == layout.groups.first?.id }
+
+    /// The focused tab's file while it is on screen, which commands may rename, move or delete.
+    var fileInFront: VaultPath? { isFocusedSideUnderLibrary ? nil : selection }
+
+    /// The focused tab's note while it is on screen, which commands may write in.
+    var noteInFront: MarkdownSession? { isFocusedSideUnderLibrary ? nil : markdownSession }
+
+    /// The tree's or the library's selected rows while it has the keyboard, or else the file in front; nil when there is
+    /// neither.
     var fileMenuTarget: FileMenuTarget? {
         if !fileTreeKeyboardSelection.isEmpty {
             let paths = Self.outermost(fileTreeKeyboardSelection.map(\.path))
             let isDirectory = paths.count == 1 && fileTreeKeyboardSelection.contains { row in row.path == paths[0] && row.isDirectory }
             return FileMenuTarget(paths: paths, isDirectory: isDirectory, isTreeRow: true)
         }
-        return selection.map { path in FileMenuTarget(paths: [path], isDirectory: false, isTreeRow: false) }
+        return fileInFront.map { path in FileMenuTarget(paths: [path], isDirectory: false, isTreeRow: false) }
     }
 
     /// Each command reads the target again when chosen. On the Mac, Edit › Undo takes a file action back wherever it was
@@ -73,8 +84,14 @@ extension WorkspaceModel {
                 requestNewFolder(in: newFileDirectory(row.map { row in row.isDirectory ? row.path : row.path.parent }))
             },
             perform: { [weak self] action in
-                guard let self, let target = fileMenuTarget else { return }
-                performOnChosenItems(action, paths: target.paths, undoIsVisible: target.isTreeRow || SettingsDevice.current == .mac)
+                guard let self, let targetNow = fileMenuTarget else { return }
+                #if os(macOS)
+                if action == .delete, FileTreeKey.isRepeat(NSApp.currentEvent) { return }
+                #endif
+                // A second ⌘⌫ can come before the menu is drawn again without the row the first one deleted: it was meant
+                // for the list, not for the file in front.
+                if action == .delete, target?.isTreeRow == true, !targetNow.isTreeRow { return }
+                performOnChosenItems(action, paths: targetNow.paths, undoIsVisible: targetNow.isTreeRow || SettingsDevice.current == .mac)
             },
             revealInFinder: { [weak self] in
                 #if os(macOS)

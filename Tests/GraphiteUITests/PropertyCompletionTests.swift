@@ -61,6 +61,30 @@ final class PropertyCompletionTests: XCTestCase {
         XCTAssertEqual(date.textAfterFirst, "---\nread: 2026-10-01\n---\n", "A date stays a date.")
     }
 
+    /// Without its quotes the number `0791234567` lost its first zero, and `"1.10"` became 1.1.
+    func testATextTheVaultWritesInQuotesKeepsThemThoughItReadsAsANumberOrACheckbox() async throws {
+        for text in ["0791234567", "1.10", "true", "2026"] {
+            let quoted = try await suggestions(typing: "---\nentry: |\n---\n", besides: ["Other.md": "---\nentry: \"\(text)\"\n---\n"])
+            XCTAssertEqual(quoted.textAfterFirst, "---\nentry: \"\(text)\"\n---\n")
+            let plain = try await suggestions(typing: "---\nentry: |\n---\n", besides: ["Other.md": "---\nentry: \(text)\n---\n"])
+            XCTAssertEqual(plain.textAfterFirst, "---\nentry: \(text)\n---\n", "A number and a checkbox keep their type.")
+        }
+    }
+
+    /// Such a name written without quotes made every property of the note unreadable.
+    func testANameThatPlainYAMLWouldNotReadIsWrittenInQuotes() async throws {
+        for name in ["@who", "*star", "&and", "!bang", "%rate", "`code`", "|pipe", ">more", "Temp: \\d \"C\""] {
+            let written = NoteProperties.serialize([NoteProperty(key: name, value: .text("x"))])
+            // `|` marks the cursor in the text typed, so the name that begins with one is found by its letters.
+            let typed = name.hasPrefix("|") ? "pi" : name.prefix(2)
+            let found = try await suggestions(typing: "---\ntags: [x]\n\(typed)|\n---\n", besides: ["Other.md": "---\n\(written)---\n"])
+            XCTAssertEqual(found.titles, [name])
+            let text = try XCTUnwrap(found.textAfterFirst)
+            let properties = try XCTUnwrap(NoteProperties.parse(text.replacingOccurrences(of: "---\n", with: "")), "\(name) is written so that it can be read.")
+            XCTAssertEqual(properties.map(\.key), ["tags", name])
+        }
+    }
+
     func testANewNameSuggestsTheVaultsNamesWithTheirTypesAndWritesTheKey() async throws {
         let found = try await suggestions(typing: "---\ntags: [x]\ncou|\n---\nBody")
         XCTAssertEqual(found.titles, ["course"], "`tags` is the note's own; `due` does not contain the letters typed.")

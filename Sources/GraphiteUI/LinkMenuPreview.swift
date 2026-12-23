@@ -6,8 +6,8 @@
  *              card shows it, read when the menu opens.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -54,7 +54,7 @@ struct LinkMenuPreviewView: View {
     /// The note's name as the card gives it, or the link's target while it is read.
     private var title: String {
         if case .shown(let content) = result { return content.title }
-        return request.target
+        return request.readableTarget
     }
 }
 

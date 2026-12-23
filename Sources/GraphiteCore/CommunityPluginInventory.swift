@@ -6,8 +6,8 @@
  *              for.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -130,7 +130,7 @@ public struct CommunityPluginPackage: Sendable {
     public let styles: String
 }
 
-/// A plugin folder that could not be read as a plugin, with the reason.
+/// A plugin folder that is not listed as a plugin, because it could not be read as one or holds one that is listed already.
 public struct UnreadableCommunityPlugin: Identifiable, Equatable, Sendable {
     public var id: VaultPath { folder }
     public let folder: VaultPath
@@ -156,10 +156,12 @@ public extension VaultStore {
     /// Every plugin folder in `.obsidian/plugins`, sorted by name, from their manifests and
     /// the size of their code: `main.js` is not read, so the listing stays small however
     /// large the plugins are. `CommunityPluginModuleScanner` reads it for the Settings page.
+    /// A plugin that is in several folders (a copy kept beside it, or one iCloud made: "dataview 2") is listed once, from
+    /// the folder named after its identifier, or else the last; the others are listed with that as the reason.
     func installedCommunityPlugins() throws -> CommunityPluginInventory {
         let pluginsFolder = try VaultPath(CommunityPluginList.pluginsFolderPath)
         guard try fileExists(pluginsFolder) else { return CommunityPluginInventory(plugins: [], unreadableFolders: []) }
-        var plugins: [InstalledCommunityPlugin] = []
+        var pluginsByIdentifier: [String: InstalledCommunityPlugin] = [:]
         var unreadableFolders: [UnreadableCommunityPlugin] = []
         for folder in try VaultFolderReader.foldersAsObsidianListsThem(in: pluginsFolder, root: root) {
             // Math Snippets keeps its settings in LaTeX Suite's folder in a vault without the plugin.
@@ -170,13 +172,24 @@ public extension VaultStore {
                 let mainScriptPath = try folder.appending("main.js")
                 let hasMainScript = try fileExists(mainScriptPath)
                 if hasMainScript { try Self.checkPluginScriptSize(at: mainScriptPath.url(in: root)) }
-                plugins.append(InstalledCommunityPlugin(folder: folder, manifest: manifest,
-                                                        compatibility: .assess(manifest: manifest, hasMainScript: hasMainScript)))
+                let plugin = InstalledCommunityPlugin(folder: folder, manifest: manifest,
+                                                      compatibility: .assess(manifest: manifest, hasMainScript: hasMainScript))
+                guard let listedPlugin = pluginsByIdentifier[plugin.id] else {
+                    pluginsByIdentifier[plugin.id] = plugin
+                    continue
+                }
+                let (usedPlugin, otherPlugin) = listedPlugin.folder.name == plugin.id ? (listedPlugin, plugin) : (plugin, listedPlugin)
+                pluginsByIdentifier[plugin.id] = usedPlugin
+                let problem = CommunityPluginListingProblem.samePluginInFolder(name: usedPlugin.folder.name)
+                unreadableFolders.append(UnreadableCommunityPlugin(folder: otherPlugin.folder, reason: problem.localizedDescription))
             } catch {
                 unreadableFolders.append(UnreadableCommunityPlugin(folder: folder, reason: error.localizedDescription))
             }
         }
-        plugins.sort { firstPlugin, secondPlugin in firstPlugin.manifest.name.localizedStandardCompare(secondPlugin.manifest.name) == .orderedAscending }
+        let plugins = pluginsByIdentifier.values.sorted { firstPlugin, secondPlugin in
+            let order = firstPlugin.manifest.name.localizedStandardCompare(secondPlugin.manifest.name)
+            return order == .orderedSame ? firstPlugin.id < secondPlugin.id : order == .orderedAscending
+        }
         return CommunityPluginInventory(plugins: plugins, unreadableFolders: unreadableFolders)
     }
 
@@ -189,7 +202,7 @@ public extension VaultStore {
     func communityPluginPackage(for plugin: InstalledCommunityPlugin) throws -> CommunityPluginPackage {
         let mainScriptData = try read(plugin.folder.appending("main.js"), maximumBytes: Self.maximumPluginScriptBytes).data
         let stylesPath = try plugin.folder.appending("styles.css")
-        let styles = try fileExists(stylesPath) ? String(decoding: try read(stylesPath, maximumBytes: Self.maximumPluginStylesBytes).data, as: UTF8.self) : ""
+        let styles = try fileExists(stylesPath) ? ObsidianStyleFiles.styleSheet(from: read(stylesPath, maximumBytes: Self.maximumPluginStylesBytes).data) : ""
         return CommunityPluginPackage(plugin: plugin, mainScript: String(decoding: mainScriptData, as: UTF8.self), styles: styles)
     }
 }
@@ -197,11 +210,13 @@ public extension VaultStore {
 /// Why a plugin's folder, or the vault's files, were not listed for plugins.
 enum CommunityPluginListingProblem: LocalizedError {
     case scriptTooLarge
+    case samePluginInFolder(name: String)
     case listingIsClosed
 
     var errorDescription: String? {
         switch self {
         case .scriptTooLarge: "This plugin's main.js is too large for Graphite to read."
+        case .samePluginInFolder(let folderName): "This folder holds the same plugin as “\(folderName)”, which is the one used."
         case .listingIsClosed: "This list of the vault's files is no longer open."
         }
     }

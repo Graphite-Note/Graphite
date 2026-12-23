@@ -6,8 +6,8 @@
  *              note goes on a line of its own and keeps the note's own line breaks.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -37,7 +37,23 @@ public enum NoteLineBreaks {
         return text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: lineBreak)
     }
 
-    static func isLineBreak(_ character: Character) -> Bool {
+    /// `text` of another file, which can have line breaks of either kind, with the line breaks of `note`; as it is for a
+    /// note of one line, which has none to follow.
+    public static func rewritingEveryLineBreak(of text: String, asIn note: String) -> String {
+        guard hasLineBreak(note) else { return text }
+        return rewriting(text.replacingOccurrences(of: "\r\n", with: "\n"), asIn: note)
+    }
+
+    /// The line break for `addedText` going into `note`: the note's own, or the text's where the note is one line.
+    public static func lineBreak(in note: String, adding addedText: String) -> String {
+        lineBreak(in: hasLineBreak(note) ? note : addedText)
+    }
+
+    private static func hasLineBreak(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in scalar == "\n" || scalar == "\r" }
+    }
+
+    public static func isLineBreak(_ character: Character) -> Bool {
         character == "\n" || character == "\r\n" || character == "\r"
     }
 }

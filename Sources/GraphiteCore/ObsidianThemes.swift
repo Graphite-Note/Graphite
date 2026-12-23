@@ -82,6 +82,13 @@ public enum ObsidianStyleFiles {
         return try VaultPath(snippetsFolderPath).appending(name + ".css")
     }
 
+    /// A style file's CSS. A byte order mark some editors start a file with is no part of it: joined with other styles it
+    /// would become the first letter of the first rule's selector, and that rule would match nothing.
+    static func styleSheet(from data: Data) -> String {
+        let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
+        return String(decoding: data.starts(with: byteOrderMark) ? data.dropFirst(byteOrderMark.count) : data, as: UTF8.self)
+    }
+
     /// The longest snippet description shown; a longer first sentence is cut at a word.
     public static let maximumSnippetDescriptionCharacters = 140
 
@@ -153,7 +160,7 @@ extension VaultStore {
         guard let path = try? ObsidianStyleFiles.themeStyleSheetPath(named: name),
               (try? fileExists(path)) == true,
               let snapshot = try? read(path, maximumBytes: ObsidianStyleFiles.maximumThemeBytes) else { return nil }
-        return String(decoding: snapshot.data, as: UTF8.self)
+        return ObsidianStyleFiles.styleSheet(from: snapshot.data)
     }
 
     /// A snippet's CSS, or nil when it is missing, unreadable or too large.
@@ -161,7 +168,7 @@ extension VaultStore {
         guard let path = try? ObsidianStyleFiles.snippetPath(named: name),
               (try? fileExists(path)) == true,
               let snapshot = try? read(path, maximumBytes: ObsidianStyleFiles.maximumSnippetBytes) else { return nil }
-        return String(decoding: snapshot.data, as: UTF8.self)
+        return ObsidianStyleFiles.styleSheet(from: snapshot.data)
     }
 }
 
@@ -184,7 +191,7 @@ public struct ObsidianThemeInstaller: Sendable {
 
     public func directory() async throws -> [ObsidianThemeDirectoryEntry] {
         let data = try await download(Self.directoryAddress, maximumBytes: Self.maximumDirectoryBytes) ?? Data()
-        guard let entries = try? JSONDecoder().decode([ObsidianThemeDirectoryEntry].self, from: data) else {
+        guard let entries = CommunityDirectoryEntryList<ObsidianThemeDirectoryEntry>.entries(in: data) else {
             throw GraphiteError.invalidFile("Obsidian's list of community themes could not be read.")
         }
         return entries.filter { entry in CommunityPluginInstaller.isUsableRepository(entry.repo) && ObsidianStyleFiles.isUsableName(entry.name) }

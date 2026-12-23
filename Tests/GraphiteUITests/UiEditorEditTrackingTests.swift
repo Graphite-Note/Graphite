@@ -5,8 +5,8 @@
  * Description: Live Preview's edit tracking keeps blocks and styling in step with the text whichever path changed it.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -224,10 +224,36 @@ final class UiEditorEditTrackingTests: XCTestCase {
     func testABlockTypedAfterOtherTextIsFoundAtOnce() {
         assertBlocksMatchAScan(afterTyping: "![[A.png]]", over: NSRange(location: 5, length: 0), in: "Text \n\n---\n")
         assertBlocksMatchAScan(afterTyping: "%%", over: NSRange(location: 5, length: 0), in: "Text \n\n---\n\n%%\n")
+        // The last character of a marker opens or closes an HTML comment over the lines between.
+        assertBlocksMatchAScan(afterTyping: "-", over: NSRange(location: 3, length: 0), in: "<!-\n\n---\n\n-->\n")
+        assertBlocksMatchAScan(afterTyping: ">", over: NSRange(location: 23, length: 0), in: "<!--\n\n![[A.png]]\n\nend--\n")
         assertBlocksMatchAScan(afterTyping: "|", over: NSRange(location: 1, length: 0), in: "ab\n--|--\n")
         assertBlocksMatchAScan(afterTyping: ">", over: NSRange(location: 7, length: 0), in: "</table\n\n---\n")
         // The `---` under a line that comes to end in `$$` is a rule, not its underline.
         assertBlocksMatchAScan(afterTyping: "", over: NSRange(location: 13, length: 3), in: "Energy $$E$$ and\n---\n")
+    }
+
+    /// The formula or the `---` below was drawn, or left undrawn, until some other edit scanned the note.
+    func testAMarkThatChangesWhatTheLinesBelowAreInIsFoundAtOnce() {
+        // A backtick takes `$$` into code, or gives it back.
+        assertBlocksMatchAScan(afterTyping: "", over: NSRange(location: 5, length: 1), in: "> `$$``\ntext\n$$\n\n---\n")
+        assertBlocksMatchAScan(afterTyping: "`", over: NSRange(location: 0, length: 0), in: "`c$$`\ntext\n![[A.png]]\n$$\n")
+        // `$$x$$$` is text, which a callout above it takes in.
+        assertBlocksMatchAScan(afterTyping: "$", over: NSRange(location: 25, length: 0), in: "> [!note] Title\n> x\n$$x$$\n\n---\n")
+        assertBlocksMatchAScan(afterTyping: "a", over: NSRange(location: 0, length: 0), in: "~`~~\n---\n")
+        // A formula without an end keeps the comment in it.
+        assertBlocksMatchAScan(afterTyping: "x", over: NSRange(location: 15, length: 0), in: "$$\n```\n$$\n$$\ndeep\n%% c %%")
+    }
+
+    /// Each letter typed on a line that names `$$` as code scanned the whole note, 160 ms a key in a very long one.
+    func testTypingAWordBesideDollarsInCodeMovesBlocksWithoutFindingThemAgain() {
+        let source = "Write `$$` around it.\n\n$$\nx\n$$\n"
+        let (newText, typing) = edit(source, replacing: NSRange(location: 3, length: 0), with: "a")
+        XCTAssertNotNil(LivePreviewBlockShifting.entries(textState(for: source).blockEntries, across: typing, sourceBeforeEdit: source as NSString, source: newText))
+        assertBlocksMatchAScan(afterTyping: "a", over: NSRange(location: 3, length: 0), in: source)
+        // A letter between two dollars, or after a backslash, changes what they are.
+        assertBlocksMatchAScan(afterTyping: "a", over: NSRange(location: 5, length: 0), in: "a `b`$$\ntext\n$$\n\n---\n")
+        assertBlocksMatchAScan(afterTyping: "a", over: NSRange(location: 6, length: 0), in: "a `b`$$\ntext\n$$\n\n---\n")
     }
 
     /// Thousands of made-up edits of made-up notes: whenever the blocks are moved, they are where a scan finds them.
@@ -235,8 +261,8 @@ final class UiEditorEditTrackingTests: XCTestCase {
         let lines = ["", "", "Text here", "Energy is $$", "Energy $$E$$ and", "$$", "x = 1", "- item", "- $N = 4$ stages", "- `code` first", "  - nested $p$",
                      "- see [[Note|name]]", "1. one", "- [ ] task", "| a | b |", "| --- | --- |", "--|--", "a | b", "---", "```", "    ```", "> [!tip] Title",
                      "> body", "> with $C_L$", "> - `code` item", "> quote", "![[Picture.png]]", "text ![[A.png]] ![[B.png]]", "%% hidden %%", "%%", "# Heading", "**Bold.** text", "~~~",
-                     "<table>", "</table>", "    indented", "==="]
-        let insertions = ["a", " ", "$", "$$", "`", "```", "|", "-", "- ", "# ", ">", "> ", "%", "%%", "![[A.png]]", "]]", "1", ".", "~", "=", "<", "\t", "word", "the "]
+                     "<table>", "</table>", "    indented", "===", "<!--", "text -->", "a <!-- b --> c", "> <!-- quoted", "> --> on"]
+        let insertions = ["a", " ", "$", "$$", "`", "```", "|", "-", "- ", "# ", ">", "> ", "%", "%%", "![[A.png]]", "]]", "1", ".", "~", "=", "<", "\t", "word", "the ", "<!--", "-->", "<!-- x -->"]
         var generator = SeededRandomNumberGenerator(seed: 7)
         var movedCount = 0
         for _ in 0..<6_000 {
@@ -298,6 +324,9 @@ final class UiEditorEditTrackingTests: XCTestCase {
         assertBlocksMatchAScan(afterTyping: "$$", over: NSRange(location: 18, length: 0), in: source)
         // A line break typed in the callout.
         assertBlocksMatchAScan(afterTyping: "\n", over: NSRange(location: 20, length: 0), in: source)
+        // Code left open above it in the same quote, which makes its comment text: in the callout's lines alone it is one.
+        let belowOpenCode = "> ```\n> [!tip] Title\n> %% hidden %%\n> body"
+        assertBlocksMatchAScan(afterTyping: "y", over: NSRange(location: (belowOpenCode as NSString).length, length: 0), in: belowOpenCode)
     }
 
     // MARK: Taps (F185, F172)

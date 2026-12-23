@@ -6,8 +6,8 @@
  *              device taken instead of fetched, each file checked by its SHA-256.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -168,13 +168,20 @@ public struct AddOnPackStore: Sendable {
     }
 
     /// A dropped connection, a timeout or a busy server can go away on its own; no connection at all, a cancelled
-    /// download, a refusal or a file that is not the pack's will not.
+    /// download, a full disk, a refusal or a file that is not the pack's will not.
     static func isWorthAskingAgain(_ error: Error) -> Bool {
         if let urlError = error as? URLError {
-            return ![URLError.Code.cancelled, .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(urlError.code)
+            let lastingCodes: [URLError.Code] = [.cancelled, .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff]
+            return !isAboutThisDevicesFiles(urlError) && !lastingCodes.contains(urlError.code)
         }
         if case let InstallError.unexpectedResponse(_, statusCode) = error { return statusCode == 429 || statusCode >= 500 }
         return false
+    }
+
+    /// Whether a download stopped because this device could not keep the file, on a full disk say: `URLSession` gives
+    /// that as a `URLError` too, though the connection was fine.
+    public static func isAboutThisDevicesFiles(_ error: URLError) -> Bool {
+        [URLError.Code.cannotCreateFile, .cannotOpenFile, .cannotCloseFile, .cannotWriteToFile, .cannotRemoveFile, .cannotMoveFile].contains(error.code)
     }
 
     /// Removes the pack's files from the device. It is downloaded again when next needed.

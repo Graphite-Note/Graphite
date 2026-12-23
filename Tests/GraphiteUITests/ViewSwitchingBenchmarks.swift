@@ -111,7 +111,7 @@ extension PerformanceBenchmarkTests {
         #if os(macOS)
         if let countedFileTree, countedFileTree.window === window { return countedFileTree.numberOfRows }
         func fileTree(in view: NSView) -> FileTreeOutlineView? {
-            (view as? FileTreeOutlineView) ?? view.subviews.lazy.compactMap(fileTree).first
+            (view as? FileTreeOutlineView) ?? view.subviews.lazy.map(fileTree).first { found in found != nil } ?? nil
         }
         countedFileTree = window.contentView.flatMap(fileTree)
         return countedFileTree?.numberOfRows ?? 0

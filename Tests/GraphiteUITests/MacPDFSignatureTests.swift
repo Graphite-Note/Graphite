@@ -6,13 +6,14 @@
  *              the iPad's editable ink, and moved, resized and deleted by the Sign tool, each one step of the history.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
 import XCTest
 import AppKit
+import SwiftUI
 import PDFKit
 import PencilKit
 import GraphiteCore
@@ -89,11 +90,78 @@ final class MacPDFSignatureTests: XCTestCase {
         XCTAssertTrue(PDFSignatureStore.directory(in: ApplicationFolders(cachesFolder: nil, applicationSupportFolder: store.directory)).path.hasSuffix("/Signatures"))
     }
 
+    /// A pane that opens narrow shows its tools as one menu and never the Sign menu, which read the signatures: the menu
+    /// offered only to create one.
+    func testTheToolMenuOfANarrowPaneReadsTheSignaturesKept() async throws {
+        let store = try makeStore()
+        let kept = try store.save(try signatureDrawing(), madeAt: Date(timeIntervalSince1970: 100))
+        let reopened = PDFSignatureStore(directory: store.directory)
+        let row = PDFMarkupRowContent(toolbar: PDFMarkupToolbar(), style: .constant(.highlight(.green)), inkStyle: .constant(.default),
+                                      shapeStyle: .constant(.default), textFormat: PDFMarkupTextFormatSource(boxFormat: nil, applyToBox: nil),
+                                      markSelection: { _ in }, folding: .tools)
+        let hostingView = NSHostingView(rootView: row.environment(\.pdfSignatureStore, reopened))
+        hostingView.frame = CGRect(x: 0, y: 0, width: 360, height: PDFMarkupToolbarRow.rowHeight)
+        let window = NSWindow(contentRect: hostingView.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        window.showInvisibly()
+        defer { window.orderOut(nil) }
+        hostingView.layoutSubtreeIfNeeded()
+        try await waitUntil("the signatures kept are read") { !reopened.signatures.isEmpty }
+        XCTAssertEqual(reopened.signatures.map(\.id), [kept.id])
+    }
+
     func testTheSheetsCanvasDrawsFromItsTopLeftCornerAsPencilKitDoes() throws {
         let drawing = try signatureDrawing()
         // Drawn from 40 to 60 points above the canvas's bottom edge: 100 to 120 points below its top.
         XCTAssertEqual(drawing.strokes[1].renderBounds.midY, MacPDFSignatureSheet.canvasSize.height - 40, accuracy: 2)
         XCTAssertNil(MacSignatureDrawing().drawing(inCanvasOf: MacPDFSignatureSheet.canvasSize, creationDate: Date()), "Nothing drawn, nothing to keep.")
+    }
+
+    /// The PDF behind the sheet redraws it when it is saved or changed, which can happen in the middle of a stroke.
+    func testASheetRedrawnDuringAStrokeKeepsTheStrokeWhole() throws {
+        /// The sheet's canvas under something that changes, as the PDF's pane does.
+        struct RedrawnCanvas: View {
+            let version: Int
+            @State private var signature = MacSignatureDrawing()
+
+            var body: some View {
+                VStack {
+                    Text("\(version)")
+                    MacSignatureCanvas(signature: $signature).frame(width: 440, height: 160)
+                }
+            }
+        }
+        func canvas(in view: NSView) -> MacSignatureCanvasView? {
+            (view as? MacSignatureCanvasView) ?? view.subviews.lazy.map { subview in canvas(in: subview) }.first { found in found != nil } ?? nil
+        }
+        let hostingView = NSHostingView(rootView: RedrawnCanvas(version: 1))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        func settle() {
+            for _ in 0..<5 {
+                hostingView.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+        }
+        func mouse(_ type: NSEvent.EventType, at horizontalPosition: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: horizontalPosition, y: 100), modifierFlags: [],
+                                             timestamp: horizontalPosition, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                             clickCount: 1, pressure: 1))
+        }
+        settle()
+        let canvasView = try XCTUnwrap(canvas(in: hostingView))
+        canvasView.mouseDown(with: try mouse(.leftMouseDown, at: 50))
+        canvasView.mouseUp(with: try mouse(.leftMouseUp, at: 70))
+        settle()
+        canvasView.mouseDown(with: try mouse(.leftMouseDown, at: 150))
+        canvasView.mouseDragged(with: try mouse(.leftMouseDragged, at: 160))
+        hostingView.rootView = RedrawnCanvas(version: 2)
+        settle()
+        canvasView.mouseUp(with: try mouse(.leftMouseUp, at: 180))
+        settle()
+        XCTAssertEqual(canvasView.strokes.map(\.count), [2, 3], "Two strokes, the second from where it began.")
     }
 
     // MARK: The placement's frame
@@ -218,6 +286,75 @@ final class MacPDFSignatureTests: XCTestCase {
         XCTAssertEqual(try pageDrawing(of: fixture).strokes.count, 1, "The other ink stays.")
         fixture.session.undoManager.undo()
         XCTAssertEqual(try pageDrawing(of: fixture).strokes.count, 3)
+    }
+
+    /// A notebook imported until December 2026 has one date for all the handwriting of a page, as a placed signature has: a
+    /// click on a word selected the whole page, to be moved or deleted as one signature.
+    func testThePressOnAnImportedPagesHandwritingSelectsNoSignature() throws {
+        let fixture = try XCTUnwrap(openedHarness)
+        let imported = [20.0, 60, 100].map { height in
+            PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: (0..<12).map { sampleIndex in
+                PKStrokePoint(location: CGPoint(x: 20 + Double(sampleIndex) * 8, y: height), timeOffset: Double(sampleIndex) * 0.008,
+                              size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }, creationDate: Date(timeIntervalSince1970: 1)))
+        }
+        let signatureFrame = try placeSignature(in: fixture)
+        try fixture.step {
+            let ink = try fixture.session.pointerInk(on: fixture.page, cached: nil)
+            _ = try fixture.session.replacePointerInk(ink, with: PKDrawing(strokes: ink.drawing.strokes + imported), on: fixture.page, actionName: "Import")
+        }
+        XCTAssertTrue(try XCTUnwrap(fixture.tools).handleKeyDown(try fixture.key("\u{1B}", keyCode: 53)))
+
+        try fixture.drag(through: [pagePoint(CGPoint(x: 60, y: 60))])
+        XCTAssertNil(fixture.tools?.signatures?.selectedFrame)
+
+        let onTheSignature = try XCTUnwrap(try pageDrawing(of: fixture).strokes.first?.path.first?.location)
+        try fixture.drag(through: [pagePoint(onTheSignature)])
+        XCTAssertEqual(try XCTUnwrap(fixture.tools?.signatures?.selectedFrame).minX, signatureFrame.minX, accuracy: 1, "A signature on the same page is still one.")
+    }
+
+    /// The signature stayed selected on the page as it was before another device wrote there: Delete wrote that page's ink
+    /// over the other device's, and none of the page's ink could be changed any more.
+    func testTheSelectedSignatureIsDeletedWithoutTheInkAnotherDeviceWroteMeanwhile() async throws {
+        let fixture = try XCTUnwrap(openedHarness)
+        let frame = try placeSignature(in: fixture)
+        try await fixture.session.takeVersionOfAnotherDevice { otherDevice in
+            let page = try XCTUnwrap(otherDevice.document.page(at: 0))
+            let line = try XCTUnwrap(PDFPointerInk.stroke(through: [
+                PDFPointerInkSample(pagePoint: CGPoint(x: 50, y: 550), timeSeconds: 0), PDFPointerInkSample(pagePoint: CGPoint(x: 350, y: 550), timeSeconds: 1),
+            ], style: .default, coordinates: try PDFPointerInk.coordinates(of: page.bounds(for: .cropBox)), creationDate: Date(timeIntervalSince1970: 1)))
+            _ = try otherDevice.addPointerStroke(line, on: page, to: try otherDevice.pointerInk(on: page, cached: nil))
+        }
+        XCTAssertEqual(try XCTUnwrap(fixture.tools?.signatures?.selectedFrame).minX, frame.minX, accuracy: 0.5, "It stays selected.")
+        XCTAssertTrue(try fixture.pressDelete())
+
+        let page = try XCTUnwrap(fixture.session.document.page(at: 0))
+        XCTAssertEqual(page.annotations.filter { annotation in annotation.type == "Ink" }.count, 1, "The other device's line stays.")
+        let group = try XCTUnwrap(PDFInkGroups.editableGroup(on: page), "It can still be changed.")
+        XCTAssertEqual(try PKDrawing(data: group.record.drawingData).strokes.count, 1)
+        fixture.session.undoManager.undo()
+        XCTAssertEqual(try PDFSession.editableInk(on: page).drawing.strokes.count, 3, "Undo brings the signature back beside it.")
+    }
+
+    /// With the PDF on both sides of a split, the other side's frame stayed where the signature was, and a drag on that side
+    /// moved it by as much too far.
+    func testASignatureMovedOnTheOtherSideOfASplitIsDraggedFromWhereItIs() throws {
+        let fixture = try XCTUnwrap(openedHarness)
+        let frame = try placeSignature(in: fixture)
+        let creationDate = try XCTUnwrap(try pageDrawing(of: fixture).strokes.first?.path.creationDate)
+        try fixture.step {
+            let ink = try fixture.session.pointerInk(on: fixture.page, cached: nil)
+            let moved = PDFSignatureInk.drawing(ink.drawing, movingStrokesCreatedAt: creationDate, from: frame, to: frame.offsetBy(dx: 0, dy: 100))
+            _ = try fixture.session.replacePointerInk(ink, with: moved, on: fixture.page, actionName: "Move Signature")
+        }
+        let onItsInk = try XCTUnwrap(try pageDrawing(of: fixture).strokes.first?.path.first?.location)
+        try fixture.drag(through: [pagePoint(CGPoint(x: frame.midX, y: frame.midY)), pagePoint(CGPoint(x: frame.midX + 50, y: frame.midY))])
+        XCTAssertEqual(try XCTUnwrap(try pageDrawing(of: fixture).strokes.first?.path.first?.location.x), onItsInk.x, accuracy: 0.5,
+                       "Nothing is where it was before.")
+        try fixture.drag(through: [pagePoint(onItsInk), pagePoint(CGPoint(x: onItsInk.x + 20, y: onItsInk.y))])
+        let dragged = try XCTUnwrap(fixture.tools?.signatures?.selectedFrame)
+        XCTAssertEqual(dragged.minX, frame.minX + 20, accuracy: 1)
+        XCTAssertEqual(dragged.minY, frame.minY + 100, accuracy: 1)
     }
 
     func testASignatureIsSavedAsEditableInk() async throws {

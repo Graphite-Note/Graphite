@@ -6,8 +6,8 @@
  *              ticked on the other, and reminders brought into a note as tasks.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -100,6 +100,7 @@ extension WorkspaceModel {
             }
             session.apply(BlockInsertion.edit(inserting: tasks, into: session.text, at: session.selection))
         } catch { errorMessage = CalendarFailureWording.words(for: error, doing: .readingReminders) }
+        await saveInsertion(in: session)
     }
 
     // MARK: Keeping linked tasks and reminders ticked alike
@@ -215,7 +216,7 @@ extension WorkspaceModel {
     /// change since it was read.
     private func applyToLinkedNote(_ edit: MarkdownTextEdit, at path: VaultPath, expectedText: String) async throws {
         if let session = openNoteTakingChanges(at: path) {
-            guard session.text == expectedText else { return } // Typed meanwhile: the next update ticks it.
+            guard session.text.isExactly(expectedText) else { return } // Typed meanwhile: the next update ticks it.
             // Reminders ticks a task while the person writes elsewhere in the note: the cursor and the page stay there.
             session.apply(edit.keepingSelection(session.selection))
             try await saveChange(in: session)
@@ -223,7 +224,7 @@ extension WorkspaceModel {
         }
         guard let vaultStore = store else { return }
         let snapshot = try await vaultStore.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
-        guard let decoded = NoteTextEncoding.decode(snapshot.data), decoded.text == expectedText else { return } // Changed meanwhile: next time.
+        guard let decoded = NoteTextEncoding.decode(snapshot.data), decoded.text.isExactly(expectedText) else { return } // Changed meanwhile: next time.
         let editedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
         _ = try await vaultStore.save(NoteTextEncoding.encode(editedText, hasByteOrderMark: decoded.hasByteOrderMark), at: path,
                                       expecting: .revision(snapshot.revision))

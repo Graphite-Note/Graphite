@@ -5,8 +5,8 @@
  * Description: Plugin lists, manifests, inventory and the vault bridge's answers.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 10/11/2026
+ * Version: 0.12
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -180,6 +180,22 @@ final class CommunityPluginTests: XCTestCase {
         XCTAssertEqual(package.styles, "")
     }
 
+    func testAPluginInSeveralFoldersIsListedOnceFromTheFolderWithItsName() async throws {
+        // A copy a person or iCloud left beside the plugin's folder: both were loaded, and the last one ran.
+        for folderName in ["another copy", "sample", "sample 2"] {
+            try write(sampleManifest, to: ".obsidian/plugins/\(folderName)/manifest.json")
+            try write("module.exports = {};", to: ".obsidian/plugins/\(folderName)/main.js")
+        }
+        let listed = try await VaultStore(root: vault).installedCommunityPlugins()
+        XCTAssertEqual(listed.plugins.map(\.folder.name), ["sample"])
+        XCTAssertEqual(listed.unreadableFolders.map(\.folder.name), ["another copy", "sample 2"])
+        XCTAssertEqual(Set(listed.unreadableFolders.map(\.reason)), ["This folder holds the same plugin as “sample”, which is the one used."])
+
+        try FileManager.default.removeItem(at: vault.appendingPathComponent(".obsidian/plugins/sample"))
+        let listedWithoutIt = try await VaultStore(root: vault).installedCommunityPlugins()
+        XCTAssertEqual(listedWithoutIt.plugins.map(\.folder.name), ["sample 2"], "Without a folder of its name, the last one is used.")
+    }
+
     func testPluginFoldersMacOSMarksHiddenAreListedAsObsidianListsThem() async throws {
         // HUNT-322: in the real iCloud vault everything inside `.obsidian` has the hidden
         // mark (`UF_HIDDEN`), and Graphite listed no plugin at all.
@@ -336,6 +352,30 @@ final class CommunityPluginTests: XCTestCase {
         for repository in ["owner", "owner/", "/name", "owner/name/extra", "../name", "owner/..", "owner/na me"] {
             XCTAssertFalse(CommunityPluginInstaller.isUsableRepository(repository), repository)
         }
+    }
+
+    /// The field took `owner/name` only: with the page's address pasted, Install stayed off without a word.
+    func testARepositoryIsFoundInItsAddressOnGitHub() {
+        for text in ["owner/name", " owner/name\n", "https://github.com/owner/name", "http://www.GitHub.com/owner/name/", "github.com/owner/name.git",
+                     "https://github.com/owner/name?tab=readme-ov-file#install"] {
+            XCTAssertEqual(CommunityPluginInstaller.repository(typedAs: text), "owner/name", text)
+        }
+        for text in ["", "owner", "https://example.com/owner/name", "https://github.com/owner", "owner/name/issues"] {
+            XCTAssertNil(CommunityPluginInstaller.repository(typedAs: text), text)
+        }
+    }
+
+    /// One entry without an author kept the whole directory, thousands of plugins, from being listed.
+    func testAnEntryThatCannotBeReadLeavesTheOthersOfTheDirectory() {
+        let directory = Data(#"""
+        [{"id": "first", "name": "First", "author": "a", "description": "One.", "repo": "a/first"},
+         {"id": "no-author", "name": "No author", "description": "Two.", "repo": "a/second"},
+         null, 7,
+         {"id": "last", "name": "Last", "author": "b", "description": "Three.", "repo": "b/last"}]
+        """#.utf8)
+        XCTAssertEqual(CommunityPluginInstaller.usableEntries(in: directory)?.map(\.id), ["first", "last"])
+        XCTAssertNil(CommunityPluginInstaller.usableEntries(in: Data("{\"message\": \"Not found\"}".utf8)), "Something else than a list is told.")
+        XCTAssertNil(CommunityPluginInstaller.usableEntries(in: Data(#"[{"identifier": "first"}]"#.utf8)), "A list of another form is told, not shown as empty.")
     }
 
     func testDirectorySearchPutsThePluginWithThatNameFirst() {

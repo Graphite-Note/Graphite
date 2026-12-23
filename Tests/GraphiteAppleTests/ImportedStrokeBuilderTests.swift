@@ -6,8 +6,8 @@
  *              every ink, and the samples are the control points as planned.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 02/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 import XCTest
 import CoreGraphics
@@ -192,6 +192,34 @@ final class ImportedStrokeBuilderTests: XCTestCase {
             let savedStroke = try XCTUnwrap(PDFPageInkTracker.portableStroke(for: stroke, name: "stroke", coordinates: coordinates))
             XCTAssertEqual(savedStroke.width, drawnWidth, accuracy: max(0.3, drawnWidth * 0.06), "\(inkType.rawValue) of point size \(pointSize)")
         }
+    }
+
+    /// The Mac's Sign tool leaves imported handwriting alone; the timing is all that tells it, also after a save.
+    func testImportedInkIsToldByItsTimingAlsoReadBack() throws {
+        let imported = try [40.0, 80, 120].map { height in
+            try built(straightStroke(.pen, width: 2, from: CGPoint(x: 20, y: height), to: CGPoint(x: 200, y: height)))
+        }
+        // Made by a mouse that reports 125 times a second, as evenly as one does.
+        let drawn = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: (0..<20).map { sampleIndex in
+            PKStrokePoint(location: CGPoint(x: 20 + Double(sampleIndex) * 5, y: 160), timeOffset: Double(sampleIndex) * 0.008 + (sampleIndex % 3 == 1 ? 0.00005 : 0),
+                          size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }, creationDate: creationDate))
+        let readBack = try PKDrawing(data: PKDrawing(strokes: imported + [drawn]).dataRepresentation()).strokes
+        XCTAssertTrue(ImportedInkRecognition.areImported(imported))
+        XCTAssertTrue(ImportedInkRecognition.areImported(Array(readBack.prefix(3))))
+        XCTAssertTrue(ImportedInkRecognition.areImported(readBack), "One stroke the eraser cut does not make the page a signature.")
+        XCTAssertFalse(ImportedInkRecognition.areImported([drawn]))
+        XCTAssertFalse(ImportedInkRecognition.areImported([]))
+    }
+
+    /// PencilKit stores times in single precision, which is coarser the longer the stroke goes on.
+    func testALongImportedStrokeIsToldAfterASave() throws {
+        let samples = (0..<5_000).map { sampleIndex in
+            ImportedStrokeSample(location: CGPoint(x: Double(sampleIndex % 500), y: Double(sampleIndex / 500) * 10), width: 2, force: nil,
+                                 azimuthRadians: nil, altitudeRadians: nil)
+        }
+        let stroke = try built(ImportedStroke(ink: .pen, color: black, samples: samples, outline: nil))
+        XCTAssertTrue(ImportedInkRecognition.areImported(try PKDrawing(data: PKDrawing(strokes: [stroke]).dataRepresentation()).strokes))
     }
 
     func testSamplesThatAreNotFiniteAreLeftOut() throws {

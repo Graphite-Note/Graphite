@@ -5,8 +5,8 @@
  * Description: Puts a backslash before the characters of a web page's text that Markdown would read as its own marks.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -120,23 +120,9 @@ struct PastedTextEscaping {
     /// part of it.
     private mutating func findVerbatimText() {
         if units.contains(Self.unit("$")) {
-            let text = String(decoding: units, as: UTF16.self)
-            for formula in MarkdownInlineMathSyntax.formulas(in: text, range: NSRange(location: 0, length: units.count)) {
-                keepVerbatim(formula.range.location..<NSMaxRange(formula.range))
-            }
+            for formula in PastedFormulas.ranges(in: units, outside: ownCodeRanges()) { keepVerbatim(formula.location..<NSMaxRange(formula)) }
         }
-        // The converter's own code: from the end of one run of backticks to the next as long.
-        var codeStart: Int?, codeMarkLength = 0
-        for run in runs(of: [Self.backtick]) where !run.isText {
-            if let start = codeStart {
-                guard run.range.count == codeMarkLength else { continue }
-                keepVerbatim(start..<run.range.lowerBound)
-                codeStart = nil
-            } else {
-                codeStart = run.range.upperBound
-                codeMarkLength = run.range.count
-            }
-        }
+        for codeRange in ownCodeRanges() { keepVerbatim(codeRange) }
         var location = 0
         while location + 1 < units.count {
             let start = location
@@ -154,6 +140,23 @@ struct PastedTextEscaping {
             keepVerbatim(start..<end)
             location = max(location, end)
         }
+    }
+
+    /// The converter's own code: from the end of one run of backticks to the next as long.
+    private func ownCodeRanges() -> [Range<Int>] {
+        var ranges: [Range<Int>] = []
+        var codeStart: Int?, codeMarkLength = 0
+        for run in runs(of: [Self.backtick]) where !run.isText {
+            if let start = codeStart {
+                guard run.range.count == codeMarkLength else { continue }
+                ranges.append(start..<run.range.lowerBound)
+                codeStart = nil
+            } else {
+                codeStart = run.range.upperBound
+                codeMarkLength = run.range.count
+            }
+        }
+        return ranges
     }
 
     // MARK: Line starts
@@ -404,5 +407,36 @@ private extension UTF16.CodeUnit {
              .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol: return true
         default: return false
         }
+    }
+}
+
+/// The formulas in a paragraph a page or a copy from the reading view gives as text.
+private enum PastedFormulas {
+    private static let dollar = UInt16(UInt8(ascii: "$")), backslash = UInt16(UInt8(ascii: "\\")), hyphen = UInt16(UInt8(ascii: "-"))
+
+    /// Each `$…$` and `$$…$$` of `units`, dollars included. A dollar in code opens no formula, and none goes over code.
+    static func ranges(in units: [UInt16], outside codeRanges: [Range<Int>]) -> [NSRange] {
+        var searchedUnits = units
+        for codeRange in codeRanges {
+            for location in codeRange where units[location] == dollar { searchedUnits[location] = hyphen }
+        }
+        let codeRangeSet = SortedRangeSet(codeRanges.map { codeRange in NSRange(location: codeRange.lowerBound, length: codeRange.count) })
+        let inlineFormulas = MarkdownInlineMathSyntax.formulas(in: String(decoding: searchedUnits, as: UTF16.self), range: NSRange(location: 0, length: units.count))
+        return (inlineFormulas.map(\.range) + displayRanges(in: searchedUnits)).filter { formula in !codeRangeSet.intersects(formula) }
+    }
+
+    /// Each `$$…$$`, which may go over lines.
+    private static func displayRanges(in units: [UInt16]) -> [NSRange] {
+        var formulas: [NSRange] = []
+        var openingStart: Int?
+        var location = 0
+        while location + 1 < units.count {
+            if units[location] == backslash { location += 2; continue }
+            guard units[location] == dollar, units[location + 1] == dollar else { location += 1; continue }
+            if let start = openingStart { formulas.append(NSRange(location: start, length: location + 2 - start)) }
+            openingStart = openingStart == nil ? location : nil
+            location += 2
+        }
+        return formulas
     }
 }

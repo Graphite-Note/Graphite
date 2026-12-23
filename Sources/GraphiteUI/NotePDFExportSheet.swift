@@ -7,8 +7,8 @@
  *              that saves the PDF where the person picks.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/10/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -45,7 +45,7 @@ struct NotePDFExportSheet: View {
                 }
             }
         }
-        .fileExporter(isPresented: isSaving, document: savingDocument, contentType: .pdf, defaultFilename: export.title) { result in
+        .fileExporter(isPresented: isSaving, document: savingDocument, contentType: .pdf, defaultFilename: export.fileName) { result in
             export.finishSaving(result)
             if case .success = result { dismiss() }
         }
@@ -115,7 +115,8 @@ private struct NotePDFOptionsForm: View {
 
     var body: some View {
         Form {
-            Section { NotePDFPreviewStrip(pages: export.previewPages, isPreparing: export.isPreparingPreview) }
+            Section { NotePDFPreviewStrip(pages: export.previewPages, isPreparing: export.isPreparingPreview, hasFailed: export.hasPreviewFailed,
+                                          tryAgain: export.startPreview) }
             Section("Page") {
                 Picker("Page Size", selection: $export.options.pageSize) {
                     ForEach(NotePDFPageSize.allCases) { size in Text(size.title).tag(size) }
@@ -143,10 +144,18 @@ private struct NotePDFOptionsForm: View {
 private struct NotePDFPreviewStrip: View {
     let pages: [NotePDFPreviewPage]
     let isPreparing: Bool
+    let hasFailed: Bool
+    let tryAgain: () -> Void
 
     var body: some View {
         HStack(spacing: 16) {
-            if pages.isEmpty {
+            if hasFailed {
+                VStack(spacing: 12) {
+                    Label("The preview could not be drawn.", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+                    Button("Try Again", action: tryAgain)
+                }
+                .frame(maxWidth: .infinity, minHeight: NotePDFExport.previewPageHeight)
+            } else if pages.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, minHeight: NotePDFExport.previewPageHeight)
             } else {
                 ForEach(pages) { page in

@@ -17,14 +17,14 @@ import Foundation
 /// and `<sup>` lower and raise their text, `<kbd>` and `<code>` are code, `<ins>` underlines,
 /// `<b>`, `<i>`, `<s>` and `<strike>` are the styles their Markdown marks give, with or without
 /// attributes (`<b class="key">`), and `<a href="https://…">` is a link: those were printed as
-/// written (reported 2026-12-13, #412). A `<span>` colours its text or its background
-/// (`markingColorSpans`). `<span>`, `<font>`, `<small>` and `<big>` draw their text
+/// written (reported 2026-12-13, #412). A `<span>` colours its text or its background, and a `<mark>`
+/// with a background of its own takes that instead of the highlight's (`markingColorSpans`). `<span>`, `<font>`, `<small>` and `<big>` draw their text
 /// in the size and color they give it (`ReadingInlineHTMLStyle`), and so do `<div>`, `<p>` and
 /// `<center>` opened and closed on one line; their tags are never shown. Such a tag alone on a
 /// line before a blank line, a wrapper around the blocks that follow, is hidden, as Obsidian's
 /// reading view draws it, a section of its own. A `<div>` that opens an HTML block over
 /// several lines stays as written, as Markdown is not read inside it (`InlineHTMLStyleTags`).
-/// A `<table>` on lines of its own becomes a Markdown table (`HTMLTableSyntax`). Code, fenced
+/// A `<table>` on lines of its own was made a Markdown table before (`HTMLTableSyntax`). Code, fenced
 /// or in a span, is left as written. The reading view and Live Preview's rendered blocks both
 /// read the result through `ReadingMarkers`.
 enum ReadingInlineHTML {
@@ -33,7 +33,7 @@ enum ReadingInlineHTML {
 
     static func prepared(_ writtenMarkdown: String) -> String {
         guard writtenMarkdown.contains("<") else { return writtenMarkdown }
-        let markdown = markingColorSpans(in: HTMLTableSyntax.markdownTables(in: writtenMarkdown))
+        let markdown = markingColorSpans(in: writtenMarkdown)
         let source = markdown as NSString
         let wholeText = NSRange(location: 0, length: source.length)
         let matches = tagPattern.matches(in: markdown, range: wholeText)
@@ -169,10 +169,10 @@ enum ReadingInlineHTML {
 
 /// The constant patterns of `ReadingInlineHTML`; `StaticPatternTests` compiles every case.
 enum ReadingInlineHTMLPattern: String, StaticPatternSet {
-    /// A comment, a `<sub>` or `<sup>` pair (groups 1 and 2), `<br>` (group 3), or one tag of the
+    /// A comment on one line (those over several are gone before, `HTMLCommentsOverLines`), a `<sub>` or `<sup>` pair (groups 1 and 2), `<br>` (group 3), or one tag of the
     /// simple others, with or without attributes (group 4). The tags that size or colour text are
     /// `InlineHTMLStyleTags`'.
-    case tagPattern = #"<!--[\s\S]*?-->|<(sub|sup)>([^<\n]*)</\1>|(<br\h*/?>)|</?(mark|u|ins|kbd|code|b|strong|i|em|s|del|strike)(?:\s[^<>\n]*)?>"#
+    case tagPattern = #"<!--(?:-?>|[^\n]*?-->)|<(sub|sup)>([^<\n]*)</\1>|(<br\h*/?>)|</?(mark|u|ins|kbd|code|b|strong|i|em|s|del|strike)(?:\s[^<>\n]*)?>"#
     /// A link to an address with a scheme: its address and its text (groups 1 and 2).
     case linkTagPattern = #"<a\s[^<>\n]*?href\s*=\s*["']([a-z][a-z0-9+.-]*:[^"'\s<>]+)["'][^<>\n]*>([^<\n]*)</a>"#
 

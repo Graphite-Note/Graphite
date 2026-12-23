@@ -17,8 +17,6 @@ enum ImportedPictureImage {
         /// ImageIO does not decode the file, or the picture could not be drawn and encoded again.
         case notDecodable
         case cropUnusable
-        /// The smallest encoding tried, in bytes.
-        case tooLarge(byteCount: Int)
     }
 
     /// The longest side, in pixels, of a picture as decoded and as placed: a full page at about 7 pixels per point.
@@ -26,8 +24,6 @@ enum ImportedPictureImage {
     static let photographQuality = 0.92
     /// A crop this close to the whole image, in pixels, along each edge, is the whole image.
     static let wholeImageTolerancePixels = 0.5
-    /// How many smaller encodings are tried before a picture is refused as too large.
-    static let maximumEncodingAttempts = 4
     /// ImageIO's names of the two formats a `PDFPicture` holds (`UTType.jpeg` and `UTType.png`).
     private static let jpegTypeIdentifier = "public.jpeg"
     private static let pngTypeIdentifier = "public.png"
@@ -42,7 +38,9 @@ enum ImportedPictureImage {
         let shownSize: CGSize
     }
 
-    static func imageData(fromFile fileBytes: Data, for picture: ImportedPicture) throws(Failure) -> Data {
+    /// - Parameter maximumBytes: What the picture may take; only tests give another than the most a `PDFPicture` holds.
+    static func imageData(fromFile fileBytes: Data, for picture: ImportedPicture,
+                          maximumBytes: Int = PDFPicture.maximumImageBytes) throws(Failure) -> Data {
         guard let source = CGImageSourceCreateWithData(fileBytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(source) > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -55,12 +53,12 @@ enum ImportedPictureImage {
         let crop = try shownCrop(picture.cropRectangleInPixels, shownSize: shownSize)
         let fileFormat = fileFormat(of: fileBytes)
         if crop == nil, !picture.isFlippedHorizontally, !picture.isFlippedVertically, orientation == 1, fileFormat != .other,
-           max(storedWidth, storedHeight) <= maximumSidePixels, fileBytes.count <= PDFPicture.maximumImageBytes {
+           max(storedWidth, storedHeight) <= maximumSidePixels, fileBytes.count <= maximumBytes {
             return fileBytes
         }
         guard let image = decodedUpright(source, longestShownSide: max(storedWidth, storedHeight)) else { throw .notDecodable }
         return try encoded(ShownImage(image: image, fileFormat: fileFormat, shownSize: shownSize),
-                           crop: crop ?? CGRect(origin: .zero, size: shownSize), picture: picture)
+                           crop: crop ?? CGRect(origin: .zero, size: shownSize), picture: picture, maximumBytes: maximumBytes)
     }
 
     /// The crop in the image's shown pixels, or nil when it shows the whole image.
@@ -91,24 +89,25 @@ enum ImportedPictureImage {
     }
 
     /// The crop drawn into a bitmap of its size in decoded pixels (at most `maximumSidePixels`), encoded, and made
-    /// smaller until it fits `PDFPicture.maximumImageBytes`.
-    private static func encoded(_ shownImage: ShownImage, crop: CGRect, picture: ImportedPicture) throws(Failure) -> Data {
+    /// smaller until it takes no more than `maximumBytes`: each time at most nine tenths as wide and high, so it always
+    /// gets there, and no picture's size ends the import of its notebook.
+    private static func encoded(_ shownImage: ShownImage, crop: CGRect, picture: ImportedPicture, maximumBytes: Int) throws(Failure) -> Data {
         let decodedScale = Double(shownImage.image.width) / Double(shownImage.shownSize.width)
         var outputScale = min(decodedScale, Double(maximumSidePixels) / Double(max(crop.width, crop.height)))
         let isInsideImage = CGRect(origin: .zero, size: shownImage.shownSize).insetBy(dx: -wholeImageTolerancePixels, dy: -wholeImageTolerancePixels)
             .contains(crop)
         let encodesAsJPEG = shownImage.fileFormat == .jpeg && isInsideImage
-        var smallestByteCount = Int.max
-        for _ in 0..<maximumEncodingAttempts {
-            let pixelWidth = max(1, Int((crop.width * outputScale).rounded())), pixelHeight = max(1, Int((crop.height * outputScale).rounded()))
+        var pixelWidth = 0, pixelHeight = 0
+        repeat {
+            pixelWidth = max(1, Int((crop.width * outputScale).rounded()))
+            pixelHeight = max(1, Int((crop.height * outputScale).rounded()))
             guard let drawnImage = drawn(shownImage, crop: crop, pixelWidth: pixelWidth, pixelHeight: pixelHeight, picture: picture),
                   let imageData = encodedData(drawnImage, asJPEG: encodesAsJPEG) else { throw .notDecodable }
-            if imageData.count <= PDFPicture.maximumImageBytes { return imageData }
-            smallestByteCount = min(smallestByteCount, imageData.count)
+            if imageData.count <= maximumBytes { return imageData }
             // Bytes grow with the pixel count: shrink both sides by the square root of the excess, with room to spare.
-            outputScale *= 0.9 * (Double(PDFPicture.maximumImageBytes) / Double(imageData.count)).squareRoot()
-        }
-        throw .tooLarge(byteCount: smallestByteCount)
+            outputScale *= 0.9 * (Double(maximumBytes) / Double(imageData.count)).squareRoot()
+        } while max(pixelWidth, pixelHeight) > 1
+        throw .notDecodable // One pixel takes no more than a hundred bytes or so.
     }
 
     /// The crop of the image, stretched to the bitmap's size and flipped as planned.

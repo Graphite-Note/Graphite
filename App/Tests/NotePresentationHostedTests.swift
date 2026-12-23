@@ -6,11 +6,11 @@
  *              slides, Apple Pencil draws the laser and fading ink without moving them, and the marks show on a second
  *              screen's slide too and go when the slide changes. A touch on the corner controls is theirs, not the
  *              slide's. The keys are taken without a software keyboard, and the external display's scene accessory
- *              is registered while the presentation shows.
+ *              is registered while the presentation shows. The screen stays on while a window that presents shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -148,7 +148,7 @@ final class NotePresentationHostedTests: XCTestCase {
         let presentation = try await presentation()
         let window = try await show(NotePresentationScreen(presentation: presentation, end: {}))
         func responder(in view: UIView) -> PresentationKeyResponderView? {
-            (view as? PresentationKeyResponderView) ?? view.subviews.lazy.compactMap(responder(in:)).first
+            (view as? PresentationKeyResponderView) ?? view.subviews.lazy.map(responder(in:)).first { found in found != nil } ?? nil
         }
         let keys = try XCTUnwrap(responder(in: window))
         try await waitUntil("the presentation takes the keys") { keys.isFirstResponder }
@@ -156,7 +156,7 @@ final class NotePresentationHostedTests: XCTestCase {
         XCTAssertEqual(PresentationKeyResponderView.modifiers(of: [.shift, .alternate]), [.shift, .option])
 
         func accessoryController(in controller: UIViewController) -> PresentationSceneAccessoryController? {
-            (controller as? PresentationSceneAccessoryController) ?? controller.children.lazy.compactMap(accessoryController(in:)).first
+            (controller as? PresentationSceneAccessoryController) ?? controller.children.lazy.map(accessoryController(in:)).first { found in found != nil } ?? nil
         }
         let rootController = try XCTUnwrap(window.rootViewController)
         try await waitUntil("the accessory's controller appears") { accessoryController(in: rootController) != nil }
@@ -165,6 +165,27 @@ final class NotePresentationHostedTests: XCTestCase {
         window.isHidden = true
         window.rootViewController = nil
         try await waitUntil("the accessory goes with the presentation's screen") { !accessory.isRegistered }
+    }
+
+    /// Two windows present at once; one is closed in the app switcher, which says so to its scene only, and its views stay.
+    func testTheScreenStaysOnWhileAWindowThatPresentsShows() async throws {
+        var isAwake = false
+        let holds = ScreenAwakeHolds(isAwake: { isAwake }, setAwake: { awake in isAwake = awake })
+        let closedWindow = try await show(Color.clear)
+        let otherWindow = try await show(Color.clear)
+        let inClosedWindow = ScreenAwakeView(holds: holds)
+        let inOtherWindow = ScreenAwakeView(holds: holds)
+        closedWindow.addSubview(inClosedWindow)
+        XCTAssertTrue(isAwake)
+        otherWindow.addSubview(inOtherWindow)
+        inClosedWindow.sceneNoLongerShows()
+        XCTAssertTrue(isAwake, "The other window still presents.")
+        inOtherWindow.removeFromSuperview()
+        XCTAssertFalse(isAwake, "Its presentation ended.")
+        inClosedWindow.sceneShows()
+        XCTAssertTrue(isAwake, "Back from the background, the slide shows again.")
+        inClosedWindow.sceneNoLongerShows()
+        XCTAssertFalse(isAwake)
     }
 
     func testFingerSwipesAndTapsMoveBetweenTheSlides() async throws {

@@ -5,8 +5,8 @@
  * Description: Makes the atoms and environments of a formula from their LaTeX names.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 02/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -30,6 +30,26 @@ extension Math {
       "leadsto": "rightsquigarrow",
       "restriction": "upharpoonright",
       "AA": "angstrom",
+      // Graphite patch 27: other names of symbols above and below.
+      "owns": "ni",
+      "Join": "bowtie",
+      "centerdot": "cdot",
+      "Diamond": "lozenge",
+      "Doteq": "doteqdot",
+      "thicksim": "sim",
+      "thickapprox": "approx",
+      "varpropto": "propto",
+      "hslash": "hbar",
+      "And": "&",
+      "nobreakspace": " ",
+      "nleqslant": "nleq",
+      "ngeqslant": "ngeq",
+      "varsubsetneq": "subsetneq",
+      "varsupsetneq": "supsetneq",
+      "varsubsetneqq": "subsetneqq",
+      "varsupsetneqq": "supsetneqq",
+      "nshortmid": "nmid",
+      "nshortparallel": "nparallel",
     ]
 
     static let delimiters: [String: String] = [
@@ -89,8 +109,8 @@ extension Math {
     static let accents: [String: String] = [
       "grave": "\u{0300}",
       "acute": "\u{0301}",
-      "hat": "\u{0302}",  // In our implementation hat and widehat behave the same.
-      "tilde": "\u{0303}",  // In our implementation tilde and widetilde behave the same.
+      "hat": "\u{0302}",
+      "tilde": "\u{0303}",
       "bar": "\u{0304}",
       "breve": "\u{0306}",
       "dot": "\u{0307}",
@@ -146,7 +166,7 @@ extension Math {
       "omicron": Atom(type: .variable, nucleus: "\u{03BF}"),
       "pi": Atom(type: .variable, nucleus: "\u{03C0}"),
       "rho": Atom(type: .variable, nucleus: "\u{03C1}"),
-      "varsigma": Atom(type: .variable, nucleus: "\u{03C1}"),
+      "varsigma": Atom(type: .variable, nucleus: "\u{03C2}"),  // Graphite patch 27
       "sigma": Atom(type: .variable, nucleus: "\u{03C3}"),
       "tau": Atom(type: .variable, nucleus: "\u{03C4}"),
       "upsilon": Atom(type: .variable, nucleus: "\u{03C5}"),
@@ -359,6 +379,104 @@ extension Math {
       "rrbracket": Atom(type: .close, nucleus: "\u{27E7}"),
       "oiint": operatorWithName("\u{222F}", limits: false),
       "oiiint": operatorWithName("\u{2230}", limits: false),
+
+      // Graphite patch 27: MathJax's other symbols. The few Latin Modern has no glyph for are drawn by a fallback font.
+      "vartriangle": Atom(type: .relation, nucleus: "\u{25B3}"),
+      "eqslantless": Atom(type: .relation, nucleus: "\u{2A95}"),
+      "eqslantgtr": Atom(type: .relation, nucleus: "\u{2A96}"),
+      "approxeq": Atom(type: .relation, nucleus: "\u{224A}"),
+      "lessdot": Atom(type: .relation, nucleus: "\u{22D6}"),
+      "gtrdot": Atom(type: .relation, nucleus: "\u{22D7}"),
+      "lesseqgtr": Atom(type: .relation, nucleus: "\u{22DA}"),
+      "gtreqless": Atom(type: .relation, nucleus: "\u{22DB}"),
+      "lesseqqgtr": Atom(type: .relation, nucleus: "\u{2A8B}"),
+      "gtreqqless": Atom(type: .relation, nucleus: "\u{2A8C}"),
+      "doteqdot": Atom(type: .relation, nucleus: "\u{2251}"),
+      "risingdotseq": Atom(type: .relation, nucleus: "\u{2253}"),
+      "fallingdotseq": Atom(type: .relation, nucleus: "\u{2252}"),
+      "backsim": Atom(type: .relation, nucleus: "\u{223D}"),
+      "backsimeq": Atom(type: .relation, nucleus: "\u{22CD}"),
+      "subseteqq": Atom(type: .relation, nucleus: "\u{2AC5}"),
+      "supseteqq": Atom(type: .relation, nucleus: "\u{2AC6}"),
+      "Subset": Atom(type: .relation, nucleus: "\u{22D0}"),
+      "Supset": Atom(type: .relation, nucleus: "\u{22D1}"),
+      "preccurlyeq": Atom(type: .relation, nucleus: "\u{227C}"),
+      "succcurlyeq": Atom(type: .relation, nucleus: "\u{227D}"),
+      "curlyeqprec": Atom(type: .relation, nucleus: "\u{22DE}"),
+      "curlyeqsucc": Atom(type: .relation, nucleus: "\u{22DF}"),
+      "precsim": Atom(type: .relation, nucleus: "\u{227E}"),
+      "succsim": Atom(type: .relation, nucleus: "\u{227F}"),
+      "precapprox": Atom(type: .relation, nucleus: "\u{2AB7}"),
+      "succapprox": Atom(type: .relation, nucleus: "\u{2AB8}"),
+      "Vvdash": Atom(type: .relation, nucleus: "\u{22AA}"),
+      "bumpeq": Atom(type: .relation, nucleus: "\u{224F}"),
+      "Bumpeq": Atom(type: .relation, nucleus: "\u{224E}"),
+      "eqcirc": Atom(type: .relation, nucleus: "\u{2256}"),
+      "circeq": Atom(type: .relation, nucleus: "\u{2257}"),
+      "between": Atom(type: .relation, nucleus: "\u{226C}"),
+      "pitchfork": Atom(type: .relation, nucleus: "\u{22D4}"),
+      "blacktriangleleft": Atom(type: .relation, nucleus: "\u{25C0}"),
+      "blacktriangleright": Atom(type: .relation, nucleus: "\u{25B6}"),
+      "backepsilon": Atom(type: .relation, nucleus: "\u{220D}"),
+      "eqsim": Atom(type: .relation, nucleus: "\u{2242}"),
+      "nless": Atom(type: .relation, nucleus: "\u{226E}"),
+      "ngtr": Atom(type: .relation, nucleus: "\u{226F}"),
+      "lnsim": Atom(type: .relation, nucleus: "\u{22E6}"),
+      "gnsim": Atom(type: .relation, nucleus: "\u{22E7}"),
+      "lnapprox": Atom(type: .relation, nucleus: "\u{2A89}"),
+      "gnapprox": Atom(type: .relation, nucleus: "\u{2A8A}"),
+      "precneqq": Atom(type: .relation, nucleus: "\u{2AB5}"),
+      "succneqq": Atom(type: .relation, nucleus: "\u{2AB6}"),
+      "precnsim": Atom(type: .relation, nucleus: "\u{22E8}"),
+      "succnsim": Atom(type: .relation, nucleus: "\u{22E9}"),
+      "precnapprox": Atom(type: .relation, nucleus: "\u{2AB9}"),
+      "succnapprox": Atom(type: .relation, nucleus: "\u{2ABA}"),
+      "ntriangleleft": Atom(type: .relation, nucleus: "\u{22EA}"),
+      "ntriangleright": Atom(type: .relation, nucleus: "\u{22EB}"),
+      "ntrianglelefteq": Atom(type: .relation, nucleus: "\u{22EC}"),
+      "ntrianglerighteq": Atom(type: .relation, nucleus: "\u{22ED}"),
+      "subsetneqq": Atom(type: .relation, nucleus: "\u{2ACB}"),
+      "supsetneqq": Atom(type: .relation, nucleus: "\u{2ACC}"),
+      "nVdash": Atom(type: .relation, nucleus: "\u{22AE}"),
+      "nVDash": Atom(type: .relation, nucleus: "\u{22AF}"),
+      "dashrightarrow": Atom(type: .relation, nucleus: "\u{21E2}"),
+      "dashleftarrow": Atom(type: .relation, nucleus: "\u{21E0}"),
+      "Cap": Atom(type: .binaryOperator, nucleus: "\u{22D2}"),
+      "Cup": Atom(type: .binaryOperator, nucleus: "\u{22D3}"),
+      "doublebarwedge": Atom(type: .binaryOperator, nucleus: "\u{2A5E}"),
+      "boxminus": Atom(type: .binaryOperator, nucleus: "\u{229F}"),
+      "boxdot": Atom(type: .binaryOperator, nucleus: "\u{22A1}"),
+      "divideontimes": Atom(type: .binaryOperator, nucleus: "\u{22C7}"),
+      "leftthreetimes": Atom(type: .binaryOperator, nucleus: "\u{22CB}"),
+      "rightthreetimes": Atom(type: .binaryOperator, nucleus: "\u{22CC}"),
+      "curlywedge": Atom(type: .binaryOperator, nucleus: "\u{22CF}"),
+      "curlyvee": Atom(type: .binaryOperator, nucleus: "\u{22CE}"),
+      "circleddash": Atom(type: .binaryOperator, nucleus: "\u{229D}"),
+      "circledcirc": Atom(type: .binaryOperator, nucleus: "\u{229A}"),
+      "surd": surd(),
+      "Finv": Atom(type: .ordinary, nucleus: "\u{2132}"),
+      "Game": Atom(type: .ordinary, nucleus: "\u{2141}"),
+      "Bbbk": Atom(type: .ordinary, nucleus: "\u{1D55C}"),
+      "circledS": Atom(type: .ordinary, nucleus: "\u{24C8}"),
+      "blacktriangle": Atom(type: .ordinary, nucleus: "\u{25B2}"),
+      "blacktriangledown": Atom(type: .ordinary, nucleus: "\u{25BC}"),
+      "diagup": Atom(type: .ordinary, nucleus: "\u{2571}"),
+      "diagdown": Atom(type: .ordinary, nucleus: "\u{2572}"),
+      "iddots": Atom(type: .ordinary, nucleus: "\u{22F0}"),
+      "copyright": Atom(type: .ordinary, nucleus: "\u{00A9}"),
+      "maltese": Atom(type: .ordinary, nucleus: "\u{2720}"),
+      "npreceq": Atom(type: .relation, nucleus: "\u{22E0}"),
+      "nsucceq": Atom(type: .relation, nucleus: "\u{22E1}"),
+      "ulcorner": Atom(type: .open, nucleus: "\u{231C}"),
+      "urcorner": Atom(type: .close, nucleus: "\u{231D}"),
+      "llcorner": Atom(type: .open, nucleus: "\u{231E}"),
+      "lrcorner": Atom(type: .close, nucleus: "\u{231F}"),
+      "intop": operatorWithName("\u{222B}", limits: true),
+      "ointop": operatorWithName("\u{222E}", limits: true),
+      "injlim": operatorWithName("inj lim", limits: true),
+      "projlim": operatorWithName("proj lim", limits: true),
+      "negmedspace": Space(amount: -4),
+      "negthickspace": Space(amount: -5),
 
       // Relations
       "leq": Atom(type: .relation, nucleus: .lessEqual),
@@ -603,8 +721,13 @@ extension Math {
       "mathfrak": .fraktur,
       "frak": .fraktur,
       "mathbb": .blackboard,
+      "bold": .bold,
+      "Bbb": .blackboard,
+      "mathup": .roman,
       "mathbfit": .boldItalic,
       "bm": .boldItalic,
+      "boldsymbol": .boldItalic,
+      "pmb": .boldItalic,
       "text": .roman,
     ]
 
@@ -639,7 +762,7 @@ extension Math {
       case .sansSerif: return "mathsf"
       case .blackboard: return "mathbb"
       case .typewriter: return "mathtt"
-      case .boldItalic: return "bm"
+      case .boldItalic: return "boldsymbol"
       }
     }
 
@@ -649,6 +772,13 @@ extension Math {
 
     static func divide() -> Atom {
       Atom(type: .binaryOperator, nucleus: .division)
+    }
+
+    /// Graphite patch 27: a root's sign alone, centered as a delimiter is: the font's glyph hangs below the line.
+    private static func surd() -> Atom {
+      let surd = DecoratedList(decoration: .sizedDelimiter(heightInEm: 1))
+      surd.nucleus = "\u{221A}"
+      return surd
     }
 
     static func placeholder() -> Atom {
@@ -792,7 +922,9 @@ extension Math {
 
     static func accent(withName name: String) -> Accent? {
       if let accentValue = accents[name] {
-        return Accent(value: accentValue)
+        let accent = Accent(value: accentValue)
+        accent.isStretchy = name.hasPrefix("wide")
+        return accent
       }
       return nil
     }
@@ -801,8 +933,14 @@ extension Math {
       accentValueToName[accent.nucleus]
     }
 
+    /// Graphite patch 27: the names of delimiters typed as characters.
+    private static let typedDelimiters: [String: String] = [
+      "\u{27E8}": "langle", "\u{27E9}": "rangle", "\u{2016}": "||", "\u{2308}": "lceil", "\u{2309}": "rceil",
+      "\u{230A}": "lfloor", "\u{230B}": "rfloor", "\u{27E6}": "llbracket", "\u{27E7}": "rrbracket",
+    ]
+
     static func boundary(forDelimiter name: String) -> Atom? {
-      if let delimValue = delimiters[name] {
+      if let delimValue = delimiters[typedDelimiters[name] ?? name] {
         return Atom(type: .boundary, nucleus: delimValue)
       }
       return nil
@@ -853,7 +991,7 @@ extension Math {
         }
       }
 
-      if env == nil {
+      if env == nil || env == "subarray" {
         table.interColumnSpacing = 0
         table.interRowAdditionalSpacing = 1
         for column in 0..<table.numberOfColumns {
@@ -869,11 +1007,11 @@ extension Math {
           table.interRowAdditionalSpacing = 0
           table.interColumnSpacing = isSmallMatrix ? 6 : 18
 
-          let style = Style(level: isSmallMatrix ? .script : .text)
+          let style = isSmallMatrix ? Style.Level.script : .text
 
           for i in 0..<table.cells.count {
             for j in 0..<table.cells[i].count {
-              table.cells[i][j].insert(style, at: 0)
+              table.cells[i][j].begin(in: style)
             }
           }
 
@@ -893,7 +1031,8 @@ extension Math {
             return table
           }
         } else if env == "eqalign" || env == "split" || env == "aligned" {
-          if table.numberOfColumns != 2 {
+          // Graphite patch 27: rows without `&` are one column.
+          if table.numberOfColumns > 2 {
             let message = "\(env) environment can only have 2 columns"
             if error == nil {
               error = ParserError(code: .invalidNumberOfColumns, message: message)
@@ -923,10 +1062,10 @@ extension Math {
           table.interRowAdditionalSpacing = 0
           table.interColumnSpacing = 18
 
-          let style = Style(level: .text)
+          let style = Style.Level.text
           for i in 0..<table.cells.count {
             for j in 0..<table.cells[i].count {
-              table.cells[i][j].insert(style, at: 0)
+              table.cells[i][j].begin(in: style)
             }
           }
 
@@ -948,7 +1087,7 @@ extension Math {
 
           return table
         } else if env == "eqnarray" {
-          if table.numberOfColumns != 3 {
+          if table.numberOfColumns > 3 {  // Graphite patch 27: or fewer
             let message = "\(env) environment can only have 3 columns"
             if error == nil {
               error = ParserError(code: .invalidNumberOfColumns, message: message)
@@ -978,10 +1117,10 @@ extension Math {
             table.setAlignment(.left, forColumn: column)
           }
 
-          let style = Style(level: isInDisplayStyle ? .display : .text)
+          let style = isInDisplayStyle ? Style.Level.display : .text
           for i in 0..<table.cells.count {
             for j in 0..<table.cells[i].count {
-              table.cells[i][j].insert(style, at: 0)
+              table.cells[i][j].begin(in: style)
             }
           }
 
@@ -1006,12 +1145,7 @@ extension Math {
     /// style, inline too. Upstream's left them in the style around them, which since a fraction's
     /// parts follow the style (patch 19) would draw an inline `aligned` smaller than MathJax does.
     private static func setCellsInDisplayStyle(_ table: Table) {
-      let style = Style(level: .display)
-      for row in 0..<table.cells.count {
-        for column in 0..<table.cells[row].count {
-          table.cells[row][column].insert(style, at: 0)
-        }
-      }
+      for cell in table.cells.joined() { cell.begin(in: .display) }
     }
 
     private static func textToLatexSymbolNameValue() -> [String: String] {

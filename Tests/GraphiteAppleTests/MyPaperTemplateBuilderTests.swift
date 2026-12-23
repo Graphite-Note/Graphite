@@ -52,7 +52,7 @@ final class MyPaperTemplateBuilderTests: XCTestCase {
             }
         }
         let context = try XCTUnwrap(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         let image = try XCTUnwrap(context.makeImage())
         let output = NSMutableData()
         let destination = try XCTUnwrap(CGImageDestinationCreateWithData(output, type.identifier as CFString, 1, nil))
@@ -144,6 +144,24 @@ final class MyPaperTemplateBuilderTests: XCTestCase {
         let tiff = try picture(type: .tiff)
         let template = try MyPaperTemplateBuilder.templateData(fromPicture: tiff)
         XCTAssertNotNil(PDFDocument(data: template)?.page(at: 0))
+    }
+
+    /// A cut-out picture (HEIC) was stored as a JPEG, whose clear part covered the paper in black.
+    func testTheClearPartOfAPictureIsThePaper() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 60, height: 30, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 30, height: 30))
+        let output = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(output, UTType.heic.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let template = try MyPaperTemplateBuilder.templateData(fromPicture: output as Data)
+        let drawn = try color(of: template, atX: 0.2, y: 0.5), clear = try color(of: template, atX: 0.8, y: 0.5)
+        XCTAssertGreaterThan(drawn.red, 200)
+        XCTAssertLessThan(drawn.blue, 60)
+        XCTAssertGreaterThan(clear.red, 250, "White paper, not black.")
+        XCTAssertGreaterThan(clear.blue, 250)
     }
 
     func testThePicturesOrientationIsApplied() throws {

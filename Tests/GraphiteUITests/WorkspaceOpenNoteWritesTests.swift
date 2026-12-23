@@ -7,7 +7,7 @@
  *              a byte-order mark off a file.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 
@@ -126,7 +126,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
             "First.md": "---\nrating: 1\n---\nText\n", "Reading list.md": "---\nrating: 2\n---\nUniversity\n"
         ])
         let home = try testBed.makeVault(files: ["Reading list.md": "---\nrating: 3\n---\nHome\n"])
-        try await waitUntil("both notes are in the index") { try await workspace.index?.paths(withPropertyKey: "rating").count == 2 }
+        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
         let readStarted = expectation(description: "The first note is being read")
         readStarted.assertForOverFulfill = false
         let presenter = PausingNotePresenter(location: university.appendingPathComponent("First.md"), readStarted: readStarted)
@@ -153,7 +153,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         let store = try XCTUnwrap(workspace.store)
         let statusChoices = PropertyChoiceSet.starting(style: .status, withValues: ["Open"])
         try await store.updatePropertyChoices { written in written.setChoices(statusChoices, forKey: "status") }
-        try await waitUntil("the note is in the index") { try await workspace.index?.paths(withPropertyKey: "status").count == 1 }
+        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
 
         await workspace.renameProperty("status", to: "stage")
 
@@ -162,6 +162,34 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         let writtenChoices = try await store.propertyChoices()
         XCTAssertEqual(writtenChoices.choices(forKey: "stage"), statusChoices)
         XCTAssertEqual(workspace.propertyChoiceAccess?.choices("stage"), statusChoices, "The note's panel offers them at once.")
+    }
+
+    /// A property typed a moment before was not in the index yet, so its note kept the old name without a word.
+    func testAPropertyJustTypedIsRenamedToo() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Book.md": "Text\n", "Other.md": "---\nrating: 2\n---\n"])
+        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await testBed.open("Book.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        note.text = "---\nrating: 1\n---\nText\n"
+
+        await workspace.renameProperty("rating", to: "score")
+
+        XCTAssertNil(workspace.errorMessage)
+        try await note.save()
+        XCTAssertEqual(try testBed.text(of: "Book.md", in: vault), "---\nscore: 1\n---\nText\n")
+        XCTAssertEqual(try testBed.text(of: "Other.md", in: vault), "---\nscore: 2\n---\n")
+    }
+
+    /// Only the notes read so far would be renamed, and the rest would keep the old name without a word.
+    func testAPropertyIsNotRenamedBeforeTheVaultWasRead() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Book.md": "---\nrating: 1\n---\n"])
+        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        workspace.hasCompletedIndexScan = false
+
+        await workspace.renameProperty("rating", to: "score")
+
+        XCTAssertTrue(workspace.errorMessage?.contains("still reading the vault") == true)
+        XCTAssertEqual(try testBed.text(of: "Book.md", in: vault), "---\nrating: 1\n---\n")
     }
 
     /// The type given in the sidebar's Properties view showed in an open note only after some file had changed.

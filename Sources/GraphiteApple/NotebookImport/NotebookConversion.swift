@@ -72,7 +72,7 @@ public struct NotebookConversion: Sendable {
         case .noPages: .noPages
         case .destinationExists, .verificationFailed, .recordingNotWritten: .notWritten
         case .unusablePageSize, .sourceFileUnreadable, .sourceFileNotOpenablePDF, .sourcePageMissing, .backgroundNotDrawn, .pictureCropUnusable,
-             .pictureTooLarge, .pictureGeometryUnusable, .recordingNotMPEG4:
+             .pictureGeometryUnusable, .recordingNotMPEG4:
             .damaged(format)
         }
     }

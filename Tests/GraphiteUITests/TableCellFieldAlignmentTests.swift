@@ -106,7 +106,7 @@ final class TableCellFieldAlignmentTests: XCTestCase {
 
     private static func cellField(in view: NSView) -> TableCellMacTextField? {
         if let field = view as? TableCellMacTextField { return field }
-        return view.subviews.lazy.compactMap(cellField(in:)).first
+        return view.subviews.lazy.map(cellField(in:)).first { found in found != nil } ?? nil
     }
     #endif
 }

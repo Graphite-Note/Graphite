@@ -47,9 +47,15 @@ public struct ZipArchive: Sendable {
         public let compressionMethod: UInt16
         public let compressedByteCount: Int
         public let uncompressedByteCount: Int
+        /// Whether the entry is a symbolic link, as the Finder and `zip -y` pack one: its bytes are the path it leads to.
+        public let isSymbolicLink: Bool
         let isEncrypted: Bool
         let checksum: UInt32
         let localHeaderOffset: Int
+        let modificationTime: ZipEntryTime
+
+        /// When the file was last changed; nil when the archive does not say.
+        public var modificationDate: Date? { modificationTime.date(in: .current) }
     }
 
     private static let endOfCentralDirectorySignature: UInt32 = 0x0605_4B50
@@ -62,6 +68,10 @@ public struct ZipArchive: Sendable {
     static let storedMethod: UInt16 = 0
     static let deflateMethod: UInt16 = 8
     private static let encryptedFlag: UInt16 = 1
+    /// The systems an entry's file mode is kept for (Unix, and macOS as some archivers write it).
+    private static let systemsWithFileModes: Set<UInt16> = [3, 19]
+    /// The part of a file mode that tells a file's kind, and a symbolic link's.
+    private static let fileKindMask: UInt32 = 0o170000, symbolicLinkKind: UInt32 = 0o120000
     /// Deflate expands at most about 1,032 times (a run of one byte coded as length-258 matches), so a larger ratio
     /// is a damaged or hostile entry; the slack covers the few bytes of a tiny stream's header.
     private static let maximumDeflateExpansion = 1_032
@@ -238,19 +248,27 @@ public struct ZipArchive: Sendable {
             throw ZipArchiveError.zip64NotSupported
         }
         let nameBytes = try bytes.slice(nameStart..<(nameStart + nameByteCount))
+        let extraFields = try bytes.slice((nameStart + nameByteCount)..<(nameStart + nameByteCount + extraByteCount))
+        let system = try bytes.uint16(at: offset + 4) >> 8
+        let fileMode = try bytes.uint32(at: offset + 38) >> 16
         let entry = Entry(name: entryName(nameBytes),
                           compressionMethod: try bytes.uint16(at: offset + 10), compressedByteCount: Int(compressedByteCount),
-                          uncompressedByteCount: Int(uncompressedByteCount), isEncrypted: flags & encryptedFlag != 0,
-                          checksum: try bytes.uint32(at: offset + 16), localHeaderOffset: Int(localHeaderOffset))
+                          uncompressedByteCount: Int(uncompressedByteCount),
+                          isSymbolicLink: systemsWithFileModes.contains(system) && fileMode & fileKindMask == symbolicLinkKind,
+                          isEncrypted: flags & encryptedFlag != 0,
+                          checksum: try bytes.uint32(at: offset + 16), localHeaderOffset: Int(localHeaderOffset),
+                          modificationTime: ZipEntryTime(time: try bytes.uint16(at: offset + 12), day: try bytes.uint16(at: offset + 14),
+                                                         extraFields: extraFields))
         return (entry, nextOffset)
     }
 
-    /// A name is read as UTF-8, whether or not its entry is flagged so (notebooks write UTF-8 either way), and as
-    /// Latin-1 when it is not valid UTF-8.
-    /// Names are only compared with names of the same archive, so the choice never changes which entry is read.
+    /// A name is read as UTF-8, whether or not its entry is flagged so (notebooks write UTF-8 either way), and when it is
+    /// not valid UTF-8 in the IBM PC's character set (code page 437), which the format names for it: Windows writes
+    /// `Résumé.md` in it, or in one that has the same accented letters at the same places. An archive's files get these names.
     private static func entryName(_ nameBytes: UnsafeRawBufferPointer) -> String {
         if let name = String(validating: nameBytes, as: UTF8.self) { return name }
-        return String(nameBytes.map { byte in Character(Unicode.Scalar(byte)) })
+        let codePage437 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosLatinUS.rawValue)))
+        return String(data: Data(nameBytes), encoding: codePage437) ?? String(nameBytes.map { byte in Character(Unicode.Scalar(byte)) })
     }
 
     private static func storedBytes(of entry: Entry, in bytes: LittleEndianBytes) throws(ZipArchiveError) -> UnsafeRawBufferPointer {

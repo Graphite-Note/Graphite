@@ -43,8 +43,15 @@ enum NotionImportWording {
         since: a note changed in the vault is kept, and the report lists it. New pages are added.
         """
 
-    static let tokenNotKept = "The keychain did not keep the token, so the next import asks for it again."
+    static let tokenNotKept =
+        "The keychain did not keep the token. Press the import button again to go on without that: the next import asks for the token again."
     static let tokenNotForgotten = "The keychain did not forget the token. Try again, or remove it in Keychain Access."
+
+    /// The button that starts an import through the API; the second press after `tokenNotKept` goes on all the same.
+    static func startTitle(updatesEarlierImport: Bool, startsWithoutKeepingToken: Bool) -> String {
+        let title = updatesEarlierImport ? "Update the Import" : "Import from Notion"
+        return startsWithoutKeepingToken ? title + " Anyway" : title
+    }
 
     /// An earlier import offered for updating, as the sheet's folder menu says it.
     static func updateDescription(of folder: VaultPath) -> String {
@@ -69,7 +76,7 @@ enum NotionImportWording {
 
     static func title(of summary: NotionImportSummary) -> String {
         if summary.failureMessage != nil { return "Notion Import Failed" }
-        return summary.wasCancelled ? "Notion Import Stopped" : "Notion Import Finished"
+        return summary.wasCancelled || summary.stoppedBecause != nil ? "Notion Import Stopped" : "Notion Import Finished"
     }
 
     static func headline(of summary: NotionImportSummary) -> String {
@@ -82,7 +89,12 @@ enum NotionImportWording {
     }
 
     static func details(of summary: NotionImportSummary) -> [String] {
-        guard summary.failureMessage == nil else { return [] }
+        // Without a report, what was written before the end is said here.
+        guard summary.failureMessage == nil, summary.reportPath != nil else {
+            let writtenFiles = counted(summary.writtenFileCount, "file", "files").map { files in "What was written before stays in the vault: \(files)." }
+            guard summary.failureMessage == nil else { return writtenFiles.map { sentence in [sentence] } ?? [] }
+            return summary.wasCancelled ? ["The import was stopped. " + (writtenFiles ?? "Nothing in the vault was changed.")] : []
+        }
         var details: [String] = []
         if summary.wasCancelled { details.append("The import was stopped: what it wrote before stays, and the report says what was not imported.") }
         if let stoppedBecause = summary.stoppedBecause {

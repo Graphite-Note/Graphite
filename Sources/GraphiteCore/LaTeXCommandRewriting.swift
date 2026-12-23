@@ -7,8 +7,8 @@
  *              under another name.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -18,8 +18,7 @@ import Foundation
 /// consumes just one following atom. The walk converts declarations to explicit groups, closing
 /// them where the group ends: before the enclosing brace, `\end` or `\right`, or at the `&` or
 /// `\\` that ends the cell. Nested declarations override their parent color without leaking out
-/// of their group. The typesetter also lacks `\operatorname`; upright names use `\mathrm`.
-/// Starred operators, which need limit placement, it reads itself.
+/// of their group.
 struct LaTeXCommandRewriting {
     /// Three low dots as TeX sets `\ldots`, 3 mu apart; the math font's `…` has them closer.
     private static let lowDots = "{.\\,.\\,.}"
@@ -27,7 +26,6 @@ struct LaTeXCommandRewriting {
     /// Commands the typesetter knows under another name, or that it draws no differently:
     /// each is replaced by this text. Sizes (`\small`) and `\smash` draw nothing of their own here.
     private static let commandAliases: [String: String] = [
-        "boldsymbol": "\\bm", "pmb": "\\bm",
         "lvert": "\\vert", "rvert": "\\vert", "lVert": "\\Vert", "rVert": "\\Vert",
         "lbrack": "[", "rbrack": "]", "textbar": "|", "textless": "<", "textgreater": ">",
         "mathscr": "\\mathcal", "textnormal": "\\textrm", "mbox": "\\text", "hbox": "\\text",
@@ -44,6 +42,9 @@ struct LaTeXCommandRewriting {
         "Large": "", "LARGE": "", "huge": "", "Huge": "", "smash": "", "allowbreak": "",
         "lt": "<", "gt": ">", "Box": "\\square", "smallsetminus": "\\setminus", "complement": "\u{2201}", "eth": "\u{F0}",
         "digamma": "\u{3DD}", "pounds": "\u{A3}", "mathstrut": "\\vphantom{(}", "strut": "\\vphantom{(}", "mspace": "\\hspace",
+        "textup": "\\textrm", "ldotp": "\\mathpunct{.}", "mathinner": "\\mathord", "displaylimits": "", "idotsint": "\\int\\cdots\\int",
+        "varlimsup": "\\mathop{\\overline{\\lim}}", "varliminf": "\\mathop{\\underline{\\lim}}",
+        "varinjlim": "\\mathop{\\underrightarrow{\\lim}}", "varprojlim": "\\mathop{\\underleftarrow{\\lim}}",
     ]
 
     /// Commands whose braced argument is text, in which `$…$` is math.
@@ -169,8 +170,6 @@ struct LaTeXCommandRewriting {
 
         if rewriteWithArgument(command: command, argumentStart: argumentStart, hasBracedArgument: hasBracedArgument) {
             return
-        } else if command == "operatorname", hasBracedArgument {
-            output += "\\mathrm"
         } else if command == "begin", hasBracedArgument, let nameEnd = characters[(argumentStart + 1)...].firstIndex(of: "}") {
             output += String(characters[commandStart...nameEnd])
             position = nameEnd + 1

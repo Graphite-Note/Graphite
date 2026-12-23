@@ -6,8 +6,8 @@
  *              picture of an area), moved, resized and removed as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 19/12/2026
+ * Version: 0.9
+ * Date: 22/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -22,6 +22,8 @@ import GraphiteApple
 /// pictures, known by `textBoxIdentifierPrefix` and its name; resized with ink, its text is
 /// scaled with it, as everything in the selection is.
 extension PDFPageCanvasView: LassoCanvasContent {
+    var offersTextBoxesToLasso: Bool { true }
+
     private var session: PDFSession? { annotationCoordinator?.session }
 
     private var pageCoordinates: PageCoordinates? {

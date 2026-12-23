@@ -68,6 +68,18 @@ final class ReadingDiagramPicturesHostedTests: XCTestCase {
         }
     }
 
+    /// A long flowchart's picture stays within what the graphics hardware shows and a bounded memory; any other is as sharp as asked.
+    func testAVeryLongDiagramsPictureStaysWithinWhatCanBeShown() {
+        XCTAssertEqual(ReadingDiagramPictures.paintedPixelsPerPoint(forSceneSize: CGSize(width: 700, height: 900), wanted: 3), 3)
+        for size in [CGSize(width: 160, height: 8_000), CGSize(width: 9_000, height: 5_000)] {
+            let pixelsPerPoint = ReadingDiagramPictures.paintedPixelsPerPoint(forSceneSize: size, wanted: 3)
+            XCTAssertLessThanOrEqual(size.height * pixelsPerPoint, 16_384)
+            XCTAssertLessThanOrEqual(size.width * pixelsPerPoint, 16_384)
+            XCTAssertLessThanOrEqual(size.width * size.height * pixelsPerPoint * pixelsPerPoint, ReadingDiagramPictures.maximumPixelsPerPicture * 1.001)
+            XCTAssertGreaterThan(pixelsPerPoint, 0.5)
+        }
+    }
+
     /// The pictures shown last are kept up to the budget, the least recently shown let go first, the newest always kept;
     /// a memory warning lets every one go.
     func testPicturesAreKeptWithinTheBudgetAndLetGoOnAMemoryWarning() async throws {

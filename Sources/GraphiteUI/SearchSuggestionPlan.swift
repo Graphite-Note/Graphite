@@ -6,8 +6,8 @@
  *              operators one tap away instead of all eleven at once, and, when nothing matched, what to try instead.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -59,7 +59,9 @@ enum SearchNoResultsAdvice {
 
     /// Wider searches to try: the query without its operators, then without its last word.
     static func widerQueries(for query: String) -> [String] {
-        let terms = query.split(separator: " ").map(String.init)
+        let terms = SearchQueryParser.writtenTerms(in: query)
+        // One side of an `OR` alone finds no more than both.
+        guard !terms.contains("OR") else { return [] }
         let plainTerms = terms.filter { term in !isOperatorTerm(term) }
         var candidates: [String] = []
         if plainTerms.count < terms.count { candidates.append(plainTerms.joined(separator: " ")) }
@@ -73,7 +75,7 @@ enum SearchNoResultsAdvice {
 
     /// What the person can try, in plain words.
     static func tips(for query: String) -> [String] {
-        let hasOperator = query.split(separator: " ").contains { term in isOperatorTerm(String(term)) }
+        let hasOperator = SearchQueryParser.writtenTerms(in: query).contains(where: isOperatorTerm)
         return [hasOperator ? "An operator such as tag: or path: narrows a search. Take one away to widen it." : "Check the spelling, or try fewer words.",
                 "Names and the text of every note were searched."]
     }

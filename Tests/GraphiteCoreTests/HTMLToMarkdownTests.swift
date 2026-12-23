@@ -94,6 +94,25 @@ final class HTMLToMarkdownTests: XCTestCase {
         }
     }
 
+    /// A formula that is a block of its own, copied from the reading view, was pasted with backslashes in it: `a_{1}` as `a\_{1}`.
+    func testACopiedDisplayFormulaIsPastedAsItIs() {
+        let formula = #"$$ \begin{align} a_{1} + b_{1} &= c * d * e \\ f &= [g](h) \end{align} $$"#
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: "<p>" + formula.replacingOccurrences(of: "&", with: "&amp;") + "</p>"), formula)
+        XCTAssertEqual(HTMLToMarkdown.markdown(from: "<p>*a* costs $$ and *b*</p>"), #"\*a* costs $$ and \*b*"#, "Two dollars alone open no formula.")
+    }
+
+    /// The dollars of two pieces of code were taken for the ends of a formula, and the text between them kept as Markdown: `*this*`
+    /// was pasted as italic text and `[x](y)` as a link.
+    func testDollarsInCodeOpenNoFormula() {
+        for (html, markdown) in [
+            ("<p><code>echo $$</code>, *this* [x](y), <code>kill $$</code></p>", #"`echo $$`, \*this* \[x](y), `kill $$`"#),
+            ("<p><code>$HOME</code> and *this* or <code>$PATH</code>, <code>$</code></p>", #"`$HOME` and \*this* or `$PATH`, `$`"#),
+            ("<p><code>$$</code> and $$ a_1*b*c $$ and *this*</p>", #"`$$` and $$ a_1*b*c $$ and \*this*"#),
+        ] {
+            XCTAssertEqual(HTMLToMarkdown.markdown(from: html), markdown)
+        }
+    }
+
     /// Word writes the number of a list as text of the paragraph.
     func testWordsListStaysAList() {
         XCTAssertEqual(HTMLToMarkdown.markdown(from: "<p class=MsoListParagraph>1.<span>&nbsp;&nbsp; </span>Word</p><p>1. Not Word</p>"), "1. Word\n\n1\\. Not Word")

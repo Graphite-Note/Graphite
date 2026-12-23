@@ -23,7 +23,7 @@ struct BaseInPlaceEditing {
 }
 
 /// Makes a value editable with a tap, where the base edits in place; leaves it as it is otherwise, and for a checkbox,
-/// which toggles on its own.
+/// which toggles on its own. A tap on the empty cell of a checkbox checks it, as no box shows there to toggle.
 struct BaseInPlaceEditingModifier: ViewModifier {
     let request: BaseEditRequest?
     let actions: BaseViewActions
@@ -40,6 +40,11 @@ struct BaseInPlaceEditingModifier: ViewModifier {
                     BaseCellInPlaceEditor(request: request, editing: editing)
                         .presentationCompactAdaptation(.popover)
                 }
+        } else if let request, actions.inPlaceEditing != nil, request.currentValue == .null {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture { actions.toggleCheckbox(request, false) }
+                .accessibilityAction(named: "Check \(request.displayName)") { actions.toggleCheckbox(request, false) }
         } else {
             content
         }

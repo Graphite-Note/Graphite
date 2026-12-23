@@ -7,8 +7,8 @@
  *              reading that address back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -18,7 +18,8 @@ import CryptoKit
 /// PDF page. The page shows a picture of the part and links to it with Obsidian's own
 /// address, `obsidian://open?vault=…&file=Note%23Heading`, which Obsidian and Graphite open.
 public struct SectionLink: Equatable, Hashable, Sendable {
-    /// The note as a link names it: its vault path without `.md` (`Course/Lecture 1`).
+    /// The note as a link names it: its vault path without `.md` (`Course/Lecture 1`), which
+    /// stays on a note named as another file (`Lecture 1.pdf.md`).
     public let note: String
     /// The heading's text, or `^` and a block's identifier; nil for the whole note.
     public let subpath: String?
@@ -29,7 +30,7 @@ public struct SectionLink: Equatable, Hashable, Sendable {
     }
 
     public init(notePath: VaultPath, subpath: String?) {
-        self.init(note: (notePath.rawValue as NSString).deletingPathExtension, subpath: subpath)
+        self.init(note: WikiLinkResolver.withoutNoteExtension(notePath.rawValue), subpath: subpath)
     }
 
     /// The link's text, as written between `[[` and `]]`.
@@ -80,7 +81,7 @@ public struct SectionLink: Equatable, Hashable, Sendable {
         let parts = file.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
         let note = String(parts[0])
         guard !note.isEmpty else { return nil }
-        self.init(note: note.hasSuffix(".md") ? String(note.dropLast(3)) : note, subpath: parts.count > 1 ? String(parts[1]) : nil)
+        self.init(note: note.hasSuffix(".md") ? WikiLinkResolver.withoutNoteExtension(note) : note, subpath: parts.count > 1 ? String(parts[1]) : nil)
     }
 
     /// The vault an address names, for checking it is the vault that is open.
@@ -96,7 +97,7 @@ public struct SectionLink: Equatable, Hashable, Sendable {
     public static func address(_ address: String, following moves: [VaultPath: VaultPath]) -> String? {
         guard let url = URL(string: address), let link = SectionLink(openingURL: url) else { return nil }
         let movedNote = moves.first { previousPath, _ in
-            DocumentKind(path: previousPath) == .markdown && (previousPath.rawValue as NSString).deletingPathExtension == link.note
+            DocumentKind(path: previousPath) == .markdown && WikiLinkResolver.withoutNoteExtension(previousPath.rawValue) == link.note
         }
         guard let newPath = movedNote?.value, let vaultName = vaultName(ofOpeningURL: url) else { return nil }
         return SectionLink(notePath: newPath, subpath: link.subpath).openingURL(inVaultNamed: vaultName)?.absoluteString

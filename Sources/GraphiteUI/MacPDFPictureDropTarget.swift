@@ -7,8 +7,8 @@
  *              a protected or signed PDF takes none, and a dropped PDF file is refused with the reason in the banner.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -55,7 +55,8 @@ final class MacPDFPictureDropTarget {
         if !receivers.isEmpty {
             return receivers.map { receiver in PDFPictureDropPlan.kind(ofTypes: receiver.fileTypes.compactMap { identifier in UTType(identifier) }) }
         }
-        return imageData(on: pasteboard) == nil ? [] : [.picture]
+        // By its type alone: this is asked at every move of the pointer, and reading a large image each time holds the drag up.
+        return pasteboard.availableType(from: imagePasteboardTypes) == nil ? [] : [.picture]
     }
 
     /// Whether the PDF takes a drag: it can be changed, and the drag carries a picture, or a
@@ -81,12 +82,21 @@ final class MacPDFPictureDropTarget {
             }
     }
 
-    /// The pasteboard's image as bytes ImageIO reads: PNG or JPEG as they are, TIFF as PNG.
-    private static func imageData(on pasteboard: NSPasteboard) -> Data? {
-        if let pngData = pasteboard.data(forType: .png) { return pngData }
-        if let jpegData = pasteboard.data(forType: NSPasteboard.PasteboardType(UTType.jpeg.identifier)) { return jpegData }
-        guard let tiffData = pasteboard.data(forType: .tiff), let bitmap = NSBitmapImageRep(data: tiffData) else { return nil }
-        return bitmap.representation(using: .png, properties: [:])
+    /// The bytes of the pasteboard's image as they are there: PNG or JPEG where it has one, else TIFF.
+    static func imageData(on pasteboard: NSPasteboard) -> Data? {
+        let jpegType = NSPasteboard.PasteboardType(UTType.jpeg.identifier)
+        return pasteboard.data(forType: .png) ?? pasteboard.data(forType: jpegType) ?? pasteboard.data(forType: .tiff)
+    }
+
+    /// A TIFF as a PNG, so that a picture on a page keeps its pixels as they are, and any other image as it is. Encoding
+    /// a large picture takes a while, so it is done away from the main thread.
+    nonisolated private static func pictureData(fromImageOnPasteboard imageData: Data) async -> Data {
+        await Task.detached(priority: .userInitiated) {
+            // The first four bytes of a TIFF, in either byte order.
+            guard [Data([0x49, 0x49, 0x2A, 0x00]), Data([0x4D, 0x4D, 0x00, 0x2A])].contains(imageData.prefix(4)),
+                  let pngData = NSBitmapImageRep(data: imageData)?.representation(using: .png, properties: [:]) else { return imageData }
+            return pngData
+        }.value
     }
 
     // MARK: Dragging
@@ -161,7 +171,7 @@ final class MacPDFPictureDropTarget {
                 session.reportFailedChange(error)
             }
         }
-        if files.isEmpty, let imageOnPasteboard { imagesData.append(imageOnPasteboard) }
+        if files.isEmpty, let imageOnPasteboard { imagesData.append(await Self.pictureData(fromImageOnPasteboard: imageOnPasteboard)) }
         guard !imagesData.isEmpty else {
             session.reportRefusedDrop(of: batch.locations.map(PDFPictureDropPlan.kind(ofFileAt:)))
             return 0
