@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-23 09:16
+
+- Changed: Read Aloud is removed. The voices and audio it saved are deleted, which frees their space.
+- Changed: What's New opens after every update, also when a link or a file opened Graphite.
+- Fixed [Mac]: A form field on a PDF page reached by a link, a search result or a thumbnail no longer takes text that would be lost on saving: fields in PDFs cannot be filled in yet.
+
 ### 2026-12-23 09:02
 
 - Changed: The Graphite Guide is now made for your device, with a new front page and shorter lessons. A copy you already have is updated. Notes you changed in it are kept, with the new version beside them.
