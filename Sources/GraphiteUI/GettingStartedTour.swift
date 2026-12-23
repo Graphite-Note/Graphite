@@ -7,8 +7,8 @@
  *              Next moves on, Skip Tour or the popover's close button ends it, Settings shows it again.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -27,16 +27,18 @@ public enum GettingStartedTour {
     /// Whether TipKit was set up in this process: never in a launch that hosts tests.
     @MainActor static private(set) var isConfigured = false
 
-    /// Whether the tour may start by itself in this launch: not in the first one after an update, whose What's New opens
-    /// over the note a moment later and would have the first step's popover on top of it (seen on the iPad, 2026-12-21).
-    @MainActor static private(set) var startsInThisLaunch = true
+    /// Whether the tour shows in this launch, from its start or from the step it was left at: not in the first one after an
+    /// update, which belongs to What's New. The page opens over the note a moment later and would have the popover on top of
+    /// it (seen on the iPad, 2026-12-21), and on an iPhone an open popover kept the page from showing (2026-12-23). Settings'
+    /// Getting Started Tour shows it in any launch.
+    @MainActor static private(set) var showsInThisLaunch = true
 
     /// Sets TipKit up for the tour, at launch. Only for a normal launch: a launch that hosts tests shows no tour.
     @MainActor public static func configure(defaults: UserDefaults = .standard) {
         guard !isConfigured else { return }
-        startsInThisLaunch = !leavesThisLaunchToWhatsNew(currentBuild: WhatsNewPreference.currentBuild,
-                                                         lastShownBuild: defaults.string(forKey: WhatsNewPreference.lastShownBuildKey),
-                                                         hasSeenWelcomeTour: defaults.bool(forKey: WelcomeTourPreference.shownKey))
+        showsInThisLaunch = !leavesThisLaunchToWhatsNew(currentBuild: WhatsNewPreference.currentBuild,
+                                                        lastShownBuild: defaults.string(forKey: WhatsNewPreference.lastShownBuildKey),
+                                                        hasSeenWelcomeTour: defaults.bool(forKey: WelcomeTourPreference.shownKey))
         do {
             try Tips.configure([.displayFrequency(.immediate), .datastoreLocation(.applicationDefault)])
             isConfigured = true
@@ -52,9 +54,9 @@ public enum GettingStartedTour {
         return hasSeenWelcomeTour && currentBuild != lastShownBuild
     }
 
-    /// The step on the screen, nil before the tour starts and after it ends.
+    /// The step on the screen, nil before the tour starts, after it ends and in a launch that belongs to What's New.
     @MainActor static var currentStep: GettingStartedStep? {
-        guard isConfigured else { return nil }
+        guard isConfigured, showsInThisLaunch else { return nil }
         return GettingStartedStep.step(numbered: GettingStartedTip.currentStep)
     }
 
@@ -63,7 +65,7 @@ public enum GettingStartedTour {
 
     /// The first time a note shows, once the welcome tour has closed: the first step. After an update, at the launch after it.
     @MainActor static func startIfNeverShown(on device: SettingsDevice) {
-        guard isConfigured, startsInThisLaunch, let first = GettingStartedStep.steps(for: device).first else { return }
+        guard isConfigured, showsInThisLaunch, let first = GettingStartedStep.steps(for: device).first else { return }
         let current = GettingStartedTip.currentStep
         let resolved = current == GettingStartedStep.notStarted ? first.number : GettingStartedStep.resolvedNumber(current, on: device)
         if resolved != current { GettingStartedTip.currentStep = resolved }
@@ -72,6 +74,8 @@ public enum GettingStartedTour {
     /// Settings' Getting Started Tour: a new round from the first step.
     @MainActor static func showAgain(on device: SettingsDevice, defaults: UserDefaults = .standard) {
         guard isConfigured, let first = GettingStartedStep.steps(for: device).first else { return }
+        // Before the round, whose change makes the controls look at it again.
+        showsInThisLaunch = true
         defaults.set(defaults.integer(forKey: roundKey) + 1, forKey: roundKey)
         GettingStartedTip.currentStep = first.number
     }
@@ -127,6 +131,11 @@ struct GettingStartedTip: Tip {
     }
 
     var options: [any TipOption] { [Tips.IgnoresDisplayFrequency(true)] }
+
+    /// The tip a control gets: none in a launch that belongs to What's New, although TipKit kept the step the tour was left at.
+    func shown(inThisLaunch showsInThisLaunch: Bool) -> GettingStartedTip? {
+        showsInThisLaunch ? self : nil
+    }
 }
 
 extension View {
@@ -152,7 +161,7 @@ private struct GettingStartedTipAnchor: ViewModifier {
         if GettingStartedTour.isConfigured, GettingStartedStep.steps(for: device).contains(step) {
             let tip = GettingStartedTip(step: step, round: round, device: device)
             content
-                .popoverTip(tip, arrowEdge: arrowEdge) { action in
+                .popoverTip(tip.shown(inThisLaunch: GettingStartedTour.showsInThisLaunch), arrowEdge: arrowEdge) { action in
                     GettingStartedTour.perform(action.id, at: step, on: device)
                 }
                 .task(id: tip.id) {

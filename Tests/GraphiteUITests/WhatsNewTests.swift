@@ -3,14 +3,15 @@
  * -------------------------
  * Layer: Tests
  * Description: The release history this build bundles reads in full and lists something on every device,
- *              the What's New page draws it, and one window opens it after an update.
+ *              the What's New page draws it, one window opens it after an update, and a page counts as shown once it is in a window.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 23/12/2026
  */
 
 import GraphiteCore
+import GraphiteTestSupport
 import SwiftUI
 import XCTest
 @testable import GraphiteUI
@@ -40,6 +41,25 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertFalse(opening.take())
         XCTAssertFalse(opening.take())
     }
+
+    #if os(macOS)
+    func testAViewLaidOutOutsideAWindowHasNotArrivedAndOnePutInAWindowArrivesOnce() async throws {
+        var arrivals = 0
+        let hostingView = NSHostingView(rootView: Color.clear.frame(width: 100, height: 100).background { WindowArrivalReader { arrivals += 1 } })
+        hostingView.layoutSubtreeIfNeeded()
+        try await expectThroughout(seconds: 0.2, "nothing arrives outside a window") { arrivals == 0 }
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        window.showInvisibly()
+        addTeardownBlock { @MainActor in window.close() }
+        try await waitUntil("the view is in the window") { arrivals == 1 }
+        window.contentView = NSView()
+        window.contentView = hostingView
+        try await expectThroughout(seconds: 0.2, "it arrives once") { arrivals == 1 }
+    }
+    #endif
 
     func testAGroupsDateIsTheSameOnADeviceSetToAnotherCalendar() throws {
         let timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Zurich"))

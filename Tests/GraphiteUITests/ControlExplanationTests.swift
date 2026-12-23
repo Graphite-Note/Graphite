@@ -6,8 +6,8 @@
  *              getting-started tour on each device.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -140,5 +140,16 @@ final class ControlExplanationTests: XCTestCase {
         XCTAssertFalse(leavesLaunch("20261221.2200", lastShown: "20261221.2200"), "The launch after it.")
         XCTAssertFalse(leavesLaunch("20261221.2200", lastShown: nil, hasSeenWelcomeTour: false), "A new install, whose welcome tour comes first.")
         XCTAssertFalse(leavesLaunch(nil, lastShown: nil), "A build without a number opens no What's New.")
+    }
+
+    /// A tour left at a step showed that step's popover in the launch after an update too, and What's New could not open.
+    func testATourLeftAtAStepShowsNoPopoverInTheLaunchThatBelongsToWhatsNew() {
+        for device in [SettingsDevice.phone, .pad, .mac] {
+            for step in GettingStartedStep.steps(for: device) {
+                let tip = GettingStartedTip(step: step, round: 0, device: device)
+                XCTAssertNil(tip.shown(inThisLaunch: false), "\(step) on \(device)")
+                XCTAssertEqual(tip.shown(inThisLaunch: true)?.id, tip.id, "\(step) on \(device)")
+            }
+        }
     }
 }
