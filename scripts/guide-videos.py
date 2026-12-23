@@ -353,13 +353,19 @@ def address_problems(site=None, root=REPOSITORY_ROOT):
     return problems
 
 
+def environment_without_git():
+    """The environment without Git's own variables: a GIT_DIR set by the caller would win over the folder a command names."""
+    return {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+
+
 def stale_clips(site, root=REPOSITORY_ROOT):
     """(clip, changed files) for each clip whose scene, or a source file its scene shows, changed after its commit."""
     all_scenes = scenes(root)
     stale = []
     for clip in read_manifest(site):
         paths = all_scenes.get(clip["topic"], {}).get("sources", []) + [f"{SCENES_FOLDER}/{clip['topic']}.json"]
-        answer = subprocess.run(["git", "-C", root, "diff", "--name-only", clip["commit"], "HEAD", "--"] + paths, capture_output=True, text=True, check=False)
+        answer = subprocess.run(["git", "-C", root, "diff", "--name-only", clip["commit"], "HEAD", "--"] + paths, env=environment_without_git(),
+                                capture_output=True, text=True, check=False)
         changed = answer.stdout.split("\n")[:-1] if answer.returncode == 0 else [f"the commit {clip['commit'][:8]} is not in this repository"]
         if changed:
             stale.append((clip, changed))

@@ -10,6 +10,10 @@ import subprocess
 import tempfile
 import unittest
 
+# The tests make commits in a repository of their own. A GIT_DIR or GIT_INDEX_FILE set by the caller would send those commits to another repository.
+for variable in [name for name in os.environ if name.startswith("GIT_")]:
+    del os.environ[variable]
+
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 specification = importlib.util.spec_from_file_location("videos", os.path.join(SCRIPTS, "guide-videos.py"))
 videos = importlib.util.module_from_spec(specification)
@@ -161,6 +165,10 @@ class GuideVideosTests(unittest.TestCase):
         self.assertEqual(videos.stale_clips(self.site, self.root), [])
         self.write("Sources/List.swift", "// two\n")
         git("commit", "-qam", "The list")
+        self.assertEqual([changed for _, changed in videos.stale_clips(self.site, self.root)], [["Sources/List.swift"]])
+        # Run from a Git hook, or by a session that works with an index of its own.
+        os.environ["GIT_DIR"] = os.path.join(self.folder.name, "another repository")
+        self.addCleanup(os.environ.pop, "GIT_DIR", None)
         self.assertEqual([changed for _, changed in videos.stale_clips(self.site, self.root)], [["Sources/List.swift"]])
 
     def test_the_patch_puts_each_clip_first_in_its_devices_callout(self):
