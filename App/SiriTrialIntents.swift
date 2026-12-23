@@ -175,14 +175,15 @@ enum SiriTrialIndex {
 }
 
 /// Copies the notes of the vault opened last into the system's index. In front, since a large vault takes longer than the
-/// system gives a background action.
+/// system gives a background action. The descriptions of both actions name neither Siri nor Apple, which App Store Connect
+/// refuses in a description (`InfoPropertyListDeclarationsTests`).
 @available(macOS 27, *)
 struct SendNotesToSiriIntent: AppIntent {
     static let title: LocalizedStringResource = "Send Notes to Siri (Test)"
     static let description = IntentDescription(
         """
-        Copies the notes of the vault you opened last into this device's system index, so Siri can answer from them. \
-        Siri may send parts of them to Apple's Private Cloud Compute.
+        Copies the notes of the vault you opened last into this device's system index, so the system's assistant can answer from them. \
+        The assistant may send parts of them off this device, to Private Cloud Compute.
         """,
         categoryName: "Siri Test")
     static var supportedModes: IntentModes { .foreground }
@@ -201,7 +202,7 @@ struct SendNotesToSiriIntent: AppIntent {
 @available(macOS 27, *)
 struct RemoveNotesFromSiriIntent: AppIntent {
     static let title: LocalizedStringResource = "Remove Notes from Siri (Test)"
-    static let description = IntentDescription("Deletes every note the Siri test copied into this device's system index.", categoryName: "Siri Test")
+    static let description = IntentDescription("Deletes every note this test copied into this device's system index.", categoryName: "Siri Test")
     static var supportedModes: IntentModes { .background }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
