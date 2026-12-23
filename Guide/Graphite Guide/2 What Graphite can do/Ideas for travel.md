@@ -1,7 +1,3 @@
----
-tags:
-  - guide/ideas
----
 # Ideas for travel
 
 > Every trip with its photos, places and people, kept together and seen on a map.
@@ -11,7 +7,7 @@ tags:
 *The guide's own travel journal: tap a trip to open it, or see [[Travel journal]] for the map.*
 
 ### A journal of every trip
-One note per trip, with its photos, the plan, what you ate and what you would do again. Tap a photo to see it full screen, and on iPhone swipe through all the photos of the trip.
+One note per trip, with its photos, the plan, what you ate and what you would do again. Tap a photo to see it full screen⟦iphone duo: , and swipe through all the photos of the trip⟧.
 **See it:** [[Lake Varn]], [[Salt Bay]] · **How:** [[Pictures and embeds]]
 
 ### Everywhere you have been, on a map
@@ -31,8 +27,8 @@ Add the train tickets, the hotel booking and the museum passes as PDFs right in 
 **How:** [[Lesson 8 - Photos and pictures]]
 
 ### Sketch it
-Draw the view, the route, or the floor plan of the flat, with Apple Pencil, inside the trip's note.
-**How:** [[Drawings in notes]]
+Draw the view, the route, or the floor plan of the flat⟦ipad duo: , with Apple Pencil,⟧ inside the trip's note.
+**How:** ⟦iphone ipad duo: [[Drawings in notes]]⟧⟦mac: [[Pictures and embeds]]⟧
 
 ### Where you ate
 The restaurants you loved go on their own map, with what to order next time.

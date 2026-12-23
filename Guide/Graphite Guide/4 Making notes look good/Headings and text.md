@@ -1,7 +1,3 @@
----
-tags:
-  - guide/markdown
----
 # Headings and text
 
 ## Headings
@@ -14,7 +10,7 @@ tags:
 ### A smaller one
 ```
 
-A `#` and a space make a heading; more `#` make smaller ones, down to six. The headings of a note make its outline: the right sidebar's **Outline** lists them, and a tap goes there.
+A `#` and a space make a heading; more `#` make smaller ones, down to six. The headings of a note make its outline: ⟦iphone duo: **Links and Outline** ›⟧⟦ipad mac: the right sidebar's⟧ **Outline** lists them, and a tap goes there.
 
 ## Emphasis
 
@@ -29,7 +25,7 @@ A `#` and a space make a heading; more `#` make smaller ones, down to six. The h
 
 **bold**, *italic*, ***both***, ~~struck through~~, ==highlighted== and `code`
 
-Keyboard: ⌘B bold, ⌘I italic, ⇧⌘H highlight, ⇧⌘X strikethrough, ⌃⌘1 to ⌃⌘6 headings.
+⟦ipad mac duo: Keyboard: ⌘B bold, ⌘I italic, ⇧⌘H highlight, ⇧⌘X strikethrough, ⌃⌘1 to ⌃⌘6 headings.⟧
 
 ## Colours
 

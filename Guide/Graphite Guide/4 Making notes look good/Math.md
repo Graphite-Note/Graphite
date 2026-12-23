@@ -1,7 +1,3 @@
----
-tags:
-  - guide/markdown
----
 # Math
 
 Formulas are written in LaTeX, the language of scientific papers. You only need a little of it.

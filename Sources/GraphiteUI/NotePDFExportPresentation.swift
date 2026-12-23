@@ -6,8 +6,8 @@
  *              PDF…, Print… ⌘P on the Mac), the command palette and the file list call, and the sheets they open.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -21,9 +21,24 @@ enum NotePDFPurpose {
     case print
 }
 
-/// Makes a PDF of a note: the note in front when `path` is nil, otherwise the note at `path`.
-struct NotePDFExportAction {
+/// Makes a PDF of a note: the note in front when `path` is nil, otherwise the note at `path`. Two values are equal when
+/// they print the same, so views that read the action do not update needlessly.
+struct NotePDFExportAction: Equatable {
+    /// What a PDF is made from; nil in tests, which make none.
+    var source: NotePDFExportActionSource?
     let start: (_ path: VaultPath?, _ purpose: NotePDFPurpose) -> Void
+
+    static func == (leftAction: NotePDFExportAction, rightAction: NotePDFExportAction) -> Bool { leftAction.source == rightAction.source }
+}
+
+/// The note in front, the vault and the settings a `NotePDFExportAction` prints with.
+struct NotePDFExportActionSource: Equatable {
+    let focusedNote: ObjectIdentifier?
+    let vaultRoot: URL
+    let index: ObjectIdentifier
+    let store: ObjectIdentifier?
+    let usesStrictLineBreaks: Bool
+    let appearance: NotePDFAppearance
 }
 
 extension EnvironmentValues {
@@ -119,7 +134,13 @@ struct NotePDFExportPresentation: ViewModifier {
     static let maximumNoteBytes = 16 * 1_048_576
 
     func body(content: Content) -> some View {
-        let action = vault.map { _ in NotePDFExportAction { path, purpose in Task { await start(path, purpose: purpose) } } }
+        let action = vault.map { vault in
+            NotePDFExportAction(source: NotePDFExportActionSource(focusedNote: focusedNote.map(ObjectIdentifier.init), vaultRoot: vault.root,
+                                                                  index: ObjectIdentifier(vault.index), store: vault.store.map(ObjectIdentifier.init),
+                                                                  usesStrictLineBreaks: usesStrictLineBreaks, appearance: appearance)) { path, purpose in
+                Task { await start(path, purpose: purpose) }
+            }
+        }
         content
             .environment(\.notePDFExport, action)
             .focusedSceneValue(\.notePDFExport, action)

@@ -3,7 +3,6 @@ course: Everyday Electronics
 term: Autumn 2026
 tags:
   - course
-  - guide/examples
 ---
 # Everyday Electronics
 
@@ -27,5 +26,5 @@ The whole course on one board: [[Course map.canvas]].
 1. Put the slides in the course's folder (**New** › **Import**, or the Files app).
 2. Make one note per lecture from the [[Lecture]] template.
 3. Embed the slide you are talking about in the note, at the height you like, and write beside it.
-4. Write on the slides themselves during the lecture, with the [[Pencil tools]], and [[Recording a lecture|record the lecture]] if you are allowed.
-5. Keep handwritten working in a [[Notebooks and paper|notebook]].
+4. Write on the slides themselves during the lecture, ⟦ipad duo: with the [[Pencil tools]]⟧⟦iphone: (see [[Reading and highlighting PDFs]])⟧⟦mac: with the [[PDF markup on the Mac|markup tools]]⟧, and [[Recording a lecture|record the lecture]] if you are allowed.
+5. ⟦ipad duo: Keep handwritten working in a [[Notebooks and paper|notebook]].⟧⟦iphone mac: Take a photo of handwritten working and put it in the note.⟧

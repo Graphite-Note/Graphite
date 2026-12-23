@@ -6,7 +6,7 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.66
+ * Version: 0.67
  * Date: 22/12/2026
  */
 
@@ -41,18 +41,6 @@ struct GraphitePDFView: UIViewRepresentable {
     /// Adds a page after the last one, when the pages are pulled up past their end; nil where a pull does nothing, as
     /// while reading.
     var addPageAtEnd: (() -> Void)?
-    var readingHighlights: [PDFReadAloudHighlight] = []
-    var followsReading = false
-    var suspendReadingFollow: (() -> Void)?
-    /// Where the word being read is in the window, and the window, so the floating player
-    /// keeps out of its way.
-    var reportReadingHighlightFrame: ((CGRect?, CGRect?) -> Void)?
-    /// Where the Read Aloud pen tapped; nil where the PDF is not read aloud.
-    var readAloudPen: ((PDFReadAloudPenTap) -> Void)?
-    /// The Read Aloud pen's start and end, shown over their pages.
-    var readAloudMarkers: [PDFReadAloudMarker] = []
-    /// Where the floating Pencil palette covers the window, or nil, for the floating player.
-    var reportPaletteFrame: ((CGRect?) -> Void)?
     /// The note a PDF embedded in a note belongs to, for the lasso's pictures; a PDF pane's
     /// is the note beside it, from `linkActions`.
     var noteDestination: LassoNoteDestination?
@@ -141,13 +129,8 @@ struct GraphitePDFView: UIViewRepresentable {
         context.coordinator.linkActions = linkActions
         context.coordinator.noteDestination = noteDestination ?? linkActions?.noteDestination
         context.coordinator.beginWritingWithPencil = beginWritingWithPencil
-        context.coordinator.readAloudPen = readAloudPen
         view.pullToAddPage.addPage = addPageAtEnd
-        context.coordinator.reportPaletteFrame = reportPaletteFrame
         context.coordinator.update(input: input)
-        context.coordinator.highlightReading(readingHighlights, followsReading: followsReading, suspendFollowing: suspendReadingFollow,
-                                             reportFrame: reportReadingHighlightFrame)
-        context.coordinator.showReadAloudMarkers(readAloudMarkers)
     }
 
     static func dismantleUIView(_ view: GraphitePDFDisplayView, coordinator: PDFAnnotationCoordinator) {
@@ -186,15 +169,6 @@ struct GraphitePDFView: NSViewRepresentable {
     var beginWritingWithPencil: (() -> Void)?
     /// Pulling past the end adds a page on the iPad and the iPhone; accepted so both platforms share one call.
     var addPageAtEnd: (() -> Void)?
-    var readingHighlights: [PDFReadAloudHighlight] = []
-    var followsReading = false
-    var suspendReadingFollow: (() -> Void)?
-    /// Accepted so both platforms share one call; the Mac has no floating player.
-    var reportReadingHighlightFrame: ((CGRect?, CGRect?) -> Void)?
-    /// The Mac has no Pencil canvases, so no Read Aloud pen; accepted so both platforms share one call.
-    var readAloudPen: ((PDFReadAloudPenTap) -> Void)?
-    var readAloudMarkers: [PDFReadAloudMarker] = []
-    var reportPaletteFrame: ((CGRect?) -> Void)?
     /// The Mac viewer has no lasso; accepted so both platforms share one call.
     var noteDestination: LassoNoteDestination?
     /// Settings › General › Live Text in Every PDF, read here so a change reaches the PDFs already open.
@@ -273,7 +247,6 @@ struct GraphitePDFView: NSViewRepresentable {
     func updateNSView(_ view: PDFView, context: Context) {
         (view as? GraphiteMacPDFView)?.focusSide = beginInteraction
         context.coordinator.pageAnalysis?.update(analysesEveryPDF: analysesEveryPDF)
-        context.coordinator.pageObserver?.highlightReading(readingHighlights, followsReading: followsReading, suspendFollowing: suspendReadingFollow)
         if let markupInteraction = context.coordinator.markupInteraction {
             markupInteraction.input = input
             markupInteraction.linkActions = linkActions

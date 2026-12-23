@@ -26,11 +26,11 @@ banner: "[[Cover - Signals and Sound.png]]"
 > > [[Formula sheet]]  
 > > [[Exam revision]]
 
-## ~={#9065B0}Problem sets=~
+## Problem sets
 
 ![[Problem sets.base#Due next]]
 
-## ~={#D9730D}The one formula to remember=~
+## The one formula to remember
 
 A signal must be sampled more than twice as fast as its highest frequency, or it comes back as a different, lower sound:
 
@@ -40,7 +40,7 @@ $$
 
 CD audio samples at $f_s = 44.1\ \text{kHz}$, so it keeps everything up to about $22\ \text{kHz}$, a little above what anyone hears.
 
-## ~={#CB912F}Before the exam=~
+## Before the exam
 
 - [x] Hand in [[Problem set 1]] and [[Problem set 2]]
 - [ ] Finish [[Problem set 3]]

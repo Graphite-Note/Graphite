@@ -5,8 +5,8 @@
  * Description: Settings › General › Add-ons: each pack, its size and state, with Download, Open and Delete.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -14,18 +14,20 @@ import GraphiteCore
 
 /// Settings › General › Add-ons: each pack Graphite can download or that came with it, its size,
 /// and whether it is on this device, with Download or Delete. The Graphite Guide vault, once downloaded,
-/// also has Open, which opens the reader's copy of it (`openGuideVault`) without going through the Guide.
+/// also has Open, which opens the reader's copy of it (`openGuideVault`) without going through the Guide. The guide of
+/// another device is listed once it is on this one, so it can be deleted.
 struct AddOnsSettingsSection: View {
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
-    /// Opens the reader's copy of the Graphite Guide vault and closes Settings.
-    let openGuideVault: () -> Void
+    /// Opens the reader's copy of the Graphite Guide vault of a device and closes Settings.
+    let openGuideVault: (GuideDevice) -> Void
 
     var body: some View {
         if let addOns, !addOns.packs.isEmpty {
             Section {
-                ForEach(addOns.packs) { pack in
+                ForEach(addOns.packs.filter { pack in Self.lists(pack.id, in: addOns.state(of: pack), on: .current) }) { pack in
+                    let guideDevice = GuideVaultPack.device(ofPackCalled: pack.id, on: .current)
                     AddOnPackRow(pack: pack, state: addOns.state(of: pack), library: addOns,
-                                 open: pack.id == GuideVaultPack.pack?.id ? openGuideVault : nil)
+                                 open: guideDevice.map { device in { openGuideVault(device) } })
                 }
             } header: {
                 Text("Add-ons")
@@ -36,6 +38,12 @@ struct AddOnsSettingsSection: View {
             }
             .onAppear { addOns.refresh() }
         }
+    }
+
+    /// Whether Settings lists the pack: another device's guide only once it was asked for.
+    static func lists(_ packIdentifier: AddOnPack.ID, in state: AddOnPackState, on ownDevice: GuideDevice) -> Bool {
+        guard let device = GuideVaultPack.device(ofPackCalled: packIdentifier, on: ownDevice), device != ownDevice else { return true }
+        return state != .notDownloaded
     }
 }
 

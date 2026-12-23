@@ -5,7 +5,7 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.38
+ * Version: 0.39
  * Date: 23/12/2026
  */
 
@@ -249,20 +249,6 @@ struct PDFOutlineEntry: Identifiable, Equatable {
     /// written by the PDF's author ("Introduction", "Results") from being offered for
     /// removal as the user's bookmarks.
     var isBookmark: Bool { depth == 0 && !hasChildren && pageIndex != nil && label.hasPrefix(Self.bookmarkLabelPrefix) }
-
-    /// Outline destinations identify pages, not semantic character endpoints.
-    /// Include the next section's boundary page so text before its heading is
-    /// never silently omitted. The picker explains this inclusive boundary.
-    func readingPages(in entries: [PDFOutlineEntry], pageCount: Int) -> ClosedRange<Int>? {
-        guard !isBookmark, let firstPageIndex = pageIndex, firstPageIndex >= 0, firstPageIndex < pageCount,
-              let entryIndex = entries.firstIndex(where: { $0.path == path }) else { return nil }
-        for nextEntry in entries.dropFirst(entryIndex + 1) where !nextEntry.isBookmark && nextEntry.depth <= depth {
-            guard let nextPageIndex = nextEntry.pageIndex else { continue }
-            guard nextPageIndex >= firstPageIndex, nextPageIndex < pageCount else { return nil }
-            return firstPageIndex...nextPageIndex
-        }
-        return firstPageIndex...(pageCount - 1)
-    }
 }
 
 /// The open PDF shown by the PDF pane or an embedded viewer.
@@ -291,8 +277,6 @@ final class PDFSession {
 
     let location: URL
     let document: PDFDocument
-    /// A main-actor copy of the native selection, preserving exact occurrences.
-    var readAloudSelection: PDFSelection?
     private var revision: FileRevision
     private var edits: [PDFEdit] = []
     private var baseline: PDFBaselineSnapshot
@@ -423,16 +407,13 @@ final class PDFSession {
     var hasExternalConflict = false
     /// The last save failed for a reason other than a conflict; the edits are still here.
     private(set) var hasFailedSave = false
-    private(set) var changeVersion = 0 {
-        didSet { readAloudSelection = nil; contentDidChange?() }
-    }
-    @ObservationIgnored var contentDidChange: (@MainActor () -> Void)?
+    private(set) var changeVersion = 0
     /// Changes when pages are inserted, deleted, reordered or replaced by another version's; page lists redraw on it.
     private(set) var pageListVersion = 0
     /// Changes only when the pages' text can have changed: pages inserted, deleted, moved or
     /// turned. Ink, highlights, pictures, lasso moves, erasing, saving and pages whose annotations another device changed
-    /// leave it alone, so Read Aloud reads on while the person writes (`ReadAloudController.pdfContentDidChange`).
-    private(set) var readingTextVersion = 0
+    /// leave it alone, so the Mac's search keeps its matches while the person writes (`MacPDFTextFinder`).
+    private(set) var pageTextVersion = 0
     /// Changes when bookmarks or the outline change.
     private(set) var outlineVersion = 0
     @ObservationIgnored private var cachedOutlineEntries: (version: Int, entries: [PDFOutlineEntry])?
@@ -548,7 +529,7 @@ final class PDFSession {
             appearance(of: changedPage).editCount += 1
         }
         // Page changes can move or remove the pages outline entries point to.
-        if edit.changesPageTree { pageListVersion += 1; readingTextVersion += 1 }
+        if edit.changesPageTree { pageListVersion += 1; pageTextVersion += 1 }
         if edit.changesPageTree || edit.changesOutline { outlineVersion += 1 }
         // Assigned only when they change: every view showing the page count or the current
         // page would otherwise be redrawn after each stroke.

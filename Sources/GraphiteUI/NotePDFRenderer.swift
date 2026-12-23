@@ -8,8 +8,8 @@
  *              as the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -119,7 +119,6 @@ final class NotePDFRenderer {
         configuration.showsProperties = options.includesProperties
         configuration.inlineTitle = nil
         configuration.textSize = NotePDFOptions.layoutTextSize
-        configuration.mapsReadAloudSourceLocations = false
         configuration.pluginCodeBlockLanguages = []
         configuration.runsPluginPostProcessors = false
         configuration.marksUnresolvedLinks = false

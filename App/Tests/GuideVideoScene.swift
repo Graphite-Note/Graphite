@@ -6,8 +6,8 @@
  *              takes in it, for the iPad and the iPhone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -37,7 +37,7 @@ struct GuideVideoScene: Decodable {
     let iphone: Performance?
 }
 
-/// One thing a hand does in a scene. Each step in the file has one action; `seconds` and `speed` belong to some of them.
+/// One thing a hand does in a scene. Each step in the file has one action; `seconds` belongs to some of them, and `say` to any.
 struct GuideVideoStep: Decodable {
     var tap: GuideVideoTarget?
     var doubleTap: GuideVideoTarget?
@@ -61,6 +61,8 @@ struct GuideVideoStep: Decodable {
 
     /// How long a hold or a drag lasts.
     var seconds: Double?
+    /// The words under the picture from this step on, until the next step with words (`scripts/guide-videos.py` draws them).
+    var say: String?
     /// How long a drag's finger rests where it lands before it moves.
     var restSeconds: Double?
 
@@ -88,6 +90,44 @@ struct GuideVideoTarget: Decodable {
     var offset: [Double]?
     /// Where in the element: `leading`, `trailing` or `end` (the end of a text); its middle when nil.
     var edge: String?
+}
+
+/// When each step of a scene started and where its finger landed, in seconds from the recording's start and in points of the
+/// screen: `scripts/guide-videos.py` puts the scene's words and the zooms at these places of the recording.
+@MainActor
+final class GuideVideoTimes {
+    private struct Moment: Encodable {
+        let step: Int
+        let seconds: Double
+        var x: Double?
+        var y: Double?
+    }
+
+    private struct File: Encodable {
+        let width: Double
+        let height: Double
+        let steps: [Moment]
+        let touches: [Moment]
+    }
+
+    private let start = ContinuousClock.now
+    private var steps: [Moment] = []
+    private var touches: [Moment] = []
+
+    func stepStarts(_ index: Int) { steps.append(Moment(step: index, seconds: seconds)) }
+
+    /// A finger landed at `point`, in the step started last.
+    func fingerLands(at point: CGPoint) {
+        guard let step = steps.last?.step else { return }
+        touches.append(Moment(step: step, seconds: seconds, x: point.x, y: point.y))
+    }
+
+    func write(to path: String, screen: CGSize) throws {
+        let file = File(width: screen.width, height: screen.height, steps: steps, touches: touches)
+        try JSONEncoder().encode(file).write(to: URL(fileURLWithPath: path))
+    }
+
+    private var seconds: Double { (ContinuousClock.now - start) / .seconds(1) }
 }
 
 enum GuideVideoError: Error {

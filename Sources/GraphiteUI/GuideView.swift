@@ -116,7 +116,7 @@ private struct GuideTopicView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
-                if let note = topic.guideVaultNote {
+                if let note = topic.guideVaultNote(on: .current) {
                     GuideVaultButton(title: "See It in the Guide Vault", note: note, didOpen: closeAfterOpeningVault)
                         .buttonStyle(.bordered)
                 }

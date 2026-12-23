@@ -5,8 +5,8 @@
  * Description: Opening the vault a window shows, one request after another.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -24,6 +24,7 @@ extension WorkspaceModel {
     }
 
     private func restoreVaultNow() async {
+        if await finishOpeningVaultShownAtFirst() { return }
         guard folderAccess == nil, let vault = vaultLibrary.list.mostRecentlyOpened else { return }
         await reopen(vault, tabs: .vaultsLast)
     }
@@ -35,6 +36,8 @@ extension WorkspaceModel {
     }
 
     private func openVaultOfWindowNow(_ vaultIdentifier: UUID, tabs: WindowTabsToRestore, showing file: VaultPath?, atFragment fragment: String?) async {
+        // A window opened for one file, or on an empty tab, opens its vault for that even when it shows it already.
+        if await finishOpeningVaultShownAtFirst(), currentVaultIdentifier == vaultIdentifier, file == nil, tabs != .none { return }
         guard let vault = vaultLibrary.vault(withIdentifier: vaultIdentifier) else { return await restoreVaultNow() }
         await reopen(vault, tabs: tabs)
         if let file, currentVaultIdentifier == vaultIdentifier { await open(file, atFragment: fragment) }
@@ -71,5 +74,18 @@ extension WorkspaceModel {
         }
         windowVaultOpening = thisOpening
         await thisOpening.value
+    }
+
+    /// Shows the block with this `^id` in the tab's note and marks it.
+    func showBlock(_ identifier: String, inTab tabID: UUID) {
+        let document = document(for: tabID)
+        guard let text = document.markdownSession?.text, let block = NoteBlocks.block(withIdentifier: identifier, in: text) else { return }
+        document.headingScrollRequest = HeadingLocator.scrollRequest(showing: block.range, in: text as NSString)
+    }
+
+    /// Whether Graphite's folder in iCloud Drive can hold a new vault now: an iCloud account is
+    /// signed in and iCloud Drive is on for Graphite. Found off the main thread.
+    func isApplicationICloudFolderAvailable() async -> Bool {
+        (try? await ApplicationICloudFolder.documentsFolderInBackground()) != nil // a failure means it is not available
     }
 }

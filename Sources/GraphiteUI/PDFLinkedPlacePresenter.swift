@@ -6,8 +6,8 @@
  *              moment, as a search hit opened in a note is marked, once the PDF's view has its size.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import GraphiteApple
@@ -16,9 +16,11 @@ import PDFKit
 #if canImport(UIKit)
 import UIKit
 typealias GraphitePlatformPDFView = GraphitePDFDisplayView
+typealias GraphitePlatformView = UIView
 #else
 import AppKit
 typealias GraphitePlatformPDFView = GraphiteMacPDFView
+typealias GraphitePlatformView = NSView
 #endif
 
 /// Where a followed link leads within a page of the PDF.
@@ -187,7 +189,7 @@ final class PDFLinkedPlacePresenter {
 }
 
 /// One marked line of a followed place, over the page. It takes no touches or clicks.
-final class PDFLinkedPlaceMark: ReadingOverlayView {
+final class PDFLinkedPlaceMark: GraphitePlatformView {
     #if canImport(UIKit)
     fileprivate func show(fillOpacity: CGFloat, borderWidth: CGFloat, cornerRadius: CGFloat) {
         isUserInteractionEnabled = false

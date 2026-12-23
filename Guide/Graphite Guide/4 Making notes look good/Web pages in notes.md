@@ -1,7 +1,3 @@
----
-tags:
-  - guide/markdown
----
 # Web pages in notes
 
 A web page can sit inside a note, in a frame. It is HTML's `<iframe>`, which Obsidian understands too.

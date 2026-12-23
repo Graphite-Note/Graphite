@@ -7,8 +7,8 @@
  *              display, sidebar or Markdown syntax.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -36,7 +36,7 @@ enum CorePluginGroup: CaseIterable, Identifiable {
         case .writing: [.properties, .templates, .slashCommands, .mathSnippets, .colors, .footnotes, .wordCount, .pageLook]
         case .organizing: [.tags, .bookmarks, .dailyNotes, .calendar, .calendarCopy, .bases, .fileRecovery]
         case .linksAndViews: [.backlinks, .outgoingLinks, .outline, .pagePreview, .graph, .map, .canvas, .slides]
-        case .media: [.drawings, .audioRecorder, .readAloud]
+        case .media: [.drawings, .audioRecorder]
         case .importingAndCopying: [.notebookImport, .notionImport, .postgreSQLMirror]
         }
     }
@@ -53,7 +53,7 @@ extension CorePlugin {
         switch self {
         case .drawings: "Drawings"
         case .pageLook: "Emoji, Covers and Columns"
-        case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .audioRecorder, .readAloud, .bases, .slashCommands,
+        case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .audioRecorder, .bases, .slashCommands,
              .templates, .dailyNotes, .calendar, .calendarCopy, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport,
              .postgreSQLMirror, .pagePreview, .slides, .notionImport, .mathSnippets: title
         }
@@ -74,7 +74,6 @@ extension CorePlugin {
         case .colors: "Colors words of a note, in colors Obsidian shows too."
         case .drawings: "Draw with your finger and keep the drawing in a note."
         case .audioRecorder: "Records sound and video into ordinary files in the vault."
-        case .readAloud: "Reads notes and PDFs aloud in a natural voice, on this phone, marking each word."
         case .bases: "Shows notes as tables, cards, lists and maps, sorted and filtered by their details."
         case .templates: "Starts a note from a template, with its title, date and time filled in."
         case .slashCommands: "Typing / at the start of a line lists what can be inserted."

@@ -1,16 +1,14 @@
----
-tags:
-  - guide/settings
----
 # Plugins
 
 ## Core plugins: features you can turn off
 
-As in Obsidian, every feature is a core plugin with a switch. Settings › **Core Plugins** (on iPhone, **Features**) lists them: Backlinks, Outline, Tags View, Word Count, Colors, Pencil Drawings, Audio Recorder, Read Aloud, Bases, Templates, Daily Notes, Calendar, Graph View, Map View, Canvas, Goodnotes and Notability Import, and more.
+As in Obsidian, every feature is a core plugin with a switch. Settings › **⟦iphone duo: Features⟧⟦ipad mac: Core Plugins⟧** lists them: Backlinks, Outline, Tags View, Word Count, Colors, ⟦iphone duo: Drawings⟧⟦ipad mac: Pencil Drawings⟧, Audio Recorder, Bases, Templates, Daily Notes, Calendar, Graph View, Map View, Canvas, Goodnotes and Notability Import, and more.
 
-Turning a feature off hides it in Graphite and never changes your notes. A feature that is off costs nothing: it is not loaded until you turn it on. Features with options get their own page under **Core Plugins** in the Settings sidebar.
+Turning a feature off hides it in Graphite and never changes your notes. A feature that is off costs nothing: it is not loaded until you turn it on. ⟦ipad mac: Features with options get their own page under **Core Plugins** in the Settings sidebar.⟧
 
-## Community plugins
+⟦mac: ![[Mac - Core plugins.jpg|460]]
+
+⟧## Community plugins
 
 Graphite can install and run many of Obsidian's community plugins, from the vault's own `.obsidian/plugins` folder. This is early work: plugins that need Obsidian's desktop app do not run.
 

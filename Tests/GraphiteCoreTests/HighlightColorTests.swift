@@ -171,12 +171,6 @@ final class HighlightColorTests: XCTestCase {
         XCTAssertEqual(String(NotePreviewSummary.inlineText("Say ==🔴Important== and ==🟣Idea== now 🔴").characters), "Say Important and Idea now 🔴")
     }
 
-    func testReadAloudDoesNotSayTheColour() throws {
-        let passages = try ReadAloudDocument.markdown("Say ==🔴Important== and ==🟣Idea== now.").passages
-        XCTAssertEqual(passages.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " "),
-                       "Say Important and Idea now.")
-    }
-
     func testTheHighlightAroundTheCursorHasItsColour() {
         let text = "x ==🟠Follow up== y" as NSString
         XCTAssertEqual(HighlightColorEditing.highlight(around: NSRange(location: 8, length: 0), in: text)?.color, .orange)

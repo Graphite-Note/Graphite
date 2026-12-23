@@ -6,12 +6,28 @@
  *              placeholder, loading indicator and failure message elsewhere.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
+
+/// The room a frame takes: the column's width, and the height the frame has at that width.
+private struct WebFrameRoom: Layout {
+    let frame: WebFrameEmbed
+    let tallestHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // An unset or endless width is asked for only while a stack measures how far the view may stretch.
+        let width = proposal.width.flatMap { width in width.isFinite ? width : nil } ?? CGFloat(WebFrameEmbed.defaultWidth)
+        return CGSize(width: width, height: min(CGFloat(frame.shownHeight(columnWidth: Double(width))), tallestHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews { subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+    }
+}
 
 /// A web frame (`<iframe>`) in the reading view, Live Preview, an embedded note, a preview card or a printed note. It
 /// always takes the tag's size, so the note never moves as its page loads or is given up; the box holds the page only
@@ -42,10 +58,6 @@ struct WebFrameBlock: View {
     /// The tallest a printed frame's box is: the page itself cannot be printed.
     static let printedHeight: CGFloat = 120
 
-    private var height: CGFloat {
-        presentation == .printed ? min(CGFloat(frame.shownHeight), Self.printedHeight) : CGFloat(frame.shownHeight)
-    }
-
     private var holdsPage: Bool {
         presentation == .live && (liveViews?.isLive(identity) ?? true)
     }
@@ -74,13 +86,12 @@ struct WebFrameBlock: View {
     }
 
     private var framedPage: some View {
-        Color.clear
-            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+        WebFrameRoom(frame: frame, tallestHeight: presentation == .printed ? Self.printedHeight : .infinity) { Color.clear }
             .overlay(alignment: .topLeading) {
                 GeometryReader { geometry in
                     let pageWidth = CGFloat(frame.shownWidth(columnWidth: Double(geometry.size.width)))
                     HStack(spacing: 0) {
-                        box.frame(width: pageWidth, height: height)
+                        box.frame(width: pageWidth, height: geometry.size.height)
                         if offersCommandsBeside && pageWidth < geometry.size.width {
                             Color.clear
                                 .contentShape(Rectangle())

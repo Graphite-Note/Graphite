@@ -3,11 +3,11 @@
 
 The folder (`--site`) is a checkout of the videos' repository: `<topic>/<device>.mp4`, its poster `<topic>/<device>.jpg`, its
 page `<topic>/<device>.html` and `videos.json`, which lists every clip with its device, length, size and the Graphite commit
-it was recorded on. The scenes are in Guide/Videos, one JSON file for a topic; the guide's notes are in Guide/Graphite Guide.
+it was recorded on. The scenes are in Guide/Videos, one JSON file for a topic; the guides' notes are in Guide/Built.
 
 Usage:
   python3 scripts/guide-videos.py make-clip --site <folder> --topic <topic> --device <ipad|iphone|mac> --recording <file>
-                                            --commit <commit> [--contact-sheet <file>]
+                                            --commit <commit> [--times <file>] [--contact-sheet <file>]
       makes the clip, poster and page from a recording of the simulator's screen, and says "kept" when the clip of before
       shows the same, frame by frame: only a clip that changed is replaced
   python3 scripts/guide-videos.py pages --site <folder>
@@ -17,11 +17,10 @@ Usage:
   python3 scripts/guide-videos.py check [--site <folder>]
       fails when a scene file is wrong, a video address in the guide names no clip or no page, or a clip breaks its limits;
       without a folder, only the scenes are checked, and the guide may hold no video address
-  python3 scripts/guide-videos.py embeds --site <folder> --patch <file>
-      writes the patch that puts every clip first in its device's callout of its lesson; the notes stay as they are
+  python3 scripts/guide-videos.py list --site <folder>
+      writes Guide/videos.json, the clips the lessons show; then run scripts/build-device-guides.py
 """
 import argparse
-import difflib
 import html
 import itertools
 import json
@@ -33,12 +32,11 @@ import tempfile
 
 REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENES_FOLDER = "Guide/Videos"
-GUIDE_FOLDER = "Guide/Graphite Guide"
+# One guide for each device, built by scripts/build-device-guides.py.
+BUILT_GUIDES_FOLDER = "Guide/Built"
 PUBLISHED_ADDRESS = "https://graphite-note.github.io/GuideVideos/"
 DEVICE_NAMES = {"iphone": "iPhone", "ipad": "iPad", "mac": "Mac"}
 CLIP_WIDTHS = {"iphone": 720, "ipad": 1280, "mac": 1280}
-# How tall a clip's frame is in a note, in points: the whole clip in the note's column, controls included.
-FRAME_HEIGHTS = {"iphone": 560, "ipad": 470, "mac": 470}
 FRAMES_PER_SECOND = 30
 MAXIMUM_SECONDS = 60
 MAXIMUM_BYTES = 2 * 1_048_576
@@ -137,12 +135,15 @@ def starts_before_it_is_loaded(path):
 
 # Making a clip ----------------------------------------------------------------------------------------------------------
 
-def encode(recording, device, output):
-    """The recording as a silent H.264 clip within the limits."""
+def refuse_an_upright_ipad(recording, device):
     _, width, height, _, _, _ = probe(recording)
     # An iPad in landscape is recorded as its panel is built, with a note in the file that turns it (ffmpeg follows it).
     if device == "ipad" and height > width:
         raise SystemExit(f"{recording}: the iPad was not on its side")
+
+
+def encode(recording, device, output):
+    """The recording as a silent H.264 clip within the limits."""
     filters = (f"fps={FRAMES_PER_SECOND},trim=start={DROPPED_START_SECONDS},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={HELD_END_SECONDS},"
                f"scale={CLIP_WIDTHS[device]}:-2:flags=lanczos,format=yuv420p")
     for quality in QUALITIES:
@@ -206,7 +207,15 @@ def clips_show_the_same(first_path, second_path):
     return are_only_movements(unmatched_pictures(first, second)) and are_only_movements(unmatched_pictures(second, first))
 
 
-def make_clip(site, topic, device, recording, commit, contact_sheet=None):
+def draw_words(recording, times, scene, device, output):
+    """The recording with the scene's words and zooms on it (scripts/caption-guide-video.py; the system's Python has Pillow)."""
+    scene_path = output + ".json"
+    with open(scene_path, "w", encoding="utf-8") as handle:
+        json.dump(scene, handle)
+    run(["/usr/bin/python3", os.path.join(REPOSITORY_ROOT, "scripts", "caption-guide-video.py"), recording, times, scene_path, device, str(CLIP_WIDTHS[device]), output])
+
+
+def make_clip(site, topic, device, recording, commit, contact_sheet=None, times=None):
     """Makes the clip and says whether it is new, changed or kept."""
     scene = scenes().get(topic)
     if scene is None:
@@ -217,6 +226,10 @@ def make_clip(site, topic, device, recording, commit, contact_sheet=None):
     earlier = next((clip for clip in read_manifest(site) if (clip["topic"], clip["device"]) == (topic, device)), None)
     with tempfile.TemporaryDirectory(dir=site) as folder:
         made = os.path.join(folder, "clip.mp4")
+        refuse_an_upright_ipad(recording, device)
+        if times:
+            draw_words(recording, times, scene, device, os.path.join(folder, "words.mp4"))
+            recording = os.path.join(folder, "words.mp4")
         encode(recording, device, made)
         if contact_sheet:
             write_contact_sheet(made, contact_sheet)
@@ -278,7 +291,9 @@ def write_page(site, clip):
 # Checks -----------------------------------------------------------------------------------------------------------------
 
 STEP_ACTIONS = {"tap", "doubleTap", "hold", "drag", "type", "key", "wait", "waitFor", "draw", "open", "cursorAfter"}
-STEP_DETAILS = {"seconds", "restSeconds"}
+# A line that is read at a glance while the picture moves.
+MAXIMUM_WORDS_LENGTH = 60
+STEP_DETAILS = {"seconds", "restSeconds", "say", "closer"}
 
 
 def scene_problems(root=REPOSITORY_ROOT):
@@ -296,12 +311,15 @@ def scene_problems(root=REPOSITORY_ROOT):
             if not os.path.exists(os.path.join(root, path)):
                 problem(f"it shows {path}, which does not exist")
         for note in scene.get("notes", []):
-            if not os.path.exists(os.path.join(root, GUIDE_FOLDER, note)):
-                problem(f"it belongs to {note}, which the guide does not have")
+            guides = os.path.join(root, BUILT_GUIDES_FOLDER)
+            if not any(os.path.exists(os.path.join(guides, device, note)) for device in os.listdir(guides)):
+                problem(f"it belongs to {note}, which no guide has")
         if not any(device in scene for device in DEVICE_NAMES):
             problem("it has no steps for any device")
         for device in DEVICE_NAMES:
             for step in scene.get(device, {}).get("preparation", []) + scene.get(device, {}).get("steps", []):
+                if not step.get("say", "words") or len(step.get("say", "")) > MAXIMUM_WORDS_LENGTH:
+                    problem(f"{device}: words must be one short line, not {step['say']!r}")
                 if len(STEP_ACTIONS & set(step)) != 1 or set(step) - STEP_ACTIONS - STEP_DETAILS:
                     problem(f"{device}: a step needs one action, and has {sorted(step)}")
     return problems
@@ -331,8 +349,8 @@ def clip_problems(site):
 
 
 def guide_notes(root=REPOSITORY_ROOT):
-    """(path in the vault, text) of every note of the guide."""
-    vault = os.path.join(root, GUIDE_FOLDER)
+    """(path in the folder of the guides, text) of every note of every device's guide."""
+    vault = os.path.join(root, BUILT_GUIDES_FOLDER)
     for folder, _, names in os.walk(vault):
         for name in sorted(names):
             if name.endswith(".md"):
@@ -349,7 +367,7 @@ def address_problems(site=None, root=REPOSITORY_ROOT):
     for note, text in guide_notes(root):
         for address in re.findall(re.escape(PUBLISHED_ADDRESS) + r"[^\s\"'<>)]*", text):
             if address[len(PUBLISHED_ADDRESS):] not in pages:
-                problems.append(f"{GUIDE_FOLDER}/{note}: {address} is no clip's page" + ("" if site else " (no --site given to look in)"))
+                problems.append(f"{BUILT_GUIDES_FOLDER}/{note}: {address} is no clip's page" + ("" if site else " (no --site given to look in)"))
     return problems
 
 
@@ -374,49 +392,13 @@ def stale_clips(site, root=REPOSITORY_ROOT):
 
 # The guide's lessons ----------------------------------------------------------------------------------------------------
 
-def frame_lines(clip):
-    """The lines a clip takes in its device's callout: the frame, and one line that says what it is and that the steps follow."""
-    device_name = DEVICE_NAMES[clip["device"]]
-    title = html.escape(f"{clip['title']}, on {device_name}")
-    return [f'> <iframe src="{PUBLISHED_ADDRESS}{clip["topic"]}/{clip["device"]}.html" title="{title}" width="100%" height="{FRAME_HEIGHTS[clip["device"]]}"></iframe>',
-            ">", f"> *A silent video, {round(clip['seconds'])} seconds. The steps follow in writing.*"]
-
-
-def with_clips(text, clips):
-    """A lesson's text with each clip first in the first callout of its device. A note without a callout for a device gets one
-    for each clip after its introduction: after the line that says how long the lesson takes, or before the first section."""
-    lines = text.split("\n")
-    without_callout = []
-    for clip in clips:
-        header = next((index for index, line in enumerate(lines) if re.match(rf"> \[!{clip['device']}\]", line)), None)
-        if header is None:
-            without_callout.append(clip)
-        else:
-            lines[header + 1:header + 1] = frame_lines(clip) + [">"]
-    if without_callout:
-        place = next((index + 1 for index, line in enumerate(lines) if line.startswith("**Time:**")), None)
-        if place is None:
-            place = next(index for index, line in enumerate(lines) if line.startswith("## ")) - 1
-        block = []
-        for clip in without_callout:
-            block += ["", f"> [!{clip['device']}]- Watch it on {DEVICE_NAMES[clip['device']]}"] + frame_lines(clip)
-        lines[place:place] = block
-    return "\n".join(lines)
-
-
-def embeds_patch(site, root=REPOSITORY_ROOT):
-    clips = read_manifest(site)
-    all_scenes = scenes(root)
-    patch = []
-    for note, text in guide_notes(root):
-        # The iPhone, the iPad and the Mac in the lessons' order.
-        own = [clip for device in DEVICE_NAMES for clip in clips if clip["device"] == device and note in all_scenes.get(clip["topic"], {}).get("notes", [])]
-        if not own or PUBLISHED_ADDRESS in text:
-            continue
-        path = f"{GUIDE_FOLDER}/{note}"
-        # A name with spaces ends with a tab, as `git diff` writes it, so `git apply` reads it whole.
-        patch += difflib.unified_diff(text.splitlines(keepends=True), with_clips(text, own).splitlines(keepends=True), f"a/{path}\t", f"b/{path}\t")
-    return "".join(patch)
+def guide_list(site):
+    """What Guide/videos.json says of the clips: scripts/build-device-guides.py puts each in the frame of its lesson."""
+    clips = {}
+    for clip in read_manifest(site):
+        devices = clips.setdefault(clip["topic"], {"title": clip["title"], "devices": {}})["devices"]
+        devices[clip["device"]] = {"width": clip["width"], "height": clip["height"]}
+    return json.dumps({"address": PUBLISHED_ADDRESS.rstrip("/"), "clips": clips}, indent=2, ensure_ascii=False) + "\n"
 
 
 def main():
@@ -427,16 +409,14 @@ def main():
         make.add_argument(name, required=True)
     make.add_argument("--device", required=True, choices=sorted(DEVICE_NAMES))
     make.add_argument("--contact-sheet")
-    for name in ("pages", "stale"):
+    make.add_argument("--times", help="when the scene's steps and touches were, written by the recorder: puts the words and zooms on the clip")
+    for name in ("pages", "stale", "list"):
         commands.add_parser(name).add_argument("--site", required=True)
     commands.add_parser("check").add_argument("--site")
-    embeds = commands.add_parser("embeds")
-    embeds.add_argument("--site", required=True)
-    embeds.add_argument("--patch", required=True)
     arguments = parser.parse_args()
 
     if arguments.command == "make-clip":
-        make_clip(arguments.site, arguments.topic, arguments.device, arguments.recording, arguments.commit, arguments.contact_sheet)
+        make_clip(arguments.site, arguments.topic, arguments.device, arguments.recording, arguments.commit, arguments.contact_sheet, arguments.times)
     elif arguments.command == "pages":
         for clip in read_manifest(arguments.site):
             write_page(arguments.site, clip)
@@ -450,8 +430,8 @@ def main():
         print("\n".join(problems + [f"Guide videos: {len(scenes())} scenes, {len(problems)} problems"]))
         return 1 if problems else 0
     else:
-        with open(arguments.patch, "w", encoding="utf-8") as handle:
-            handle.write(embeds_patch(arguments.site))
+        with open(os.path.join(REPOSITORY_ROOT, "Guide", "videos.json"), "w", encoding="utf-8") as handle:
+            handle.write(guide_list(arguments.site))
     return 0
 
 

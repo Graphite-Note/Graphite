@@ -1,7 +1,3 @@
----
-tags:
-  - guide/ideas
----
 # Ideas for work and paperwork
 
 > Every receipt, contract and document in one place, sorted the way you want and found in seconds.
@@ -20,11 +16,11 @@ Give each purchase a `warranty` date. A view shows only what is still under warr
 
 ### Documents you can find in a hurry
 The rental contract, the passport scan, the insurance policy: each a note with the PDF inside and the facts that matter on top (when it renews, who to call). Search finds the note by its name, its facts and your words about it, and **Find in PDF** finds a word inside the PDF itself.
-**See it:** [[Rental contract]], [[Passport]] · **How:** [[Search]], [[PDF markup on the Mac]]
+**See it:** [[Rental contract]], [[Passport]] · **How:** [[Search]], ⟦ipad duo: [[Writing on slides]]⟧⟦iphone: [[Reading and highlighting PDFs]]⟧⟦mac: [[PDF markup on the Mac]]⟧
 
 ### Sign and mark up PDFs
-Fill in a form, sign it with Apple Pencil, highlight the clause you need to ask about, and send the PDF back.
-**How:** [[Writing on slides]], [[PDF markup on the Mac]]
+Fill in a form, sign it⟦ipad duo:  with Apple Pencil⟧⟦iphone:  with your finger⟧, highlight the clause you need to ask about, and send the PDF back.
+**How:** ⟦ipad duo: [[Writing on slides]]⟧⟦iphone: [[Reading and highlighting PDFs]]⟧⟦mac: [[PDF markup on the Mac]]⟧
 
 ### Meeting notes that link to the project
 A note per meeting from a template, each linking to the project and the people. The project's Backlinks list every meeting it came up in.

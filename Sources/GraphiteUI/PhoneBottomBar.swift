@@ -6,8 +6,8 @@
  *              and New Note as its one primary button, in Liquid Glass; it hides on scroll down and with the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 10/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -23,13 +23,18 @@ struct PhoneBottomEdgeNeededPreferenceKey: PreferenceKey {
 }
 
 #if canImport(UIKit)
-/// What the phone's bottom bar asks of its window.
-struct PhoneBottomBarActions {
+/// What the phone's bottom bar asks of its window. The actions always act on the same window, so two values are equal when
+/// they show the same buttons, and the bar does not update needlessly.
+struct PhoneBottomBarActions: Equatable {
     /// Nil while no note is in front: the Links button then leaves the bar.
     let showLinks: (() -> Void)?
     let find: () -> Void
     let showTabs: () -> Void
     let newNote: () -> Void
+
+    static func == (leftActions: PhoneBottomBarActions, rightActions: PhoneBottomBarActions) -> Bool {
+        (leftActions.showLinks == nil) == (rightActions.showLinks == nil)
+    }
 }
 
 /// The iPhone's bar below a document, laid out as Apple's own iOS 26 apps lay out theirs (Mail, Notes): a Find field

@@ -5,7 +5,7 @@
  * Description: A PencilKit canvas whose undo history belongs to its document rather than to the canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.38
+ * Version: 0.39
  * Date: 23/12/2026
  */
 #if canImport(UIKit)
@@ -232,10 +232,9 @@ class HistoryCanvasView: PKCanvasView {
             fixedTool = newFixedTool
             selectsInk = newFixedTool.kind == .lasso
             pointsWithLaser = newFixedTool.kind == .laser
-            pointsToRead = newFixedTool.kind == .readAloud
             placesTextBoxes = newFixedTool.kind == .text
             marksText = newFixedTool.kind == .textHighlighter
-            // The lasso, the laser, the Read Aloud pen, the text tool and the text highlighter are Graphite's own;
+            // The lasso, the laser, the text tool and the text highlighter are Graphite's own;
             // PencilKit's tool stays what it was and draws nothing.
             if newFixedTool.kind.drawsInk { drawWith(newFixedTool.tool) } else if hasPixelEraser { pixelEraser.chosenWidth = nil }
             isRulerActive = newFixedTool.isRulerActive
@@ -270,7 +269,6 @@ class HistoryCanvasView: PKCanvasView {
         let inkSelection = PaletteInkSelection.of(window?.windowScene)
         selectsInk = inkSelection.isOn
         pointsWithLaser = inkSelection.pointsWithLaser
-        pointsToRead = inkSelection.pointsToRead
         placesTextBoxes = inkSelection.placesTextBoxes
     }
 
@@ -356,7 +354,7 @@ class HistoryCanvasView: PKCanvasView {
 
     /// Turns PencilKit's drawing off while one of Graphite's own tools has the canvas, and on again after.
     func applyDrawingEnabled() {
-        let usesGraphiteTool = isDrawingSuspended || selectsInk || pointsWithLaser || pointsToRead || placesTextBoxes || marksText
+        let usesGraphiteTool = isDrawingSuspended || selectsInk || pointsWithLaser || placesTextBoxes || marksText
         let erasesWithGraphite = hasPixelEraser && pixelEraser.erases(whileAnotherToolIsInUse: usesGraphiteTool)
         isDrawingEnabled = !usesGraphiteTool && !erasesWithGraphite
     }
@@ -376,29 +374,6 @@ class HistoryCanvasView: PKCanvasView {
         set {
             guard newValue != pointsWithLaser else { return }
             laserPointer.isActive = newValue
-            applyDrawingEnabled()
-        }
-    }
-
-    // MARK: Pointing at what to read
-
-    private var hasReadAloudPen = false
-    /// The Read Aloud pen on this canvas (`ReadAloudPenController`).
-    private(set) lazy var readAloudPen: ReadAloudPenController = {
-        hasReadAloudPen = true
-        return ReadAloudPenController(canvas: self)
-    }()
-
-    /// Where the Read Aloud pen tapped, in the window; set by the canvas's owner where there
-    /// is text to read. Without it the pen draws nothing and reads nothing.
-    var readAloudPenTapped: ((CGPoint) -> Void)?
-
-    /// Whether the canvas points at what to read instead of drawing.
-    var pointsToRead: Bool {
-        get { hasReadAloudPen && readAloudPen.isActive }
-        set {
-            guard newValue != pointsToRead else { return }
-            readAloudPen.isActive = newValue
             applyDrawingEnabled()
         }
     }

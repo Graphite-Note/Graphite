@@ -1,0 +1,31 @@
+{
+  "types": {
+    "servings": "number",
+    "minutes": "number",
+    "rating": "number",
+    "pages": "number",
+    "visited": "date",
+    "finished": "date",
+    "due": "date",
+    "points": "number",
+    "members": "number",
+    "sown": "date",
+    "week": "number",
+    "words": "number",
+    "amount": "number",
+    "date": "date",
+    "warranty": "date",
+    "renew": "date",
+    "budget": "number",
+    "spent": "number",
+    "rent": "number",
+    "food": "number",
+    "transport": "number",
+    "going_out": "number",
+    "saved": "number",
+    "start": "date",
+    "end": "date",
+    "tags": "tags",
+    "aliases": "aliases"
+  }
+}

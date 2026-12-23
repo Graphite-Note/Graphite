@@ -1,59 +1,30 @@
----
-lesson: 8
-tags:
-  - guide/learn
----
 # Lesson 8: Photos and pictures
 
-**You will learn** to put photos, scans and other files in a note, and to change a picture's size.
-
-**Time:** about 5 minutes. **You need:** a note to write in, and a photo or two on your device.
-
-## Add a picture
-
+⟦video: photos-and-pictures⟧
 Put the cursor where the picture should go, then:
 
 > [!iphone]- iPhone
-> Tap **Attach** (the paperclip) in the bar above the keyboard: **Photos**, **Take Photo**, **Scan Document** or **Files**. You can pick several photos at once.
+> Tap **Attach**, the paperclip above the keyboard. Pick from **Photos**, or **Take Photo** right there.
 >
 > ![[iPhone - The attach menu.jpg|300]]
->
-> *The Attach menu. **Take Photo** and **Scan Document** join it on a device with a camera.*
 
 > [!ipad]- iPad
-> Tap **Attach** in the bar above the keyboard: **Take Photo**, **Scan Document**, **Photo Library** or **Choose File**. Without a keyboard on screen, use **Insert** (the paperclip) in the note's toolbar.
+> Tap **Attach** in the bar above the keyboard. Pick from your **Photo Library**, or **Take Photo** right there. You can also just drag a picture in.
 
 > [!mac]- Mac
-> **Insert** › **Photo Library…** or **Attachment…** in the note's toolbar.
+> Drag a picture in from the Finder or Safari, or paste one you copied. **Insert** › **Photo Library…** in the note's toolbar has your photos.
 
-You can also paste a picture you copied, or drag one in from Photos, Safari or the Finder.
+**Too big?** Drag the handle at its corner while you are writing.
 
-Graphite saves the picture as a file in your vault and shows it in the note. In the plain text it looks like this:
+**Want a closer look?** ⟦iphone ipad duo: Tap it, and it fills the screen.⟧⟦mac: Click it, and it fills the window.⟧
 
-```
-![[Pasted image 20261219093000.png]]
-```
+⟦iphone ipad duo: **Got it on paper?** **Scan Document**, in the same menu, straightens and cleans up a receipt or a worksheet and puts it in your note.
 
-## Scan a paper page
-
-**Scan Document** uses the camera to scan worksheets, receipts or handwritten pages. Each scan is straightened and cleaned up, then added to the note.
-
-## Make it bigger or smaller
-
-In Live Preview, drag the handle at the picture's corner. Graphite writes the new width in the note, after a `|`:
-
-```
-![[Pancakes.png|300]]
-```
-
-Tap a picture to see it full screen and zoom in.
-
-## Try it
+⟧## Your turn
 
 - [ ] Add a photo to the [[Practice note]].
 - [ ] Make it smaller by dragging its corner.
-- [ ] Look at the note in **Source** to see the picture's line, then go back.
 
-More: [[Pictures and embeds]], which also shows how to put a PDF page or another note inside a note. [[Pancakes]] has a picture to look at.
+More: [[Pictures and embeds]].
 
-**Next:** [[Lesson 9 - Finding anything]] · [[Learn Graphite|All the lessons]]
+**Next:** [[Lesson 9 - Finding anything]]

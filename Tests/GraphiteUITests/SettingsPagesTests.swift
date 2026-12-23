@@ -78,6 +78,17 @@ final class SettingsPagesTests: XCTestCase {
         }
     }
 
+    func testAnotherDevicesGuideIsListedOnlyOnceItWasAskedFor() throws {
+        for ownDevice in GuideDevice.allCases {
+            for device in GuideDevice.allCases {
+                let pack = try XCTUnwrap(GuideVaultPack.pack(for: device, on: ownDevice))
+                XCTAssertEqual(AddOnsSettingsSection.lists(pack.id, in: .notDownloaded, on: ownDevice), device == ownDevice, "\(device) on \(ownDevice)")
+                XCTAssertTrue(AddOnsSettingsSection.lists(pack.id, in: .downloaded, on: ownDevice))
+            }
+        }
+        XCTAssertTrue(AddOnsSettingsSection.lists("welcome-tour", in: .notDownloaded, on: .mac), "Another kind of pack.")
+    }
+
     // MARK: HUNT-240, HUNT-248: wording that fits the screen
 
     /// Settings is the one place to choose List or Library, so its footer points at no switch (2026-12-04).

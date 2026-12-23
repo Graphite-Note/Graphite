@@ -6,8 +6,8 @@
  *              Added, Changed and Fixed lines, read from the strict Markdown of ReleaseNotes.md.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -157,11 +157,6 @@ public struct ReleaseHistory: Hashable, Sendable {
             }
             return groups.isEmpty ? nil : ReleaseNoteVersion(name: version.name, groups: groups)
         })
-    }
-
-    /// Whether any group was written after `moment`, so a build later than `moment` has something new.
-    public func hasGroups(after moment: ReleaseMoment) -> Bool {
-        versions.first?.groups.first.map { newestGroup in newestGroup.moment > moment } ?? false
     }
 }
 

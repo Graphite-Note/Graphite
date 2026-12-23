@@ -1,0 +1,19 @@
+filters:
+  and:
+    - file.inFolder("6 Everyday examples")
+    - '["Balcony Garden", "Budget 2026", "Campus Courier", "Crumb and Co", "Recipes", "Signals and Sound", "Solar Boat Team", "Travel journal"].contains(file.basename)'
+    - file.ext == "md"
+formulas:
+  cover: link("Cover - " + file.basename + ".png")
+properties:
+  file.name:
+    displayName: Example
+views:
+  - type: cards
+    name: Gallery
+    image: formula.cover
+    imageFit: cover
+    imageAspectRatio: 0.5
+    cardSize: 160
+    order:
+      - file.name

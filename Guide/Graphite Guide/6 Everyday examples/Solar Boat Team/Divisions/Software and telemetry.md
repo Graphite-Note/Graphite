@@ -1,5 +1,4 @@
 ---
-icon: 💻
 lead: Ines
 members: 4
 meets: Wednesday

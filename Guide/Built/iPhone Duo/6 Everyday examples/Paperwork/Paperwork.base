@@ -1,0 +1,71 @@
+filters:
+  and:
+    - file.inFolder("6 Everyday examples/Paperwork")
+    - file.hasProperty("category")
+properties:
+  file.name:
+    displayName: What
+  note.vendor:
+    displayName: From
+  note.amount:
+    displayName: Amount
+  note.date:
+    displayName: Date
+  note.category:
+    displayName: Category
+  note.warranty:
+    displayName: Warranty until
+  note.renew:
+    displayName: Renew by
+views:
+  - type: table
+    name: Receipts
+    filters:
+      and:
+        - file.hasTag("receipt")
+    order:
+      - file.name
+      - vendor
+      - amount
+      - date
+      - category
+    sort:
+      - property: date
+        direction: DESC
+    summaries:
+      amount: Sum
+  - type: table
+    name: Under warranty
+    filters:
+      and:
+        - file.hasProperty("warranty")
+    order:
+      - file.name
+      - vendor
+      - warranty
+    sort:
+      - property: warranty
+        direction: ASC
+  - type: table
+    name: Documents
+    filters:
+      and:
+        - file.hasTag("document")
+    order:
+      - file.name
+      - category
+      - renew
+    sort:
+      - property: renew
+        direction: ASC
+  - type: table
+    name: By category
+    groupBy:
+      property: category
+      direction: ASC
+    order:
+      - file.name
+      - amount
+      - date
+    summaries:
+      amount: Sum

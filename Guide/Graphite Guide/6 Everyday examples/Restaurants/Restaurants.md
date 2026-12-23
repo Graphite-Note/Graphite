@@ -1,7 +1,3 @@
----
-tags:
-  - guide/examples
----
 # Restaurants
 
 Favourite places to eat, each a note with its place on the map, a rating, and what to order. They are made up, and so are their names; the places on the map are in Lisbon, for the [[Lisbon weekend]].

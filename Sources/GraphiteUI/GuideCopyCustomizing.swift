@@ -5,8 +5,8 @@
  * Description: The words of the Guide's Making It Yours section, and which words belong to which topic.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -50,7 +50,7 @@ enum GuideCustomizingCopy {
             steps: [
                 GuideStep(openSettings + " Choose **Core Plugins**, called **Features** on iPhone."),
                 GuideStep("Turn a feature on or off with its switch: Backlinks, Outline, Tags View, Word Count, Colors, Pencil Drawings, Audio " +
-                          "Recorder, Read Aloud, Bases, Templates, Daily Notes, Graph View, Map View, Canvas and more."),
+                          "Recorder, Bases, Templates, Daily Notes, Graph View, Map View, Canvas and more."),
                 GuideStep("Features that have options get their own page under **Core Plugins** (**Features** on iPhone) in Settings.")
             ],
             tips: ["Turning a feature off hides it in Graphite. It never changes your notes."])
@@ -169,7 +169,6 @@ extension GuideTopic {
         case .annotatingPDFs: GuidePencilCopy.annotatingPDFs
         case .notebooks: GuidePencilCopy.notebooks
         case .recording: GuidePencilCopy.recording
-        case .readAloud: GuidePencilCopy.readAloud
         case .appearance: GuideCustomizingCopy.appearance
         case .corePlugins: GuideCustomizingCopy.corePlugins
         case .communityPlugins: GuideCustomizingCopy.communityPlugins

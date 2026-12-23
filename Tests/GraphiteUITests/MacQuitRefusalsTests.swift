@@ -26,7 +26,7 @@ final class MacQuitRefusalsTests: XCTestCase {
     }
 
     private func window(_ state: WindowState) -> OpenWindow {
-        OpenWindow(name: { "Window" }, isRecording: { false }, isReadingAloud: { false }, stopReadingAloud: {},
+        OpenWindow(name: { "Window" }, isRecording: { false },
                    saveOpenDocuments: { state.saves += 1; if state.saves > 1 { state.laterWork -= 1 } },
                    hasMoreToSave: { state.laterWork > 0 }, keepUnsavedDocuments: { _ in true },
                    presentProblem: { problem in state.problems.append(problem) }, hasVaultOpen: { _ in false }, openVaultIdentifier: { nil },

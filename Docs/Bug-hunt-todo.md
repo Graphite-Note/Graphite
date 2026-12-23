@@ -2007,7 +2007,7 @@ The same hunt read on, feature by feature: tabs and windows, files and imports, 
   Cause: `windowDidClose` stopped the vault's monitor and scans only; the mirror's retry and the videos' passes hold what they need themselves, and only the reading's own controller takes its entry out of Now Playing.
   Done 2026-12-21: closing a window stops all three. Tests: `WindowLifecycleTests.testAClosedWindowNoLongerLooksForVideosOrTriesItsDatabaseAgain`, `OneActivityAcrossWindowsTests.testAClosedWindowNoLongerHoldsWhatItRan`.
   Open: the first test passed; the second is among the playback tests, which were not run on the version merged into main.
-  Still open 2026-12-23: the first test passed again. The entry in Now Playing is right as read, but its test starts Read Aloud, which is on hold, and has not run. To look at: a window closed while it reads aloud is no longer in Now Playing.
+  Still open 2026-12-23: the first test passed again. The entry in Now Playing is right as read, but its test starts Read Aloud, which is on hold, and has not run. To look at: a window closed while it reads aloud is no longer in Now Playing. Read Aloud has left the app since, so neither of these two is left to check.
 - [ ] **HUNT-584** (high, bug, traced) Closing the window of a running recording ended the recording without saving it: nothing appeared in the vault or in the note, and nothing said so. The file waited in Graphite's own folder until a vault was opened again. `Sources/GraphiteUI/WorkspaceRecordingRecovery.swift`, `Sources/GraphiteUI/WorkspaceModel.swift`, `Sources/GraphiteApple/RecordingController.swift`.
   Cause: the recorder belongs to the window's workspace, and closing saved only the window's documents before letting go of it.
   Done 2026-12-21: a closing window first stops and saves its recording with its embed in the note, as Stop and Save does. Test: `OneActivityAcrossWindowsTests.testAWindowClosedDuringARecordingSavesItIntoTheVault`.
@@ -3748,6 +3748,16 @@ Found and left open:
 - [ ] **HUNT-1124** A property's value that begins with an invisible byte order mark loses it when it is read. No one types such a value.
 - [x] **HUNT-1125** [iPhone] The reading view of a long note of pictures tells its place as far down the note when it should stand at its top, after Live Preview was paged through and scrolled back up, and the note is opened there again. It comes and goes, and is older than this round: `ReadingViewStartHostedTests` on an iPhone simulator failed in 2 of 2 runs without the round's changes and in 1 of 2 with them, at places between characters 1168 and 1325; on the iPad it passes. The page does stand there, by about 2,700 points.
   Done 2026-12-22: a fault of the test, traced from the run's numbers. Its helper took the canvas over an embedded PDF's page (792 by 612 points, larger than an iPhone's screen) for the note and scrolled that; the app opened the note where it stood. Repaired in `ReleaseVaultPassSupport.swift`, which the release pass shares, and `ReadingViewStartHostedTests.swift`, which passes on the iPhone and the iPad.
+
+## 41. Found while closing open issues (2026-12-22)
+
+Issue: [#532](https://github.com/Graphite-Note/Graphite/issues/532)
+
+Found in the simulators and by the tests of other work.
+
+- [ ] **HUNT-1227** (high, bug, data, mechanism measured) On the Mac, a form field on a page reached by a jump (a link, a search result, a thumbnail) still took text, which a save then dropped, and the picture of a note's section on such a page was not drawn again after the note changed. Scrolled to, both were right. `Sources/GraphiteUI/PDFViewPageObserver.swift`, `Sources/GraphiteUI/PDFSectionPictureRefresh.swift`, `Sources/GraphiteUI/PDFViewPagesInView.swift` (new).
+  Cause: PDFKit says that the pages on screen changed while its own list of them is still empty, and does not say it again once the page is there (measured on macOS 27.2 with a PDF of three pages).
+  Built 2026-12-23: the pages at the view's corners count as on screen too. Test: `PDFFormFieldPagesTests.testTheFieldsOfAPageReachedByAJumpAreReadOnly`. The iPad and the iPhone use the same code; whether PDFKit does this there was not looked at.
 
 ## 42. Mac bug hunt, round 11 (2026-12-22)
 

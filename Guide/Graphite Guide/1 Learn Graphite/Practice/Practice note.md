@@ -1,7 +1,3 @@
----
-tags:
-  - guide/learn
----
 # Practice note
 
 This note is yours to play with. Type anywhere, delete anything, try every button. Nothing here can break.

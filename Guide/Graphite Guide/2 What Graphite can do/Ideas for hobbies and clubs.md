@@ -1,7 +1,3 @@
----
-tags:
-  - guide/ideas
----
 # Ideas for hobbies and clubs
 
 > Whatever you are into, a folder can keep track of it.
@@ -20,15 +16,15 @@ A daily note with the run, the workout or how you slept, and a table of the week
 
 ### Practising something
 Songs, pieces or tricks you are learning, each a note with its stage (*learning*, *almost*, *got it*) on a board. Sheet music as PDFs you can write on.
-**How:** [[Bases]], [[Writing on slides]]
+**How:** [[Bases]], ⟦ipad duo: [[Writing on slides]]⟧⟦iphone: [[Reading and highlighting PDFs]]⟧⟦mac: [[PDF markup on the Mac]]⟧
 
 ### Photography and collections
 A note per photo walk, per record, per plant, per board game: the facts on top, a gallery in a base.
 **See it:** [[Travel journal]], [[Reading list]]
 
 ### Sketchbook
-A notebook of plain pages for drawing with Apple Pencil, or drawings inside a note with your thoughts beside them.
-**How:** [[Notebooks and paper]], [[Drawings in notes]]
+⟦ipad duo: A notebook of plain pages for drawing with Apple Pencil, or drawings⟧⟦iphone: Finger sketches⟧⟦mac: Photos of your sketchbook⟧ inside a note with your thoughts beside them.
+**How:** ⟦ipad duo: [[Notebooks and paper]], [[Drawings in notes]]⟧⟦iphone: [[Drawings in notes]]⟧⟦mac: [[Pictures and embeds]]⟧
 
 ### Games and stories
 A world for a tabletop game: places, characters and their links, a map of how it fits together.

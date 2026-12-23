@@ -5,8 +5,8 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 22/12/2026
+ * Version: 0.17
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -36,7 +36,9 @@ extension WorkspaceModel {
             return
         }
         // The guide is a vault of its own, opened with or without a vault open.
-        if case .guide(let file, let freshCopy) = link.action { return await openGuideVault(at: file, freshCopy: freshCopy) }
+        if case .guide(let file, let freshCopy, let device) = link.action {
+            return await openGuideVault(at: file, freshCopy: freshCopy, of: device ?? .current)
+        }
         if case .open(_, let path?) = link.action {
             if let vaultPath = await vaultPathShowingFileSystemPath(path), await openFile(atLinkedPath: vaultPath) != nil { linkedFileShowRequest += 1 }
             return
@@ -67,15 +69,6 @@ extension WorkspaceModel {
             await openDailyNote()
         case .dailyText(let content, let opensNote, let isAtStart, let options):
             await addToDailyNoteFromLink(content, opensNote: opensNote, isAtStart: isAtStart, options: options)
-        case .read(let file):
-            let openedPath = await openLinkedFile(file)
-            guard preferences.isEnabled(.readAloud) else {
-                errorMessage = "Read Aloud is turned off. Turn it on in \(SettingsDevice.corePluginsPath)."
-                return
-            }
-            // Only the file the link named is read, never the note that happened to be open.
-            guard let openedPath else { return }
-            await startReadingAloud(openedPath, resumeLocation: nil)
         case .guide:
             break
         case .plugin(let action, let parameters):
@@ -144,11 +137,16 @@ extension WorkspaceModel {
         return await openLinkedFile(path.rawValue)
     }
 
-    /// The files a link's target reaches. A link that starts Graphite may arrive before the vault is read: it looks again
-    /// each time the scan has read more, until the scan ends or a person would no longer wait.
+    /// The files a link's target reaches. A link that starts Graphite may arrive before the vault is read: a file at the path
+    /// the link writes is found in the folder itself, as `resolveLink` finds it, and any other is looked for again each time
+    /// the scan has read more, until the scan ends or a person would no longer wait.
     private func files(ofLinkTarget target: String, from source: VaultPath, isWiki: Bool) async throws -> [VaultPath] {
         guard let index else { return [] }
         var isIndexComplete = hasCompletedIndexScan
+        if !isIndexComplete, let root = folderAccess?.root,
+           let file = WikiLinkResolver.existingDirectFile(target: target, source: source, isWiki: isWiki, in: root) {
+            return [storedPath(for: file)]
+        }
         var matches = try await index.resolve(target, from: source, isWiki: isWiki)
         let deadline = clock.now + Self.longestWaitForLinkedFile
         while matches.isEmpty && !isIndexComplete && clock.now < deadline {
@@ -175,24 +173,6 @@ extension WorkspaceModel {
     }
 
     private static let longestWaitForLinkedFile = Duration.seconds(10)
-
-    /// Waits until the vault's scan reports that it read more files or ended, or until `limit` has passed.
-    private func indexScanAdvance(atMost limit: Duration) async {
-        guard !hasCompletedIndexScan else { return }
-        let (advances, advanced) = AsyncStream.makeStream(of: Void.self)
-        withObservationTracking {
-            _ = hasCompletedIndexScan
-            _ = indexingProgress
-        } onChange: {
-            advanced.finish()
-        }
-        let timeLimit = Task { [clock] in
-            try? await clock.sleep(for: limit) // Cancelled: the scan advanced first.
-            advanced.finish()
-        }
-        for await _ in advances {}
-        timeLimit.cancel()
-    }
 
     /// `open?path=` and `new?path=`: the vault path of a full file system path, inside the
     /// vault that is open or another known vault, which is opened first. Nil, with the reason

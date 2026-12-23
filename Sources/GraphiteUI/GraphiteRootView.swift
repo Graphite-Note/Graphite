@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.93
+ * Version: 0.96
  * Date: 23/12/2026
  */
 
@@ -23,21 +23,19 @@ struct GraphiteRootView: View {
     @Binding private var windowContent: GraphiteWindowContent?
     /// The window's tabs (`WindowTabs`), which the system keeps with the window, so each
     /// window shows its own tabs again after a relaunch.
-    @SceneStorage("GraphiteWindowTabs") private var keptWindowTabs: Data?
+    @SceneStorage(WindowTabs.sceneStorageKey) private var keptWindowTabs: Data?
     /// False for a hosted-tests launch, which opens no vault of its own (`LaunchMode`).
     private let restoresLastVault: Bool
     /// False for a hosted-tests launch, which never opens the welcome tour by itself.
     private let presentsWelcomeTour: Bool
     /// The Mac shows Settings in its own window (`GraphiteMacScenes`).
     @State private var showsSettings = false
-    /// Settings › Read Aloud › Floating Player; off keeps the controls in the toolbar.
-    @AppStorage("GraphiteReadAloudFloatingPlayer") private var usesFloatingPlayer = true
     /// `graphite://` links wait until the last vault has reopened.
     @State private var isVaultRestored = false
     @State private var pendingLinks: [URL] = []
-    /// Whether links launched Graphite: it shows what they opened, and What's New waits for the next launch rather
-    /// than covering it (HUNT-433).
-    @State private var opensLinksOfLaunch = false
+    /// Whether the last vault has reopened and the links that launched Graphite, if any, have opened what they point to:
+    /// What's New opens after them, over what they opened.
+    @State private var isLaunchSettled = false
     @State private var opensVaultManagerAfterSettings = false
     @State private var creation: CreationRequest?
     @State private var library = LibraryModel()
@@ -158,14 +156,6 @@ struct GraphiteRootView: View {
                 }
                 .background { compactFileListReveal }
                 #endif
-                .overlay {
-                    // Both exist only while the Read Aloud core plugin is on.
-                    if usesFloatingPlayer, let reader = workspace.readAloud, let navigator = workspace.readAloudNavigator,
-                       reader.isActive && !workspace.recording.state.isActive {
-                        ReadAloudFloatingPlayer(reader: reader, navigator: navigator)
-                            .placedBesideDisplayFold(alignment: .center)
-                    }
-                }
         }
         #if os(iOS)
         // The window's own shape: the root view gives the software keyboard its room (HUNT-353).
@@ -180,9 +170,10 @@ struct GraphiteRootView: View {
         .modifier(LinkPreviewLayer(isEnabled: workspace.preferences.isEnabled(.pagePreview), vault: workspace.linkPreviewVault))
         // Once per device, over the reopened vault or the welcome screen.
         .modifier(firstLaunchWelcomeTour)
-        // Once after an update, in the same launches as the welcome tour (never one that hosts tests), and not over
-        // the file a link that launched Graphite opened.
-        .modifier(AfterUpdateWhatsNew(isReadyToShow: presentsWelcomeTour && !isRestoringVault && !opensLinksOfLaunch))
+        // Once after every update, in the same launches as the welcome tour (never one that hosts tests), and after the
+        // question of which vault takes files opened with Graphite, which a page over the window would keep from showing.
+        .modifier(AfterUpdateWhatsNew(isReadyToShow: presentsWelcomeTour && isLaunchSettled && workspace.openedFilesAwaitingVault == nil,
+                                      opening: workspace.processServices.whatsNewOpening))
         // The settings the views keep with `@AppStorage` are read from the preferences the
         // workspace writes to: the standard ones in the app, a private suite in a hosted run.
         .defaultAppStorage(workspace.deviceDefaults)
@@ -229,11 +220,7 @@ struct GraphiteRootView: View {
         // The template sheets and New Note from Template's palette: not on the detail column, which a phone's file list hides.
         .overlay { paletteOverlay }.modifier(noteTemplatePresentation)
         // Export to PDF and Print for the note in front or a note in the file list.
-        .notePDFExport(note: workspace.markdownSession, openNote: { [weak workspace] path in workspace?.openMarkdownSession(at: path) },
-                       vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
-                       preferences: workspace.preferences,
-                       usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
-                       appearance: workspace.notePDFAppearance, cover: windowCover)
+        .modifier(WindowNotePDFExport(source: { workspace.notePDFExportSource }, cover: windowCover))
         // A phone's palette rises with the keyboard as one surface (`PaletteOverlay`), so it takes the surface spring.
         .animation(GraphiteMotion.commandAnimation(for: isCompactWidth ? .surface : .control), value: activePalette)
         #if canImport(UIKit)
@@ -250,19 +237,6 @@ struct GraphiteRootView: View {
                 .tint(workspace.preferences.accentColor)
                 .sheetMinimumSize(width: 480, height: 360)
                 .closesSheetWithCommandW()
-        }
-        // Closes by itself when Read Aloud is turned off: there is no reader to show.
-        .sheet(isPresented: Binding(get: { workspace.readAloud?.showsReader ?? false },
-                                    set: { showsReader in workspace.readAloud?.showsReader = showsReader })) {
-            if let reader = workspace.readAloud {
-                ReadAloudReader(reader: reader)
-                    .tint(workspace.preferences.accentColor)
-                    .closesSheetWithCommandW()
-            }
-        }
-        .onChange(of: workspace.recording.state) { _, state in
-            // Narration does not reconfigure an active lecture recording's audio session.
-            if state.isActive { workspace.readAloud?.stop(); workspace.readAloud?.showsReader = false }
         }
         .sheet(item: $creation) { request in creationSheet(for: request) }
         .modifier(FileManagementPresentation(workspace: workspace))
@@ -303,7 +277,8 @@ struct GraphiteRootView: View {
                 workspace.processServices.drawingDrafts.removeDraft(withIdentifier: request.id)
             }
         }
-        .onChange(of: workspace.currentVaultIdentifier) { _, vaultIdentifier in
+        // At first too: the window's first frame may show its vault already (`LastVaultReading`).
+        .onChange(of: workspace.currentVaultIdentifier, initial: true) { _, vaultIdentifier in
             if let vaultIdentifier { Task { await reopenDrawingDraft(forVault: vaultIdentifier) } }
         }
         #endif
@@ -318,8 +293,6 @@ struct GraphiteRootView: View {
                                                choose: { files, vault in Task { await workspace.importOpenedFiles(files, into: vault) } }))
         .task {
             if restoresLastVault { await openVaultOfWindow() }
-            // Set with the end of the restoring, so What's New, decided as it ends, waits for a launch without links.
-            opensLinksOfLaunch = !pendingLinks.isEmpty
             isRestoringVault = false
             showFileListWhenNothingIsOpen()
             // Links that arrived while the last vault reopened, as when one launched Graphite.
@@ -327,28 +300,23 @@ struct GraphiteRootView: View {
             let links = pendingLinks
             pendingLinks = []
             for link in links { await workspace.handle(link) }
+            isLaunchSettled = true
         }
-        // A search asked for from anywhere (⇧⌘F, a tag, a link) shows where it happens.
-        .onChange(of: workspace.searchFocusRequest) { showSidebar() }
-        // Results asked for from outside the sidebar, and the Files panel's filter (⌥⌘J), show in the sidebar.
-        .onChange(of: [workspace.searchResultsRevealRequest, workspace.fileTreeContents.filter.focusRequest]) { showSidebar() }
-        // A plugin's sidebar view asked to be shown, in the window its plugins act on.
-        .onChange(of: workspace.communityPlugins.sidebarViewRequest) { _, request in if request != nil, workspace.isWindowOfItsPlugins { showSidebar() } }
-        // "Reveal current file", from the palette, a tab's menu or the file list's menu.
-        .onChange(of: workspace.fileRevealRequest) { _, request in if request?.showsHiddenSidebar == true { showSidebar() } }
+        .modifier(WindowRequestsFollowing(requests: { workspace.windowRequests }, takesPluginRequests: { workspace.isWindowOfItsPlugins },
+                                          showSidebar: showSidebar, showDocumentColumn: showDocumentColumn, layoutWasSaved: {
+            // The scene keeps the window's tabs, for its own restoration after a relaunch.
+            keptWindowTabs = workspace.windowTabsToKeep()
+            tabOverview.thumbnails.keepThumbnails(of: workspace.layout.allTabs)
+        }))
         // A file opened from the list, a link or a search shows on a phone at once.
         // A rename, a move or a deletion that changes the selection leaves the file list in front.
         .onChange(of: workspace.selection) { _, selection in selectionChanged(to: selection) }
-        // So does a file a link opened that was already the selection, as with the list in front (iPhone review, 2026-12-02).
-        .onChange(of: workspace.linkedFileShowRequest) { showDocumentColumn() }
         // A vault opened with nothing to show, as a new one, shows its files on a phone.
         .onChange(of: workspace.currentVaultIdentifier) {
             // Left open, New Note in a folder of the vault left would make that folder and the note in the next vault.
             creation = nil
             if !isRestoringVault { showFileListWhenNothingIsOpen() }
         }
-        // So does the graph, opened from the file list's button or the palette.
-        .onChange(of: workspace.activeCoreView) { _, coreView in if coreView != nil { showDocumentColumn() } }
         #if canImport(UIKit)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isKeyboardShown = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isKeyboardShown = false }
@@ -357,11 +325,6 @@ struct GraphiteRootView: View {
             // A request to the developer's diagnostics, not a link to a note.
             if Self.handlesDiagnosticLink(url) { return }
             if isVaultRestored { Task { await workspace.handle(url) } } else { pendingLinks.append(url) }
-        }
-        // The scene keeps the window's tabs, for its own restoration after a relaunch.
-        .onChange(of: workspace.savedLayoutChangeCount) {
-            keptWindowTabs = workspace.windowTabsToKeep()
-            tabOverview.thumbnails.keepThumbnails(of: workspace.layout.allTabs)
         }
         .background { WindowCoverReader(cover: windowCover).accessibilityHidden(true) }
         #if os(macOS)
@@ -399,6 +362,8 @@ struct GraphiteRootView: View {
     /// Opens the vault the window was opened on, or, for the window of a launch, the vault
     /// used last; from then on the window's content follows the vault it shows.
     private func openVaultOfWindow() async {
+        // Before anything is awaited: what is read by now is in the window's next update, not in one of its own.
+        workspace.showVaultReadAtStart()
         if let windowContent, let vaultIdentifier = windowContent.vaultIdentifier {
             await workspace.openVaultOfWindow(vaultIdentifier, tabs: windowContent.tabsToRestore(keptTabs: keptWindowTabs),
                                               showing: windowContent.file, atFragment: windowContent.fragment)
@@ -476,11 +441,9 @@ struct GraphiteRootView: View {
             .environment(\.renameDocument, isCompactWidth ? DocumentRenameAction {
                 if let path = workspace.selection { workspace.fileSheet = .rename(path) }
             } : nil)
-            .inspector(isPresented: Binding(get: { showsInspector && workspace.markdownSession != nil }, set: { isPresented in
-                showsInspector = Self.inspectorRequest(afterPresentation: isPresented, showsNote: workspace.markdownSession != nil, current: showsInspector)
-            })) {
-                if let note = workspace.markdownSession { NoteLinksInspector(session: note, workspace: workspace).inspectorColumnWidth(min: 240, ideal: 280) }
-            }
+            .modifier(NoteLinksInspectorColumn(note: { workspace.markdownSession }, showsInspector: $showsInspector) { note, isShown in
+                NoteLinksInspector(session: note, workspace: workspace, isShown: isShown)
+            })
     }
 
     /// A window in Library mode wider than a phone: the library replaces the sidebar.
@@ -495,11 +458,11 @@ struct GraphiteRootView: View {
     }
 
     /// Whether the library, as the window's home on the iPad, draws Back, Forward and the recording control in its own row:
-    /// the navigation bar over it would be a band with only that small capsule in it. Focus and Read Aloud keep their
-    /// controls in the bar, so they keep the bar.
+    /// the navigation bar over it would be a band with only that small capsule in it. Focus keeps its controls
+    /// in the bar, so it keeps the bar.
     private var libraryHomeDrawsNavigationControls: Bool {
         #if canImport(UIKit)
-        isLibraryHomeShown && workspace.store != nil && !focusMode.isActive && workspace.readAloud?.isActive != true
+        isLibraryHomeShown && workspace.store != nil && !focusMode.isActive
         #else
         false
         #endif
@@ -559,13 +522,6 @@ struct GraphiteRootView: View {
         if workspace.store != nil && showsRecordingControl {
             ToolbarItem(placement: .primaryAction) {
                 RecordingControl(workspace: workspace)
-                    .tint(.primary)
-            }
-        }
-        if !usesFloatingPlayer, let reader = workspace.readAloud, reader.isActive {
-            ToolbarItemGroup(placement: .primaryAction) {
-                ReadAloudToolbarControls(reader: reader, isDisabled: workspace.isRecordingInAnyWindow,
-                                         accentColor: workspace.preferences.accentColor)
                     .tint(.primary)
             }
         }
@@ -1023,8 +979,7 @@ struct GraphiteRootView: View {
 
     private func selectionChanged(to selection: VaultPath?) {
         let followsFileManagement = workspace.takeSelectionChangeFromFileManagement()
-        // The kind of file only, for the freeze records (`ResponsivenessRecorder`): names stay private.
-        DiagnosticContext.set(selection.map { path in "a .\(path.fileExtension) file" } ?? "no file", for: DiagnosticContext.shownFileKey)
+        DiagnosticContext.showsFile(selection)
         if selection != nil, !followsFileManagement { showDocumentColumn() }
         if selection == nil, !isRestoringVault { showFileListWhenNothingIsOpen() }
         #if os(iOS)

@@ -1,7 +1,3 @@
----
-tags:
-  - guide/ideas
----
 # Ideas for home and family
 
 > The things a household needs to remember, in one shared folder.

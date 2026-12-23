@@ -6,7 +6,7 @@
  *              closing one on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
+ * Version: 0.14
  * Date: 23/12/2026
  */
 
@@ -180,21 +180,29 @@ struct NewWindowMenuItem: View {
 public struct GraphiteWindowScene: View {
     private let processServices: ProcessServices
     private let launchMode: LaunchMode
+    /// The vault used last, read since Graphite started, which a launch's window shows in its first frame.
+    private let lastVaultReading: LastVaultReading?
     @Binding private var windowContent: GraphiteWindowContent?
     @State private var windowWorkspace = WindowWorkspace()
+    /// The window's tabs, which its root view keeps here (`WindowTabs`).
+    @SceneStorage(WindowTabs.sceneStorageKey) private var keptWindowTabs: Data?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     /// Light or dark as the window shows now, which a presentation's other screens take.
     @Environment(\.colorScheme) private var colorScheme
 
-    public init(processServices: ProcessServices, launchMode: LaunchMode, windowContent: Binding<GraphiteWindowContent?>) {
+    public init(processServices: ProcessServices, launchMode: LaunchMode, lastVaultReading: LastVaultReading? = nil,
+                windowContent: Binding<GraphiteWindowContent?>) {
         self.processServices = processServices
+        self.lastVaultReading = lastVaultReading
         self.launchMode = launchMode
         _windowContent = windowContent
     }
 
     public var body: some View {
-        let workspace = windowWorkspace.workspace { WorkspaceModel(processServices: processServices, clock: LiveApplicationClock()) }
+        let workspace = windowWorkspace.workspace {
+            WorkspaceModel(processServices: processServices, clock: LiveApplicationClock(), vaultAtFirst: vaultAtFirst)
+        }
         GraphiteRootView(workspace: workspace, launchMode: launchMode, windowContent: $windowContent)
             .modifier(WindowSidePanelsKeeping(panels: workspace.sidePanels))
             // Close Window on the iPad while another window remains: it saves the window, then closes it.
@@ -246,6 +254,21 @@ public struct GraphiteWindowScene: View {
                 // window names.
                 Task { await workspace.saveAndLetGoOfClosedWindow() }
             }
+    }
+
+    /// The vault read since Graphite started, for the window that shows it in its first frame.
+    private var vaultAtFirst: LastVaultReading.InWindow? {
+        guard let lastVaultReading, let tabs = Self.tabsToShowAtFirst(of: windowContent, keptWindowTabs: keptWindowTabs,
+                                                                      vaultIdentifier: lastVaultReading.vaultIdentifier) else { return nil }
+        return LastVaultReading.InWindow(reading: lastVaultReading, tabs: tabs)
+    }
+
+    /// The tabs a window that starts on the vault `vaultIdentifier` shows; nil for a window on another vault, and for one
+    /// opened with an empty tab or for a file, whose vault opens as any other.
+    static func tabsToShowAtFirst(of windowContent: GraphiteWindowContent?, keptWindowTabs: Data?, vaultIdentifier: UUID) -> WindowTabsToRestore? {
+        guard let windowContent, let windowVaultIdentifier = windowContent.vaultIdentifier else { return .vaultsLast }
+        guard windowVaultIdentifier == vaultIdentifier, !windowContent.opensFreshTabs, windowContent.file == nil else { return nil }
+        return windowContent.tabsToRestore(keptTabs: keptWindowTabs)
     }
 
     /// What a remaining window says about a closed window's edits, and its recording, that could not be saved.

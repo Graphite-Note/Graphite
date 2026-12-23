@@ -6,8 +6,8 @@
  *              device, and when a launch opens What's New.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -136,8 +136,13 @@ final class WhatsNewScheduleTests: XCTestCase {
         XCTAssertEqual(WhatsNewAtLaunch.decide(currentBuild: "20261128.1500", lastShownBuild: nil, hasSeenWelcomeTour: true, history: history), .show(newSince: nil))
     }
 
-    func testAnUpdateWithNoLineForThisDeviceRecordsTheBuildSilently() {
-        XCTAssertEqual(WhatsNewAtLaunch.decide(currentBuild: "20261128.1600", lastShownBuild: "20261128.1500", hasSeenWelcomeTour: true, history: history), .recordSilently)
+    func testAnUpdateWithNoNewLineForThisDeviceOpensItWithNothingMarked() throws {
+        let lastShown = try XCTUnwrap(ReleaseMoment(buildNumber: "20261128.1500"))
+        XCTAssertEqual(WhatsNewAtLaunch.decide(currentBuild: "20261128.1600", lastShownBuild: "20261128.1500", hasSeenWelcomeTour: true, history: history),
+                       .show(newSince: lastShown))
+    }
+
+    func testABuildWithNoHistoryToShowRecordsTheBuildSilently() {
         XCTAssertEqual(WhatsNewAtLaunch.decide(currentBuild: "20261128.1600", lastShownBuild: nil, hasSeenWelcomeTour: true, history: ReleaseHistory(versions: [])), .recordSilently)
     }
 

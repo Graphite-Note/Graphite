@@ -5,8 +5,8 @@
  * Description: A web page a note shows in a frame (`<iframe>`): its address, size and look, read from the tag as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -44,6 +44,8 @@ public struct WebFrameEmbed: Hashable, Sendable {
     public let address: URL
     public let width: Width?
     public let height: Double?
+    /// The frame's width over its height, from the style's `aspect-ratio`: without a `height`, the height that keeps it.
+    public let aspectRatio: Double?
     /// Nil when the style draws none.
     public let border: Border?
     public let cornerRadius: Double
@@ -52,17 +54,24 @@ public struct WebFrameEmbed: Hashable, Sendable {
     /// frame is the whole item, drawn after its bullet or number.
     public var listMarker: String?
 
-    public init(address: URL, width: Width? = nil, height: Double? = nil, border: Border? = nil, cornerRadius: Double = 0, title: String? = nil) {
+    public init(address: URL, width: Width? = nil, height: Double? = nil, aspectRatio: Double? = nil, border: Border? = nil,
+                cornerRadius: Double = 0, title: String? = nil) {
         self.address = address
         self.width = width
         self.height = height
+        self.aspectRatio = aspectRatio
         self.border = border
         self.cornerRadius = cornerRadius
         self.title = title
     }
 
-    /// The frame's height in points: the tag's, else a browser's 150.
-    public var shownHeight: Double { height ?? Self.defaultHeight }
+    /// The frame's height in points in a column `columnWidth` wide: the tag's, else the one that keeps its `aspect-ratio` at
+    /// the width shown, else a browser's 150.
+    public func shownHeight(columnWidth: Double) -> Double {
+        if let height { return height }
+        guard let aspectRatio else { return Self.defaultHeight }
+        return min(shownWidth(columnWidth: columnWidth) / aspectRatio, WebFrameSyntax.largestLength)
+    }
 
     /// The frame's width in points in a column `columnWidth` wide, never wider than the column.
     public func shownWidth(columnWidth: Double) -> Double {
@@ -201,8 +210,8 @@ public enum WebFrameSyntax {
     }
 
     /// The frame the attributes describe; nil without an `http:` or `https:` address (decision 1). The style's
-    /// `width`, `height`, `border` and `border-radius` are read and win over the attributes, as in a browser; any
-    /// other style is left out (decision 4).
+    /// `width`, `height`, `aspect-ratio`, `border` and `border-radius` are read and win over the attributes, as in a
+    /// browser; any other style is left out (decision 4).
     static func frame(from attributes: [String: String]) -> WebFrameEmbed? {
         guard let source = attributes["src"]?.trimmingCharacters(in: .whitespacesAndNewlines),
               let address = URL(string: source), let scheme = address.scheme?.lowercased(), scheme == "https" || scheme == "http",
@@ -211,8 +220,8 @@ public enum WebFrameSyntax {
         let width = style.width ?? attributes["width"].flatMap { value in WebFrameStyle.width(of: value, allowsUnitless: true) }
         let height = style.height ?? attributes["height"].flatMap { value in WebFrameStyle.points(of: value, allowsUnitless: true) }
         let title = attributes["title"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return WebFrameEmbed(address: address, width: width, height: height, border: style.border, cornerRadius: style.cornerRadius ?? 0,
-                             title: title?.isEmpty == false ? title : nil)
+        return WebFrameEmbed(address: address, width: width, height: height, aspectRatio: style.aspectRatio, border: style.border,
+                             cornerRadius: style.cornerRadius ?? 0, title: title?.isEmpty == false ? title : nil)
     }
 }
 
@@ -220,6 +229,7 @@ public enum WebFrameSyntax {
 struct WebFrameStyle {
     var width: WebFrameEmbed.Width?
     var height: Double?
+    var aspectRatio: Double?
     var border: WebFrameEmbed.Border?
     var cornerRadius: Double?
 
@@ -232,6 +242,7 @@ struct WebFrameStyle {
             switch property {
             case "width": width = Self.width(of: value, allowsUnitless: false) ?? width
             case "height": height = Self.points(of: value, allowsUnitless: false) ?? height
+            case "aspect-ratio": aspectRatio = Self.aspectRatio(of: value) ?? aspectRatio
             case "border": border = Self.border(of: value)
             case "border-radius": cornerRadius = value.split(separator: " ").first.flatMap { first in Self.points(of: String(first), allowsUnitless: false) } ?? cornerRadius
             default: continue
@@ -251,6 +262,15 @@ struct WebFrameStyle {
         }
         guard let number, number.isFinite, number >= 0, number <= WebFrameSyntax.largestLength else { return nil }
         return number
+    }
+
+    /// `16 / 9`, or one number for the width of a height of 1. Nil for `auto`, a zero, and shapes past 100 to 1.
+    static func aspectRatio(of value: String) -> Double? {
+        let numbers = value.split(separator: "/", omittingEmptySubsequences: false).map { part in Double(part.trimmingCharacters(in: .whitespaces)) }
+        guard numbers.count == 1 || numbers.count == 2, let width = numbers[0], let height = numbers.count == 2 ? numbers[1] : 1,
+              width > 0, height > 0 else { return nil }
+        let ratio = width / height
+        return (0.01...100).contains(ratio) ? ratio : nil
     }
 
     static func width(of value: String, allowsUnitless: Bool) -> WebFrameEmbed.Width? {

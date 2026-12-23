@@ -7,8 +7,8 @@
  *              or its `icon`. A Genmoji, sticker or Memoji is saved there as a PNG and becomes the icon.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -87,17 +87,26 @@ extension WorkspaceModel {
     }
 
     /// The picture a cover or a picture icon names, found from the note's folder as an embed is; nil when no picture of
-    /// the vault answers it.
+    /// the vault answers it. While the vault is still being read it is looked for again as the scan goes on: a note shown
+    /// first in a new vault said "Cover not found" for as long as it was open.
     func notePicture(_ source: NoteBanner.Source, from notePath: VaultPath) async -> ReadingCover.Picture? {
         switch source {
         case .webAddress(let address): return .webAddress(address)
         case .vaultFile(let linkTarget):
             let link = NoteBanner.pictureLink(toTarget: linkTarget)
-            guard let path = await resolveLink(link.target, from: notePath, isWiki: link.isWiki), DocumentKind(path: path) == .image,
+            var foundPath = await resolveLink(link.target, from: notePath, isWiki: link.isWiki)
+            while foundPath == nil, !hasCompletedIndexScan, !Task.isCancelled {
+                await indexScanAdvance(atMost: Self.longestWaitBetweenPictureLookups)
+                foundPath = await resolveLink(link.target, from: notePath, isWiki: link.isWiki)
+            }
+            guard let path = foundPath, DocumentKind(path: path) == .image,
                   let root = folderAccess?.root, let location = try? path.url(in: root) else { return nil } // Outside the vault: none.
             return .vaultFile(path: path, location: location)
         }
     }
+
+    /// A scan that was stopped reports nothing more, so the picture is also looked for after this long.
+    private static let longestWaitBetweenPictureLookups = Duration.seconds(10)
 
     /// The file name a picked cover is saved under: "Trip to Lisbon cover".
     static func coverStem(for note: VaultPath) -> String {

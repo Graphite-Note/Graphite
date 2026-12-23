@@ -3,12 +3,12 @@
  * -----------------------------------
  * Layer: Tests
  * Description: Web frames wherever else a note is shown, on the Mac: a note embedded in another shows its frame's page,
- *              a link's preview card shows only the frame's box, Export to PDF prints the box cut to a printable height
- *              with the address as a link, and Read Aloud reads the text around a frame and nothing of its tag.
+ *              a link's preview card shows only the frame's box, and Export to PDF prints the box cut to a printable
+ *              height with the address as a link.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -93,22 +93,6 @@ final class WebFrameEverywhereTests: XCTestCase {
         if let outputPath = ProcessInfo.processInfo.environment["GRAPHITE_WEB_FRAME_PDF"] {
             try pdf.data.write(to: URL(fileURLWithPath: outputPath))
         }
-    }
-
-    // MARK: Read Aloud
-
-    /// Read Aloud reads the text around a frame and nothing of its tag, and where it starts and stops in the note is
-    /// the text's own place, as without the frame.
-    func testReadAloudSkipsTheFrameAndReadsTheTextAroundIt() throws {
-        let note = "Before the frame.\n\n" + Self.ownersLine + "\n\nAfter the frame."
-        let document = try ReadAloudDocument.markdown(note)
-        let spoken = document.passages.map(\.text).joined(separator: " ")
-        XCTAssertTrue(spoken.contains("Before the frame."), spoken)
-        XCTAssertTrue(spoken.contains("After the frame."), spoken)
-        XCTAssertFalse(spoken.contains("iframe") || spoken.contains("research") || spoken.contains("ccc"), spoken)
-        let after = try XCTUnwrap(document.passages.first { passage in passage.text.contains("After the frame.") })
-        let afterRange = try XCTUnwrap(after.sourceRange(for: NSRange(location: 0, length: after.text.utf16.count)))
-        XCTAssertEqual((note as NSString).substring(with: afterRange), "After the frame.")
     }
 
     // MARK: Helpers

@@ -7,8 +7,8 @@
  *              the palette Add Image and Graphite's tools are buttons of the PDF's toolbar (HUNT-309).
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 16/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -34,7 +34,7 @@ final class PencilModesHostedTests: XCTestCase {
 
     /// The floating palette has, from the system, every ink, the eraser, its own lasso and the ruler, and from
     /// Graphite's button what the bar has besides: the favorite colors, adding the color in use to them, shapes, Graphite's
-    /// lasso, the laser pointer, the text box and the Read Aloud pen.
+    /// lasso, the laser pointer and the text box.
     func testThePaletteOffersTheBarsToolsAndAddingAColor() throws {
         let toolPicker = PencilToolPalette.makeToolPicker()
         // The test must not change the tools the simulator's app remembers.
@@ -51,8 +51,8 @@ final class PencilModesHostedTests: XCTestCase {
         PencilToolPalette.applyColor(try XCTUnwrap(UIColor(graphiteHex: "#123abc")), to: toolPicker)
         let menuTitles = titles(of: PencilToolPalette.menuElements(for: toolPicker, inkSelection: PaletteInkSelection(),
                                                                    palette: [PaletteColor(name: "red", hex: "#e93147")], highlighterPalette: [],
-                                                                   offersReadAloudPen: true, offersTextBoxes: true))
-        for title in ["Favorite Colors", "Add to Favorite Colors", "Draw Shapes", "Select Ink", "Laser Pointer", "Text Box", "Read Aloud Pen"] {
+                                                                   offersTextBoxes: true))
+        for title in ["Favorite Colors", "Add to Favorite Colors", "Draw Shapes", "Select Ink", "Laser Pointer", "Text Box"] {
             XCTAssertTrue(menuTitles.contains(title), "The palette's button offers \(title): \(menuTitles)")
         }
 
@@ -79,14 +79,14 @@ final class PencilModesHostedTests: XCTestCase {
     }
 
     /// The fixed bar has the palette's tools as Graphite's own: the inks, the eraser, the lasso, the laser pointer, the
-    /// text highlighter, the text box and the Read Aloud pen, each a button; shapes, the ruler and adding an image are on it too.
+    /// text highlighter, the text box, each a button; shapes, the ruler and adding an image are on it too.
     func testTheBarOffersThePalettesTools() async throws {
-        let tools = PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: true, offersTextBoxes: true, offersReadAloudPen: true)
-        XCTAssertEqual(tools, [.preset(index: 0), .preset(index: 1), .preset(index: 2), .eraser, .lasso, .laser, .textHighlighter, .text, .readAloud])
+        let tools = PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: true, offersTextBoxes: true)
+        XCTAssertEqual(tools, [.preset(index: 0), .preset(index: 1), .preset(index: 2), .eraser, .lasso, .laser, .textHighlighter, .text])
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         PencilToolRowForm.lastShown = nil
         let controller = UIHostingController(rootView: PencilToolRow(toolbox: PencilToolbox.shared, drawsShapes: .constant(false), addImage: {},
-                                                                     offersReadAloudPen: true, offersTextBoxes: true, offersTextMarking: true)
+                                                                     offersTextBoxes: true, offersTextMarking: true)
             .frame(width: 1_100, height: PencilToolbarMetrics.height)
             .background(Color(uiColor: .systemBackground)))
         let window = UIWindow(windowScene: scene)

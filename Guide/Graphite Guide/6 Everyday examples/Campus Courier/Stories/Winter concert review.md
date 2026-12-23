@@ -1,5 +1,4 @@
 ---
-icon: 📝
 section: "[[Culture]]"
 writer: Sofia
 words: 600

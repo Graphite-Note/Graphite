@@ -6,8 +6,8 @@
  *              file in its own, with a screenshot of every page and no finding.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -18,7 +18,7 @@ import GraphiteFixtures
 #endif
 @testable import GraphiteUI
 
-/// Runs only with `GRAPHITE_RELEASE_PASS=1`, as `ReleaseVaultPassTests` does, over `Guide/Graphite Guide` in two halves.
+/// Runs only with `GRAPHITE_RELEASE_PASS=1`, as `ReleaseVaultPassTests` does, over the Mac's guide in two halves.
 /// The guide shows what works, so it has no deliberate failure: every finding fails the test.
 @MainActor
 final class GuideVaultPassTests: XCTestCase {
@@ -44,6 +44,7 @@ final class GuideVaultPassTests: XCTestCase {
 
 /// The guide's top-level folders and files in two halves, one test each, so each stays within the hosted tests' time.
 enum GuideVaultPassHalf {
-    static let firstHalf: Set<String> = ["Start here.md", "1 Learn Graphite", "2 What Graphite can do", "3 Handwriting and PDFs", "4 Making notes look good"]
+    static let firstHalf: Set<String> = ["Start here.md", "1 Learn Graphite", "2 What Graphite can do", "3 Handwriting and PDFs", "3 PDFs and recordings",
+                                         "4 Making notes look good"]
     static let secondHalf: Set<String> = ["5 Connecting notes", "6 Everyday examples", "7 Making it yours", "8 Files and other apps", "Templates", "Attachments"]
 }

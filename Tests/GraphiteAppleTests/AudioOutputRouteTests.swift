@@ -10,10 +10,6 @@ final class AudioOutputRouteTests: XCTestCase {
         XCTAssertEqual(AudioOutputRoute.thisProcess, .silent)
     }
 
-    func testTheSystemVoiceBuiltWithoutARouteIsSilentInATestRun() {
-        XCTAssertEqual(AppleReadAloudSpeech().output, .silent)
-    }
-
     func testOnlyAPersonsLaunchPlaysThroughTheSpeakers() {
         XCTAssertEqual(AudioOutputRoute(launchMode: .normal), .speakers)
         XCTAssertEqual(AudioOutputRoute(launchMode: .hostedTests), .silent)

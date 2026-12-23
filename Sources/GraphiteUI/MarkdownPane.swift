@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.03
+ * Version: 1.04
  * Date: 23/12/2026
  */
 
@@ -75,10 +75,7 @@ struct MarkdownPane: View {
         NativeMarkdownEditor(session: session, configuration: editorConfiguration, environment: livePreviewEnvironment,
                              headingScrollRequest: document.headingScrollRequest, actions: editorActionsWithSlashCommands,
                              retention: workspace.markdownEditorRetention, retentionOwner: document,
-                             readAloudRange: workspace.readAloud?.highlight(in: session.path),
-                             followsReading: workspace.readAloud?.shouldFollow(session.path) ?? false,
-                             suspendReadingFollow: { workspace.readAloud?.suspendFollowing(in: session.path.rawValue) },
-                             readAloudHooks: readAloudHooks, contextMenu: editorContextMenuActions,
+                             contextMenu: editorContextMenuActions,
                              keyCommandTable: workspace.keyboardShortcuts.editorKeyCommands) { target, isWiki in
             follow(target, isWiki: isWiki)
         }
@@ -113,12 +110,10 @@ struct MarkdownPane: View {
                                 blocksCache: session.readingBlocksCache, savedPosition: session.readingPosition,
                                 takeStart: { [session] in session.takeReadingStart() },
                                 startsHidden: session.readingStartsAtShownText,
-                                toggleTask: { [session] note, location in await workspace.toggleReadingTask(at: location, in: note, shownBy: session) },
-                                readingWord: ReadingWordSource { [readAloud = workspace.readAloud, path = session.path] in readAloud?.highlight(in: path) },
-                                followsReading: workspace.readAloud?.shouldFollow(session.path) ?? false,
-                                suspendReadingFollow: { workspace.readAloud?.suspendFollowing(in: session.path.rawValue) })
+                                toggleTask: { [session] note, location in await workspace.toggleReadingTask(at: location, in: note, shownBy: session) })
                 .environment(\.readingImageActions, readingImageActions)
                 .environment(\.embeddedFileChanges, workspace.embeddedFileChanges)
+                .environment(\.isReadingVault, !workspace.isIndexUsable)
                 .environment(\.readingNoteLinkOpening, ReadingNoteLinkOpening { target, isWiki, placement in
                     follow(target, isWiki: isWiki, placement: placement)
                 })
@@ -168,44 +163,13 @@ struct MarkdownPane: View {
             session.mediaPlayers.pauseAll()
         }
         #endif
-        .sheet(isPresented: $noteState.showsReadingSections, onDismiss: {
-            if let pending = noteState.pendingReadingSection {
-                noteState.pendingReadingSection = nil
-                guard session.text.isExactly(pending.source) else {
-                    workspace.errorMessage = "The note changed. Choose the reading section again."
-                    return
-                }
-                startReading(range: pending.section.range, scope: pending.section.title)
-            }
-        }) {
-            ReadAloudSectionPicker(source: session.text) { section, source in
-                noteState.pendingReadingSection = (section, source)
-            }
-        }
-        // Folding or unfolding while this note is read changes what is still to be read.
-        .onChange(of: session.foldedKeys) { _, _ in workspace.readAloud?.foldsDidChange(in: session.path, hiddenRanges: foldedRanges) }
-        .onChange(of: workspace.calloutFolds.expansion(for: session.path.rawValue)) { _, _ in
-            workspace.readAloud?.foldsDidChange(in: session.path, hiddenRanges: foldedRanges)
-        }
         .environment(\.calloutFoldNote, (workspace.calloutFolds, session.path.rawValue))
         .environment(\.headingGrowth, headingGrowth)
-        // In the reading view, "Read from Here" after scrolling starts at the top block shown;
-        // also when Read Aloud is turned on while the reading view is shown, and when the
-        // pane shows another note.
-        .onChange(of: MarkdownPaneNoteState.ReadingWithNavigatorKey(note: ObjectIdentifier(session),
-                                                                    isReadingWithNavigator: viewMode == .reading && workspace.readAloudNavigator != nil),
-                  initial: true) { _, key in
-            if key.isReadingWithNavigator, let navigator = workspace.readAloudNavigator {
-                navigator.visibleLocation = { [session] in session.readingPosition.topLocation() }
-                // The reading view has no tap to read yet; "Read from Here" is in the player.
-                navigator.supportsTapToRead = false
-            }
-        }
         // The text and the cursor change at every keystroke. Only these small views read
         // them, so typing and moving the cursor do not rebuild the pane and its toolbar.
         .background {
             Group {
-                AutosaveDriver(session: session) { noteState.readingStartOffset = nil }
+                AutosaveDriver(session: session)
                 DrawingAtCursorTracker(session: session, workspace: workspace, noteState: $noteState)
                 #if canImport(UIKit)
                 OtherColorPickerAnchor(holder: otherTextColorAnchor)
@@ -287,9 +251,6 @@ struct MarkdownPane: View {
                              showsProperties: preferences.isEnabled(.properties), declaredPropertyTypes: session.declaredPropertyTypes, inlineTitle: inlineTitle,
                              textSize: noteTextSize, drawingVersion: workspace.drawingVersion,
                              embeddedFileChangeCounts: workspace.embeddedFileChanges.counts, indexVersion: workspace.indexVersion,
-                             mapsReadAloudSourceLocations: workspace.readAloud.map { reader in
-                                 reader.sourceIdentifier == session.path.rawValue && (reader.isPreparing || reader.session.document != nil)
-                             } ?? false,
                              pluginCodeBlockLanguages: workspace.communityPlugins.codeBlockLanguages,
                              runsPluginPostProcessors: workspace.communityPlugins.runsMarkdownPostProcessors,
                              marksUnresolvedLinks: workspace.noteTheme != nil, usesPhoneEmbeds: SettingsDevice.current == .phone,
@@ -622,10 +583,9 @@ struct MarkdownPane: View {
             baseContext: workspace.baseEmbedContext(for: notePath),
             viewImage: viewImage, viewVideo: viewVideo, saveImageToPhotos: workspace.savePictureToPhotos, editDrawing: drawingEditor, drawOnImage: imageDrawing,
             pictureTabOpening: workspace.pictureTabOpening,
-            indexVersion: workspace.indexVersion,
+            indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.isIndexUsable },
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
             embeddedImageColumnWidth: workspace.usesReadableLineLength ? ReadingConfiguration.readableColumnWidth(forTextSize: noteTextSize) : nil,
-            readingContext: workspace.readAloud.map { reader in LivePreviewReadingContext(controller: reader, path: session.path) },
             lassoNoteDestination: LassoNoteDestination.note(session, in: workspace),
             pluginCodeBlocks: workspace.communityPlugins.hostWhilePluginsAreOn,
             pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff,
@@ -836,42 +796,6 @@ struct MarkdownPane: View {
     }
     #endif
 
-    @ViewBuilder private var readAloudMenu: some View {
-        Menu("Read Aloud", menuSymbol: "speaker.wave.2") {
-            Button("Read Document") { startReading() }
-            Button("Choose Section…") { noteState.showsReadingSections = true }
-            if isEditing {
-                // These look at the selection when chosen, not while the menu is built: the
-                // toolbar's menus followed the cursor and were all built again at every
-                // keystroke.
-                Button("Read Selection") {
-                    guard session.selection.length > 0 else {
-                        workspace.errorMessage = "Select the text to read first."
-                        return
-                    }
-                    startReading(range: session.selection, scope: "Selected text")
-                }
-                Button("Read From Here") {
-                    startReading(range: NSRange(location: session.selection.location, length: max(0, session.text.utf16.count - session.selection.location)), scope: "From cursor to end")
-                }
-                Divider()
-                Button("Set Reading Start") { noteState.readingStartOffset = session.selection.location }
-                if let start = noteState.readingStartOffset {
-                    Button("Read Through Here") {
-                        guard session.selection.location >= start else {
-                            workspace.errorMessage = "Put the cursor after the reading start first."
-                            return
-                        }
-                        let end = session.selection.length > 0 ? NSMaxRange(session.selection) : min(session.selection.location + 1, session.text.utf16.count)
-                        startReading(range: NSRange(location: start, length: max(0, end - start)), scope: "Chosen start and end")
-                    }
-                }
-            }
-        }
-        .disabled(workspace.isRecordingInAnyWindow)
-        if workspace.isRecordingInAnyWindow { Text("Finish recording to read aloud.") }
-    }
-
     /// The note's line width while it is read, when there is no Format menu. Every platform has the three views in the
     /// window's bar (`NoteViewModeControl`); a phone has Page Width beside Format and Insert in every view.
     @ViewBuilder private var viewChoices: some View {
@@ -907,7 +831,7 @@ struct MarkdownPane: View {
             PhoneNoteMoreMenu(isEditing: isEditing,
                 commands: workspace.phoneNoteMenuCommands(for: session, rename: renameDocument) { showsLinksInspector = true },
                 addProperty: { session.beginAddingProperty(editingMode: workspace.defaultEditingMode) },
-                menuEntries: { PhoneNoteMenuEntries(actions: menuBarAndToolbarActions, editorActions: editorActions) }) { readAloudMenu }
+                menuEntries: { PhoneNoteMenuEntries(actions: menuBarAndToolbarActions, editorActions: editorActions) })
         } else {
             moreMenuItems
         }
@@ -915,7 +839,6 @@ struct MarkdownPane: View {
 
     /// The More menu of an iPad, a Mac, and an iPad window as narrow as a phone.
     @ViewBuilder private var moreMenuItems: some View {
-        if workspace.readAloud != nil { readAloudMenu }
         viewChoices
         // The phone's first level: the name field of a new property, with the keyboard (Obsidian's "Add file property").
         if isCompactWidth || SettingsDevice.current == .mac, preferences.isEnabled(.properties) {
@@ -996,50 +919,6 @@ struct MarkdownPane: View {
         }
     }
 
-    private func startReading(range: NSRange? = nil, scope: String = "Whole note") {
-        guard !workspace.isRecordingInAnyWindow, let reader = workspace.readAloud, let navigator = workspace.readAloudNavigator else { return }
-        reader.readMarkdown(session.text, path: session.path, range: range, scope: scope, paletteHexByName: paletteHexByName,
-                            hiddenRanges: foldedRanges)
-        // The whole note goes on from where it was left; the player offers Start Over.
-        if range == nil {
-            navigator.resumeWhenPrepared(at: navigator.rememberedLocation(for: session.path.rawValue))
-        }
-    }
-
-    /// Read Aloud's ways into the editor: tap to move reading, "Read from Here", the first
-    /// visible line for the floating player's "Read from Here", and the highlight's place.
-    /// Nil while Read Aloud is off, so the editor offers none of them.
-    private var readAloudHooks: ReadAloudEditorHooks? {
-        guard let reader = workspace.readAloud, let navigator = workspace.readAloudNavigator else { return nil }
-        let isReading = reader.sourceIdentifier == session.path.rawValue && reader.session.document != nil
-        let session = session
-        return ReadAloudEditorHooks(
-            isReadingThisNote: isReading || navigator.rangeSelection != .off,
-            tapped: { location in
-                if let range = navigator.tapped(atSourceLocation: location) { startReading(range: range, scope: "Chosen start and end") }
-            },
-            readFromHere: { location in
-                // The length when asked: read in the body, it made the pane depend on the text.
-                let textLength = (session.text as NSString).length
-                startReading(range: NSRange(location: location, length: max(0, textLength - location)), scope: "From here to the end")
-            },
-            registerVisibleLocation: { provider in
-                navigator.visibleLocation = provider
-                navigator.supportsTapToRead = true
-            },
-            reportHighlightFrame: { frame, window in
-                if navigator.highlightFrameInWindow != frame { navigator.highlightFrameInWindow = frame }
-                if navigator.windowBounds != window { navigator.windowBounds = window }
-            })
-    }
-
-    /// What the person folded away in this note, which Read Aloud does not read.
-    private var foldedRanges: [NSRange] {
-        ReadAloudFolding.hiddenRanges(in: session.text, foldedKeys: session.foldedKeys,
-                                      calloutExpansion: workspace.calloutFolds.expansion(for: session.path.rawValue),
-                                      device: SettingsDevice.current.calloutDevice)
-    }
-
     private var usesDocumentControlRow: Bool {
         usesDocumentControlRowSetting ?? DocumentToolbarLayout.usesControlRow(detailWidth: nil, horizontalSizeClass: horizontalSizeClass)
     }
@@ -1059,15 +938,13 @@ struct MarkdownPane: View {
 
 }
 
-/// Saves the note once typing pauses, and says when the text changes. The pane's own body
+/// Saves the note once typing pauses. The pane's own body
 /// does not read the text, so a keystroke updates this view rather than the whole pane.
 private struct AutosaveDriver: View {
     let session: MarkdownSession
-    let textDidChange: () -> Void
 
     var body: some View {
         Color.clear
-            .onChange(of: session.exactText) { _, _ in textDidChange() }
             .task(id: session.exactText) {
                 await session.autosave(after: .milliseconds(900)) { delay in try await Task.sleep(for: delay) }
             }

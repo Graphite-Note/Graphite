@@ -1,10 +1,9 @@
 ---
-tags:
-  - guide/settings
+devices: [ipad, mac, duo]
 ---
 # Keyboard shortcuts
 
-With a keyboard attached to the iPad, or on the Mac, these work everywhere. On iPad, hold ⌘ to see the shortcuts of the screen you are on.
+⟦ipad: With a keyboard attached, these work everywhere. Hold ⌘ to see the shortcuts of the screen you are on.⟧⟦mac: These work everywhere in Graphite.⟧⟦duo: With a keyboard attached, these work everywhere.⟧
 
 ## Notes and files
 
@@ -12,7 +11,7 @@ With a keyboard attached to the iPad, or on the Mac, these work everywhere. On i
 | --- | --- |
 | ⌘N | new note |
 | ⌘O | Quick Switcher |
-| ⌘P (⇧⌘P on the Mac) | Command Palette |
+| ⟦ipad duo: ⌘P⟧⟦mac: ⇧⌘P⟧ | Command Palette |
 | ⇧⌘F | search all files |
 | ⌘E | read or write |
 | ⇧⌘G | the graph |
