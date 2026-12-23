@@ -8,7 +8,7 @@ final class DocumentKindExtensionTests: XCTestCase {
         (.base, ["base"]),
         (.canvas, ["canvas"]),
         (.pdf, ["pdf"]),
-        (.image, ["png", "jpg", "jpeg", "heic", "gif", "tiff", "webp", "svg"]),
+        (.image, ["png", "jpg", "jpeg", "heic", "heif", "gif", "tiff", "tif", "webp", "svg", "bmp", "avif"]),
         (.media, ["m4a", "mp3", "wav", "aac", "ogg", "flac", "3gp", "mp4", "mov", "m4v", "webm"]),
     ]
 
@@ -37,7 +37,7 @@ final class DocumentKindExtensionTests: XCTestCase {
     }
 
     func testAnyOtherExtensionIsOtherEvenWhenItIsAnImageOrNoteTypeNeighbour() {
-        for fileExtension in ["", "txt", "json", "bmp", "heif", "tif", "mkv", "opus", "docx", "md ", ".md", "mdx", "pdfx", "excalidraw", "canvas.bak"] {
+        for fileExtension in ["", "txt", "json", "psd", "ico", "mkv", "opus", "docx", "md ", ".md", "mdx", "pdfx", "excalidraw", "canvas.bak"] {
             XCTAssertEqual(DocumentKind(fileExtension: fileExtension), .other, "'\(fileExtension)'")
         }
     }

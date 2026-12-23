@@ -8,7 +8,7 @@
  *              popover is.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 22/12/2026
  */
 
@@ -147,10 +147,10 @@ struct NoteIconPicker: View {
     /// accents: "pin" finds Map Pin and Pin, "food" the Food and Drink group.
     static func pairings(matching query: String) -> [NoteIconSymbols.Pairing] {
         NoteIconSymbols.categories.flatMap { category in
-            let categoryMatches = category.title.localizedStandardContains(query)
+            let categoryMatches = category.title.containsSearchText(query)
             return category.pairings.filter { pairing in
-                categoryMatches || spokenName(ofLucideName: pairing.lucideName).localizedStandardContains(query)
-                    || pairing.systemName.localizedStandardContains(query)
+                categoryMatches || spokenName(ofLucideName: pairing.lucideName).containsSearchText(query)
+                    || pairing.systemName.containsSearchText(query)
             }
         }
     }

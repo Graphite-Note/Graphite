@@ -6,8 +6,8 @@
  *              picture's room is there before its pixels are.
  *
  * Authors: Bahey Shalash
- * Version: 0.01
- * Date: 21/12/2026
+ * Version: 0.02
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -62,12 +62,15 @@ final class ReadingPictureShapes: @unchecked Sendable {
 struct ReadingPicturePlaceholder: View {
     let aspectRatio: CGFloat?
     let displaySize: EmbedDisplaySize?
+    var maximumHeight: CGFloat? = nil
 
     var body: some View {
         if let aspectRatio {
             field
                 .aspectRatio(aspectRatio, contentMode: .fit)
-                .frame(maxWidth: displaySize.map { size in CGFloat(size.fittedWidth(aspectRatio: aspectRatio)) } ?? .infinity, alignment: .leading)
+                .frame(maxWidth: EmbeddedImageDisplayWidth.width(ofAspectRatio: aspectRatio, displaySize: displaySize,
+                                                                 maximumHeight: maximumHeight) ?? .infinity,
+                       alignment: .leading)
         } else {
             ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, minHeight: 60)
         }

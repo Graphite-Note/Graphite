@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.41
- * Date: 21/12/2026
+ * Version: 0.42
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -239,10 +239,12 @@ final class LivePreviewRenderedBlocks {
     private var keysAwaitingRootView: Set<LivePreviewBlockKey> = []
     /// Blocks whose view was just built and has not yet settled on its height.
     private var keysOfNewViews: Set<LivePreviewBlockKey> = []
-    /// Blocks below the screen whose view was just made ahead (`makeNextViewAhead`), with the
-    /// memory it is estimated to take: it stays in the text view, out of sight, until it has
-    /// laid out once, then joins the views kept off screen (`keepViewsMadeAhead`).
-    private var viewsMadeAhead: [LivePreviewBlockKey: Double] = [:]
+    /// Blocks below the screen whose view was just made ahead (`makeNextViewAhead`): it stays in
+    /// the text view, out of sight, until it has laid out once, then joins the views kept off
+    /// screen (`keepViewsMadeAhead`).
+    private var viewsMadeAhead: [LivePreviewBlockKey: LivePreviewBlock] = [:]
+    /// The memory of an embed's picture once decoded (`DetachedWidgetPool.estimatedMegabytes`), nil when it is not known.
+    var decodedPictureMegabytes: (EmbedReference) -> Double? = { _ in nil }
     /// The blocks whose views were made ahead since the note last became still, and the memory
     /// those views are estimated to take. Each is made once, and no more is made than the kept
     /// views can hold, so a view made ahead never pushes out another made the same stillness only
@@ -641,10 +643,15 @@ final class LivePreviewRenderedBlocks {
             host.removeFromTextView()
             hosts[key] = nil
             if let entry = entriesByKey[key],
-               let estimatedMegabytes = DetachedWidgetPool<RenderedBlockHost>.estimatedMegabytes(of: entry.block) {
+               let estimatedMegabytes = self.estimatedMegabytes(of: entry.block) {
                 detachedHosts.keep(host, for: key, estimatedMegabytes: estimatedMegabytes)
             }
         }
+    }
+
+    /// The memory a block's view takes while it is kept off screen, nil for one that is never kept.
+    private func estimatedMegabytes(of block: LivePreviewBlock) -> Double? {
+        DetachedWidgetPool<RenderedBlockHost>.estimatedMegabytes(of: block, decodedMegabytes: decodedPictureMegabytes)
     }
 
     func removeAllViews() {
@@ -689,7 +696,7 @@ final class LivePreviewRenderedBlocks {
         guard let (entry, estimatedMegabytes) = candidates.lazy.compactMap({ entry -> (LivePreviewBlockEntry, Double)? in
             guard entry.block.kind != .frontmatter, self.hosts[entry.key] == nil, self.detachedHosts.host(for: entry.key) == nil,
                   !self.keysMadeAheadSinceStill.contains(entry.key),
-                  let megabytes = DetachedWidgetPool<RenderedBlockHost>.estimatedMegabytes(of: entry.block) else { return nil }
+                  let megabytes = self.estimatedMegabytes(of: entry.block) else { return nil }
             return (entry, megabytes)
         }).first else { return false }
         guard megabytesMadeAheadSinceStill + estimatedMegabytes <= Double(detachedHosts.budgetMegabytes) else { return false }
@@ -699,7 +706,7 @@ final class LivePreviewRenderedBlocks {
         prepareNewView?(host, entry)
         keysOfNewViews.insert(entry.key)
         hosts[entry.key] = host
-        viewsMadeAhead[entry.key] = estimatedMegabytes
+        viewsMadeAhead[entry.key] = entry.block
         host.placedView.frame = viewFrame(of: entry, top: column.textContainerTop, column: column,
                                           height: reservedHeight(of: entry, columnWidth: column.width, configuration: configuration))
             .offsetBy(dx: -column.width - 1_000, dy: 0)
@@ -715,9 +722,11 @@ final class LivePreviewRenderedBlocks {
     /// The views made ahead, which have laid out, leave the text view for the views kept off
     /// screen, from which a block's view is taken when it scrolls in.
     func keepViewsMadeAhead() {
-        for (key, estimatedMegabytes) in viewsMadeAhead {
+        for (key, block) in viewsMadeAhead {
             guard let host = hosts.removeValue(forKey: key) else { continue }
             host.removeFromTextView()
+            // Estimated again: its pictures may have been decoded since the view was made.
+            guard let estimatedMegabytes = self.estimatedMegabytes(of: block) else { continue }
             detachedHosts.keep(host, for: key, estimatedMegabytes: estimatedMegabytes)
         }
         viewsMadeAhead.removeAll()

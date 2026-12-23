@@ -316,6 +316,8 @@ final class PDFSession {
     /// The session's own writes are not reported as external changes, so this is how the
     /// workspace learns of them.
     @ObservationIgnored var didSave: (@MainActor (URL) -> Void)?
+    /// Opens a file one of the pages links to, for a PDF embedded in a note (`PDFSectionLinkActions.openNeighbour` in a tab).
+    @ObservationIgnored var openNeighbour: (@MainActor (_ address: String) -> Void)?
     /// Write the re-editing records that Pencil canvases defer while drawing (see
     /// `PDFPageInkTracker`), keyed by the view owning the canvases. Until one runs, the
     /// page's ink reads back as not editable, so every save, export and page-structure
@@ -626,6 +628,9 @@ final class PDFSession {
         if case .updateInk(let update) = edit, edits.count > firstMergeableEditIndex,
            case .updateInk(let previousUpdate) = edits.last, let mergedUpdate = previousUpdate.merged(with: update) {
             edits[edits.count - 1] = .updateInk(mergedUpdate)
+        } else if let undoneEditIndex = PDFMarkupChange.indexOfEdit(undoneBy: edit, in: edits[min(firstMergeableEditIndex, edits.count)...]) {
+            // Neither is replayed, so the file keeps the mark as another application wrote it.
+            edits.remove(at: undoneEditIndex)
         } else {
             edits.append(edit)
         }
@@ -921,16 +926,5 @@ final class PDFSession {
             }
         }
         return entries
-    }
-
-    /// Pages with a bookmark: a top-level outline entry without children pointing to them.
-    var bookmarkedPageIndices: Set<Int> {
-        Set(outlineEntries.filter(\.isBookmark).compactMap(\.pageIndex))
-    }
-
-    func addBookmark(pageIndex: Int) throws {
-        guard let page = document.page(at: pageIndex) else { return }
-        let pageLabel = page.label.flatMap { label in label.isEmpty ? nil : label } ?? "\(pageIndex + 1)"
-        try apply(.bookmark(page: pageIndex, label: PDFOutlineEntry.bookmarkLabelPrefix + pageLabel))
     }
 }

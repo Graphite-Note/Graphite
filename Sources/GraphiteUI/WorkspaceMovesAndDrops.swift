@@ -6,8 +6,8 @@
  *              and what a drop of dragged items on a folder or on a note in the reading view does.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -44,10 +44,13 @@ extension WorkspaceModel {
     /// the end of the note, in the order dropped. A vault item is linked (embedded when it is a
     /// picture or media) and a file from another app is saved as an attachment and embedded,
     /// as a drop on the editor does. False when nothing in the drop can be used.
-    func receiveDrop(_ providers: [NSItemProvider], intoNote session: MarkdownSession) -> Bool {
+    /// - Parameter draggedFileAddresses: The files the drag names on the Mac. SwiftUI hands over a file the Finder drags by
+    ///   its type alone (HUNT-395), and one of the vault was copied beside itself.
+    func receiveDrop(_ providers: [NSItemProvider], intoNote session: MarkdownSession,
+                     draggedFileAddresses: [URL] = PDFPageListDropReader.draggedFileAddresses()) -> Bool {
         guard LibraryDropReader.canRead(providers) else { return false }
         Task {
-            let sources = await LibraryDropReader.read(providers, vaultRoot: folderAccess?.root)
+            let sources = await LibraryDropReader.read(providers, vaultRoot: folderAccess?.root, draggedFileAddresses: draggedFileAddresses)
             for source in sources {
                 let endOfNote = NSRange(location: (session.text as NSString).length, length: 0)
                 switch source {
@@ -61,6 +64,48 @@ extension WorkspaceModel {
             }
         }
         return true
+    }
+
+    /// The path of a file that is in the vault already, as one dragged from the Finder's window on the vault's folder: a note
+    /// links it, as Obsidian does, where a second copy went into the attachment folder. Nil for a file from outside, for a
+    /// hidden one, which no link reaches, and for a folder.
+    nonisolated static func vaultFile(at location: URL, inVaultAt root: URL) -> VaultPath? {
+        guard let path = vaultPath(for: location, root: root), !path.isHidden else { return nil }
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: location.path, isDirectory: &isDirectory) && !isDirectory.boolValue ? path : nil
+    }
+
+    /// Inserts a link to a vault file dropped into a note, where it was dropped. Text typed
+    /// while the link is prepared moves that place, or leaves it at the cursor.
+    /// - Parameters:
+    ///   - textWhenDropped: The note's text when `range` was chosen; its text now when nil.
+    ///   - placedByTheEditor: Whether the editor follows the place itself, as for `saveAttachmentInOrder`.
+    func insertLink(to path: VaultPath, into session: MarkdownSession, at range: NSRange?, textWhenDropped: String? = nil,
+                    placedByTheEditor: Bool = false) async {
+        let textWhenDropped = textWhenDropped ?? session.text
+        let linkText = await linkText(for: path, in: session.path)
+        session.insertBlock(linkText, at: range.map { range in Self.insertionRange(range, chosenIn: textWhenDropped, in: session) },
+                            placedByTheEditor: placedByTheEditor && session.isEditorAttached)
+    }
+
+    /// Where an insertion chosen at `range` of `textWhenChosen` goes in the session's text
+    /// now. When the characters it covered cannot be found again, it goes to the cursor
+    /// without replacing anything: replacing characters other than the ones chosen would
+    /// delete the person's own text.
+    static func insertionRange(_ range: NSRange, chosenIn textWhenChosen: String, in session: MarkdownSession) -> NSRange {
+        insertionRange(range, chosenIn: textWhenChosen, currentText: session.text) ?? NSRange(location: session.selection.location, length: 0)
+    }
+
+    /// Links an item of the vault dropped or pasted into a note at `range`, after what the same drop asked for before it
+    /// (`saveAttachmentInOrder`).
+    func insertLinkInOrder(to path: VaultPath, into session: MarkdownSession, at range: NSRange) {
+        let isPlacedByTheEditor = session.isEditorAttached
+        let textWhenDropped: String? = isPlacedByTheEditor ? nil : session.text
+        let previousSave = session.lastAttachmentSave
+        session.lastAttachmentSave = Task {
+            await previousSave?.value
+            await insertLink(to: path, into: session, at: range, textWhenDropped: textWhenDropped, placedByTheEditor: isPlacedByTheEditor)
+        }
     }
 
     /// Ink and page changes made on an open PDF while it moved go to a copy beside the moved

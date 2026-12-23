@@ -230,7 +230,7 @@ public enum PDFPageManager {
         case .recolorMarkup(let reference, let color):
             let targetPage = try page(at: reference.pageIndex)
             guard let annotation = referencedAnnotation(reference, on: targetPage) else { throw GraphiteError.invalidFile("This markup no longer exists.") }
-            annotation.color = color.platformColor
+            PDFMarkup.recolor(annotation, to: color)
         case .restoreMarkupColor(let reference, let markup):
             let targetPage = try page(at: reference.pageIndex)
             guard let annotation = referencedAnnotation(reference, on: targetPage) else { throw GraphiteError.invalidFile("This markup no longer exists.") }

@@ -23,6 +23,10 @@ final class VaultURITests: XCTestCase {
                        "A link copied from Obsidian works as it is.")
         XCTAssertEqual(uri("graphite://open?vault=Physics"), VaultURI(vault: "Physics", action: .open(file: nil, path: nil)))
         XCTAssertEqual(uri("graphite://open?path=%2FUsers%2Fme%2FPhysics%2FLecture.md"), VaultURI(vault: nil, action: .open(file: nil, path: "/Users/me/Physics/Lecture.md")))
+        for link in ["obsidian:///Users/me/My%20Physics/Lecture%201", "graphite:///Users/me/My%20Physics/Lecture%201"] {
+            XCTAssertEqual(uri(link), VaultURI(vault: nil, action: .open(file: nil, path: "/Users/me/My Physics/Lecture 1")), "The full path alone opens it.")
+        }
+        XCTAssertEqual(uri("graphite:///open?vault=Physics"), VaultURI(vault: "Physics", action: .open(file: nil, path: nil)))
         XCTAssertEqual(uri("graphite://search?vault=Physics&query=tag%3A%23exam"), VaultURI(vault: "Physics", action: .search(query: "tag:#exam")))
         XCTAssertEqual(uri("graphite://daily?vault=Physics"), VaultURI(vault: "Physics", action: .daily))
         XCTAssertEqual(uri("obsidian://daily?content=Call%20Ana&prepend&heading=Tasks&silent&overwrite"),

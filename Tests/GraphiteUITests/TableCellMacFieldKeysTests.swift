@@ -7,8 +7,8 @@
  *              selected cells, ⌘Z and ⇧⌘Z, ⌘C, ⌘X and ⌘V.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -173,6 +173,16 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         XCTAssertTrue(note.contains("| beta! | 2 |"), "The typing is in the note before the note's undo.")
         XCTAssertTrue(field.performKeyEquivalent(with: try keyEquivalent("z", [.command, .shift])))
         XCTAssertEqual(undos, [false, true])
+    }
+
+    /// The Z key of a Russian layout types "я", and "z" with ⌘.
+    func testCommandZOfARussianLayoutUndoesTheNote() async throws {
+        let (field, _) = try await fieldEditor(editing: TableCellPosition(row: 2, column: 0))
+        let commandZ = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                                      windowNumber: window?.windowNumber ?? 0, context: nil, characters: "z",
+                                                      charactersIgnoringModifiers: "я", isARepeat: false, keyCode: 6))
+        XCTAssertTrue(field.performKeyEquivalent(with: commandZ))
+        XCTAssertEqual(undos, [false])
     }
 
     /// An input method's text, not confirmed yet, is what AppKit still marks as the field ends its editing.

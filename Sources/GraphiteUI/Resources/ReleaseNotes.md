@@ -2,6 +2,34 @@
 
 ## 1.0.3
 
+### 2026-12-22 21:31
+
+- Changed: New daily notes go into the folder for new notes when no folder is set for them, as in Obsidian. Daily notes at the top of the vault are still found.
+- Changed: {{date}} in a daily note's template is a plain date, such as 2026-12-22, whatever your daily notes are called.
+- Changed: A file of another of your vaults, opened from the Finder or Files, opens in that vault instead of being copied into the open one.
+- Changed: Very tall pictures, such as a screenshot of a whole web page, are sharp enough to read.
+- Added: BMP, AVIF, TIF and HEIF pictures are shown in notes and in the library.
+- Added [Mac]: Text selected in several pieces with ⌘ or Option stays selected, and formatting, deleting and pasting reach every piece.
+- Fixed [Mac]: Dragging an item of a numbered list to another place no longer loses another item, and Undo puts the cursor back where you were.
+- Fixed: What you type while a plugin or a rename changes the same note stays, and Graphite asks only when both changed the same place.
+- Fixed: Another device's version of a note you just saved is announced at once.
+- Fixed: When a vault's folder is renamed or gone, you can go on with your unsaved text, and Graphite asks before it deletes such text with a vault.
+- Fixed: Numbers keep their zeros when a property becomes text, and an alias such as 2026-12-22 or 007 finds its note.
+- Fixed: Dates picked on a device set to the Japanese calendar are written in the right year.
+- Fixed: Bold and colors work on a selection that ends with a space or covers several lines of a list.
+- Fixed [Mac, iPad]: Shortcuts work on Russian, Greek, Hebrew, Arabic and similar keyboards.
+- Fixed [Mac]: Smart Dashes and Smart Quotes leave tables, code, links and properties alone.
+- Fixed: Search finds lines with ^ and $, compares dates and numbers in properties, and finds words written against Chinese or Japanese text.
+- Fixed: The quick switcher finds a note by its folder and name, and unlinked mentions are found in Chinese, Japanese, Korean and Thai.
+- Fixed [Mac]: A PDF on both sides of a split, or one whose pages change, no longer quits Graphite, and Find in PDF finds phrases that go on in the next line.
+- Fixed: Links in a PDF open other files of your vault, and never a file or an app outside it. The outline goes to the section you choose.
+- Fixed: Another app's highlight on a PDF keeps its opacity when you change its color or undo its removal.
+- Fixed: A note that embeds itself in a callout no longer slows Graphite down without end, and embedded notes show their own pictures.
+- Fixed [Mac]: Pictures and PDFs in a note no longer go blank after a picture is dropped on one of them.
+- Fixed: Slides show an upright photo whole, and small SVG icons in text keep their size in the reading view.
+- Fixed: A web page in a note appears once its text is there, its videos can fill the screen, and its questions and uploads are answered.
+- Fixed: A file of the vault dropped from the Finder or chosen with Insert › Files is linked, not copied.
+
 ### 2026-12-22 21:02
 
 - Added [iPhone, iPad]: While you write on a PDF, pull up past the last page to add a page on the same paper.

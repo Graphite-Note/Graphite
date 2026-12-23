@@ -6,8 +6,8 @@
  *              and the edits that title a bare web address or make it a preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -105,7 +105,7 @@ public struct WebLinkDetails: Equatable, Sendable {
     private static let ogTitlePattern = WebLinkDetailsPattern.ogTitle.compiled()
     private static let ogTitleAfterContentPattern = WebLinkDetailsPattern.ogTitleAfterContent.compiled()
     private static let titlePattern = WebLinkDetailsPattern.title.compiled()
-    private static let numericReferencePattern = WebLinkDetailsPattern.numericReference.compiled()
+    private static let statedCharacterSetPattern = WebLinkDetailsPattern.statedCharacterSet.compiled()
 
     /// Reads an oEmbed answer (`{"title": …, "thumbnail_url": …}`); nil when it is not one.
     public static func fromOEmbed(_ data: Data) -> WebLinkDetails? {
@@ -122,6 +122,42 @@ public struct WebLinkDetails: Equatable, Sendable {
         let thumbnail_url: String?
     }
 
+    /// The details of a page as it was sent. An older page is written in the character set its answer or its own `<meta>`
+    /// names: read as UTF-8, `é` became `\u{FFFD}` in the title written into the note.
+    /// - Parameter textEncodingName: The character set the answer's header names, if any; it counts before the page's own.
+    public static func fromPage(_ page: Data, textEncodingName: String?) -> WebLinkDetails? {
+        fromHTML(text(ofPage: page, textEncodingName: textEncodingName))
+    }
+
+    private static func text(ofPage page: Data, textEncodingName: String?) -> String {
+        let beginning = String(decoding: page.prefix(maximumBytesBeforeCharacterSet), as: UTF8.self)
+        let match = statedCharacterSetPattern.firstMatch(in: beginning, range: NSRange(location: 0, length: (beginning as NSString).length))
+        let encodingName = textEncodingName ?? match.map { match in (beginning as NSString).substring(with: match.range(at: 1)) }
+        // A page that names none is UTF-8 when it reads as such, and Windows' Western set otherwise, as in a browser.
+        let encoding = encodingName.flatMap(encoding(named:)) ?? (decoded(page, as: .utf8) == nil ? .windowsCP1252 : .utf8)
+        return decoded(page, as: encoding) ?? String(decoding: page, as: UTF8.self)
+    }
+
+    /// Where a page's `<meta>` states its character set, near its start.
+    private static let maximumBytesBeforeCharacterSet = 4_096
+
+    /// Reading stops at `maximumPageBytes`, which can cut the last character: up to three bytes are left out.
+    private static func decoded(_ page: Data, as encoding: String.Encoding) -> String? {
+        (0...3).lazy.compactMap { cutByteCount in String(data: page.dropLast(cutByteCount), encoding: encoding) }.first
+    }
+
+    /// Nil for a name the system does not know. As in browsers, a page of Latin-1 is read as Windows' set, which holds the
+    /// typographic quotes and dashes such pages use, and one of GB 2312 as GB 18030, which holds it.
+    private static func encoding(named name: String) -> String.Encoding? {
+        let systemEncoding = CFStringConvertIANACharSetNameToEncoding(name as CFString)
+        guard systemEncoding != kCFStringEncodingInvalidId else { return nil }
+        if ["gb2312", "gbk"].contains(name.lowercased()) {
+            return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        }
+        let encoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(systemEncoding))
+        return encoding == .isoLatin1 || encoding == .ascii ? .windowsCP1252 : encoding
+    }
+
     /// The page's `og:title`, or else its `<title>`, with HTML's character references read.
     public static func fromHTML(_ html: String) -> WebLinkDetails? {
         let text = html as NSString
@@ -129,33 +165,13 @@ public struct WebLinkDetails: Equatable, Sendable {
         let match = ogTitlePattern.firstMatch(in: html, range: wholeText) ?? ogTitleAfterContentPattern.firstMatch(in: html, range: wholeText)
             ?? titlePattern.firstMatch(in: html, range: wholeText)
         guard let match, match.range(at: 1).location != NSNotFound else { return nil }
-        let title = cleanedTitle(decodingCharacterReferences(in: text.substring(with: match.range(at: 1))))
+        let title = cleanedTitle(HTMLToMarkdown.readingCharacterReferences(in: text.substring(with: match.range(at: 1))))
         return title.isEmpty ? nil : WebLinkDetails(title: title, thumbnail: nil)
     }
 
     /// One line, spaces collapsed.
     private static func cleanedTitle(_ title: String) -> String {
         title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    }
-
-    private static func decodingCharacterReferences(in text: String) -> String {
-        var decoded = text
-        for (reference, character) in [("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] {
-            decoded = decoded.replacingOccurrences(of: reference, with: character)
-        }
-        let source = decoded as NSString
-        var result = ""
-        var lastEnd = 0
-        for match in numericReferencePattern.matches(in: decoded, range: NSRange(location: 0, length: source.length)) {
-            let digits = source.substring(with: match.range(at: 1))
-            let value = digits.lowercased().hasPrefix("x") ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits)
-            guard let value, let scalar = Unicode.Scalar(value) else { continue }
-            result += source.substring(with: NSRange(location: lastEnd, length: match.range.location - lastEnd)) + String(Character(scalar))
-            lastEnd = NSMaxRange(match.range)
-        }
-        result += source.substring(from: lastEnd)
-        // Last, so `&amp;lt;` reads as `&lt;`, as a browser shows it.
-        return result.replacingOccurrences(of: "&amp;", with: "&")
     }
 }
 
@@ -272,7 +288,8 @@ enum WebLinkDetailsPattern: String, StaticPatternSet {
     case ogTitle = #"<meta\s[^>]*?property\s*=\s*["']og:title["'][^>]*?\scontent\s*=\s*"([^"]*)""#
     case ogTitleAfterContent = #"<meta\s[^>]*?content\s*=\s*"([^"]*)"[^>]*?\sproperty\s*=\s*["']og:title["']"#
     case title = #"<title[^>]*>([^<]*)</title>"#
-    case numericReference = #"&#([xX][0-9A-Fa-f]{1,6}|[0-9]{1,7});"#
+    /// `<meta charset="…">`, or `<meta http-equiv="Content-Type" content="text/html; charset=…">`.
+    case statedCharacterSet = #"<meta\s[^>]*?charset\s*=\s*["']?([A-Za-z0-9_:.-]+)"#
     /// What may come before an embed for it to be a block: indentation and a list marker.
     case listMarkerPrefix = #"^\s*(?:(?:[-*+]|[0-9]{1,9}[.)])\s+)?$"#
 

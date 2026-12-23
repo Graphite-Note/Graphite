@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.98
+ * Version: 0.99
  * Date: 22/12/2026
  */
 
@@ -395,7 +395,7 @@ struct MarkdownPane: View {
             actions.newNotebook = { [document, session] in document.notebookInsertion = NotebookInsertionRequest(session: session) }
         }
         actions.insertLinkToVaultFile = { [workspace, session] path, range in
-            Task { await workspace.insertLink(to: path, into: session, at: range) }
+            workspace.insertLinkInOrder(to: path, into: session, at: range)
         }
         #if canImport(UIKit)
         if preferences.isEnabled(.drawings) {
@@ -473,6 +473,7 @@ struct MarkdownPane: View {
 
     /// Applies an editing command from a menu to the note.
     private func run(_ command: EditorCommand) {
+        if session.runsOnEachSelection(command) { return }
         guard let edit = MarkdownEditing.edit(for: command, in: session.text as NSString, selection: session.selection,
                                               indentUnit: workspace.vaultSettings.indentUnit, tabSize: workspace.vaultSettings.tabSize) else { return }
         session.apply(edit)
@@ -482,8 +483,16 @@ struct MarkdownPane: View {
     /// selected, so the markup shows. The toolbar's Color menu and the editor's context
     /// menu write it alike. In an HTML colour span, as Notion's imported colours are, the span takes the colour instead.
     private func insertColor(hex: String, placeholder: String) {
+        let command = EditorCommand.textColor(hex: hex, paletteHexByName: paletteHexByName)
+        if session.runsOnEachSelection(command) { return }
         if let recolored = HTMLColorSpans.recoloring(in: session.text as NSString, selection: session.selection, hex: hex) { return session.apply(recolored) }
-        session.insert("~={\(hex)}\(Self.selectedText(in: session, placeholder: placeholder))=~")
+        // Over several lines each line's text takes the colour, so a list stays a list.
+        if session.selection.length > 0,
+           let colored = MarkdownEditing.edit(for: command, in: session.text as NSString, selection: session.selection,
+                                              indentUnit: workspace.vaultSettings.indentUnit) {
+            return session.apply(colored)
+        }
+        session.insert("~={\(hex)}\(placeholder)=~")
     }
 
     #if os(macOS)
@@ -625,6 +634,11 @@ struct MarkdownPane: View {
             pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff,
             pluginCodeBlockLanguages: workspace.communityPlugins.codeBlockLanguages,
             notePath: notePath,
+            linksOfNote: { [workspace] embeddedNote in
+                LivePreviewEnvironment.NoteLinks(
+                    resolve: { target, isWiki in await workspace.resolveLink(target, from: embeddedNote, isWiki: isWiki) },
+                    follow: { target, isWiki in Task { await workspace.follow(target, from: embeddedNote, isWiki: isWiki) } })
+            },
             usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
             // Read when a callout or table is drawn, never in a view's body, so typing does not draw them again.
             noteText: { [session] in session.text },
@@ -1037,14 +1051,6 @@ struct MarkdownPane: View {
 
     /// Whether the bar is the phone's: Add beside the view control, and the phone's ••• entries.
     private var usesPhoneNoteBar: Bool { PencilToolbarStyle.isPhone }
-
-    /// The selected text, or a placeholder so the markup is visible when nothing is selected.
-    private static func selectedText(in session: MarkdownSession, placeholder: String) -> String {
-        let source = session.text as NSString
-        let range = session.selection
-        guard range.length > 0, NSMaxRange(range) <= source.length else { return placeholder }
-        return source.substring(with: range)
-    }
 
     /// Photos arrive as JPEG, PNG, or GIF (the picker's compatible encoding turns HEIC
     /// into JPEG, which Obsidian can show).

@@ -1,0 +1,51 @@
+{
+ "topic": "finding-your-way-around",
+ "title": "Finding your way around",
+ "notes": ["1 Learn Graphite/Lesson 1 - Finding your way around.md"],
+ "sources": ["Sources/GraphiteUI/VaultSidebar.swift", "Sources/GraphiteUI/SidebarToolbarButtons.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/NoteLinksInspector.swift", "Sources/GraphiteUI/NoteLinksInspectorPhone.swift"],
+ "ipad": {
+  "opens": "Start here.md",
+  "steps": [
+   {"wait": 1.5},
+   {"tap": {"label": "6 Everyday examples"}},
+   {"wait": 0.6},
+   {"drag": [{"point": [0.13, 0.7]}, {"point": [0.13, 0.38]}], "seconds": 0.6},
+   {"wait": 0.7},
+   {"tap": {"label": "Recipes"}},
+   {"wait": 0.7},
+   {"tap": {"label": "Pancakes"}},
+   {"wait": 2},
+   {"tap": {"label": "Back"}},
+   {"wait": 1.8},
+   {"tap": {"label": "Forward"}},
+   {"wait": 1.6},
+   {"tap": {"label": "Hide Sidebar"}},
+   {"wait": 1.8},
+   {"tap": {"label": "Show Sidebar"}},
+   {"wait": 1.4},
+   {"tap": {"label": "Inspector"}},
+   {"wait": 2.2},
+   {"tap": {"label": "Inspector"}},
+   {"wait": 1.2}
+  ]
+ },
+ "iphone": {
+  "steps": [
+   {"wait": 1.5},
+   {"tap": {"label": "6 Everyday examples"}},
+   {"wait": 0.6},
+   {"drag": [{"point": [0.6, 0.72]}, {"point": [0.6, 0.4]}], "seconds": 0.6},
+   {"wait": 0.8},
+   {"tap": {"label": "Recipes"}},
+   {"wait": 0.7},
+   {"tap": {"label": "Pancakes"}},
+   {"wait": 2},
+   {"tap": {"label": "Links and Outline"}},
+   {"wait": 2.4},
+   {"tap": {"label": "Done"}},
+   {"wait": 1.4},
+   {"tap": {"label": "Home"}},
+   {"wait": 1.8}
+  ]
+ }
+}

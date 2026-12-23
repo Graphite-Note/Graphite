@@ -42,7 +42,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         didSet { passSectionLinks() }
     }
     /// The view's delegate for links to addresses, which opens the vault's sections in Graphite.
-    private let linkClicks = PDFLinkClicks()
+    private let linkClicks: PDFLinkClicks
 
     /// Gives the drops, the links and the pictures' bar the workspace's part in section links;
     /// the view's pane sets its link actions once the view is attached, and at every update.
@@ -206,6 +206,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         self.session = session
         self.viewer = viewer ?? session.viewerInUse
         self.isEmbedded = isEmbedded
+        linkClicks = PDFLinkClicks(session: session)
         super.init()
     }
 

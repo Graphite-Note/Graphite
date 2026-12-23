@@ -61,6 +61,7 @@ Sources/GraphiteUI/ReadAloudNowPlaying.swift        ReadAloudNowPlaying.queueCom
 Sources/GraphiteUI/GettingStartedTour.swift         GettingStartedTip.currentStep       # TipKit's @Parameter, which TipKit requires to be a static and keeps in its own store; the one step of the getting-started tour
 Sources/GraphiteUI/TableCellTextField.swift         TableCellTextField.focusedField     # weak: the focused table cell
 Sources/GraphiteUI/GraphiteMacScenes.swift          GraphiteApplicationDelegate.openWindows # weak: every window's saves for quitting (platform edge; BUG-SHELL-03, decision 12)
+Sources/GraphiteUI/PDFDrawingSettingsGuard.swift    PDFDrawingSettingsGuard.settingsLock # one lock for PDFKit's own two methods, exchanged once per process
 # An association key whose address only is used.
 Sources/GraphiteUI/LivePreviewRenderedBlocks.swift  RenderedBlockEditSourceMenu.associationKey # nonisolated(unsafe): the address is the key, never mutated
 Sources/GraphiteUI/PencilToolPalette.swift          PaletteInkSelection.windowSceneAssociationKey # nonisolated(unsafe): the address is the key, never mutated

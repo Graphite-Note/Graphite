@@ -7,8 +7,8 @@
  *              task's pictures are drawn among their text at all times.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -109,10 +109,10 @@ enum LivePreviewInlinePictures {
         }
     }
 
-    /// The picture an image line's view last decoded for `embed`, kept by the reading view's
+    /// The picture an image line's view last decoded for `embed` of `note`, kept by the reading view's
     /// image cache, where the view found its file.
-    static func lastDecodedThumbnail(of embed: EmbedReference, in root: URL) -> ReadingThumbnail? {
-        guard let foundImage = LivePreviewEmbedImageLocations.foundImage(for: embed, in: root) else { return nil }
+    static func lastDecodedThumbnail(of embed: EmbedReference, in root: URL, from note: VaultPath?) -> ReadingThumbnail? {
+        guard let foundImage = LivePreviewEmbedImageLocations.foundImage(for: embed, in: root, from: note) else { return nil }
         return ReadingImageCache.shared.latestThumbnail(for: foundImage.location, kind: .block)
     }
 

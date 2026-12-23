@@ -150,7 +150,7 @@ Scale notes for 10,000–100,000 files: name matching uses `LIKE '%word%'` over 
 
 | Feature | Status | Gap |
 |---|---|---|
-| Image formats | Partial | avif and bmp not shown as images; SVGs from other apps not rendered; GIFs show one frame |
+| Image formats | Partial | SVGs from other apps not rendered; GIFs show one frame |
 | Remote images `![](https://…)` | Missing | |
 | Image size `\|WxH`, `![alt\|W](…)` | Done | |
 | Camera and Photos into a note | Done | Camera not yet tried on a device |

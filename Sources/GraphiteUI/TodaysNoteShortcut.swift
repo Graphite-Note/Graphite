@@ -110,14 +110,13 @@ public enum TodaysNoteShortcut {
         VaultLibrary(defaults: defaults).vaults.max { first, second in first.lastOpenedDate < second.lastOpenedDate }
     }
 
-    /// The note the day already has under another language's name (a language chosen earlier), so the line goes into it
-    /// rather than into a second note; nil when none is there, and then the chosen language names the note.
+    /// The note the day already has, also under another language's name (a language chosen earlier) or at the vault's top
+    /// level, so the line goes into it rather than into a second note; nil when none is there, and then the chosen
+    /// language names the note.
     private static func existingNote(for date: Date, dailyNotes: DailyNoteSettings, languages: [MomentDateLanguage],
                                      store: VaultStore) async throws -> VaultPath? {
-        guard let chosen = languages.first, try await !store.fileExists(dailyNotes.notePath(for: date, language: chosen)) else { return nil }
-        for language in languages.dropFirst() {
-            let path = try dailyNotes.notePath(for: date, language: language)
-            if try await store.fileExists(path) { return path }
+        for language in languages {
+            for path in try dailyNotes.notePathsToLookFor(for: date, language: language) where try await store.fileExists(path) { return path }
         }
         return nil
     }

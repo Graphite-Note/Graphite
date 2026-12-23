@@ -105,6 +105,25 @@ final class SearchSyntaxTests: XCTestCase {
         XCTAssertEqual(propertyText, ["Notes/Meetup.md"], "Property values are searchable text.")
     }
 
+    /// `<` and `>` compare dates and numbers, also with a space after them and beside other conditions, and `EMPTY`
+    /// finds a property without a value, as in Obsidian.
+    func testAPropertysValueIsComparedInEveryPlaceOfACondition() async throws {
+        try await index.update([
+            IndexedFile(path: try VaultPath("Log/Early.md"), size: 1, modified: .now, markdown: "---\nday: 2025-11-02\npages: 3\nstate:\n---\n"),
+            IndexedFile(path: try VaultPath("Log/Late.md"), size: 1, modified: .now, markdown: "---\nday: 2026-03-02T10:00\npages: 12\nstate: done\n---\n"),
+            IndexedFile(path: try VaultPath("Log/Unsure.md"), size: 1, modified: .now, markdown: "---\nday: someday\npages: unknown\nstate: \"\"\n---\n"),
+        ], generation: "log")
+        let early = ["Log/Early.md"], late = ["Log/Late.md"]
+        for (query, expected) in [
+            ("[day:<2026-01-01]", early), ("[day:<2026]", early), ("[day:>2026-01-01]", late), ("[day:(>2026-01-01 <2027-01-01)]", late),
+            ("[pages:> 5]", late), ("[pages:<5 OR >100]", early), ("[pages:(>1 <5)]", early), ("[pages:-(<5) -unknown]", late),
+            ("[state:EMPTY]", early), ("[state:null OR nothing]", early),
+        ] {
+            let found = try await paths(query)
+            XCTAssertEqual(found, expected, query)
+        }
+    }
+
     func testMatchesAreHighlightedAtTheirPositionInTheFile() async throws {
         let samplingResults = try await index.search("sampling").results
         let result = try XCTUnwrap(samplingResults.first)

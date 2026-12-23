@@ -6,7 +6,7 @@
  *              ranked by how often and how lately each was chosen; the popup that lists them is `CompletionPopup.swift`.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
+ * Version: 0.11
  * Date: 22/12/2026
  */
 
@@ -345,7 +345,7 @@ struct CompletionProvider {
         // Finding the blocks reads the whole note, so it stays off the main actor while typing.
         let blocks = await Task.detached(priority: .userInitiated) { NoteBlocks.blocks(in: text) }.value
         let filtered = blockQuery.isEmpty ? blocks : blocks.filter { block in
-            block.text.localizedCaseInsensitiveContains(blockQuery) || block.identifier?.localizedCaseInsensitiveContains(blockQuery) == true
+            block.text.containsSearchText(blockQuery) || block.identifier?.containsSearchText(blockQuery) == true
         }
         let existingIdentifiers = Set(blocks.compactMap(\.identifier))
         return filtered.prefix(Self.maximumItemCount).enumerated().map { position, block in

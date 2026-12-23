@@ -6,8 +6,8 @@
  *              Graphite's own writes apart when macOS reports them too.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 03/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -116,6 +116,33 @@ public enum VaultLocator {
             }
             return VaultLocation(anchor: .bookmark(try bookmarkData(for: newFolder)))
         }
+    }
+
+    /// Where a vault's folder is now, found without opening it, so a file can be told to be in it though the folder was
+    /// moved or renamed while Graphite was closed. It is the folder `access(_:)` would open: macOS looks at the folder's
+    /// old place first, so one put there since is the vault. Nil when only the
+    /// place last seen is known: a disk that is not connected, a folder that is gone, and on the iPad and the iPhone a
+    /// folder of iCloud Drive or another app, whose app may take seconds to answer. Runs off the main thread.
+    public static func currentFolder(of location: VaultLocation) -> URL? {
+        let anchorFolder: URL?
+        switch location.anchor {
+        case .applicationDocuments:
+            // An update of the app moves its container, and with it every vault kept there.
+            anchorFolder = try? applicationDocumentsFolder() // Unknown: the place last seen stands.
+        case .applicationICloudDocuments:
+            anchorFolder = nil
+        case .bookmark(let bookmark):
+            #if os(macOS)
+            var isStale = false
+            let options: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI, .withoutMounting]
+            // Not found: the place last seen stands.
+            anchorFolder = try? URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &isStale) // As above.
+            #else
+            anchorFolder = nil
+            #endif
+        }
+        guard !location.relativePath.isEmpty else { return anchorFolder }
+        return anchorFolder?.appendingPathComponent(location.relativePath, isDirectory: true)
     }
 
     /// Whether `folder` lies in a trash: the person's own, iCloud Drive's (`.Trash`) or another disk's (`.Trashes`).
@@ -265,10 +292,16 @@ public final class VaultMonitor: NSObject, NSFilePresenter, OwnWriteRecording, @
         report(url); completionHandler(nil)
     }
     // A file provider keeping a conflict version of a file, or letting one go, changes
-    // what Graphite shows for that file, though its contents may be the same.
-    public func presentedSubitem(at url: URL, didGain version: NSFileVersion) { report(url) }
-    public func presentedSubitem(at url: URL, didLose version: NSFileVersion) { report(url) }
-    public func presentedSubitem(at url: URL, didResolve version: NSFileVersion) { report(url) }
+    // what Graphite shows for that file, though its contents may be the same: as Graphite's own
+    // save left them, when that save is the one another device's edit met.
+    public func presentedSubitem(at url: URL, didGain version: NSFileVersion) { reportVersions(of: url) }
+    public func presentedSubitem(at url: URL, didLose version: NSFileVersion) { reportVersions(of: url) }
+    public func presentedSubitem(at url: URL, didResolve version: NSFileVersion) { reportVersions(of: url) }
+
+    private func reportVersions(of url: URL) {
+        guard !Self.isGraphiteStagingFile(url) else { return }
+        onChange(url)
+    }
 
     private func report(_ url: URL) {
         guard !Self.isGraphiteStagingFile(url), !isOwnWrite(url) else { return }

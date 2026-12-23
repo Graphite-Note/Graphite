@@ -7,13 +7,27 @@
  *              them went, and the empty line that keeps a rule on the first line from opening the note's properties.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
 import Foundation
 
 extension BlockHandleEditing {
+    /// The edit to `result`, in which `block` moved from `oldPlace` to `movedRange`, the cursor at its start. The numbered
+    /// lists a list item leaves and joins are counted again, as when it is dragged as text.
+    static func edit(from text: NSString, to result: NSString, moving block: HandleBlock, from oldPlace: Int,
+                     to movedRange: NSRange) -> MarkdownTextEdit? {
+        var result = result, cursor = movedRange.location
+        if block.kind == .listItem {
+            let places = [ListCountingPlace(range: NSRange(location: min(oldPlace, result.length), length: 0), countsItemBelow: true),
+                          ListCountingPlace(range: movedRange)]
+            let counted = MarkdownEditing.countingLists(at: places, in: result, selection: NSRange(location: cursor, length: 0), tabSize: 4)
+            (result, cursor) = (counted.text, counted.selection.location)
+        }
+        return smallestEdit(from: text, to: result, selectionAfter: NSRange(location: cursor, length: 0))
+    }
+
     /// The columns that make a line code where no list item holds it.
     private static let codeColumns = 4
 

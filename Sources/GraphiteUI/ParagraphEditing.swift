@@ -6,8 +6,8 @@
  *              heading marks and turning a quote on or off over the selected lines.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -25,11 +25,13 @@ enum ParagraphEditing {
     private static let headingMarksPattern = ParagraphEditingPattern.headingMarksPattern.compiled()
     private static let quoteMarkPattern = ParagraphEditingPattern.quoteMarkPattern.compiled()
 
-    /// Makes the selected heading lines plain paragraphs (Obsidian's Body); other lines stay
-    /// as they are. Nil when no selected line is a heading.
+    /// Makes the selected heading lines plain paragraphs (Obsidian's Body), also in a quote or a callout; other lines
+    /// stay as they are. Nil when no selected line is a heading.
     static func removingHeadingMarks(in text: NSString, selection: NSRange) -> MarkdownTextEdit? {
         rewritingLines(in: text, selection: selection) { line, _ in
-            markRemoval(of: headingMarksPattern, in: line)
+            let quoteLength = MarkdownListSyntax.listLine(line)?.quotePrefix.utf16.count ?? 0
+            guard let removal = markRemoval(of: headingMarksPattern, in: (line as NSString).substring(from: quoteLength)) else { return nil }
+            return LineChange(range: NSRange(location: quoteLength + removal.range.location, length: removal.range.length), replacement: "")
         }
     }
 

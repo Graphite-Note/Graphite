@@ -7,8 +7,8 @@
  *              end handed to the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 16/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -38,6 +38,8 @@ enum WebFrameWebViews {
         // Nothing plays until the person asks: no page of a note starts a sound by itself.
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // A video's own full screen button works, as in a browser's frame: a page may ask only after a click in it.
+        configuration.preferences.isElementFullscreenEnabled = true
         #if canImport(UIKit)
         // A video plays in its frame on the iPhone too, as in a browser's frame, rather than full screen.
         configuration.allowsInlineMediaPlayback = true
@@ -117,8 +119,11 @@ final class WebFramePageController: NSObject {
     @ObservationIgnored private var loadedAddress: URL?
     /// Whether anything of the address's page has arrived; a navigation refused after that leaves the page as it is.
     @ObservationIgnored private var hasPageArrived = false
+    /// Counts the loads, so what an earlier one still had to say about its page is not taken for the one after it.
+    @ObservationIgnored private var loadNumber = 0
     /// Opens a web page in the system browser, for a link the page opens in a new window.
     @ObservationIgnored var openExternally: (URL) -> Void = { _ in }
+    @ObservationIgnored let questions = WebFramePageQuestions()
 
     /// Gives the controller a new web view, which loads `address`.
     func attach(_ webView: WKWebView, address: URL) {
@@ -132,7 +137,9 @@ final class WebFramePageController: NSObject {
     func load(_ address: URL) {
         guard let webView, loadedAddress != address else { return }
         loadedAddress = address
+        loadNumber += 1
         hasPageArrived = false
+        questions.startAnew()
         setLoadState(.loading)
         webView.load(WebFrameWebViews.request(for: address))
     }
@@ -146,11 +153,23 @@ final class WebFramePageController: NSObject {
 
     /// Lets the web view go: its page stops and its web process can end.
     func detach(_ webView: WKWebView) {
+        questions.end()
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         if self.webView === webView { self.webView = nil }
         loadedAddress = nil
+    }
+
+    /// Shows the page once its text is read. `didFinish` waits for every picture, advertisement and script of the page
+    /// too, and one that never answers kept a page ready to be read behind the loading sign for a minute.
+    private func showPageOnceItsTextIsRead(in webView: WKWebView) async {
+        let number = loadNumber
+        let script = "if (document.readyState === 'loading') "
+            + "await new Promise(done => document.addEventListener('DOMContentLoaded', done, { once: true })); return true;"
+        let isRead = try? await webView.callAsyncJavaScript(script, contentWorld: .defaultClient) as? Bool // The page went: its load says how.
+        guard isRead == true, number == loadNumber, self.webView === webView, loadState == .loading else { return }
+        setLoadState(.loaded)
     }
 
     private func setLoadState(_ state: WebFrameLoadState) {
@@ -171,6 +190,7 @@ extension WebFramePageController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
         hasPageArrived = true
+        if loadState == .loading { Task { await showPageOnceItsTextIsRead(in: webView) } }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
@@ -192,6 +212,7 @@ extension WebFramePageController: WKNavigationDelegate {
 
     /// The system ends a page's web process when memory runs low; the frame says so and offers to load it again.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        questions.end()
         setLoadState(.failed("The page stopped."))
     }
 }
@@ -204,6 +225,37 @@ extension WebFramePageController: WKUIDelegate {
             openExternally(address)
         }
         return nil
+    }
+
+    // Without these a page's `alert()` said nothing, and its `confirm()` and `prompt()` were answered with Cancel.
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        _ = await questions.ask(.message, message: message, site: Self.site(of: frame.securityOrigin), over: webView.window)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await questions.ask(.confirmation, message: message, site: Self.site(of: frame.securityOrigin), over: webView.window).isAccepted
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo) async -> String? {
+        let site = Self.site(of: frame.securityOrigin)
+        return await questions.ask(.text(suggestion: defaultText ?? ""), message: prompt, site: site, over: webView.window).text
+    }
+
+    #if os(macOS)
+    /// A page's upload button. On the iPad and the iPhone WebKit shows the system's document picker by itself.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        let request = WebFrameFileRequest(site: Self.site(of: frame.securityOrigin), allowsSeveral: parameters.allowsMultipleSelection,
+                                          allowsFolders: parameters.allowsDirectories)
+        return await questions.files(for: request, over: webView.window)
+    }
+    #endif
+
+    /// The site of a frame of the page, with its port when it is an unusual one.
+    private static func site(of origin: WKSecurityOrigin) -> String? {
+        guard !origin.host.isEmpty else { return nil }
+        return origin.port == 0 ? origin.host : "\(origin.host):\(origin.port)"
     }
 }
 

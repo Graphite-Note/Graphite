@@ -3,11 +3,11 @@
  * ---------------------------------
  * Layer: UI
  * Description: What a PDF pane asks of its workspace for the sections of notes its pages link to: a section's
- *              picture and address for a drop, and opening a section from the page.
+ *              picture and address for a drop, and opening a section, or a file beside the PDF, from the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -60,4 +60,7 @@ struct PDFSectionLinkActions {
     /// Opens a section's address a page links to: a section of this vault as `open` does, one
     /// of another vault as a link from another app would.
     let openAddress: @MainActor (URL) -> Void
+    /// Opens a file a page links to on the other side of the split, by its percent-encoded address from the PDF's own folder
+    /// or its whole `file:` address.
+    var openNeighbour: (@MainActor (_ address: String) -> Void)? = nil
 }

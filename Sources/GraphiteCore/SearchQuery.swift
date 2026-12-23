@@ -6,8 +6,8 @@
  *              the excerpts of matching lines.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -72,6 +72,22 @@ public enum SearchQueryParser {
 
     private static func parse(_ query: String, nestingDepth: Int) -> SearchExpression? {
         var parser = TokenParser(tokens: tokens(in: query), nestingDepth: nestingDepth)
+        return parser.parseQuery()
+    }
+
+    /// The expression for a property's value, where `<` or `>` standing alone belongs to the word or phrase after it
+    /// (`[pages:> 5]`), as in Obsidian.
+    private static func parsePropertyValue(_ valueText: String, nestingDepth: Int) -> SearchExpression? {
+        var joinedTokens: [Token] = []
+        for token in tokens(in: valueText) {
+            if case .term(let bound) = token, bound.kind != .regularExpression,
+               case .term(let comparison)? = joinedTokens.last, comparison.kind == .word, ["<", ">"].contains(comparison.text) {
+                joinedTokens[joinedTokens.count - 1] = .term(SearchTerm(text: comparison.text + bound.text, kind: .word))
+            } else {
+                joinedTokens.append(token)
+            }
+        }
+        var parser = TokenParser(tokens: joinedTokens, nestingDepth: nestingDepth)
         return parser.parseQuery()
     }
 
@@ -316,7 +332,7 @@ public enum SearchQueryParser {
                 guard let valueText, !valueText.isEmpty else { return .property(name: name, value: nil) }
                 // Too deep: the value is looked for as written instead of being parsed again.
                 guard canNestDeeper else { return .property(name: name, value: .term(SearchTerm(text: valueText, kind: .phrase))) }
-                return .property(name: name, value: SearchQueryParser.parse(valueText, nestingDepth: nestingDepth + 1))
+                return .property(name: name, value: SearchQueryParser.parsePropertyValue(valueText, nestingDepth: nestingDepth + 1))
             case .negation, .closeGroup, .or:
                 return nil
             }
@@ -403,11 +419,15 @@ public struct SearchableFile: Sendable {
 /// are written without spaces and Korean joins particles to words, so a run of their letters
 /// is one long word: a query word containing them matches anywhere inside a word, as in
 /// Obsidian. A term with no words but symbols, such as an emoji, is found as written.
+/// The other way round, a Latin word or a number written against such letters (`我用Python写程序`)
+/// begins and ends where they do; the index finds it in `WordsOfTwoScripts.setApart(in:)`.
 public struct SearchTextTokens {
     public struct Token {
         public let folded: String
         /// Where the word is in the original text (UTF-16).
         public let range: NSRange
+        /// Whether the word holds a letter `isMatchedInsideWords` accepts.
+        fileprivate let hasLettersMatchedInsideWords: Bool
     }
 
     public let tokens: [Token]
@@ -420,14 +440,15 @@ public struct SearchTextTokens {
         // The current word, folded, as UTF-8; the buffer is reused from word to word.
         var foldedBytes: [UInt8] = []
         foldedBytes.reserveCapacity(64)
-        var isInWord = false
+        var isInWord = false, hasLettersMatchedInsideWords = false
         var tokenStart = 0
         var offset = 0
         func finishToken() {
             guard isInWord else { return }
-            tokens.append(Token(folded: String(decoding: foldedBytes, as: UTF8.self), range: NSRange(location: tokenStart, length: offset - tokenStart)))
+            tokens.append(Token(folded: String(decoding: foldedBytes, as: UTF8.self), range: NSRange(location: tokenStart, length: offset - tokenStart),
+                                hasLettersMatchedInsideWords: hasLettersMatchedInsideWords))
             foldedBytes.removeAll(keepingCapacity: true)
-            isInWord = false
+            (isInWord, hasLettersMatchedInsideWords) = (false, false)
         }
         for scalar in text.unicodeScalars {
             if scalar.isASCII {
@@ -445,6 +466,7 @@ public struct SearchTextTokens {
             }
             if Self.isWordScalar(scalar) || (isInWord && Self.isRemovableAccent(scalar)) {
                 if !isInWord { isInWord = true; tokenStart = offset }
+                if !hasLettersMatchedInsideWords, Self.isMatchedInsideWords(scalar) { hasLettersMatchedInsideWords = true }
                 if let folded = Self.folded(scalar, foldsCase: foldsCase) { foldedBytes.append(contentsOf: folded.utf8) }
             } else {
                 finishToken()
@@ -459,7 +481,7 @@ public struct SearchTextTokens {
 
     // MARK: Reading words as unicode61 does
 
-    private static func isASCIIWordByte(_ byte: UInt8) -> Bool {
+    static func isASCIIWordByte(_ byte: UInt8) -> Bool {
         (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
             || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
     }
@@ -565,58 +587,12 @@ public struct SearchTextTokens {
         return isASCIIWordByte(byte) && !(UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) ? byte : 0
     }
 
-    // MARK: Chinese, Japanese, and Korean
-
-    /// Letters of Chinese, Japanese, and Korean: Han ideographs, kana, bopomofo, and hangul.
-    static func isChineseJapaneseOrKoreanScalar(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 0x1100...0x11FF,                        // Hangul jamo
-             0x2E80...0x2FDF,                        // Han radicals
-             0x3005...0x3007, 0x3021...0x3029,       // ideographic iteration and number marks
-             0x3031...0x3035, 0x303B...0x303C,       // kana repetition marks
-             0x3040...0x30FF,                        // hiragana and katakana
-             0x3100...0x312F, 0x31A0...0x31BF,       // bopomofo
-             0x3130...0x318F,                        // hangul compatibility jamo
-             0x31F0...0x31FF,                        // katakana phonetic extensions
-             0x3400...0x4DBF, 0x4E00...0x9FFF,       // Han ideographs
-             0xA960...0xA97F, 0xAC00...0xD7FF,       // hangul syllables and jamo
-             0xF900...0xFAFF,                        // Han compatibility ideographs
-             0xFF66...0xFFDC,                        // halfwidth katakana and hangul
-             0x1B000...0x1B16F,                      // kana supplement and extensions
-             0x20000...0x323AF:                      // Han ideograph extensions
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// Whether a query word holding `scalar` is found anywhere inside a word rather than
-    /// only at its start: letters of Chinese, Japanese and Korean, and of Thai, Lao, Myanmar
-    /// and Khmer, scripts written without spaces between words (or, in Korean, with
-    /// particles joined to them), where the index reads a whole run as one word. The index
-    /// finds candidates for such words by the runs `literalFragments(of:)` returns.
-    public static func isMatchedInsideWords(_ scalar: Unicode.Scalar) -> Bool {
-        if isChineseJapaneseOrKoreanScalar(scalar) || scalar.properties.isIdeographic { return true }
-        switch scalar.value {
-        case 0x0E00...0x0EFF, // Thai and Lao
-             0x1000...0x109F, // Myanmar
-             0x1780...0x17FF: // Khmer
-            return true
-        default:
-            return false
-        }
-    }
-
-    private static func containsLettersMatchedInsideWords(_ text: String) -> Bool {
-        text.unicodeScalars.contains(where: isMatchedInsideWords)
-    }
-
     // MARK: Matching
 
     /// Ranges in the original text where `queryTokens` appear in order; the last query
     /// word may be the start of a longer word when `lastIsPrefix` is set. A query word with
     /// letters `isMatchedInsideWords` accepts may be anywhere inside a word, and its range
-    /// covers just that part.
+    /// covers just that part; any other may stand against such letters.
     public func matches(of queryTokens: [String], lastIsPrefix: Bool) -> [NSRange] {
         guard !queryTokens.isEmpty, tokens.count >= queryTokens.count else { return [] }
         let isAnywhereInWord = queryTokens.map(Self.containsLettersMatchedInsideWords)
@@ -624,15 +600,15 @@ public struct SearchTextTokens {
         for startIndex in 0...(tokens.count - queryTokens.count) {
             var foldedRanges: [Range<Int>] = []
             for (queryIndex, queryToken) in queryTokens.enumerated() {
-                let isLast = queryIndex == queryTokens.count - 1
-                guard let foldedRange = Self.foldedRange(of: queryToken, in: tokens[startIndex + queryIndex].folded,
-                                                         isAnywhere: isAnywhereInWord[queryIndex], isPrefix: isLast && lastIsPrefix) else { break }
+                let place = QueryTokenPlace(index: queryIndex, count: queryTokens.count, lastIsPrefix: lastIsPrefix)
+                guard let foldedRange = Self.foldedRange(of: queryToken, in: tokens[startIndex + queryIndex],
+                                                         isAnywhere: isAnywhereInWord[queryIndex], place: place) else { break }
                 foldedRanges.append(foldedRange)
             }
             guard foldedRanges.count == queryTokens.count, let firstFoldedRange = foldedRanges.first, let lastFoldedRange = foldedRanges.last else { continue }
             let first = tokens[startIndex], last = tokens[startIndex + queryTokens.count - 1]
-            let start = isAnywhereInWord[0] ? originalOffset(ofFoldedByte: firstFoldedRange.lowerBound, in: first) : first.range.location
-            let end = isAnywhereInWord[queryTokens.count - 1] ? originalOffset(ofFoldedByte: lastFoldedRange.upperBound, in: last) : NSMaxRange(last.range)
+            let start = first.hasLettersMatchedInsideWords ? originalOffset(ofFoldedByte: firstFoldedRange.lowerBound, in: first) : first.range.location
+            let end = last.hasLettersMatchedInsideWords ? originalOffset(ofFoldedByte: lastFoldedRange.upperBound, in: last) : NSMaxRange(last.range)
             ranges.append(NSRange(location: start, length: end - start))
         }
         return ranges
@@ -644,8 +620,8 @@ public struct SearchTextTokens {
         for startIndex in 0...(tokens.count - queryTokens.count) {
             var isMatch = true
             for (queryIndex, queryToken) in queryTokens.enumerated() {
-                let isLast = queryIndex == queryTokens.count - 1
-                if Self.foldedRange(of: queryToken, in: tokens[startIndex + queryIndex].folded, isAnywhere: isAnywhereInWord[queryIndex], isPrefix: isLast && lastIsPrefix) == nil {
+                let place = QueryTokenPlace(index: queryIndex, count: queryTokens.count, lastIsPrefix: lastIsPrefix)
+                if Self.foldedRange(of: queryToken, in: tokens[startIndex + queryIndex], isAnywhere: isAnywhereInWord[queryIndex], place: place) == nil {
                     isMatch = false
                     break
                 }
@@ -655,17 +631,49 @@ public struct SearchTextTokens {
         return false
     }
 
+    /// Where a query word stands among the others, and what may follow it in the text's word.
+    private struct QueryTokenPlace {
+        let isFirst: Bool
+        let isLast: Bool
+        /// Whether it may be the start of a longer word.
+        let isPrefix: Bool
+
+        init(index: Int, count: Int, lastIsPrefix: Bool) {
+            isFirst = index == 0
+            isLast = index == count - 1
+            isPrefix = isLast && lastIsPrefix
+        }
+    }
+
     /// Where `queryToken` is in the folded word `token`, in UTF-8 bytes, or nil. Words are
     /// compared by their bytes, as SQLite compares them, not by Swift's canonical equivalence.
-    private static func foldedRange(of queryToken: String, in token: String, isAnywhere: Bool, isPrefix: Bool) -> Range<Int>? {
-        let tokenBytes = token.utf8, queryBytes = queryToken.utf8
+    private static func foldedRange(of queryToken: String, in token: Token, isAnywhere: Bool, place: QueryTokenPlace) -> Range<Int>? {
+        let tokenBytes = token.folded.utf8, queryBytes = queryToken.utf8
         if isAnywhere {
-            guard let range = token.range(of: queryToken, options: .literal) else { return nil }
+            guard let range = token.folded.range(of: queryToken, options: .literal) else { return nil }
             let start = tokenBytes.distance(from: tokenBytes.startIndex, to: range.lowerBound)
             return start..<(start + queryBytes.count)
         }
-        let isMatch = isPrefix ? tokenBytes.starts(with: queryBytes) : tokenBytes.elementsEqual(queryBytes)
+        if token.hasLettersMatchedInsideWords { return foldedRange(of: queryToken, betweenLettersMatchedInsideWordsOf: token.folded, place: place) }
+        let isMatch = place.isPrefix ? tokenBytes.starts(with: queryBytes) : tokenBytes.elementsEqual(queryBytes)
         return isMatch ? 0..<queryBytes.count : nil
+    }
+
+    /// The first run of other letters in `foldedWord` that `queryToken` is, or starts, in UTF-8 bytes; the whole run is the
+    /// match, as a whole word is elsewhere. Beside another query word it stands at the end of the word that word follows.
+    private static func foldedRange(of queryToken: String, betweenLettersMatchedInsideWordsOf foldedWord: String, place: QueryTokenPlace) -> Range<Int>? {
+        let scalars = foldedWord.unicodeScalars
+        var position = scalars.startIndex
+        while let runStart = scalars[position...].firstIndex(where: { scalar in !isMatchedInsideWords(scalar) }) {
+            let runEnd = scalars[runStart...].firstIndex(where: isMatchedInsideWords) ?? scalars.endIndex
+            position = runEnd
+            guard place.isFirst || runStart == scalars.startIndex, place.isLast || runEnd == scalars.endIndex else { continue }
+            let runBytes = foldedWord.utf8[runStart..<runEnd]
+            guard place.isPrefix ? runBytes.starts(with: queryToken.utf8) : runBytes.elementsEqual(queryToken.utf8) else { continue }
+            let start = foldedWord.utf8.distance(from: foldedWord.startIndex, to: runStart)
+            return start..<(start + runBytes.count)
+        }
+        return nil
     }
 
     /// The UTF-16 offset in the original text of the character that begins at `foldedByte`
@@ -784,8 +792,8 @@ public struct SearchMatcher {
         case tags([String])
         /// One line, block, section, or task of the content.
         case contentPart(String)
-        /// A property's value.
-        case propertyValue(String)
+        /// A property's value, and whether it is written without quotes.
+        case propertyValue(String, isPlain: Bool)
     }
 
     struct FileContext {
@@ -867,14 +875,7 @@ public struct SearchMatcher {
         case .mapping(let entries):
             return entries.contains { entry in propertyValue(entry.node, matches: value, isCaseSensitive: isCaseSensitive, context: &context) }
         case .scalar(let text, let isPlain):
-            if case .term(let term) = value, term.kind == .word {
-                let isNull = isPlain && ["", "~", "null", "Null", "NULL"].contains(text)
-                if term.text.lowercased() == "null" { return isNull }
-                if let comparison = NumericComparison(term.text), let number = Double(text.trimmingCharacters(in: .whitespaces)) {
-                    return comparison.accepts(number)
-                }
-            }
-            return evaluate(value, in: .propertyValue(text), isCaseSensitive: isCaseSensitive, context: &context)
+            return evaluate(value, in: .propertyValue(text, isPlain: isPlain), isCaseSensitive: isCaseSensitive, context: &context)
         }
     }
 
@@ -909,10 +910,24 @@ public struct SearchMatcher {
             }
             let searchedTag = term.text.hasPrefix("#") ? String(term.text.dropFirst()) : term.text
             return tags.contains { tag in TagSyntax.tag(tag, isWithin: searchedTag) }
-        case .contentPart(let text), .propertyValue(let text):
-            if term.kind == .regularExpression { return regularExpressionMatches(term.text, in: text, isCaseSensitive: isCaseSensitive) }
-            return wordsMatch(term, in: text, isCaseSensitive: isCaseSensitive)
+        case .propertyValue(let text, let isPlain):
+            return Self.propertyValue(text, isPlain: isPlain, isAcceptedBy: term) ?? textMatches(term, in: text, isCaseSensitive: isCaseSensitive)
+        case .contentPart(let text):
+            return textMatches(term, in: text, isCaseSensitive: isCaseSensitive)
         }
+    }
+
+    /// Whether a property's value is what `EMPTY` or a comparison (`<5`) asks for; nil for a term that is neither.
+    private static func propertyValue(_ text: String, isPlain: Bool, isAcceptedBy term: SearchTerm) -> Bool? {
+        guard term.kind == .word else { return nil }
+        // Obsidian writes a property without a value `EMPTY`; `null` came before it.
+        if term.text == "EMPTY" || term.text.lowercased() == "null" { return isPlain && ["", "~", "null", "Null", "NULL"].contains(text) }
+        return SearchValueComparison(term.text)?.accepts(text)
+    }
+
+    private mutating func textMatches(_ term: SearchTerm, in text: String, isCaseSensitive: Bool) -> Bool {
+        if term.kind == .regularExpression { return regularExpressionMatches(term.text, in: text, isCaseSensitive: isCaseSensitive) }
+        return wordsMatch(term, in: text, isCaseSensitive: isCaseSensitive)
     }
 
     /// Whether a plain word or phrase is in a file's name. A note's name is shown without
@@ -1008,24 +1023,53 @@ public struct SearchMatcher {
     private mutating func regularExpression(_ pattern: String, isCaseSensitive: Bool) -> NSRegularExpression? {
         let key = (isCaseSensitive ? "1" : "0") + pattern
         if let cached = regularExpressions[key] { return cached }
-        let compiled = try? NSRegularExpression(pattern: pattern, options: isCaseSensitive ? [] : [.caseInsensitive]) // The person's; malformed: no match.
+        let options = SearchRegularExpressions.options(isCaseSensitive: isCaseSensitive)
+        let compiled = try? NSRegularExpression(pattern: pattern, options: options) // The person's; malformed: no match.
         if let compiled { regularExpressions[key] = compiled }
         return compiled
     }
 }
 
-/// `[duration:<5]` and `[duration:>5]` in a property search.
-struct NumericComparison {
+/// How the `/regular expressions/` of a search are read, by the index, the matcher and the excerpts alike.
+public enum SearchRegularExpressions {
+    /// `^` and `$` are the ends of every line, as in Obsidian, which compiles every pattern of a search so.
+    public static func options(isCaseSensitive: Bool) -> NSRegularExpression.Options {
+        isCaseSensitive ? [.anchorsMatchLines] : [.anchorsMatchLines, .caseInsensitive]
+    }
+}
+
+/// `[duration:<5]` and `[date:>2026-01-31]` in a property search.
+struct SearchValueComparison {
     let isLessThan: Bool
-    let bound: Double
+    /// What values are compared with, as written.
+    let bound: String
 
     init?(_ text: String) {
-        guard let first = text.first, first == "<" || first == ">", let bound = Double(text.dropFirst().trimmingCharacters(in: .whitespaces)) else { return nil }
+        guard let first = text.first, first == "<" || first == ">" else { return nil }
+        let bound = text.dropFirst().trimmingCharacters(in: CharacterSet(charactersIn: " \""))
+        guard !bound.isEmpty else { return nil }
         isLessThan = first == "<"
         self.bound = bound
     }
 
-    func accepts(_ number: Double) -> Bool { isLessThan ? number < bound : number > bound }
+    /// Numbers are compared as numbers, and dates and other text letter by letter, as Obsidian compares them: written
+    /// year first, an earlier date comes before a later one. A year is a bound for dates too (`[date:<2026]`); otherwise a
+    /// number or a date is neither before nor after a text.
+    func accepts(_ value: String) -> Bool {
+        let value = value.trimmingCharacters(in: .whitespaces)
+        switch (Double(value), Double(bound)) {
+        case (let number?, let numericBound?): return isLessThan ? number < numericBound : number > numericBound
+        case (_?, nil): return false
+        case (nil, let numericBound) where (numericBound != nil || Self.startsWithAYear(bound)) && !Self.startsWithAYear(value): return false
+        case (nil, _): return !value.isEmpty && (isLessThan ? value.lowercased() < bound.lowercased() : value.lowercased() > bound.lowercased())
+        }
+    }
+
+    /// Whether `value` is written as a date is: four digits, then a hyphen.
+    private static func startsWithAYear(_ value: String) -> Bool {
+        let start = value.prefix(5)
+        return start.count == 5 && start.last == "-" && start.dropLast().allSatisfy { character in character.isASCII && character.isNumber }
+    }
 }
 
 /// The lines, blocks, sections, and tasks `line:`, `block:`, `section:` and `task:` look in.
@@ -1155,7 +1199,7 @@ public enum SearchExcerpts {
     /// match, one per line, in order. Excluded (`-`) terms are not highlighted.
     public static func matches(of expression: SearchExpression, in content: String, limit: Int) -> (matches: [SearchMatch], totalCount: Int) {
         var terms: [HighlightedTerm] = []
-        collectHighlightedTerms(expression, isCaseSensitive: false, isWithinPart: false, into: &terms)
+        collectHighlightedTerms(expression, isCaseSensitive: false, into: &terms)
         guard !terms.isEmpty else { return ([], 0) }
         let text = content as NSString
         var ranges: [NSRange] = []
@@ -1164,9 +1208,7 @@ public enum SearchExcerpts {
             let term = highlightedTerm.term, isCaseSensitive = highlightedTerm.isCaseSensitive
             switch term.kind {
             case .regularExpression:
-                var options: NSRegularExpression.Options = isCaseSensitive ? [] : [.caseInsensitive]
-                // `line:/^Total/` looks at each line by itself, so `^` and `$` are its ends here too.
-                if highlightedTerm.isWithinPart { options.insert(.anchorsMatchLines) }
+                let options = SearchRegularExpressions.options(isCaseSensitive: isCaseSensitive)
                 guard let regularExpression = try? NSRegularExpression(pattern: term.text, options: options) // The person's; malformed: no match.
                 else { continue }
                 // Excerpts are extras: a pattern too slow to finish shows none.
@@ -1238,27 +1280,23 @@ public enum SearchExcerpts {
     private struct HighlightedTerm {
         let term: SearchTerm
         let isCaseSensitive: Bool
-        /// Whether it stands inside `line:`, `block:`, `section:` or a task operator.
-        let isWithinPart: Bool
     }
 
-    private static func collectHighlightedTerms(_ expression: SearchExpression, isCaseSensitive: Bool, isWithinPart: Bool,
-                                                into terms: inout [HighlightedTerm]) {
+    private static func collectHighlightedTerms(_ expression: SearchExpression, isCaseSensitive: Bool, into terms: inout [HighlightedTerm]) {
         switch expression {
         case .all(let items), .any(let items):
-            for item in items { collectHighlightedTerms(item, isCaseSensitive: isCaseSensitive, isWithinPart: isWithinPart, into: &terms) }
+            for item in items { collectHighlightedTerms(item, isCaseSensitive: isCaseSensitive, into: &terms) }
         case .not, .property:
             return
         case .term(let term):
-            terms.append(HighlightedTerm(term: term, isCaseSensitive: isCaseSensitive, isWithinPart: isWithinPart))
+            terms.append(HighlightedTerm(term: term, isCaseSensitive: isCaseSensitive))
         case .scoped(let scope, let operand):
             switch scope {
             case .file, .path, .folder, .tag: return
-            case .matchCase: collectHighlightedTerms(operand, isCaseSensitive: true, isWithinPart: isWithinPart, into: &terms)
-            case .ignoreCase: collectHighlightedTerms(operand, isCaseSensitive: false, isWithinPart: isWithinPart, into: &terms)
-            case .content: collectHighlightedTerms(operand, isCaseSensitive: isCaseSensitive, isWithinPart: false, into: &terms)
-            case .line, .block, .section, .task, .taskTodo, .taskDone:
-                collectHighlightedTerms(operand, isCaseSensitive: isCaseSensitive, isWithinPart: true, into: &terms)
+            case .matchCase: collectHighlightedTerms(operand, isCaseSensitive: true, into: &terms)
+            case .ignoreCase: collectHighlightedTerms(operand, isCaseSensitive: false, into: &terms)
+            case .content, .line, .block, .section, .task, .taskTodo, .taskDone:
+                collectHighlightedTerms(operand, isCaseSensitive: isCaseSensitive, into: &terms)
             }
         }
     }

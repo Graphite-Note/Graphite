@@ -6,8 +6,8 @@
  *              and heights shared between editors.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 03/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -222,6 +222,21 @@ final class UiEditorRenderedBlockReuseTests: XCTestCase {
         let large = try XCTUnwrap(DetachedWidgetPool<String>.estimatedMegabytes(of: largeTable))
         XCTAssertLessThan(small, 2)
         XCTAssertEqual(large, 6, accuracy: 0.5, "As measured for a 12-by-4 table")
+    }
+
+    /// A line of screenshots of whole pages was counted as one of photos, a thirteenth of what it holds, so the views kept
+    /// off screen of a note with fifty of them took hundreds of megabytes on the iPhone.
+    func testAPicturesViewIsCountedByItsDecodedPixels() throws {
+        func estimate(_ markdown: String, decodedMegabytes: Double?) throws -> Double {
+            let block = try XCTUnwrap(LivePreviewBlockScanner.blocks(in: markdown as NSString).first)
+            return try XCTUnwrap(DetachedWidgetPool<String>.estimatedMegabytes(of: block, decodedMegabytes: { _ in decodedMegabytes }))
+        }
+        let line = "![[Page 1.png|200]] ![[Page 2.png|200]]"
+        XCTAssertLessThan(try estimate(line, decodedMegabytes: nil), 3, "Not decoded yet: counted as photos.")
+        XCTAssertGreaterThan(try estimate(line, decodedMegabytes: 14), 28)
+        XCTAssertEqual(try estimate("![[Page 1.png]]", decodedMegabytes: 23), 23)
+        XCTAssertEqual(try estimate("![[Page 1.png]]", decodedMegabytes: 1), 12, "Never less than before.")
+        XCTAssertGreaterThan(try estimate("> [!note] Pages\n> ![[Page 1.png]]", decodedMegabytes: 23), 23)
     }
 
     /// A player kept off screen could go on playing, so audio and video are built again.

@@ -97,7 +97,7 @@ extension NativeMarkdownEditor.Coordinator {
 
     /// Makes an edit that moves or removes whole lines: a fold stays with its heading, wherever that went, and is not
     /// handed to the heading that took its place. What the edit leaves selected is not left inside a fold.
-    private func performMovingLines(_ edit: MarkdownTextEdit, in textView: NSTextView) {
+    func performMovingLines(_ edit: MarkdownTextEdit, in textView: NSTextView) {
         isMovingLines = true
         perform(edit, in: textView)
         isMovingLines = false
@@ -125,6 +125,10 @@ extension NativeMarkdownEditor.Coordinator {
         }
         if belowProperties, let edit = MarkdownEditing.typingBelowClosingProperties(typed: replacement, in: source, selection: range) { return edit }
         guard range == textView.selectedRange() || replacement.isEmpty else { return nil }
+        if mathSnippetTyping.isInsertingFinishedText {
+            continuedListMarker.forget()
+            return configuration.editingBehavior.insertionEdit(replacing: range, with: replacement, in: source)
+        }
         // `perform` makes it an Undo step of its own, so one Undo gives the typed marker back.
         if let confirmation = continuedListMarker.confirmation(with: configuration.editingBehavior, replacing: range, with: replacement,
                                                                in: source, selection: textView.selectedRange()) {
@@ -134,21 +138,32 @@ extension NativeMarkdownEditor.Coordinator {
                                               in: source, selection: textView.selectedRange())
     }
 
-    /// Makes an edit of a command or a typing helper as one change Undo takes back.
+    /// Makes an edit of a command or a typing helper as one change Undo takes back, the selection with it.
     func perform(_ edit: MarkdownTextEdit, in textView: NSTextView) {
         guard let textStorage = textView.textStorage, NSMaxRange(edit.range) <= textStorage.length else { return }
         isMakingCommandEdit = true
         defer { isMakingCommandEdit = false }
-        if edit.range.length > 0 || !edit.replacement.isEmpty {
-            textView.breakUndoCoalescing()
-            guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
-            textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
-            textView.didChangeText()
-        }
-        if NSMaxRange(edit.selectionAfter) <= textStorage.length {
+        func selectAfterEdit() {
+            guard NSMaxRange(edit.selectionAfter) <= textStorage.length else { return }
             textView.setSelectedRange(edit.selectionAfter)
             textView.scrollRangeToVisible(edit.selectionAfter)
         }
+        guard edit.range.length > 0 || !edit.replacement.isEmpty else { return selectAfterEdit() }
+        // Refused in `shouldChangeTextIn` too; asked here so a refused edit leaves no empty step of Undo.
+        if cutsIntoConcealedProperties(edit.range, in: textView) { return }
+        MacEditorUndoSelection.recording(in: textView, undoManager: noteUndoManager, editedRange: edit.range) {
+            guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return false }
+            textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
+            textView.didChangeText()
+            selectAfterEdit()
+            return true
+        }
+    }
+
+    /// Whether an edit would change part of the YAML behind the drawn properties.
+    func cutsIntoConcealedProperties(_ range: NSRange, in textView: NSTextView) -> Bool {
+        guard let propertiesEntry = concealedPropertiesEntry(in: textView) else { return false }
+        return NativeMarkdownEditor.cutsIntoRenderedProperties(range, propertiesEnd: NSMaxRange(propertiesEntry.range))
     }
 
     // MARK: Folding

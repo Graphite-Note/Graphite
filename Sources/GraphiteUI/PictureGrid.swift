@@ -6,8 +6,8 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -148,10 +148,10 @@ private struct PictureGridTile: View {
         }
         if thumbnail == nil {
             // A picture decoded before shows at once, and only a new one fades in.
-            thumbnail = ReadingImageCache.shared.lastThumbnail(for: found.location, kind: .block, displayPixelWidth: displayPixelWidth)
+            thumbnail = ReadingImageCache.shared.lastThumbnail(for: found.location, kind: .tile, displayPixelWidth: displayPixelWidth)
         }
         do {
-            let decoded = try await ReadingImageCache.shared.thumbnail(for: found.location, kind: .block, displayPixelWidth: displayPixelWidth)
+            let decoded = try await ReadingImageCache.shared.thumbnail(for: found.location, kind: .tile, displayPixelWidth: displayPixelWidth)
             guard !Task.isCancelled else { return }
             withAnimation(thumbnail == nil ? GraphiteMotion.spring(for: .control) : nil) { thumbnail = decoded }
             didFail = false

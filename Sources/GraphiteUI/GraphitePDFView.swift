@@ -88,6 +88,10 @@ struct GraphitePDFView: UIViewRepresentable {
         }
         // Before any tile is drawn: PDFKit stops the app letting go of a tile it got no surface for (HUNT-414).
         PDFTileSurfaceReleaseGuard.install()
+        // Before pages change: PDFKit's own queue reads the page views while a page is added or removed.
+        PDFPageChangeGuard.install()
+        // Before a second view gets the PDF: PDFKit reads its drawing settings while they are replaced.
+        PDFDrawingSettingsGuard.install()
         let view = GraphitePDFDisplayView()
         view.contentChangeCount = { [weak session] in session?.changeVersion ?? 0 }
         view.displayMode = .singlePageContinuous
@@ -221,6 +225,10 @@ struct GraphitePDFView: NSViewRepresentable {
     func makeNSView(context: Context) -> PDFView {
         // Before any tile is drawn: PDFKit stops the app letting go of a tile it got no surface for (HUNT-414).
         PDFTileSurfaceReleaseGuard.install()
+        // Before pages change: PDFKit's own queue reads the page views while a page is added or removed.
+        PDFPageChangeGuard.install()
+        // Before a second view gets the PDF: PDFKit reads its drawing settings while they are replaced.
+        PDFDrawingSettingsGuard.install()
         let viewer = context.coordinator.viewer
         let view = GraphiteMacPDFView()
         view.contentChangeCount = { [weak session] in session?.changeVersion ?? 0 }
@@ -255,8 +263,7 @@ struct GraphitePDFView: NSViewRepresentable {
             view.pictureDrops = pictureDrops
             view.registerForDraggedTypes(MacPDFPictureDropTarget.pasteboardTypes)
         }
-        let linkClicks = PDFLinkClicks()
-        linkClicks.sectionLinks = linkActions?.sectionLinks
+        let linkClicks = PDFLinkClicks(session: session, sectionLinks: linkActions?.sectionLinks)
         context.coordinator.linkClicks = linkClicks
         view.delegate = linkClicks
         viewer.view = view

@@ -1,0 +1,51 @@
+{
+ "topic": "linking-notes",
+ "title": "Linking notes",
+ "notes": ["1 Learn Graphite/Lesson 5 - Linking notes.md"],
+ "sources": ["Sources/GraphiteUI/EditorKeyboardToolbar.swift", "Sources/GraphiteUI/PhoneKeyboardBar.swift", "Sources/GraphiteUI/NoteLinksInspector.swift", "Sources/GraphiteUI/NoteLinksInspectorPhone.swift"],
+ "ipad": {
+  "opens": "My first note.md",
+  "notes": {"My first note.md": "# My first note\n\nShopping for Sunday: flour, eggs and blueberries\n", "Sunday breakfast.md": "# Sunday breakfast\n\nFor four, at ten o'clock.\n\n![[Pancakes.png|300]]\n"},
+  "steps": [
+   {"wait": 1},
+   {"tap": {"text": "blueberries", "edge": "end"}},
+   {"key": "return"},
+   {"key": "return"},
+   {"type": "For [[Sun"},
+   {"wait": 1.6},
+   {"tap": {"labelStart": "Sunday breakfast"}},
+   {"wait": 1.2},
+   {"tap": {"label": "Hide keyboard"}},
+   {"wait": 1},
+   {"tap": {"text": "Sunday breakfast"}},
+   {"wait": 2},
+   {"tap": {"label": "Inspector"}},
+   {"wait": 1.2},
+   {"tap": {"label": "Backlinks"}},
+   {"wait": 2.4}
+  ]
+ },
+ "iphone": {
+  "opens": "My first note.md",
+  "notes": {"My first note.md": "# My first note\n\nShopping for Sunday: flour, eggs and blueberries\n", "Sunday breakfast.md": "# Sunday breakfast\n\nFor four, at ten o'clock.\n\n![[Pancakes.png|300]]\n"},
+  "steps": [
+   {"wait": 1},
+   {"tap": {"text": "blueberries", "edge": "end"}},
+   {"key": "return"},
+   {"key": "return"},
+   {"type": "For "},
+   {"tap": {"label": "Link to Note"}},
+   {"wait": 1},
+   {"type": "Sun"},
+   {"wait": 1.6},
+   {"tap": {"labelStart": "Sunday breakfast"}},
+   {"wait": 1.2},
+   {"tap": {"label": "Hide Keyboard"}},
+   {"wait": 1},
+   {"tap": {"text": "Sunday breakfast"}},
+   {"wait": 2},
+   {"tap": {"label": "Links and Outline"}},
+   {"wait": 2.8}
+  ]
+ }
+}

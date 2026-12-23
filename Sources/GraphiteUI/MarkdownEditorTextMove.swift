@@ -7,7 +7,7 @@
  *              where they were let go. What is let go on a drawn table or diagram goes beside it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 22/12/2026
  */
 
@@ -128,7 +128,7 @@ extension NativeMarkdownEditor.Coordinator: UITextDropDelegate, UITextPasteDeleg
         guard NSMaxRange(dragged.range) <= text.length, text.substring(with: dragged.range) == dragged.text else { return false }
         let edit = dragged.isDroppedBesideDrawnBlock
             ? DraggedTextMove.edit(dropping: dragged.text, takenFrom: dragged.range, onLinesOfItsOwnAt: location, in: text)
-            : DraggedTextMove.edit(moving: dragged.range, to: location, in: text)
+            : configuration.editingBehavior.moveEdit(moving: dragged.range, to: location, in: text)
         guard let edit else { return false }
         perform(edit, in: textView)
         return true

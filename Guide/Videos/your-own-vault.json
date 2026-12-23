@@ -1,0 +1,37 @@
+{
+ "topic": "your-own-vault",
+ "title": "Your own vault",
+ "notes": ["1 Learn Graphite/Lesson 11 - Your own vault.md"],
+ "sources": ["Sources/GraphiteUI/VaultSwitcher.swift", "Sources/GraphiteUI/VaultSwitcherPhone.swift", "Sources/GraphiteUI/VaultSwitcherMenuItems.swift"],
+ "ipad": {
+  "opens": "Start here.md",
+  "steps": [
+   {"wait": 1.2},
+   {"tap": {"labelStart": "Vault"}},
+   {"wait": 1.2},
+   {"tap": {"label": "Manage Vaults…"}},
+   {"wait": 1.8},
+   {"tap": {"labelStart": "Create New Vault"}},
+   {"wait": 1.4},
+   {"type": "Notes"},
+   {"wait": 1},
+   {"tap": {"label": "Create"}},
+   {"wait": 3}
+  ]
+ },
+ "iphone": {
+  "steps": [
+   {"wait": 1.2},
+   {"tap": {"labelStart": "Vault, "}},
+   {"wait": 1.2},
+   {"tap": {"label": "Manage Vaults…"}},
+   {"wait": 1.8},
+   {"tap": {"labelStart": "Create New Vault"}},
+   {"wait": 1.4},
+   {"type": "Notes"},
+   {"wait": 1},
+   {"tap": {"label": "Create"}},
+   {"wait": 3}
+  ]
+ }
+}

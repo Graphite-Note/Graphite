@@ -246,8 +246,24 @@ final class IndexSearchFixTests: XCTestCase {
         XCTAssertEqual(endOfLine, ["Notes/Bill.md"])
         let task = try await paths("task-todo:/^call Ada$/")
         XCTAssertEqual(task, ["Notes/Tasks.md"])
-        let wholeContent = try await paths("content:/^Total/")
-        XCTAssertEqual(wholeContent, [])
+    }
+
+    /// `^` and `$` are the ends of every line in a search without `line:` too, as in Obsidian.
+    func testAPatternsAnchorsAreTheEndsOfEveryLineOfTheNote() async throws {
+        try await index.update([
+            try note("Notes/Bill.md", "Groceries\r\nTotal: 40\r\nPaid"),
+            try note("Notes/Other.md", "Groceries\nThe Total: 40 is wrong"),
+            try note("Notes/Tasks.md", "Plan\n\n- [ ] call Ada"),
+        ], generation: "test")
+        for query in ["/^Total/", "content:/^Total/", "/40$/", "match-case:/^Total/", "/^Total/ line:Paid"] {
+            let found = try await index.search(query)
+            XCTAssertEqual(found.results.map(\.path.rawValue), ["Notes/Bill.md"], query)
+            XCTAssertEqual(found.results.first?.matches.first?.excerpt, "Total: 40", query)
+        }
+        let openTasks = try await paths(#"/^- \[ \] /"#)
+        XCTAssertEqual(openTasks, ["Notes/Tasks.md"])
+        let withoutTotal = try await paths("-/^Total/")
+        XCTAssertEqual(withoutTotal, ["Notes/Other.md", "Notes/Tasks.md"])
     }
 
     /// HUNT-681: a search the word index cannot answer alone read the text of notes only, not a PDF's.

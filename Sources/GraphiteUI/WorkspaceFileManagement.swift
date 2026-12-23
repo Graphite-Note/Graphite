@@ -5,7 +5,7 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, copies and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.32
+ * Version: 0.33
  * Date: 22/12/2026
  */
 
@@ -277,10 +277,13 @@ extension WorkspaceModel {
         }
     }
 
-    /// Open documents whose files the move wrote read them again.
+    /// Open documents whose files the move wrote read them again. Typing went on meanwhile, and stays with the links the
+    /// move changed: Graphite's own writing asked the person which of two versions to keep. A move of a note many others
+    /// link to outlasts the pause an autosave waits for, so its save may have been refused by now. Nothing was in conflict
+    /// before: a move starts only once every open document is saved.
     private func checkOpenDocuments(changedByMove changedNotes: Set<VaultPath>) async {
         for document in tabDocuments.values {
-            if let session = document.markdownSession, changedNotes.contains(session.path) { await session.checkExternalChange() }
+            if let session = document.markdownSession, changedNotes.contains(session.path) { await session.takeInWriteMadeByGraphite(settlesRefusedSave: true) }
             if let session = document.canvasSession, changedNotes.contains(session.path) { await session.checkExternalChange() }
         }
     }

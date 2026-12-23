@@ -6,8 +6,8 @@
  *              Colors syntax, coloured text given another colour, the colour found around the cursor, and taken away.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -17,6 +17,16 @@ final class TextColorEditingTests: XCTestCase {
     private func applied(_ edit: MarkdownTextEdit?, to text: String) throws -> (text: String, selection: NSRange) {
         let edit = try XCTUnwrap(edit)
         return ((text as NSString).replacingCharacters(in: edit.range, with: edit.replacement), edit.selectionAfter)
+    }
+
+    func testAColourOverSeveralLinesColoursEachLinesText() throws {
+        let text = "- a\n- b\n\n# Title"
+        let edit = try XCTUnwrap(TextColorEditing.coloring(in: text as NSString, selection: NSRange(location: 0, length: (text as NSString).length), hex: "#086ddd"))
+        let colored = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+        XCTAssertEqual(colored, "- ~={#086ddd}a=~\n- ~={#086ddd}b=~\n\n# ~={#086ddd}Title=~", "The items stay items.")
+        let again = try XCTUnwrap(TextColorEditing.coloring(in: colored as NSString, selection: edit.selectionAfter, hex: "#e93147"))
+        XCTAssertEqual((colored as NSString).replacingCharacters(in: again.range, with: again.replacement), colored.replacingOccurrences(of: "086ddd", with: "e93147"),
+                       "Another colour replaces the first.")
     }
 
     func testTheWordAtTheCursorIsColouredAndTheCursorStaysInIt() throws {

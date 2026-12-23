@@ -8,8 +8,8 @@
  *              note scrolling on past a page's end, and the frame's commands beside a page narrower than the column.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 28/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -298,6 +298,140 @@ final class WebFrameViewTests: XCTestCase {
         let webView = try await loadedWebView(in: window)
         try await settle(window)
         XCTAssertEqual(effectiveOpacity(of: webView), 1, "A loaded page is shown.")
+    }
+
+    /// A page with a picture that never comes stayed behind the loading sign, with its text ready to be read.
+    func testAPageIsShownOnceItsTextIsReadThoughAPictureOfItNeverComes() async throws {
+        let server = try await LoopbackWebServer(pages: ["/slow": "<html><body><h1>Amdahl</h1><img src=\"/never.png\"></body></html>"],
+                                                 silentPaths: ["/never.png"])
+        self.server = server
+        let controller = WebFramePageController()
+        let webView = WebFrameWebViews.make()
+        let window = host(WebViewHost(webView: webView))
+        _ = window
+        controller.attach(webView, address: server.address("/slow"))
+        try await waitUntil("the page is shown") { controller.loadState == .loaded }
+        XCTAssertTrue(webView.isLoading, "The picture is still waited for.")
+        controller.detach(webView)
+    }
+
+    /// The full screen button of a video's page did nothing: a web view refuses full screen unless it is told to allow it.
+    func testAPageMayFillTheScreenWhenItsReaderAsks() async throws {
+        let server = try await LoopbackWebServer(pages: ["/grapher": Self.page])
+        self.server = server
+        let frame = try XCTUnwrap(frame(src: server.address("/grapher").absoluteString, attributes: #"width="400" height="200""#))
+        let webView = try await loadedWebView(in: host(WebFrameBlock(frame: frame).environment(\.webFramePresentation, .live)))
+        let isAllowed = try await webView.evaluateJavaScript("document.fullscreenEnabled === true || document.webkitFullscreenEnabled === true") as? Bool
+        XCTAssertEqual(isAllowed, true)
+    }
+
+    // MARK: What a page asks
+
+    /// A controller showing `page`, whose questions the test answers.
+    private func controllerAsking(page: String) async throws -> (controller: WebFramePageController, webView: WKWebView, server: LoopbackWebServer) {
+        let server = try await LoopbackWebServer(pages: ["/form": page])
+        self.server = server
+        let controller = WebFramePageController()
+        let webView = WebFrameWebViews.make()
+        _ = host(WebViewHost(webView: webView))
+        controller.attach(webView, address: server.address("/form"))
+        try await waitUntil("the page loads") { controller.loadState == .loaded }
+        return (controller, webView, server)
+    }
+
+    /// `confirm()` was answered no and `prompt()` with nothing, without a word to the person.
+    func testAPagesQuestionsReachThePersonWithTheNameOfItsSite() async throws {
+        let (controller, webView, server) = try await controllerAsking(page: Self.page)
+        var questions: [WebFramePageQuestion] = []
+        controller.questions.askPerson = { question, _ in
+            questions.append(question)
+            return WebFramePageAnswer(isAccepted: true, text: question.kind == .text(suggestion: "16") ? "32" : nil)
+        }
+        let answers = try await webView.callAsyncJavaScript("alert('Saved'); return [confirm('Start again?'), prompt('Cores?', '16')];", contentWorld: .page) as? [Any]
+        XCTAssertEqual(answers?.first as? Bool, true)
+        XCTAssertEqual(answers?.last as? String, "32")
+        XCTAssertEqual(questions.map(\.kind), [.message, .confirmation, .text(suggestion: "16")])
+        XCTAssertEqual(questions.map(\.message), ["Saved", "Start again?", "Cores?"])
+        let address = server.address("/form")
+        XCTAssertEqual(questions[1].title, "The page at \(try XCTUnwrap(address.host())):\(try XCTUnwrap(address.port)) asks:")
+        XCTAssertEqual(questions.map(\.offersSilence), [false, true, true])
+        controller.detach(webView)
+    }
+
+    func testAPageThatAsksWithoutEndCanBeSilencedUntilItIsLoadedAnew() async throws {
+        let (controller, webView, _) = try await controllerAsking(page: Self.page)
+        var askedCount = 0
+        controller.questions.askPerson = { question, _ in
+            askedCount += 1
+            return WebFramePageAnswer(isAccepted: true, silencesPage: question.offersSilence)
+        }
+        let askingScript = "let accepted = 0; for (let i = 0; i < 500; i++) { if (confirm('Again?')) { accepted += 1 } } return accepted;"
+        let acceptedCount = try await webView.callAsyncJavaScript(askingScript, contentWorld: .page) as? Int
+        XCTAssertEqual(askedCount, 2)
+        XCTAssertEqual(acceptedCount, 2, "The rest are answered with Cancel, unseen.")
+
+        controller.reload()
+        try await waitUntil("the page loads again") { controller.loadState == .loaded }
+        _ = try await webView.callAsyncJavaScript("return confirm('Again?')", contentWorld: .page)
+        XCTAssertEqual(askedCount, 3)
+        controller.detach(webView)
+    }
+
+    /// The note is closed or scrolled away under the question.
+    func testAQuestionEndsWithItsFrame() async throws {
+        let (controller, webView, _) = try await controllerAsking(page: Self.page)
+        var isShown = false, hasEnded = false
+        let (answers, unusedAnswer) = AsyncStream.makeStream(of: Void.self) // No answer ever comes.
+        controller.questions.askPerson = { _, _ in
+            isShown = true
+            for await _ in answers {} // Ends as the frame goes, which cancels it.
+            hasEnded = Task.isCancelled
+            return .cancelled
+        }
+        _ = try await webView.evaluateJavaScript("setTimeout(() => confirm('Leave?'), 0); 0")
+        try await waitUntil("the question is shown") { isShown }
+        controller.detach(webView)
+        try await waitUntil("the question has ended") { hasEnded }
+        unusedAnswer.finish()
+    }
+
+    /// The upload button did nothing: WebKit takes a missing answer for "nothing chosen".
+    func testAPagesUploadButtonGetsTheChosenFile() async throws {
+        let (controller, webView, _) = try await controllerAsking(page: "<html><body><input id=\"file\" type=\"file\" multiple></body></html>")
+        let file = vault.appendingPathComponent("Results.csv")
+        try Data("a,b".utf8).write(to: file)
+        var requests: [WebFrameFileRequest] = []
+        controller.questions.chooseFiles = { request, _ in
+            requests.append(request)
+            return [file]
+        }
+        _ = try await webView.evaluateJavaScript("document.getElementById('file').click(); 0")
+        try await waitUntil("the page has the file") {
+            try await webView.evaluateJavaScript("(document.getElementById('file').files[0] || {}).name || ''") as? String == "Results.csv"
+        }
+        XCTAssertEqual(requests.map(\.allowsSeveral), [true])
+        XCTAssertEqual(requests.map(\.allowsFolders), [false])
+        controller.detach(webView)
+    }
+
+    /// The sheet itself, without showing it.
+    func testAQuestionsSheetHasItsButtonsAndItsField() throws {
+        let message = WebFramePageQuestion(kind: .message, message: "Saved", site: "example.com", offersSilence: false).alert()
+        XCTAssertEqual(message.messageText, "The page at example.com says:")
+        XCTAssertEqual(message.buttons.map(\.title), ["OK"])
+        XCTAssertFalse(message.showsSuppressionButton)
+
+        let question = WebFramePageQuestion(kind: .text(suggestion: "16"), message: "Cores?", site: nil, offersSilence: true).alert()
+        XCTAssertEqual(question.messageText, "A page in this note asks:")
+        XCTAssertEqual(question.buttons.map(\.title), ["OK", "Cancel"])
+        XCTAssertEqual(question.suppressionButton?.title, WebFramePageQuestion.silenceTitle)
+        XCTAssertEqual(WebFramePageQuestion.answer(to: question, response: .alertFirstButtonReturn), WebFramePageAnswer(isAccepted: true, text: "16"))
+        question.suppressionButton?.state = .on
+        XCTAssertEqual(WebFramePageQuestion.answer(to: question, response: .alertSecondButtonReturn), WebFramePageAnswer(silencesPage: true))
+
+        let long = WebFramePageQuestion(kind: .message, message: String(repeating: "Line\n", count: 5_000), site: nil, offersSilence: true)
+        XCTAssertEqual(long.shownMessage.components(separatedBy: "\n").count, 15, "A long message does not push the buttons off the screen.")
+        XCTAssertTrue(long.shownMessage.hasSuffix("…"))
     }
 
     func testBesideALoadedPageNarrowerThanTheColumnTheReadingViewOffersTheFramesCommands() async throws {

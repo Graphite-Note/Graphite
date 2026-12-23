@@ -141,6 +141,11 @@ final class TagsAndPropertiesTests: XCTestCase {
         let configuration = try JSONSerialization.jsonObject(with: Data(contentsOf: typesLocation)) as? [String: Any]
         XCTAssertEqual(configuration?["other"] as? Int, 1, "Keys Graphite does not know stay.")
 
+        try await store.setPropertyType(.date, forKey: "Deadline")
+        try await store.movePropertyType(from: "score", to: "deadline")
+        types = await store.propertyTypes()
+        XCTAssertEqual(types, ["deadline": .text, "tags": .tags], "Names are one whatever their capitals, so only one type is left.")
+
         let before = try Data(contentsOf: typesLocation)
         try await store.movePropertyType(from: "missing", to: "anything")
         XCTAssertEqual(try Data(contentsOf: typesLocation), before, "Nothing to move leaves the file untouched.")

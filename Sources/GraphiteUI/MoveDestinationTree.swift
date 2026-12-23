@@ -7,7 +7,7 @@
  *              go into, and the folders moved into lately that come first under Recent.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -88,7 +88,7 @@ struct MoveDestinationTree: Equatable {
 
     /// The folders whose path holds `query`, for the sheet's search.
     func matches(_ query: String, limit: Int) -> [VaultPath] {
-        Array(destinations.lazy.filter { folder in folder.rawValue.localizedCaseInsensitiveContains(query) }.prefix(limit))
+        Array(destinations.lazy.filter { folder in folder.rawValue.containsSearchText(query) }.prefix(limit))
     }
 
     /// At most `limit` folders of `ranked` (most used first) that still exist, can be moved into, and are not where the

@@ -27,11 +27,13 @@ enum BoundedYAML {
         try Yams.compose(yaml: yaml, .default, .default, .utf8)
     }
 
-    static func load(_ yaml: String) -> Any? {
+    /// The document as a tree, for what is read as it is written: as values, Yams reads YAML 1.1, where `No` is false, `0100`
+    /// is 64, `12:30` is 750 and `2026-12-22` a point in time.
+    static func loadedRoot(_ yaml: String) -> Node? {
         guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml), let root = try? composed(yaml),
               !YAMLAliasExpansion.exceedsLimits(root, sourceByteCount: yaml.utf8.count),
               isWithinExpansionBudget(root, yamlByteCount: yaml.utf8.count), hasOnlyScalarKeys(root) else { return nil }
-        return root.any
+        return root
     }
 
     /// Whether every key of every mapping in `root` is a scalar. Yams turns a mapping into values only with text keys and

@@ -71,12 +71,12 @@ extension CommunityPluginHost {
     func showWrittenFileInItsTab(at path: VaultPath, after operation: String) async {
         guard operation == "vault.write", let workspace else { return }
         guard let openNote = workspace.openMarkdownSession(at: path) else {
-            await workspace.openNotesOfEveryWindow(at: path).first?.takeInPluginWrite()
+            await workspace.openNotesOfEveryWindow(at: path).first?.takeInWriteMadeByGraphite()
             await workspace.checkOpenDocumentsForExternalChanges(limitedTo: [path])
             return
         }
         let textBeforeWrite = openNote.text
-        await openNote.takeInPluginWrite()
+        await openNote.takeInWriteMadeByGraphite()
         guard openNote.text != textBeforeWrite, openNote === workspace.markdownSession else { return }
         // The command that wrote the file goes on in the note's editor (`setCursor` after `processFrontMatter`).
         let activeDocument = activeDocumentDescription(includingEditor: true)
