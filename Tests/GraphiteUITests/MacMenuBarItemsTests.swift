@@ -5,8 +5,8 @@
  * Description: The Mac's menus get their items after the first window, and are filled for the first press that may be a shortcut.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -30,6 +30,11 @@ final class MacMenuBarItemsTests: XCTestCase {
         }
 
         @objc private func run() { ranCount += 1 }
+    }
+
+    override func setUp() async throws {
+        // A key press finds its item without an application, but runs no action; each class may have a process of its own.
+        _ = NSApplication.shared
     }
 
     private func menuBar(filledBy itemMaker: ItemMaker) -> NSMenu {
