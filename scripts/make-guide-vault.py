@@ -547,19 +547,22 @@ def pinned_revisions():
 
 
 def earlier_files(revision, current_guides):
-    """(name, contents) of each path and version that a guide pinned earlier had and some device's guide does not have now."""
-    current = [{(name, hashlib.sha256(contents).hexdigest()) for name, contents in files} for files in current_guides.values()]
+    """(name, contents) of each path and version that a guide pinned earlier had and the same device's guide does not have now."""
+    current = {device: {(name, hashlib.sha256(contents).hexdigest()) for name, contents in files} for device, files in current_guides.items()}
     earlier = {}
     for earlier_revision in sorted(pinned_revisions() - {revision}):
         resolves = subprocess.run(["git", "-C", REPOSITORY_ROOT, "cat-file", "-e", earlier_revision + "^{commit}"], capture_output=True).returncode == 0
         if not resolves:
             continue
-        # The one guide for every device until 2026-12-22, then a guide for each.
-        guides = [files_at(earlier_revision, f"{BUILT_FOLDER}/{folder}") for folder in DEVICE_FOLDERS.values()]
-        for name, contents in [entry for guide in guides for entry in guide] or files_at(earlier_revision, GUIDE_FOLDER):
-            key = (name, hashlib.sha256(contents).hexdigest())
-            if not all(key in guide for guide in current):
-                earlier[key] = contents
+        guides = {device: files_at(earlier_revision, f"{BUILT_FOLDER}/{folder}") for device, folder in DEVICE_FOLDERS.items()}
+        if not any(guides.values()):
+            # The one guide for every device, until 2026-12-23: any device's copy can be of it.
+            guides = dict.fromkeys(DEVICE_FOLDERS, files_at(earlier_revision, GUIDE_FOLDER))
+        for device, files in guides.items():
+            for name, contents in files:
+                key = (name, hashlib.sha256(contents).hexdigest())
+                if key not in current[device]:
+                    earlier[key] = contents
     return sorted((name, contents) for (name, _), contents in earlier.items())
 
 

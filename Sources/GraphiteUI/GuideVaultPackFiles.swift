@@ -13,7 +13,7 @@
 import GraphiteCore
 
 extension GuideVaultPack {
-    static let revision = "e8a319d13115625b9bd19d55484ac0971da551ab"
+    static let revision = "c0fffdcf14972f419d8d27fe24b2070139b39c1e"
 
     /// Every file of the guides, those of the same devices together.
     static let fileGroups: [GuideVaultFileGroup] = [
