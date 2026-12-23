@@ -34,12 +34,17 @@ public struct KnownVault: Codable, Hashable, Sendable, Identifiable {
     public var lastOpenedDate: Date
     /// The document that was open when the user last left this vault, reopened on return.
     public var lastOpenedDocument: VaultPath?
+    /// Which folder it was when it last opened, so the vault is known again wherever the folder was moved. Nil when unknown.
+    public var folderIdentity: VaultFolderIdentity?
 }
 
 /// The vaults in the vault switcher, like Obsidian's vault list. Only this list is stored
 /// by Graphite; the vaults are ordinary folders, and removing an entry never touches them.
 public struct VaultList: Codable, Equatable, Sendable {
     public private(set) var vaults: [KnownVault] = []
+    /// Vaults a new one was made in the place of, whose folder was not found elsewhere. They are not listed; opening
+    /// such a folder lists its vault again, with all Graphite keeps under its identifier. Nil when there are none.
+    public private(set) var vaultsThatGaveWay: [KnownVault]?
 
     public init() {}
 
@@ -58,28 +63,82 @@ public struct VaultList: Codable, Equatable, Sendable {
 
     /// The identifier `recordOpening` would return for these arguments, without recording
     /// anything; nil for a vault not in the list yet.
-    public func existingIdentifier(identifier: UUID? = nil, location: VaultLocation, path: String) -> UUID? {
-        (identifier.flatMap { identifier in vaults.first { vault in vault.id == identifier } }
-            ?? vaults.first { vault in vault.lastKnownPath == path || vault.location == location })?.id
+    public func existingIdentifier(identifier: UUID? = nil, location: VaultLocation, path: String, folderIdentity: VaultFolderIdentity? = nil) -> UUID? {
+        let knownVaults = vaults + (vaultsThatGaveWay ?? [])
+        let vaultOfFolder = folderIdentity.flatMap { folderIdentity in knownVaults.first { vault in vault.folderIdentity == folderIdentity } }
+        if let identifier, let namedVault = knownVaults.first(where: { vault in vault.id == identifier }) {
+            // Another vault's folder was put where this one's was, which this one's bookmark then leads to.
+            guard let vaultOfFolder, Self.isAnotherFolder(namedVault, than: folderIdentity) else { return identifier }
+            return vaultOfFolder.id
+        }
+        // The very folder comes before whichever vault was last seen at its place.
+        return vaultOfFolder?.id ?? vaults.first { vault in vault.lastKnownPath == path || vault.location == location }?.id
+    }
+
+    /// Whether `vault` is known to be another folder than the one of `folderIdentity`, not only not known to be the same.
+    private static func isAnotherFolder(_ vault: KnownVault, than folderIdentity: VaultFolderIdentity?) -> Bool {
+        guard let folderIdentity, let identityOfVault = vault.folderIdentity else { return false }
+        return identityOfVault != folderIdentity
     }
 
     /// Records that a vault was opened and returns its identifier. `identifier` names a
-    /// vault already in the list; otherwise the same folder picked again (matched by
-    /// `path`) updates its existing entry instead of adding a duplicate.
+    /// vault already in the list, unless the folder is another known vault's; otherwise the same folder picked again
+    /// (matched by `folderIdentity`, then by `path`) updates its existing entry instead of adding a duplicate.
     @discardableResult
-    public mutating func recordOpening(identifier: UUID? = nil, name: String, location: VaultLocation, path: String, at date: Date) -> UUID {
-        let existingIndex = identifier.flatMap { identifier in vaults.firstIndex { vault in vault.id == identifier } }
-            ?? vaults.firstIndex { vault in vault.lastKnownPath == path || vault.location == location }
-        guard let existingIndex else {
-            let vault = KnownVault(id: identifier ?? UUID(), name: name, location: location, lastKnownPath: path, lastOpenedDate: date, lastOpenedDocument: nil)
+    public mutating func recordOpening(identifier: UUID? = nil, name: String, location: VaultLocation, path: String,
+                                       folderIdentity: VaultFolderIdentity? = nil, at date: Date) -> UUID {
+        let existingIdentifier = existingIdentifier(identifier: identifier, location: location, path: path, folderIdentity: folderIdentity)
+        if let returningVault = vaultsThatGaveWay?.first(where: { vault in vault.id == existingIdentifier }) {
+            vaultsThatGaveWay?.removeAll { vault in vault.id == returningVault.id }
+            if vaultsThatGaveWay?.isEmpty == true { vaultsThatGaveWay = nil }
+            vaults.append(returningVault)
+        }
+        guard let existingIndex = vaults.firstIndex(where: { vault in vault.id == existingIdentifier }) else {
+            let vault = KnownVault(id: identifier ?? UUID(), name: name, location: location, lastKnownPath: path, lastOpenedDate: date,
+                                   lastOpenedDocument: nil, folderIdentity: folderIdentity)
             vaults.append(vault)
             return vault.id
         }
+        let openedIdentifier = vaults[existingIndex].id
         vaults[existingIndex].name = name
         vaults[existingIndex].location = location
         vaults[existingIndex].lastKnownPath = path
         vaults[existingIndex].lastOpenedDate = date
-        return vaults[existingIndex].id
+        vaults[existingIndex].folderIdentity = folderIdentity
+        // Its folder is where another vault was: that one is looked for by its own folder from now on. One whose folder is
+        // not known may be this folder, opened by an earlier build, and stays listed with what is kept for it.
+        for vault in vaults where vault.id != openedIdentifier && (vault.lastKnownPath == path || vault.location == location)
+            && Self.isAnotherFolder(vault, than: folderIdentity) {
+            giveWay(vault)
+        }
+        return openedIdentifier
+    }
+
+    /// The vaults a new folder at `path` would be taken for. Capitals are ignored, as most disks do.
+    public func vaults(lastSeenAt path: String, or location: VaultLocation) -> [KnownVault] {
+        vaults.filter { vault in vault.lastKnownPath.caseInsensitiveCompare(path) == .orderedSame || vault.location == location }
+    }
+
+    /// `vault`'s folder was found at `path`, as a new vault is made at its old place: its entry goes on there.
+    public mutating func follow(_ vault: KnownVault, to location: VaultLocation, path: String, folderIdentity: VaultFolderIdentity?) {
+        guard let vaultIndex = vaults.firstIndex(where: { listedVault in listedVault.id == vault.id }) else { return }
+        // Listed there already, under an identifier of its own.
+        guard !vaults.contains(where: { otherVault in otherVault.id != vault.id && otherVault.lastKnownPath == path }) else {
+            return giveWay(vault, folderIdentity: folderIdentity)
+        }
+        vaults[vaultIndex].name = (path as NSString).lastPathComponent
+        vaults[vaultIndex].location = location
+        vaults[vaultIndex].lastKnownPath = path
+        vaults[vaultIndex].folderIdentity = folderIdentity
+    }
+
+    /// Takes `vault` off the list for a new one made at its place, and remembers it in case its folder is opened again.
+    /// - Parameter folderIdentity: Which folder it is, when that was only found now.
+    public mutating func giveWay(_ vault: KnownVault, folderIdentity: VaultFolderIdentity? = nil) {
+        guard let vaultIndex = vaults.firstIndex(where: { listedVault in listedVault.id == vault.id }) else { return }
+        var vaultGivingWay = vaults.remove(at: vaultIndex)
+        vaultGivingWay.folderIdentity = folderIdentity ?? vaultGivingWay.folderIdentity
+        vaultsThatGaveWay = (vaultsThatGaveWay ?? []) + [vaultGivingWay]
     }
 
     public mutating func setLastOpenedDocument(_ document: VaultPath?, inVault identifier: UUID) {

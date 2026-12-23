@@ -6,11 +6,12 @@
  *              stroke's own transform, spaced and reached in the page's points, whatever zoom drew it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 05/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import CoreGraphics
 import PencilKit
+import GraphiteApple
 
 /// A stroke as the lasso tests it: in the drawing's coordinates, which are the page's points on
 /// a PDF page at any zoom of the PDF view and any part of the page its canvas covers
@@ -44,19 +45,22 @@ extension InkLasso {
     }
 
     /// Whether a loop in the drawing's coordinates, closed from its last point to its first,
-    /// takes the stroke: `minimumEnclosedStrokeFraction` of its length on the page inside it.
+    /// takes the stroke: `minimumEnclosedStrokeFraction` of its length on the page inside it, of
+    /// what the pixel eraser left of it.
     static func takesStroke(_ stroke: PKStroke, inLoop loop: [CGPoint]) -> Bool {
         let loopBounds = bounds(of: loop)
         guard !loopBounds.isNull, stroke.renderBounds.intersects(loopBounds) else { return false }
-        return takesStroke(sampledAt: pageSamplePoints(of: stroke), inLoop: loop)
+        return takesStroke(sampledAt: PencilStrokeSampler.visiblePoints(among: pageSamplePoints(of: stroke), of: stroke), inLoop: loop)
     }
 
     /// Whether the stroke's ink passes within `reach` of a point, both in the drawing's
     /// coordinates: a point of its path is as far from the edge of its ink as half its width on
     /// the page, its stored size enlarged by the stroke's transform. A dot without points to
-    /// interpolate is reached anywhere within its ink's bounds and the reach.
+    /// interpolate is reached anywhere within its ink's bounds and the reach. Where the pixel
+    /// eraser took the ink there is none to reach.
     static func stroke(_ stroke: PKStroke, passesWithin reach: CGFloat, of point: CGPoint) -> Bool {
-        guard stroke.renderBounds.insetBy(dx: -reach, dy: -reach).contains(point) else { return false }
+        guard stroke.renderBounds.insetBy(dx: -reach, dy: -reach).contains(point),
+              PencilStrokeSampler.isVisible(stroke, within: reach, of: point) else { return false }
         let enlargement = enlargement(of: stroke.transform)
         let inkPoints = stroke.path.interpolatedPoints(by: .distance(strokeSampleSpacing / enlargement)).map { strokePoint in
             (location: strokePoint.location.applying(stroke.transform), radius: strokePoint.size.width / 2 * enlargement)

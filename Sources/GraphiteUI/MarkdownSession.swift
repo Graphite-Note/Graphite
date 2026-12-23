@@ -459,6 +459,14 @@ final class MarkdownSession {
         self.revision = revision
     }
 
+    /// The note's file, deleted under this session, was made again with `restoredText`: what the file holds now, over which
+    /// the next save writes. The text shown is not changed here; the caller puts the restored one in.
+    func takeRecreatedFile(holding restoredText: String, revision: FileRevision) {
+        savedText = restoredText; self.revision = revision
+        hasExternalConflict = false; errorMessage = nil
+        shareSavedState()
+    }
+
     private static let removedExternallyError = GraphiteError.unavailable(
         "Another app deleted or moved this note, so there is no other version to use. Save a Copy keeps your edits.")
 

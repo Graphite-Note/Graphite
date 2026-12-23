@@ -5,7 +5,7 @@
  * Description: What Live Preview must restyle and scan again after an edit, and moving blocks past it.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.22
+ * Version: 0.23
  * Date: 23/12/2026
  */
 
@@ -395,12 +395,8 @@ struct UnstyledEdit {
         let replacedRange = combinedEdit.replacedRange
         guard sourceBeforeEdit.length + combinedEdit.changeInLength == source.length,
               NSMaxRange(combinedEdit.editedRange) <= source.length, NSMaxRange(replacedRange) <= sourceBeforeEdit.length else { return .everything }
-        let replacedLines = sourceBeforeEdit.lineRange(for: replacedRange)
         let editedLines = source.lineRange(for: combinedEdit.editedRange)
-        if Self.containsLineAffectingFollowingLines(sourceBeforeEdit, in: replacedLines) || Self.containsLineAffectingFollowingLines(source, in: editedLines)
-            || Self.displayMathEffects(sourceBeforeEdit, in: replacedLines) != Self.displayMathEffects(source, in: editedLines) {
-            return .everything
-        }
+        if canChangeLinesBelow(in: source) { return .everything }
         let candidateBlocks = blockRangesBeforeEdit + blockRanges
         // `---` right after a blank line is a rule, and after text it underlines a heading,
         // so the block right after the edited lines can appear or disappear too.

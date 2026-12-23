@@ -6,8 +6,8 @@
  *              a folder's listing arriving does not rebuild the whole tree.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -91,7 +91,12 @@ struct FlattenedFileTree {
 /// revealed, and the filter by name. A folder's listing and a tap on a folder reach the tree only
 /// through `rows`, and only when it changes, so one folder's listing does not invalidate the whole tree.
 @MainActor @Observable final class FileTreeContents {
-    private(set) var rows: [FileTreeRow] = []
+    /// Told twice when they change: SwiftUI can draw what an earlier change asked for from inside the first notice, which
+    /// Observation sends before the new rows are stored. A view that first read the rows there read the old ones and was
+    /// never told of these; the second notice reaches only such a view, which is drawn again with the list.
+    private(set) var rows: [FileTreeRow] = [] {
+        didSet { withMutation(keyPath: \.rows) {} }
+    }
     /// The folder a drop would land in, marked while the drag is held: the folder whose row the drag is over, or the one that
     /// holds the file whose row it is over; the root for a file in no folder.
     private(set) var dropTargetFolder: VaultPath?

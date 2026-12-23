@@ -5,8 +5,8 @@
  * Description: Rewrites the links in a note's text when the files they reach move, in the style they were written in.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -350,7 +350,7 @@ enum MarkdownLinkSyntax {
 
     /// The `]` closing the label opened at `openingBracket`. Brackets nest, a backslash
     /// escapes the next character, and code spans are skipped whole, as CommonMark reads them.
-    private static func labelEnd(in text: NSString, openingBracket: Int, limit: Int) -> Int? {
+    static func labelEnd(in text: NSString, openingBracket: Int, limit: Int) -> Int? {
         var depth = 1
         var index = openingBracket + 1
         while index < limit {
@@ -398,9 +398,7 @@ enum MarkdownLinkSyntax {
     /// The destination starting after optional spaces and at most one line ending: `<…>`,
     /// or a run without spaces or control characters in which parentheses are balanced.
     private static func destinationRange(in text: NSString, from start: Int, limit: Int) -> NSRange? {
-        var index = skippingSpaces(from: start, in: text, limit: limit)
-        if index < limit, text.character(at: index) == carriageReturn { index += 1 }
-        if index < limit, text.character(at: index) == lineFeed { index = skippingSpaces(from: index + 1, in: text, limit: limit) }
+        let index = skippingSpacesAndLineEnding(from: start, in: text, limit: limit)
         guard index < limit else { return nil }
         if text.character(at: index) == lessThan {
             var end = index + 1
@@ -432,7 +430,7 @@ enum MarkdownLinkSyntax {
 
     /// The `)` ending an inline link after its destination and optional title.
     private static func closingParenthesis(after destinationEnd: Int, in text: NSString, limit: Int) -> Int? {
-        var index = skippingSpaces(from: destinationEnd, in: text, limit: limit)
+        var index = skippingSpacesAndLineEnding(from: destinationEnd, in: text, limit: limit)
         guard index < limit else { return nil }
         let character = text.character(at: index)
         if character == closingParenthesis { return index }
@@ -451,8 +449,19 @@ enum MarkdownLinkSyntax {
             if titleCharacter == titleClosing { break }
             index += 1
         }
-        index = skippingSpaces(from: index + 1, in: text, limit: limit)
+        index = skippingSpacesAndLineEnding(from: index + 1, in: text, limit: limit)
         return index < limit && text.character(at: index) == closingParenthesis ? index : nil
+    }
+
+    /// Past the spaces and at most one line ending: the parts of a link may each start on the next line, but not after an empty one.
+    /// In a quote the next line starts with `>`, which is no part of the link; elsewhere such a line starts a quote, and ends the link.
+    private static func skippingSpacesAndLineEnding(from start: Int, in text: NSString, limit: Int) -> Int {
+        var index = skippingSpaces(from: start, in: text, limit: limit)
+        if index < limit, text.character(at: index) == carriageReturn { index += 1 }
+        if index < limit, text.character(at: index) == lineFeed {
+            repeat { index = skippingSpaces(from: index + 1, in: text, limit: limit) } while index < limit && text.character(at: index) == greaterThan
+        }
+        return index
     }
 
     private static func skippingSpaces(from start: Int, in text: NSString, limit: Int) -> Int {

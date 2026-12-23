@@ -6,8 +6,8 @@
  *              a card's own color, any color through the rainbow swatch (kept with the favorite colors), and No Color.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -79,13 +79,20 @@ struct CanvasColorChooser: View {
             }
             .scrollIndicators(.hidden)
             .frame(width: 5 * Self.swatchDiameter + 4 * 10, alignment: .leading)
-            OtherColorSwatch(title: "Other Color…", startingHex: currentColorHex, diameter: Self.swatchDiameter) { hex in
+            OtherColorSwatch(title: "Other Color…", startingHex: currentColorHex,
+                             diameter: Self.swatchDiameter) { [storedPalette = $storedColorPalette] hex in
                 guard let color = CanvasColor(text: hex) else { return }
-                let kept = FavoriteColorEditing.adding(hex: hex, to: favorites)
-                storedColorPalette = (try? JSONEncoder().encode(kept)) ?? storedColorPalette // A list of names and hexes always encodes.
+                Self.keep(hex: hex, in: storedPalette)
                 choose(color)
             }
         }
+    }
+
+    /// Keeps a color chosen among the favorite colors as they are by then: the Mac's color panel stays open and hands
+    /// back one color after another.
+    static func keep(hex: String, in storedPalette: Binding<Data?>) {
+        let kept = FavoriteColorEditing.adding(hex: hex, to: GraphitePreferences.colorPalette(decoding: storedPalette.wrappedValue))
+        storedPalette.wrappedValue = (try? JSONEncoder().encode(kept)) ?? storedPalette.wrappedValue // A list of names and hexes always encodes.
     }
 
     private var currentColorHex: String? {

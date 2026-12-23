@@ -6,8 +6,8 @@
  *              that one file's backlinks share with it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import GRDB
@@ -94,6 +94,31 @@ extension VaultIndex {
                     OR trim(item.atom) <> item.atom OR item.atom GLOB '0[xob][0-9a-fA-F]*' OR item.atom GLOB '[-+]0[xob][0-9a-fA-F]*'
                     OR (item.atom GLOB '[-+.0-9]*' AND item.atom NOT GLOB '*[^-+.:_ 0-9eEtTzZ]*'
                       AND NOT (item.atom NOT GLOB '*[^0-9]*' AND item.atom NOT GLOB '0?*' AND length(item.atom) < 19))))
+                """)
+        }
+    }
+
+    /// The links and tags of a footnote that is one link, and of a footnote's later paragraphs, are read now. An index made
+    /// before does not have them: the notes with a footnote's definition, and the canvases, whose text is not kept for search,
+    /// are read again on the next scan, and no others.
+    static func registerLinksInFootnotesMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("links-in-footnotes-24") { database in
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE path LIKE '%.canvas'
+                  OR rowid IN (SELECT rowid FROM search WHERE instr(body, '[^') > 0 AND instr(body, ']:') > 0)
+                """)
+        }
+    }
+
+    /// The picture of a link (`[![[Plate.png]]](https://example.com)`) is an embed of its note now, and `[[Smith 2020]](p.12)` a
+    /// Wikilink. An index made before does not have them: the notes with an embed and an inline or labelled link's end after it,
+    /// and those with parentheses right after a Wikilink, are read again on the next scan, and no others. The canvases are read
+    /// again by the migration before.
+    static func registerPicturesInLinksMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("pictures-in-links-25") { database in
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE rowid IN (SELECT rowid FROM search WHERE instr(body, ']](') > 0
+                  OR (instr(body, '![[') > 0 AND (instr(substr(body, instr(body, '![[')), '](') > 0 OR instr(body, ']]][') > 0)))
                 """)
         }
     }

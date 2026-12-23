@@ -6,8 +6,8 @@
  *              replaced, new pages added, the reader's edits and deletions kept (Docs/Guide-vault-todo.md, section 7).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -181,6 +181,22 @@ final class GuideVaultCopyUpdateTests: XCTestCase {
         _ = try update(previousFileNames: Set(earlierFiles.keys))
         XCTAssertEqual(try text("Start here (Guide update).md"), "# Welcome, with dashboards")
         XCTAssertEqual(try update(previousFileNames: Set(newerFiles.keys)), [:])
+    }
+
+    /// "Backups.md" in "1 New to files" became "backups.md" in "1 new to files": one folder and one note on a Mac, which
+    /// the update removed as pages the pack no longer had, just after it had found them there.
+    func testAPageWhoseNameChangedOnlyItsCapitalsIsKept() throws {
+        let renamedFiles = ["Start here.md": "# Welcome", "1 new to files/What a vault is.md": "A folder of files.",
+                            "1 new to files/backups.md": "Copy the folder."]
+        let renamedFolder = try write(renamedFiles, into: "renamed")
+        let renamedPack = try Self.pack(of: renamedFolder, revision: "renamed")
+        let update = GuideVaultCopyUpdate(packFolder: renamedFolder, copyFolder: copyFolder, files: renamedPack.files, earlierFiles: earlierPack.files,
+                                          previousFileNames: Set(earlierFiles.keys), previousFileHashes: hashes(of: earlierPack))
+        let changes = try update.apply()
+        for (name, contents) in renamedFiles { XCTAssertEqual(try text(name), contents, name) }
+        XCTAssertFalse(changes.values.contains { change in if case .keptWithNewVersionBeside = change { true } else { false } },
+                       "The reader changed nothing: no page is theirs.")
+        XCTAssertEqual(changes["Old page.md"], .removed, "A page the pack dropped still goes.")
     }
 
     func testTheSummaryNamesTheNewPagesTheUpdatedCountAndTheKeptChanges() {

@@ -46,4 +46,16 @@ final class CoreSemanticsRenameTests: XCTestCase {
         // was, but no other text changes.
         XCTAssertTrue(["[r]: Other.md\ntext [x](Old.md) [y](Other.md)\n", "[r]: Other.md\ntext [x](Folder/New.md) [y](Other.md)\n"].contains(try read("Definition.md")))
     }
+
+    func testRenamingAPictureThatIsALinkRewritesItInsideTheLink() async throws {
+        try write("Plate.png", "picture")
+        try write("Badge.md", "[![[Plate.png|200]]](https://example.com)\n[![[Plate.png]]](Old.md)\n")
+        _ = try await index.reconcile(root: vault)
+        let backlinks = try await index.backlinks(to: VaultPath("Plate.png")).map(\.rawValue)
+        XCTAssertEqual(backlinks, ["Badge.md"])
+
+        let plan = try await operations.linkUpdates(forMoving: VaultPath("Plate.png"), to: VaultPath("Figure.png"))
+        _ = try await operations.move(VaultPath("Plate.png"), to: VaultPath("Figure.png"), applying: plan)
+        XCTAssertEqual(try read("Badge.md"), "[![[Figure.png|200]]](https://example.com)\n[![[Figure.png]]](Old.md)\n")
+    }
 }

@@ -7,8 +7,8 @@
  *              chosen value as plain text, which Obsidian reads as any text property; Obsidian ignores the file.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -121,6 +121,21 @@ public struct PropertyChoiceSet: Hashable, Sendable {
         guard !trimmed.isEmpty, choice(for: trimmed) == nil else { return self }
         var updated = self
         updated.choices.append(PropertyChoice(value: trimmed, color: .suggested(forPosition: choices.count)))
+        return updated
+    }
+
+    /// The set with the choice written as `value` in `color`; unchanged when it has no such choice any more.
+    public func recoloring(_ value: String, to color: PropertyChoiceColor) -> PropertyChoiceSet {
+        var updated = self
+        guard let position = choices.firstIndex(where: { choice in choice.value == value }) else { return self }
+        updated.choices[position].color = color
+        return updated
+    }
+
+    /// The set without the choice written as `value`.
+    public func removing(_ value: String) -> PropertyChoiceSet {
+        var updated = self
+        updated.choices.removeAll { choice in choice.value == value }
         return updated
     }
 

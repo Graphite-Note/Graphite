@@ -6,8 +6,8 @@
  *              the preview a long press on a link shows above its menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -21,12 +21,15 @@ struct LinkPreviewBlocks: View {
     let navigate: (String, Bool) -> Void
     let scrollToHeading: (String) -> Void
     let openPDF: (VaultPath, Int) -> Void
+    @Environment(\.baseEmbedContext) private var baseContext
 
     var body: some View {
         VStack(alignment: .leading, spacing: ReadingBlocksView.blockSpacingPoints) {
             ReadingBlocksView(blocks: content.blocks, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
                               openPDF: openPDF, updateProperties: nil)
         }
+        // The bases of the note previewed are about that note, not the one with the link.
+        .environment(\.baseEmbedContext, baseContext?.context(ofNoteEmbeddedAt: content.path))
         // A preview is a glance at the note: its frames show their boxes, never a live page.
         .environment(\.webFramePresentation, .placeholder)
     }

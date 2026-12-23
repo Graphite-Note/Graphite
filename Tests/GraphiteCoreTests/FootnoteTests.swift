@@ -88,4 +88,55 @@ final class FootnoteTests: XCTestCase {
         let whereAnd = (prepared.text as NSString).range(of: "and").location
         XCTAssertEqual(prepared.offsets.originalOffset(of: whereAnd), (part as NSString).range(of: "and").location)
     }
+
+    /// The Markdown parser knows no footnotes: one that is a link was the definition of a link named `^1`, and a second
+    /// paragraph was code. A renamed note kept its old name there, and the picture was not shared with the note.
+    func testLinksAndTagsOfAFootnoteAreRead() throws {
+        func links(in text: String) throws -> [String] {
+            try NoteLinkScanner.links(in: text).map { link in link.target + " " + (text as NSString).substring(with: link.range) }
+        }
+        XCTAssertEqual(try links(in: "Text[^1]\n\n[^1]: [Paper](Paper.pdf)\n[^2]: ![](chart.png)\n"),
+                       ["Paper.pdf [Paper](Paper.pdf)", "chart.png ![](chart.png)"])
+        for (indentation, lineBreak) in [("    ", "\n"), ("\t", "\n"), ("  \t", "\r\n"), ("    ", "\r\n")] {
+            let lines = ["Tëxt[^1]", "", "[^1]: First 😀.", "", "See [[Note]] and [é](N.md) #tag", "", "- [item](Item.md)", "", "    code [[A]] `x`", "",
+                         "```", "[[B]]", "```"].enumerated().map { index, line in index > 3 && !line.isEmpty ? indentation + line : line }
+            let text = (lines + ["", "After [z](Z.md)."]).joined(separator: lineBreak)
+            XCTAssertEqual(try links(in: text).filter { link in !link.hasPrefix("A ") },
+                           ["Note [[Note]]", "N.md [é](N.md)", "Item.md [item](Item.md)", "Z.md [z](Z.md)"], text)
+            XCTAssertEqual(try MarkdownSemantics.parse(text).tags, ["tag"], text)
+        }
+        let code = "Text[^1]\n\n[^1]: First.\n\n        code [[A]]\n\nText.\n\n    code [[B]]\n"
+        XCTAssertEqual(try links(in: code), [])
+        XCTAssertEqual(try links(in: "Text[^1]\n\n[^1]: First.\n\n   \tSee [[Note]].\n"), ["Note [[Note]]"], "Three spaces and a tab indent too.")
+    }
+
+    /// Graphite looks up the definitions the parser misses right above a table, and took a footnote of one word for one there.
+    func testAFootnoteRightAboveATableDefinesNoLink() throws {
+        func links(above table: String, _ text: String) throws -> [String] {
+            let note = text + "\n" + table
+            return try MarkdownSemantics.parse(note).links.map { link in link.target + " " + (note as NSString).substring(with: link.range) }
+        }
+        let table = "| A | B |\n| - | - |\n| [z](Z.md) | b |\n"
+        for footnote in ["[^1]: Paper.pdf", "[^1]: two words", "[^1]: Paper.pdf\n[^2]: Other.pdf"] {
+            XCTAssertEqual(try links(above: table, "Text[^1]\n\n" + footnote), ["Z.md [z](Z.md)"], footnote)
+        }
+        XCTAssertEqual(try links(above: table, "Text[^1]\n\n[^1]: [Paper](Paper.pdf)"), ["Paper.pdf [Paper](Paper.pdf)", "Z.md [z](Z.md)"])
+        XCTAssertEqual(try links(above: table, "See[^1] the [paper](Paper.pdf)"), ["Paper.pdf [paper](Paper.pdf)", "Z.md [z](Z.md)"])
+        XCTAssertEqual(try links(above: table, "[^1]: Paper.pdf\n\nSee[^1] the [paper](Paper.pdf)"), ["Paper.pdf [paper](Paper.pdf)", "Z.md [z](Z.md)"],
+                       "The link's place is not the footnote's.")
+        XCTAssertEqual(try links(above: table, "Text [r]\n\n[r]: Paper.pdf"), ["Paper.pdf [r]", "Z.md [z](Z.md)"], "A link's definition still counts.")
+    }
+
+    /// A divider right under a footnote is no underline of it: the footnote was a heading then, and the note's title.
+    func testADividerUnderAFootnoteMakesItNoHeading() throws {
+        for (divider, lineBreak) in [("---", "\n"), ("===", "\n"), ("  -- ", "\r\n"), ("-", "\n")] {
+            for footnote in ["[^1]: https://example.org/", "[^1]: Smith, 2020" + lineBreak + "    and [Doe](Doe.md)"] {
+                let text = ["Text[^1]", "", footnote, divider, "[z](Z.md)"].joined(separator: lineBreak)
+                let semantics = try MarkdownSemantics.parse(text)
+                XCTAssertEqual(semantics.headings, [], text)
+                XCTAssertEqual(semantics.links.map(\.target), footnote.contains("Doe") ? ["Doe.md", "Z.md"] : ["Z.md"], text)
+            }
+        }
+        XCTAssertEqual(try MarkdownSemantics.parse("[^1]: One.\n\nTitle\n---\n").headings, ["Title"])
+    }
 }

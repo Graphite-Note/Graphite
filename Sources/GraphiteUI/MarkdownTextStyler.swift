@@ -5,8 +5,8 @@
  * Description: Styles Markdown source in place, with attributes only, for the editor.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.24
- * Date: 02/12/2026
+ * Version: 0.25
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -302,7 +302,7 @@ struct MarkdownTextStyler {
     var textColor: PlatformColor { theme?.textNormal ?? Self.primaryTextColor }
     private var mutedColor: PlatformColor { theme?.textMuted ?? Self.secondaryTextColor }
     /// Markdown syntax markers only: decoration, never content.
-    private var markerColor: PlatformColor { theme?.textFaint ?? Self.tertiaryTextColor }
+    var markerColor: PlatformColor { theme?.textFaint ?? Self.tertiaryTextColor }
     private var linkColor: PlatformColor { theme?.linkColor ?? theme?.accent ?? accentColor }
     private var tagColor: PlatformColor { theme?.tagColor ?? theme?.accent ?? accentColor }
 

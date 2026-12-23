@@ -6,8 +6,8 @@
  *              "3 of 7" and Draw on Image above them, and the decoding of the pictures around the one shown.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -23,6 +23,8 @@ struct PictureGalleryOverlay: View {
     let gallery: PictureGallery
     /// Opens the drawing editor over the picture shown; nil where it cannot be drawn on.
     var drawOnImage: (() -> Void)?
+    /// Whether the note behind the viewer is dark, which itself always is.
+    let isNoteDark: Bool
     let close: () -> Void
     @State private var viewer = PictureViewerReference()
     @FocusState private var hasKeyboardFocus: Bool
@@ -31,7 +33,7 @@ struct PictureGalleryOverlay: View {
     static let buttonSide: CGFloat = 44
 
     var body: some View {
-        PictureGalleryRepresentable(gallery: gallery, viewer: viewer, close: close)
+        PictureGalleryRepresentable(gallery: gallery, viewer: viewer, isNoteDark: isNoteDark, close: close)
             .ignoresSafeArea()
             .overlay(alignment: .top) { topBar }
             .environment(\.colorScheme, .dark)
@@ -114,10 +116,11 @@ final class PictureViewerReference {
 private struct PictureGalleryRepresentable: UIViewRepresentable {
     let gallery: PictureGallery
     let viewer: PictureViewerReference
+    let isNoteDark: Bool
     let close: () -> Void
 
     func makeUIView(context: Context) -> PictureGalleryView {
-        let view = PictureGalleryView(gallery: gallery, close: close)
+        let view = PictureGalleryView(gallery: gallery, isNoteDark: isNoteDark, close: close)
         viewer.view = view
         return view
     }
@@ -135,33 +138,33 @@ private struct PictureGalleryRepresentable: UIViewRepresentable {
 /// viewer has moved two pages away.
 @MainActor
 final class PictureGalleryImages {
-    private var imagesByFile: [URL: CGImage] = [:]
+    private var picturesByFile: [URL: ZoomedPictureContent] = [:]
     private var loadsByFile: [URL: Task<Void, Never>] = [:]
     /// Files whose decoding failed, which are not tried again while the viewer is open.
     private var failedFiles: Set<URL> = []
 
-    func image(at fileLocation: URL) -> CGImage? { imagesByFile[fileLocation] }
+    func picture(at fileLocation: URL) -> ZoomedPictureContent? { picturesByFile[fileLocation] }
 
     /// Decodes a file unless it is decoded or decoding, and hands the result to `completion`: the
     /// picture, or nil when it cannot be decoded.
-    func load(_ fileLocation: URL, completion: @escaping (CGImage?) -> Void) {
-        if let image = imagesByFile[fileLocation] { return completion(image) }
+    func load(_ fileLocation: URL, completion: @escaping (ZoomedPictureContent?) -> Void) {
+        if let picture = picturesByFile[fileLocation] { return completion(picture) }
         if failedFiles.contains(fileLocation) { return completion(nil) }
         loadsByFile[fileLocation]?.cancel()
         loadsByFile[fileLocation] = Task { [weak self] in
             let largestSide = ImageZoomOverlay.maximumPixelDimension
-            let image = try? await ImageFileService().displayImage(at: fileLocation, maximumPixelDimension: largestSide) // nil: "Can't Show This Image".
+            let picture = try? await ZoomedPictureContent.load(from: fileLocation, maximumPixelDimension: largestSide) // nil: "Can't Show This Image".
             guard !Task.isCancelled, let self else { return }
             self.loadsByFile[fileLocation] = nil
-            if let image { self.imagesByFile[fileLocation] = image } else { self.failedFiles.insert(fileLocation) }
-            completion(image)
+            if let picture { self.picturesByFile[fileLocation] = picture } else { self.failedFiles.insert(fileLocation) }
+            completion(picture)
         }
     }
 
     /// Drops the pictures and decodings of every file but these.
     func keep(only fileLocations: [URL]) {
         let kept = Set(fileLocations)
-        imagesByFile = imagesByFile.filter { file, _ in kept.contains(file) }
+        picturesByFile = picturesByFile.filter { file, _ in kept.contains(file) }
         for (file, load) in loadsByFile where !kept.contains(file) {
             load.cancel()
             loadsByFile[file] = nil

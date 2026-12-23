@@ -8,8 +8,8 @@
  *              line holds.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -253,7 +253,7 @@ public enum EmbedMoveEditing {
 
     /// The embeds of the vault's pictures on the line at `location`, in order, their ranges counted in the
     /// note: what a line drawn as pictures side by side shows, one picture each. PDFs, audio and notes are left
-    /// out, as they are drawn otherwise.
+    /// out, as they are drawn otherwise. The range of a picture that is a link is the link's, which moves with it.
     public static func pictureEmbeds(onLineAt location: Int, in text: NSString) -> [EmbedReference] {
         let lineStart = text.lineRange(for: NSRange(location: min(location, text.length), length: 0)).location
         let line = firstLine(at: lineStart, in: text)
@@ -261,8 +261,9 @@ public enum EmbedMoveEditing {
         else { return [] }
         return pieces.compactMap { piece in
             guard case .image(let embed) = piece, isPicture(embed) else { return nil }
+            let range = EmbedLocator.rangeWithItsLink(embed.range, in: line as NSString)
             return EmbedReference(target: embed.target, isWiki: embed.isWiki, displaySize: embed.displaySize,
-                                  range: NSRange(location: lineStart + embed.range.location, length: embed.range.length), label: embed.label)
+                                  range: NSRange(location: lineStart + range.location, length: range.length), label: embed.label)
         }
     }
 

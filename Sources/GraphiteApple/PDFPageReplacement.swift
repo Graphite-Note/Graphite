@@ -6,8 +6,8 @@
  *              that lead to them and the links on them; and the pages of a PDF read to go into another.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
@@ -33,15 +33,12 @@ extension PDFPageManager {
         return page
     }
 
-    /// Copies of the pages of the PDF in `data`, ready to go into another document. Pages put back by undo carry
-    /// Graphite's pictures and text boxes; a shown document draws them, and a written one draws the boxes' appearance.
-    static func importedPages(from data: Data, isForWrittenDocument: Bool) throws -> [PDFPage] {
+    /// The PDF in `data`, whose pages are to go into another document. Pages put back by undo carry Graphite's pictures and
+    /// text boxes; a shown document draws them, and a written one draws the boxes' appearance.
+    static func importedDocument(from data: Data, isForWrittenDocument: Bool) throws -> PDFDocument {
         guard let incoming = PDFDocument(data: data), !incoming.isLocked else { throw unreadablePages }
         if isForWrittenDocument { prepareForWriting(incoming) } else { prepareForDisplay(incoming) }
-        return try (0..<incoming.pageCount).map { pageIndex in
-            guard let importedPage = incoming.page(at: pageIndex)?.copy() as? PDFPage else { throw GraphiteError.invalidFile("Cannot copy imported page.") }
-            return importedPage
-        }
+        return incoming
     }
 
     /// Puts the first page of each PDF of `pagesData` in the place of the document's page at its index: the same page on
@@ -52,7 +49,8 @@ extension PDFPageManager {
         var pages: [(replaced: PDFPage, index: Int, replacement: PDFPage)] = []
         for (pageIndex, pageData) in pagesData.sorted(by: { first, second in first.key < second.key }) {
             let replacedPage = try existingPage(at: pageIndex, in: document)
-            guard let replacement = try importedPages(from: pageData, isForWrittenDocument: isForWrittenDocument).first else { throw unreadablePages }
+            let incoming = try importedDocument(from: pageData, isForWrittenDocument: isForWrittenDocument)
+            guard let replacement = incoming.page(at: 0)?.copy() as? PDFPage else { throw unreadablePages }
             pages.append((replacedPage, pageIndex, replacement))
         }
         let destinations = ResolvedDestinations(in: document, includesOutline: true, includesLinks: true)
@@ -70,21 +68,5 @@ extension PDFPageManager {
             guard newLinks.count == linksReplaced.count else { continue }
             for (link, linkReplaced) in zip(newLinks, linksReplaced) { point(link, where: linkReplaced) }
         }
-    }
-
-    /// Makes `link` lead to the page `linkReplaced` leads to; a link that leads elsewhere, as a web address, stays.
-    private static func point(_ link: PDFAnnotation, where linkReplaced: PDFAnnotation) {
-        guard let destination = linkReplaced.destination ?? (linkReplaced.action as? PDFActionGoTo)?.destination,
-              let targetPage = destination.page else { return }
-        let copiedDestination = ResolvedDestinations.destination(copying: destination, on: targetPage)
-        if link.action is PDFActionGoTo || linkReplaced.action is PDFActionGoTo {
-            link.action = PDFActionGoTo(destination: copiedDestination)
-        } else {
-            link.destination = copiedDestination
-        }
-    }
-
-    private static func links(on page: PDFPage) -> [PDFAnnotation] {
-        page.annotations.filter { annotation in annotation.type == "Link" }
     }
 }

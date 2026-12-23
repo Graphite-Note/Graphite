@@ -6,8 +6,8 @@
  *              opening it in a tab of its own, and on the iPhone and the iPad saving it to Photos.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -178,10 +178,14 @@ struct InlinePictureView: View {
     let description: String
     /// The picture's path in the vault; nil outside it.
     let path: VaultPath?
+    /// Whether it is a Graphite drawing with see-through parts.
+    let isDrawing: Bool
     @Environment(\.readingImageActions) private var imageActions
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Image(image, scale: 1, label: Text(description)).resizable().scaledToFit()
+            .background { if PicturePage.isWhiteInWindow(isDrawing: isDrawing, isWindowDark: colorScheme == .dark) { Color.white } }
             .pictureAnchor(path: path, shownImage: image)
             // Where it is drawn, for a table's cell editor in Live Preview, whose tap target
             // covers the table and leaves a tap on a picture to its zoom, and for the block's menu.

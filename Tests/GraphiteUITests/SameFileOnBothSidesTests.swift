@@ -498,5 +498,32 @@ final class SameFileOnBothSidesTests: XCTestCase {
         XCTAssertEqual(workspace.layout.tabIDs(showing: notes), [leftTab])
         XCTAssertEqual(workspace.layout.activeTab.id, leftTab)
     }
+
+    /// A card dropped on one of the other side in the tab overview does the same, and the tab in use stays so.
+    func testACardDroppedOnTheSideThatShowsItsFileLeavesOneTabThere() async throws {
+        let workspace = try await makeWorkspace()
+        let leftTab = try opened(await workspace.open(notes))
+        let lectureTab = try opened(await workspace.open(lecture, placement: .newTab))
+        let rightTab = try opened(await workspace.open(notes, placement: .otherGroup))
+        let pictureTab = try opened(await workspace.open(picture, placement: .newTab))
+        workspace.activateTab(lectureTab)
+        workspace.tabOverviewActions(dismiss: {}).moveTab(leftTab, pictureTab)
+        XCTAssertEqual(workspace.layout.tabIDs(showing: notes), [leftTab])
+        XCTAssertNil(workspace.layout.tab(withID: rightTab))
+        XCTAssertEqual(workspace.layout.activeTab.id, lectureTab)
+        XCTAssertEqual(workspace.layout.groups.last?.activeTabID, pictureTab, "The other side still shows its picture.")
+    }
+
+    /// The pinned tab a moved one takes the place of was closed, and its pin with it.
+    func testATabThatTakesThePlaceOfAPinnedOneIsPinned() async throws {
+        let workspace = try await makeWorkspace()
+        let leftTab = try opened(await workspace.open(notes))
+        _ = try opened(await workspace.open(lecture, placement: .newTab))
+        let rightTab = try opened(await workspace.open(notes, placement: .otherGroup))
+        workspace.togglePin(rightTab)
+        workspace.moveTabToOtherGroup(leftTab)
+        XCTAssertEqual(workspace.layout.tabIDs(showing: notes), [leftTab])
+        XCTAssertEqual(workspace.layout.tab(withID: leftTab)?.isPinned, true)
+    }
 }
 #endif

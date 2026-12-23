@@ -7,8 +7,8 @@
  *              tasks sent to Reminders and ticked on either side, and reminders brought into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -198,6 +198,25 @@ final class WorkspaceCalendarTests: XCTestCase {
         following.cancel()
         await following.value
         XCTAssertFalse(workspace.processServices.calendar.isListening, "A panel no longer shown listens to nothing.")
+    }
+
+    func testThePanelReadsTheDaysEventsAgainInAnotherTimeZone() async throws {
+        let (workspace, _) = try await openedWorkspace(files: [:])
+        calendarStore.setAccess(.granted, for: .events)
+        let model = CalendarPanelModel(today: november12)
+        let actions = workspace.calendarPanelActions()
+        await model.loadEvents(actions: actions)
+        XCTAssertEqual(model.events, .loaded([]))
+        let following = Task { await model.followTimeZones(actions: actions) }
+        defer { following.cancel() }
+
+        calendarStore.events = [try lecture()]
+
+        let expectedEvents = CalendarPanelEvents.loaded([try lecture()])
+        try await waitUntil("the day is read as the new time zone has it") {
+            NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+            return model.events == expectedEvents
+        }
     }
 
     func testADaysNoteMadeFromTheCalendarHasTheTimeItIsMadeAt() async throws {

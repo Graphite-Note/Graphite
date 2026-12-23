@@ -6,8 +6,8 @@
  *              of a name highlighted in a row.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -88,13 +88,16 @@ struct FileTreeFilterLoading: ViewModifier {
     let namesVersion: String
     let fileEntries: @Sendable () async throws -> [VaultEntry]
     let listedEntries: () -> [VaultEntry]
+    /// The vault's folder, where what was listed a while ago is looked for; nil while no vault is open.
+    let vaultRoot: URL?
     let sortOrder: FileSortOrder
     let revealFolder: (VaultPath) -> Void
 
     func body(content: Content) -> some View {
         content
             .task(id: "\(filter.needsNameIndex)|\(sortOrder.rawValue)|\(namesVersion)") {
-                await filter.loadNameIndex(fileEntries: fileEntries, listedEntries: filter.needsNameIndex ? listedEntries() : [], sortOrder: sortOrder)
+                await filter.loadNameIndex(fileEntries: fileEntries, listedEntries: filter.needsNameIndex ? listedEntries() : [],
+                                           vaultRoot: vaultRoot, sortOrder: sortOrder)
             }
             .onChange(of: filter.isFiltering) { _, isFiltering in
                 guard !isFiltering, let folder = filter.takeChosenFolder() else { return }

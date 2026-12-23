@@ -2,9 +2,42 @@
 
 ## 1.0.3
 
-### 2026-12-23 04:37
+### 2026-12-23 06:29
 
 - Added: A test for Siri. In the Shortcuts app, Send Notes to Siri (Test) gives the notes of the vault opened last to the system's search, and Remove Notes from Siri (Test) takes them back. Nothing is sent before you run it.
+
+### 2026-12-23 06:20
+
+- Fixed [Mac]: Quitting right after you rename or move something, or rename a property in every note, no longer leaves broken links or old names behind, and what you type in one window while another is still being saved is kept.
+- Fixed [Mac, iPad]: Closing a window while the disk is full no longer loses your last text. It is saved as soon as there is room.
+- Fixed: Links, pictures and tags in footnotes count: they follow when you rename a note, and show in Backlinks and search.
+- Fixed: A new vault made where an older one of the same name used to be begins anew. It no longer takes over the old vault's tabs and File Recovery copies.
+- Fixed: File Recovery brings back a note that another app deleted while it was open.
+- Fixed: In lists and windows of community plugins, Return under "No results found." chooses nothing, Escape closes the suggestions and not the whole window, the arrow keys reach every plugin's suggestions, and choosing Japanese or Chinese characters no longer closes the window or sends its form.
+- Fixed: A community plugin that changes one property leaves the others as you wrote them, with their comments and numbers such as 1.10 or 0262.
+- Fixed: Commands of community plugins change only the lines you selected, and "Reset to default" in their settings is kept.
+- Fixed: Community plugins see pictures and notes with an extension in capitals, take no tags from code, read lists with empty lines whole, and find words without their accents.
+- Fixed: Adding a PDF with many links to another PDF no longer stops Graphite for a long time or fills the memory.
+- Fixed: Links in a PDF open the right pages after you add, duplicate, move or delete pages, also in imported Goodnotes and Notability notebooks.
+- Fixed: A picture that is a link is shown in the reading view, listed in Backlinks and renamed with its file, and its link opens.
+- Fixed: Drawings without paper and pictures with see-through parts are readable in dark notes and when you zoom them.
+- Changed [Mac]: When something cannot be saved, quitting a second time asks whether to quit anyway, and says what would be lost.
+- Changed: When you open another vault while typing a new name, the vault opens at once and the name is kept. Links to the item are updated without asking, and a notice says so.
+- Fixed [Mac]: A vault on an external disk that was away keeps up with changes from other apps in every window.
+- Fixed [iPad, iPhone]: Reveal in Sidebar scrolls to the file every time, and files you delete or rename leave the filtered file list at once.
+- Fixed: On iPad and iPhone, a note renamed elsewhere while the cursor stands in its title no longer gets its old name back, and a name typed as "Plan.md" does not get the extension twice.
+- Fixed: Colors below a code block stay right when you join or split lines beside its fences.
+- Fixed: A folded section stays folded, and in its place, when you paste something right before it.
+- Fixed: Links to colored headings and links with brackets in their text open, and links written over two lines follow a rename.
+- Fixed: Scribble to Erase and the lasso no longer touch parts of a line you have already rubbed out, or take the rest of it from there.
+- Fixed: A base in an embedded note shows the rows for that note, on screen and on paper.
+- Fixed: With Math Snippets, typing over a selection that begins before a formula replaces it, and brackets over several rows of a formula stay as you wrote them.
+- Fixed [Mac]: With the color panel open, a color goes to the text box you select on a PDF, and the other choices of a property keep theirs.
+- Fixed: Moving a tab to the other side of a split leaves one tab of its file there and keeps its pin.
+- Fixed [Mac]: A folder's picture removed in the Finder stays removed, and another one chosen on your iPad shows on the Mac.
+- Fixed: A renamed vault no longer stands twice in its PostgreSQL copy.
+- Fixed: When a file cannot be saved, the message names it and the disk or folder.
+- Fixed: The calendar in the sidebar shows the right hours after you travel to another time zone.
 
 ### 2026-12-23 04:30
 

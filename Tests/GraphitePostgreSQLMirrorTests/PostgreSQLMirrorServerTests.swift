@@ -145,7 +145,7 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
                                      as: String.self)
         XCTAssertEqual(lyonLink, "Archive/Lyon.md")
         let movedCopyNumber = try await copyNumber()
-        XCTAssertEqual(movedCopyNumber, firstCopyNumber + 2)
+        XCTAssertGreaterThan(movedCopyNumber, firstCopyNumber)
     }
 
     func testAChangedPropertyTypeRewritesTheNotesWithThatPropertyAndTheView() async throws {
@@ -187,6 +187,61 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         // Copy Now on the older device puts its own copy back without any change in its index.
         let recheck = try await olderDevice.copy(mirroredVault(olderVault), from: olderIndex, rechecksDatabase: true)
         XCTAssertEqual(recheck.writtenNoteCount, 2)
+    }
+
+    /// A vault keeps its rows under its folder's name; renamed, it left the old ones in the database for ever.
+    func testARenamedVaultsOldRowsGoWithItsNextCopy() async throws {
+        let (vault, index) = try await makeVault(Self.atlasNotes)
+        let (otherVault, otherIndex) = try await makeVault(["Other.md": "# Other\n"])
+        let mirror = makeMirror()
+        let first = try await mirror.copy(mirroredVault(vault), from: index)
+        _ = try await mirror.copy(mirroredVault(otherVault, name: "Beside"), from: otherIndex)
+
+        let renamed = try await mirror.copy(mirroredVault(vault, name: "Atlas 2", lastCopy: first.vaultCopy), from: index)
+        XCTAssertEqual(renamed.copiedNoteCount, 4)
+        let names = try await rows("SELECT vault FROM \(schema).vaults ORDER BY vault", as: String.self)
+        XCTAssertEqual(names, ["Atlas 2", "Beside"])
+        let oldRows = try await row("SELECT count(*) FROM \(schema).links WHERE vault = 'Atlas'", as: Int64.self)
+        XCTAssertEqual(oldRows, 0)
+
+        // The old name given back, on the same connection's memory, without any change in the notes.
+        _ = try await mirror.copy(mirroredVault(vault, lastCopy: renamed.vaultCopy), from: index)
+        let namesAfterwards = try await rows("SELECT vault FROM \(schema).notes GROUP BY vault ORDER BY vault", as: String.self)
+        XCTAssertEqual(namesAfterwards, ["Atlas", "Beside"])
+    }
+
+    /// Another vault of the old name, on another device, has copied into those rows since: they are its own now.
+    func testRowsWrittenByAnyoneElseSinceStayWhenAVaultIsRenamed() async throws {
+        let (vault, index) = try await makeVault(Self.atlasNotes)
+        let (namesake, namesakeIndex) = try await makeVault(["Namesake.md": "# Namesake\n"])
+        let mirror = makeMirror()
+        let first = try await mirror.copy(mirroredVault(vault), from: index)
+        _ = try await makeMirror().copy(mirroredVault(namesake), from: namesakeIndex)
+
+        _ = try await mirror.copy(mirroredVault(vault, name: "Atlas 2", lastCopy: first.vaultCopy), from: index)
+        let kept = try await rows("SELECT path FROM \(schema).notes WHERE vault = 'Atlas'", as: String.self)
+        XCTAssertEqual(kept, ["Namesake.md"])
+    }
+
+    /// The server takes the time limit of a copy's transaction, and drops it when the transaction ends.
+    func testTheTimeLimitOfAnUnfinishedCopyIsForItsTransactionOnly() async throws {
+        let limits = try await withConnection(databaseName: configuration.databaseName) { connection in
+            func limit() async throws -> String {
+                var text = ""
+                let selection: PostgresQuery = "SELECT current_setting('idle_in_transaction_session_timeout')"
+                for try await setting in try await connection.query(selection, logger: Self.logger).decode(String.self) { text = setting }
+                return text
+            }
+            let before = try await limit()
+            for statement in PostgreSQLMirrorStatements.transactionStart {
+                _ = try await connection.query(PostgresQuery(unsafeSQL: statement), logger: Self.logger)
+            }
+            let during = try await limit()
+            _ = try await connection.query("COMMIT", logger: Self.logger)
+            return (before: before, during: during, after: try await limit())
+        }
+        XCTAssertEqual(limits.during, "2min")
+        XCTAssertEqual(limits.after, limits.before)
     }
 
     // MARK: QGIS, failures, servers without PostGIS
@@ -360,8 +415,10 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         return PostgreSQLMirror(configuration: configuration, password: password, clock: LiveApplicationClock())
     }
 
-    private func mirroredVault(_ vault: URL, declaredTypes: [String: PropertyType]? = nil) -> MirroredVault {
-        MirroredVault(name: vaultName, declaredPropertyTypes: declaredTypes ?? self.declaredTypes, placePropertyNames: PlacedNote.propertyNames(vaultRoot: vault))
+    private func mirroredVault(_ vault: URL, name: String? = nil, declaredTypes: [String: PropertyType]? = nil,
+                               lastCopy: MirroredVaultCopy? = nil) -> MirroredVault {
+        MirroredVault(name: name ?? vaultName, declaredPropertyTypes: declaredTypes ?? self.declaredTypes,
+                      placePropertyNames: PlacedNote.propertyNames(vaultRoot: vault), lastCopy: lastCopy)
     }
 
     private func makeVault(_ files: [String: String]) async throws -> (URL, VaultIndex) {

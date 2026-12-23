@@ -5,22 +5,13 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, copies and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.36
- * Date: 22/12/2026
+ * Version: 0.37
+ * Date: 23/12/2026
  */
 
 import Foundation
 import GraphiteCore
 import GraphiteIndex
-
-/// A request to show a file in the sidebar's file list, drained by the sidebar. Each request
-/// is new, so revealing the same file twice scrolls to it twice.
-struct FileRevealRequest: Equatable {
-    let path: VaultPath
-    /// False as a vault opens, when nobody asked: a sidebar that is hidden stays hidden, and scrolls to the file once it shows.
-    var showsHiddenSidebar = true
-    let token = UUID()
-}
 
 /// A move that changes links, waiting for the person to choose whether to update them.
 struct PendingMove: Identifiable {
@@ -126,6 +117,7 @@ extension WorkspaceModel {
         guard let store else { return }
         do {
             let folder = try await store.createFolder(named: name, in: directory)
+            guard store === self.store else { return } // Another vault opened meanwhile, with folders of its own.
             if !directory.rawValue.isEmpty { expandedFolders.insert(directory) }
             expandedFolders.insert(folder)
             await refreshDirectory()
@@ -154,11 +146,10 @@ extension WorkspaceModel {
         catch { errorMessage.report(error) }
     }
 
-    /// Plans the link updates; asks first unless "Automatically update internal links" is on.
-    /// - Parameter ask: Asks the question in a sheet that covers the window, whose own question would stay behind it.
-    @discardableResult
-    func move(_ path: VaultPath, to destination: VaultPath, asking ask: ((PendingMove) -> Void)? = nil) async -> FileMoveOutcome {
-        guard let fileOperations else { return .refused(.noVaultOpen) }
+    /// The move itself of `move(_:to:asking:)`.
+    func planMove(_ path: VaultPath, to destination: VaultPath, asking ask: ((PendingMove) -> Void)?) async -> FileMoveOutcome {
+        // Without them, a vault may be left before its index has opened.
+        guard let fileOperations else { return vaultLeaving.isUnderWay ? moveOnceVaultIsRead(path, to: destination) : .refused(.noVaultOpen) }
         guard !pathsBeingMoved.contains(path) else {
             notice = FileMoveRefusal.alreadyMoving.message
             return .refused(.alreadyMoving)
@@ -187,6 +178,7 @@ extension WorkspaceModel {
         // finishes, some would be missed and their links silently left broken. An index
         // complete from an earlier launch is checked in moments, so that is waited for.
         guard await isIndexCompleteAfterRunningScan() else {
+            if vaultLeaving.isUnderWay { return moveOnceVaultIsRead(path, to: destination) }
             let refusal = FileMoveRefusal.vaultStillBeingRead(movedName: path.name)
             errorMessage = refusal.message
             return .refused(refusal)
@@ -198,12 +190,6 @@ extension WorkspaceModel {
     /// another one, where the same path can name another file.
     private func isVaultOpen(_ fileOperations: VaultFileOperations) -> Bool {
         store === fileOperations.store
-    }
-
-    private func refuseMoveInClosedVault(of path: VaultPath) -> FileMoveOutcome {
-        let refusal = FileMoveRefusal.vaultClosed(movedName: path.name)
-        errorMessage = refusal.message
-        return .refused(refusal)
     }
 
     private func completeMove(_ path: VaultPath, to destination: VaultPath, plan: LinkUpdatePlan, updatesLinks: Bool,
@@ -267,10 +253,10 @@ extension WorkspaceModel {
     }
 
     /// Another vault opened as this one's file moved. Its paths mean nothing to the tabs and
-    /// sessions here now, so only the drafts of the vault it left follow.
-    private func finishMoveInClosedVault(_ vaultIdentifier: UUID?, _ report: MoveReport, from path: VaultPath, to destination: VaultPath,
-                                         updatesLinks: Bool) -> FileMoveOutcome {
-        if let vaultIdentifier { processServices.unsavedDrafts.moveDrafts(from: path, to: destination, inVault: vaultIdentifier) }
+    /// sessions here now, so only what is kept for the vault it left follows.
+    func finishMoveInClosedVault(_ vaultIdentifier: UUID?, _ report: MoveReport, from path: VaultPath, to destination: VaultPath,
+                                 updatesLinks: Bool) -> FileMoveOutcome {
+        if let vaultIdentifier { followMoveInWhatIsKept(forVault: vaultIdentifier, from: path, to: destination) }
         tellAbout(report, problems: [], movedItemName: destination.name, updatesLinks: updatesLinks)
         return .moved
     }
@@ -355,24 +341,25 @@ extension WorkspaceModel {
                 // Another move asked its question while this one was being planned.
                 pendingMove.queuedMoves.append(path, to: destination)
                 return .queued
-            } else if plan.changedLinkCount > 0 && !vaultSettings.updatesLinksAutomatically {
+            }
+            let asksAboutLinks = plan.changedLinkCount > 0 && !vaultSettings.updatesLinksAutomatically
+            if asksAboutLinks, !vaultLeaving.isUnderWay {
                 let question = PendingMove(path: path, destination: destination, plan: plan, fileOperations: fileOperations)
                 if let ask { ask(question) } else { pendingMove = question }
                 return .awaitingAnswer
-            } else {
-                return await completeMove(path, to: destination, plan: plan, updatesLinks: true, through: fileOperations)
             }
+            let outcome = await changingSeveralFiles { await completeMove(path, to: destination, plan: plan, updatesLinks: true, through: fileOperations) }
+            // The question would have gone with the vault, and the typed name with it.
+            if asksAboutLinks, outcome == .moved { vaultLeaving.notice = Self.linksUpdatedUnasked(renaming: path, to: destination, inVaultNamed: title) }
+            return outcome
         } catch {
             errorMessage.report(error)
             return .refused(.failed(message: error.localizedDescription))
         }
     }
 
-    /// The person's answer to "Update links?". The move is passed in: the dialog clears
-    /// `pendingMove` as it closes, before its button's action runs. Dismissing the question
-    /// without an answer cancels the moves queued behind it too.
-    /// - Parameter ask: Asks the questions of the queued moves in a sheet that covers the window, as in `move(_:to:asking:)`.
-    func resolve(_ pendingMove: PendingMove, updatesLinks: Bool, alwaysUpdates: Bool = false, asking ask: ((PendingMove) -> Void)? = nil) async {
+    /// What `resolve(_:updatesLinks:alwaysUpdates:asking:)` does with the answer.
+    func carryOutAnswer(to pendingMove: PendingMove, updatesLinks: Bool, alwaysUpdates: Bool, asking ask: ((PendingMove) -> Void)?) async {
         if self.pendingMove?.id == pendingMove.id { self.pendingMove = nil }
         // Marked before the first suspension, so whoever waits for one of these moves never
         // sees it neither asked about nor moving while the answer is carried out.
@@ -386,8 +373,10 @@ extension WorkspaceModel {
         }
         // Written on a PDF in another window while the question was open; one that cannot be saved is as in `planAndCompleteMove`.
         if isVaultOpen(pendingMove.fileOperations) { try? await saveEditsInEveryWindow(of: [pendingMove.path]) }
-        answeredMoveOutcomes[pendingMove.path] = await completeMove(pendingMove.path, to: pendingMove.destination, plan: pendingMove.plan,
-                                                                    updatesLinks: updatesLinks, through: pendingMove.fileOperations)
+        answeredMoveOutcomes[pendingMove.path] = await changingSeveralFiles {
+            await completeMove(pendingMove.path, to: pendingMove.destination, plan: pendingMove.plan, updatesLinks: updatesLinks,
+                               through: pendingMove.fileOperations)
+        }
         guard isVaultOpen(pendingMove.fileOperations) else { return } // The moves queued behind it name paths of that vault.
         // A queued move that needs its own question asks it, and the rest queue behind that one.
         for request in pendingMove.queuedMoves.removeAll() {
@@ -454,8 +443,10 @@ extension WorkspaceModel {
         do {
             try await saveOpenDocuments()
             try await saveEditsInEveryWindow(of: [path])
+            guard store === self.store else { return } // Another vault opened meanwhile, where the path is another item's.
             let filesInFolder = isDirectory(path) ? (try await index?.paths(inside: path) ?? []) : []
             let copy = try await store.duplicate(path)
+            guard store === self.store else { return }
             // A copied folder's files are indexed one by one; the folder itself has no row.
             let copiedFiles = filesInFolder.isEmpty ? [copy] : filesInFolder.compactMap { file in try? file.replacingPrefix(path, with: copy) }
             refreshIndexAfterFileChanges(copiedFiles)
@@ -475,11 +466,13 @@ extension WorkspaceModel {
             errorMessage = "Open documents could not be saved before copying, so nothing was copied."
             return
         }
+        guard store === self.store else { return } // Another vault opened meanwhile, where the paths are other items'.
         var copiedFiles: [VaultPath] = []
         var failedNames: [String] = []
+        let folders = Set(paths.filter(isDirectory)), index = index
         for path in paths {
             do {
-                let filesInFolder = isDirectory(path) ? (try await index?.paths(inside: path) ?? []) : []
+                let filesInFolder = folders.contains(path) ? (try await index?.paths(inside: path) ?? []) : []
                 let copy = try await store.duplicate(path)
                 // A copied file's path is always valid.
                 let copiedInside = filesInFolder.compactMap { file in try? file.replacingPrefix(path, with: copy) } // Not valid: not indexed here.
@@ -488,8 +481,10 @@ extension WorkspaceModel {
                 failedNames.append("“\(path.name)”")
             }
         }
-        refreshIndexAfterFileChanges(copiedFiles)
-        await refreshDirectory()
+        if store === self.store {
+            refreshIndexAfterFileChanges(copiedFiles)
+            await refreshDirectory()
+        }
         if !failedNames.isEmpty { errorMessage = "Could not make a copy of " + failedNames.joined(separator: ", ") + "." }
     }
 

@@ -5,7 +5,7 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.25
+ * Version: 0.26
  * Date: 23/12/2026
  */
 import Foundation
@@ -203,9 +203,7 @@ public enum PDFPageManager {
         switch edit {
         case .insert(let data, let insertionIndex):
             guard insertionIndex >= 0, insertionIndex <= document.pageCount else { throw unreadablePages }
-            for (offset, importedPage) in try importedPages(from: data, isForWrittenDocument: drawsInkOutlines).enumerated() {
-                document.insert(importedPage, at: insertionIndex + offset)
-            }
+            try insertPages(from: data, at: insertionIndex, into: document, isForWrittenDocument: drawsInkOutlines)
         case .duplicate(let pageIndex):
             try duplicate(try page(at: pageIndex), at: pageIndex, in: document)
         case .delete(let indices):
@@ -218,9 +216,11 @@ public enum PDFPageManager {
         case .move(let sourceIndex, let destinationIndex):
             let movedPage = try page(at: sourceIndex)
             _ = try page(at: destinationIndex)
-            let outlineDestinations = ResolvedDestinations(in: document, includesOutline: true, includesLinks: false)
+            var destinations = ResolvedDestinations(in: document, includesOutline: true, includesLinks: false)
+            // Links nobody looked at yet lose a page taken out; a document that will be written has read them all (`replay`).
+            if !drawsInkOutlines { destinations.readLinks(on: (0..<document.pageCount).compactMap(document.page(at:)).filter(holdsLinks)) }
             document.removePage(at: sourceIndex); document.insert(movedPage, at: destinationIndex)
-            outlineDestinations.restore(in: document)
+            destinations.restore(in: document)
         case .replacePages(let pagesData): try replacePages(data: pagesData, in: document, isForWrittenDocument: drawsInkOutlines)
         case .rotate(let pageIndex, let clockwise):
             let targetPage = try page(at: pageIndex)
@@ -476,13 +476,21 @@ public enum PDFPageManager {
         var rewritesPageTree = edits.contains(where: \.changesPageTree)
         let changesOutline = edits.contains(where: \.changesOutline)
         // Resolving every page's links reads all annotations, so only documents that will
-        // be written do it; the displayed document's links are not saved. Outline entries
-        // are resolved by each page removal, as in the displayed document, so both keep
-        // the same outline and later outline paths name the same entries.
+        // be written do it; the displayed document reads those of pages with links when a page
+        // moves. Outline entries are resolved by each page removal, as in the displayed document,
+        // so both keep the same outline and later outline paths name the same entries.
         var linkDestinations = rewritesPageTree ? ResolvedDestinations(in: document, includesOutline: false, includesLinks: true) : nil
+        // Nothing has moved yet: this only empties outline entries of pages the file does not hold, which PDFKit writes as ones of the first page.
+        if rewritesPageTree { ResolvedDestinations(in: document, includesOutline: true, includesLinks: false).restore(in: document) }
         for edit in edits {
             guard edit.givesLinksOtherPages else {
+                let pageCountBefore = document.pageCount
                 try apply(edit, to: document, drawsInkOutlines: true)
+                // The links of new pages too must keep their pages when those are moved or deleted by a later edit.
+                if let firstNewIndex = edit.firstNewPageIndex, document.pageCount > pageCountBefore {
+                    let newPageIndices = firstNewIndex..<(firstNewIndex + document.pageCount - pageCountBefore)
+                    linkDestinations?.readLinks(on: newPageIndices.compactMap(document.page(at:)))
+                }
                 continue
             }
             // Links get other pages, which the destinations read before do not know: restored last, those would empty

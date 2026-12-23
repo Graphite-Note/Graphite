@@ -6,8 +6,8 @@
  *              why a typed name cannot be used, and what Return, Escape and clicking elsewhere do.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -61,9 +61,13 @@ protocol FileTreeNaming: AnyObject {
     /// An item gets another name or folder, told before it has it: the Mac's tree keeps a renamed item highlighted, and leaves
     /// nothing highlighted where one was moved away.
     func itemIsMoved(_ path: VaultPath, to newPath: VaultPath)
+    /// Another vault is about to open: a name being typed is kept as when the field is left by a click elsewhere, and this
+    /// returns once the item has it.
+    func keepNameBeingTyped() async
 }
 
 extension FileTreeNaming {
+    func keepNameBeingTyped() async {}
     func itemLeftItsFolder(_ path: VaultPath) {}
     func itemIsMoved(_ path: VaultPath, to newPath: VaultPath) {}
 }

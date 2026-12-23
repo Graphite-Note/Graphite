@@ -5,7 +5,7 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 23/12/2026
  */
 
@@ -122,6 +122,8 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private(set) var nodesByPath: [VaultPath: FileTreeNode] = [:]
     /// A rename or a new item named in a row (`MacFileTreeNaming.swift`).
     var namingPhase = FileTreeNamingPhase.idle
+    /// Making or renaming the item named last.
+    var workOfLatestNaming: Task<Void, Never>?
     /// While a name is typed the rows stay as they are, so a listing does not take the field away: the latest
     /// state and the folders listed meanwhile are shown once the field is left.
     private var stateHeldWhileNaming: State?

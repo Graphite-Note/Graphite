@@ -5,7 +5,7 @@
  * Description: The line-oriented scanner that finds what the editor styles, and the block state from line to line.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
+ * Version: 0.19
  * Date: 23/12/2026
  */
 
@@ -801,8 +801,8 @@ enum MarkdownStyleScannerPattern: String, StaticPatternSet {
     case inlineDisplayMath = #"(?<![\\$])\$\$(?:[^$\n\\]|\\.)+?\$\$"#
     case wikilink = #"(!?)\[\[[^\]\n]+\]\]"#
     case footnoteDefinition = #"^ {0,3}\[\^[^\]\s]+\]:"#
-    /// The text's brackets pair up (`[text [inner] more](address)`), as in the renderer.
-    case markdownLink = #"(!?)\[((?:[^\[\]\\\n]|\\.|\[[^\[\]\n]*\])*)\]\((?:[^()\n]|\([^()\n]*\))*\)"#
+    /// The text's brackets pair up (`[text [inner] more](address)`), as in the renderer, and it may hold `![[a.png]]`.
+    case markdownLink = #"(!?)\[((?:[^\[\]\\\n]|\\.|\[[^\[\]\n]*\]|(?<=!)\[\[[^\[\]\n]+\]\])*)\]\((?:[^()\n]|\([^()\n]*\))*\)"#
     /// A single `~` inside is text, as in the reading view, and so is a `~~` between spaces.
     case strikethrough = #"(?<!(?<!\\)(?:\\\\){0,8}\\)~~(?![\s~])(?:[^~\n]|~(?!~)|(?<=[ \t])~~(?=[ \t]))+?(?<!\s)(?<!(?<!\\)(?:\\\\){0,8}\\)~~"#
     /// A single `=` inside is text, as in the reading view (`==F = ma==`), and so is a `==` between spaces.

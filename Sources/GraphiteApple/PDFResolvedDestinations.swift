@@ -6,8 +6,8 @@
  *              another version of the file put in the place of a document's pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
@@ -20,17 +20,20 @@ import PDFKit
 /// first page: a moved page's bookmark or table-of-contents entry would open page 1.
 /// Resolving them first keeps them on their page wherever it moves. An outline entry
 /// whose page is removed is removed with it (an entry with children keeps them and loses
-/// only its destination), and a link to a removed page loses its destination.
+/// only its destination), and a link to a removed page loses its destination, as do an entry and a link of a page the file
+/// never held.
 struct ResolvedDestinations {
     private struct OutlineTarget {
         let item: PDFOutline
-        let page: PDFPage
+        /// Nil for an entry of a page the file does not hold, which PDFKit writes as one of the first page.
+        let page: PDFPage?
         let destination: PDFDestination
     }
 
     private struct LinkTarget {
         let annotation: PDFAnnotation
-        let page: PDFPage
+        /// Nil for a link to a page the file does not hold, which PDFKit writes as one to the first page.
+        let page: PDFPage?
         let destination: PDFDestination
     }
 
@@ -42,17 +45,21 @@ struct ResolvedDestinations {
         if includesOutline, let root = document.outlineRoot {
             var pendingItems: [PDFOutline] = (0..<root.numberOfChildren).reversed().compactMap { childIndex in root.child(at: childIndex) }
             while let item = pendingItems.popLast() {
-                if let destination = item.destination, let page = destination.page {
-                    outlineTargets.append(OutlineTarget(item: item, page: page, destination: destination))
+                if let destination = item.destination {
+                    outlineTargets.append(OutlineTarget(item: item, page: destination.page, destination: destination))
                 }
                 pendingItems.append(contentsOf: (0..<item.numberOfChildren).reversed().compactMap { childIndex in item.child(at: childIndex) })
             }
         }
-        guard includesLinks else { return }
-        for pageIndex in 0..<document.pageCount {
-            for annotation in document.page(at: pageIndex)?.annotations ?? [] where annotation.type == "Link" {
-                guard let destination = annotation.destination ?? (annotation.action as? PDFActionGoTo)?.destination, let page = destination.page else { continue }
-                linkTargets.append(LinkTarget(annotation: annotation, page: page, destination: destination))
+        if includesLinks { readLinks(on: (0..<document.pageCount).compactMap(document.page(at:))) }
+    }
+
+    /// Reads where the links of the pages lead too.
+    mutating func readLinks(on pages: [PDFPage]) {
+        for page in pages {
+            for annotation in PDFPageManager.links(on: page) {
+                guard let destination = annotation.linkDestination else { continue }
+                linkTargets.append(LinkTarget(annotation: annotation, page: destination.page, destination: destination))
             }
         }
     }
@@ -62,10 +69,10 @@ struct ResolvedDestinations {
     func restore(in document: PDFDocument, replacements: [ObjectIdentifier: PDFPage] = [:]) {
         // Children first, so a parent whose children were all removed is seen without them.
         for target in outlineTargets.reversed() {
-            let page = replacements[ObjectIdentifier(target.page)] ?? target.page
-            if Self.contains(page, in: document) {
+            let page = target.page.map { page in replacements[ObjectIdentifier(page)] ?? page }
+            if let page, Self.contains(page, in: document) {
                 if target.item.destination?.page !== page { target.item.destination = Self.destination(copying: target.destination, on: page) }
-            } else if target.item.numberOfChildren == 0 {
+            } else if page != nil, target.item.numberOfChildren == 0 {
                 target.item.removeFromParent()
             } else {
                 target.item.action = nil
@@ -73,20 +80,12 @@ struct ResolvedDestinations {
             }
         }
         for target in linkTargets {
-            let currentDestination = target.annotation.destination ?? (target.annotation.action as? PDFActionGoTo)?.destination
-            let page = replacements[ObjectIdentifier(target.page)] ?? target.page
-            if Self.contains(page, in: document) {
-                guard currentDestination?.page !== page else { continue }
-                let destination = Self.destination(copying: target.destination, on: page)
-                if target.annotation.action is PDFActionGoTo {
-                    target.annotation.action = PDFActionGoTo(destination: destination)
-                } else {
-                    target.annotation.destination = destination
-                }
-            } else {
-                if target.annotation.action is PDFActionGoTo { target.annotation.action = nil }
-                target.annotation.destination = nil
+            let page = target.page.map { page in replacements[ObjectIdentifier(page)] ?? page }
+            guard let page, Self.contains(page, in: document) else {
+                target.annotation.leadLink(to: nil)
+                continue
             }
+            if target.annotation.linkDestination?.page !== page { target.annotation.leadLink(to: Self.destination(copying: target.destination, on: page)) }
         }
     }
 

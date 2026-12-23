@@ -304,7 +304,7 @@ private struct MathSnippetAnswer {
         var match: Match
         switch snippet.trigger {
         case .selection:
-            guard press.selection.length > 0 else { return nil }
+            guard press.selection.length > 0, place().holdsAll(of: press.selection) else { return nil }
             match = Match(start: press.selection.location, end: cursor, input: .text(selectedText().text))
         case .text(let trigger, let units):
             match = Match(start: cursor + typed.utf16.count - units.count, end: cursor, input: .text(trigger))

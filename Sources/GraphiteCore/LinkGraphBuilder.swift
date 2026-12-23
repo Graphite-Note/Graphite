@@ -33,11 +33,15 @@ public struct LinkGraphBuilder: Sendable {
     /// The place of the node with this identifier.
     public func index(of identifier: String) -> Int? { indexByIdentifier[identifier] }
 
-    /// The place of the node of a link target without a file, added when it is new.
+    /// The place of the node of a link target without a file, added when it is new. `[[New idea]]` and `[x](New%20idea.md)`
+    /// lead to the same note, so it is named without its `.md`, as Obsidian names it.
     public mutating func indexOfUnresolvedTarget(_ target: String) -> Int {
-        let key = target.lowercased()
+        let noteEnding = ".md"
+        let isWrittenWithEnding = target.count > noteEnding.count && target.suffix(noteEnding.count).lowercased() == noteEnding
+        let name = isWrittenWithEnding ? String(target.dropLast(noteEnding.count)) : target
+        let key = name.lowercased()
         if let index = indexByUnresolvedKey[key] { return index }
-        let index = indexAfterAdding(GraphNode(id: target, kind: .unresolved))
+        let index = indexAfterAdding(GraphNode(id: name, kind: .unresolved))
         indexByUnresolvedKey[key] = index
         return index
     }

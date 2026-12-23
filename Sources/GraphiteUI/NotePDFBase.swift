@@ -7,8 +7,8 @@
  *              end between (a row of cards, a list item, a table row).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 26/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -41,12 +41,17 @@ struct PrintedBase: Sendable {
 struct PrintedBaseKey: Hashable, Sendable {
     let source: BaseSource
     let viewName: String?
+    /// The embedded note the base is written in, which its `this` is; nil in a callout of the printed note itself.
+    let embeddedNote: VaultPath?
 }
 
 extension EnvironmentValues {
     /// The bases inside a printed block's callouts and embedded notes, run before drawing;
     /// nil on screen, where each base runs itself. One missing from it prints as its name.
     @Entry var printedNestedBases: [PrintedBaseKey: PrintedBase]? = nil
+
+    /// The embedded note whose blocks are drawn; nil for the blocks of the printed note itself.
+    @Entry var printedEmbeddedNote: VaultPath? = nil
 }
 
 enum NotePDFBases {
@@ -71,36 +76,36 @@ enum NotePDFBases {
     }
 
     /// The bases inside the callouts and embedded notes of `block`, at any depth, each run
-    /// with the note it is written in as `this`. A base the paper cannot show is left out
-    /// and prints as its name. The same base in two embedded notes is run once, with the
-    /// first note as `this`, as the lookup has only what the block says.
+    /// with the note it is written in as `this`, so once for each embedded note that shows the
+    /// same base. A base the paper cannot show is left out and prints as its name.
     @MainActor
     static func nested(in block: RenderedBlock, note: VaultPath, vault: ReadingVault, layoutWidth: CGFloat) async -> [PrintedBaseKey: PrintedBase] {
         var bases: [PrintedBaseKey: PrintedBase] = [:]
         var tried: Set<PrintedBaseKey> = []
-        for (key, baseNote) in nestedBaseKeys(in: block, note: note) where tried.insert(key).inserted {
+        for key in nestedBaseKeys(in: block, embeddedNote: nil) where tried.insert(key).inserted {
             guard !Task.isCancelled else { return bases }
-            bases[key] = await printed(key.source, viewName: key.viewName, note: baseNote, vault: vault, layoutWidth: layoutWidth)
+            bases[key] = await printed(key.source, viewName: key.viewName, note: key.embeddedNote ?? note, vault: vault, layoutWidth: layoutWidth)
         }
         return bases
     }
 
-    /// The bases inside a callout's or an embedded note's blocks, with the note each is in.
-    static func nestedBaseKeys(in block: RenderedBlock, note: VaultPath) -> [(key: PrintedBaseKey, note: VaultPath)] {
+    /// The bases inside a callout's or an embedded note's blocks. `embeddedNote` is the embedded note `block` is in; nil in
+    /// the printed note itself.
+    static func nestedBaseKeys(in block: RenderedBlock, embeddedNote: VaultPath?) -> [PrintedBaseKey] {
         switch block {
-        case .callout(_, _, _, _, let body): body.flatMap { inner in baseKeys(in: inner, note: note) }
-        case .transclusion(_, let path, _, let body): body.flatMap { inner in baseKeys(in: inner, note: path) }
+        case .callout(_, _, _, _, let body): body.flatMap { inner in baseKeys(in: inner, embeddedNote: embeddedNote) }
+        case .transclusion(_, let path, _, let body): body.flatMap { inner in baseKeys(in: inner, embeddedNote: path) }
         case .properties, .markdown, .displayMath, .heading, .video, .audio, .pdf, .base, .baseFile, .missingEmbed, .missingSection, .image,
              .footnotes, .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo, .pictureRow, .documentCard:
             []
         }
     }
 
-    private static func baseKeys(in block: RenderedBlock, note: VaultPath) -> [(key: PrintedBaseKey, note: VaultPath)] {
+    private static func baseKeys(in block: RenderedBlock, embeddedNote: VaultPath?) -> [PrintedBaseKey] {
         switch block {
-        case .base(_, let yaml): [(PrintedBaseKey(source: .inline(yaml), viewName: nil), note)]
-        case .baseFile(_, let path, let viewName): [(PrintedBaseKey(source: .file(path), viewName: viewName), note)]
-        case .callout, .transclusion: nestedBaseKeys(in: block, note: note)
+        case .base(_, let yaml): [PrintedBaseKey(source: .inline(yaml), viewName: nil, embeddedNote: embeddedNote)]
+        case .baseFile(_, let path, let viewName): [PrintedBaseKey(source: .file(path), viewName: viewName, embeddedNote: embeddedNote)]
+        case .callout, .transclusion: nestedBaseKeys(in: block, embeddedNote: embeddedNote)
         case .properties, .markdown, .displayMath, .heading, .video, .audio, .pdf, .missingEmbed, .missingSection, .image, .footnotes,
              .pluginCodeBlock, .pluginSection, .diagram, .webFrame, .webVideo, .pictureRow, .documentCard:
             []

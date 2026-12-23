@@ -48,6 +48,15 @@ public enum MarkdownFenceSyntax {
         return ListItemContainers.containerColumn(ofLineAt: lineStart, quoteDepth: quoteDepth, in: text)
     }
 
+    /// The content column of the list item holding the fence on the line that starts at `lineStart`, 0 outside lists; nil
+    /// when the line is indented too far in it to be a fence.
+    public static func containerColumn(ofFenceOnLineAt lineStart: Int, in text: NSString) -> Int? {
+        let line = text.substring(with: text.lineRange(for: NSRange(location: lineStart, length: 0)))
+        let quoteDepth = MarkdownQuoteSyntax.markersRemoved(from: line).depth
+        guard ListItemContainers.allowsFence(on: line, startingAt: lineStart, quoteDepth: quoteDepth, in: text) else { return nil }
+        return containerColumn(ofFenceOn: line, startingAt: lineStart, quoteDepth: quoteDepth, in: text)
+    }
+
     /// Columns a fence may be indented past the content column of its container: the
     /// list item holding it, or column 0 outside lists. Indented further, a fence line
     /// is indented code or paragraph text.

@@ -131,6 +131,19 @@ final class TabOverviewTests: XCTestCase {
         XCTAssertEqual(onlyRome.first?.tabCount, 1)
     }
 
+    /// The other side was called the right one also where it is below.
+    func testTheSidesOfASplitOneAboveTheOtherAreCalledTopAndBottom() async throws {
+        let bed = try await TabTestBed.make(notes: ["Waves", "Optics"], for: self)
+        bed.workspace.splitDown()
+        bed.workspace.moveTabToOtherGroup(bed.tabs[1])
+        XCTAssertEqual(TabOverviewSection.sections(of: bed.workspace.layout, matching: "", title: bed.workspace.title(ofTab:)).map(\.title), ["Top", "Bottom"])
+        XCTAssertEqual(bed.workspace.openOnOtherSideTitle, "Open Above")
+        bed.workspace.activateTab(bed.tabs[0])
+        XCTAssertEqual(bed.workspace.openOnOtherSideTitle, "Open Below")
+        bed.workspace.splitRight()
+        XCTAssertEqual(bed.workspace.openOnOtherSideTitle, "Open to the Right")
+    }
+
     func testCloseAllTabsNamesTheTabsOfBothSidesItClosesAndNoPinnedOne() async throws {
         let bed = try await TabTestBed.make(notes: ["Physics/Waves", "Physics/Optics", "History/Rome"], for: self)
         bed.workspace.moveTabToOtherGroup(bed.tabs[2])

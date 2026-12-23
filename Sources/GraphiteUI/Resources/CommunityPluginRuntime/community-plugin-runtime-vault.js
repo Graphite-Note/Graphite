@@ -5,8 +5,8 @@
  * Description: Obsidian's Vault, DataAdapter and FileManager for plugins, over Graphite's vault bridge.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 22/12/2026
+ * Version: 0.14
+ * Date: 23/12/2026
  */
 
 // Obsidian's vault for plugins: the file tree (`TFile`, `TFolder`), `Vault`, the low-level
@@ -17,7 +17,7 @@
 
     const runtime = globalScope.GraphitePluginRuntime;
     const exportedApi = runtime.obsidianModule;
-    const { Events, normalizePath, arrayBufferToBase64, base64ToArrayBuffer, parseYaml, stringifyYaml, getFrontMatterInfo } = exportedApi;
+    const { Events, normalizePath, arrayBufferToBase64, base64ToArrayBuffer, parseYaml, getFrontMatterInfo } = exportedApi;
     const { composedPath, hostBridge } = runtime;
     const noBreakSpacePattern = /[\u00A0\u202F]/;
 
@@ -38,10 +38,13 @@
             this.stat = stat || { ctime: 0, mtime: 0, size: 0 };
             this.updateNameParts();
         }
+        /// The extension is in small letters, as in Obsidian, however the file writes it: plugins ask for "png" and "md",
+        /// and a camera's picture is "IMG_0231.JPG".
         updateNameParts() {
             const dotPosition = this.name.lastIndexOf('.');
-            this.basename = dotPosition > 0 ? this.name.slice(0, dotPosition) : this.name;
-            this.extension = dotPosition > 0 ? this.name.slice(dotPosition + 1) : '';
+            const hasExtension = dotPosition > 0 && dotPosition < this.name.length - 1;
+            this.basename = hasExtension ? this.name.slice(0, dotPosition) : this.name;
+            this.extension = hasExtension ? this.name.slice(dotPosition + 1).toLowerCase() : '';
         }
     }
 
@@ -832,14 +835,18 @@
                 || !runtime.isWritableInWikilink(metadataCache.fileToLinktext(file, sourcePath, true));
             const linktext = metadataCache.fileToLinktext(file, sourcePath, !useMarkdownLinks);
             const subpathText = subpath || '';
+            const isWithinNote = file.path === sourcePath && subpathText !== '';
             // A link, never an embed, whatever the file: as in Obsidian, the plugin adds the `!` it wants
             // (Importer embeds a database's base as `!` and this link).
             if (useMarkdownLinks) {
-                const markdownPath = encodeURI(linktext.endsWith('.md') || file.extension !== 'md' ? linktext : linktext + '.md').replace(/\(/g, '%28').replace(/\)/g, '%29')
+                const markdownPath = isWithinNote ? '' : encodeURI(linktext).replace(/\(/g, '%28').replace(/\)/g, '%29')
                     .replace(/#/g, '%23');
                 return '[' + (alias || file.basename) + '](' + markdownPath + encodeURI(subpathText) + ')';
             }
-            return '[[' + linktext + subpathText + (alias ? '|' + alias : '') + ']]';
+            const target = isWithinNote ? subpathText : linktext + subpathText;
+            // A name that differs from the link by its capitals alone is the link.
+            if (alias && alias.toLowerCase() === target.toLowerCase()) return '[[' + alias + ']]';
+            return '[[' + target + (alias ? '|' + alias : '') + ']]';
         }
 
         /// Where an attachment named `filename` goes for the note at `sourcePath`, from the
@@ -868,20 +875,22 @@
         }
 
         /// Obsidian's `processFrontMatter`: the frontmatter as an object, changed in place by
-        /// `transform`, then written back. An unchanged object leaves the note untouched.
+        /// `transform`, then written back (`yamlWithChanges`). An unchanged object leaves the note untouched, and a file that
+        /// is no note is left alone, as in Obsidian: properties written into a canvas or a base would break it.
         async processFrontMatter(file, transform, options) {
+            if (file.extension !== 'md') return;
             await this.vault.adapter.process(this.vault.pathOf(file), (existingText) => {
                 const information = getFrontMatterInfo(existingText);
-                const frontmatter = (information.exists ? parseYaml(information.frontmatter) : null) || {};
+                const written = information.exists ? parseYaml(information.frontmatter) : null;
+                const frontmatter = written && typeof written === 'object' ? written : {};
                 const before = JSON.stringify(frontmatter);
                 transform(frontmatter);
                 if (JSON.stringify(frontmatter) === before) return existingText;
-                const lineEnding = existingText.includes('\r\n') ? '\r\n' : '\n';
-                const yaml = Object.keys(frontmatter).length === 0 ? '' : stringifyYaml(frontmatter).replace(/\n/g, lineEnding);
-                if (information.exists) {
-                    const openingEnd = information.from;
-                    return existingText.slice(0, openingEnd) + yaml + existingText.slice(information.to);
-                }
+                const lineEnding = /^[^\n]*\r\n/.test(existingText) ? '\r\n' : '\n';
+                const yaml = runtime.yamlWithChanges(information.frontmatter, JSON.parse(before), frontmatter, lineEnding);
+                // Without a property left the block goes, as in Obsidian.
+                if (yaml.trim() === '') return existingText.slice(information.contentStart);
+                if (information.exists) return existingText.slice(0, information.from) + yaml + existingText.slice(information.to);
                 return '---' + lineEnding + yaml + '---' + lineEnding + existingText;
             }, options);
         }

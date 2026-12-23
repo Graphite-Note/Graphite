@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -211,6 +211,10 @@ extension WorkspaceModel {
     /// other notes are written only if they did not change since they were read. Notes
     /// that could not be renamed are reported and left as they were. Nothing is renamed while the vault is still being read.
     func renameProperty(_ key: String, to newKey: String) async {
+        await vaultChangesAskedFor.including { await planPropertyRename(key, to: newKey) }
+    }
+
+    private func planPropertyRename(_ key: String, to newKey: String) async {
         guard let store, let index else { return }
         // Another vault may open meanwhile: this one's folder stays accessible until its last note is written.
         let folderAccess = folderAccess
@@ -221,6 +225,13 @@ extension WorkspaceModel {
         guard newName != key else { return }
         do {
             guard let paths = try await pathsOfNotesToRename(key, in: store, index: index) else { return }
+            // Graphite does not quit between two of them: half of the notes would keep the old name.
+            await changingSeveralFiles { await renameProperty(key, to: newName, in: paths, of: store) }
+        } catch { errorMessage.report(error) }
+    }
+
+    private func renameProperty(_ key: String, to newName: String, in paths: [VaultPath], of store: VaultStore) async {
+        do {
             var renamedPaths: [VaultPath] = []
             var unchangedNotes: [(path: VaultPath, reason: String)] = []
             for path in paths {
@@ -306,6 +317,9 @@ extension WorkspaceModel {
             choices: { key in book.choices(forKey: key, in: store) },
             save: { [weak self] key, set in
                 do { try await book.save(set, forKey: key, in: store) } catch { self?.errorMessage.report(error) }
+            },
+            change: { [weak self] key, change in
+                do { try await book.change(choicesForKey: key, in: store, by: change) } catch { self?.errorMessage.report(error) }
             },
             copy: { [weak self] oldName, newName in
                 do { try await book.copyChoices(from: oldName, to: newName, in: store) } catch { self?.errorMessage.report(error) }

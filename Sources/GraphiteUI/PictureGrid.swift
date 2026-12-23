@@ -6,8 +6,8 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -93,6 +93,7 @@ private struct PictureGridTile: View {
     let source: PictureGridTileSource
     @Environment(\.readingImageActions) private var imageActions
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
     @State private var picture: PictureGridPicture?
     @State private var thumbnail: ReadingThumbnail?
     @State private var didFail = false
@@ -110,7 +111,11 @@ private struct PictureGridTile: View {
                 .fill(.quaternary.opacity(0.5))
                 .overlay {
                     if let thumbnail {
-                        Image(decorative: thumbnail.image, scale: 1).resizable().scaledToFill().transition(.opacity)
+                        Image(decorative: thumbnail.image, scale: 1).resizable().scaledToFill()
+                            .background {
+                                if PicturePage.isWhiteInWindow(isDrawing: thumbnail.isEditableDrawing, isWindowDark: colorScheme == .dark) { Color.white }
+                            }
+                            .transition(.opacity)
                     } else if didFail {
                         Image(systemName: "photo").foregroundStyle(.secondary)
                     }

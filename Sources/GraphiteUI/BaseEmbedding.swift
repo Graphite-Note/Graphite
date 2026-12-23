@@ -5,8 +5,8 @@
  * Description: What a base inside a note needs from the app, and the code block and embed views that show it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -70,8 +70,8 @@ struct BaseVaultAccess: Sendable {
 public struct BaseEmbedContext {
     public let store: VaultStore
     public let index: VaultIndex
-    /// The note containing the base; `this` in its formulas.
-    public let embeddingNote: VaultPath
+    /// The note the base is written in; `this` in its formulas.
+    public private(set) var embeddingNote: VaultPath
     /// Change it after vault files or the index change, so the bases run again.
     public let contentVersion: Int
     /// Which files changed for `contentVersion`, when known.
@@ -103,6 +103,14 @@ public struct BaseEmbedContext {
         self.modelCache = modelCache
         self.noteServices = noteServices
     }
+
+    /// What the bases of the note at `path` need where that note is shown inside another one or on a card: `this` is the
+    /// note they are written in, as in Obsidian, not the one around it.
+    func context(ofNoteEmbeddedAt path: VaultPath) -> BaseEmbedContext {
+        var embeddedNoteContext = self
+        embeddedNoteContext.embeddingNote = path
+        return embeddedNoteContext
+    }
 }
 
 private struct BaseEmbedContextKey: EnvironmentKey {
@@ -129,6 +137,7 @@ public struct BaseCodeBlockView: View {
     private let context: BaseEmbedContext?
     @Environment(\.baseEmbedContext) private var environmentContext
     @Environment(\.printedNestedBases) private var printedBases
+    @Environment(\.printedEmbeddedNote) private var printedEmbeddedNote
 
     public init(yaml: String, context: BaseEmbedContext? = nil) {
         self.yaml = yaml
@@ -138,7 +147,7 @@ public struct BaseCodeBlockView: View {
     public var body: some View {
         if let printedBases {
             // On paper, inside a callout or an embedded note: run before drawing.
-            NotePDFNestedBaseView(base: printedBases[PrintedBaseKey(source: .inline(yaml), viewName: nil)], name: "Base")
+            NotePDFNestedBaseView(base: printedBases[PrintedBaseKey(source: .inline(yaml), viewName: nil, embeddedNote: printedEmbeddedNote)], name: "Base")
         } else if let activeContext = context ?? environmentContext {
             EmbeddedBaseView(yaml: yaml, embeddingNote: activeContext.embeddingNote, store: activeContext.store, index: activeContext.index,
                              contentVersion: activeContext.contentVersion, contentChange: activeContext.contentChange,
@@ -165,6 +174,7 @@ public struct BaseFileEmbedView: View {
     private let openWithoutContext: ((VaultPath) -> Void)?
     @Environment(\.baseEmbedContext) private var environmentContext
     @Environment(\.printedNestedBases) private var printedBases
+    @Environment(\.printedEmbeddedNote) private var printedEmbeddedNote
 
     public init(path: VaultPath, viewName: String?, context: BaseEmbedContext? = nil, openWithoutContext: ((VaultPath) -> Void)? = nil) {
         self.path = path
@@ -176,7 +186,8 @@ public struct BaseFileEmbedView: View {
     public var body: some View {
         if let printedBases {
             // On paper, inside a callout or an embedded note: run before drawing.
-            NotePDFNestedBaseView(base: printedBases[PrintedBaseKey(source: .file(path), viewName: viewName)], name: path.name)
+            NotePDFNestedBaseView(base: printedBases[PrintedBaseKey(source: .file(path), viewName: viewName, embeddedNote: printedEmbeddedNote)],
+                                  name: path.name)
         } else if let activeContext = context ?? environmentContext {
             EmbeddedBaseView(basePath: path, viewName: viewName, embeddingNote: activeContext.embeddingNote, store: activeContext.store, index: activeContext.index,
                              contentVersion: activeContext.contentVersion, contentChange: activeContext.contentChange,

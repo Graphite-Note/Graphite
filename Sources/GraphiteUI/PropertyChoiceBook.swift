@@ -45,6 +45,16 @@ final class PropertyChoiceBook {
         readStore = ObjectIdentifier(store)
     }
 
+    /// Changes the property's choices as the file has them now, and nothing for a property that is plain text by now: a
+    /// colour panel left open hands back a colour long after its row was drawn, and the choices may have changed since.
+    func change(choicesForKey key: String, in store: VaultStore, by change: @escaping @Sendable (PropertyChoiceSet) -> PropertyChoiceSet) async throws {
+        list = try await store.updatePropertyChoices { written in
+            guard let choices = written.choices(forKey: key) else { return }
+            written.setChoices(change(choices), forKey: key)
+        }
+        readStore = ObjectIdentifier(store)
+    }
+
     /// Writes the property's choices, or none, into the file, keeping what another build or device wrote meanwhile.
     /// A set made while the file had not been read holds none of the choices the property has there: it is not written
     /// over them, and the file's show instead.
@@ -77,6 +87,8 @@ struct PropertyChoiceAccess {
     let choices: (String) -> PropertyChoiceSet?
     /// Gives the property these choices, or none.
     let save: (String, PropertyChoiceSet?) async -> Void
+    /// Changes the property's choices as they are when it is called.
+    var change: (_ key: String, _ change: @escaping @Sendable (PropertyChoiceSet) -> PropertyChoiceSet) async -> Void = { _, _ in }
     /// Gives a property renamed in one note the choices of its old name, which the vault's other notes still use.
     let copy: (_ oldName: String, _ newName: String) async -> Void
     /// Reads the file again.

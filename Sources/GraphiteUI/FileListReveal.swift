@@ -2,12 +2,12 @@
  * File: FileListReveal.swift
  * --------------------------
  * Layer: UI
- * Description: Scrolls the file list to a file once its row is in the list, and on a phone once more when the list has
+ * Description: Scrolls the file list to a file once the list draws its row, and on a phone once more when the list has
  *              come to rest in front of the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import GraphiteCore
@@ -18,6 +18,9 @@ import SwiftUI
 /// Until 2026-12-22 the list was scrolled ten times, 100 ms apart, whether the row was there or not: each time laid the list
 /// out again, about a third of the main thread's time in the slide that opens a note, the list was pulled back from a person
 /// who scrolled meanwhile, and a file in a folder far down the list, whose row had never been on screen, was not reached.
+/// The list is asked to scroll only after the update that drew the row: a list drops a scroll to a row it has not drawn yet,
+/// and until 2026-12-23 it was asked as soon as the row was among `FileTreeContents.shownRows` and once more on the next turn
+/// of the main queue, both of which can come before that update, so now and then the list opened the folders and stayed put.
 /// The Mac's outline view shows the file itself (`MacFileTree`).
 struct FileListReveal: ViewModifier {
     let contents: FileTreeContents
@@ -42,45 +45,56 @@ struct FileListReveal: ViewModifier {
         let isListShown: Bool
     }
 
+    /// Where the file asked for stands in the list as it is drawn: read in the body, so it changes in the update that draws
+    /// the list's rows and not before it.
+    private struct DrawnPlace: Equatable {
+        let request: Request
+        let hasRow: Bool
+        let listArrivalCount: Int
+    }
+
+    private var request: Request { Request(path: fileToReveal, isListShown: isListShown) }
+
+    private var drawnPlace: DrawnPlace {
+        DrawnPlace(request: request, hasRow: fileToReveal.map(contents.isShown) ?? false, listArrivalCount: contents.listArrivalCount)
+    }
+
     func body(content: Content) -> some View {
         #if os(macOS)
         content
         #else
         content
-            .task(id: Request(path: fileToReveal, isListShown: isListShown)) {
+            .task(id: request) {
                 guard let path = fileToReveal, isListShown else { return }
-                guard await bringsRow(of: path) else {
-                    if !Task.isCancelled { fileToReveal = nil }
-                    return
-                }
-                scroll(to: path)
-                // A row listed just now is in the list after its next update.
-                DispatchQueue.main.async {
-                    guard fileToReveal == path else { return }
-                    scroll(to: path)
-                    if !slidesToFront || isListAtRest { fileToReveal = nil }
-                }
+                if await !bringsRow(of: path), !Task.isCancelled { fileToReveal = nil }
             }
             .onAppear { isListAtRest = isListShown }
-            .onChange(of: isListShown) { if !isListShown { isListAtRest = false } }
-            .onChange(of: contents.listArrivalCount) {
-                isListAtRest = true
-                // A file whose folders are still being listed is scrolled to when its row comes.
-                guard let path = fileToReveal, contents.isShown(path) else { return }
-                scroll(to: path)
-                fileToReveal = nil
+            .onChange(of: drawnPlace) { previousPlace, place in
+                if place.listArrivalCount != previousPlace.listArrivalCount {
+                    isListAtRest = true
+                } else if !place.request.isListShown {
+                    isListAtRest = false
+                }
+                if let path = place.request.path, place.request.isListShown, place.hasRow { scrollToDrawnRow(of: path) }
             }
         #endif
     }
 
-    /// Whether the list has the file's row, its folders listed for it where it had none.
+    /// Scrolls on the next turn of the main queue: the row is drawn, and by then the list has laid its new rows out, so the
+    /// row comes to the middle rather than to where the rows' estimated heights would have put it.
+    private func scrollToDrawnRow(of path: VaultPath) {
+        DispatchQueue.main.async {
+            // Another file was asked for meanwhile, or Home took the list to its top.
+            guard fileToReveal == path else { return }
+            scrollProxy.scrollTo(path.rawValue, anchor: scrollsOnlyOffScreenRow ? nil : .center)
+            if !slidesToFront || isListAtRest { fileToReveal = nil }
+        }
+    }
+
+    /// Whether the file's row is in the list or on its way there, its folders listed for it where it had none.
     private func bringsRow(of path: VaultPath) async -> Bool {
         if contents.isShown(path) { return true }
         guard areFoldersOpen(path), await listFoldersAbove(path) else { return false }
         return await contents.hasRow(for: path, areFoldersOpen: areFoldersOpen)
-    }
-
-    private func scroll(to path: VaultPath) {
-        scrollProxy.scrollTo(path.rawValue, anchor: scrollsOnlyOffScreenRow ? nil : .center)
     }
 }

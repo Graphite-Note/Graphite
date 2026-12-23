@@ -6,8 +6,8 @@
  *              pressed through AppKit, and each menu's items chosen, changing the box's record as one step each.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -95,6 +95,26 @@ final class PDFMarkupTextFormatControlsTests: XCTestCase {
         let source = PDFMarkupTextFormatSource(session: fixture.session)
         let applyToBox = try XCTUnwrap(source.applyToBox, "The row formats the selected box.", file: file, line: line)
         formatStep(fixture, file: file, line: line) { applyToBox(item.change) }
+    }
+
+    /// The colour panel stays open while boxes are selected and left: a colour chosen in it goes to the box selected then,
+    /// or to the next new box, whatever was selected when it opened.
+    func testAChoiceMadeLaterGoesToTheBoxSelectedThen() throws {
+        let fixture = try XCTUnwrap(openedHarness)
+        fixture.choose(.textBox)
+        let openedWithoutABox = PDFMarkupTextFormatSource(session: fixture.session)
+        XCTAssertNil(openedWithoutABox.applyToBox)
+        let placed = try selectedBox(in: fixture)
+        let openedWithTheBox = PDFMarkupTextFormatSource(session: fixture.session)
+        let green = PDFTextColor(red: 0, green: 0.5, blue: 0)
+        let format = try XCTUnwrap(openedWithoutABox.applyToBox, "The box selected after the panel opened takes the colour.")
+        formatStep(fixture) { format(.color(green)) }
+        XCTAssertEqual(try box(fixture).leadingAttributes.color, green)
+
+        try fixture.drag(through: [CGPoint(x: 300, y: 100)])
+        XCTAssertNil(fixture.session.textBoxActivity.selection, "A click beside the box leaves it.")
+        XCTAssertNil(openedWithTheBox.applyToBox, "With no box selected the colour is for the next one: there is no box to miss.")
+        XCTAssertEqual(try box(fixture).name, placed.name)
     }
 
     /// Each control of the row's Text Box choices changes the selected box as one Format Text step. Its

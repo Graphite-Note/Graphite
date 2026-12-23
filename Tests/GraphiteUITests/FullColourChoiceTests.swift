@@ -8,14 +8,17 @@
  *              notebook's cover and paper, a property choice and the presentation's ink take any colour.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
+#if canImport(GraphiteTestSupport)
+import GraphiteTestSupport
+#endif
 @testable import GraphiteUI
 
 @MainActor
@@ -147,5 +150,39 @@ final class FullColourChoiceTests: XCTestCase {
         XCTAssertEqual(PropertyChoicePicker.shownColors(chosen: picked), PropertyChoiceColor.offered + [picked])
         XCTAssertEqual(PropertyChoicePicker.shownColors(chosen: .blue), PropertyChoiceColor.offered)
         XCTAssertEqual(picked.title, "Color #1a7f6b")
+    }
+
+    // MARK: Colours picked one after another
+
+    /// The Mac's colour panel stays open and hands back each colour picked to what it was opened for. The choices as they
+    /// were then were written each time, which took back what had been changed in the others since.
+    func testAColourPickedLaterKeepsWhatHappenedToTheOtherChoicesMeanwhile() async throws {
+        let store = VaultStore(root: try TemporaryVault.make(prefix: "Choices", for: self).root)
+        let book = PropertyChoiceBook()
+        try await book.save(.starting(style: .select, withValues: ["fiction", "poetry"]), forKey: "genre", in: store)
+        func pickForFiction(_ hex: String) async throws {
+            try await book.change(choicesForKey: "Genre", in: store) { choices in choices.recoloring("fiction", to: PropertyChoiceColor(name: hex)) }
+        }
+        try await pickForFiction("#1a7f6b")
+        try await book.change(choicesForKey: "genre", in: store) { choices in choices.recoloring("poetry", to: .red).adding("essay") }
+        try await pickForFiction("#aa3355")
+        let choices = try XCTUnwrap(book.choices(forKey: "genre", in: store)).choices
+        XCTAssertEqual(choices.map(\.value), ["fiction", "poetry", "essay"])
+        XCTAssertEqual(choices.map(\.color).prefix(2), [.custom(hex: "#aa3355"), .red])
+
+        // Neither a choice removed since nor a property that is text again comes back.
+        try await book.change(choicesForKey: "genre", in: store) { choices in choices.removing("fiction") }
+        try await pickForFiction("#123456")
+        XCTAssertEqual(book.choices(forKey: "genre", in: store)?.choices.map(\.value), ["poetry", "essay"])
+        try await book.save(nil, forKey: "genre", in: store)
+        try await pickForFiction("#123456")
+        XCTAssertNil(book.choices(forKey: "genre", in: store))
+    }
+
+    func testEveryColourPickedForACanvasIsKeptAmongTheFavourites() throws {
+        var storedPalette = Optional(try JSONEncoder().encode([PaletteColor(name: "red", hex: "#e93147")]))
+        let binding = Binding(get: { storedPalette }, set: { palette in storedPalette = palette })
+        for hex in ["#1a7f6b", "#aa3355"] { CanvasColorChooser.keep(hex: hex, in: binding) }
+        XCTAssertEqual(GraphitePreferences.colorPalette(decoding: storedPalette).map { color in color.hex.lowercased() }, ["#e93147", "#1a7f6b", "#aa3355"])
     }
 }

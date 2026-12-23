@@ -6,7 +6,7 @@
  *              on Map after a place's value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.9
+ * Version: 0.10
  * Date: 23/12/2026
  */
 
@@ -247,8 +247,8 @@ struct PropertyRow: View {
             pageLookValue
         } else if let choiceSet {
             PropertyChoiceValue(value: property.value.displayText, choiceSet: choiceSet, isEditable: isEditable, isPicking: $isPickingChoice,
-                                commit: commit) { updatedSet in
-                Task { await suggestions?.choices?.save(property.key, updatedSet) }
+                                commit: commit) { change in
+                Task { await suggestions?.choices?.change(property.key, change) }
             }
         } else if !isEditable, !isEmptyCheckbox, let shownText = PropertyRow.readOnlyText(of: property.value) {
             // Only shown, as in the phone's reading view: text rather than a field that cannot be typed in.

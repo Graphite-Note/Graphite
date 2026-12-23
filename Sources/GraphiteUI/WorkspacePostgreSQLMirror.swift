@@ -4,9 +4,9 @@
  * Layer: UI
  * Description: The PostgreSQL Mirror core plugin for the open vault: when copies start, retry and are refused.
  *
- * Authors: Félix Chevalier
- * Version: 0.4
- * Date: 04/11/2026
+ * Authors: Félix Chevalier, Bahey Shalash
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -36,6 +36,8 @@ final class PostgreSQLMirrorController {
     private(set) var status: Status = .idle
     /// The copies' delays and timings are counted on it.
     private let clock: any ApplicationClock
+    /// Each vault's last copy, by which a renamed vault's old rows are known; nil remembers none.
+    private let copyStore: MirroredVaultCopyStore?
     /// Reads the password when a copy starts, off the main thread; tests give their own.
     @ObservationIgnored var readPassword: @Sendable () -> String = { PostgreSQLPasswordStore().password() }
     /// Keeps the password in the keychain, or forgets it when it is empty; tests give their own.
@@ -50,8 +52,9 @@ final class PostgreSQLMirrorController {
     /// The one copy tried again when the wait after a failed copy ends.
     @ObservationIgnored private var retryCopy: Task<Void, Never>?
 
-    init(clock: any ApplicationClock) {
+    init(clock: any ApplicationClock, copyStore: MirroredVaultCopyStore? = nil) {
         self.clock = clock
+        self.copyStore = copyStore
     }
 
     /// Whether a copy waits for the vault to be still for `settleDelay`.
@@ -138,9 +141,11 @@ final class PostgreSQLMirrorController {
                 let password = await Task.detached(priority: .utility) { readPassword() }.value
                 let placePropertyNames = await Task.detached(priority: .utility) { PlacedNote.propertyNames(vaultRoot: source.vaultRoot) }.value
                 let declaredPropertyTypes = await source.store.propertyTypes()
-                let vault = MirroredVault(name: source.vaultName, declaredPropertyTypes: declaredPropertyTypes, placePropertyNames: placePropertyNames)
+                let vault = MirroredVault(name: source.vaultName, declaredPropertyTypes: declaredPropertyTypes, placePropertyNames: placePropertyNames,
+                                          lastCopy: copyStore?.lastCopy(for: source))
                 let report = try await mirror(for: source.configuration, password: password).copy(vault, from: source.index, rechecksDatabase: rechecksDatabase)
                 guard !Task.isCancelled else { return }
+                if report.didConnect, let vaultIdentifier = source.vaultIdentifier { copyStore?.setLastCopy(report.vaultCopy, ofVault: vaultIdentifier) }
                 status = .copied(report, finishedAt: .now)
             } catch is CancellationError {
                 return
@@ -211,8 +216,10 @@ extension WorkspaceModel {
         guard preferences.isEnabled(.postgreSQLMirror), preferences.postgreSQLMirrorConfiguration.missingSetting == nil, hasCompletedIndexScan,
               let index, let store, let root = folderAccess?.root, let currentVaultIdentifier,
               let vault = vaultLibrary.vault(withIdentifier: currentVaultIdentifier) else { return nil }
+        let otherVaultNames = vaultLibrary.vaults.filter { other in other.id != vault.id }.map(\.name)
         return PostgreSQLMirrorSource(vaultName: vault.name, index: index, store: store, vaultRoot: root,
-                                                     configuration: preferences.postgreSQLMirrorConfiguration)
+                                      configuration: preferences.postgreSQLMirrorConfiguration, vaultIdentifier: vault.id,
+                                      otherVaultNames: Set(otherVaultNames))
     }
 
     /// Says why the open vault is not copied when its folder name is another vault's too; nil when it may be copied.

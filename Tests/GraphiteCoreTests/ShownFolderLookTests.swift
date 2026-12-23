@@ -110,6 +110,60 @@ final class FolderLookReconciliationTests: XCTestCase {
         XCTAssertEqual(ShownFolderLook.resolve(stored: stored, finder: red, canWritePictures: true), .drawnByGraphite(stored), "Until it is written.")
     }
 
+    private let red = FinderFolderLook(tags: [FinderTag(name: "Red", color: .red)], iconMark: nil, hasCustomIconFlag: false, hasCustomIconFile: false)
+
+    private func redWithPicture() throws -> FolderStyle {
+        FolderStyle(color: .red, mark: .picture(FolderPicture(path: try VaultPath(".obsidian/graphite-folder-icons/0123456789abcdef.png"), layout: .onFolder)))
+    }
+
+    /// A folder's picture removed in Finder came back while the folder kept its color: it passed for one not written yet.
+    func testAPictureThatWasTheFoldersIconAndIsGoneWasRemovedInFinder() throws {
+        let stored = try redWithPicture()
+        XCTAssertEqual(FolderLookReconciliation.action(stored: stored, finder: red, canWritePictures: true, lastIcon: .samePicture),
+                       .adoptFinderLook(FolderStyle(color: .red)))
+        XCTAssertEqual(ShownFolderLook.resolve(stored: stored, finder: red, canWritePictures: true, lastIcon: .samePicture),
+                       .drawnByFinder(FolderStyle(color: .red)))
+        let purpleShade = FolderStyle(color: .indigo, mark: stored.mark)
+        let purple = FinderFolderLook(tags: [FinderTag(name: "Purple", color: .purple)], iconMark: nil, hasCustomIconFlag: false, hasCustomIconFile: false)
+        XCTAssertEqual(FolderLookReconciliation.action(stored: purpleShade, finder: purple, canWritePictures: true, lastIcon: .samePicture),
+                       .adoptFinderLook(FolderStyle(color: .indigo)), "Graphite's own shade stays.")
+        XCTAssertEqual(FolderLookReconciliation.action(stored: stored, finder: .plain, canWritePictures: true, lastIcon: .samePicture), .adoptFinderLook(nil))
+        XCTAssertEqual(ShownFolderLook.resolve(stored: stored, finder: .plain, canWritePictures: true, lastIcon: .samePicture), .plain)
+    }
+
+    /// Nothing known, iOS, or a flag cleared while the icon file is still there, as iOS leaves it: the picture stays.
+    func testAPictureIsKeptWhereItsRemovalIsNotCertain() throws {
+        let stored = try redWithPicture()
+        XCTAssertEqual(action(stored, red), .writeAttributes(stored))
+        XCTAssertEqual(FolderLookReconciliation.action(stored: stored, finder: red, canWritePictures: false, lastIcon: .samePicture), .none)
+        for (hasFlag, hasFile) in [(true, false), (false, true)] {
+            let half = FinderFolderLook(tags: red.tags, iconMark: nil, hasCustomIconFlag: hasFlag, hasCustomIconFile: hasFile)
+            XCTAssertEqual(FolderLookReconciliation.action(stored: stored, finder: half, canWritePictures: true, lastIcon: .samePicture), .writeAttributes(stored))
+        }
+    }
+
+    /// Another picture chosen on iPad or iPhone: the Mac kept showing the one before, as both are a custom icon to Finder.
+    func testAPictureChosenAfterTheOneGraphiteWroteIsWritten() throws {
+        let stored = try redWithPicture()
+        let withIcon = FinderFolderLook(tags: red.tags, iconMark: nil, hasCustomIconFlag: true, hasCustomIconFile: true)
+        XCTAssertEqual(FolderLookReconciliation.action(stored: stored, finder: withIcon, canWritePictures: true, lastIcon: .anotherPicture), .writeAttributes(stored))
+        XCTAssertEqual(ShownFolderLook.resolve(stored: stored, finder: withIcon, canWritePictures: true, lastIcon: .anotherPicture), .drawnByGraphite(stored))
+        XCTAssertEqual(action(stored, withIcon), .none)
+    }
+
+    /// What is remembered counts for the same folder only, and an icon Graphite did not write is never taken for its own.
+    func testAWrittenIconIsOfItsFolderAndItsFile() throws {
+        let picture = try XCTUnwrap(redWithPicture().picture), another = FolderPicture(path: picture.path, layout: .wholeIcon)
+        let files = FolderIconFiles(folderNumber: 7, iconFileNumber: 20)
+        let written = WrittenFolderIcon(picture, files: files, isWrittenHere: true)
+        XCTAssertEqual(written.lastIcon(besides: picture, files: FolderIconFiles(folderNumber: 7, iconFileNumber: nil)), .samePicture)
+        XCTAssertEqual(written.lastIcon(besides: picture, files: FolderIconFiles(folderNumber: 8, iconFileNumber: nil)), .unknown, "Another folder in its place.")
+        XCTAssertEqual(written.lastIcon(besides: another, files: files), .anotherPicture)
+        XCTAssertEqual(written.lastIcon(besides: another, files: FolderIconFiles(folderNumber: 7, iconFileNumber: 21)), .unknown, "An icon set in Finder since.")
+        XCTAssertEqual(WrittenFolderIcon(picture, files: files, isWrittenHere: false).lastIcon(besides: another, files: files), .unknown)
+        XCTAssertEqual(try JSONDecoder().decode(WrittenFolderIcon.self, from: JSONEncoder().encode(written)), written)
+    }
+
     /// Another color chosen in Finder or Files leaves the picture; a symbol chosen there replaces it.
     func testAnotherColorKeepsThePictureAndASymbolReplacesIt() throws {
         let picture = FolderPicture(path: try VaultPath(".obsidian/graphite-folder-icons/0123456789abcdef.png"), layout: .onFolder)

@@ -29,4 +29,13 @@ final class QuitSaveDecisionTests: XCTestCase {
         XCTAssertFalse(QuitBlockingReason.saveTooSlow.presentedMessage.isEmpty)
         XCTAssertTrue(QuitBlockingReason.saveFailed(errorDescription: "The file is locked.").presentedMessage.contains("The file is locked."))
     }
+
+    /// HUNT-1486: a disk that never answers refused every quit.
+    func testTheSecondRefusalInARowOffersQuittingAllTheSameAndSaysWhatGoes() {
+        XCTAssertFalse(QuitAnywayQuestion.isDue(afterRefusalsInARow: 1))
+        XCTAssertTrue(QuitAnywayQuestion.isDue(afterRefusalsInARow: 2))
+        let loss = "A file you pasted or dropped, which is not in the vault yet."
+        XCTAssertTrue(QuitAnywayQuestion(reason: .saveTooSlow, losses: [loss]).message.contains("Quitting now loses:\n• " + loss))
+        XCTAssertTrue(QuitAnywayQuestion(reason: .saveFailed(errorDescription: "The file is locked."), losses: []).message.contains("The file is locked."))
+    }
 }

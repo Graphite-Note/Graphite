@@ -5,8 +5,8 @@
  * Description: Obsidian's Workspace, leaves, views and editor for plugins.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.20
- * Date: 22/12/2026
+ * Version: 0.21
+ * Date: 23/12/2026
  */
 
 // Obsidian's workspace for plugins. Graphite's own tabs show notes and PDFs natively; the
@@ -66,19 +66,31 @@
             const position = typeof positionOrLine === 'number' ? { line: positionOrLine, ch: character || 0 } : positionOrLine;
             this.setSelection(position, position);
         }
-        processLines(read, write, isIgnoringEmpty) {
-            const lineStates = [];
-            for (let lineNumber = 0; lineNumber < this.lineCount(); lineNumber += 1) {
-                const line = this.getLine(lineNumber);
-                lineStates.push(isIgnoringEmpty && line.trim() === '' ? undefined : read(lineNumber, line));
+        /// The lines the selections cover, once each: never the whole note. An empty line is left out among several.
+        selectedLines(isIgnoringEmpty) {
+            const lines = new Set();
+            for (const { anchor, head } of this.listSelections()) {
+                for (let line = Math.min(anchor.line, head.line); line <= Math.max(anchor.line, head.line); line += 1) lines.add(line);
             }
+            const lineNumbers = Array.from(lines).sort((first, second) => first - second);
+            return isIgnoringEmpty && lineNumbers.length > 1 ? lineNumbers.filter((line) => this.getLine(line).trim() !== '') : lineNumbers;
+        }
+        processLines(read, write, isIgnoringEmpty = true) {
+            const values = this.selectedLines(isIgnoringEmpty).map((line) => ({ line, value: read(line, this.getLine(line)) }));
             const changes = [];
-            for (let lineNumber = 0; lineNumber < this.lineCount(); lineNumber += 1) {
-                if (lineStates[lineNumber] === undefined) continue;
-                const change = write(lineNumber, lineStates[lineNumber]);
+            for (const { line, value } of values) {
+                if (isIgnoringEmpty && value === null) continue;
+                const change = write(line, this.getLine(line), value);
                 if (change) changes.push(change);
             }
-            if (changes.length > 0) this.transaction({ changes });
+            if (changes.length === 0) return;
+            const [selection, ...otherSelections] = this.listSelections();
+            const [{ from, to, text }] = changes;
+            const isCursorAtLineStart = otherSelections.length === 0 && comparePositions(selection.anchor, selection.head) === 0
+                && selection.anchor.ch === 0 && selection.anchor.line === from.line;
+            // A cursor at the start of the line goes after what is written there, as the dash of a list.
+            const lengthChange = isCursorAtLineStart ? text.length - (to ? to.ch - from.ch : 0) : 0;
+            this.transaction(isCursorAtLineStart ? { changes, selection: { from: { line: from.line, ch: Math.max(lengthChange, 0) } } } : { changes });
         }
         /// The tag, link or web address at a position, as Obsidian finds it for context menus
         /// (`getClickableTokenAt`, undocumented): Tag Wrangler's editor menu reads it.
@@ -221,11 +233,16 @@
             const end = lineNumber + 1 < starts.length ? starts[lineNumber + 1] - 1 : this.text.length;
             return this.text.slice(starts[lineNumber], end).replace(/\r$/, '');
         }
+        /// As Obsidian counts: a line after the last is the end of the note (plugins write at `lineCount()` to add to its
+        /// end), a column that is no number the end of its line, one below 0 counted back from there.
         posToOffset(position) {
             const starts = this.computeLineStarts();
-            const lineNumber = Math.min(Math.max(position.line, 0), starts.length - 1);
-            const lineLength = this.getLine(lineNumber).length;
-            return starts[lineNumber] + Math.min(Math.max(position.ch, 0), lineLength);
+            if (position.line < 0) return 0;
+            if (position.line >= starts.length) return this.text.length;
+            const lineLength = this.getLine(position.line).length;
+            if (!Number.isFinite(position.ch)) return starts[position.line] + lineLength;
+            const column = position.ch < 0 ? Math.max(lineLength + position.ch, 0) : position.ch;
+            return Math.min(starts[position.line] + column, this.text.length);
         }
         offsetToPos(offset) {
             const starts = this.computeLineStarts();
@@ -332,9 +349,11 @@
                 changes.push({ from: this.posToOffset(selection.anchor), to: this.posToOffset(selection.head), text: transaction.replaceSelection });
             }
             // Every change is given in positions of the text before the transaction, so
-            // they are applied from the end of the note backwards.
-            changes.sort((firstChange, secondChange) => Math.min(secondChange.from, secondChange.to) - Math.min(firstChange.from, firstChange.to));
-            for (const change of changes) this.replaceOffsets(change.from, change.to, change.text);
+            // they are applied from the end of the note backwards. Of those that begin at one place, the one that replaces
+            // text goes first and what is inserted there keeps the order the plugin gave it.
+            const ordered = changes.map(({ from, to, text }, order) => ({ start: Math.min(from, to), end: Math.max(from, to), text, order }))
+                .sort((first, second) => second.start - first.start || second.end - first.end || second.order - first.order);
+            for (const change of ordered) this.replaceOffsets(change.start, change.end, change.text);
             if (transaction.selection) this.setSelection(transaction.selection.from, transaction.selection.to || transaction.selection.from);
             if (transaction.selections) this.setSelections(transaction.selections.map((range) => ({ anchor: range.from, head: range.to || range.from })));
         }
@@ -1347,7 +1366,7 @@
                 const anchor = fragment.createEl('a', { cls: destination ? 'internal-link' : 'internal-link is-unresolved', text: label, attr: { 'data-href': target, href: target } });
                 anchor.addEventListener('click', (event) => {
                     event.preventDefault();
-                    app.workspace.openLinkText(target, sourcePath, false);
+                    app.workspace.openLinkText(target, sourcePath, exportedApi.Keymap.isModEvent(event));
                 });
                 lastEnd = match.index + match[0].length;
             }

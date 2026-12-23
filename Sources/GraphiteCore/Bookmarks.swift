@@ -95,8 +95,9 @@ public struct Bookmark: Hashable, Sendable, Identifiable {
             guard let vaultPath else { return path ?? "" }
             let name = DocumentKind(path: vaultPath) == .markdown ? vaultPath.stem : vaultPath.name
             guard let subpath else { return name }
+            let place = TextColorMarkup.withoutMarkers(in: subpath)
             // The innermost heading of `#Parent#Child`, or the `^block`.
-            return name + " › " + (subpath.split(separator: "#").last.map(String.init) ?? subpath)
+            return name + " › " + (place.split(separator: "#").last.map(String.init) ?? place).trimmingCharacters(in: .whitespaces)
         case "folder": return vaultPath?.name ?? path ?? ""
         case "search": return query ?? ""
         case "url": return url ?? ""
@@ -110,6 +111,12 @@ public struct Bookmark: Hashable, Sendable, Identifiable {
         fields["path"] = .string(path.rawValue)
         if let subpath, !subpath.isEmpty { fields["subpath"] = .string(subpath.hasPrefix("#") ? subpath : "#" + subpath) }
         return Bookmark(fields: fields)
+    }
+
+    /// A heading of a note, written as Obsidian writes it: a `#` inside the heading (`C# basics`) would name a heading inside
+    /// another one, which Obsidian does not find.
+    public static func heading(_ heading: String, of path: VaultPath) -> Bookmark {
+        file(path, subpath: "#" + LinkCompletion.linkFragment(forHeading: heading))
     }
 
     public static func folder(_ path: VaultPath, at date: Date = .now) -> Bookmark {
@@ -199,6 +206,19 @@ public struct BookmarkList: Equatable, Sendable {
     /// The bookmark of a file (and heading or block), wherever it is.
     public func fileBookmark(for path: VaultPath, subpath: String? = nil) -> Bookmark? {
         allBookmarks.first { bookmark in bookmark.type == "file" && bookmark.vaultPath == path && bookmark.subpath == subpath }
+    }
+
+    /// The bookmark of a heading of a note, by the heading's text as written. Obsidian keeps the heading without the
+    /// characters a link cannot hold (`#Step 1 Setup` for `Step 1: Setup`), so the two are compared as a link and its
+    /// heading are. A path through another heading, `#Chapter#Exercises`, is a bookmark of that place and not found here.
+    public func headingBookmark(for path: VaultPath, heading: String) -> Bookmark? {
+        func key(of text: String) -> String { NotePreviewDocument.headingLinkKey(forAnchor: NotePreviewDocument.anchor(forHeading: text)) }
+        return allBookmarks.first { bookmark in
+            guard bookmark.type == "file", bookmark.vaultPath == path,
+                  let subpath = bookmark.subpath, subpath.hasPrefix("#"), !subpath.hasPrefix("#^") else { return false }
+            let bookmarkedHeading = String(subpath.dropFirst())
+            return bookmarkedHeading == heading || (!bookmarkedHeading.contains("#") && key(of: bookmarkedHeading) == key(of: heading))
+        }
     }
 
     public func folderBookmark(for path: VaultPath) -> Bookmark? {
