@@ -2,8 +2,11 @@
 
 ## 1.0.3
 
-### 2026-12-23 10:15
+### 2026-12-24 00:30
 
+- Fixed [iPad]: The library no longer has the sidebar beside it when Graphite starts sideways or is turned.
+- Changed [Mac]: Opening a PDF or a canvas is quicker, and Graphite uses a little less memory after starting.
+- Fixed: What's New opens after an update also when the getting-started tour was not finished.
 - Fixed: File Recovery and the sheet for conflicting versions show long notes from start to end, not an empty page.
 - Fixed: Ink, marks and text boxes stay where you put them in journals and cropped PDFs after you add, move or delete a page or a bookmark, also on notebook pages given a taller paper.
 - Fixed: Links to a part of a page in such a PDF still show that part, and its own bookmarks and links lead to the right place.
