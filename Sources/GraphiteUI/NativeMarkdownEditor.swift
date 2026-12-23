@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.96
- * Date: 22/12/2026
+ * Version: 0.98
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -186,6 +186,12 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         return textView
     }
 
+    /// The room it is offered: the editor scrolls inside it. SwiftUI otherwise measured the text view with every block
+    /// drawn in the note through Auto Layout at each update.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView container: MarkdownEditorContainerView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
     func updateUIView(_ container: MarkdownEditorContainerView, context: Context) {
         let coordinator = context.coordinator
         let covered = context.environment.phoneBarsCoveredInsets
@@ -246,7 +252,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         coordinator.refreshWidgets(for: LivePreviewWidgetSignature(environment: environment, accentHex: configuration.accentHex, notePath: session.path.rawValue),
                                    in: textView)
         let hasAppliedInsertion = coordinator.applyPendingInsertions(to: textView)
-        if !hasAppliedInsertion, session.text != coordinator.lastSynchronizedText, textView.markedTextRange == nil {
+        if !hasAppliedInsertion, !session.text.isExactly(coordinator.lastSynchronizedText), textView.markedTextRange == nil {
             // The file changed on disk, or properties were edited from a rendered view.
             coordinator.replaceText(with: session.text, in: textView)
         }
@@ -659,7 +665,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 _ = self.applyPendingInsertions(to: textView)
             }
             session.showTextFromElsewhere = { [weak self, weak textView] in
-                guard let self, let textView, textView.markedTextRange == nil, self.session.text != self.lastSynchronizedText else { return }
+                guard let self, let textView, textView.markedTextRange == nil, !self.session.text.isExactly(self.lastSynchronizedText) else { return }
                 self.replaceText(with: self.session.text, in: textView)
             }
             // UIKit reports `textViewDidChange` after its own edits and Graphite settles its
@@ -1303,7 +1309,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // The insertion settles its own change once it is complete.
             guard !isApplyingInsertion else { return }
             // Text taken from the session was typed in another window, or changed on disk: this window is not the one in use.
-            let isChangedHere = session.text == lastSynchronizedText
+            let isChangedHere = session.text.isExactly(lastSynchronizedText)
             settleTextChange(in: textView)
             publish(textView)
             // Typing can carry the cursor into code, as a fence's closing line does.
@@ -1612,7 +1618,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let text = currentSource(of: textView) as String
             // The session's text changed elsewhere, and the update that brings it here has not
             // run or is waiting out a composition; see `TextDifference.carryingEdit`.
-            if session.text != lastSynchronizedText, session.text != text {
+            if !session.text.isExactly(lastSynchronizedText), !session.text.isExactly(text) {
                 guard textView.markedTextRange == nil else { return }
                 let merged = TextDifference.carryingEdit(from: textBeforeComposition ?? lastSynchronizedText, published: lastSynchronizedText,
                                                          to: text, onto: session.text)

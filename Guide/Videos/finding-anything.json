@@ -1,0 +1,46 @@
+{
+ "topic": "finding-anything",
+ "title": "Finding anything",
+ "notes": ["1 Learn Graphite/Lesson 9 - Finding anything.md"],
+ "sources": ["Sources/GraphiteUI/SidebarSearchResultsField.swift", "Sources/GraphiteUI/QuickSwitcher.swift", "Sources/GraphiteUI/QuickSwitcherPhone.swift", "Sources/GraphiteUI/FileListPhoneSearch.swift"],
+ "ipad": {
+  "opens": "Start here.md",
+  "steps": [
+   {"wait": 1},
+   {"tap": {"label": "More"}},
+   {"wait": 1.2},
+   {"tap": {"label": "Quick Switcher…"}},
+   {"wait": 1.4},
+   {"type": "tomato"},
+   {"wait": 1.6},
+   {"tap": {"labelStart": "Tomato soup, "}},
+   {"wait": 2.2},
+   {"tap": {"label": "Search Notes"}},
+   {"wait": 1},
+   {"type": "lemon"},
+   {"wait": 2},
+   {"tap": {"labelStart": "Lemon cake"}},
+   {"wait": 2.4}
+  ]
+ },
+ "iphone": {
+  "opens": "Start here.md",
+  "steps": [
+   {"wait": 1},
+   {"tap": {"label": "Find Note"}},
+   {"wait": 1.2},
+   {"type": "tomato"},
+   {"wait": 1.6},
+   {"tap": {"labelStart": "Tomato soup, "}},
+   {"wait": 2},
+   {"tap": {"label": "Home"}},
+   {"wait": 1.4},
+   {"tap": {"label": "Search Notes"}},
+   {"wait": 1.2},
+   {"type": "lemon"},
+   {"wait": 2},
+   {"tap": {"labelStart": "Lemon cake"}},
+   {"wait": 2.4}
+  ]
+ }
+}

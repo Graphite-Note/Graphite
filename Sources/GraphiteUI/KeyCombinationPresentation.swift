@@ -6,8 +6,8 @@
  *              press is read as one.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -151,7 +151,11 @@ extension KeyCombination {
     /// A key press as UIKit reports it; nil for a modifier key alone. `UIKey` is read on the
     /// main actor, where UIKit delivers presses.
     @MainActor init?(key: UIKey) {
-        guard let shortcutKey = ShortcutKey(keyCode: key.keyCode) ?? ShortcutKey(typedCharacter: key.charactersIgnoringModifiers) else { return nil }
+        // With ⌘, ⌥ or ⌃ a Russian or Greek key is the Latin letter in its place, as on the Mac.
+        let isShortcut = !key.modifierFlags.isDisjoint(with: [.command, .alternate, .control])
+        let typedKey = isShortcut ? ShortcutKey(typedCharacter: key.charactersIgnoringModifiers, keyboardUsage: key.keyCode.rawValue)
+            : ShortcutKey(typedCharacter: key.charactersIgnoringModifiers)
+        guard let shortcutKey = ShortcutKey(keyCode: key.keyCode) ?? typedKey else { return nil }
         var modifiers: Modifiers = []
         if key.modifierFlags.contains(.command) { modifiers.insert(.command) }
         if key.modifierFlags.contains(.alternate) { modifiers.insert(.option) }
@@ -237,14 +241,35 @@ extension NSEvent {
 extension KeyCombination {
     /// A key press as AppKit reports it, by the key typed without modifiers; nil for a
     /// modifier key alone.
+    ///
+    /// With ⌘, ⌥ or ⌃ the key is the one the layout types with ⌘, as the menu bar reads it: on a Russian, Greek or
+    /// Hebrew layout, and on "Dvorak - QWERTY ⌘", that is the Latin letter of the shortcut, where the key alone types
+    /// another one. On other layouts both are the same character.
     init?(event: NSEvent) {
+        self.init(event: event, isReadAsWithCommand: !event.heldModifierKeys.isDisjoint(with: [.command, .option, .control]))
+    }
+
+    /// The shortcuts a key press can stand for, the first that names a command being the one meant: the key as
+    /// `init(event:)` reads it, then the letter the key types alone where that is not a Latin one (a shortcut recorded as
+    /// ⌘И), then the character typed with ⇧.
+    static func readings(of event: NSEvent) -> [KeyCombination] {
+        var readings = [KeyCombination(event: event)].compactMap { combination in combination }
+        // Typing without ⌘, ⌥ or ⌃ has been read as that already.
+        if !event.heldModifierKeys.isDisjoint(with: [.command, .option, .control]),
+           let typedAlone = KeyCombination(event: event, isReadAsWithCommand: false), !readings.contains(typedAlone),
+           case .character(let character) = typedAlone.key, !character.allSatisfy(\.isASCII) { readings.append(typedAlone) }
+        if let typedWithShift = KeyCombination(characterTypedWithShift: event) { readings.append(typedWithShift) }
+        return readings
+    }
+
+    private init?(event: NSEvent, isReadAsWithCommand: Bool) {
         guard event.type == .keyDown else { return nil }
         let shortcutKey: ShortcutKey
         if let namedKey = Self.namedKeysByCode[event.keyCode] {
             shortcutKey = .named(namedKey)
         } else if let functionIndex = Self.functionKeyCodes.firstIndex(of: event.keyCode) {
             shortcutKey = .function(functionIndex + 1)
-        } else if let typed = event.characters(byApplyingModifiers: []).flatMap(ShortcutKey.init(typedCharacter:)) {
+        } else if let typed = event.characters(byApplyingModifiers: isReadAsWithCommand ? .command : []).flatMap(ShortcutKey.init(typedCharacter:)) {
             shortcutKey = typed
         } else {
             return nil

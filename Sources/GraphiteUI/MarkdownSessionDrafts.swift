@@ -6,8 +6,8 @@
  *              cannot reach the file.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -76,13 +76,13 @@ extension MarkdownSession {
     /// nothing is written over the newer file until the person chooses.
     /// - Returns: Whether the note now shows the draft's text.
     func restore(_ draft: UnsavedDocumentDraft) -> Bool {
-        // Another window on the note has its text, which is at least as new.
-        guard siblings.isEmpty, !hasUnsavedChanges else { return false }
-        guard let decoded = NoteTextEncoding.decode(draft.contents) else { return false }
-        guard decoded.text != savedText else {
+        guard !hasUnsavedChanges, let decoded = NoteTextEncoding.decode(draft.contents) else { return false }
+        guard !decoded.text.isExactly(savedText) else {
             draftKeeper?.remove()
             return false
         }
+        // Another window on the note has its text, which is at least as new.
+        guard siblings.isEmpty else { return false }
         text = decoded.text
         draftEditVersion = editVersion
         guard draft.baseRevision != revision else { return true }

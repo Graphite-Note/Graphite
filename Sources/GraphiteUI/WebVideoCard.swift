@@ -6,8 +6,8 @@
  *              titles and thumbnails for it and for a bare address's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import CoreGraphics
@@ -27,11 +27,11 @@ enum WebLinkDetailsFetching {
     /// `og:title` or `<title>` for any other address. Nil when the page cannot be reached.
     static func details(for address: URL) async -> WebLinkDetails? {
         if let video = WebVideo(address: address) {
-            guard let request = video.oEmbedRequest, let data = await fetchedData(from: request) else { return nil }
-            return WebLinkDetails.fromOEmbed(data)
+            guard let request = video.oEmbedRequest, let answer = await fetchedAnswer(from: request) else { return nil }
+            return WebLinkDetails.fromOEmbed(answer.data)
         }
-        guard let data = await fetchedData(from: address) else { return nil }
-        return WebLinkDetails.fromHTML(String(decoding: data, as: UTF8.self))
+        guard let answer = await fetchedAnswer(from: address) else { return nil }
+        return WebLinkDetails.fromPage(answer.data, textEncodingName: answer.textEncodingName)
     }
 
     /// The card's picture: the video's own thumbnail, or else the one oEmbed named.
@@ -41,8 +41,8 @@ enum WebLinkDetailsFetching {
         return try? await BaseThumbnailStore.downloadedThumbnail(at: location, maximumDimension: thumbnailDimension) // Harmless: see above.
     }
 
-    /// At most `WebLinkDetails.maximumPageBytes` of a successful answer.
-    private static func fetchedData(from location: URL) async -> Data? {
+    /// At most `WebLinkDetails.maximumPageBytes` of a successful answer, and the character set it names.
+    private static func fetchedAnswer(from location: URL) async -> (data: Data, textEncodingName: String?)? {
         var request = URLRequest(url: location, timeoutInterval: requestTimeout)
         request.setValue("text/html,application/json;q=0.9,*/*;q=0.5", forHTTPHeaderField: "Accept")
         guard let (bytes, response) = try? await URLSession.shared.bytes(for: request), // Offline or refused: the written title stays.
@@ -54,9 +54,9 @@ enum WebLinkDetailsFetching {
                 if data.count >= WebLinkDetails.maximumPageBytes { break }
             }
         } catch {
-            return data.isEmpty ? nil : data
+            return data.isEmpty ? nil : (data, httpResponse.textEncodingName)
         }
-        return data
+        return (data, httpResponse.textEncodingName)
     }
 }
 

@@ -6,11 +6,12 @@
  *              note, the Properties rows calm until tapped, and the headings held back at the accessibility text sizes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
+import os
 import SwiftUI
 import GraphiteCore
 @testable import GraphiteUI
@@ -170,12 +171,36 @@ final class PhoneNoteHeaderTests: XCTestCase {
     }
 
     func testThePhoneShowsTheNameOnceWhenTheNoteOpensWithAHeadingThatIsItsName() {
-        XCTAssertTrue(InlineTitleVisibility.openingHeadingRepeats("Balcony Garden", in: "---\ncover: x.png\n---\n\n# balcony garden \n\nText"))
-        XCTAssertTrue(InlineTitleVisibility.openingHeadingRepeats("Recipes", in: "# Recipes"))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Start here", in: "# Welcome to the Graphite Guide\n"))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Recipes", in: "Intro\n# Recipes"))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Recipes", in: "## Recipes"))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Untitled", in: ""))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Notes", in: "---\ntags: [a]\n"))
+        func opens(_ text: String, withName name: String) -> Bool {
+            InlineTitleVisibility.isName(name, openingHeading: InlineTitleVisibility.openingHeading(of: text))
+        }
+        XCTAssertTrue(opens("---\ncover: x.png\n---\n\n# balcony garden \n\nText", withName: "Balcony Garden"))
+        XCTAssertTrue(opens("# Recipes", withName: "Recipes"))
+        XCTAssertFalse(opens("# Welcome to the Graphite Guide\n", withName: "Start here"))
+        XCTAssertFalse(opens("Intro\n# Recipes", withName: "Recipes"))
+        XCTAssertFalse(opens("## Recipes", withName: "Recipes"))
+        XCTAssertFalse(opens("", withName: "Untitled"))
+        XCTAssertFalse(opens("---\ntags: [a]\n", withName: "Notes"))
+    }
+
+    /// The note's pane follows the opening heading, to leave out a title that repeats it. Following the text there rebuilt
+    /// the pane, its toolbar and its editor at every keystroke, a quarter of a keystroke's work.
+    func testTypingTellsNoOneThatFollowsTheOpeningHeadingUntilThatChanges() async throws {
+        let root = try TemporaryVault.make(prefix: "OpeningHeading", for: self).root
+        let path = try VaultPath("Recipes.md")
+        try Data("# Recipes\n\nBread".utf8).write(to: root.appendingPathComponent(path.rawValue))
+        let store = VaultStore(root: root)
+        let session = try MarkdownSession(path: path, snapshot: try await store.read(path), store: store, didSave: { _ in })
+        XCTAssertEqual(session.openingHeading, "Recipes")
+        let timesTold = OSAllocatedUnfairLock(initialState: 0)
+        withObservationTracking { _ = session.openingHeading } onChange: { timesTold.withLock { count in count += 1 } }
+        session.text += " and butter"
+        session.text += "\n\n# Another heading"
+        XCTAssertEqual(timesTold.withLock { count in count }, 0, "The text changed, its opening heading did not")
+        session.text = "# Recipe book\n\nBread"
+        XCTAssertEqual(timesTold.withLock { count in count }, 1)
+        XCTAssertEqual(session.openingHeading, "Recipe book")
+        session.text = "Bread"
+        XCTAssertNil(session.openingHeading)
     }
 }

@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.133
- * Date: 22/12/2026
+ * Version: 0.136
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -1069,6 +1069,7 @@ final class ReadingPosition {
             guard blockLocations != oldValue else { return }
             let identifiers = Set(blockLocations.map(\.blockIdentifier))
             blockFrames = blockFrames.filter { identifier, _ in identifiers.contains(identifier) }
+            blockRoomAbove = blockRoomAbove.filter { identifier, _ in identifiers.contains(identifier) }
             partFrames = partFrames.filter { identifier, _ in identifiers.contains(identifier) }
             partBaselines = partBaselines.filter { identifier, _ in identifiers.contains(identifier) }
             blockBaselines = blockBaselines.filter { identifier, _ in identifiers.contains(identifier) }
@@ -1147,19 +1148,23 @@ final class ReadingPosition {
     /// Each block's frame in the reading view's coordinates, as last laid out, for the
     /// blocks the lazy stack holds.
     private var blockFrames: [String: CGRect] = [:]
+    /// The empty room each block's frame begins with: a heading's space above it, which is no part of its text.
+    private var blockRoomAbove: [String: CGFloat] = [:]
     /// The order the frames were last reported in. A block on screen reports at every scroll
     /// step; one the lazy stack let go without a word keeps an old frame and an old number.
     private var blockReportNumbers: [String: Int] = [:]
     private var lastReportNumber = 0
 
-    func record(_ frame: CGRect, ofBlock identifier: String) {
+    func record(_ frame: CGRect, roomAbove: CGFloat = 0, ofBlock identifier: String) {
         blockFrames[identifier] = frame
+        blockRoomAbove[identifier] = roomAbove
         lastReportNumber += 1
         blockReportNumbers[identifier] = lastReportNumber
     }
 
     func forget(_ identifier: String) {
         blockFrames[identifier] = nil
+        blockRoomAbove[identifier] = nil
         partFrames[identifier] = nil
         partBaselines[identifier] = nil
         blockReportNumbers[identifier] = nil
@@ -1264,8 +1269,11 @@ final class ReadingPosition {
             guard let frame = blockFrames[location.blockIdentifier] else { return [] }
             // A run of Markdown by its parts, when they told where they are: the run as a whole would join its paragraphs.
             guard let parts = partFrames[location.blockIdentifier], !parts.isEmpty else {
-                return [NoteViewSpan(location: location.noteOffset, top: frame.minY - visibleTop, bottom: frame.maxY - visibleTop, isText: location.isText,
-                                     firstBaseline: location.isText ? blockBaselines[location.blockIdentifier].map(Double.init) : nil)]
+                // From the block's text on: a heading whose room above it is under the top edge is whole, and the one read.
+                let roomAbove = blockRoomAbove[location.blockIdentifier] ?? 0
+                let firstBaseline = location.isText ? blockBaselines[location.blockIdentifier].map { baseline in Double(baseline - roomAbove) } : nil
+                return [NoteViewSpan(location: location.noteOffset, top: frame.minY + roomAbove - visibleTop, bottom: frame.maxY - visibleTop,
+                                     isText: location.isText, firstBaseline: firstBaseline)]
             }
             return partSpans(of: parts, baselines: partBaselines[location.blockIdentifier] ?? [:], blockTop: frame.minY)
         }
@@ -2139,7 +2147,8 @@ struct ReadingBlocksView: View {
             blockView(for: entry)
                 .padding(.top, spacing[entry.block.id]?.top ?? 0)
                 .padding(.bottom, spacing[entry.block.id]?.bottom ?? 0)
-                .modifier(ReadingBlockPositionReporter(blockIdentifier: entry.block.id, positions: blockPositions))
+                .modifier(ReadingBlockPositionReporter(blockIdentifier: entry.block.id, positions: blockPositions,
+                                                       roomAbove: spacing[entry.block.id]?.top ?? 0))
         }
     }
 
@@ -2363,13 +2372,15 @@ private struct ReadingCallout<Content: View>: View {
 private struct ReadingBlockPositionReporter: ViewModifier {
     let blockIdentifier: String
     let positions: ReadingPosition?
+    /// The empty room the block's frame begins with (`ReadingHeadingSpacing`).
+    let roomAbove: CGFloat
 
     func body(content: Content) -> some View {
         if let positions {
             content.onGeometryChange(for: CGRect.self) { geometry in
                 geometry.frame(in: .named(ReadingCoordinateSpace.name))
             } action: { frame in
-                positions.record(frame, ofBlock: blockIdentifier)
+                positions.record(frame, roomAbove: roomAbove, ofBlock: blockIdentifier)
             }
             // Its first line's baseline, measured in its own coordinates, which do not move as it scrolls
             // (`NoteViewSpan.firstBaseline`): a view of no size stands on it.
@@ -3781,7 +3792,7 @@ struct VaultImageLoader: AttachmentLoader {
         }
         let thumbnail = try await ReadingImageCache.shared.thumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
         return AnyAttachment(VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
-                                                  path: vaultPath(of: fileLocation)) as any Textual.Attachment)
+                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth) as any Textual.Attachment)
     }
 
     private func isInsideVault(_ fileLocation: URL) -> Bool {
@@ -3789,7 +3800,7 @@ struct VaultImageLoader: AttachmentLoader {
     }
 
     /// The widest the image is shown, in pixels, when the embed gives it a width; nil otherwise,
-    /// as an image without one is laid out at its pixel size.
+    /// as an image without one is laid out at its pixel size, or at the width its file states.
     func displayPixelWidth(for location: URL) -> Int? {
         guard let displaySize = PreviewImageFragment.displaySize(in: location) else { return nil }
         return EmbeddedImageDisplayWidth.pixelWidth(columnWidth: nil, displaySize: displaySize.scaled(by: zoomScale), displayScale: displayScale)
@@ -3816,7 +3827,7 @@ struct VaultImageLoader: AttachmentLoader {
         guard let thumbnail = ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
                 ?? ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline) else { return nil }
         return AnyAttachment(VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
-                                                  path: vaultPath(of: fileLocation)) as any Textual.Attachment)
+                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth) as any Textual.Attachment)
     }
 }
 
@@ -3831,6 +3842,8 @@ struct VaultImageAttachment: Attachment {
     let path: VaultPath?
     /// For an icon before a link, the side of its square, in points (`NoteIconInlineAddress`).
     var iconSide: Double? = nil
+    /// How wide a drawing says it is, in points (`ReadingThumbnail.statedWidth`).
+    var statedWidth: CGFloat? = nil
     @MainActor var body: some View {
         InlinePictureView(image: image, description: description, path: path)
     }
@@ -3842,7 +3855,8 @@ struct VaultImageAttachment: Attachment {
         if let iconSide { return CGSize(width: iconSide * zoomScale, height: iconSide * zoomScale) }
         let width = Double(image.width), height = Double(image.height)
         guard width > 0, height > 0 else { return CGSize(width: 300, height: 200) }
-        let naturalWidth = (displaySize?.fittedWidth(aspectRatio: width / height) ?? width) * zoomScale
+        let unsizedWidth = min(width, statedWidth.map { points in Double(points) } ?? width)
+        let naturalWidth = (displaySize?.fittedWidth(aspectRatio: width / height) ?? unsizedWidth) * zoomScale
         let fittedWidth = min(max(proposal.width ?? naturalWidth, Self.narrowestFittedWidth), naturalWidth)
         return CGSize(width: fittedWidth, height: fittedWidth * height / width)
     }
@@ -3926,6 +3940,9 @@ struct ReadingThumbnail: @unchecked Sendable {
     /// Whether the file is a Graphite drawing that can be edited; false for an inline image,
     /// which is not checked.
     let isEditableDrawing: Bool
+    /// How wide, in points, an SVG or PDF inside text says it is; nil for a photo, which is as wide as its pixels, and
+    /// where the note or the column gives the width.
+    var statedWidth: CGFloat? = nil
 }
 
 enum ReadingThumbnailKind: String {
@@ -3933,23 +3950,43 @@ enum ReadingThumbnailKind: String {
     case block
     /// An image inside text, drawn by the text renderer.
     case inline
+    /// A square of the phone's grid of pictures, which shows only the middle of a long one.
+    case tile
 
     /// The longest side in pixels, whatever the width the image is shown at. An inline
     /// image is laid out at its pixel size, so its limit also sets how large it appears.
-    var maximumDimension: Int { self == .block ? 2400 : 1800 }
+    var maximumDimension: Int {
+        switch self {
+        case .block: 2400
+        case .inline: 1800
+        case .tile: 1200
+        }
+    }
+
+    /// The pixels a point an SVG or PDF inside text is drawn with: sharp on every screen, also in a zoomed note.
+    static let pixelsPerPointOfStatedWidth: CGFloat = 4
 }
 
 extension EnvironmentValues {
     /// The widest, in points, a note's column shows an image on a line of its own; nil when
     /// the column is as wide as the window.
     @Entry var embeddedImageColumnWidth: CGFloat? = nil
+    /// The highest, in points, an image on a line of its own is shown; nil where the page scrolls, so its height is no limit.
+    @Entry var embeddedImageMaximumHeight: CGFloat? = nil
     /// How much the note's text is zoomed (`NoteFontSize.zoomScale`), which the widths
     /// its pictures are given (`|300`) are multiplied by.
     @Entry var embeddedImageZoomScale: Double = 1
 }
 
-/// The width an image on a line of its own is decoded for.
+/// The width an image on a line of its own is shown at and decoded for.
 enum EmbeddedImageDisplayWidth {
+    /// The width, in points, the note gives the image, or the narrower one at which it is as high as it may be; nil for the
+    /// column's width.
+    static func width(ofAspectRatio aspectRatio: CGFloat, displaySize: EmbedDisplaySize?, maximumHeight: CGFloat?) -> CGFloat? {
+        [displaySize.map { size in CGFloat(size.fittedWidth(aspectRatio: aspectRatio)) }, maximumHeight.map { height in height * aspectRatio }]
+            .compactMap { width in width }.min()
+    }
+
     /// The widest the image is shown, in pixels: the note's column, or the narrower width
     /// Obsidian's `|400` gives it. Nil when neither bounds it, and only the kind's longest
     /// side then does.
@@ -4023,10 +4060,18 @@ final class ReadingImageCache: @unchecked Sendable {
             latestKeys.setObject(key, forKey: Self.fileKey(for: location, kind: kind))
             return entry.thumbnail
         }
-        let limit = PreviewPixelLimit(maximumPixelDimension: kind.maximumDimension, displayPixelWidth: displayPixelWidth)
+        let statedWidth = kind == .inline && displayPixelWidth == nil ? await ImageFileService().statedWidth(ofVectorPictureAt: location) : nil
+        let pixelWidthOfStatedWidth = statedWidth.map { points in
+            Int(min(points * ReadingThumbnailKind.pixelsPerPointOfStatedWidth, CGFloat(kind.maximumDimension)).rounded(.up))
+        }
+        // No place in a note is wider than the kind's longest side, so a panorama gets no more pixels than that; only a tall
+        // picture has a longer side (`PreviewPixelLimit`).
+        let limit = PreviewPixelLimit(maximumPixelDimension: kind.maximumDimension,
+                                      displayPixelWidth: displayPixelWidth ?? pixelWidthOfStatedWidth ?? kind.maximumDimension)
         let image = try await ImageFileService().displayImage(at: location, limit: limit)
         let thumbnail = ReadingThumbnail(image: image, aspectRatio: image.height > 0 ? CGFloat(image.width) / CGFloat(image.height) : 1,
-                                         isEditableDrawing: kind == .block && DrawingMetadataReader.hasEditableStrokes(at: location))
+                                         isEditableDrawing: kind == .block && DrawingMetadataReader.hasEditableStrokes(at: location),
+                                         statedWidth: statedWidth)
         if let modificationDate, let byteCount {
             entries.setObject(Entry(fileModificationDate: modificationDate, fileByteCount: byteCount, thumbnail: thumbnail), forKey: key,
                               cost: image.bytesPerRow * image.height)
@@ -4215,6 +4260,7 @@ private struct ReadingImageBlock: View {
     let version: Int
     @Environment(\.readingImageActions) private var imageActions
     @Environment(\.embeddedImageColumnWidth) private var columnWidth
+    @Environment(\.embeddedImageMaximumHeight) private var maximumHeight
     @Environment(\.embeddedImageZoomScale) private var zoomScale
     @Environment(\.displayScale) private var displayScale
     @State private var loadedThumbnail: ReadingThumbnail?
@@ -4231,7 +4277,8 @@ private struct ReadingImageBlock: View {
         Group {
             if let thumbnail = loadedThumbnail ?? (didFail ? nil : ReadingImageCache.shared.lastThumbnail(for: location, kind: .block, displayPixelWidth: displayPixelWidth)) {
                 EmbeddedImageView(image: thumbnail.image, aspectRatio: thumbnail.aspectRatio,
-                                  displayWidth: shownDisplaySize.map { size in CGFloat(size.fittedWidth(aspectRatio: thumbnail.aspectRatio)) },
+                                  displayWidth: EmbeddedImageDisplayWidth.width(ofAspectRatio: thumbnail.aspectRatio, displaySize: shownDisplaySize,
+                                                                                        maximumHeight: maximumHeight),
                                   edit: thumbnail.isEditableDrawing ? imageActions?.editDrawing.map { editDrawing in { editDrawing(path) } } : nil,
                                   view: imageActions.map { imageActions in { imageActions.viewImage(path) } },
                                   drawOnImage: DrawableImages.canDrawOn(path) ? imageActions?.drawOnImage.map { drawOnImage in { drawOnImage(path) } } : nil,
@@ -4239,7 +4286,8 @@ private struct ReadingImageBlock: View {
             } else if didFail {
                 Label("“\(path.name)” can't be shown.", systemImage: "photo").font(.callout).foregroundStyle(.secondary)
             } else {
-                ReadingPicturePlaceholder(aspectRatio: ReadingPictureShapes.shared.aspectRatio(of: location), displaySize: shownDisplaySize)
+                ReadingPicturePlaceholder(aspectRatio: ReadingPictureShapes.shared.aspectRatio(of: location), displaySize: shownDisplaySize,
+                                          maximumHeight: maximumHeight)
             }
         }
         .task(id: "\(location.path)-\(version)-\(displayPixelWidth ?? 0)") {

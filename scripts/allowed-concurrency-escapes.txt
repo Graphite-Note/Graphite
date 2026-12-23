@@ -24,7 +24,7 @@ Sources/GraphiteApple/ReadAloudSpeech.swift            SpeechCallbackIdentity   
 Sources/GraphiteApple/RecordingController.swift        StartedRecorder          # handed once to the main actor
 Sources/GraphiteApple/VideoRecording.swift             VideoRecording           # confined to one serial queue
 Sources/GraphiteApple/VideoRecording.swift             UncheckedRenderer        # handed to the queue and used there only
-Sources/GraphiteIndex/VaultSearch.swift                RegularExpressionCache   # NSCache is thread-safe, values are immutable
+Sources/GraphiteIndex/SearchPatternFunctions.swift                RegularExpressionCache   # NSCache is thread-safe, values are immutable
 Sources/GraphiteUI/BaseTiledMapView.swift              TileResultHandler        # called once
 Sources/GraphiteUI/CanvasCardViews.swift               CanvasPDFPageImage       # holds an immutable CGImage
 Sources/GraphiteUI/MarkdownPreview.swift               ReadingThumbnail         # holds an immutable CGImage

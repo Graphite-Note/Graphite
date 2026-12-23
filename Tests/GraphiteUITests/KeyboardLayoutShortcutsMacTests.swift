@@ -2,11 +2,12 @@
  * File: KeyboardLayoutShortcutsMacTests.swift
  * -------------------------------------------
  * Layer: Tests
- * Description: Shortcuts on a keyboard layout that types punctuation with ⇧ or ⌥ (Swiss French): the editor, recording and the menu bar's keys.
+ * Description: Shortcuts on a keyboard layout that types punctuation with ⇧ or ⌥ (Swiss French), and on one that types
+ *              other letters without ⌘ (Russian): the editor, recording and the menu bar's keys.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -67,6 +68,28 @@ final class KeyboardLayoutShortcutsMacTests: XCTestCase {
         XCTAssertEqual(editor.textView.string, "word", "⇧⌘B is not ⌘B's Toggle bold.")
     }
 
+    func testCommandBTogglesBoldOnARussianLayout() async throws {
+        let editor = try await MacMarkdownEditorFixture(text: "word")
+        fixture = editor
+        editor.window.makeFirstResponder(editor.textView)
+        editor.textView.keyCommandOwner = editor.coordinator
+        editor.textView.setSelectedRange(NSRange(location: 0, length: 4))
+
+        XCTAssertTrue(editor.textView.performKeyEquivalent(with: RussianBKeyPress(modifiers: .command)))
+        XCTAssertEqual(editor.textView.string, "**word**")
+    }
+
+    func testAKeyOfARussianLayoutIsReadAsTheMenuBarReadsIt() {
+        for modifiers: NSEvent.ModifierFlags in [.command, .option, .control, [.command, .shift]] {
+            let event = RussianBKeyPress(modifiers: modifiers)
+            XCTAssertEqual(KeyCombination(event: event)?.key, .character("B"), "What is recorded, and what hotkeys.json holds.")
+            XCTAssertEqual(KeyCombination.readings(of: event).map(\.key), [.character("B"), .character("И")],
+                           "A shortcut recorded as ⌘И still answers.")
+        }
+        XCTAssertEqual(KeyCombination(event: RussianBKeyPress(modifiers: []))?.key, .character("И"), "Typing is the letter typed.")
+        XCTAssertEqual(KeyCombination.readings(of: RussianBKeyPress(modifiers: [])).count, 1)
+    }
+
     func testRecordingReadsShiftCommandSevenByItsKeyAsObsidianDoes() throws {
         var endings: [ShortcutRecording] = []
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
@@ -101,6 +124,30 @@ final class KeyboardLayoutShortcutsMacTests: XCTestCase {
         XCTAssertEqual(combinations["Capital"], KeyCombination([.command, .shift], .character("B")), "A capital holds ⇧.")
         XCTAssertNil(combinations["Arrow"], "Only keys that type a character are read.")
         XCTAssertNil(combinations["Plain"])
+    }
+}
+
+/// The B key on macOS's Russian layout, which types "и", and "b" with ⌘ held.
+private final class RussianBKeyPress: NSEvent {
+    private let heldModifiers: NSEvent.ModifierFlags
+
+    init(modifiers: NSEvent.ModifierFlags) {
+        heldModifiers = modifiers
+        super.init()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override var type: NSEvent.EventType { .keyDown }
+    override var keyCode: UInt16 { 11 }
+    override var modifierFlags: NSEvent.ModifierFlags { heldModifiers }
+    override var characters: String? { characters(byApplyingModifiers: heldModifiers) }
+    override var charactersIgnoringModifiers: String? { characters(byApplyingModifiers: heldModifiers.intersection(.shift)) }
+
+    override func characters(byApplyingModifiers modifiers: NSEvent.ModifierFlags) -> String? {
+        let letter = modifiers.contains(.command) ? "b" : "и"
+        return modifiers.contains(.shift) ? letter.uppercased() : letter
     }
 }
 #endif

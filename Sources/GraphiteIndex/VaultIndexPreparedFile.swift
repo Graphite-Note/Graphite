@@ -5,7 +5,7 @@
  * Description: A file's text read into what the index's rows hold, before the transaction that writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 
@@ -22,6 +22,8 @@ extension VaultIndex {
         let propertyLinkTargets: [String]
         /// The links of the text as their rows hold them, worked out here rather than while the index is being written.
         let storedLinks: [StoredLink]
+        /// The path and the text with their scripts set apart, each empty unless it writes them together (`ScriptsWrittenTogetherSearch`).
+        let wordsSetApart: (path: String, body: String)
 
         struct StoredLink: Sendable {
             let target: String
@@ -33,7 +35,7 @@ extension VaultIndex {
         /// The text full-text search reads. A canvas has none: its JSON is not prose, and
         /// Obsidian does not search canvases either.
         var searchableText: String {
-            semantics == nil || DocumentKind(path: file.path) == .canvas ? "" : file.markdown ?? ""
+            VaultIndex.searchableText(of: file, isRead: semantics != nil)
         }
 
         var contentState: IndexedContentState {
@@ -47,6 +49,10 @@ extension VaultIndex {
         var isUnreadableCanvas: Bool {
             semantics == nil && file.markdown != nil && DocumentKind(path: file.path) == .canvas
         }
+    }
+
+    private static func searchableText(of file: IndexedFile, isRead: Bool) -> String {
+        !isRead || DocumentKind(path: file.path) == .canvas ? "" : file.markdown ?? ""
     }
 
     /// Whether a scan reads the file's text: notes, canvases for the links their cards make,
@@ -80,8 +86,10 @@ extension VaultIndex {
                 let target = Self.storedLinkTarget(link, source: file.path)
                 return PreparedFile.StoredLink(target: target, foldedTarget: Self.foldedKey(target), isWiki: link.isWiki, isEmbed: link.isEmbed)
             }
+            let wordsSetApart = (path: ScriptsWrittenTogetherSearch.setApart(file.path.rawValue),
+                                 body: ScriptsWrittenTogetherSearch.setApart(searchableText(of: file, isRead: semantics != nil)))
             return PreparedFile(file: file, semantics: semantics, encodedProperties: encodedProperties,
-                                propertyLinkTargets: propertyLinkTargets, storedLinks: storedLinks)
+                                propertyLinkTargets: propertyLinkTargets, storedLinks: storedLinks, wordsSetApart: wordsSetApart)
         }
     }
 

@@ -7,8 +7,8 @@
  *              a strip for the session from a button on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -141,7 +141,8 @@ struct ReadingCoverView: View {
     var buttonTrailingInset: CGFloat = 8
     @Environment(\.calloutFoldNote) private var foldNote
     @State private var loadedImage: CGImage?
-    @State private var didFail = false
+    /// The picture that could not be read; another picture named in its place is read again.
+    @State private var failedPicture: ReadingCover.Picture?
     /// Whether the cover is open, when no fold store keeps it (a note shown outside a pane).
     @State private var isExpandedWithoutStore = true
 
@@ -171,7 +172,7 @@ struct ReadingCoverView: View {
     }
 
     var body: some View {
-        if !didFail {
+        if failedPicture != cover.picture {
             ZStack { picture }
                 .animation(GraphiteMotion.spring(for: .control), value: loadedImage != nil)
                 .frame(maxWidth: .infinity)
@@ -245,10 +246,10 @@ struct ReadingCoverView: View {
             let image = try await Self.loadImage(of: cover.picture)
             guard !Task.isCancelled else { return }
             loadedImage = image
-            didFail = false
+            failedPicture = nil
         } catch {
             // A task cancelled while it waited for a decoding slot ends in an error; it is not a failure of the picture.
-            if !Task.isCancelled { didFail = true }
+            if !Task.isCancelled { failedPicture = cover.picture }
         }
     }
 }

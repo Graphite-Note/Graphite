@@ -121,8 +121,8 @@ final class CoreAreaHandoffTests: XCTestCase {
         let frontmatter = "course: \ndate: {{date:YYYY-MM-DD}}\ntags:\n  - lecture"
         XCTAssertEqual(try MarkdownSemantics.parse("---\n" + frontmatter + "\n---\n# {{title}}").aliases, [], "The note still parses.")
         _ = NoteProperties.parse(frontmatter)
-        XCTAssertNil(BoundedYAML.load("? [a, b]\n: value"), "A sequence as a key is refused too.")
-        XCTAssertEqual((BoundedYAML.load("date: \"{{date:YYYY-MM-DD}}\"") as? [String: Any])?["date"] as? String, "{{date:YYYY-MM-DD}}",
+        XCTAssertNil(BoundedYAML.loadedRoot("? [a, b]\n: value"), "A sequence as a key is refused too.")
+        XCTAssertEqual(BoundedYAML.loadedRoot("date: \"{{date:YYYY-MM-DD}}\"")?.mapping?["date"]?.string, "{{date:YYYY-MM-DD}}",
                        "Quoted, the placeholder is text.")
     }
 

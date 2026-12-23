@@ -6,8 +6,8 @@
  *              vault and the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -211,6 +211,29 @@ extension SettingsPagesTests {
         source.refresh(&draft, from: workspace.templateSettings, of: secondVault)
         XCTAssertEqual(draft.folder, "Second")
         source.refresh(&draft, from: TemplateSettings(folder: "Obsidian's"), of: secondVault)
+        XCTAssertEqual(draft.folder, "Obsidian's", "A change made in Obsidian shows, and is not written over.")
+    }
+
+    /// `daily/` typed for the folder `Daily` is saved and read back as `Daily`. The draft stayed a change to save, and was
+    /// written over what Obsidian changed later.
+    func testAFolderTypedInOtherCapitalsIsNoChangeLeftToSave() async throws {
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(try makeVault(files: ["Daily/2026-11-01.md": "x"]))
+        let vaultStore = try XCTUnwrap(workspace.store)
+        var source = SettingsDraftSource<DailyNoteSettings>()
+        var draft = DailyNoteSettings()
+        func refresh(from settings: DailyNoteSettings) {
+            source.refresh(&draft, from: settings, of: vaultStore) { draft, vaultsSettings in draft.isSameChoice(as: vaultsSettings) }
+        }
+        refresh(from: workspace.dailyNoteSettings)
+        draft.folder = "daily/"
+        XCTAssertNotNil(source.vaultStore(ofChangeIn: draft))
+        await workspace.updateDailyNoteSettings(DailyNoteSettings(folder: "daily"), in: vaultStore)
+
+        refresh(from: workspace.dailyNoteSettings)
+        XCTAssertEqual(draft.folder, "Daily")
+        XCTAssertNil(source.vaultStore(ofChangeIn: draft))
+        refresh(from: DailyNoteSettings(folder: "Obsidian's"))
         XCTAssertEqual(draft.folder, "Obsidian's", "A change made in Obsidian shows, and is not written over.")
     }
 

@@ -7,8 +7,8 @@
  *              EmbeddedPDFViewer.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -36,11 +36,13 @@ final class EmbeddedPDFSessions {
         weak var session: PDFSession?
     }
 
-    /// How sessions of one vault's PDFs save. The writer coordinates with the vault's
+    /// How sessions of one vault's PDFs save, and open the files their pages link to. The writer coordinates with the vault's
     /// file presenter, so the embeds' own saves do not come back as external changes;
     /// `didSave` tells the workspace instead, which refreshes the index and open tabs.
     struct VaultSaving {
         let writer: AtomicFileWriter
+        /// Opens a file that a page of the PDF at `pdf` links to by `address` (`PDFSectionLinkActions.openNeighbour`).
+        let openNeighbour: @MainActor (_ address: String, _ pdf: URL) -> Void
         let didSave: @MainActor (URL) -> Void
     }
 
@@ -66,6 +68,7 @@ final class EmbeddedPDFSessions {
         let saving = vaultSaving(containing: location)
         let session = try await PDFSession.open(location, writer: saving?.writer ?? AtomicFileWriter())
         session.didSave = saving?.didSave
+        if let saving { session.openNeighbour = { address in saving.openNeighbour(address, location) } }
         return session
     }
 

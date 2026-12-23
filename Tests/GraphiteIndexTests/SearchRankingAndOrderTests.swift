@@ -6,8 +6,8 @@
  *              switcher finds headings by their words.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -131,6 +131,37 @@ final class SearchRankingAndOrderTests: XCTestCase {
         XCTAssertEqual(inverter.first, "Inverter design.md", "Four lines of pictures did not lead the note before.")
         XCTAssertEqual(Array(inverter.dropFirst()).sorted(), ["Figures/inverter 1.png", "Figures/inverter 2.png", "Figures/inverter 3.png"])
         XCTAssertEqual(callout.first, "Callouts guide.md")
+    }
+
+    /// "physics lecture 1" found nothing unless the slash was typed too; Obsidian finds the note.
+    func testTheSwitcherFindsANoteByItsFolderAndItsName() async throws {
+        try await index.update([
+            try file("Physics/Lecture 1.md", "text"), try file("History/Lecture 1.md", "text"), try file("Physics lecture 1 summary.md", "text"),
+            try file("Physics/Plots/lecture 1.png", nil), try file("Pharmacy/Yearly sick lecture 1.md", "text"),
+        ], generation: "test")
+
+        let matches = try await index.quickSwitcherMatches(for: "physics lec 1")
+        XCTAssertEqual(matches.map(\.path.rawValue), ["Physics lecture 1 summary.md", "Physics/Lecture 1.md", "Physics/Plots/lecture 1.png"],
+                       "After the name that holds every word, and never by letters scattered over the folders.")
+        XCTAssertEqual(matches.dropFirst().first?.matchedRanges, [0..<3, 8..<9], "The letters of the name are marked, not the folder's.")
+
+        let oneWord = try await index.quickSwitcherMatches(for: "physics")
+        XCTAssertEqual(oneWord.map(\.path.rawValue), ["Physics lecture 1 summary.md"], "One word is looked for in names alone.")
+    }
+
+    /// Names that hold the letters inside other words filled the list, and the note meant was neither looked for nor shown.
+    func testLettersScatteredInsideNamesDoNotHideTheNoteFoundWithItsFolder() async throws {
+        try await index.update(try (0..<70).map { number in try file("Craft/Knitting tweed keepsakes \(number).md", "text") }
+            + [file("Kitchen/Weekly review.md", "text"), file("Courses/Computer Architecture Notes.md", "text"), file("Cars/Needles.md", "text")],
+                               generation: "test")
+
+        let matches = try await index.quickSwitcherMatches(for: "kit week")
+        XCTAssertEqual(matches.first?.path.rawValue, "Kitchen/Weekly review.md")
+        XCTAssertEqual(matches.count, 60)
+
+        let initials = try await index.quickSwitcherMatches(for: "ca n")
+        XCTAssertEqual(initials.prefix(2).map(\.path.rawValue), ["Courses/Computer Architecture Notes.md", "Cars/Needles.md"],
+                       "First letters still find a name first.")
     }
 
     func testSearchListsNotesWhoseNameHoldsTheWordsBeforeAttachments() async throws {

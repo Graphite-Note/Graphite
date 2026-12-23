@@ -5,8 +5,8 @@
  * Description: PDF session behavior that other groups' fixes asked the workspace area to complete.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 04/11/2026
+ * Version: 0.10
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -260,6 +260,34 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
         XCTAssertNil(workspace.errorMessage)
     }
 
+    // MARK: Links to notes that do not exist yet
+
+    /// ⌘-click on such a link made the note in place of the one being read.
+    func testALinkToANewNoteOpensItInTheTabAskedFor() async throws {
+        let workspace = try await indexedWorkspace(try makeVault(files: ["Source.md": "[[New idea]]"]))
+        let source = try VaultPath("Source.md")
+        await workspace.open(source)
+
+        await workspace.follow("New idea", from: source, placement: .newTab)
+
+        XCTAssertEqual(workspace.layout.allTabs.compactMap { tab in tab.path?.rawValue }, ["Source.md", "New idea.md"])
+        XCTAssertEqual(workspace.selection?.rawValue, "New idea.md")
+    }
+
+    func testALinkThatStartsWithASlashMakesItsNoteFromTheVaultsTopLevel() async throws {
+        let vault = try makeVault(files: ["Course/Source.md": "[[/Plans/Week]] [day](/Plans/Day.md)"])
+        let workspace = try await indexedWorkspace(vault)
+        let source = try VaultPath("Course/Source.md")
+
+        await workspace.createNote(forLink: "/Plans/Week", from: source, isWiki: true)
+        await workspace.createNote(forLink: "/Plans/Day.md", from: source, isWiki: false)
+
+        XCTAssertNil(workspace.errorMessage)
+        for path in ["Plans/Week.md", "Plans/Day.md"] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent(path).path), path)
+        }
+    }
+
     // MARK: Backslashes in typed folders
 
     func testLinkToAFolderWithABackslashCreatesNothing() async throws {
@@ -442,10 +470,11 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
     func testImagePaneShowsAnOrdinaryPNGDecodedWithoutEditing() async throws {
         let vault = try makeVault()
         let location = vault.appendingPathComponent("Photo.png")
-        let context = try XCTUnwrap(CGContext(data: nil, width: 3_000, height: 1_000, bitsPerComponent: 8, bytesPerRow: 0,
+        // Not more than twice as long as it is high: a longer picture is decoded with more pixels (`PreviewPixelLimit`).
+        let context = try XCTUnwrap(CGContext(data: nil, width: 3_000, height: 2_000, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 3_000, height: 1_000))
+        context.fill(CGRect(x: 0, y: 0, width: 3_000, height: 2_000))
         try ImageEncoding.pngData(from: XCTUnwrap(context.makeImage())).write(to: location)
 
         let reading = try XCTUnwrap(DrawingMetadataReader.readMetadata(at: location))

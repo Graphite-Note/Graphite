@@ -7,7 +7,7 @@
  *              hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -56,6 +56,19 @@ final class EditorTextMoveHostedTests: XCTestCase {
         try await waitUntil { session.text == moved }
     }
 
+    func testAListItemDraggedUpItsListIsCountedAgainAndTakesNoOtherItem() async throws {
+        let original = "1. one\n2. two\n3. three\n4. four\n\nEnd"
+        let (_, editor, coordinator) = try await openEditor(noteText: original)
+        coordinator.recordTextDraggedWithinNote((original as NSString).range(of: "4. four\n"), in: editor)
+        coordinator.noteDrop(at: (original as NSString).range(of: "2. two").location, isOwnText: true, in: editor)
+        let item = DroppedTextItem(NSItemProvider(object: "4. four\n" as NSString))
+        coordinator.textPasteConfigurationSupporting(editor, transform: item)
+        XCTAssertEqual(item.result, .noResult, "UIKit inserts no copy.")
+        XCTAssertEqual(editor.text, "1. one\n2. four\n3. two\n4. three\n\nEnd")
+        editor.undoManager?.undo()
+        XCTAssertEqual(editor.text, original, "One undo puts the list back.")
+    }
+
     func testNothingMovesWhenTheNoteChangedUnderTheDrag() async throws {
         let original = "Alpha beta gamma.\n"
         let (session, editor, coordinator) = try await openEditor(noteText: original)
@@ -89,9 +102,21 @@ final class EditorTextMoveHostedTests: XCTestCase {
         // Only the editor with the keyboard counts, which it takes after a touch or when editing is asked for.
         editor.beginEditing()
         XCTAssertTrue(editor.isFirstResponder)
-        coordinator.actions.textDidChange = { typed.count += 1 }
-        editor.insertText("x")
-        XCTAssertGreaterThan(typed.count, 0)
+        // A SwiftUI update gives the coordinator the pane's own actions again, and one can run while the letter goes in
+        // (the text and the keyboard just changed). Such a try says nothing about typing, so the letter is typed again.
+        var isCountingStill = false
+        for _ in 0..<20 where !isCountingStill {
+            window?.layoutIfNeeded() // An update that waits runs now.
+            typed.count = 0
+            coordinator.actions.textDidChange = { typed.count += 1 }
+            editor.insertText("x")
+            let countedWhileTyping = typed.count
+            coordinator.actions.textDidChange?()
+            isCountingStill = typed.count > countedWhileTyping
+            if isCountingStill { XCTAssertGreaterThan(countedWhileTyping, 0, "The test's action was in place for the whole letter.") }
+            await Task.yield()
+        }
+        XCTAssertTrue(isCountingStill, "SwiftUI replaced the test's action during each of 20 letters.")
     }
 
     @MainActor private final class TypedChanges {
@@ -122,6 +147,17 @@ final class EditorTextMoveHostedTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// A character typed there starts a paragraph below an empty line; a pasted or dropped one became a row of the table.
+    func testACharacterPastedRightBelowATableStaysOutOfIt() async throws {
+        let table = "| a |\n| --- |\n| 1 |"
+        let (_, editor, _) = try await openEditor(noteText: table + "\n")
+        editor.selectedRange = NSRange(location: editor.textStorage.length, length: 0)
+        editor.insertPastedText("x")
+        XCTAssertEqual(editor.text, table + "\n\nx")
+        editor.insertPastedText("(")
+        XCTAssertEqual(editor.text, table + "\n\nx(", "Anywhere else it goes in as it is.")
     }
 
     // MARK: Hosting

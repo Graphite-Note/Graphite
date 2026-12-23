@@ -58,7 +58,7 @@ final class MarkdownSessionConcurrencyTests: XCTestCase {
         session.text = "original, typed"
         try Data("---\nstatus: done\n---\noriginal".utf8).write(to: noteLocation)
 
-        await session.takeInPluginWrite()
+        await session.takeInWriteMadeByGraphite()
 
         XCTAssertEqual(session.text, "---\nstatus: done\n---\noriginal, typed")
         XCTAssertFalse(session.hasExternalConflict)
@@ -76,7 +76,7 @@ final class MarkdownSessionConcurrencyTests: XCTestCase {
         var takingIn: Task<Void, Never>?
         session.willReplaceSavedText = { _, _ in
             guard takingIn == nil else { return }
-            takingIn = Task { await session.takeInPluginWrite() }
+            takingIn = Task { await session.takeInWriteMadeByGraphite() }
         }
 
         try? await session.save() // Refused: the file is not the version it expects.
@@ -88,12 +88,43 @@ final class MarkdownSessionConcurrencyTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: noteLocation, encoding: .utf8), "---\nstatus: done\n---\noriginal, typed")
     }
 
+    /// A long rename wrote the note's link, and the autosave of what was typed was refused before the rename ended: the
+    /// question about two versions stayed, though the rename was Graphite's own.
+    func testASaveRefusedDuringALongRenameIsSettledAsItEnds() async throws {
+        let session = try await makeSession()
+        session.text = "original, typed"
+        try Data("[[Sub/Moved]]\noriginal".utf8).write(to: noteLocation)
+        try? await session.save() // Refused: the file is not the version it expects.
+        XCTAssertTrue(session.hasExternalConflict)
+
+        await session.takeInWriteMadeByGraphite(settlesRefusedSave: true)
+
+        XCTAssertFalse(session.hasExternalConflict)
+        XCTAssertNil(session.errorMessage)
+        XCTAssertEqual(try String(contentsOf: noteLocation, encoding: .utf8), "[[Sub/Moved]]\noriginal, typed")
+    }
+
+    /// A draft that came back over a newer file waits for the person's choice, also as a rename ends: its text was typed
+    /// over an older version than the session read, and merging would write over the newer one without a word.
+    func testADraftMadeOverAnOlderVersionIsNotMergedAsARenameEnds() async throws {
+        let session = try await makeSession()
+        let draft = UnsavedDocumentDraft(path: session.path, contents: Data("older, typed".utf8), baseRevision: .of(Data("older".utf8)), date: .now)
+        XCTAssertTrue(session.restore(draft))
+        XCTAssertTrue(session.hasExternalConflict)
+
+        await session.takeInWriteMadeByGraphite(settlesRefusedSave: true)
+
+        XCTAssertTrue(session.hasExternalConflict)
+        XCTAssertEqual(session.text, "older, typed")
+        XCTAssertEqual(try String(contentsOf: noteLocation, encoding: .utf8), "original")
+    }
+
     func testAPluginsWriteInThePlaceTypedInIsStillAsked() async throws {
         let session = try await makeSession()
         session.text = "original, typed"
         try Data("original, by a plugin".utf8).write(to: noteLocation)
 
-        await session.takeInPluginWrite()
+        await session.takeInWriteMadeByGraphite()
 
         XCTAssertEqual(session.text, "original, typed")
         XCTAssertTrue(session.hasExternalConflict)

@@ -7,8 +7,8 @@
  *              Settings › Keyboard Shortcuts gives them; the pointer over a table draws its strips.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 28/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -105,6 +105,46 @@ final class UiEditorMacTableMenuTests: XCTestCase {
         XCTAssertNotNil(session.blockViews.tableCellCommandTarget, "As in Obsidian, the cell the menu was opened on stays edited after its command.")
         textView.undoManager?.undo()
         XCTAssertEqual(textView.string, Self.tableNote, "The sort is one edit.")
+    }
+
+    /// Half a second after the last letter the cell is written into the note and the table drawn from it. The table was built
+    /// again then, its new field selected all of the cell's text, and the next letter replaced it.
+    func testTheFieldOfACellStaysWithItsCaretWhenWhatWasTypedIsWrittenIntoTheNote() async throws {
+        let (coordinator, textView, session) = try await makeEditor(text: Self.tableNote)
+        defer { withExtendedLifetime(coordinator) {} }
+        try await awaitConditionAfterLayout("The table is drawn") { self.tableView(in: textView) != nil }
+        let tableView = try XCTUnwrap(tableView(in: textView) as? RenderedBlockHostingView)
+        let point = tableView.convert(pointInFirstBodyCell(of: tableView), to: nil)
+        let rightClick = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                          windowNumber: tableView.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        try XCTUnwrap(tableView.menu(for: rightClick)).performActionForItem(at: 3)
+        let editor = try XCTUnwrap(session.blockViews.tableCellCommandTarget?.editor)
+        editor.beginEditing(TableCellPosition(row: 1, column: 0), caret: .all)
+        var field: TableCellMacTextField?
+        try await awaitConditionAfterLayout("The cell's text is selected") {
+            field = self.cellField(in: textView)
+            return field?.currentEditor()?.selectedRange == NSRange(location: 0, length: 4)
+        }
+        let fieldEditor = try XCTUnwrap(field?.currentEditor() as? NSTextView)
+        fieldEditor.insertText("new", replacementRange: NSRange(location: 0, length: 4))
+
+        editor.commitDraft()
+        try await awaitConditionAfterLayout("The table is drawn from the note") {
+            textView.string.contains("| new |") && editor.tableSource?.contains("| new |") == true
+        }
+        // The change of the drawn table comes with SwiftUI's next update.
+        for _ in 0..<5 {
+            await Task.yield()
+            windows.forEach { window in window.contentView?.layoutSubtreeIfNeeded(); window.displayIfNeeded() }
+        }
+
+        XCTAssertTrue(cellField(in: textView) === field, "The same field.")
+        XCTAssertEqual(field?.currentEditor()?.selectedRange, NSRange(location: 3, length: 0))
+        XCTAssertEqual(editor.editingCell, TableCellPosition(row: 1, column: 0))
+    }
+
+    private func cellField(in view: NSView) -> TableCellMacTextField? {
+        (view as? TableCellMacTextField) ?? view.subviews.lazy.map(cellField(in:)).first { field in field != nil } ?? nil
     }
 
     /// HUNT-389: the pointer moving over the table in the note's own text view draws its "+" strips and the cell's grips,

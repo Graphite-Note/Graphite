@@ -5,7 +5,7 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.30
+ * Version: 0.31
  * Date: 22/12/2026
  */
 
@@ -336,6 +336,7 @@ enum WorkspaceCommandList {
         let text = { session.text as NSString }
         commands += (1...6).map { level in
             PaletteCommand(id: "heading-\(level)", command: GraphiteCommand.heading(level), title: "Set as heading \(level)", systemImage: "number") {
+                if session.runsOnEachSelection(.heading(level)) { return }
                 session.apply(MarkdownEditing.settingHeading(level: level, in: text(), selection: session.selection))
             }
         }

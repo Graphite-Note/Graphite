@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.13
- * Date: 22/12/2026
+ * Version: 0.15
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -133,6 +133,12 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         textView.substitutionsWereChosen = { choice in chosenSubstitutions = choice.rawValue }
     }
 
+    /// The room it is offered: the editor scrolls inside it. SwiftUI otherwise measured the text view with every block
+    /// drawn in the note through Auto Layout at each update.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView container: MarkdownEditorContainerView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
     func updateNSView(_ container: MarkdownEditorContainerView, context: Context) {
         let coordinator = context.coordinator
         guard let scrollView = container.scrollViewShownHere else {
@@ -178,7 +184,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         }
         coordinator.refreshBlockViews(in: textView)
         let hasAppliedInsertion = coordinator.applyPendingInsertions(to: textView)
-        if !hasAppliedInsertion, !textView.hasMarkedText(), session.text != coordinator.lastSynchronizedText {
+        if !hasAppliedInsertion, !textView.hasMarkedText(), !session.text.isExactly(coordinator.lastSynchronizedText) {
             // The file changed on disk, or properties were edited from a panel.
             coordinator.replaceText(with: session.text, in: textView)
         }
@@ -360,6 +366,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         func suspend(_ scrollView: NSScrollView) {
             session.applyPendingInsertionsBeforeSaving = nil
             session.showTextFromElsewhere = nil
+            session.runOnEachSelection = nil
             session.isEditorAttached = false
             stopObservingCharacterEdits()
             if let textView = scrollView.documentView as? NSTextView {
@@ -494,8 +501,9 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 guard let self, let textView else { return }
                 _ = self.applyPendingInsertions(to: textView)
             }
+            offerCommandsOnEachSelection(of: textView)
             session.showTextFromElsewhere = { [weak self, weak textView] in
-                guard let self, let textView, !textView.hasMarkedText(), self.session.text != self.lastSynchronizedText else { return }
+                guard let self, let textView, !textView.hasMarkedText(), !self.session.text.isExactly(self.lastSynchronizedText) else { return }
                 self.replaceText(with: self.session.text, in: textView)
             }
             styling.observeCharacterEdits(in: textView) { [weak self, weak textView] in
@@ -604,8 +612,18 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
         }
 
-        func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange oldSelectedCharRange: NSRange,
-                      toCharacterRange newSelectedCharRange: NSRange) -> NSRange {
+        /// The method for one range must not stand beside or in place of this one: with that alone AppKit takes the first
+        /// piece of every selection made with the Command or the Option key and drops the others.
+        func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRanges oldSelectedCharRanges: [NSValue],
+                      toCharacterRanges newSelectedCharRanges: [NSValue]) -> [NSValue] {
+            let places = newSelectedCharRanges.map { range in allowedSelection(range.rangeValue, in: textView) }
+            // A piece that lay in the drawn properties leaves nothing to select.
+            let pieces = places.count > 1 ? places.filter { place in place.length > 0 } : places
+            return (pieces.isEmpty ? Array(places.prefix(1)) : pieces).map { place in NSValue(range: place) }
+        }
+
+        /// Where a selection goes that is asked for at `newSelectedCharRange`: outside folded sections and the drawn properties.
+        private func allowedSelection(_ newSelectedCharRange: NSRange, in textView: NSTextView) -> NSRange {
             // Folds describe the text before an edit until it settles.
             if !textState.cachesDescribeOldText,
                let target = foldTracking.locationOutsideFolds(for: newSelectedCharRange, movedFrom: lastSelectionLocation,
@@ -676,6 +694,24 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             return hasAppliedInsertion
         }
 
+        /// Puts text in place of `range`. A command's edit names what it leaves selected, and its Undo and Redo give back the
+        /// selection too; else `insertText` leaves the cursor after the inserted text, where the iPad leaves it.
+        private func insert(_ text: String, at range: NSRange, selecting selectionAfter: NSRange?, in textView: NSTextView) {
+            // AppKit takes the insertion for typing, which it would join with the typing before and after it into one step of Undo.
+            func insertAsOneStep() {
+                textView.setSelectedRange(range)
+                textView.breakUndoCoalescing()
+                textView.insertText(text, replacementRange: range)
+                textView.breakUndoCoalescing()
+            }
+            guard let selectionAfter else { return insertAsOneStep() }
+            MacEditorUndoSelection.recording(in: textView, undoManager: noteUndoManager, editedRange: range) {
+                insertAsOneStep()
+                if NSMaxRange(selectionAfter) <= (textView.textStorage?.length ?? 0) { textView.setSelectedRange(selectionAfter) }
+                return true
+            }
+        }
+
         /// Makes an insertion through the text view, so it can be undone. A pasted or dropped
         /// block goes where its request points now, past the note's changes since.
         func apply(_ insertion: EditorInsertion, to textView: NSTextView) {
@@ -697,18 +733,10 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             // note scrolled without a click is still at its start, and restyling the whole note
             // re-estimates TextKit's layout. The line at the top stays there, as on the iPad.
             let topLineBeforeInsertion = topLine(of: textView)
-            // insertText leaves the cursor after the inserted text, where the iPad leaves it. AppKit takes it for typing,
-            // which it would join with the typing before and after it into one step of Undo.
-            textView.setSelectedRange(replacedRange)
-            textView.breakUndoCoalescing()
-            textView.insertText(insertionText, replacementRange: replacedRange)
-            textView.breakUndoCoalescing()
+            insert(insertionText, at: replacedRange, selecting: selectionAfter, in: textView)
             let insertedRange = NSRange(location: safeLocation, length: (insertionText as NSString).length)
             if let pendingRequest {
                 pendingInsertionRequests.placeRemainingItems(of: pendingRequest, after: NSMaxRange(insertedRange), at: textState.history.revision)
-            }
-            if let selectionAfter, NSMaxRange(selectionAfter) <= (textView.textStorage?.length ?? 0) {
-                textView.setSelectedRange(selectionAfter)
             }
             restyleEverything(in: textView)
             publish(textView)
@@ -729,7 +757,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             let text = currentSource(of: textView) as String
             // The session's text changed elsewhere, and the update that brings it here has not
             // run or is waiting out a composition; see `TextDifference.carryingEdit`.
-            if session.text != lastSynchronizedText, session.text != text {
+            if !session.text.isExactly(lastSynchronizedText), !session.text.isExactly(text) {
                 guard !textView.hasMarkedText() else { return }
                 let merged = TextDifference.carryingEdit(from: lastSynchronizedText, to: text, onto: session.text)
                 session.text = merged
@@ -1018,10 +1046,14 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             let selection = textView.selectedRange()
             isMakingCommandEdit = true
             defer { isMakingCommandEdit = false }
-            guard textView.shouldChangeText(in: stateRange, replacementString: newState) else { return true }
-            textStorage.replaceCharacters(in: stateRange, with: newState)
-            textView.didChangeText()
-            if NSMaxRange(selection) <= textStorage.length { textView.setSelectedRange(selection) }
+            // The cursor stays where the person writes, also in an Undo of the tick.
+            MacEditorUndoSelection.recording(in: textView, undoManager: noteUndoManager, editedRange: stateRange) {
+                guard textView.shouldChangeText(in: stateRange, replacementString: newState) else { return false }
+                textStorage.replaceCharacters(in: stateRange, with: newState)
+                textView.didChangeText()
+                if NSMaxRange(selection) <= textStorage.length { textView.setSelectedRange(selection) }
+                return true
+            }
             return true
         }
 
@@ -1108,21 +1140,24 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
             guard let primary = movedEdits.last, let textStorage = textView.textStorage else { return false }
             let cursorStaysWithItsText = EditorCompletionTracking.isCursor(textView.selectedRange(), outside: movedEdits)
-            textView.breakUndoCoalescing()
             isMakingCommandEdit = true
             defer { isMakingCommandEdit = false }
-            var selectionShift = 0
-            for edit in movedEdits.sorted(by: { leftEdit, rightEdit in leftEdit.range.location > rightEdit.range.location }) {
-                guard NSMaxRange(edit.range) <= textStorage.length,
-                      textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { continue }
-                textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
-                textView.didChangeText()
-                if edit != primary, edit.range.location < primary.range.location { selectionShift += edit.replacement.utf16.count - edit.range.length }
+            MacEditorUndoSelection.recording(in: textView, undoManager: noteUndoManager, editedRange: primary.range) {
+                var selectionShift = 0, hasEdited = false
+                for edit in movedEdits.sorted(by: { leftEdit, rightEdit in leftEdit.range.location > rightEdit.range.location }) {
+                    guard NSMaxRange(edit.range) <= textStorage.length,
+                          textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { continue }
+                    textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
+                    textView.didChangeText()
+                    hasEdited = true
+                    if edit != primary, edit.range.location < primary.range.location { selectionShift += edit.replacement.utf16.count - edit.range.length }
+                }
+                // AppKit has moved the cursor with its text already.
+                guard !cursorStaysWithItsText else { return hasEdited }
+                let selection = NSRange(location: primary.selectionAfter.location + selectionShift, length: primary.selectionAfter.length)
+                if NSMaxRange(selection) <= textStorage.length { textView.setSelectedRange(selection) }
+                return hasEdited
             }
-            // AppKit has moved the cursor with its text already.
-            guard !cursorStaysWithItsText else { return true }
-            let selection = NSRange(location: primary.selectionAfter.location + selectionShift, length: primary.selectionAfter.length)
-            if NSMaxRange(selection) <= textStorage.length { textView.setSelectedRange(selection) }
             return true
         }
 
@@ -1144,12 +1179,13 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             case .followLink(let placement): return followLinkAtCursor(placement: placement, in: textView)
             case .undo, .redo, .attach, .draw, .dismissKeyboard, .tableCell, .removeLink, .toggleFold, .key, .mathSnippet:
                 return false
-            case .moveLinesUp: return moveLines(up: true, in: textView)
-            case .moveLinesDown: return moveLines(up: false, in: textView)
+            case .moveLinesUp: return runOnEachSelection(command, in: textView) || moveLines(up: true, in: textView)
+            case .moveLinesDown: return runOnEachSelection(command, in: textView) || moveLines(up: false, in: textView)
             case .heading, .wrap, .bulletList, .numberedList, .task, .indent, .outdent,
                  .insertWikilink, .insertTag, .insertMarkdownLink, .insertTable, .insertBase, .lineBreakInItem,
                  .quote, .insertCodeBlock, .insertCallout, .insertMathBlock, .insertEmbedBlock, .insertEmbed, .insertFootnote, .deleteBlock, .deleteSelection,
                  .textColor, .highlightColor, .insertMath:
+                if runOnEachSelection(command, in: textView) { return true }
                 guard let edit = MarkdownEditing.edit(for: command, in: currentSource(of: textView), selection: textView.selectedRange(),
                                                       indentUnit: configuration.editingBehavior.indentUnit, tabSize: configuration.editingBehavior.tabSize) else { return false }
                 perform(edit, in: textView)

@@ -7,8 +7,8 @@
  *              comes back by Back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -32,7 +32,10 @@ final class ReadingViewStartHostedTests: XCTestCase {
         }
         let scroller = try XCTUnwrap(ReleaseVaultScrolling.pageScroller(in: root))
         ReleaseVaultScrolling.scroll(scroller, to: ReleaseVaultScrolling.topOffset(of: scroller))
-        try XCTUnwrap(pass.workspace.markdownSession).viewMode = .reading
+        let session = try XCTUnwrap(pass.workspace.markdownSession)
+        // What the switch hands to the reading view: an editor that is not at its top here would explain a later start.
+        XCTAssertEqual(session.editorSwitchSnapshot?()?.isAtTop, true, "Live Preview is at its top as the note switches")
+        session.viewMode = .reading
         try await assertReadingViewAtItsTop(pass, root, "after the switch from Live Preview at its top")
 
         _ = await pass.workspace.open(try VaultPath("Start here.md"), placement: .currentTab)
@@ -54,8 +57,23 @@ final class ReadingViewStartHostedTests: XCTestCase {
         if session.viewMode != .reading { session.viewMode = .reading }
         try await waitUntil("the reading view laid out its blocks \(when)") { session.readingPosition.hasLaidOutBlocks }
         try await settle(root, seconds: 2)
-        XCTAssertLessThan(session.readingPosition.topLocation() ?? 0, 200, "The reading view starts at the note's top \(when)", file: file, line: line)
-        XCTAssertLessThan(session.readingPosition.visibleTop, 50, "The reading view is scrolled to its top \(when)", file: file, line: line)
+        let place = placeDescription(of: session.readingPosition, in: root)
+        XCTAssertLessThan(session.readingPosition.topLocation() ?? 0, 200, "The reading view starts at the note's top \(when). \(place)", file: file, line: line)
+        // The page itself, whatever the place read from its blocks says.
+        let scroller = try XCTUnwrap(ReleaseVaultScrolling.pageScroller(in: root), file: file, line: line)
+        XCTAssertLessThan(scroller.contentOffset.y - ReleaseVaultScrolling.topOffset(of: scroller), 50,
+                          "The reading view is scrolled to its top \(when). \(place)", file: file, line: line)
+    }
+
+    /// How far the page is scrolled, and the frame of each block the view tells its place from, by where the block starts
+    /// in the note. A page at its top with a block above its content's top tells of a wrong frame, not of a scroll.
+    private func placeDescription(of position: ReadingPosition, in root: UIView) -> String {
+        let scrolledDistance = ReleaseVaultScrolling.pageScroller(in: root).map { scroller in scroller.contentOffset.y - ReleaseVaultScrolling.topOffset(of: scroller) }
+        let blockFrames = position.blockLocations.compactMap { location in
+            position.frame(ofBlock: location.blockIdentifier).map { frame in "\(location.noteOffset): \(Int(frame.minY)) to \(Int(frame.maxY))" }
+        }
+        return "Page scrolled by \(scrolledDistance.map { distance in "\(Int(distance))" } ?? "none"), offset read \(Int(position.shownVerticalOffset)), "
+            + "visible top \(Int(position.visibleTop)), blocks [\(blockFrames.joined(separator: ", "))]"
     }
 
     private func settle(_ root: UIView, seconds: Double) async throws {

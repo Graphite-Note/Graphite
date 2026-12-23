@@ -6,7 +6,7 @@
  *              callout make of it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 
@@ -103,6 +103,18 @@ final class BlockHandleEditingTests: XCTestCase {
         XCTAssertEqual(try applying(BlockHandleEditing.moving(last, to: 0, in: "A\n\nB\n\nC\n"), to: "A\n\nB\n\nC\n"), "C\n\nA\n\nB\n", "The note keeps its last line break.")
     }
 
+    func testANumberedItemMovedByItsHandleCountsItsListAgain() throws {
+        let note = "1. one\n2. two\n3. three\n4. four\n\nEnd\n"
+        func moving(_ item: String, before place: String, in note: String) throws -> String {
+            try applying(BlockHandleEditing.moving(try block(at: item, in: note), to: (note as NSString).range(of: place).location, in: note as NSString), to: note)
+        }
+        XCTAssertEqual(try moving("4. four", before: "2. two", in: note), "1. one\n2. four\n3. two\n4. three\n\nEnd\n")
+        XCTAssertEqual(try moving("3. three", before: "1. one", in: note), "1. three\n2. one\n3. two\n4. four\n\nEnd\n")
+        XCTAssertEqual(try moving("1. one", before: "4. four", in: note), "1. two\n2. three\n3. one\n4. four\n\nEnd\n", "The list still starts with 1.")
+        XCTAssertEqual(try moving("2. b", before: "2. y", in: "1. a\n2. b\n3. c\n\ntext\n\n1. x\n2. y\n"), "1. a\n2. c\n\ntext\n\n1. x\n2. b\n3. y\n", "Both lists.")
+        XCTAssertEqual(try moving("1. c", before: "1. a", in: "1. a\n1. b\n1. c\n"), "1. c\n1. a\n1. b\n", "Numbered alike on purpose.")
+    }
+
     func testListItemsMoveWithoutBlankLines() throws {
         let note = "- a\n- b\n- c"
         let blocks = BlockHandleEditing.blocks(in: note)
@@ -175,6 +187,12 @@ final class BlockHandleEditingTests: XCTestCase {
     }
 
     // MARK: Duplicating, deleting, callouts
+
+    func testDeletingANumberedItemCountsTheItemsAfterItAgain() throws {
+        let note = "Intro\n\n1. a\n2. b\n3. c\n4. d\n\nAfter\n"
+        let item = try block(at: "2. b", in: note)
+        XCTAssertEqual(try applying(BlockHandleEditing.deleting(item, in: note as NSString), to: note), "Intro\n\n1. a\n2. c\n3. d\n\nAfter\n")
+    }
 
     func testDuplicatingAndDeletingKeepTheSeparation() throws {
         let note = "A\n\nB\n\nC"

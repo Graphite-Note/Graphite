@@ -79,6 +79,25 @@ extension VaultIndex {
         }
     }
 
+    /// Aliases and tags are kept as they are written now, where the date `2026-12-22` was left out and `No`, `007` and `12:30`
+    /// were kept as false, 7 and 750, and an alias kept the spaces around it. The notes with an alias or a tag that YAML 1.1
+    /// may read so are read again on the next scan, and no others: a year (`2026`) was kept as written, and `1st draft` is text.
+    static func registerAliasesAsWrittenMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("aliases-and-tags-as-written-22") { database in
+            // Digits with the signs and letters of a date, a time or an exponent, or `0x1F`; no whole number written plainly.
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE path IN (
+                  SELECT properties.path FROM properties
+                    JOIN json_tree(CASE WHEN json_valid(properties.node) THEN properties.node ELSE '{}' END) AS item
+                  WHERE properties.key COLLATE NOCASE IN ('aliases', 'alias', 'tags', 'tag') AND item.key = 'text' AND (
+                    lower(item.atom) IN ('yes', 'no', 'on', 'off', 'true', 'false', '.inf', '+.inf', '-.inf', '.nan')
+                    OR trim(item.atom) <> item.atom OR item.atom GLOB '0[xob][0-9a-fA-F]*' OR item.atom GLOB '[-+]0[xob][0-9a-fA-F]*'
+                    OR (item.atom GLOB '[-+.0-9]*' AND item.atom NOT GLOB '*[^-+.:_ 0-9eEtTzZ]*'
+                      AND NOT (item.atom NOT GLOB '*[^0-9]*' AND item.atom NOT GLOB '0?*' AND length(item.atom) < 19))))
+                """)
+        }
+    }
+
     /// The notes with a link that reaches any of `destinations`, read in one pass for a folder's move: each written
     /// target is resolved once per folder and link kind, however many of the destinations it might name. Asked file by
     /// file, a folder of 3,210 notes in a vault of 32,000 took about three minutes before anything moved (2026-12-14).

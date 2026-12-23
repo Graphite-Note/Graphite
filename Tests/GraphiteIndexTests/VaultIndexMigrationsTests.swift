@@ -5,7 +5,7 @@
  * Description: The shape of the index database: the migrations it records, its full-text tokenizer, the
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 22/12/2026
  */
 
@@ -34,7 +34,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "finished-scan-fact-11", "natural-file-name-order-12", "pdf-section-links-13", "code-in-link-aliases-14",
         "capitalized-tags-and-aliases-15", "empty-frontmatter-16", "property-links-to-escaped-names-17",
         "trimmed-link-targets-18", "properties-by-note-and-name-19", "links-above-tables-20",
-        "links-above-tables-21",
+        "links-above-tables-21", "aliases-and-tags-as-written-22", "words-of-two-scripts-23",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {
@@ -253,6 +253,29 @@ final class VaultIndexMigrationsTests: XCTestCase {
             try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
         }
         XCTAssertEqual(pathsToRead, ["Above.md", "Aligned.md", "Lazy.md", "Quoted.md", "Reference.md"])
+    }
+
+    /// An index made while YAML 1.1 read the aliases reads the notes whose alias or tag it changed again, and no others.
+    func testNotesWithAnAliasLikeANumberOrADateAreReadAgainOnce() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        try await index.update([
+            ("Date.md", "---\naliases:\n  - Exam\n  - 2026-12-22\n---\n"), ("Bond.md", "---\nAlias: 007\n---\n"),
+            ("Norway.md", "---\naliases: [Norge, No]\n---\n"), ("Usual.md", "---\naliases: [Norge, Week 3]\ntags: [course]\nyear: 2026\n---\n"),
+            ("Spaced.md", "---\naliases: [\" Book \"]\n---\n"), ("Year.md", "---\ntags: [2026, 0]\naliases: [1st draft, 3D]\n---\n"),
+        ].map { path, text in
+            IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
+        }, generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'aliases-and-tags-as-written-22'")
+        }
+
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+
+        let pathsToRead = try await migratedIndex.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(pathsToRead, ["Bond.md", "Date.md", "Norway.md", "Spaced.md"])
     }
 
     /// A database as the first release of the index made it: only the first migration applied.

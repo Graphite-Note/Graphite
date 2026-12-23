@@ -5,8 +5,8 @@
  * Description: What commands ask of an open note: insertions, ticking a task, its properties, and the find bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -20,6 +20,16 @@ extension MarkdownSession {
         selectionRequest = range
     }
 
+    /// Runs a menu's or the palette's command on every piece of a selection of several; false for one piece and where a
+    /// selection has only one, as on the iPad.
+    func runsOnEachSelection(_ command: EditorCommand) -> Bool {
+        #if os(macOS)
+        runOnEachSelection?(command) ?? false
+        #else
+        false
+        #endif
+    }
+
     /// Rewrites only the frontmatter, in Obsidian's property format, and saves through the normal autosave path. The
     /// properties were parsed with `declaredPropertyTypes`, so unchanged values keep their exact YAML. The text is set as
     /// a whole: the editor on screen takes only what differs, in its text storage rather than through UIKit's text input
@@ -31,7 +41,9 @@ extension MarkdownSession {
             text = rearranged
             return
         }
-        text = NoteProperties.replacingFrontmatter(in: text, with: properties, declaredTypes: declaredPropertyTypes)
+        // A number whose type was changed to text keeps its digits.
+        let writtenProperties = NoteProperties.keepingNumberSpellings(of: text, in: properties, declaredTypes: declaredPropertyTypes)
+        text = NoteProperties.replacingFrontmatter(in: text, with: writtenProperties, declaredTypes: declaredPropertyTypes)
     }
 
     /// Places the cover's picture at `verticalFocus` (0 its top, 1 its bottom), in the position property the cover
@@ -42,7 +54,7 @@ extension MarkdownSession {
         let properties = (try? MarkdownSemantics.parse(frontmatter).frontmatter).flatMap { yaml in NoteProperties.parse(yaml) } ?? [] // None: a new key.
         let position = NoteFrontmatterArrangement.coverPosition(verticalFocus, in: properties)
         let editedText = try BasePropertyEditing.settingProperty(position.key, to: position.value, in: text, declaredTypes: declaredPropertyTypes)
-        if editedText != text { text = editedText }
+        if !editedText.isExactly(text) { text = editedText }
     }
 
     /// Adds a property from the note's menu or the command palette: the Properties panel opens a new property's name
@@ -85,7 +97,7 @@ extension MarkdownSession {
                 editedText = try BasePropertyEditing.settingProperty(key, to: nil, in: editedText, declaredTypes: declaredPropertyTypes)
             }
         }
-        if editedText != text { text = editedText }
+        if !editedText.isExactly(text) { text = editedText }
     }
 
     /// Source mode's Add Property: an empty line at the end of the frontmatter, made when the note has none, with the

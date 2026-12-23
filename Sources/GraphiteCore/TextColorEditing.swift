@@ -7,8 +7,8 @@
  *              found around the cursor (from its lines alone for a menu), and the colour taken away.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -30,8 +30,19 @@ public enum TextColorEditing {
                                     selectionAfter: NSRange(location: selection.location + shift, length: selection.length))
         }
         if let recolored = HTMLColorSpans.recoloring(in: text, selection: selection, hex: canonicalHex) { return recolored }
-        let coloredRange = selection.length > 0 ? selection : (MarkdownEditing.wordRange(at: selection.location, in: text) ?? selection)
         let opening = "~={\(canonicalHex)}"
+        if let phrases = MarkdownEditing.phrases(ofLinesIn: selection, in: text) {
+            // A colour ends with its paragraph or list item, and before a list, quote or heading marker it would hide the
+            // marker, so each line's text gets its own; a line coloured whole gets the new colour.
+            let sections = TextColorMarkup.sections(in: text, paletteHexByName: paletteHexByName)
+            return MarkdownEditing.edit(rewriting: phrases, in: text, selection: selection) { phrase in
+                let whole = sections.first { section in
+                    section.openingMarkerRange.location == phrase.location && section.closingMarkerRange.map(NSMaxRange) == NSMaxRange(phrase)
+                }
+                return opening + text.substring(with: whole?.contentRange ?? phrase) + "=~"
+            }
+        }
+        let coloredRange = selection.length > 0 ? selection : (MarkdownEditing.wordRange(at: selection.location, in: text) ?? selection)
         let replacement = opening + text.substring(with: coloredRange) + "=~"
         return MarkdownTextEdit(range: coloredRange, replacement: replacement,
                                 selectionAfter: NSRange(location: selection.location + opening.utf16.count, length: selection.length))

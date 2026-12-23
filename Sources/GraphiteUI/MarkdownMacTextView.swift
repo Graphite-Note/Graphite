@@ -194,7 +194,7 @@ final class MarkdownMacTextView: NSTextView {
     /// shortcut, by the character it types with ⇧, as the menu bar reads it: on the Swiss French
     /// layout ⌘/ is typed ⇧⌘7.
     private func editorCommand(for event: NSEvent) -> EditorCommand? {
-        let combinations = [KeyCombination(event: event), KeyCombination(characterTypedWithShift: event)].compactMap { combination in combination }
+        let combinations = KeyCombination.readings(of: event)
         return combinations.lazy.compactMap({ combination in self.keyCommandTable.command(matching: combination)?.editorCommand }).first
     }
 
@@ -239,8 +239,20 @@ final class MarkdownMacTextView: NSTextView {
 
     override func textViewportLayoutControllerDidLayout(_ textViewportLayoutController: NSTextViewportLayoutController) {
         super.textViewportLayoutControllerDidLayout(textViewportLayoutController)
+        // Asked to show the cursor after an edit, AppKit moves the viewport to it at the end of the layout, before it scrolls.
+        // When the cursor is on screen already nothing scrolls, and the viewport stayed there without text: every drawn block
+        // lost its view until the next scroll (HUNT-450). Laid out again, it is back where the note is.
+        if textViewportLayoutController.viewportRange?.isEmpty == true, textStorage?.length ?? 0 > 0, !isLayingOutEmptiedViewport {
+            isLayingOutEmptiedViewport = true
+            defer { isLayingOutEmptiedViewport = false }
+            textViewportLayoutController.layoutViewport()
+            return
+        }
         didLayOutViewport?()
     }
+
+    /// Set while a viewport AppKit left empty is laid out again, which is tried once.
+    private var isLayingOutEmptiedViewport = false
 
     private var canInsertAttachments: Bool { insertAttachment != nil || insertLinkToVaultFile != nil }
 
@@ -421,14 +433,16 @@ final class MarkdownMacTextView: NSTextView {
     func moveCursorForMenu(of event: NSEvent) {
         let clickedPoint = convert(event.locationInWindow, from: nil)
         let characterIndex = characterIndexForInsertion(at: clickedPoint)
-        guard !NSLocationInRange(characterIndex, selectedRange()), !isOnLastSelectedCharacter(clickedPoint, insertionIndex: characterIndex) else { return }
+        let isOnSelection = selectedRanges.contains { piece in
+            NSLocationInRange(characterIndex, piece.rangeValue) || isOnLastCharacter(of: piece.rangeValue, clickedPoint, insertionIndex: characterIndex)
+        }
+        guard !isOnSelection else { return }
         setSelectedRange(NSRange(location: characterIndex, length: 0))
     }
 
-    /// Whether a click is on the right half of the selection's last character, whose nearest place to insert at is just
-    /// past the selection.
-    private func isOnLastSelectedCharacter(_ point: CGPoint, insertionIndex: Int) -> Bool {
-        let selection = selectedRange()
+    /// Whether a click is on the right half of the last character of `selection`, whose nearest place to insert at is just
+    /// past it.
+    private func isOnLastCharacter(of selection: NSRange, _ point: CGPoint, insertionIndex: Int) -> Bool {
         guard selection.length > 0, insertionIndex == NSMaxRange(selection), let window else { return false }
         let lastCharacter = (string as NSString).rangeOfComposedCharacterSequence(at: insertionIndex - 1)
         let screenRect = firstRect(forCharacterRange: lastCharacter, actualRange: nil)
@@ -461,7 +475,8 @@ final class MarkdownMacTextView: NSTextView {
         // Text plugins may take over (Link or Card makes a card of an address); the text is
         // pasted as usual when none does.
         // A web address pasted over selected text links the text to it, as in Obsidian.
-        if selectedRange().length > 0, let pastedText = pasteboard.string(forType: .string),
+        if let pastedText = pasteboard.string(forType: .string), let keyCommandOwner, keyCommandOwner.linkSelectedPieces(to: pastedText, in: self) { return }
+        if selectedRanges.count == 1, selectedRange().length > 0, let pastedText = pasteboard.string(forType: .string),
            let edit = MarkdownEditing.linkingSelection(to: pastedText, in: string as NSString, selection: selectedRange()) {
             if shouldChangeText(in: edit.range, replacementString: edit.replacement) {
                 replaceCharacters(in: edit.range, with: edit.replacement)
@@ -486,6 +501,7 @@ final class MarkdownMacTextView: NSTextView {
                 // meanwhile takes the text at its selection now. A note made shorter raised
                 // an exception, and a longer one received the text at the wrong place.
                 let pastedRange = self.string == textWhenPasted ? pastedRange : self.selectedRange()
+                if self.replaceSelectedPieces(with: text, pastedAt: pastedRange) { return }
                 if self.insertingFinishedText({ self.shouldChangeText(in: pastedRange, replacementString: text) }) {
                     self.replaceCharacters(in: pastedRange, with: text)
                     self.didChangeText()
@@ -495,6 +511,7 @@ final class MarkdownMacTextView: NSTextView {
             return
         }
         if pasteConvertedHTML(from: pasteboard) { return }
+        if let pastedText = pasteboard.string(forType: .string), replaceSelectedPieces(with: pastedText) { return }
         super.paste(sender)
     }
 
@@ -531,7 +548,8 @@ final class MarkdownMacTextView: NSTextView {
         }
         if canInsertAttachments, insertAttachments(from: pasteboard, at: dropRange) { return true }
         if insertTextDropped(onDrawnBlockWith: draggingInfo, at: dropLocation) { return true }
-        return super.performDragOperation(draggingInfo)
+        if moveLinesDraggedWithinNote(with: draggingInfo, to: dropLocation) { return true }
+        return performingDrop(draggingInfo) { super.performDragOperation(draggingInfo) }
     }
 
     /// Inserts what the pasteboard carries besides text; false when it carries only text.

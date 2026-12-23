@@ -6,8 +6,8 @@
  *              one from, with a search field, in place of a typed path.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -23,7 +23,7 @@ enum SettingsFolderChoices {
         let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
         let candidates = [VaultPath.root] + folders.filter { folder in folder != .root }
         guard !trimmedQuery.isEmpty else { return Array(candidates.prefix(maximumListedCount)) }
-        let matches = candidates.lazy.filter { folder in !folder.rawValue.isEmpty && folder.rawValue.localizedCaseInsensitiveContains(trimmedQuery) }
+        let matches = candidates.lazy.filter { folder in !folder.rawValue.isEmpty && folder.rawValue.containsSearchText(trimmedQuery) }
         return Array(matches.prefix(maximumListedCount))
     }
 

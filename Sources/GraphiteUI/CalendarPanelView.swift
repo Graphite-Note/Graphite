@@ -6,8 +6,8 @@
  *              daily notes and are marked when they have one, and under it the chosen day's events from Calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -161,7 +161,7 @@ struct CalendarPanel: View {
     /// "Thursday, 12 November", in the person's language.
     private var dayTitle: String {
         guard let date = model.selectedDay.startDate(in: calendar) else { return model.selectedDay.isoText }
-        return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        return date.formatted(.dateTime.weekday(.wide).day().month(.wide), in: calendar)
     }
 
     @ViewBuilder private var eventRows: some View {
@@ -249,7 +249,7 @@ struct CalendarMonthGrid: View {
     }
 
     private func accessibilityLabel(of day: CalendarDay, isToday: Bool, hasNote: Bool) -> String {
-        let name = day.startDate(in: calendar).map { date in date.formatted(.dateTime.weekday(.wide).day().month(.wide)) } ?? day.isoText
+        let name = day.startDate(in: calendar).map { date in date.formatted(.dateTime.weekday(.wide).day().month(.wide), in: calendar) } ?? day.isoText
         return [isToday ? "Today" : nil, name, hasNote ? "daily note" : nil].compactMap { part in part }.joined(separator: ", ")
     }
 

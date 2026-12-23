@@ -285,6 +285,8 @@ public actor VaultIndex {
         Self.registerTrimmedLinkTargetsMigration(in: &migrator)
         Self.registerPropertiesByNoteAndNameMigration(in: &migrator)
         Self.registerLinksAboveTablesMigrations(in: &migrator)
+        Self.registerAliasesAsWrittenMigration(in: &migrator)
+        ScriptsWrittenTogetherSearch.registerMigration(in: &migrator)
         return migrator
     }
 
@@ -416,6 +418,7 @@ public actor VaultIndex {
                 // The whole text, frontmatter included: search finds property values too,
                 // and a match's position is its position in the file.
                 try searchInsertion.execute(arguments: [title, prepared.searchableText, file.path.rawValue])
+                try ScriptsWrittenTogetherSearch.replaceWords(ofFileAt: file.path, with: prepared.wordsSetApart, in: database)
                 try linkDeletion.execute(arguments: [file.path.rawValue])
                 for perFileDeletion in perFileDeletions { try perFileDeletion.execute(arguments: [file.path.rawValue]) }
                 for (position, property) in prepared.encodedProperties.enumerated() {
@@ -829,6 +832,7 @@ public actor VaultIndex {
         var hasRemovedAFile = false
         for path in paths {
             try searchDeletion.execute(arguments: [path])
+            try ScriptsWrittenTogetherSearch.deleteWords(ofFileAt: path, in: database)
             for perFileDeletion in perFileDeletions { try perFileDeletion.execute(arguments: [path]) }
             try linkDeletion.execute(arguments: [path])
             try fileDeletion.execute(arguments: [path])
@@ -1251,7 +1255,9 @@ public actor VaultIndex {
     public func removeAllEntries() throws {
         do {
             try databasePool.write { database in
-                for table in ["search", "links", "files", "index_facts"] + Self.perFileTables { try database.execute(sql: "DELETE FROM \(table)") }
+                for table in ["search", ScriptsWrittenTogetherSearch.table, "links", "files", "index_facts"] + Self.perFileTables {
+                    try database.execute(sql: "DELETE FROM \(table)")
+                }
                 try Self.recordNamesOrLinksChange(in: database)
             }
         } catch let error where Self.isDamagedDatabase(error) {

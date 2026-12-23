@@ -6,8 +6,8 @@
  *              a drop inserts is in MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.10
- * Date: 19/12/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -533,7 +533,10 @@ final class MarkdownTextView: UITextView {
     /// inserted as it is, never taken for the key that types it.
     func insertPastedText(_ pastedText: String) {
         if pastedText.count > 1, delegate?.textView?(self, shouldChangeTextIn: selectedRange, replacementText: pastedText) == false { return }
-        insertText(pastedText)
+        // Right below a table's last row even one character would join the table: it goes after an empty line, as when typed.
+        let besideTable = pastedText.count == 1
+            ? MarkdownEditing.editBesideTable(typed: pastedText, replacing: selectedRange, in: textStorage.string as NSString) : nil
+        insertText(besideTable?.replacement ?? pastedText)
     }
 
     /// Whether HTML pasted at the selection becomes Markdown: not in code or the properties, which take the plain text.

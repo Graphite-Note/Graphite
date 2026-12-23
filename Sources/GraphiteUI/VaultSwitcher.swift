@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.19
- * Date: 21/12/2026
+ * Version: 0.20
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -110,6 +110,8 @@ struct VaultManagerView: View {
     @State private var showsWelcomeTour = false
     @State private var showsGuide = false
     @State private var errorMessage: String?
+    /// A vault to take off the list that keeps text its files could not take, asked about first.
+    @State private var removalLoss: VaultRemovalLoss?
 
     var body: some View {
         vaultList
@@ -131,6 +133,14 @@ struct VaultManagerView: View {
                 .tint(accent)
         }
         .errorAlert($errorMessage)
+        .alert("Remove “\(removalLoss?.vault.name ?? "")” and Its Unsaved Text?",
+               isPresented: Binding(get: { removalLoss != nil }, set: { isPresented in if !isPresented { removalLoss = nil } }),
+               presenting: removalLoss) { loss in
+            Button("Remove and Delete Text", role: .destructive) { Task { await removeFromList(loss.vault) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { loss in
+            Text(loss.message)
+        }
     }
 
     /// On the Mac, a grouped form like System Settings', its rows the width of the window;
@@ -191,7 +201,10 @@ struct VaultManagerView: View {
                     KnownVaultRow(vault: vault, location: workspace.vaultLibrary.readableLocation(of: vault), isOpen: vault.id == workspace.currentVaultIdentifier) {
                         Task { await open { try await workspace.openVault(vault) } }
                     } remove: {
-                        Task { await perform(closingSheetOnSuccess: false) { try workspace.removeFromVaultList(vault) } }
+                        Task {
+                            removalLoss = await workspace.unsavedTextLostByRemoving(vault)
+                            if removalLoss == nil { await removeFromList(vault) }
+                        }
                     }
                 }
             } header: {
@@ -225,6 +238,10 @@ struct VaultManagerView: View {
             try await opening()
             workspace.commitFeedback.play()
         }
+    }
+
+    private func removeFromList(_ vault: KnownVault) async {
+        await perform(closingSheetOnSuccess: false) { try workspace.removeFromVaultList(vault) }
     }
 
     /// Runs an action of the sheet and shows why it failed in the sheet, where the window's

@@ -6,8 +6,8 @@
  *              Obsidian's own formats.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -206,8 +206,11 @@ enum PropertyDateText {
 
     /// The picked day and, when the picker shows the time, its hour and minute. The rest
     /// of the time comes from `original`: a date picker never shows seconds, and a
-    /// date-only picker does not show the time of a value that has one.
-    static func combining(pickedDate: Date, original: Date, pickerShowsTime: Bool, calendar: Calendar = .current) -> Date {
+    /// date-only picker does not show the time of a value that has one. Counted in Gregorian
+    /// years whatever `personalCalendar` is: the Japanese calendar counts them within an era, and 1980 (Showa 55) put
+    /// together again without the era was 2073 (Reiwa 55).
+    static func combining(pickedDate: Date, original: Date, pickerShowsTime: Bool, personalCalendar: Calendar = .current) -> Date {
+        let calendar = Calendar.vaultDays(following: personalCalendar)
         var components = calendar.dateComponents([.year, .month, .day], from: pickedDate)
         let originalTime = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: original)
         if pickerShowsTime {

@@ -7,8 +7,8 @@
  *              and removing the marks an eraser stroke passed over, each one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -25,6 +25,23 @@ enum PDFMarkupChange {
     /// A mark given `color`. `previous` keeps its exact colour before, which may be none of
     /// Graphite's colours; `reference` finds it, by name or, unnamed, by its rectangle.
     case recolor(previous: PDFMarkup, reference: PDFAnnotationReference, color: PDFMarkupColor, page: PDFHistoryPage)
+
+    /// The edit not saved yet that `edit` takes back: a mark put back after its removal, or removed after it was put on
+    /// the page. A mark made again from what Graphite reads of it lacks what PDFKit does not tell or write: its dates, its
+    /// comment's window. Only edits of marks may stand between the two. A mark the file gives no name is not matched, as
+    /// nothing tells it from another at its place: it is made again, with its colour, opacity, comment and author.
+    static func indexOfEdit(undoneBy edit: PDFEdit, in edits: ArraySlice<PDFEdit>) -> Int? {
+        for index in edits.indices.reversed() {
+            switch (edits[index], edit) {
+            case (.removeAnnotation(let reference), .addMarkup(let pageIndex, let markup)),
+                 (.addMarkup(let pageIndex, let markup), .removeAnnotation(let reference)):
+                if reference.pageIndex == pageIndex, reference.name == markup.name, reference.annotationType == markup.kind.annotationTypeName { return index }
+            case (.removeAnnotation, .removeAnnotation), (.addMarkup, .addMarkup): continue
+            default: return nil
+            }
+        }
+        return nil
+    }
 }
 
 extension PDFSession {
@@ -45,7 +62,7 @@ extension PDFSession {
 
     func removeMarkup(_ annotation: PDFAnnotation, on page: PDFPage) throws {
         let pageIndex = document.index(for: page)
-        guard pageIndex != NSNotFound, let markup = PDFMarkup(annotation: annotation) else { return }
+        guard pageIndex != NSNotFound, let markup = PDFMarkup.withOpacity(of: annotation) else { return }
         try apply(.removeAnnotation(PDFAnnotationReference(annotation: annotation, pageIndex: pageIndex)))
         registerMarkupStep(named: "Remove \(markup.kind.title)", [.replace(removed: [markup], added: [], page: historyPage(for: page))])
     }
@@ -56,7 +73,7 @@ extension PDFSession {
         var removedByPage: [(page: PDFPage, removed: [PDFMarkup])] = []
         for (annotation, page) in marks {
             let pageIndex = document.index(for: page)
-            guard pageIndex != NSNotFound, annotation.page === page, let markup = PDFMarkup(annotation: annotation) else { continue }
+            guard pageIndex != NSNotFound, annotation.page === page, let markup = PDFMarkup.withOpacity(of: annotation) else { continue }
             try apply(.removeAnnotation(PDFAnnotationReference(annotation: annotation, pageIndex: pageIndex)))
             if let pagePosition = removedByPage.firstIndex(where: { entry in entry.page === page }) {
                 removedByPage[pagePosition].removed.append(markup)
@@ -73,7 +90,7 @@ extension PDFSession {
     /// Gives a mark another colour, as one step; a mark that has the colour already is left alone.
     func recolorMarkup(_ annotation: PDFAnnotation, on page: PDFPage, to color: PDFMarkupColor) throws {
         let pageIndex = document.index(for: page)
-        guard pageIndex != NSNotFound, let previousMarkup = PDFMarkup(annotation: annotation), !previousMarkup.hasColor(color) else { return }
+        guard pageIndex != NSNotFound, let previousMarkup = PDFMarkup.withOpacity(of: annotation), !previousMarkup.hasColor(color) else { return }
         let reference = PDFAnnotationReference(annotation: annotation, pageIndex: pageIndex)
         try apply(.recolorMarkup(reference, color: color))
         registerMarkupStep(named: "Change Color", [.recolor(previous: previousMarkup, reference: reference, color: color, page: historyPage(for: page))])
@@ -102,11 +119,15 @@ extension PDFSession {
             return .replace(removed: [], added: [markup], page: historyPage(for: page))
         case .recolor(let markIndex):
             let recolored = existingMarks[markIndex]
+            let previousMarkup = PDFMarkup.withOpacity(of: recolored.annotation) ?? recolored.markup
             let reference = PDFAnnotationReference(annotation: recolored.annotation, pageIndex: pageIndex)
             try apply(.recolorMarkup(reference, color: color))
-            return .recolor(previous: recolored.markup, reference: reference, color: color, page: historyPage(for: page))
+            return .recolor(previous: previousMarkup, reference: reference, color: color, page: historyPage(for: page))
         case .join(let markIndices, let joinedLines):
-            let absorbed = markIndices.map { markIndex in existingMarks[markIndex] }
+            let absorbed = markIndices.map { markIndex in
+                let mark = existingMarks[markIndex]
+                return (annotation: mark.annotation, markup: PDFMarkup.withOpacity(of: mark.annotation) ?? mark.markup)
+            }
             for mark in absorbed { try apply(.removeAnnotation(PDFAnnotationReference(annotation: mark.annotation, pageIndex: pageIndex))) }
             let joined = PDFMarkup(kind: kind, color: color, lineBounds: joinedLines,
                                    originalDetails: PDFMarkupDetails.joiningNotes(of: absorbed.map(\.markup), in: color))

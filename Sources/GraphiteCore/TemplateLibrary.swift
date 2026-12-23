@@ -6,8 +6,8 @@
  *              told apart by where they are, grouped by folder and ordered by name.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -79,7 +79,7 @@ public enum TemplateLibraryLayout {
     public static let coversFolderName = "Covers"
     public static let paperFolderName = "Paper"
     /// Pictures that can be paper or a cover: what ImageIO reads and a PDF page can hold (as JPEG where not as it is).
-    public static let pictureFileExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "gif", "tif", "tiff", "webp"]
+    public static let pictureFileExtensions: Set<String> = DocumentKind.imageFileExtensions.subtracting(["svg"])
     public static let pdfFileExtension = "pdf"
     public static let noteFileExtension = "md"
 

@@ -7,8 +7,8 @@
  *              PDF's history, through the session's text box model the iPad uses.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -149,9 +149,10 @@ final class MacPDFTextBoxTool: NSObject {
     /// Delete removes the selected box, Return types in it, Escape lets it go, ⌘D duplicates
     /// it and the arrow keys move it, a point at a time or ten with Shift.
     func handleKeyDown(_ event: NSEvent) -> Bool {
-        guard editor == nil, session.textBoxActivity.selection != nil,
-              let key = event.charactersIgnoringModifiers?.lowercased().unicodeScalars.first else { return false }
         let modifiers = event.heldModifierKeys
+        // A Russian or Greek layout types the Latin D only with ⌘.
+        let typedCharacters = modifiers == .command ? event.characters : event.charactersIgnoringModifiers
+        guard editor == nil, session.textBoxActivity.selection != nil, let key = typedCharacters?.lowercased().unicodeScalars.first else { return false }
         switch Int(key.value) {
         case NSBackspaceCharacter, NSDeleteCharacter, NSDeleteFunctionKey:
             perform { try session.deleteSelectedTextBox() }

@@ -7,8 +7,8 @@
  *              cursor with its colour.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -45,8 +45,12 @@ public enum HighlightColorEditing {
     /// already, as the Highlight key takes a highlight away. With no word at the cursor, an empty highlight is written
     /// with the cursor inside it, ready for typing. Highlights inside the selection join the new one.
     public static func highlighting(in text: NSString, selection unclampedSelection: NSRange, color: HighlightColor?) -> MarkdownTextEdit {
-        let selection = clamped(unclampedSelection, in: text)
+        let clampedSelection = clamped(unclampedSelection, in: text)
         let opening = "==" + (color?.emoji ?? "")
+        if let phrases = MarkdownEditing.phrases(ofLinesIn: clampedSelection, in: text) {
+            return highlighting(phrases, in: text, selection: clampedSelection, color: color, opening: opening)
+        }
+        let selection = MarkdownEditing.selectionTakingMarkup("==", in: text, selection: clampedSelection)
         if let highlight = highlight(around: selection, in: text) {
             if highlight.color == color { return removing(highlight, in: text, selection: selection) }
             let shift = opening.utf16.count - highlight.openingMarkerRange.length
@@ -66,6 +70,21 @@ public enum HighlightColorEditing {
             ? NSRange(location: highlightedRange.location + opening.utf16.count, length: innerText.utf16.count)
             : NSRange(location: selection.location + opening.utf16.count, length: 0)
         return MarkdownTextEdit(range: highlightedRange, replacement: replacement, selectionAfter: selectionAfter)
+    }
+
+    /// A highlight ends with its line, so over several lines each line's text gets its own, a highlight cut by the
+    /// selection's end taken whole. When all of them have the colour already, it is taken off.
+    private static func highlighting(_ phrases: [NSRange], in text: NSString, selection: NSRange, color: HighlightColor?, opening: String) -> MarkdownTextEdit {
+        let highlights = highlights(in: text, range: text.lineRange(for: selection))
+        let wholePhrases = phrases.map { phrase in
+            highlights.filter { highlight in NSIntersectionRange(highlight.range, phrase).length > 0 }
+                .reduce(phrase) { whole, highlight in NSUnionRange(whole, highlight.range) }
+        }
+        let removes = wholePhrases.allSatisfy { phrase in highlights.contains { highlight in highlight.range == phrase && highlight.color == color } }
+        return MarkdownEditing.edit(rewriting: wholePhrases, in: text, selection: selection) { phrase in
+            let content = textWithoutHighlights(in: phrase, of: text)
+            return removes ? content : opening + content + "=="
+        }
     }
 
     /// The edit that takes away the highlight the cursor or the selection is in, coloured or not, so Highlight (⇧⌘H, the

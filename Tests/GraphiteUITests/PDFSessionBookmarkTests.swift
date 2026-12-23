@@ -6,8 +6,8 @@
  *              its destination at the top-left corner of the page as it is shown.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 import XCTest
 import PDFKit
@@ -72,6 +72,16 @@ final class PDFSessionBookmarkTests: XCTestCase {
         XCTAssertEqual(try savedBookmarks(at: location).map(\.label), ["Page 3", "Page 1"])
         XCTAssertEqual(session.bookmarkedPageIndices, [0, 2])
         XCTAssertEqual(session.outlineEntries.map(\.isBookmark), [true, true])
+    }
+
+    func testABookmarkAddedAfterPageChangesCarriesThePagesNumberNow() async throws {
+        let session = try await PDFSession.open(try makePDF(named: "Moved.pdf", hasRomanPageLabels: false))
+        let otherLocation = try makePDF(named: "Other.pdf", hasRomanPageLabels: false)
+        try session.movePage(from: 0, to: 3)
+        try session.insertPages(try Data(contentsOf: otherLocation), at: 4, actionName: "Import Pages")
+        for pageIndex in [0, 3, 5] { try session.addBookmark(pageIndex: pageIndex) }
+        XCTAssertEqual(session.outlineEntries.map(\.label), ["Page 1", "Page 4", "Page 6"])
+        XCTAssertEqual(session.outlineEntries.map(\.pageIndex), [0, 3, 5])
     }
 
     func testBookmarksCarryThePageLabelWhenThePDFHasPageLabels() async throws {

@@ -6,8 +6,8 @@
  *              from the internet.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -29,8 +29,9 @@ public final class LoopbackWebServer {
     /// The `Referer` each request sent, in the order of `requestedPaths`; empty where a request sent none.
     public var requestedReferrers: [String] { referrers.entries }
 
-    /// Starts the server with `pages`, HTML by path (`/grapher`); those of `downloadPaths` are sent as files to download.
-    public init(pages: [String: String], downloadPaths: Set<String> = []) async throws {
+    /// Starts the server with `pages`, HTML by path (`/grapher`); those of `downloadPaths` are sent as files to download,
+    /// and a request for one of `silentPaths` is never answered.
+    public init(pages: [String: String], downloadPaths: Set<String> = [], silentPaths: Set<String> = []) async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
         let listener = try NWListener(using: parameters)
@@ -48,6 +49,11 @@ public final class LoopbackWebServer {
                     .map { line in line.dropFirst(referrerPrefix.count).trimmingCharacters(in: .whitespaces) } ?? ""
                 referrers.append(referrer)
                 requests.append(path)
+                guard !silentPaths.contains(path) else {
+                    // Kept open until the web view gives up: the receive holds the connection.
+                    connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, _, _ in connection.cancel() }
+                    return
+                }
                 let page = pages[path]
                 let body = Data((page ?? "<html><body>Not found</body></html>").utf8)
                 let head = "HTTP/1.1 \(page == nil ? "404 Not Found" : "200 OK")\r\n"

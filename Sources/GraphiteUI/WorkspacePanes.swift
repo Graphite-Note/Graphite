@@ -808,7 +808,7 @@ extension TabDocumentView {
             addImageToNote: note.map { note in
                 { pngData, name in Task { await workspace.addLassoPicture(pngData, named: name, to: note) } }
             },
-            sectionLinks: sectionLinkActions())
+            sectionLinks: sectionLinkActions(besidePDF: pdf))
     }
 
     /// Keeps the PDF's pictures of notes' sections up to date (`PDFSectionPictureRefresh`).
@@ -817,13 +817,17 @@ extension TabDocumentView {
     }
 
     /// The workspace's part in the sections of notes a PDF's pages link to.
-    fileprivate func sectionLinkActions() -> PDFSectionLinkActions {
+    fileprivate func sectionLinkActions(besidePDF pdf: VaultPath? = nil) -> PDFSectionLinkActions {
         let workspace = workspace
         return PDFSectionLinkActions(vaultRoot: workspace.folderAccess?.root,
                                      prepare: { link in try await workspace.preparedSectionPicture(for: link) },
                                      currentDigest: { link in await workspace.currentSectionTextDigest(for: link) },
                                      open: { link in Task { await workspace.openSection(link) } },
-                                     openAddress: { url in Task { await workspace.openSectionAddress(url) } })
+                                     openAddress: { url in Task { await workspace.openSectionAddress(url) } },
+                                     openNeighbour: { address in
+                                         guard let pdf else { return }
+                                         Task { await workspace.openNeighbour(at: address, ofPDF: pdf) }
+                                     })
     }
 }
 
