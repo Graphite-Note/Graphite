@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.96
+ * Version: 0.97
  * Date: 23/12/2026
  */
 
@@ -70,7 +70,7 @@ struct GraphiteRootView: View {
     /// Whether the window's shape was measured once, after which a turn of the iPad keeps the sidebar as it was.
     @State private var hasMeasuredWindowShape = false
     /// The sidebar as the window showed it sideways, put back when an iPad turned upright turns sideways again; nil
-    /// until the window has been sideways.
+    /// until the window has been sideways in the mode it shows its files in.
     @State private var sidewaysColumnVisibility: NavigationSplitViewVisibility?
     /// True until the remembered vault has opened or failed to, so the welcome screen does
     /// not flash up before the vault appears.
@@ -198,7 +198,7 @@ struct GraphiteRootView: View {
             }
         }
         .modifier(LibraryModeSidebarVisibility(presentation: workspace.preferences.library.presentation, isCompactWidth: isCompactWidth,
-                                               columnVisibility: $columnVisibility))
+                                               columnVisibility: $columnVisibility, sidewaysColumnVisibility: $sidewaysColumnVisibility))
         .environment(\.accent, workspace.preferences.accentColor)
         .environment(\.isSidebarBesideDocuments, isSidebarBesideDocuments)
         .environment(library)
@@ -888,6 +888,15 @@ struct GraphiteRootView: View {
         return isSidebarHidden(visibility, automaticHidesSidebar: wasTallerThanWide) ? .detailOnly : .all
     }
 
+    /// The sidebar for the window's first shape: hidden upright, beside the documents sideways, and in Library mode folded
+    /// away in either. What the window shows by then is no choice of the person's there: SwiftUI's split view shows the
+    /// sidebar Library mode had folded away again while a window opens sideways, and it stayed beside the library, with
+    /// no button to hide it (seen 2026-12-22).
+    static func sidebarVisibility(forFirstShapeTallerThanWide isTallerThanWide: Bool, from visibility: NavigationSplitViewVisibility,
+                                  presentation: LibraryPresentation) -> NavigationSplitViewVisibility {
+        presentation == .library ? .detailOnly : sidebarVisibility(keptAcrossTurnOf: visibility, wasTallerThanWide: isTallerThanWide)
+    }
+
     static func sidebarVisibility(toggling visibility: NavigationSplitViewVisibility, automaticHidesSidebar: Bool) -> NavigationSplitViewVisibility {
         isSidebarHidden(visibility, automaticHidesSidebar: automaticHidesSidebar) ? .all : .detailOnly
     }
@@ -904,15 +913,18 @@ struct GraphiteRootView: View {
 
     /// The sidebar after the iPad turned: upright it is put away, as Notes and Files put theirs away, so the documents
     /// keep the window's width; sideways it is shown as it was the last time the window was sideways, or beside the
-    /// documents when the sidebar was shown upright or the window was never sideways. Returns the visibility to show and
-    /// the one to keep for the next turn sideways.
+    /// documents when the sidebar was shown upright. A window that was never sideways shows it beside the documents in
+    /// List mode, and in Library mode not at all: the library is the file browser there, and no button would hide it.
+    /// Returns the visibility to show and the one to keep for the next turn sideways.
     static func sidebarVisibility(afterTurningUpright isUpright: Bool, from visibility: NavigationSplitViewVisibility,
-                                  keptSideways: NavigationSplitViewVisibility?) -> (shown: NavigationSplitViewVisibility, keptSideways: NavigationSplitViewVisibility?) {
+                                  keptSideways: NavigationSplitViewVisibility?,
+                                  presentation: LibraryPresentation) -> (shown: NavigationSplitViewVisibility, keptSideways: NavigationSplitViewVisibility?) {
         if isUpright {
             return (.detailOnly, sidebarVisibility(keptAcrossTurnOf: visibility, wasTallerThanWide: false))
         }
         let isShownUpright = !isSidebarHidden(visibility, automaticHidesSidebar: true)
-        return (isShownUpright ? .all : keptSideways ?? .all, keptSideways)
+        let firstTimeSideways: NavigationSplitViewVisibility = presentation == .library ? .detailOnly : .all
+        return (isShownUpright ? .all : keptSideways ?? firstTimeSideways, keptSideways)
     }
 
     #if os(iOS)
@@ -944,12 +956,13 @@ struct GraphiteRootView: View {
         #if os(iOS)
         if !isCompactWidth {
             if !hasMeasuredWindowShape {
-                // The window's first shape decides the sidebar as an explicit choice: hidden upright, beside the
-                // documents sideways.
-                columnVisibility = Self.sidebarVisibility(keptAcrossTurnOf: columnVisibility, wasTallerThanWide: isTallerThanWide)
+                // The window's first shape decides the sidebar as an explicit choice.
+                columnVisibility = Self.sidebarVisibility(forFirstShapeTallerThanWide: isTallerThanWide, from: columnVisibility,
+                                                          presentation: workspace.preferences.library.presentation)
             } else if isTallerThanWide != isWindowTallerThanWide, !focusMode.isActive {
                 // Focus keeps the documents alone in either shape.
-                let turned = Self.sidebarVisibility(afterTurningUpright: isTallerThanWide, from: columnVisibility, keptSideways: sidewaysColumnVisibility)
+                let turned = Self.sidebarVisibility(afterTurningUpright: isTallerThanWide, from: columnVisibility, keptSideways: sidewaysColumnVisibility,
+                                                    presentation: workspace.preferences.library.presentation)
                 columnVisibility = turned.shown
                 sidewaysColumnVisibility = turned.keptSideways
             }

@@ -3,11 +3,11 @@
  * ----------------------------------
  * Layer: Tests
  * Description: Turning the iPad keeps the view the window showed sideways, and upright puts the sidebar away so the
- *              documents keep the window's width (HUNT-311, HUNT-317).
+ *              documents keep the window's width (HUNT-311, HUNT-317). In Library mode no turn opens the sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 05/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -42,16 +42,36 @@ final class SidebarAcrossTurnTests: XCTestCase {
 
     /// HUNT-317: upright the sidebar is put away, as Notes and Files put theirs away, and sideways it comes back as it was.
     func testTurningUprightPutsTheSidebarAwayAndSidewaysBringsItBackAsItWas() {
-        let upright = GraphiteRootView.sidebarVisibility(afterTurningUpright: true, from: .automatic, keptSideways: nil)
+        let upright = GraphiteRootView.sidebarVisibility(afterTurningUpright: true, from: .automatic, keptSideways: nil, presentation: .list)
         XCTAssertEqual(upright.shown, .detailOnly, "Upright the documents keep the window's width")
         XCTAssertEqual(upright.keptSideways, .all, "Sideways the automatic sidebar was beside the documents")
-        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .detailOnly, keptSideways: upright.keptSideways).shown, .all)
-        let hiddenSideways = GraphiteRootView.sidebarVisibility(afterTurningUpright: true, from: .detailOnly, keptSideways: nil)
-        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .detailOnly, keptSideways: hiddenSideways.keptSideways).shown,
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .detailOnly, keptSideways: upright.keptSideways, presentation: .list).shown, .all)
+        let hiddenSideways = GraphiteRootView.sidebarVisibility(afterTurningUpright: true, from: .detailOnly, keptSideways: nil, presentation: .list)
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .detailOnly, keptSideways: hiddenSideways.keptSideways, presentation: .list).shown,
                        .detailOnly, "A sidebar hidden sideways stays hidden after a turn upright and back")
-        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .all, keptSideways: .detailOnly).shown, .all,
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .all, keptSideways: .detailOnly, presentation: .list).shown, .all,
                        "A sidebar shown over the documents upright is beside them sideways")
-        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .detailOnly, keptSideways: nil).shown, .all,
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .detailOnly, keptSideways: nil, presentation: .list).shown, .all,
                        "A window opened upright shows its sidebar beside the documents once sideways")
+    }
+
+    /// The library is the window's file browser: a sidebar beside it had no button to hide it (seen 2026-12-22).
+    func testInLibraryModeNeitherTheFirstShapeNorATurnOpensTheSidebar() {
+        for isTallerThanWide in [true, false] {
+            for visibility in [NavigationSplitViewVisibility.automatic, .all, .detailOnly] {
+                XCTAssertEqual(GraphiteRootView.sidebarVisibility(forFirstShapeTallerThanWide: isTallerThanWide, from: visibility, presentation: .library),
+                               .detailOnly, "Also when the split view showed the sidebar by itself while the window opened")
+            }
+        }
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(forFirstShapeTallerThanWide: false, from: .automatic, presentation: .list), .all,
+                       "List mode opens sideways with its sidebar beside the documents")
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(forFirstShapeTallerThanWide: true, from: .automatic, presentation: .list), .detailOnly)
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .detailOnly, keptSideways: nil, presentation: .library).shown,
+                       .detailOnly, "A window opened upright has no sidebar beside the library once sideways")
+        let upright = GraphiteRootView.sidebarVisibility(afterTurningUpright: true, from: .detailOnly, keptSideways: nil, presentation: .library)
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: upright.shown, keptSideways: upright.keptSideways,
+                                                          presentation: .library).shown, .detailOnly)
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .all, keptSideways: nil, presentation: .library).shown,
+                       .all, "A sidebar a search opened over the library upright stays open sideways")
     }
 }
