@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-24 00:56
+
+- Changed: Graphite takes up less space.
+- Changed: The PostgreSQL Mirror says at once when a server refuses the connection.
+
 ### 2026-12-24 00:30
 
 - Fixed [iPad]: The library no longer has the sidebar beside it when Graphite starts sideways or is turned.
