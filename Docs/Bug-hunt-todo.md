@@ -5018,3 +5018,13 @@ Tests: the package suite without the classes that record, speak or play: all 8,5
 - [x] **HUNT-1631** (medium, wrong data, measured) In some PDFs with embedded fonts, a bookmark whose title begins with "/" was saved with an empty title once pages or bookmarks changed, and text boxes were saved without the formatted text other apps read. `Sources/GraphiteApple/PDFObjectCompaction.swift`.
   Cause: beside such fonts the system lists numbers it never used as objects at the first byte of the file. The step after PDFKit's writing took that for a damaged table and left the whole file as PDFKit wrote it.
   Done 2026-12-23: those numbers count as unused, as PDF readers treat them. Such PDFs are now also cleaned of what nothing refers to, as others are. Test: `PDFPageOriginRestorationTests.testABookmarkStartingWithASlashKeepsItsTitleInAPDFWithEmbeddedFonts`.
+
+## 52. The sidebar beside the library on an iPad (2026-12-23)
+
+Issue: [#537](https://github.com/Graphite-Note/Graphite/issues/537)
+
+Found on 2026-12-22 while pictures of the iPad app were taken with Show Files As set to Library.
+
+- [x] **HUNT-1900** (medium, ui, seen) In Library mode an iPad launched sideways showed the sidebar beside the library, with no button to hide it, and so did one turned sideways for the first time. `Sources/GraphiteUI/GraphiteRootView.swift`, `Sources/GraphiteUI/LibraryHome.swift`.
+  Cause: Library mode folds the sidebar, SwiftUI's split view writes a shown one back while the window opens, and the window's first shape kept that as a choice made. A window that had never been sideways took a shown sidebar at its first turn, in either mode. Two more ways led to the same picture: switching from List to Library upright kept the sidebar List mode had sideways, and a window opened as narrow as a phone was never folded once wide.
+  Done 2026-12-23: in Library mode the first shape, the first turn and a window made wide leave the sidebar folded, and a switch of mode forgets the sidebar kept for the other one. List mode is unchanged: launched sideways it has its sidebar. Tests: `SidebarAcrossTurnTests.testInLibraryModeNeitherTheFirstShapeNorATurnOpensTheSidebar` and `LibraryModeSidebarHostedTests` (five windows; the four in Library mode fail without the change). Looked at in the iPad simulator (iPad Pro 11-inch (M5), iOS 27.2, Debug): Library launched upright, turned sideways and launched sideways, List launched sideways. Not checked on a real iPad or in a Release build.
