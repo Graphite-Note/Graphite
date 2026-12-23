@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.03
+ * Version: 1.04
  * Date: 23/12/2026
  */
 
@@ -113,6 +113,7 @@ struct MarkdownPane: View {
                                 toggleTask: { [session] note, location in await workspace.toggleReadingTask(at: location, in: note, shownBy: session) })
                 .environment(\.readingImageActions, readingImageActions)
                 .environment(\.embeddedFileChanges, workspace.embeddedFileChanges)
+                .environment(\.isReadingVault, !workspace.isIndexUsable)
                 .environment(\.readingNoteLinkOpening, ReadingNoteLinkOpening { target, isWiki, placement in
                     follow(target, isWiki: isWiki, placement: placement)
                 })
@@ -582,7 +583,7 @@ struct MarkdownPane: View {
             baseContext: workspace.baseEmbedContext(for: notePath),
             viewImage: viewImage, viewVideo: viewVideo, saveImageToPhotos: workspace.savePictureToPhotos, editDrawing: drawingEditor, drawOnImage: imageDrawing,
             pictureTabOpening: workspace.pictureTabOpening,
-            indexVersion: workspace.indexVersion,
+            indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.isIndexUsable },
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
             embeddedImageColumnWidth: workspace.usesReadableLineLength ? ReadingConfiguration.readableColumnWidth(forTextSize: noteTextSize) : nil,
             lassoNoteDestination: LassoNoteDestination.note(session, in: workspace),

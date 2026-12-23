@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.139
+ * Version: 0.140
  * Date: 23/12/2026
  */
 
@@ -1995,8 +1995,7 @@ struct ReadingBlocksView: View {
                 }
                 .padding(.top, 12)
             case .missingEmbed(_, let target):
-                Label("“\(target)” is not in this vault yet.", systemImage: "questionmark.square.dashed")
-                    .font(.callout).foregroundStyle(.secondary)
+                MissingEmbedLabel(target: target)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
             case .pluginCodeBlock(_, let language, let source, let note, let firstLine, let lineCount):

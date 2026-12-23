@@ -6,7 +6,7 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.66
+ * Version: 0.67
  * Date: 23/12/2026
  */
 
@@ -77,6 +77,8 @@ struct LivePreviewEnvironment {
     var pictureTabOpening: PictureTabOpening? = nil
     /// Changes when the index takes in new files, so embeds not found yet look again.
     var indexVersion = 0
+    /// Whether the vault's files are not all known yet. Asked in a view's body, which is drawn again once they are.
+    var isReadingVault: () -> Bool = { false }
     /// The widest, in points, the note's column shows an embedded image; nil when the
     /// column is as wide as the window. Images are decoded for this width.
     var embeddedImageColumnWidth: CGFloat? = nil
@@ -668,8 +670,7 @@ struct LivePreviewEmbedView: View {
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 60)
             case .missing:
-                Label("“\(embed.target)” is not in this vault yet.", systemImage: "questionmark.square.dashed")
-                    .font(.callout).foregroundStyle(.secondary).onTapGesture(perform: revealSource)
+                MissingEmbedLabel(target: embed.target).onTapGesture(perform: revealSource).environment(\.isReadingVault, environment.isReadingVault())
             case .unreadable(let path):
                 Label("“\(path.name)” cannot be shown. The file may be damaged or in a format that is not supported.", systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.secondary).onTapGesture(perform: revealSource)
