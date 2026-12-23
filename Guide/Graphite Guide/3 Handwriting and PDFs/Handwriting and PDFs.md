@@ -18,6 +18,5 @@ Both use the same tools: [[Pencil tools]].
 | [[Writing on slides]] | Ink, highlights and text boxes on any PDF |
 | [[Slides in your notes]] | A slide inside a note, a piece of a note on a slide |
 | [[Recording a lecture]] | Audio or video while you write |
-| [[Read aloud]] | Notes and PDFs read to you, each word highlighted |
 
 The example course, [[Everyday Electronics]], uses all of it: slides with notes written on them, a notebook, and a drawing in the lecture notes.

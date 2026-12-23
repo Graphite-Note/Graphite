@@ -29,11 +29,8 @@ struct LivePreviewCalloutView: View {
     var allowsNoteEmbeds = true
     let environment: LivePreviewEnvironment
     let revealSource: () -> Void
-    var readingSection: LivePreviewReadingSection? = nil
     /// How the body's tables are edited in place; nil leaves them drawn as in the reading view.
     var tableEditing: LivePreviewCalloutTableEditing? = nil
-    @Environment(\.readingActiveSourceRange) private var readingActiveSourceRange
-    @Environment(\.readingFollowsSource) private var readingFollowsSource
 
     var body: some View {
         switch environment.drawsCalloutLayouts ? CalloutLayout(type: type) : .box {
@@ -55,8 +52,7 @@ struct LivePreviewCalloutView: View {
         }
         return LivePreviewBlockStack(blocks: sectioned?.map(\.block) ?? bodyBlocks, located: sectioned, noteReading: noteReading, environment: environment,
                                      allowsNoteEmbeds: allowsNoteEmbeds, revealSource: revealSource,
-                                     // Read Aloud's sections follow the callout's own blocks, which sectioning may have divided.
-                                     readingSection: sectioned?.count == bodyLocated?.count ? readingSection : nil, tableEditing: tableEditing,
+                                     tableEditing: tableEditing,
                                      arrangesColumns: arrangesColumns, columnWeights: weights)
             .contentShape(Rectangle())
             .onTapGesture(perform: revealSource)
@@ -66,13 +62,10 @@ struct LivePreviewCalloutView: View {
     private var box: some View {
         CalloutView(type: type, title: LivePreviewText.prepared(title, colorsEnabled: environment.colorsEnabled, paletteHexByName: environment.paletteHexByName),
                     folding: folding, root: environment.root, textSize: environment.textSize, navigate: environment.follow,
-                    sourceTokens: readingSection?.titleTokens,
-                    automaticallyExpandsForReading: readingFollowsSource && (readingActiveSourceRange.map { range in
-                        readingSection?.tokens.contains { token in NSIntersectionRange(token.sourceRange, range).length > 0 } ?? false
-                    } ?? false), foldKeyTitle: title, foldOccurrence: foldOccurrence) {
+                    foldKeyTitle: title, foldOccurrence: foldOccurrence) {
             // A tap on a table's cell edits it (the table's own tap), elsewhere it shows the source.
             LivePreviewBlockStack(blocks: bodyBlocks, located: bodyLocated, noteReading: noteReading, environment: environment,
-                                  allowsNoteEmbeds: allowsNoteEmbeds, revealSource: revealSource, readingSection: readingSection, tableEditing: tableEditing)
+                                  allowsNoteEmbeds: allowsNoteEmbeds, revealSource: revealSource, tableEditing: tableEditing)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: revealSource)
         }
@@ -91,7 +84,6 @@ struct LivePreviewBlockStack: View {
     /// Embedded notes are shown one level deep, so notes that embed each other end.
     let allowsNoteEmbeds: Bool
     let revealSource: () -> Void
-    var readingSection: LivePreviewReadingSection? = nil
     /// How the tables of a callout's body are edited in place, for every depth of its callouts.
     var tableEditing: LivePreviewCalloutTableEditing? = nil
     /// Lays the blocks out side by side (`CalloutColumnsLayout`), for a multi-column callout.
@@ -109,16 +101,8 @@ struct LivePreviewBlockStack: View {
 
     private var blockViews: some View {
         ForEach(Array(blocks.enumerated()), id: \.offset) { blockIndex, block in
-            view(for: block, at: blockIndex, readingSection: childReadingSection(at: blockIndex))
+            view(for: block, at: blockIndex)
         }
-    }
-
-    /// Type-erased, because a callout can contain callouts.
-    private func childReadingSection(at index: Int) -> LivePreviewReadingSection? {
-        guard let readingSection, readingSection.block.body.indices.contains(index) else { return nil }
-        let body = readingSection.block.body
-        let end = index + 1 < body.count ? body[index + 1].startOffset : readingSection.endOffset
-        return LivePreviewReadingSection(snapshot: readingSection.snapshot, block: body[index], endOffset: end)
     }
 
     /// Where the Markdown of the body block at `index` is in the note, when the callout is part of it.
@@ -135,37 +119,37 @@ struct LivePreviewBlockStack: View {
 
     /// The Markdown run at `index` cut at its tables, each table edited in place; nil when its
     /// tables are not edited here or it holds none.
-    private func calloutRun(_ markdown: String, at index: Int, readingSection: LivePreviewReadingSection?) -> LivePreviewCalloutRun? {
+    private func calloutRun(_ markdown: String, at index: Int) -> LivePreviewCalloutRun? {
         guard let tableEditing, let located, located.indices.contains(index) else { return nil }
         let lines = markdown.components(separatedBy: "\n")
         guard lines.count == located[index].lineStartOffsets.count else { return nil }
         let pieces = CalloutTables.pieces(ofRunLines: lines)
         guard pieces.contains(where: \.isTable) else { return nil }
         return LivePreviewCalloutRun(lines: lines, located: located[index], pieces: pieces, noteReading: noteReading, environment: environment,
-                                     tableEditing: tableEditing, sourceTokens: readingSection?.tokens)
+                                     tableEditing: tableEditing)
     }
 
-    private func view(for block: NotePreviewBlock, at index: Int, readingSection: LivePreviewReadingSection?) -> AnyView {
+    /// Type-erased, because a callout can contain callouts.
+    private func view(for block: NotePreviewBlock, at index: Int) -> AnyView {
         switch block {
         case .markdown(let markdown):
-            calloutRun(markdown, at: index, readingSection: readingSection).map { run in AnyView(run) }
-                ?? AnyView(RenderedMarkdownBlock(markdown: markdown, environment: environment, sourceTokens: readingSection?.tokens,
+            calloutRun(markdown, at: index).map { run in AnyView(run) }
+                ?? AnyView(RenderedMarkdownBlock(markdown: markdown, environment: environment,
                                                  place: place(ofBlockAt: index)))
         case .heading(let level, let text, _):
-            AnyView(RenderedMarkdownBlock(markdown: String(repeating: "#", count: level) + " " + text, environment: environment,
-                                          sourceTokens: readingSection?.tokens))
+            AnyView(RenderedMarkdownBlock(markdown: String(repeating: "#", count: level) + " " + text, environment: environment))
         case .callout(let type, let title, let folding, let bodyBlocks):
             AnyView(LivePreviewCalloutView(type: type, title: title, folding: folding, bodyBlocks: bodyBlocks,
                                            bodyLocated: located?.indices.contains(index) == true ? located?[index].body : nil, noteReading: noteReading,
                                            foldOccurrence: foldOccurrence(ofCalloutAt: index), allowsNoteEmbeds: allowsNoteEmbeds,
-                                           environment: environment, revealSource: revealSource, readingSection: readingSection, tableEditing: tableEditing))
+                                           environment: environment, revealSource: revealSource, tableEditing: tableEditing))
         case .embed(let embed):
             if let video = WebVideo(embed: embed) { AnyView(WebVideoCard(video: video, writtenTitle: embed.title, revealSource: revealSource)) }
             else { AnyView(LivePreviewEmbedView(embed: embed, environment: environment, allowsNoteEmbeds: allowsNoteEmbeds, revealSource: revealSource)) }
         case .baseDefinition(let yaml):
             AnyView(BaseCodeBlockView(yaml: yaml, context: environment.baseContext))
         case .displayMath(let markdown):
-            AnyView(RenderedMarkdownBlock(markdown: markdown, environment: environment, sourceTokens: readingSection?.tokens).frame(maxWidth: .infinity))
+            AnyView(RenderedMarkdownBlock(markdown: markdown, environment: environment).frame(maxWidth: .infinity))
         case .pluginCodeBlock(let language, let source):
             // Blocks here are split without plugin languages, so this does not occur; shown as code.
             AnyView(RenderedMarkdownBlock(markdown: "```" + language + "\n" + source + "\n```", environment: environment))

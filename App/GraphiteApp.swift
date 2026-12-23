@@ -1,4 +1,5 @@
 import SwiftUI
+import GraphiteApple
 import GraphiteCore
 import GraphiteUI
 
@@ -26,6 +27,8 @@ struct GraphiteApp: App {
         if launchMode.startsDiagnostics { GraphiteDiagnostics.start() }
         // The getting-started tour's popovers (TipKit); a launch that hosts tests shows none.
         if launchMode == .normal { GettingStartedTour.configure() }
+        // The voices and audio of Read Aloud, which Graphite no longer has.
+        if launchMode == .normal { ReadAloudLeftovers.removeInBackground() }
         #if os(macOS)
         // Before the first window draws: opening a note no longer reserves 170 MB.
         MacViewDrawing.drawLargeViewsWithoutTheMetalRenderer()
@@ -39,10 +42,7 @@ struct GraphiteApp: App {
         #else
         // A window per workspace; the system keeps each window's content (`GraphiteWindowContent`).
         WindowGroup(id: GraphiteWindow.identifier, for: GraphiteWindowContent.self) { $windowContent in
-            // A launch argument opens the voice measuring screen instead; see NeuralVoiceBenchmarkScreen.
-            if NeuralVoiceBenchmarkScreen.isRequested { NeuralVoiceBenchmarkScreen() } else {
-                GraphiteWindowScene(processServices: processServices, launchMode: launchMode, windowContent: $windowContent)
-            }
+            GraphiteWindowScene(processServices: processServices, launchMode: launchMode, windowContent: $windowContent)
         }
             // No default size here, unlike the Mac: iPadOS 27 took it as the window's
             // smallest and largest size alike (1,200 by 852 points), so a window tiled beside
@@ -52,11 +52,6 @@ struct GraphiteApp: App {
                 GraphiteCommands()
                 FurtherShortcutCommands()
                 ResponsivenessCommands()
-            }
-            // Read Aloud voices download in a background session that can finish while
-            // Graphite is closed; iOS then wakes it to receive the files.
-            .backgroundTask(.urlSession(GraphiteVoiceDownloads.sessionIdentifier)) {
-                await GraphiteVoiceDownloads.handleBackgroundEvents()
             }
         #endif
     }

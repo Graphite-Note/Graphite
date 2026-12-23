@@ -7,8 +7,8 @@
  *              the emoji; the Format and context menus list the colours.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -35,16 +35,21 @@ final class HighlightColorDrawingTests: XCTestCase {
         textStorage.attribute(.backgroundColor, at: location, effectiveRange: nil) as? NSColor
     }
 
-    /// A theme's blue highlight is replaced by Graphite's yellow, and its white text would be unreadable there (HUNT-799).
-    func testTheTextColourOfAReplacedThemeHighlightIsNotUsed() {
-        func theme(highlight: ThemeColor) -> NoteThemeStyle {
-            var light = ThemeModeTokens()
-            light.highlightBackground = highlight
-            light.highlightTextColor = ThemeColor(red: 1, green: 1, blue: 1)
-            return NoteThemeStyle(tokens: VaultThemeTokens(fingerprint: "test", themeName: "Test", light: light, dark: ThemeModeTokens()))
+    /// A blue highlight was replaced by Graphite's yellow while Read Aloud marked words in blue, until 2026-12-22.
+    func testAThemesBlueHighlightIsDrawnInItsOwnBlueWithItsOwnTextColour() throws {
+        var light = ThemeModeTokens()
+        light.highlightBackground = ThemeColor(red: 0.1, green: 0.3, blue: 0.9)
+        light.highlightTextColor = ThemeColor(red: 1, green: 1, blue: 1)
+        let theme = NoteThemeStyle(tokens: VaultThemeTokens(fingerprint: "test", themeName: "Test", light: light, dark: ThemeModeTokens()))
+        var background: NSColor?
+        var text: NSColor?
+        try XCTUnwrap(NSAppearance(named: .aqua)).performAsCurrentDrawingAppearance {
+            background = theme.highlightBackground?.usingColorSpace(.sRGB)
+            text = theme.highlightTextColor?.usingColorSpace(.sRGB)
         }
-        XCTAssertNil(theme(highlight: ThemeColor(red: 0.1, green: 0.3, blue: 0.9)).highlightTextColor)
-        XCTAssertNotNil(theme(highlight: ThemeColor(red: 0.5, green: 0, blue: 0)).highlightTextColor)
+        let drawnBackground = try XCTUnwrap(background), drawnText = try XCTUnwrap(text)
+        XCTAssertGreaterThan(drawnBackground.blueComponent, drawnBackground.redComponent + 0.5, "The theme's blue, not Graphite's yellow.")
+        XCTAssertGreaterThan(drawnText.redComponent, 0.95, "White on that blue is readable, so it stays white.")
     }
 
     func testLivePreviewDrawsEachHighlightOnItsEmojisColour() {

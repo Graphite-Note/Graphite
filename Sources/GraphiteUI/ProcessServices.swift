@@ -5,7 +5,7 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
+ * Version: 0.20
  * Date: 23/12/2026
  */
 
@@ -73,6 +73,8 @@ public final class ProcessServices {
     let openVideos = OpenVideos()
     /// The page Settings was last left on, so it opens there again (`SettingsOpening`).
     let settingsPageMemory = SettingsPageMemory()
+    /// Which window opens What's New after an update.
+    let whatsNewOpening = WhatsNewOpening()
     /// Obsidian's list of community themes once loaded, for the Theme page.
     let themeDirectoryCache = ThemeDirectoryCache()
     /// Where the device is, for the maps' location control, shared by every window. It makes no
@@ -88,21 +90,13 @@ public final class ProcessServices {
     let photoLibrarySaving: PhotoLibrarySaving?
     /// One community plugin runtime per open vault, shared by its windows.
     let communityPluginHosts: CommunityPluginHosts
-    /// Builds a window's Read Aloud controller and its speech: the system voice, the
-    /// downloaded voices and their renderer, shared by every window. Called only while the
-    /// Read Aloud core plugin is on, so a launch with it off creates no speech engine. The
-    /// argument says why the window may not start reading now, as while another window reads.
-    let makeReadAloudController: @MainActor (_ startRefusal: @escaping @MainActor () -> OtherWindowActivity?) -> ReadAloudController
 
     /// Services over `defaults` and `applicationFolders`.
     /// - Parameter calendarStore: The live store for the app; tests give one that answers for Calendar and Reminders.
     /// - Parameter photoLibrary: The live library on iOS (`livePhotoLibrary()`); tests give one that answers for it.
     init(defaults: UserDefaults, applicationFolders: ApplicationFolders, minimumSpacingOfSpacedScans: Duration = .seconds(30), calendarStore: any CalendarStore,
-         calendarCopyStore: any CalendarCopyStore = LiveCalendarCopyStore(), photoLibrary: (any PhotoLibrary)?,
-         makeReadAloudController: @escaping @MainActor (_ startRefusal: @escaping @MainActor () -> OtherWindowActivity?) -> ReadAloudController) {
+         calendarCopyStore: any CalendarCopyStore = LiveCalendarCopyStore(), photoLibrary: (any PhotoLibrary)?) {
         self.defaults = defaults
-        // Before the preferences read the switches: a device that used Read Aloud keeps it on.
-        CorePluginSwitchMigration.runIfNeeded(in: defaults, voicesFolder: CorePluginSwitchMigration.voicesFolder(in: applicationFolders))
         preferences = GraphitePreferences(defaults: defaults)
         vaultLibrary = VaultLibrary(defaults: defaults)
         documentPlaceStore = DocumentPlaceStore(defaults: defaults)
@@ -117,7 +111,6 @@ public final class ProcessServices {
         calendar = CalendarServices(store: calendarStore)
         self.calendarCopyStore = calendarCopyStore
         photoLibrarySaving = photoLibrary.map(PhotoLibrarySaving.init)
-        self.makeReadAloudController = makeReadAloudController
     }
 
     func folderLookChanges(forVault vaultIdentifier: UUID) -> FolderLookChanges {
@@ -139,8 +132,7 @@ public final class ProcessServices {
 
     /// The app's own: the standard preferences and the system's folders.
     static func live() -> ProcessServices {
-        ProcessServices(defaults: .standard, applicationFolders: .system, calendarStore: LiveCalendarStore(), photoLibrary: livePhotoLibrary(),
-                        makeReadAloudController: ReadAloudVoices.makeController)
+        ProcessServices(defaults: .standard, applicationFolders: .system, calendarStore: LiveCalendarStore(), photoLibrary: livePhotoLibrary())
     }
 
     /// What a launch in `launchMode` uses. A hosted-tests launch gets a preferences suite of
@@ -161,7 +153,7 @@ public final class ProcessServices {
             // The live store and library, which ask nothing until a calendar feature or a save to Photos is used; the
             // hosted tests of those features give a workspace a store and a library that answer for them.
             return ProcessServices(defaults: suite, applicationFolders: .temporary(below: folderRoot), calendarStore: LiveCalendarStore(),
-                                   photoLibrary: livePhotoLibrary(), makeReadAloudController: ReadAloudVoices.makeController)
+                                   photoLibrary: livePhotoLibrary())
         }
     }
 }

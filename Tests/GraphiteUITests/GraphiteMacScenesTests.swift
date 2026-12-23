@@ -24,7 +24,7 @@ final class GraphiteMacScenesTests: XCTestCase {
 
     /// Windows whose saves only end once every window's save has begun, as they do when all are saved together.
     private func window(named name: String, fails: Bool, begun: @escaping () -> Void, allHaveBegun: @escaping () -> Bool) -> OpenWindow {
-        OpenWindow(name: { name }, isRecording: { false }, isReadingAloud: { false }, stopReadingAloud: {}, saveOpenDocuments: {
+        OpenWindow(name: { name }, isRecording: { false }, saveOpenDocuments: {
             begun()
             // Bounded: windows saved one after another would otherwise wait here for good.
             for _ in 0..<1_000 where !allHaveBegun() { await Task.yield() }

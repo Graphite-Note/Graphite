@@ -31,10 +31,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
     var retention: MarkdownEditorRetention?
     /// The tab the note is open in, which decides whether a kept editor is still wanted.
     var retentionOwner: TabDocument?
-    var readAloudRange: NSRange?
-    var followsReading = false
-    var suspendReadingFollow: (() -> Void)?
-    var readAloudHooks: ReadAloudEditorHooks?
     /// The Color, Format, Paragraph and Insert submenus of the edit menu; see `EditorContextMenuContent`.
     var contextMenu: EditorContextMenuActions?
     /// The vault's editing shortcuts.
@@ -47,8 +43,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
     init(session: MarkdownSession, configuration: EditorConfiguration, environment: LivePreviewEnvironment? = nil,
          headingScrollRequest: HeadingScrollRequest?, actions: EditorActions = EditorActions(),
-         retention: MarkdownEditorRetention? = nil, retentionOwner: TabDocument? = nil, readAloudRange: NSRange? = nil,
-         followsReading: Bool = false, suspendReadingFollow: (() -> Void)? = nil, readAloudHooks: ReadAloudEditorHooks? = nil,
+         retention: MarkdownEditorRetention? = nil, retentionOwner: TabDocument? = nil,
          contextMenu: EditorContextMenuActions? = nil, keyCommandTable: EditorKeyCommandTable = .defaults, follow: @escaping (String, Bool) -> Void) {
         self.contextMenu = contextMenu
         self.keyCommandTable = keyCommandTable
@@ -59,10 +54,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         self.actions = actions
         self.retention = retention
         self.retentionOwner = retentionOwner
-        self.readAloudRange = readAloudRange
-        self.followsReading = followsReading
-        self.suspendReadingFollow = suspendReadingFollow
-        self.readAloudHooks = readAloudHooks
         self.follow = follow
     }
 
@@ -212,11 +203,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
     private func update(_ textView: MarkdownTextView, coordinator: Coordinator) {
         coordinator.session = session
-        textView.readAloudRange = readAloudRange
         textView.keyCommandTable = keyCommandTable
-        textView.followsReading = followsReading
-        coordinator.suspendReadingFollow = suspendReadingFollow
-        coordinator.installReadAloudHooks(readAloudHooks, in: textView)
         if coordinator.linkPreviews.use(linkPreviews, sourceNote: session.path) { coordinator.watchPointerForLinks(in: textView) }
         coordinator.contextMenu = contextMenu
         let previousBlockPolicy = coordinator.renderedBlockPolicy
@@ -370,7 +357,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
         /// The quick font size pinch on the text view, which follows `actions.quickFontSize`.
         var quickFontSizePinch: QuickFontSizePinchRecognizer?
-        var suspendReadingFollow: (() -> Void)?
         /// Which optional keyboard toolbar buttons exist; the toolbar is rebuilt when this changes.
         private var keyboardToolbarButtons: KeyboardToolbarButtons?
         /// Set while Graphite changes the text itself, so its own change is not rewritten again.
@@ -1521,11 +1507,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             var extraItems: [UIMenuElement] = []
             if let contextMenu { extraItems += EditorContextMenuContent.menuElements(actions: contextMenu, editorActions: actions) }
-            if let readAloudHooks {
-                extraItems.append(UIAction(title: "Read from Here", image: UIImage(systemName: "speaker.wave.2")) { _ in
-                    readAloudHooks.readFromHere(range.location)
-                })
-            }
             if let pluginItems = actions.pluginEditMenuElement?() { extraItems.append(pluginItems) }
             // An iPhone formats a selection here, Format right after Cut, Copy and Paste (`PhoneEditMenuFormat`).
             if UIDevice.current.userInterfaceIdiom == .phone, range.length > 0 {
@@ -1552,39 +1533,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }
             guard !extraItems.isEmpty else { return nil }
             return UIMenu(children: suggestedActions + extraItems)
-        }
-
-        // MARK: Read Aloud
-
-        var readAloudHooks: ReadAloudEditorHooks?
-        private var readAloudTapRecognizer: UITapGestureRecognizer?
-        private let readAloudTapDelegate = SimultaneousTapDelegate()
-
-        /// While the note is read, a tap moves reading to the tapped paragraph (or marks a
-        /// range end); the view also reports its first visible line and the highlight's place.
-        func installReadAloudHooks(_ hooks: ReadAloudEditorHooks?, in textView: MarkdownTextView) {
-            readAloudHooks = hooks
-            textView.reportReadingHighlightFrame = hooks?.reportHighlightFrame
-            if hooks != nil, readAloudTapRecognizer == nil {
-                let recognizer = UITapGestureRecognizer(target: self, action: #selector(readAloudTap(_:)))
-                recognizer.cancelsTouchesInView = false
-                recognizer.delegate = readAloudTapDelegate
-                textView.addGestureRecognizer(recognizer)
-                readAloudTapRecognizer = recognizer
-            }
-            readAloudTapRecognizer?.isEnabled = hooks?.isReadingThisNote ?? false
-            hooks?.registerVisibleLocation { [weak textView] in
-                guard let textView else { return nil }
-                let point = CGPoint(x: textView.textContainerInset.left + 8, y: textView.contentOffset.y + textView.adjustedContentInset.top + 12)
-                guard let position = textView.closestPosition(to: point) else { return nil }
-                return textView.offset(from: textView.beginningOfDocument, to: position)
-            }
-        }
-
-        @objc private func readAloudTap(_ recognizer: UITapGestureRecognizer) {
-            guard let textView = recognizer.view as? UITextView, let hooks = readAloudHooks, hooks.isReadingThisNote,
-                  let position = textView.closestPosition(to: recognizer.location(in: textView)) else { return }
-            hooks.tapped(textView.offset(from: textView.beginningOfDocument, to: position))
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
@@ -1763,7 +1711,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             pinnedHeading = nil
             topLineBeforeWidthChange = nil
             shownTextHold = nil
-            suspendReadingFollow?()
             linkPreviews.closeCard()
         }
 

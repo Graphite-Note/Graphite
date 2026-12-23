@@ -50,7 +50,6 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 | Fill in a form | | [[Reading and highlighting PDFs]] | |
 | Put a slide inside my lecture note | | [[Slides in your notes]] | [[Week 1 - Voltage and current]] |
 | Record a lecture while I take notes | | [[Recording a lecture]] | |
-| Have a note or a PDF read aloud to me | | [[Read aloud]] | |
 
 ## Pictures and files
 

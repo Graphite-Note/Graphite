@@ -58,7 +58,6 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       // draws or takes, so a plain line of text makes none of their geometry readers.
       .modifier(RoundedRunBackgrounds(isNeeded: content.runs.contains { run in run[RoundedRunBackgroundAttribute.self] != nil }))
       .modifier(TextSelectionBackground())
-      .modifier(ReadingHighlight())
       .modifier(AttachmentOverlay(attachments: attachments))
       .modifier(TextLinkInteraction(isNeeded: content.runs.contains { run in run.link != nil } || attachments.contains(where: \.hasLinks)))
   }

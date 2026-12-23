@@ -7,8 +7,8 @@
  *              Select bar's wording and the preview of a file row.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -293,7 +293,7 @@ final class WorkspaceFileBatchTests: XCTestCase {
         let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b"])
         let otherVault = try TemporaryVault.make(prefix: "FileUndoOtherVault", files: ["A.md": "other a", "B.md": "other b"], for: self)
         // A second window whose save takes so long that the first one opens the other vault meanwhile.
-        let slowWindow = OpenWindow(name: { "Slow" }, isRecording: { false }, isReadingAloud: { false }, stopReadingAloud: {}, saveOpenDocuments: {},
+        let slowWindow = OpenWindow(name: { "Slow" }, isRecording: { false }, saveOpenDocuments: {},
                                     keepUnsavedDocuments: { _ in true }, presentProblem: { _ in }, hasVaultOpen: { _ in false },
                                     openVaultIdentifier: { nil }, hasFileInTab: { _ in false }, follow: { _ in }, corePluginDidSwitch: { _, _ in },
                                     saveEdits: { _ in

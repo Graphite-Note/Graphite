@@ -54,17 +54,13 @@ struct PDFPane: View {
     var focus: () -> Void = {}
     /// Links to pages and quotes for notes, from the selection menu and the toolbar.
     var linkActions: PDFLinkActions?
-    var readAloud: ReadAloudController?
-    /// Moves reading around, and the Read Aloud pen's start and end.
-    var readAloudNavigator: ReadAloudNavigator?
-    var isRecording = false
     let resolveConflict: (URL) -> Void
 
     var body: some View {
         // The workspace replaces the session when the file is reloaded. The PDF view, its
         // canvases, and the page commands belong to one session, so they are rebuilt.
         PDFPaneContent(session: session, viewer: viewer ?? session.viewerInUse, isFocused: isFocused, focus: focus, linkActions: linkActions,
-                       readAloud: readAloud, readAloudNavigator: readAloudNavigator, isRecording: isRecording, resolveConflict: resolveConflict)
+                       resolveConflict: resolveConflict)
             .id(ObjectIdentifier(session))
     }
 }
@@ -75,21 +71,13 @@ private struct PDFPaneContent: View {
     let isFocused: Bool
     let focus: () -> Void
     let linkActions: PDFLinkActions?
-    let readAloud: ReadAloudController?
-    let readAloudNavigator: ReadAloudNavigator?
-    let isRecording: Bool
     let resolveConflict: (URL) -> Void
     @State private var commands: PDFPageCommands
     @State private var thumbnailRenderer = PDFThumbnailRenderer()
-    @State private var readAloudMarkerCache = PDFReadAloudMarkerCache()
     @State private var showsPages = false
     @State private var showsPageJump = false
     @State private var showsReloadConfirmation = false
     @State private var showsSignatureConfirmation = false
-    @State private var showsReadingPageRange = false
-    @State private var showsReadingSection = false
-    @State private var pendingReadingPageRange: (first: Int, last: Int)?
-    @State private var readingStart: PDFReadAloudEndpoint?
     @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = SettingsDevice.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.showsToolPicker) private var showsToolPicker = true
     @Environment(\.renameDocument) private var renameDocument
@@ -130,15 +118,12 @@ private struct PDFPaneContent: View {
     #endif
 
     init(session: PDFSession, viewer: PDFSessionViewer, isFocused: Bool, focus: @escaping () -> Void, linkActions: PDFLinkActions?,
-         readAloud: ReadAloudController?, readAloudNavigator: ReadAloudNavigator?, isRecording: Bool, resolveConflict: @escaping (URL) -> Void) {
+         resolveConflict: @escaping (URL) -> Void) {
         self.session = session
         self.viewer = viewer
         self.isFocused = isFocused
         self.focus = focus
         self.linkActions = linkActions
-        self.readAloud = readAloud
-        self.readAloudNavigator = readAloudNavigator
-        self.isRecording = isRecording
         self.resolveConflict = resolveConflict
         _commands = State(initialValue: PDFPageCommands(session: session))
         #if os(macOS)
@@ -168,63 +153,6 @@ private struct PDFPaneContent: View {
         #endif
     }
 
-    /// While this PDF is read, where its highlighted word is, for the floating player.
-    private var reportReadingHighlightFrame: ((CGRect?, CGRect?) -> Void)? {
-        guard let readAloud, let readAloudNavigator else { return nil }
-        let path = session.location.path
-        return { frame, window in
-            guard readAloud.sourceIdentifier == path else { return }
-            if readAloudNavigator.highlightFrameInWindow != frame { readAloudNavigator.highlightFrameInWindow = frame }
-            if readAloudNavigator.windowBounds != window { readAloudNavigator.windowBounds = window }
-        }
-    }
-
-    /// Found again only when the marks or the pages' text change: finding a mark reads its
-    /// page's text, and every page's when its words moved, which ran on every update.
-    private var readAloudMarkers: [PDFReadAloudMarker] {
-        guard let readAloudNavigator else { return [] }
-        let marks = readAloudNavigator.penMarks(for: session.location.path)
-        let session = session
-        return readAloudMarkerCache.markers(for: marks, textVersion: session.readingTextVersion) {
-            marks.enumerated().compactMap { index, mark in
-                mark.located(in: session.document).map { located in PDFReadAloudMarker(pageIndex: located.pageIndex, bounds: located.bounds, isStart: index == 0) }
-            }
-        }
-    }
-
-    /// A tap of the Read Aloud pen: the first reads from the word, the second reads exactly
-    /// from the first word to this one (`ReadAloudNavigator.penTapped`).
-    private func readWithPen(_ tap: PDFReadAloudPenTap) {
-        guard let readAloud, let readAloudNavigator else { return }
-        switch tap {
-        case .page(let pageIndex):
-            readAloudNavigator.clearPenMarks()
-            readAloud.readPDF(session, firstPageIndex: pageIndex, lastPageIndex: session.pageCount - 1)
-        case .word(let pageIndex, let range, let bounds):
-            var mark = ReadAloudNavigator.PenMark(sourceIdentifier: session.location.path, pageIndex: pageIndex, range: range, bounds: bounds)
-            if let pageText = session.document.page(at: pageIndex)?.string as NSString?, NSMaxRange(range) <= pageText.length {
-                let contextStart = max(0, range.location - 40)
-                let contextEnd = min(pageText.length, NSMaxRange(range) + 40)
-                mark.context = pageText.substring(with: NSRange(location: contextStart, length: contextEnd - contextStart))
-                mark.wordOffsetInContext = range.location - contextStart
-            }
-            switch readAloudNavigator.penTapped(mark) {
-            case .readFrom(let start):
-                readAloud.readPDFRange(session, start: PDFReadAloudEndpoint(pageIndex: start.pageIndex, offset: start.range.location, revision: session.readingTextVersion))
-            case .readRange(let start, let end):
-                let session = session
-                // Repeat finds both words again by their text, in case pages moved meanwhile.
-                let read = {
-                    guard let start = start.located(in: session.document), let end = end.located(in: session.document) else { return }
-                    readAloud.readPDFRange(session, start: PDFReadAloudEndpoint(pageIndex: start.pageIndex, offset: start.range.location, revision: session.readingTextVersion),
-                                           end: PDFReadAloudEndpoint(pageIndex: end.pageIndex, offset: NSMaxRange(end.range), revision: session.readingTextVersion))
-                }
-                readAloudNavigator.readingPenRange(replay: read)
-                read()
-            }
-        }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             PDFPaneBanner(session: session, saveSeparateCopy: saveSeparateCopy,
@@ -243,16 +171,7 @@ private struct PDFPaneContent: View {
                                 initialPageIndex: { viewer.pageIndex > 0 ? viewer.pageIndex : nil }, beginInteraction: focus,
                                 linkActions: linkActions,
                                 beginWritingWithPencil: session.isProtected ? nil : { focus(); session.isWriting = true },
-                                addPageAtEnd: annotationInput.isEnabled ? { commands.addPageAtEnd() } : nil,
-                                readingHighlights: readAloud?.highlights(in: session) ?? [],
-                                followsReading: readAloud?.shouldFollow(session) ?? false,
-                                suspendReadingFollow: { readAloud?.suspendFollowing(in: session.location.path, resumesByItself: false) },
-                                reportReadingHighlightFrame: reportReadingHighlightFrame,
-                                readAloudPen: readAloud == nil || readAloudNavigator == nil ? nil : { tap in readWithPen(tap) },
-                                readAloudMarkers: readAloudMarkers,
-                                reportPaletteFrame: readAloudNavigator.map { navigator in { frame in
-                                    if navigator.coveredFrameInWindow != frame { navigator.coveredFrameInWindow = frame }
-                                } })
+                                addPageAtEnd: annotationInput.isEnabled ? { commands.addPageAtEnd() } : nil)
                     .ignoresSafeArea(edges: .bottom)
                     // A view found to take no touches is built again (`PDFPaneHealthMonitor`).
                     .id(session.viewGeneration)
@@ -286,7 +205,7 @@ private struct PDFPaneContent: View {
                     // One row for both, as in Focus, where no tab bar holds the controls.
                     PencilToolbar(toolbox: toolbox, drawsShapes: $drawsShapes,
                                   addImage: { pictureSource = .photoLibrary }, undoAvailability: session.undoAvailability,
-                                  offersReadAloudPen: readAloud != nil, offersTextBoxes: true, offersTextMarking: true, beginWriting: beginWritingFromBar) {
+                                  offersTextBoxes: true, offersTextMarking: true, beginWriting: beginWritingFromBar) {
                         EmptyView()
                     } trailingControls: {
                         HStack(spacing: 12) {
@@ -303,7 +222,7 @@ private struct PDFPaneContent: View {
                 } else if showsFixedToolbar {
                     PencilToolbar(toolbox: toolbox, drawsShapes: $drawsShapes,
                                   addImage: { pictureSource = .photoLibrary }, undoAvailability: session.undoAvailability,
-                                  offersReadAloudPen: readAloud != nil, offersTextBoxes: true, offersTextMarking: true, beginWriting: beginWritingFromBar)
+                                  offersTextBoxes: true, offersTextMarking: true, beginWriting: beginWritingFromBar)
                 }
             }
         }
@@ -333,12 +252,9 @@ private struct PDFPaneContent: View {
         .onChange(of: toolbox.selection) { _, _ in
             if session.selectedPicture != nil || session.textBoxActivity != .idle { session.selectedPicture = nil; session.textBoxActivity = .idle } }
         #endif
-        .onChange(of: session.readingTextVersion) { _, _ in
-            readingStart = nil
-            #if os(macOS)
-            textFinder.documentTextDidChange()
-            #endif
-        }
+        #if os(macOS)
+        .onChange(of: session.pageTextVersion) { _, _ in textFinder.documentTextDidChange() }
+        #endif
         // The side focused is the one the toolbar's page commands, Undo and the place to remember act on, when the
         // PDF shows on both sides (`PDFSessionViewer`).
         .onChange(of: isFocused, initial: true) { _, isFocused in if isFocused { session.use(viewer) } }
@@ -377,26 +293,6 @@ private struct PDFPaneContent: View {
             pageJumpField
                 .padding(20)
                 .presentationDetents([.height(140)])
-        }
-        .sheet(isPresented: $showsReadingPageRange, onDismiss: {
-            if let range = pendingReadingPageRange {
-                pendingReadingPageRange = nil
-                readAloud?.readPDF(session, firstPageIndex: range.first, lastPageIndex: range.last)
-            }
-        }) {
-            ReadAloudPDFRangePicker(pageCount: session.pageCount, startingPageIndex: viewer.pageIndex) { first, last in
-                pendingReadingPageRange = (first, last)
-            }
-        }
-        .sheet(isPresented: $showsReadingSection, onDismiss: {
-            if let range = pendingReadingPageRange {
-                pendingReadingPageRange = nil
-                readAloud?.readPDF(session, firstPageIndex: range.first, lastPageIndex: range.last)
-            }
-        }) {
-            ReadAloudPDFSectionPicker(entries: session.outlineEntries, pageCount: session.pageCount) { pages in
-                pendingReadingPageRange = (pages.lowerBound, pages.upperBound)
-            }
         }
         // The page shown sits under the title rather than in the toolbar, which leaves the
         // title room; a phone shows it in More, beside Go to Page.
@@ -450,7 +346,7 @@ private struct PDFPaneContent: View {
             // With Apple's floating palette on screen, Graphite's own actions the palette cannot
             // hold, one tap away as on the Fixed Bar, in the room of the palette's Undo and Redo (HUNT-309).
             if annotationInput.showsToolPicker && !isCompactWidth {
-                PencilPaletteCompanionButtons(session: session, pictureSource: $pictureSource, offersReadAloudPen: readAloud != nil,
+                PencilPaletteCompanionButtons(session: session, pictureSource: $pictureSource,
                                               inkSelection: { PaletteInkSelection.of(session.pdfView?.window?.windowScene) })
             }
             #endif
@@ -507,39 +403,6 @@ private struct PDFPaneContent: View {
     #endif
 
     @ViewBuilder private var moreMenuItems: some View {
-        if let readAloud {
-            Menu("Read Aloud", systemImage: "speaker.wave.2") {
-                Button("Read Document") {
-                    // Goes on from the page where reading last stopped.
-                    let remembered = ReadAloudNavigator.rememberedLocation(for: session.location.path) ?? 0
-                    let first = min(max(0, remembered), max(0, session.pageCount - 1))
-                    readAloud.readPDF(session, firstPageIndex: first, lastPageIndex: session.pageCount - 1)
-                }
-                Button("Read This Page") { readAloud.readPDF(session, firstPageIndex: viewer.pageIndex, lastPageIndex: viewer.pageIndex) }
-                Button("Read From This Page") { readAloud.readPDF(session, firstPageIndex: viewer.pageIndex, lastPageIndex: session.pageCount - 1) }
-                Button("Choose Page Range…") { showsReadingPageRange = true }
-                Button("Read Section Pages…") { showsReadingSection = true }
-                    .disabled(!session.outlineEntries.contains { $0.readingPages(in: session.outlineEntries, pageCount: session.pageCount) != nil })
-                Button("Read Selection") {
-                    readAloud.readPDFSelection(session)
-                }.disabled(session.readAloudSelection == nil)
-                Button("Read From Here") { readAloud.readPDFFromSelection(session) }
-                    .disabled(session.readAloudSelection == nil)
-                Divider()
-                Button("Set Reading Start") {
-                    do { readingStart = try PDFReadAloudSource.endpoint(in: session, isEnd: false) }
-                    catch { session.errorMessage.report(error) }
-                }.disabled(session.readAloudSelection == nil)
-                if let readingStart {
-                    Text("Start: page \(readingStart.pageIndex + 1)")
-                    Button("Read Through Here") {
-                        do { readAloud.readPDFRange(session, start: readingStart, end: try PDFReadAloudSource.endpoint(in: session, isEnd: true)) }
-                        catch { session.errorMessage.report(error) }
-                    }.disabled(session.readAloudSelection == nil)
-                    Button("Clear Reading Start") { self.readingStart = nil }
-                }
-            }.disabled(isRecording || !session.document.allowsCopying)
-        }
         if foldsSecondaryActions {
             Section {
                 if foldsFindAndPages {
@@ -1058,44 +921,5 @@ private struct CurrentPageActionsMenuContent: View {
     var body: some View {
         PDFPageActionsMenuContent(commands: commands, pageIndices: [viewer.pageIndex],
                                   isBookmarked: session.bookmarkedPageIndices.contains(viewer.pageIndex))
-    }
-}
-
-extension ReadAloudNavigator.PenMark {
-    /// This mark in the document as it is now: where it was while its page still holds the
-    /// same words there (ink and saves change nothing), otherwise found again by its text on
-    /// the pages, when pages were inserted, removed or moved. Nil when its text is gone.
-    func located(in document: PDFDocument) -> Self? {
-        guard !context.isEmpty else { return self }
-        let contextLength = (context as NSString).length
-        if let pageText = document.page(at: pageIndex)?.string as NSString? {
-            let contextStart = range.location - wordOffsetInContext
-            if contextStart >= 0, contextStart + contextLength <= pageText.length,
-               pageText.substring(with: NSRange(location: contextStart, length: contextLength)) == context { return self }
-        }
-        for candidateIndex in 0..<document.pageCount {
-            guard let page = document.page(at: candidateIndex), let pageText = page.string as NSString? else { continue }
-            let found = pageText.range(of: context, options: .literal)
-            guard found.location != NSNotFound else { continue }
-            let wordRange = NSRange(location: found.location + wordOffsetInContext, length: range.length)
-            return ReadAloudNavigator.PenMark(sourceIdentifier: sourceIdentifier, pageIndex: candidateIndex, range: wordRange,
-                                              bounds: page.selection(for: wordRange)?.bounds(for: page) ?? bounds,
-                                              context: context, wordOffsetInContext: wordOffsetInContext)
-        }
-        return nil
-    }
-}
-
-/// The Read Aloud pen's markers as last found, with the marks and the text they were found in.
-@MainActor
-final class PDFReadAloudMarkerCache {
-    private var key: (marks: [ReadAloudNavigator.PenMark], textVersion: Int)?
-    private var markers: [PDFReadAloudMarker] = []
-
-    func markers(for marks: [ReadAloudNavigator.PenMark], textVersion: Int, find: () -> [PDFReadAloudMarker]) -> [PDFReadAloudMarker] {
-        if let key, key.marks == marks, key.textVersion == textVersion { return markers }
-        markers = marks.isEmpty ? [] : find()
-        key = (marks, textVersion)
-        return markers
     }
 }

@@ -1,7 +1,6 @@
 import Foundation
 
-/// Obsidian's `%%` comments, which the reading view, the outline, sections and Read Aloud
-/// leave out.
+/// Obsidian's `%%` comments, which the reading view, the outline and sections leave out.
 enum ObsidianComments {
     /// Removes Obsidian `%%` comments, markers included. `%%` in code is text.
     static func removingComments(from markdown: String) -> String {

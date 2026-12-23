@@ -6,8 +6,8 @@
  *              a new window for a vault inside the one that is open.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -101,7 +101,7 @@ extension WorkspaceModel {
         if url.isFileURL { return url }
         switch VaultURI(url: url)?.action {
         case .open(_, let path?), .new(_, _, let path?, _, _, _, _): return URL(fileURLWithPath: path)
-        case .open, .new, .search, .daily, .dailyText, .read, .guide, .plugin, nil: return nil
+        case .open, .new, .search, .daily, .dailyText, .guide, .plugin, nil: return nil
         }
     }
 
@@ -115,7 +115,7 @@ extension WorkspaceModel {
             return vaultPath(for: URL(fileURLWithPath: fileSystemPath)) != nil
         case .guide(_, _, let device):
             return hasGuideVaultOpen(of: device ?? .current)
-        case .open, .new, .search, .daily, .dailyText, .read, .plugin:
+        case .open, .new, .search, .daily, .dailyText, .plugin:
             return link.vault.map { vaultName in isCurrentVault(named: vaultName) } ?? false
         }
     }

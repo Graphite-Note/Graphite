@@ -32,8 +32,4 @@ Link lectures to each other and to the exam topics, then open the graph or lay t
 Share a folder with your group through iCloud Drive: one note for the plan, one for each person's part, one PDF everyone marks up.
 **How:** [[Sharing a folder]]
 
-### Listen to your notes
-Have a chapter or your own notes read aloud on the way to the exam.
-**How:** [[Read aloud]]
-
 Coming from Goodnotes or Notability? Your notebooks come with you: [[Moving in from Goodnotes and Notability]].

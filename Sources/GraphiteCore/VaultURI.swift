@@ -33,9 +33,6 @@ public struct VaultURI: Equatable, Sendable {
         /// Adds text to today's daily note, made first when today has none: at its end, or its start with `prepend`, and
         /// never in place of what it has.
         case dailyText(content: String, opensNote: Bool, isAtStart: Bool, options: NoteOptions)
-        /// Graphite's own: opens a note, as `open` does, and reads it aloud from the start,
-        /// so a Shortcut or another app can start listening to a lecture note.
-        case read(file: String)
         /// An action a community plugin registered (`registerObsidianProtocolHandler`), with
         /// the link's parameters as written, the vault's included, as Obsidian passes them.
         case plugin(action: String, parameters: [String: String])
@@ -92,9 +89,6 @@ public struct VaultURI: Equatable, Sendable {
             self.init(vault: nonEmpty("vault"), action: Self.newNoteAction(parameters))
         case "daily":
             self.init(vault: nonEmpty("vault"), action: Self.dailyNoteAction(parameters))
-        case "read":
-            guard let file = nonEmpty("file") else { return nil }
-            self.init(vault: nonEmpty("vault"), action: .read(file: file))
         case "guide":
             self.init(vault: nil, action: .guide(file: nonEmpty("file"), freshCopy: Self.isOn("fresh", in: parameters),
                                                   device: nonEmpty("device").flatMap { name in GuideDevice(rawValue: name.lowercased()) }))

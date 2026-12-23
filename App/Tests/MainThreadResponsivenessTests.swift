@@ -9,28 +9,16 @@ import GraphiteCore
 import GraphiteIndex
 @testable import GraphiteUI
 
-/// The scenes the physical iPad froze in, kept responsive: a long note read aloud in the
-/// reading view, and a PDF written on in a narrow window while it is read aloud. Each one
-/// watches the main thread from another thread, counts how often the main run loop wakes
-/// once nothing changes, and listens for SwiftUI's own warnings of update loops.
+/// The scenes the physical iPad froze in, kept responsive: a PDF whose view is built again and again, and a PDF
+/// written on in a narrow window. The tests watch the main thread from another thread and listen for SwiftUI's own
+/// warnings of update loops.
 @MainActor
 final class MainThreadResponsivenessTests: XCTestCase {
     private var window: UIWindow?
     private var directory: URL?
     private var workspace: WorkspaceModel?
-    private var savedSpeed = 1.0
-
-    /// Nothing here may be heard: the long note's test gives the reading view each word itself and makes no speech, and the
-    /// tests that read aloud do it in this process, whose speech renders and is discarded (`AudioOutputRoute`). On
-    /// 2026-11-12 a full run's audio watch stopped at the long note's test; the speaker was held for a browser
-    /// (Brave's audio helper, PID 25619, which another run's watch also caught, during `PDFGestureWinsTests`), not by this.
-    override func setUp() async throws {
-        XCTAssertEqual(AudioOutputRoute.thisProcess, .silent, "The hosted app renders sound and discards it.")
-    }
 
     override func tearDown() async throws {
-        workspace?.activeReadAloud.clear()
-        workspace?.activeReadAloud.session.setSpeed(savedSpeed)
         window?.isHidden = true
         window?.rootViewController = nil
         window = nil
@@ -38,21 +26,6 @@ final class MainThreadResponsivenessTests: XCTestCase {
         if let directory { try? FileManager.default.removeItem(at: directory) }
         directory = nil
     }
-
-    /// A long note, as a conversation pasted into a note: headings, lists, math and many
-    /// paragraphs, about 400 KB.
-    static let longNote: String = {
-        let paragraph = "What this paper wants to explore is whether the DRAM's analog behavior lets you combine **many inputs at once**, which could reduce the number of steps significantly -- the paper's *problem statement*. "
-        var note = "---\ntitle: Functionally complete DRAM\ntags:\n  - reading\n---\n# Functionally complete Boolean logic\n\n"
-        for section in 1...220 {
-            note += "## Part \(section)\n\n"
-            note += String(repeating: paragraph, count: 3) + "\n\n"
-            note += "1. Prior COTS DRAM logic is **not functionally complete**.\n2. Prior COTS DRAM logic is limited to *small input counts*.\n\n"
-            note += "$$(((A_1 \\wedge A_2) \\wedge A_3) \\wedge \\cdots) \\wedge A_{16}$$\n\n"
-            note += String(repeating: paragraph, count: 2) + "\n\n"
-        }
-        return note
-    }()
 
     /// The main thread held for three seconds: the watchdog writes a record while it is held,
     /// with where the main thread was, and another once it answers.
@@ -75,91 +48,10 @@ final class MainThreadResponsivenessTests: XCTestCase {
         XCTAssertFalse(records(named: "MainThreadStallEnded-").subtracting(before).isEmpty, "A record says when it ended.")
     }
 
-    /// The processor time the main thread has used, in nanoseconds; call on the main thread.
-    private static func mainThreadProcessorNanoseconds() -> UInt64 {
-        clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-    }
-
     private func records(named prefix: String) -> Set<URL> {
         guard let folder = DiagnosticRecords.folder,
               let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return [] }
         return Set(files.filter { file in file.lastPathComponent.hasPrefix(prefix) })
-    }
-
-    /// A long note in the reading view, read aloud: each word read updates the view, and an
-    /// update of a 0.8 MB note takes no longer than the budget. The view hashed the whole
-    /// note at every update; the physical iPad was found doing that when the system ended a
-    /// frozen Graphite (2026-10-12).
-    func testALongNoteInTheReadingViewUpdatesQuicklyAsEachWordIsRead() async throws {
-        let folder = try makeDirectory()
-        let index = try VaultIndex(databaseURL: folder.appendingPathComponent("index.sqlite"))
-        let source = String(repeating: Self.longNote, count: 3)
-        XCTAssertGreaterThan(source.utf8.count, 750_000)
-        let reading = ReadingRangeModel()
-        let path = try VaultPath("Long.md")
-        // The word is given as the note's pane gives it: read only inside the reading view.
-        let controller = UIHostingController(rootView: AnyView(
-            MarkdownPreview(source: source, path: path, root: folder, index: index, configuration: ReadingConfiguration(),
-                            headingScrollRequest: .constant(nil), handledScrollToken: .constant(nil), navigate: { _, _ in },
-                            openPDF: { _, _ in }, updateProperties: nil, readingWord: ReadingWordSource { reading.range })
-        ))
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 834, height: 1194)
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
-        self.window = window
-        try await waitUntil(timeoutSeconds: 30) {
-            self.descendants(of: controller.view, matching: UIScrollView.self).contains { scrollView in scrollView.contentSize.height > 5_000 }
-        }
-        try await Task.sleep(for: .seconds(1))
-        // The main thread's own time, with the view left alone and while words are read at
-        // twenty a second, faster than any voice: what each word costs is the difference.
-        let wordCount = 60
-        let interval = Duration.milliseconds(50)
-        let idleStart = Self.mainThreadProcessorNanoseconds()
-        try await Task.sleep(for: interval * wordCount)
-        let idleNanoseconds = Self.mainThreadProcessorNanoseconds() - idleStart
-        let readingStart = Self.mainThreadProcessorNanoseconds()
-        for wordIndex in 0..<wordCount {
-            reading.range = NSRange(location: 200 + wordIndex * 6, length: 5)
-            try await Task.sleep(for: interval)
-        }
-        let readingNanoseconds = Self.mainThreadProcessorNanoseconds() - readingStart
-        let millisecondsPerWord = Double(Int64(readingNanoseconds) - Int64(idleNanoseconds)) / Double(wordCount) / 1_000_000
-        print("Reading view update per word: \(millisecondsPerWord) ms of the main thread")
-        // Under 1 millisecond in a Debug build on the simulator; 19 with the word given to
-        // the whole view, and 900 with every block of the note made at once.
-        XCTAssertLessThan(millisecondsPerWord, 8, "Each word read costs the main thread less than the budget.")
-    }
-
-    /// The same note read aloud for real in the workspace's reading view, with the words
-    /// highlighted and followed: the main thread stays mostly free.
-    func testALongNoteReadAloudInTheReadingViewLeavesTheMainThreadMostlyFree() async throws {
-        try TimingBudgets.requireTheOwnersDevice()
-        let source = String(repeating: Self.longNote, count: 3)
-        let workspace = try await makeWorkspace(notes: ["Long.md": source])
-        await workspace.open(try VaultPath("Long.md"))
-        let session = try XCTUnwrap(workspace.markdownSession)
-        session.viewMode = .reading
-        _ = try host(workspace, size: CGSize(width: 834, height: 1194))
-        try await Task.sleep(for: .seconds(3))
-        workspace.activeReadAloud.readMarkdown(session.text, path: session.path)
-        try await waitUntil(timeoutSeconds: 30) { workspace.activeReadAloud.highlight(in: session.path) != nil }
-        try await Task.sleep(for: .seconds(1))
-        var ranges = Set<Int>()
-        let measuredSeconds = 6.0
-        let start = Self.mainThreadProcessorNanoseconds()
-        let deadline = Date().addingTimeInterval(measuredSeconds)
-        while Date() < deadline {
-            if let range = workspace.activeReadAloud.highlight(in: session.path) { ranges.insert(range.location) }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let busyFraction = Double(Self.mainThreadProcessorNanoseconds() - start) / (measuredSeconds * 1_000_000_000)
-        print("Long note read aloud: main thread busy \(Int(busyFraction * 100)) %, \(ranges.count) words highlighted")
-        XCTAssertGreaterThan(ranges.count, 5, "Reading went on.")
-        // 3 % here; 20 % with the word given to the whole view.
-        XCTAssertLessThan(busyFraction, 0.12, "The main thread stays nearly free while a long note is read.")
     }
 
     /// A PDF's view built again and again, as switching tabs does: each view's Pencil
@@ -198,10 +90,9 @@ final class MainThreadResponsivenessTests: XCTestCase {
         XCTAssertNil(firstPalette, "The first view's palette went with its view.")
     }
 
-    /// A PDF written on in a window beside another app while it is read aloud, with the
-    /// floating player, as on the physical iPad: SwiftUI reports no update cycle, and the
+    /// A PDF written on in a window beside another app, as on the physical iPad: SwiftUI reports no update cycle, and the
     /// main thread never stops answering for long.
-    func testAPDFReadAloudWhileWrittenOnInANarrowWindowMakesNoUpdateCycle() async throws {
+    func testAPDFWrittenOnInANarrowWindowMakesNoUpdateCycle() async throws {
         let folder = try makeDirectory()
         try Self.writeLecturePDF(to: folder.appendingPathComponent("Paper.pdf"), pageCount: 17)
         let workspace = try await makeWorkspace(notes: ["Untitled.md": "Notes\n"], folder: folder)
@@ -220,21 +111,18 @@ final class MainThreadResponsivenessTests: XCTestCase {
         defer { warnings.stop() }
         let probe = MainThreadProbe()
         probe.start()
-        workspace.activeReadAloud.readPDF(pdf, firstPageIndex: 0, lastPageIndex: pdf.pageCount - 1)
-        try await waitUntil(timeoutSeconds: 20) { workspace.activeReadAloudNavigator.highlightFrameInWindow != nil }
-        try await Task.sleep(for: .seconds(5))
+        // Writing turned off and on again updates the pane, its canvases and the palette.
+        for isWriting in [false, true, false, true] {
+            pdf.isWriting = isWriting
+            try await Task.sleep(for: .milliseconds(500))
+        }
         let measurement = probe.stop()
-        workspace.activeReadAloud.clear()
-        print("PDF read aloud while written on, 507 points wide: \(measurement), \(warnings.summary)")
+        print("PDF written on, 507 points wide: \(measurement), \(warnings.summary)")
         XCTAssertEqual(warnings.count(of: SwiftUIWarningCapture.cycleMarker), 0, "SwiftUI found no update cycle.")
         XCTAssertLessThan(measurement.longestUnansweredSeconds, 1, "The main thread kept answering.")
     }
 
     // MARK: Helpers
-
-    private func descendants<View: UIView>(of parent: UIView, matching type: View.Type) -> [View] {
-        parent.subviews.flatMap { subview in (subview as? View).map { [$0] } ?? [] } + parent.subviews.flatMap { subview in descendants(of: subview, matching: type) }
-    }
 
     static func writeLecturePDF(to location: URL, pageCount: Int) throws {
         let text = String(repeating: "Processing-using-DRAM is an emerging paradigm that leverages the analog operational properties of DRAM circuitry to enable massively parallel in-DRAM computation. ", count: 18)
@@ -257,26 +145,19 @@ final class MainThreadResponsivenessTests: XCTestCase {
         let folder = try folder ?? makeDirectory()
         for (name, text) in notes { try Data(text.utf8).write(to: folder.appendingPathComponent(name)) }
         let workspace = WorkspaceModel()
-        // Read Aloud is a core plugin that is off by default; these tests read.
-        workspace.setCorePluginEnabled(.readAloud, true)
         workspace.folderAccess = FolderAccess(root: folder)
         workspace.store = VaultStore(root: folder)
         let index = try VaultIndex(databaseURL: folder.appendingPathComponent("index.sqlite"))
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { name in name.hasSuffix(".md") || name.hasSuffix(".pdf") }
         try await index.refresh(paths: names.map { name in try VaultPath(name) }, root: folder)
         workspace.index = index
-        savedSpeed = workspace.activeReadAloud.session.speed
-        workspace.activeReadAloud.session.setSpeed(2)
         self.workspace = workspace
         return workspace
     }
 
     private func host(_ workspace: WorkspaceModel, size: CGSize) throws -> UIHostingController<AnyView> {
-        let controller = UIHostingController(rootView: AnyView(ZStack {
-            NavigationStack {
-                WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
-            }
-            ReadAloudFloatingPlayer(reader: workspace.activeReadAloud, navigator: workspace.activeReadAloudNavigator)
+        let controller = UIHostingController(rootView: AnyView(NavigationStack {
+            WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
         }))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -287,12 +168,6 @@ final class MainThreadResponsivenessTests: XCTestCase {
         return controller
     }
 
-}
-
-/// The word being read, which a test changes as Read Aloud would.
-@MainActor @Observable
-final class ReadingRangeModel {
-    var range: NSRange?
 }
 
 /// Watches the main thread from another thread: the longest it took to answer, and how many

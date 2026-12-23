@@ -34,9 +34,6 @@ final class VaultURITests: XCTestCase {
                        "Overwriting is no option for the daily note, as in Obsidian.")
         XCTAssertEqual(uri("obsidian://daily?paneType=split"),
                        VaultURI(vault: nil, action: .dailyText(content: "", opensNote: true, isAtStart: false, options: .init(pane: .split))))
-        XCTAssertEqual(uri("graphite://read?vault=Physics&file=Course%2FLecture%201"), VaultURI(vault: "Physics", action: .read(file: "Course/Lecture 1")),
-                       "Graphite's own action: open the note and read it aloud.")
-        XCTAssertNil(uri("graphite://read?vault=Physics"), "Reading needs a note.")
         XCTAssertEqual(uri("GRAPHITE://OPEN?Vault=Physics&FILE=Note"), VaultURI(vault: "Physics", action: .open(file: "Note", path: nil)), "Ignoring capitals.")
         XCTAssertEqual(uri("obsidian:open?vault=Physics&file=Note"), VaultURI(vault: "Physics", action: .open(file: "Note", path: nil)))
         XCTAssertEqual(uri("obsidian://vault/Physics/Course/Lecture%201"), VaultURI(vault: "Physics", action: .open(file: "Course/Lecture 1", path: nil)))

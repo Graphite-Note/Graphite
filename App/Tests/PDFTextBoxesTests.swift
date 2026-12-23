@@ -5,8 +5,8 @@
  * Description: Text boxes on a PDF page in the hosted app: placed with the palette's text tool, typed in, moved, turned, undone, saved and read back.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 04/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -176,7 +176,7 @@ final class PDFTextBoxesTests: XCTestCase {
 
     /// The first tap of the text tool on a page, typing in a new box. In a process just launched
     /// the palette, as it comes up, can report its tool and so put the text tool away, and the main
-    /// thread can stall for longer than a tap may last (`ReadAloudPenTapRecognizer`): neither is a
+    /// thread can stall for longer than a tap may last (`PencilTapRecognizer`): neither is a
     /// tap of the text tool, so it is made again. A quick tap with the tool in hand gets one chance.
     private func startBox(atPagePoint pagePoint: CGPoint, on page: PDFPage, session: PDFSession, in pdfView: PDFView,
                           controller: UIViewController) async throws -> PDFTextBoxEditingView {
@@ -189,7 +189,7 @@ final class PDFTextBoxesTests: XCTestCase {
             }
             let tapStart = ContinuousClock.now
             try await tap(atPagePoint: pagePoint, on: page, in: pdfView, window: window)
-            let wasATap = tapStart.duration(to: .now) < .seconds(ReadAloudPenTapRecognizer.maximumDuration)
+            let wasATap = tapStart.duration(to: .now) < .seconds(PencilTapRecognizer.maximumDuration)
             if session.textBoxActivity != .idle || (wasATap && inkSelection.placesTextBoxes) { break }
         }
         return try await editingTextView(in: controller)

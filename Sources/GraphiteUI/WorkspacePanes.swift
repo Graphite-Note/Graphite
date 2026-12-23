@@ -7,7 +7,7 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.65
+ * Version: 0.66
  * Date: 22/12/2026
  */
 
@@ -583,7 +583,6 @@ private struct TabBar: View {
             .disabled(group.tabs.count == 1)
         if let path = tab.path { OpenInNewWindowButton { Task { await workspace.open(path, placement: .newWindow) } } }
         Divider()
-        if let path = tab.path, let navigator = workspace.readAloudNavigator { ReadAloudQueueMenuItems(navigator: navigator, path: path) }
         Button(tab.isPinned ? "Unpin" : "Pin", systemImage: tab.isPinned ? "pin.slash" : "pin") { workspace.togglePin(tab.id) }
         Button(moveTitle, systemImage: moveSymbol) { workspace.moveTabToOtherGroup(tab.id) }
         .disabled(!layout.isSplit && group.tabs.count == 1 && tab.path == nil && tab.coreView == nil)
@@ -729,8 +728,7 @@ struct TabDocumentView: View {
                          showsLinksInspector: $showsLinksInspector)
         } else if let session = document.pdfSession {
             PDFPane(session: session, viewer: document.pdfViewer, isFocused: isFocused, focus: { workspace.activateTab(tab.id) },
-                    linkActions: pdfLinkActions(for: path), readAloud: workspace.readAloud, readAloudNavigator: workspace.readAloudNavigator,
-                    isRecording: workspace.recording.state.isActive) { location in
+                    linkActions: pdfLinkActions(for: path)) { location in
                 Task { await workspace.resolvePDFConflict(opening: location, inTab: tab.id) }
             }
             .environment(\.pdfSignatureStore, workspace.processServices.pdfSignatures)

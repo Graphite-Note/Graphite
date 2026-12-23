@@ -69,15 +69,6 @@ extension WorkspaceModel {
             await openDailyNote()
         case .dailyText(let content, let opensNote, let isAtStart, let options):
             await addToDailyNoteFromLink(content, opensNote: opensNote, isAtStart: isAtStart, options: options)
-        case .read(let file):
-            let openedPath = await openLinkedFile(file)
-            guard preferences.isEnabled(.readAloud) else {
-                errorMessage = "Read Aloud is turned off. Turn it on in \(SettingsDevice.corePluginsPath)."
-                return
-            }
-            // Only the file the link named is read, never the note that happened to be open.
-            guard let openedPath else { return }
-            await startReadingAloud(openedPath, resumeLocation: nil)
         case .guide:
             break
         case .plugin(let action, let parameters):

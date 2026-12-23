@@ -321,7 +321,6 @@ Every feature Graphite has, from `Docs/Architecture.md`, `Docs/Coverage.md`, `Do
 | Canvas | `Canvas/` |
 | Goodnotes and Notability Import | `Notebooks/`, `Imports/` |
 | Audio Recorder (and video recording) | not in the vault: a recording is an audio or video file, which could play, and recording needs the microphone or camera (RecordingControllerAudioFormatTests, VideoRecordingTests, RecordingRecoveryTests) |
-| Read Aloud | not in the vault: it speaks, and nothing here may make a sound (ReadAloudSessionTests, ReadAloudReadingViewTests, PDFReadAloudExtractionTests); `PDFs/Scanned page.pdf` and `Math.md` are what it would read |
 | PostgreSQL Mirror | not in the vault: it needs a database server (PostgreSQLMirrorServerTests, PostgreSQLMirrorSafetyTests) |
 
 ### Community plugins
@@ -339,4 +338,4 @@ Every feature Graphite has, from `Docs/Architecture.md`, `Docs/Coverage.md`, `Do
 
 ### Not built, so not in the vault
 
-Siri and App Intents (Siri-vault-answers-todo.md, not started), Teach Mode (Teach-mode-presenter-todo.md, a proposal) and a share extension have no file here until they are built.
+Siri and App Intents (Siri-vault-answers-todo.md, not started), Teach Mode (Teach-mode-presenter-todo.md, not planned for now) and a share extension have no file here until they are built.

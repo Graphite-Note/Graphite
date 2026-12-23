@@ -17,4 +17,4 @@ To have it embedded in the note when you stop, turn on Settings › Audio Record
 
 **Safe if something goes wrong.** A recording survives Graphite being closed or the device restarting: what was recorded is offered back the next time Graphite opens.
 
-Next: [[Read aloud]].
+Next: [[Everyday Electronics]], the example course.

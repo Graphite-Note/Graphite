@@ -417,16 +417,10 @@ final class WorkspaceModel {
     /// The Calendar Copy core plugin's copies of the open vault into Apple Calendar.
     let calendarCopy: CalendarCopyController
     let recording = RecordingController()
-    /// The window's reading, while the Read Aloud core plugin is on; nil while it is off, so
-    /// no speech engine, voice library or renderer exists and no Read Aloud control shows.
-    private(set) var readAloud: ReadAloudController?
-    /// Callouts the person expanded or collapsed, which Read Aloud follows.
+    /// Callouts the person expanded or collapsed.
     let calloutFolds = CalloutFoldStore()
-    /// Jumps, section skips, the listening queue and remembered places for Read Aloud; nil
-    /// while Read Aloud is off.
-    private(set) var readAloudNavigator: ReadAloudNavigator?
-    /// What every window of the app shares: the place store, the add-on packs and what builds
-    /// `readAloud` when the plugin is on at launch or turned on later.
+    /// What every window of the app shares: the place store, the add-on packs and the open
+    /// windows.
     @ObservationIgnored let processServices: ProcessServices
     /// The open vault's Obsidian community plugins, which every window on the vault shares
     /// (`CommunityPluginHosts`); before a vault opens, an idle host of the window's own.
@@ -456,8 +450,6 @@ final class WorkspaceModel {
     @ObservationIgnored private(set) lazy var openWindow = OpenWindow(
         name: { [weak self] in self?.windowName ?? "" },
         isRecording: { [weak self] in self?.recording.state.isActive ?? false },
-        isReadingAloud: { [weak self] in self?.readAloud?.isReading ?? false },
-        stopReadingAloud: { [weak self] in self?.readAloud?.stop(); self?.readAloud?.showsReader = false },
         saveOpenDocuments: { [weak self] in try await self?.saveBeforeQuitting() },
         hasMoreToSave: { [weak self] in self?.hasMoreToSaveBeforeQuitting ?? false },
         lossesByQuitting: { [weak self] in self?.lossesByQuittingNow() ?? [] },
@@ -517,13 +509,10 @@ final class WorkspaceModel {
         if let applicationSupportFolder = processServices.applicationFolders.applicationSupportFolder {
             recording.recoveryFolderLocation = { try RecordingRecoveryFolder.location(in: applicationSupportFolder) }
         }
-        if preferences.isEnabled(.readAloud) { startReadAloud() }
         processServices.openWindows.add(openWindow)
     }
 
-    /// Turns a core plugin on or off, and starts or ends what it runs in every window, with no relaunch:
-    /// Read Aloud's speech is built when it is turned on, and stopped and dropped when it is
-    /// turned off. Its voices, prepared audio, pronunciations and places are kept.
+    /// Turns a core plugin on or off, and starts or ends what it runs in every window, with no relaunch.
     func setCorePluginEnabled(_ plugin: CorePlugin, _ isEnabled: Bool) {
         preferences.setEnabled(plugin, isEnabled)
         runCorePlugin(plugin, isEnabled)
@@ -532,9 +521,7 @@ final class WorkspaceModel {
 
     /// This window's part of a core plugin's switch.
     private func runCorePlugin(_ plugin: CorePlugin, _ isEnabled: Bool) {
-        if plugin == .readAloud {
-            if isEnabled { startReadAloud() } else { endReadAloud() }
-        } else if plugin == .postgreSQLMirror {
+        if plugin == .postgreSQLMirror {
             // The mirror copies once turned on (when set up) and stops once turned off.
             if isEnabled { copyToPostgreSQLMirrorNow() } else { postgreSQLMirror.stop() }
         } else if plugin == .calendarCopy {
@@ -543,29 +530,6 @@ final class WorkspaceModel {
         } else if plugin == .mathSnippets, !isEnabled {
             mathSnippets.close()
         }
-    }
-
-    private func startReadAloud() {
-        guard readAloud == nil else { return }
-        let reader = processServices.makeReadAloudController { [weak self] in self?.readAloudStartRefusal }
-        reader.vaultRoot = folderAccess?.root
-        let navigator = ReadAloudNavigator(reader: reader)
-        navigator.startReading = { [weak self] path, resumeLocation in
-            Task { @MainActor in await self?.startReadingAloud(path, resumeLocation: resumeLocation) }
-        }
-        navigator.visiblePageIndex = { [weak self] in self?.activeDocument.pdfPageIndex }
-        navigator.vaultRoot = { [weak self] in self?.folderAccess?.root }
-        navigator.vaultIdentifier = { [weak self] in self?.currentVaultIdentifier }
-        readAloud = reader
-        readAloudNavigator = navigator
-    }
-
-    /// Stops reading as Stop does (speech, audio session, rendering ahead, Now Playing), closes
-    /// the reader, and drops the controller and the navigator.
-    private func endReadAloud() {
-        readAloud?.clearAndLeaveNowPlaying()
-        readAloud = nil
-        readAloudNavigator = nil
     }
 
     /// A workspace on the app's own device state. Callers that do not pass their own are the
@@ -749,7 +713,6 @@ final class WorkspaceModel {
         forgetStateOfVaultBeingLeft()
         isLayingOutVaultTabs = true
         folderAccess = access; store = vaultStore; monitor = vaultMonitor
-        readAloud?.vaultRoot = access.root
         embeddedPDFSessions.useVault(root: root, saving: embeddedPDFSaving(writer: vaultStore.writer))
         hasCompletedIndexScan = false
         indexFinishedAnEarlierScan = false
@@ -870,8 +833,6 @@ final class WorkspaceModel {
         isRefreshWaitingForScan = false
         reportedSettingsProblems = [:]
         forgetSettingsOfVaultBeingLeft()
-        readAloud?.clear()
-        readAloudNavigator?.clearQueueHistoryAndPenMarks()
         calloutFolds.forgetEveryNote()
         // Nothing open in the vault being left is saved into the new vault's layout.
         layoutVaultIdentifier = nil
@@ -1168,7 +1129,6 @@ final class WorkspaceModel {
 
     private func letGoOfVaultOfClosedWindow() {
         markdownEditorRetention.stopKeepingEditors()
-        readAloud?.clearAndLeaveNowPlaying()
         stopVideoOffloadPasses()
         postgreSQLMirror.stop()
         monitor?.stop(); monitor = nil
@@ -1218,18 +1178,9 @@ final class WorkspaceModel {
         return "“\(selection.stem)” in \(title)"
     }
 
-    /// Whether this window or another records: the device has one microphone and camera, and
-    /// narration would reconfigure a lecture recording's audio session.
+    /// Whether this window or another records: the device has one microphone and camera.
     var isRecordingInAnyWindow: Bool {
         recording.state.isActive || processServices.openWindows.windowRecording(besides: openWindow) != nil
-    }
-
-    /// Why this window may not start reading aloud now, naming the window that records or reads.
-    private var readAloudStartRefusal: OtherWindowActivity? {
-        let openWindows = processServices.openWindows
-        if let recordingWindow = openWindows.windowRecording(besides: openWindow) { return .recording(windowName: recordingWindow.name()) }
-        if let readingWindow = openWindows.windowReadingAloud(besides: openWindow) { return .readingAloud(windowName: readingWindow.name()) }
-        return nil
     }
 
     /// Empties the index and scans the vault again, for every window on it.
@@ -1892,13 +1843,6 @@ final class WorkspaceModel {
                 showsRecordingPreview = true
                 await recording.startVideo(destination: destination, manifest: manifest, camera: preferences.recordingCamera, filePresenter: monitor)
             }
-            // Narration in any window stops once the recording runs, not before: a recording refused (microphone or camera
-            // denied) leaves the listening session where it was. The narration's audio session is let go only if it is
-            // still the playback one (`AppleReadAloudSpeech.releaseAudio`), so the recording's stays. A video whose camera was
-            // taken away as it started is interrupted by now, and records by itself once the camera is back.
-            if recording.state.canStop {
-                for window in processServices.openWindows.all { window.stopReadingAloud() }
-            }
         } catch { errorMessage.report(error) }
     }
 
@@ -2105,11 +2049,6 @@ final class WorkspaceModel {
     /// each file it writes (the PDF, or a separate copy beside it) from `didSave`.
     func openPDFSession(at location: URL, password: String?) async throws -> PDFSession {
         let session = try await PDFSession.open(location, password: password, writer: store?.writer ?? AtomicFileWriter())
-        // Ink and saves are not changes to what is read; Read Aloud looks at the pages' text.
-        session.contentDidChange = { [weak self, weak session] in
-            guard let self, let session else { return }
-            readAloud?.pdfContentDidChange(session)
-        }
         session.didSave = { [weak self] savedLocation in
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
             embeddedFileChanges.recordSave(of: savedPath)
@@ -2206,28 +2145,6 @@ final class WorkspaceModel {
             layout.show(path, inTab: tabID, recordsHistory: path != layout.tab(withID: tabID)?.path)
             await showInListings(path)
         } catch { errorMessage.report(error) }
-    }
-}
-
-extension WorkspaceModel {
-    /// Opens a note or PDF from the listening queue and reads it, from where it was left.
-    func startReadingAloud(_ path: VaultPath, resumeLocation: Int?) async {
-        guard let readAloud, let readAloudNavigator else { return }
-        await open(path)
-        if let session = markdownSession, session.path == path {
-            let hidden = ReadAloudFolding.hiddenRanges(in: session.text, foldedKeys: session.foldedKeys,
-                                                       calloutExpansion: calloutFolds.expansion(for: path.rawValue),
-                                                       device: SettingsDevice.current.calloutDevice)
-            readAloud.readMarkdown(session.text, path: path, hiddenRanges: hidden)
-            readAloudNavigator.resumeWhenPrepared(at: resumeLocation)
-        } else if let pdf = pdfSession, pdf.location.lastPathComponent == path.name {
-            // A PDF's place is its page, remembered by its file.
-            let remembered = readAloudNavigator.rememberedLocation(for: pdf.location.path) ?? 0
-            let first = min(max(0, remembered), max(0, pdf.pageCount - 1))
-            readAloud.readPDF(pdf, firstPageIndex: first, lastPageIndex: max(first, pdf.pageCount - 1))
-        } else if activeDocument.oversizedNote != nil {
-            errorMessage = "This note is too large to read aloud."
-        }
     }
 }
 

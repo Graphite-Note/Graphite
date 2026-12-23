@@ -5,8 +5,8 @@
  * Description: What Live Preview draws as rendered blocks: properties, tables, math, embeds, callouts, rules.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.7
- * Date: 18/11/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -169,8 +169,7 @@ final class LivePreviewBlockTests: XCTestCase {
         XCTAssertFalse(drawn.contains { block in block.contains("hidden.png") || block.contains("[!tip]") }, "\(drawn)")
         XCTAssertEqual(NotePictureEmbeds.pictures(inNoteText: note).map(\.target), ["shown.png"])
         XCTAssertEqual(Footnotes.parse(note).references.map(\.label), ["1"])
-        XCTAssertEqual(try ReadAloudSection.sections(in: note).map(\.title), ["Shown"])
-        XCTAssertEqual(ReadAloudFolding.calloutOccurrences(in: note).count, 1)
+        XCTAssertEqual(CalloutFoldKeys.calloutOccurrences(in: note).count, 1)
         XCTAssertEqual(Mentions.unlinkedMentions(of: ["Zebra"], in: note).map(\.location), [source.range(of: "Zebra").location])
     }
 

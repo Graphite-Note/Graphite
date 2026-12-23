@@ -487,39 +487,13 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertTrue(written.contains("#ff0000"), "The other app's change stays: \(written)")
     }
 
-    /// BUG-ARCH-V01: The listening queue names files of the vault it was filled in; the next vault starts
-    /// with none, so reading to the end there opens no note of the same path.
-    func testVaultSwitchEmptiesTheListeningQueueAndThePenMarks() async throws {
-        let firstVault = try makeVault(files: ["Reading.md": "Words read aloud.", "Week 3.md": "Queued in the first vault."])
-        let secondVault = try makeVault(files: ["Week 3.md": "Another note at the same path."])
-        let workspace = try await openedWorkspace(firstVault)
-        workspace.setCorePluginEnabled(.readAloud, true)
-        let reader = try XCTUnwrap(workspace.readAloud)
-        let navigator = try XCTUnwrap(workspace.readAloudNavigator)
-        // While something is read, a queued file waits for it to end.
-        reader.readMarkdown("Words read aloud.", path: try VaultPath("Reading.md"), startsPlaying: false)
-        XCTAssertTrue(reader.isActive)
-        navigator.addToQueue(try VaultPath("Week 3.md"))
-        _ = navigator.penTapped(ReadAloudNavigator.PenMark(sourceIdentifier: "Reading.md", pageIndex: 0,
-                                                            range: NSRange(location: 0, length: 5), bounds: .zero))
-        XCTAssertEqual(navigator.queue.map(\.path.rawValue), ["Week 3.md"])
-        XCTAssertNotNil(navigator.penStart)
-
-        try await workspace.openFolderAsVault(secondVault)
-
-        XCTAssertTrue(navigator.queue.isEmpty)
-        XCTAssertFalse(navigator.canGoToPreviousItem)
-        XCTAssertNil(navigator.penStart)
-        XCTAssertNil(navigator.penEnd)
-    }
-
     /// BUG-ARCH-V02: Callout folds are kept per note path for the session; a note at the same path in the
     /// next vault starts from its own markers.
     func testVaultSwitchForgetsCalloutFolds() async throws {
         let firstVault = try makeVault(files: ["Lecture.md": "> [!NOTE]- Title\n> body\n"])
         let secondVault = try makeVault(files: ["Lecture.md": "> [!NOTE]- Title\n> another body\n"])
         let workspace = try await openedWorkspace(firstVault)
-        let key = ReadAloudFolding.calloutKey(type: "note", title: "Title")
+        let key = CalloutFoldKeys.calloutKey(type: "note", title: "Title")
         workspace.calloutFolds.setExpanded(true, notePath: "Lecture.md", key: key)
 
         try await workspace.openFolderAsVault(secondVault)

@@ -3,11 +3,11 @@
  * ------------------------------
  * Layer: Tests
  * Description: A flick's projected end, a spring's starting speed, the rubber band past an edge,
- *              the pacing of haptics, and the Read Aloud player that uses them when it is dragged.
+ *              and the pacing of haptics.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -66,37 +66,6 @@ final class GestureMotionTests: XCTestCase {
         XCTAssertTrue(pacing.allowsHaptic(atSeconds: 10.05))
         XCTAssertFalse(pacing.allowsHaptic(atSeconds: 10.07))
         XCTAssertTrue(pacing.allowsHaptic(atSeconds: 10.5))
-    }
-
-    func testTheReadAloudPlayerFollowsTheFingerAndStretchesOnlyPastTheWindowsEdge() {
-        let window = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let panel = ReadAloudPlayerPlacement.frame(for: .bottom, panelSize: CGSize(width: 362, height: 104), in: window)
-        // Inside the window it follows one to one.
-        let inside = ReadAloudPlayerPlacement.followedOffset(CGSize(width: 0, height: -300), panelFrame: panel, in: window)
-        XCTAssertEqual(inside.height, -300, accuracy: 0.001)
-        // Pulled 400 points past the bottom edge it stretches, but never past the ceiling.
-        let roomBelow = window.maxY - panel.maxY
-        let pulled = ReadAloudPlayerPlacement.followedOffset(CGSize(width: 0, height: roomBelow + 400), panelFrame: panel, in: window)
-        XCTAssertGreaterThan(pulled.height, roomBelow)
-        XCTAssertLessThan(pulled.height, roomBelow + ReadAloudPlayerPlacement.dragStretchCeiling)
-        // Sideways the panel is almost as wide as the phone: it has 20 points each way.
-        let sideways = ReadAloudPlayerPlacement.followedOffset(CGSize(width: 300, height: 0), panelFrame: panel, in: window)
-        XCTAssertLessThan(sideways.width, 20 + ReadAloudPlayerPlacement.dragStretchCeiling)
-    }
-
-    func testAFlickedPlayerLandsWhereTheFlickWasGoingWithItsSpeed() {
-        let window = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let panel = ReadAloudPlayerPlacement.frame(for: .bottom, panelSize: CGSize(width: 362, height: 104), in: window)
-        // Let go a little way up, still in the bottom half, but flicked upward: it goes to the top.
-        let flicked = ReadAloudPlayerPlacement.thrown(from: panel, offset: CGSize(width: 0, height: -150), in: window,
-                                                      velocity: CGVector(dx: 0, dy: -1500))
-        XCTAssertEqual(flicked.destination, .top)
-        XCTAssertGreaterThan(flicked.relativeVelocity, 0, "the spring starts with the flick's speed toward the top")
-        // Let go at the same place without speed: it settles back at the bottom, from rest.
-        let dropped = ReadAloudPlayerPlacement.thrown(from: panel, offset: CGSize(width: 0, height: -150), in: window,
-                                                      velocity: CGVector(dx: 0, dy: 0))
-        XCTAssertEqual(dropped.destination, .bottom)
-        XCTAssertEqual(dropped.relativeVelocity, 0)
     }
 
     func testEveryRoleIsASpringAndReduceMotionTurnsThemOff() {

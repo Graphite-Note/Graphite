@@ -5,8 +5,8 @@
  * Description: The note of the Graphite Guide vault that shows each topic of the Guide in use.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import GraphiteCore
@@ -45,7 +45,6 @@ extension GuideTopic {
         case .appearance: "7 Making it yours/Themes and snippets"
         case .corePlugins, .communityPlugins: "7 Making it yours/Plugins"
         case .keyboardShortcuts: device == .iPhone ? nil : "7 Making it yours/Keyboard shortcuts"
-        case .readAloud: pdfFolder + "Read aloud"
         case .mathSnippets, .sourceCodeAndFeedback: nil
         }
     }

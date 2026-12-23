@@ -11,6 +11,5 @@ Slides, papers and lectures, next to the notes you take about them.
 | [[Slides in your notes]] | a slide inside a note, and links to a page |
 ⟦iphone: | [[Drawings in notes]] | a sketch between two paragraphs |
 ⟧| [[Recording a lecture]] | sound or video while you take notes |
-| [[Read aloud]] | notes and PDFs read to you |
 
 The example course, [[Everyday Electronics]], puts it all together.

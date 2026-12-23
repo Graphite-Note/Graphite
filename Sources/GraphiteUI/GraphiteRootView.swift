@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.93
+ * Version: 0.95
  * Date: 23/12/2026
  */
 
@@ -30,14 +30,12 @@ struct GraphiteRootView: View {
     private let presentsWelcomeTour: Bool
     /// The Mac shows Settings in its own window (`GraphiteMacScenes`).
     @State private var showsSettings = false
-    /// Settings › Read Aloud › Floating Player; off keeps the controls in the toolbar.
-    @AppStorage("GraphiteReadAloudFloatingPlayer") private var usesFloatingPlayer = true
     /// `graphite://` links wait until the last vault has reopened.
     @State private var isVaultRestored = false
     @State private var pendingLinks: [URL] = []
-    /// Whether links launched Graphite: it shows what they opened, and What's New waits for the next launch rather
-    /// than covering it (HUNT-433).
-    @State private var opensLinksOfLaunch = false
+    /// Whether the last vault has reopened and the links that launched Graphite, if any, have opened what they point to:
+    /// What's New opens after them, over what they opened.
+    @State private var isLaunchSettled = false
     @State private var opensVaultManagerAfterSettings = false
     @State private var creation: CreationRequest?
     @State private var library = LibraryModel()
@@ -158,14 +156,6 @@ struct GraphiteRootView: View {
                 }
                 .background { compactFileListReveal }
                 #endif
-                .overlay {
-                    // Both exist only while the Read Aloud core plugin is on.
-                    if usesFloatingPlayer, let reader = workspace.readAloud, let navigator = workspace.readAloudNavigator,
-                       reader.isActive && !workspace.recording.state.isActive {
-                        ReadAloudFloatingPlayer(reader: reader, navigator: navigator)
-                            .placedBesideDisplayFold(alignment: .center)
-                    }
-                }
         }
         #if os(iOS)
         // The window's own shape: the root view gives the software keyboard its room (HUNT-353).
@@ -180,9 +170,10 @@ struct GraphiteRootView: View {
         .modifier(LinkPreviewLayer(isEnabled: workspace.preferences.isEnabled(.pagePreview), vault: workspace.linkPreviewVault))
         // Once per device, over the reopened vault or the welcome screen.
         .modifier(firstLaunchWelcomeTour)
-        // Once after an update, in the same launches as the welcome tour (never one that hosts tests), and not over
-        // the file a link that launched Graphite opened.
-        .modifier(AfterUpdateWhatsNew(isReadyToShow: presentsWelcomeTour && !isRestoringVault && !opensLinksOfLaunch))
+        // Once after every update, in the same launches as the welcome tour (never one that hosts tests), and after the
+        // question of which vault takes files opened with Graphite, which a page over the window would keep from showing.
+        .modifier(AfterUpdateWhatsNew(isReadyToShow: presentsWelcomeTour && isLaunchSettled && workspace.openedFilesAwaitingVault == nil,
+                                      opening: workspace.processServices.whatsNewOpening))
         // The settings the views keep with `@AppStorage` are read from the preferences the
         // workspace writes to: the standard ones in the app, a private suite in a hosted run.
         .defaultAppStorage(workspace.deviceDefaults)
@@ -251,19 +242,6 @@ struct GraphiteRootView: View {
                 .sheetMinimumSize(width: 480, height: 360)
                 .closesSheetWithCommandW()
         }
-        // Closes by itself when Read Aloud is turned off: there is no reader to show.
-        .sheet(isPresented: Binding(get: { workspace.readAloud?.showsReader ?? false },
-                                    set: { showsReader in workspace.readAloud?.showsReader = showsReader })) {
-            if let reader = workspace.readAloud {
-                ReadAloudReader(reader: reader)
-                    .tint(workspace.preferences.accentColor)
-                    .closesSheetWithCommandW()
-            }
-        }
-        .onChange(of: workspace.recording.state) { _, state in
-            // Narration does not reconfigure an active lecture recording's audio session.
-            if state.isActive { workspace.readAloud?.stop(); workspace.readAloud?.showsReader = false }
-        }
         .sheet(item: $creation) { request in creationSheet(for: request) }
         .modifier(FileManagementPresentation(workspace: workspace))
         .modifier(LinkClipboardQuestionPresentation(question: $workspace.linkClipboardQuestion))
@@ -318,8 +296,6 @@ struct GraphiteRootView: View {
                                                choose: { files, vault in Task { await workspace.importOpenedFiles(files, into: vault) } }))
         .task {
             if restoresLastVault { await openVaultOfWindow() }
-            // Set with the end of the restoring, so What's New, decided as it ends, waits for a launch without links.
-            opensLinksOfLaunch = !pendingLinks.isEmpty
             isRestoringVault = false
             showFileListWhenNothingIsOpen()
             // Links that arrived while the last vault reopened, as when one launched Graphite.
@@ -327,6 +303,7 @@ struct GraphiteRootView: View {
             let links = pendingLinks
             pendingLinks = []
             for link in links { await workspace.handle(link) }
+            isLaunchSettled = true
         }
         // A search asked for from anywhere (⇧⌘F, a tag, a link) shows where it happens.
         .onChange(of: workspace.searchFocusRequest) { showSidebar() }
@@ -495,11 +472,11 @@ struct GraphiteRootView: View {
     }
 
     /// Whether the library, as the window's home on the iPad, draws Back, Forward and the recording control in its own row:
-    /// the navigation bar over it would be a band with only that small capsule in it. Focus and Read Aloud keep their
-    /// controls in the bar, so they keep the bar.
+    /// the navigation bar over it would be a band with only that small capsule in it. Focus keeps its controls
+    /// in the bar, so it keeps the bar.
     private var libraryHomeDrawsNavigationControls: Bool {
         #if canImport(UIKit)
-        isLibraryHomeShown && workspace.store != nil && !focusMode.isActive && workspace.readAloud?.isActive != true
+        isLibraryHomeShown && workspace.store != nil && !focusMode.isActive
         #else
         false
         #endif
@@ -559,13 +536,6 @@ struct GraphiteRootView: View {
         if workspace.store != nil && showsRecordingControl {
             ToolbarItem(placement: .primaryAction) {
                 RecordingControl(workspace: workspace)
-                    .tint(.primary)
-            }
-        }
-        if !usesFloatingPlayer, let reader = workspace.readAloud, reader.isActive {
-            ToolbarItemGroup(placement: .primaryAction) {
-                ReadAloudToolbarControls(reader: reader, isDisabled: workspace.isRecordingInAnyWindow,
-                                         accentColor: workspace.preferences.accentColor)
                     .tint(.primary)
             }
         }

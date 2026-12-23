@@ -6,8 +6,8 @@
  *              view, and each edit run on the table's lines with their quote markers kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -102,7 +102,6 @@ struct LivePreviewCalloutRun: View {
     let noteReading: RenderedBlockNoteReading?
     let environment: LivePreviewEnvironment
     let tableEditing: LivePreviewCalloutTableEditing
-    var sourceTokens: [ReadAloudSourceToken]? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: LivePreviewTableEditor.tablePieceSpacing) {
@@ -118,7 +117,7 @@ struct LivePreviewCalloutRun: View {
         let indentationLength = piece.indentationLength
         let (markdown, lineOffsets) = CalloutTables.markdown(of: piece, inRunLines: lines, lineStartOffsets: located.lineStartOffsets)
         let place = noteReading.map { reading in RenderedBlockPlace(reading: reading, lineOffsets: lineOffsets) }
-        let block = RenderedMarkdownBlock(markdown: markdown, environment: environment, sourceTokens: tokens(of: piece), place: place)
+        let block = RenderedMarkdownBlock(markdown: markdown, environment: environment, place: place)
             .padding(.leading, indentationLength == 0 ? 0 : Self.listItemIndentation(textSize: environment.textSize))
         if piece.isTable, let startOffset = lineOffsets.first, let editor = tableEditing.editor(forTableStartingAt: startOffset) {
             // The grips go above the table only as far as its own piece and half the space above it.
@@ -130,13 +129,4 @@ struct LivePreviewCalloutRun: View {
 
     /// How far a table in a list item is moved in: about where the item's text starts after its marker.
     private static func listItemIndentation(textSize: Double) -> CGFloat { CGFloat(textSize * 1.5) }
-
-    /// The run's Read Aloud tokens in the piece's lines.
-    private func tokens(of piece: CalloutTables.RunPiece) -> [ReadAloudSourceToken]? {
-        let offsets = located.lineStartOffsets
-        guard let sourceTokens, offsets.indices.contains(piece.lineRange.lowerBound) else { return sourceTokens }
-        let start = offsets[piece.lineRange.lowerBound]
-        let end = offsets.indices.contains(piece.lineRange.upperBound) ? offsets[piece.lineRange.upperBound] : .max
-        return sourceTokens.filter { token in token.sourceRange.location >= start && token.sourceRange.location < end }
-    }
 }
