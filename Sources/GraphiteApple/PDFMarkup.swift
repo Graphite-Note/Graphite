@@ -5,7 +5,7 @@
  * Description: Text markup (highlight, underline, strike-out) as standard PDF annotations.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 22/12/2026
  */
 import Foundation
@@ -390,6 +390,13 @@ public struct PDFAnnotationReference: Sendable, Equatable {
         guard annotation.type == annotationType else { return false }
         if let name { return annotation.persistentName == name }
         return hasSameBounds(as: annotation)
+    }
+
+    /// The annotation this names among a page's, which come the lowest first. Of several text boxes without a name in the
+    /// same rectangle it is the topmost, the only one of them a click reaches; a box there that has a name is another box.
+    public func annotation(among annotations: [PDFAnnotation]) -> PDFAnnotation? {
+        guard name == nil, annotationType == PDFTextBox.annotationTypeName else { return annotations.first(where: matches) }
+        return annotations.last { annotation in matches(annotation) && annotation.persistentName == nil }
     }
 
     /// Whether `annotation` is this named reference's annotation after its name was lost:

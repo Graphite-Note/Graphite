@@ -122,6 +122,11 @@ final class BaseNewItemPlannerTests: XCTestCase {
         XCTAssertEqual(value("due", in: plan), .empty)
     }
 
+    func testAColumnWithOtherCapitalsThanTheFilterDoesNotEmptyTheFiltersValue() throws {
+        let plan = try plan("filters: 'Status == \"open\"'\nviews:\n  - type: table\n    order: [file.name, status]\n")
+        XCTAssertEqual(plan.properties, [BaseNewItemProperty(name: "Status", value: .text("open"))])
+    }
+
     func testARuleThatCannotBeEvaluatedIsLeftOut() throws {
         let plan = try plan("filters: 'due == date(\"not a date\")'\nviews:\n  - type: table\n")
         XCTAssertEqual(plan.properties, [])

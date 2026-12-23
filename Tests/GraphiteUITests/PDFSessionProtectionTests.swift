@@ -6,9 +6,13 @@
  *              changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 04/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
+#if os(macOS)
+import AppKit
+import SwiftUI
+#endif
 import XCTest
 import PDFKit
 import GraphiteCore
@@ -184,4 +188,62 @@ final class PDFSessionProtectionTests: XCTestCase {
         try await session.save()
         XCTAssertEqual(PDFDocument(url: location)?.page(at: 1)?.rotation, 90)
     }
+
+    // MARK: The outline's menu
+
+    #if os(macOS)
+    private func descendants(of view: NSView) -> [NSView] { view.subviews.flatMap { subview in [subview] + descendants(of: subview) } }
+
+    /// What a right click on the first entry of the outline offers in the sidebar of `session`.
+    private func outlineMenuTitles(of session: PDFSession) async throws -> [String] {
+        let renderer = PDFThumbnailRenderer()
+        let hostingView = NSHostingView(rootView: PDFPagesSidebar(session: session, commands: PDFPageCommands(session: session), renderer: renderer)
+            .frame(width: 210, height: 400))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 210, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close(); renderer.removeThumbnails() }
+        window.contentView = hostingView
+        window.showInvisibly()
+        try await waitUntil("the sidebar shows its choice of pages and outline", timeoutSeconds: 10) {
+            guard let outlineChoice = HostedAccessibility.elements(in: hostingView).first(where: { element in element.label == "Outline" }) else { return false }
+            outlineChoice.press()
+            return true
+        }
+        var outline: NSTableView?
+        try await waitUntil("the outline lists its entry", timeoutSeconds: 10) {
+            hostingView.layoutSubtreeIfNeeded()
+            outline = descendants(of: hostingView).compactMap { view in view as? NSTableView }.first { list in list.numberOfRows == 1 }
+            return outline != nil
+        }
+        let list = try XCTUnwrap(outline)
+        let rightClick = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: list.convert(CGPoint(x: 40, y: list.rect(ofRow: 0).midY), to: nil),
+                                                          modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                                          clickCount: 1, pressure: 1))
+        return list.menu(for: rightClick)?.items.map(\.title) ?? []
+    }
+
+    /// The command only answered that the PDF cannot be changed.
+    func testTheOutlineOfAProtectedPDFOffersNoRemoving() async throws {
+        HostedAccessibility.turnOn(for: self)
+        let document = PDFDocument()
+        document.insert(PDFPage(), at: 0)
+        let outline = PDFOutline()
+        let chapter = PDFOutline()
+        chapter.label = "Chapter 1"
+        chapter.destination = PDFDestination(page: try XCTUnwrap(document.page(at: 0)), at: .zero)
+        outline.insertChild(chapter, at: 0)
+        document.outlineRoot = outline
+        let openLocation = directory.appendingPathComponent("Open.pdf")
+        XCTAssertTrue(document.write(to: openLocation))
+        let protectedLocation = directory.appendingPathComponent("Protected.pdf")
+        XCTAssertTrue(document.write(to: protectedLocation, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "reader"]))
+
+        let openTitles = try await outlineMenuTitles(of: try await PDFSession.open(openLocation))
+        XCTAssertEqual(openTitles, ["Remove from Outline"])
+        let protectedSession = try await PDFSession.open(protectedLocation, password: "reader")
+        XCTAssertTrue(protectedSession.isProtected)
+        let protectedTitles = try await outlineMenuTitles(of: protectedSession)
+        XCTAssertEqual(protectedTitles, [])
+    }
+    #endif
 }

@@ -215,8 +215,9 @@ final class UiNumberedEquationTests: XCTestCase {
     func testNumberedFormulaInAListItemTakesItsNumberAfterItsRow() throws {
         let markdown = ObsidianInlineMarkup.preparedForReading("- Energy\n  $$\n  E = mc^2 \\tag{1}\n  $$", colorsEnabled: true, paletteHexByName: [:])
         let attributed = try ObsidianMarkdownParser(baseURL: nil, textSize: Self.textSize).attributedString(for: markdown)
-        let formulas = attributed.runs.compactMap { run in run[AttributeScopes.TextualAttributes.AttachmentAttribute.self]?.description }
-        XCTAssertEqual(formulas, ["$$ E = mc^2  \\qquad \\text{(}\\text{1}\\text{)} $$"])
+        let formulas = attributed.runs.compactMap { run in run[AttributeScopes.TextualAttributes.AttachmentAttribute.self]?.base as? MathAttachment }
+        XCTAssertEqual(formulas.map { formula in formula.latex.trimmingCharacters(in: .whitespaces) }, ["E = mc^2   \\qquad \\text{(}\\text{1}\\text{)}"])
+        XCTAssertEqual(formulas.map(\.description), ["$$ E = mc^2 \\tag{1} $$"], "A copy has it as it is written.")
     }
 
     func testFormulaTheTypesetterCannotDrawStaysItsSource() throws {

@@ -7,8 +7,8 @@
  *              their panel shows, and Link to Note's menu on a link.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -196,8 +196,13 @@ extension PhoneKeyboardBar {
         TextColorMenu.Actions(apply: { [weak self] hex in self?.applyTextColor(hex: hex) },
                               remove: { [weak self] in self?.removeTextColor() },
                               pickOtherColor: { [weak self, weak view] startingHex in
-            guard let view else { return }
-            OtherColorPicker.present(from: view, startingHex: startingHex) { hex in self?.applyTextColor(hex: hex) }
+            guard let self, let view else { return }
+            let isForTableCell = self.editedTableCell() != nil
+            OtherColorPicker.present(from: view, startingHex: startingHex) { [weak self] hex in
+                // A cell no longer edited is not coloured, nor the note at its own cursor.
+                guard let self, !isForTableCell || self.editedTableCell() != nil else { return }
+                self.applyTextColor(hex: hex)
+            }
         }, addToFavorites: actions.addTextColor)
     }
 

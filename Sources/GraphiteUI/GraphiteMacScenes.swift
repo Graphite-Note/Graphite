@@ -5,8 +5,8 @@
  * Description: The Mac's scenes, menus and the saving that quitting waits for.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.16
- * Date: 21/12/2026
+ * Version: 0.17
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -196,10 +196,19 @@ struct ProblemAlertOfOneWindow: ViewModifier {
 }
 
 extension View {
-    /// ⌘W closes the window this view is in, as any window. The menu bar's ⌘W is "Close Tab", for the main window's tabs;
-    /// the window's own shortcut is found before the menu bar's.
+    /// ⌘W closes the window this view is in, as any window.
     func closesWindowWithCommandW(_ title: String) -> some View {
-        background {
+        modifier(ClosingWithCommandW(title: title))
+    }
+}
+
+/// The menu bar's ⌘W is "Close Tab", for the main window's tabs; the window's own shortcut is found before the menu bar's. A
+/// type of its own, so a test can see which of the scenes have it.
+private struct ClosingWithCommandW: ViewModifier {
+    let title: String
+
+    func body(content: Content) -> some View {
+        content.background {
             Button(title) { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: .command)
                 .opacity(0)

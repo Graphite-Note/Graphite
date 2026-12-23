@@ -7,7 +7,7 @@
  *              blocks, into a list and beside another picture as one Undo, and a swipe over a picture still scrolls.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 22/12/2026
  */
 #if os(iOS)
@@ -215,6 +215,12 @@ final class EmbedMovingHostedTests: XCTestCase {
 
         moving.updateTarget(atWindowPoint: try linePoint(at: "Last text", in: editor, window: window))
         XCTAssertNil(moving.besidePreview.slotFrame, "Away from the picture the preview goes")
+
+        moving.updateTarget(atWindowPoint: blue.convert(CGPoint(x: blueFrame.maxX - 10, y: blueFrame.midY), to: window))
+        XCTAssertNotNil(moving.besidePreview.slotFrame)
+        moving.dropInteraction(try XCTUnwrap(moving.dropInteraction), sessionDidExit: TellingDropSession(providers: [], windowPoint: .zero))
+        XCTAssertNil(moving.besidePreview.slotFrame, "Over a bar nothing can be let go, so no slot stays open")
+
         moving.updateTarget(atWindowPoint: blue.convert(CGPoint(x: blueFrame.minX + 10, y: blueFrame.midY), to: window))
         XCTAssertTrue(moving.dropMove())
         moving.endMove()

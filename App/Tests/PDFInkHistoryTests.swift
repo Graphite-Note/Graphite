@@ -6,8 +6,8 @@
  *              view being rebuilt, and never mixes two PDFs.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 16/12/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -111,6 +111,53 @@ final class PDFInkHistoryTests: XCTestCase {
         XCTAssertTrue(canvas.drawing.strokes.isEmpty)
         canvas.inkSelection.clearSelection()
         XCTAssertEqual(canvas.drawing.strokes.count, 1)
+    }
+
+    /// The page shows without the ink dragged: a save meanwhile, as the autosave's, recorded it as erased and wrote the
+    /// file without it, and the drag's end as new ink, which took two steps to undo.
+    func testASaveDuringADragOfTheLassosSelectionKeepsTheInkDragged() async throws {
+        let session = try await openNotebook(pageCount: 1)
+        _ = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        let canvas = try await editingCanvas(for: page, in: session)
+        canvas.drawing = PKDrawing(strokes: [stroke(atHeight: 100), stroke(atHeight: 200)])
+        try await waitUntil { self.inkCount(on: page) == 2 }
+        endEvent(of: session)
+        canvas.selectsInk = true
+        canvas.inkSelection.select([0])
+        canvas.inkSelection.selectionDragDidBegin()
+        XCTAssertEqual(canvas.drawing.strokes.count, 1, "The drag shows the drawing without its stroke.")
+
+        try await session.save()
+        XCTAssertEqual(inkCount(on: page), 2)
+        let saved = try await PDFSession.open(session.location)
+        XCTAssertEqual(try PDFSession.editableInk(on: XCTUnwrap(saved.document.page(at: 0))).drawing.strokes.count, 2)
+        XCTAssertTrue(canvas.isDraggingInkSelection, "The save leaves the drag alone.")
+        XCTAssertEqual(canvas.drawing.strokes.count, 1)
+
+        canvas.inkSelection.clearSelection()
+        XCTAssertEqual(canvas.drawing.strokes.count, 2)
+        session.undoAvailability.undo()
+        XCTAssertNil(session.errorMessage)
+        XCTAssertEqual(inkCount(on: page), 0, "The strokes drawn are the only step.")
+    }
+
+    /// A page's view taken away in the middle of a drag, as by closing the PDF.
+    func testAPageLetGoDuringADragOfTheLassosSelectionKeepsTheInkDragged() async throws {
+        let session = try await openNotebook(pageCount: 1)
+        let controller = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        let canvas = try await editingCanvas(for: page, in: session)
+        canvas.drawing = PKDrawing(strokes: [stroke(atHeight: 100), stroke(atHeight: 200)])
+        try await waitUntil { self.inkCount(on: page) == 2 }
+        canvas.selectsInk = true
+        canvas.inkSelection.select([0])
+        canvas.inkSelection.selectionDragDidBegin()
+        let coordinator = try XCTUnwrap((session.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator)
+        coordinator.detach()
+        XCTAssertEqual(inkCount(on: page), 2)
+        XCTAssertEqual(try PDFSession.editableInk(on: page).drawing.strokes.count, 2)
+        _ = controller
     }
 
     /// Zoomed in, a page is several screens tall: Undo shows the ink it changed, not the page's top.

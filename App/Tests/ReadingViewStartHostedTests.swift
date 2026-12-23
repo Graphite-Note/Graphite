@@ -7,7 +7,7 @@
  *              comes back by Back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 #if os(iOS)
@@ -26,7 +26,10 @@ final class ReadingViewStartHostedTests: XCTestCase {
         try await waitUntil("the note's editor is shown") { ReleaseVaultViews.noteTextView(in: root) != nil }
         try await settle(root, seconds: 1)
         for _ in 1...ReleaseVaultPass.maximumPagesPerView {
-            guard let scroller = ReleaseVaultScrolling.pageScroller(in: root), let nextOffset = ReleaseVaultScrolling.nextPageOffset(of: scroller) else { break }
+            let pageScroller = ReleaseVaultScrolling.pageScroller(in: root)
+            // On the iPhone an embedded PDF's canvas was once taken for the page (HUNT-1125): the note then stayed where it was.
+            XCTAssertTrue(pageScroller is MarkdownTextView, "The note itself is scrolled, not \(pageScroller.map { scroller in Self.sizeDescription(scroller) } ?? "nothing")")
+            guard let scroller = pageScroller, let nextOffset = ReleaseVaultScrolling.nextPageOffset(of: scroller) else { break }
             ReleaseVaultScrolling.scroll(scroller, to: nextOffset)
             try await settle(root, seconds: 0.5)
         }
@@ -34,7 +37,8 @@ final class ReadingViewStartHostedTests: XCTestCase {
         ReleaseVaultScrolling.scroll(scroller, to: ReleaseVaultScrolling.topOffset(of: scroller))
         let session = try XCTUnwrap(pass.workspace.markdownSession)
         // What the switch hands to the reading view: an editor that is not at its top here would explain a later start.
-        XCTAssertEqual(session.editorSwitchSnapshot?()?.isAtTop, true, "Live Preview is at its top as the note switches")
+        XCTAssertEqual(session.editorSwitchSnapshot?()?.isAtTop, true, "Live Preview is at its top as the note switches: "
+            + "\(Self.sizeDescription(scroller)) scrolled to \(scroller.contentOffset.y), its top at \(ReleaseVaultScrolling.topOffset(of: scroller))")
         session.viewMode = .reading
         try await assertReadingViewAtItsTop(pass, root, "after the switch from Live Preview at its top")
 
@@ -74,6 +78,10 @@ final class ReadingViewStartHostedTests: XCTestCase {
         }
         return "Page scrolled by \(scrolledDistance.map { distance in "\(Int(distance))" } ?? "none"), offset read \(Int(position.shownVerticalOffset)), "
             + "visible top \(Int(position.visibleTop)), blocks [\(blockFrames.joined(separator: ", "))]"
+    }
+
+    private static func sizeDescription(_ scroller: UIScrollView) -> String {
+        "\(type(of: scroller)) \(Int(scroller.bounds.width)) by \(Int(scroller.bounds.height))"
     }
 
     private func settle(_ root: UIView, seconds: Double) async throws {

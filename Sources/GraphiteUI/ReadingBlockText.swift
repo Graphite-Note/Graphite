@@ -7,8 +7,8 @@
  *              breaks, links to notes, footnote numbers, reference links, tasks and callout fold keys.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/11/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -59,7 +59,7 @@ enum ReadingBlockText {
             let linkRange = NSRange(location: link.location - paddingLength, length: link.length)
             guard NSMaxRange(linkRange) <= earliestReplacedLocation, linkRange.location >= 0, NSMaxRange(linkRange) <= projected.length,
                   let destinationRange = notePathDestinationRange(of: link, in: projected, linkRange: linkRange) else { continue }
-            let target = GraphiteOpenLink.markdownLinkTarget(destination: link.target)
+            let target = LinkLocator.markdownLinkTarget(destination: link.target)
             projected.replaceCharacters(in: destinationRange, with: GraphiteOpenLink.markdownDestination(target: target, isWiki: false))
             earliestReplacedLocation = linkRange.location
         }
@@ -252,7 +252,7 @@ final class NoteReadingSnapshots {
     private var recent: [(text: String, snapshot: NoteReadingSnapshot)] = []
 
     func snapshot(for noteText: String) -> NoteReadingSnapshot {
-        if let known = recent.first(where: { entry in entry.text == noteText }) { return known.snapshot }
+        if let known = recent.first(where: { entry in entry.text.isExactly(noteText) }) { return known.snapshot }
         let snapshot = NoteReadingSnapshot(noteText: noteText)
         recent.insert((noteText, snapshot), at: 0)
         if recent.count > 2 { recent.removeLast() }

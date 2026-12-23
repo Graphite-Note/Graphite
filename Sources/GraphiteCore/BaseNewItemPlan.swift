@@ -228,13 +228,19 @@ private struct PlanBuilder {
         return value
     }
 
+    /// The place of a property set already, whatever its capitals: a note has it once, so `status` empty after `Status`
+    /// with the filter's value would take that value away.
+    private func position(ofPropertyNamed name: String) -> Int? {
+        plan.properties.firstIndex { property in property.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
     private func property(named name: String) -> BaseNewItemValue? {
-        plan.properties.first { property in property.name == name }?.value
+        position(ofPropertyNamed: name).map { position in plan.properties[position].value }
     }
 
     mutating func set(_ name: String, _ value: BaseNewItemValue) {
-        if let index = plan.properties.firstIndex(where: { property in property.name == name }) {
-            plan.properties[index] = BaseNewItemProperty(name: name, value: value)
+        if let position = position(ofPropertyNamed: name) {
+            plan.properties[position] = BaseNewItemProperty(name: name, value: value)
         } else {
             plan.properties.append(BaseNewItemProperty(name: name, value: value))
         }

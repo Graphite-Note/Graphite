@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
- * Date: 21/12/2026
+ * Version: 0.25
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
@@ -61,6 +61,8 @@ public enum PDFEdit: Sendable {
     /// application's, with that box's own keys kept (`PDFTextBox.preservedEntries`), at its
     /// place in the page's stacking order.
     case replaceTextBox(PDFAnnotationReference, with: PDFTextBox)
+    /// Gives another application's text box without a name one, and changes nothing else of it (`PDFSession.arrangeSelectedTextBox`).
+    case nameTextBox(PDFAnnotationReference, String)
     /// Removes a text box with the links over its text.
     case removeTextBox(PDFAnnotationReference)
     /// Places a rectangle, oval, line or arrow on a page, over its other annotations.
@@ -106,7 +108,7 @@ public enum PDFEdit: Sendable {
     public var changesPageObjects: Bool {
         switch self {
         case .addPicture, .movePicture, .replacePicture, .arrange, .arrangeInk, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox,
-             .removeTextBox, .addShape, .replaceShape, .removeAnnotation: true
+             .nameTextBox, .removeTextBox, .addShape, .replaceShape, .removeAnnotation: true
         case .insert, .duplicate, .delete, .move, .replacePages, .rotate, .updateInk, .addMarkup, .recolorMarkup, .restoreMarkupColor, .bookmark,
              .removeOutlineItem, .restoreDestinations, .addNote, .replaceNote: false
         }
@@ -121,7 +123,8 @@ public enum PDFEdit: Sendable {
         case .updateInk(let update): update.pageIndex
         case .recolorMarkup(let reference, _), .restoreMarkupColor(let reference, _), .removeAnnotation(let reference),
              .movePicture(let reference, _), .replacePicture(let reference, _), .replaceTextBox(let reference, _),
-             .removeTextBox(let reference), .replaceShape(let reference, _), .arrange(let reference, _), .replaceNote(let reference, _): reference.pageIndex
+             .nameTextBox(let reference, _), .removeTextBox(let reference), .replaceShape(let reference, _), .arrange(let reference, _),
+             .replaceNote(let reference, _): reference.pageIndex
         default: nil
         }
     }
@@ -268,6 +271,7 @@ public enum PDFPageManager {
             try addTextBox(textBox, to: page(at: pageIndex), isForWrittenDocument: drawsInkOutlines, authorName: author.name)
         case .replaceTextBox(let reference, let textBox):
             try replaceTextBox(reference, with: textBox, in: document, isForWrittenDocument: drawsInkOutlines)
+        case .nameTextBox(let reference, let name): try nameTextBox(reference, name, in: document)
         case .removeTextBox(let reference):
             try removeTextBox(reference, from: document)
         case .addShape(let pageIndex, let shape):
@@ -331,7 +335,7 @@ public enum PDFPageManager {
     /// annotation of the same subtype and rectangle.
     static func referencedAnnotation(_ reference: PDFAnnotationReference, on page: PDFPage) -> PDFAnnotation? {
         let annotations = page.annotations
-        return annotations.first(where: reference.matches) ?? annotations.first(where: reference.matchesAfterNameWasLost)
+        return reference.annotation(among: annotations) ?? annotations.first(where: reference.matchesAfterNameWasLost)
     }
 
     private static func removeInkAnnotations(from page: PDFPage, group: String, removal: PDFInkUpdate.Removal) {

@@ -5,8 +5,8 @@
  * Description: Reading a Markdown table from its source and editing it, every other character left as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -228,11 +228,84 @@ final class MarkdownTableTests: XCTestCase {
     func testClearingAnEdgeCellOfALineWithoutOuterPipesKeepsTheCell() throws {
         let source = "a | b\n--|--\n1 | 2"
         let clearedFirst = try XCTUnwrap(MarkdownTableEditing.replacingCell(row: 0, column: 0, with: "", in: source))
-        XCTAssertEqual(clearedFirst, "|  | b\n--|--\n| 1 | 2", "Under a header that starts with a pipe, a row has to as well (HUNT-781).")
+        XCTAssertEqual(clearedFirst, "|  | b |\n| --|-- |\n| 1 | 2", "Under a header that starts with a pipe, a row has to as well (HUNT-781).")
         XCTAssertEqual(MarkdownTable.parse(clearedFirst)?.rows[0].map(\.source), ["", "b"])
         let clearedLast = try XCTUnwrap(MarkdownTableEditing.replacingCell(row: 0, column: 1, with: "", in: source))
-        XCTAssertEqual(clearedLast, "a | |\n--|--\n1 | 2")
+        XCTAssertEqual(clearedLast, "| a | |\n| --|-- |\n| 1 | 2", "Obsidian's editor draws no table under `a | |`.")
         XCTAssertEqual(MarkdownTable.parse(clearedLast)?.rows[0].map(\.source), ["a", ""])
+    }
+
+    /// `- milk | 2` is a list item and `# 1 | 2` a heading: the row, and every row under it, left the table.
+    func testAFirstCellThatWouldStartAnotherBlockKeepsItsLineInTheTable() {
+        let source = "a | b\n--|--\n1 | 2\n3 | 4\n"
+        for text in ["- milk", "1. one", "# 1", "> said", "```", "<div>"] {
+            XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 0, with: text, in: source),
+                           "a | b\n--|--\n | \(text) | 2\n3 | 4\n", "Obsidian ends such a table at a line that starts with a pipe.")
+            XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 0, column: 0, with: text, in: source),
+                           "| \(text) | b |\n| --|-- |\n| 1 | 2\n| 3 | 4\n",
+                           "Obsidian's editor draws a table whose header starts with a pipe only when it and the dashes end with one too.")
+        }
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 1, with: "- milk", in: source), "a | b\n--|--\n1 | - milk\n3 | 4\n")
+        XCTAssertEqual(MarkdownTableEditing.movingColumn(at: 1, by: -1, in: "a | b\n--|--\n1 | - x\n"), "b | a\n--|--\n | - x | 1\n")
+    }
+
+    /// The row and, for a header, every line of the table got pipes for text that starts no block: `<b>` before other text.
+    func testAFirstCellWithATagInItsTextLeavesTheLinesAsWritten() {
+        let source = "a | b\n--|--\n1 | 2\n"
+        for text in ["<b>x</b>", "<br>y", "<span style=\"color:red\">x</span>", "<mark>m</mark>", "#tag", "-5", "1.5", "a > b"] {
+            XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 0, with: text, in: source), "a | b\n--|--\n\(text) | 2\n")
+            XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 0, column: 0, with: text, in: source), "\(text) | b\n--|--\n1 | 2\n")
+        }
+        for text in ["</div>", "<!-- c -->", "<hr/>", "<H2>"] {
+            XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 0, with: text, in: source), "a | b\n--|--\n | \(text) | 2\n")
+        }
+    }
+
+    /// `- | ---` is a list item too, and Obsidian's editor takes no pipe before the dashes of a header without one.
+    func testASingleDashMovedToTheFrontOfTheDashesIsWrittenAsThree() {
+        XCTAssertEqual(MarkdownTableEditing.movingColumn(at: 1, by: -1, in: "a | b\n--- | -\n1 | 2\n"), "b | a\n--- | ---\n2 | 1\n")
+        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 0, in: "a | b | c\r\n:-: | - | -:\r\n1 | 2 | 3"), "b | c\r\n--- | -:\r\n2 | 3")
+    }
+
+    /// A `%%` comment at a line's end is part of no cell without a pipe after it: the row lost its cell, and the cells after it moved.
+    func testACellOfACommentAloneStaysACellAtTheEdgeOfALineWithoutOuterPipes() throws {
+        let source = "a | b | c\n--|--|--\n1 | %%x%% | 3\n"
+        let edits: [(edited: String?, expected: String, cells: [String])] = [
+            (MarkdownTableEditing.removingColumn(at: 0, in: source), "b | c\n--|--\n | %%x%% | 3\n", ["%%x%%", "3"]),
+            (MarkdownTableEditing.removingColumn(at: 2, in: source), "a | b\n--|--\n1 | %%x%% |\n", ["1", "%%x%%"]),
+            (MarkdownTableEditing.movingColumn(at: 1, by: -1, in: source), "b | a | c\n--|--|--\n | %%x%% | 1 | 3\n", ["%%x%%", "1", "3"]),
+            (MarkdownTableEditing.movingColumn(at: 1, by: 1, in: source), "a | c | b\n--|--|--\n1 | 3 | %%x%% |\n", ["1", "3", "%%x%%"]),
+            (MarkdownTableEditing.replacingCell(row: 1, column: 2, with: "%%y%%", in: source), "a | b | c\n--|--|--\n1 | %%x%% | %%y%% |\n",
+             ["1", "%%x%%", "%%y%%"])
+        ]
+        for (edited, expected, cells) in edits {
+            XCTAssertEqual(edited, expected)
+            XCTAssertEqual(try MarkdownTable.parse(XCTUnwrap(edited))?.rows[1].map(\.source), cells)
+        }
+    }
+
+    /// Obsidian's editor sees a pipe at the end of `b | \|` and draws a header with one only when it has one at both ends.
+    func testAHeaderWhoseLastCellEndsInAnEscapedPipeGetsOuterPipes() {
+        let source = "a | b\n--|--\n1 | 2\n"
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 0, column: 1, with: "x|", in: source), "| a | x\\| |\n| --|-- |\n| 1 | 2\n")
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 1, with: "x|", in: source), "a | b\n--|--\n1 | x\\|\n")
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 1, with: "9", in: "a | \\|\n--|--\n1 | 2\n"), "a | \\|\n--|--\n1 | 9\n",
+                       "An edit of a row leaves the header as it is written.")
+    }
+
+    func testARowWithoutALeadingPipeUnderAHeaderWithOneStaysARow() {
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 0, with: "- milk", in: "| a | b |\n|--|--|\n1 | 2\n3 | 4\n"),
+                       "| a | b |\n|--|--|\n| - milk | 2\n3 | 4\n")
+    }
+
+    func testAClearedHeaderCellOfACompactTableKeepsASpace() {
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 0, column: 0, with: "", in: "|a|b|\n|-|-|\n|1|2|"), "| |b|\n|-|-|\n|1|2|")
+    }
+
+    /// The scanner takes a list item with a pipe right under the table as a row; an edit elsewhere leaves it a list item.
+    func testAnEditLeavesALineThatWasAnotherBlockAlready() {
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 1, with: "9", in: "a | b\n--|--\n1 | 2\n- x | y"),
+                       "a | b\n--|--\n1 | 9\n- x | y")
     }
 
     func testReplacingWithNonASCIIText() {
@@ -363,9 +436,9 @@ final class MarkdownTableTests: XCTestCase {
         XCTAssertEqual(MarkdownTableEditing.insertingColumn(at: 1, in: tableWithoutOuterPipes),
                        "a |  | b | c\n--| --- |--|--\n1 |  | 2 | 3\n4 |  | 5 | 6\n")
         XCTAssertEqual(MarkdownTableEditing.insertingColumn(at: 0, in: tableWithoutOuterPipes),
-                       "|  | a | b | c\n| --- | --|--|--\n|  | 1 | 2 | 3\n|  | 4 | 5 | 6\n")
+                       "|  | a | b | c |\n| --- | --|--|-- |\n|  | 1 | 2 | 3\n|  | 4 | 5 | 6\n")
         let appended = try XCTUnwrap(MarkdownTableEditing.insertingColumn(at: 3, in: tableWithoutOuterPipes))
-        XCTAssertEqual(appended, "a | b | c |  |\n--|--|-- | ---\n1 | 2 | 3\n4 | 5 | 6\n")
+        XCTAssertEqual(appended, "| a | b | c |  |\n| --|--|-- | --- |\n| 1 | 2 | 3\n| 4 | 5 | 6\n")
         let parsed = try XCTUnwrap(MarkdownTable.parse(appended))
         XCTAssertEqual(parsed.columnCount, 4)
         XCTAssertEqual(parsed.alignments.count, 4)
@@ -396,8 +469,8 @@ final class MarkdownTableTests: XCTestCase {
     /// The one column left kept no pipe, so its header over the dashes became a heading (HUNT-781).
     func testRemovingAColumnOfTwoWithoutOuterPipesLeavesATable() {
         let source = "a | b\n--|--\n1 | 2\n"
-        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 0, in: source), "| b\n| --\n| 2\n")
-        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 1, in: source), "a |\n-- |\n1 |\n")
+        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 0, in: source), "| b |\n| -- |\n| 2\n")
+        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 1, in: source), "| a |\n| -- |\n| 1 |\n")
         XCTAssertEqual(MarkdownTable.parse("| b\n| --\n| 2\n").map { sources($0) }, [["b"], ["2"]])
         XCTAssertEqual(MarkdownTable.parse("a |\n-- |\n1 |\n").map { sources($0) }, [["a"], ["1"]])
     }
@@ -415,10 +488,10 @@ final class MarkdownTableTests: XCTestCase {
 
     func testRemovingAColumnKeepsAnEmptyNeighbourAsACell() throws {
         let removedFirst = try XCTUnwrap(MarkdownTableEditing.removingColumn(at: 0, in: "a | | c\n--|--|--\n1 | | 3"))
-        XCTAssertEqual(removedFirst, "| | c\n--|--\n| | 3")
+        XCTAssertEqual(removedFirst, "| | c |\n| --|-- |\n| | 3")
         XCTAssertEqual(MarkdownTable.parse(removedFirst).map { sources($0) }, [["", "c"], ["", "3"]])
         let removedLast = try XCTUnwrap(MarkdownTableEditing.removingColumn(at: 2, in: "a | | c\n--|--|--\n1 | | 3"))
-        XCTAssertEqual(removedLast, "a | |\n--|--\n1 | |")
+        XCTAssertEqual(removedLast, "| a | |\n| --|-- |\n| 1 | |")
         XCTAssertEqual(MarkdownTable.parse(removedLast).map { sources($0) }, [["a", ""], ["1", ""]])
     }
 

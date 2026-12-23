@@ -91,7 +91,7 @@ struct BaseColumnsSheet: View {
     }
 
     private func columnRow(_ property: BasePropertyIdentifier) -> some View {
-        let choice = choices.first { choice in choice.property == property }
+        let choice = choices.choice(of: property)
         let title = model.definition?.displayName(for: property) ?? property.defaultDisplayName
         // At the accessibility text sizes the summary goes under the name: beside it, it broke "status" and "Summary" in two.
         let rowLayout = dynamicTypeSize.isAccessibilitySize

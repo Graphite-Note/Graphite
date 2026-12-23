@@ -72,7 +72,7 @@ final class EmbeddedPDFPageFitTests: XCTestCase {
     }
 
     private func pdfView(in view: NSView) -> PDFView? {
-        (view as? PDFView) ?? view.subviews.lazy.compactMap { subview in self.pdfView(in: subview) }.first
+        (view as? PDFView) ?? view.subviews.lazy.map { subview in self.pdfView(in: subview) }.first { found in found != nil } ?? nil
     }
 
     /// The PDF view of an embed without `#height` is as tall as the page it opens at, fitted

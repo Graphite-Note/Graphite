@@ -8,8 +8,8 @@
  *              and letting go moves the embed's line as one edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import CoreGraphics
@@ -614,6 +614,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         move?.target = nil
         move?.markFrame = nil
         closeGap()
+        besidePreview.hide(animated: true)
         blockHandles.hideInsertionMark()
     }
 

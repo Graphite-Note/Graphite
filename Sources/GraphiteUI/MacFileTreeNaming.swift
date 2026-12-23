@@ -245,7 +245,12 @@ extension FileTreeController: FileTreeNaming {
         if let newItemRow = editor.newItemRow {
             outlineView.removeItems(at: IndexSet(integer: newItemRow.index), inParent: newItemRow.folder, withAnimation: [])
         }
-        if returningKeyboard { outlineView.window?.makeFirstResponder(outlineView) }
+        if returningKeyboard {
+            // What was picked before the name was typed stays so, also when that is nothing.
+            let pickedPathsBeforeNaming = pickedPaths
+            outlineView.window?.makeFirstResponder(outlineView)
+            pickedPaths = pickedPathsBeforeNaming
+        }
         applyChangesHeldWhileNaming()
         Task { await workspace.finishNaming(outcome, opensCreatedItem: returningKeyboard) }
     }

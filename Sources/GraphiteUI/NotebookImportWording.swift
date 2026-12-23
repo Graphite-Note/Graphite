@@ -92,6 +92,10 @@ enum NotebookImportWording {
         case .stickyNotesAsTextBoxes: return "Sticky notes made text boxes with their colour, without their author's name: " + count(total, "note", "notes")
         case .textBoxesNotPlaced: return "Text boxes that could not be placed left out: " + count(total, "text box", "text boxes")
         case .pageWidthAssumed: return "The note's text was laid out as wide as on a Mac, since the note does not store its width"
+        case .pointsFarOutsidePageLeftOut: return "Points far outside the page left out of the ink: " + count(total, "stroke", "strokes")
+        case .strokesBeyondPagesLeftOut:
+            return "Strokes, or parts of them, far beyond the note's pages left out: " + count(total, "stroke", "strokes")
+        case .picturesBeyondPagesLeftOut: return "Pictures far beyond the note's pages left out: " + count(total, "picture", "pictures")
         case .picturesMovedUnderInk: return "Pictures moved under the ink: " + count(total, "picture", "pictures")
         case .animatedPicturesKeptStill: return "Animated pictures kept as their first frame: " + count(total, "picture", "pictures")
         case .pictureFilesMissing: return "Pictures missing from the notebook left out: " + count(total, "picture", "pictures")
@@ -101,8 +105,10 @@ enum NotebookImportWording {
         case .recordingTimingNotKept: return "Recordings kept without the timing of what was written during them: " + count(total, "stroke", "strokes")
         case .outlineEntriesWithoutPage: return "Outline entries of deleted pages left out: " + count(total, "entry", "entries")
         case .paperRulingNotDrawn: return "Paper lines Graphite does not know drawn as plain paper"
+        case .pageSizeAdjusted:
+            return "Pages of a size PDF does not allow made smaller or larger, with everything on them: " + count(occurrenceCount, "page", "pages")
         case .pageWithoutPaper: return "Pages without paper left out: " + count(occurrenceCount, "page", "pages")
-        case .backgroundFileMissing: return "Page backgrounds missing from the notebook, drawn as plain paper"
+        case .backgroundFileMissing: return "Page backgrounds missing from the notebook or not readable, drawn as plain paper"
         case .pageGeometryUnknown: return "The note's page size is not known, so its pages were left out"
         case .goodnotesReadingIssue, .notabilityReadingIssue: return "Parts Graphite could not read left out: " + count(total, "part", "parts")
         }

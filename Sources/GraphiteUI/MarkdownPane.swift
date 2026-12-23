@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.100
+ * Version: 1.03
  * Date: 23/12/2026
  */
 
@@ -171,7 +171,7 @@ struct MarkdownPane: View {
         .sheet(isPresented: $noteState.showsReadingSections, onDismiss: {
             if let pending = noteState.pendingReadingSection {
                 noteState.pendingReadingSection = nil
-                guard session.text == pending.source else {
+                guard session.text.isExactly(pending.source) else {
                     workspace.errorMessage = "The note changed. Choose the reading section again."
                     return
                 }
@@ -397,6 +397,7 @@ struct MarkdownPane: View {
         actions.insertLinkToVaultFile = { [workspace, session] path, range in
             workspace.insertLinkInOrder(to: path, into: session, at: range)
         }
+        actions.reportProblem = { [workspace] error in workspace.errorMessage.report(error) }
         #if canImport(UIKit)
         if preferences.isEnabled(.drawings) {
             actions.draw = { [workspace, session] in workspace.beginNewDrawing(in: session) }
@@ -572,13 +573,9 @@ struct MarkdownPane: View {
         return actions
     }
 
-    /// What the Format and Insert menus outside the text do: on the Mac they also act on a table's cell being edited.
+    /// What the Format and Insert menus outside the text do: they also act on a table's cell being edited.
     private var menuBarAndToolbarActions: EditorContextMenuActions {
-        #if os(macOS)
         editorContextMenuActions.followingEditedTableCell(in: session.blockViews, paletteHexByName: paletteHexByName)
-        #else
-        editorContextMenuActions
-        #endif
     }
 
     /// Other Color… of the Color menus: the system colour picker on the text's colour (a sheet on iOS, the colour panel
@@ -801,7 +798,8 @@ struct MarkdownPane: View {
     /// Rename… (the file tree's row, as its own menu renames) and Share…, which a phone's menu has on its first level.
     @ViewBuilder private var macRenameAndShareButtons: some View {
         Button("Rename…", menuSymbol: VaultEntryAction.rename.systemImage) { workspace.perform(.rename, on: session.path) }
-        FileShareMenuButton(path: session.path, vaultRoot: workspace.folderAccess?.root, shareNote: workspace.shareNote(at:))
+        FileShareMenuButton(path: session.path, vaultRoot: workspace.folderAccess?.root, shareNote: workspace.shareNote(at:),
+                            shareFiles: workspace.shareFiles(at:))
     }
     #endif
 
@@ -909,7 +907,7 @@ struct MarkdownPane: View {
             PhoneNoteMoreMenu(isEditing: isEditing,
                 commands: workspace.phoneNoteMenuCommands(for: session, rename: renameDocument) { showsLinksInspector = true },
                 addProperty: { session.beginAddingProperty(editingMode: workspace.defaultEditingMode) },
-                menuEntries: { PhoneNoteMenuEntries(actions: editorContextMenuActions, editorActions: editorActions) }) { readAloudMenu }
+                menuEntries: { PhoneNoteMenuEntries(actions: menuBarAndToolbarActions, editorActions: editorActions) }) { readAloudMenu }
         } else {
             moreMenuItems
         }

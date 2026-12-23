@@ -5,8 +5,8 @@
  * Description: What the quick switcher's field says: the file to find, a heading or block to jump to, and the folder and name of a new note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -23,18 +23,30 @@ struct SwitcherQuery: Equatable {
     let folder: VaultPath?
     /// The name a new note gets.
     let newName: String
+    /// The ways to read a field with “#” or “^” in it, the longest name first: `C#/Topic#Loops` may name the file `C#/Topic#Loops`,
+    /// the place `Loops` in `C#/Topic`, or the place `/Topic#Loops` in `C`. One reading, the whole field, for any other text.
+    let readings: [Reading]
+
+    /// One way to read the field: the text that names the file, and the place in the file that the rest names.
+    struct Reading: Equatable {
+        let nameText: String
+        let place: String?
+    }
 
     init(_ text: String) {
         let trimmedText = text.trimmingCharacters(in: .whitespaces)
         var notePart = trimmedText
         var fragment: String?
-        if let separator = trimmedText.firstIndex(where: { character in character == "#" || character == "^" }), separator != trimmedText.startIndex {
+        var readings = [Reading(nameText: trimmedText, place: nil)]
+        for separator in trimmedText.indices.dropFirst().reversed() where trimmedText[separator] == "#" || trimmedText[separator] == "^" {
             notePart = String(trimmedText[..<separator]).trimmingCharacters(in: .whitespaces)
             let rest = String(trimmedText[separator...])
             // `#^id` is a block as `^id` is; `#Heading` is a heading.
             let place = rest.hasPrefix("#") ? String(rest.dropFirst()) : rest
             fragment = place.isEmpty ? nil : place
+            readings.append(Reading(nameText: notePart, place: fragment))
         }
+        self.readings = readings
         noteQuery = notePart
         self.fragment = fragment
         if let slash = notePart.lastIndex(of: "/") {
@@ -53,10 +65,5 @@ struct SwitcherQuery: Equatable {
         if newName.isEmpty { return nil }
         if noteQuery.contains("/"), folder == nil { return "The folder name is not valid." }
         return FileNameRules.problem(with: newName, isNote: true)
-    }
-
-    /// The target a match is followed to for the place in the note, written as a link is.
-    func linkTarget(to path: VaultPath) -> String? {
-        fragment.map { place in path.rawValue + "#" + place }
     }
 }

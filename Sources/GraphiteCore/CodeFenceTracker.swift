@@ -34,6 +34,10 @@ public struct CodeFenceTracker {
     /// Whether the lines so far left a fence open.
     public var isInsideFence: Bool { openFence != nil }
 
+    /// Where the text of the list item starts that holds the last line read, counted in its quote; 0 outside lists. A line
+    /// that starts an item is held by it.
+    var containerColumn: Int { listItems.innermostContentColumn }
+
     /// Whether `line`, as written (indentation included, a line ending allowed), belongs to
     /// fenced code, fences included. Call once per line, in order. Long notes are scanned
     /// this way on every render and keystroke, so the line is read as bytes in place and

@@ -97,7 +97,8 @@ final class WorkspaceTemplatesVaultSwitchTests: XCTestCase {
             workspace.folderAccess.map { access in WorkspaceModel.comparablePath(of: access.root) } == WorkspaceModel.comparablePath(of: nextVault)
         }
 
-        XCTAssertNil(workspace.dailyNoteSettingsReading.settings, "A daily note is refused rather than made in the first vault's folder.")
+        // The next vault has no daily-notes.json, so its settings are Obsidian's as soon as that is known, whatever else is awaited.
+        XCTAssertNotEqual(workspace.dailyNoteSettingsReading.settings?.folder, "Journal", "No daily note is made in the first vault's folder.")
         XCTAssertNil(workspace.templateSettingsReading.settings)
         XCTAssertEqual(workspace.bookmarks, BookmarkList())
         settingsFile.stopWaiting()

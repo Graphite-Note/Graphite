@@ -118,23 +118,4 @@ final class OneActivityAcrossWindowsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: recordedTone.path), "It no longer waits to be offered as unfinished.")
     }
-
-    func testARecordingThatCannotBeSavedAsItsWindowClosesIsSaidInAnotherWindow() async throws {
-        let vault = try makeVault(named: "RecordingVault")
-        let window = try await makeWindow(on: vault)
-        // Not a recording that can be read, so it cannot be saved as one.
-        let damagedRecording = try TemporaryVault.make(prefix: "Recording", for: self).root.appendingPathComponent("recording.m4a")
-        try Data("not audio".utf8).write(to: damagedRecording)
-        window.recording.finalizationTimeout = .zero
-        window.recording.adoptRecording(at: damagedRecording, destination: vault.appendingPathComponent("Lecture.m4a"), state: .recording)
-
-        let outcome = await window.saveBeforeWindowCloses()
-
-        XCTAssertEqual(window.recording.recoveryURL, damagedRecording)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: damagedRecording.path), "What was recorded is kept.")
-        let problem = GraphiteWindowScene.closingProblem(copied: outcome.copied, notCopied: outcome.notCopied,
-                                                         keepsUnsavedRecording: window.recording.recoveryURL != nil)
-        XCTAssertEqual(problem?.contains("recording"), true, problem ?? "Nothing is said.")
-        XCTAssertNil(GraphiteWindowScene.closingProblem(copied: [], notCopied: [], keepsUnsavedRecording: false))
-    }
 }

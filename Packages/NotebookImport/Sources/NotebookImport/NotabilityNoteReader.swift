@@ -49,7 +49,7 @@ public struct NotabilityNoteReader: Sendable {
                               playbackEvents: content.playbackEvents)
         ink = content.ink
         issues = reading.issues.issues
-        pageCount = NotabilityPagePlacement(geometry: content.pageGeometry).pageCount(inkBottomY: ink.highestY, note: note)
+        pageCount = NotabilityPagePlacement(geometry: content.pageGeometry).pageCount(ink: ink, note: note)
     }
 
     /// The reader with a reflowable note, which stores no page width (its text reflows to the device that opens it),
@@ -64,8 +64,19 @@ public struct NotabilityNoteReader: Sendable {
                                      paper: note.paper, reflowState: note.reflowState, pageGeometry: geometry, shapes: note.shapes,
                                      pictures: note.pictures, typedText: note.typedText, importedPDFPages: note.importedPDFPages,
                                      recordings: note.recordings, playbackEvents: note.playbackEvents)
-        reader.pageCount = NotabilityPagePlacement(geometry: geometry).pageCount(inkBottomY: ink.highestY, note: note)
+        reader.pageCount = NotabilityPagePlacement(geometry: geometry).pageCount(ink: ink, note: note)
         return reader
+    }
+
+    /// What a damaged note places beyond any page a note has, which is on none of its pages: strokes, line shapes among
+    /// them, whole or in part, and pictures.
+    var contentBeyondPages: [ImportReportEntry] {
+        let placement = NotabilityPagePlacement(geometry: note.pageGeometry)
+        let strokeCount = ink.curveCount(where: placement.reachesBeyondPages)
+            + note.shapes.count { shape in placement.reachesBeyondPages(NotabilityPagePlacement.verticalExtent(of: shape)) }
+        let pictureCount = note.pictures.count { picture in placement.isBeyondPages(NotabilityPagePlacement.verticalExtent(of: picture)) }
+        return (strokeCount > 0 ? [.strokesBeyondPagesLeftOut(count: strokeCount)] : [])
+            + (pictureCount > 0 ? [.picturesBeyondPagesLeftOut(count: pictureCount)] : [])
     }
 
     /// The recordings of `Recordings/library.plist`; none when the note has no library, and none with an issue when the

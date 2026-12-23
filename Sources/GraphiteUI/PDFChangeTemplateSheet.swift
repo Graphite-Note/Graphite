@@ -6,8 +6,8 @@
  *              folder), size and orientation for the chosen pages or every page, the writing kept where it is.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -148,12 +148,12 @@ struct PDFChangeTemplateSheet: View {
         #endif
         .onAppear {
             pictures.draw(for: options)
-            templateLibrary?.refresh()
+            templateLibrary?.sheetOpened()
         }
         .onChange(of: options) { _, changedOptions in pictures.draw(for: changedOptions) }
         .onDisappear {
             pictures.stop()
-            templateLibrary?.forgetPreviews()
+            templateLibrary?.sheetClosed()
         }
     }
 

@@ -82,6 +82,19 @@ final class UiBasesKanbanTests: XCTestCase {
         XCTAssertNil(columns(model)["todo"])
     }
 
+    func testACardMovedTwiceBeforeTheBoardShowsItIsInTheLastColumn() async throws {
+        let model = try await boardModel(groupedBy: "note.status")
+        let path = try VaultPath("Tasks/Fix testbench.md")
+        let keys = try ["doing", "done"].map { title in try groupKey(model, titled: title) }
+        let moves = keys.map { key in Task { await model.moveToGroup(path, groupKey: key) } }
+        for move in moves {
+            let isMoved = await move.value
+            XCTAssertTrue(isMoved)
+        }
+        XCTAssertNil(model.actionErrorMessage)
+        XCTAssertEqual(columns(model)["done"], ["Email the TA", "Fix testbench"])
+    }
+
     func testMovingACardToTheNoneColumnEmptiesTheProperty() async throws {
         let model = try await boardModel(groupedBy: "note.status")
         let isMoved = await model.moveToGroup(try VaultPath("Tasks/Email the TA.md"), groupKey: try groupKey(model, titled: "None"))

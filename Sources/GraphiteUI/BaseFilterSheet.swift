@@ -148,7 +148,7 @@ struct BaseFilterSheet: View {
         case .addCondition(let groupPath):
             BasePropertyPicker(title: "Filter By", choices: choices, recent: controls.recentProperties, dismissesOnChoice: false) { property in
                 controls.noteChosen(property)
-                let kind = choices.first { choice in choice.property == property }?.kind ?? .text
+                let kind = choices.choice(of: property)?.kind ?? .text
                 guard var edited = group else { return }
                 let itemPath = edited.append(.condition(.starting(on: property, kind: kind)), toGroupAt: groupPath)
                 group = edited
@@ -235,7 +235,7 @@ struct BaseFilterLineLabel: View {
     var body: some View {
         switch item {
         case .condition(let condition):
-            let choice = choices.first { choice in choice.property == condition.property }
+            let choice = choices.choice(of: condition.property)
             Label {
                 BaseFilterConditionText(condition: condition, propertyTitle: choice?.title ?? condition.property.defaultDisplayName,
                                         kind: choice?.kind ?? .text)

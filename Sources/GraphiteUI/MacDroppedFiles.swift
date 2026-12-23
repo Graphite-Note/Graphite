@@ -156,8 +156,12 @@ extension MarkdownMacTextView {
         // The note can be closed before the files come: they are then saved in the vault without its editor, and the
         // workspace says that no embed was inserted.
         let saveWithoutEditor = noteAttachmentSaver?()
+        let destination = pasteDestination?()
         Task { [weak self] in
             let files = await receive()
+            @MainActor func reportUnreadableItem() {
+                if let destination, destination.isLeft(by: self) { destination.reportUnreadableItem() } else { self?.reportUnreadableItem?() }
+            }
             var receivedFiles: [ReceivedFile] = []
             for file in files {
                 // Read away from the main thread: a promised film can be large.
@@ -168,18 +172,25 @@ extension MarkdownMacTextView {
                     return .attachment(data: data, stem: location.deletingPathExtension().lastPathComponent,
                                        fileExtension: location.pathExtension.isEmpty ? "bin" : location.pathExtension)
                 }
-                if let receivedFile = await reading.value { receivedFiles.append(receivedFile) } else { self?.reportUnreadableItem?() }
+                if let receivedFile = await reading.value { receivedFiles.append(receivedFile) } else { reportUnreadableItem() }
             }
             // The app that promised them wrote none, as for a photo it could not download.
-            if files.isEmpty { self?.reportUnreadableItem?() }
+            if files.isEmpty { reportUnreadableItem() }
             DroppedFileBatch(files: files).discard()
             // All at one place, asked for together: the editor puts each after the one before.
             let place = currentPlace()
             let save = self?.insertAttachment ?? saveWithoutEditor
+            let destinationLeft = destination.flatMap { destination in destination.isLeft(by: self) ? destination : nil }
             for receivedFile in receivedFiles {
                 switch receivedFile {
-                case .vaultFile(let path): self?.insertLinkToVaultFile?(path, place)
-                case .attachment(let data, let stem, let fileExtension): save?(data, stem, fileExtension, place)
+                case .vaultFile(let path):
+                    if let destinationLeft { destinationLeft.insertLink(to: path, at: dropRange) } else { self?.insertLinkToVaultFile?(path, place) }
+                case .attachment(let data, let stem, let fileExtension):
+                    if let destinationLeft {
+                        destinationLeft.insertAttachment(data, stem: stem, fileExtension: fileExtension, at: dropRange)
+                    } else {
+                        save?(data, stem, fileExtension, place)
+                    }
                 }
             }
         }

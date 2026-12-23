@@ -3,12 +3,16 @@
  * ---------------------------------
  * Layer: Tests
  * Description: A suggestion chosen while its edits take a moment: the list stays until they are in the note, a second choice
- *              changes nothing, and Escape takes the choice back; and the height of its rows on the Mac.
+ *              changes nothing, and Escape takes the choice back; and on the Mac the height of its rows, and a list scrolled by hand.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
+#if os(macOS)
+import AppKit
+import SwiftUI
+#endif
 import XCTest
 import GraphiteCore
 @testable import GraphiteUI
@@ -75,6 +79,52 @@ final class CompletionChoiceTests: XCTestCase {
         let placement = CompletionPopupPlacement(caret: CGRect(x: 100, y: 100, width: 1, height: 20), paneSize: CGSize(width: 900, height: 700), itemCount: 4,
                                                  rowHeight: CompletionPopupPlacement.deviceRowHeight)
         XCTAssertEqual(placement.frame.height, 4 * 28 + CompletionPopupPlacement.padding)
+    }
+
+    func testAListScrolledByHandShowsTheChosenRowAgainAsTypingGoesOn() async throws {
+        let model = CompletionModel()
+        model.provider = { context in
+            guard case .tag(let query, _) = context else { return [] }
+            return (0..<40).map { index in
+                CompletionItem(id: "\(query)-\(index)", title: "#\(query)-\(index)", systemImage: "number") { _ in [] }
+            }
+        }
+        model.update(context: LinkCompletion.context(in: "Note #pr" as NSString, cursor: 8), caretRect: .zero)
+        try await waitUntil("the first suggestions are listed") { model.isVisible }
+
+        let height: CGFloat = 200
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: CompletionPopup.width, height: height), styleMask: [.titled], backing: .buffered,
+                              defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: CompletionPopup(model: model, height: height))
+        window.showInvisibly()
+        var list: NSScrollView?
+        try await waitUntil("the list can scroll") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            list = Self.firstScrollView(in: window.contentView)
+            return (list?.documentView?.frame.height ?? 0) > 2 * height
+        }
+        let scrollView = try XCTUnwrap(list)
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 400))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        await ManualClock.letResumedTasksRun()
+        XCTAssertGreaterThan(scrollView.contentView.bounds.minY, 300, "The list is scrolled by hand.")
+
+        model.update(context: LinkCompletion.context(in: "Note #pro" as NSString, cursor: 9), caretRect: .zero)
+        try await waitUntil("the newer suggestions are listed") { model.items.first?.id == "pro-0" }
+        try await waitUntil("the chosen row, the first, is in view") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return scrollView.contentView.bounds.minY < CompletionPopupPlacement.pointerRowHeight / 2
+        }
+        XCTAssertEqual(model.selectedIndex, 0)
+    }
+
+    private static func firstScrollView(in view: NSView?) -> NSScrollView? {
+        guard let view else { return nil }
+        if let scrollView = view as? NSScrollView { return scrollView }
+        for subview in view.subviews { if let found = firstScrollView(in: subview) { return found } }
+        return nil
     }
     #endif
 }

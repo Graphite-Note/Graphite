@@ -6,7 +6,7 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.45
+ * Version: 0.46
  * Date: 22/12/2026
  */
 
@@ -722,7 +722,7 @@ final class PDFPageCommands {
     @ObservationIgnored var isAddingPageAtEnd = false
     var exportDocument: PDFExportDocument?
     var isExporting = false
-    var exportFilename = "Pages"
+    var exportFilename = "Pages.pdf"
     /// A page being saved as a cover or paper of the Templates folder, while its name and group are chosen.
     var templateDraftRequest: PDFTemplateDraftRequest?
     var changeTemplateRequest: PDFChangeTemplateRequest?
@@ -822,7 +822,7 @@ final class PDFPageCommands {
     func export(pages pageIndices: [Int]) {
         let sortedPages = Array(Set(pageIndices)).sorted()
         guard !sortedPages.isEmpty else { return }
-        exportFilename = Self.exportFilename(stem: session.location.deletingPathExtension().lastPathComponent, pageIndices: sortedPages)
+        exportFilename = Self.offeredFilename(stem: session.location.deletingPathExtension().lastPathComponent, pageIndices: sortedPages)
         Task {
             do {
                 exportDocument = PDFExportDocument(data: try await session.export(pages: sortedPages))
@@ -832,6 +832,9 @@ final class PDFPageCommands {
             }
         }
     }
+
+    /// The file's whole name, with its extension: of "Lecture 1.2 page 3" alone, ".2 page 3" could be taken for one.
+    static func offeredFilename(stem: String, pageIndices: [Int]) -> String { exportFilename(stem: stem, pageIndices: pageIndices) + ".pdf" }
 
     /// Longer lists of page ranges name the file by its page count instead.
     private static let maximumPageRangesDescriptionLength = 40

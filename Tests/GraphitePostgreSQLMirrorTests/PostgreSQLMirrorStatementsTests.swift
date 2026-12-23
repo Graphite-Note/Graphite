@@ -36,6 +36,23 @@ final class PostgreSQLMirrorStatementsTests: XCTestCase {
         XCTAssertEqual(columns.map(\.spellings), [["tags"], ["name"]])
     }
 
+    /// PostgreSQL refuses an empty name, and with it the whole copy: one note with `"": text` in its properties stopped the mirror.
+    func testAPropertyWithoutANameHasNoColumn() {
+        XCTAssertEqual(BaseFrontmatter.entries(fromYAML: "\"\": text\npages: 3")?.map(\.key), ["", "pages"])
+        let columns = PostgreSQLMirrorStatements.viewColumns(from: [
+            MirroredPropertyColumn(propertyName: "", propertyType: .text, noteCount: 1),
+            MirroredPropertyColumn(propertyName: "pages", propertyType: .number, noteCount: 1),
+        ])
+        XCTAssertEqual(columns.map(\.columnName), ["pages"])
+    }
+
+    /// No text of PostgreSQL holds a zero character, which a quoted property can write (`"a\0b"`).
+    func testRowsAreSentWithoutZeroCharacters() throws {
+        let written = MirroredPropertyValue.list([.text("a\0b\0\u{301}"), .text(#"C:\u0000"#), .text("é\n\"")])
+        XCTAssertEqual(try MirrorJSON.encodedText(written), #"["ab\#u{301}","C:\\u0000","é\n\""]"#)
+        XCTAssertEqual(try MirrorJSON.encodedText(MirroredPropertyValue.text("plain")), #""plain""#)
+    }
+
     func testOnlyTheMostUsedPropertiesGetAColumn() {
         let manyColumns = (0..<1_200).map { number in MirroredPropertyColumn(propertyName: "property \(number)", propertyType: .text, noteCount: number) }
         let columns = PostgreSQLMirrorStatements.viewColumns(from: manyColumns)

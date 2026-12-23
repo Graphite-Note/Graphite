@@ -32,9 +32,10 @@ public struct NotebookImportReport: Sendable, Equatable {
     }
 
     /// The notebook-level entries of a Notability note: `pageGeometryUnknown` when the note cannot be cut into pages
-    /// (it then has none to report), its recordings' report, then the issues the reader found outside the pages.
+    /// (it then has none to report), what it places beyond any page, its recordings' report, then the issues the reader found outside the pages.
     public static func notebookEntries(of reader: NotabilityNoteReader, recordings: ImportedRecordingsPlan) -> [ImportReportEntry] {
-        (reader.pageCount == nil ? [.pageGeometryUnknown] : []) + recordings.report + reader.issues.map(ImportReportEntry.notabilityReadingIssue)
+        (reader.pageCount == nil ? [.pageGeometryUnknown] : []) + reader.contentBeyondPages + recordings.report
+            + reader.issues.map(ImportReportEntry.notabilityReadingIssue)
     }
 
     public var writtenPageCount: Int { pages.count { page in page.written != nil } }
@@ -80,7 +81,7 @@ public struct NotebookImportReport: Sendable, Equatable {
                  .elementsNotYetConverted, .picturesMovedUnderInk, .animatedPicturesKeptStill, .pictureFilesMissing, .picturesNotDecodable,
                  .recordingFilesMissing, .recordingsNotCopied, .recordingTimingNotKept, .outlineEntriesWithoutPage, .paperRulingNotDrawn, .pageWithoutPaper,
                  .backgroundFileMissing, .pageGeometryUnknown, .textStylesNotKept, .fontsReplaced, .stickyNotesAsTextBoxes, .textBoxesNotPlaced,
-                 .pageWidthAssumed:
+                 .pageWidthAssumed, .pageSizeAdjusted, .pointsFarOutsidePageLeftOut, .strokesBeyondPagesLeftOut, .picturesBeyondPagesLeftOut:
                 self = .kind(kind)
             }
         }

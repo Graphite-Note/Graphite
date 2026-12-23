@@ -53,13 +53,17 @@ enum BandedPNGEncoder {
         let reference: CGImage
     }
 
-    /// Longest side of the reference image and of the decoded thumbnail it is compared with.
-    static let referenceMaximumDimension = 256
+    /// Pixels of the reference image and of the decoded thumbnail it is compared with. A limit for the longest
+    /// side instead left one to five rows of a long thin picture, too few to compare.
+    static let referenceMaximumPixelCount = 256 * 256
     /// Largest difference, out of 255, allowed between the mean colors of matching strips
     /// of the reference and the decoded file. Resampling moves the means by a few levels;
     /// a failed encode (solid black, empty, shifted) moves them by far more.
     private static let maximumStripMeanDifference = 24.0
     private static let comparisonStripCount = 8
+    /// Rows a strip lying across the picture has at least. In fewer, the edge of a dark line that falls into
+    /// another row in one of the two resamplings moves the mean by more than that.
+    private static let minimumRowsPerStrip = 12
 
     /// - Parameter bandImage: The pixels of band `bandIndex`, at `raster.scale`, drawn with
     ///   its first row at the band's first row. Called in order, possibly more than once
@@ -104,11 +108,13 @@ enum BandedPNGEncoder {
         guard let imageSource = CGImageSourceCreateWithData(fileData as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceThumbnailMaxPixelSize: referenceMaximumDimension,
+                kCGImageSourceThumbnailMaxPixelSize: max(reference.width, reference.height),
                 kCGImageSourceShouldCacheImmediately: true
               ] as CFDictionary),
-              let decodedMeans = stripMeans(of: thumbnail), let referenceMeans = stripMeans(of: reference),
-              decodedMeans.count == referenceMeans.count else { return false }
+              // ImageIO rounds the thumbnail's short side its own way (a picture 1,520 by 34 pixels is 5 rows there and 6 here),
+              // so both are compared at the reference's size.
+              let decodedMeans = stripMeans(of: thumbnail, width: reference.width, height: reference.height),
+              let referenceMeans = stripMeans(of: reference, width: reference.width, height: reference.height) else { return false }
         for (decodedStrip, referenceStrip) in zip(decodedMeans, referenceMeans) {
             for (decodedComponent, referenceComponent) in zip(decodedStrip, referenceStrip)
             where abs(decodedComponent - referenceComponent) > maximumStripMeanDifference {
@@ -118,26 +124,28 @@ enum BandedPNGEncoder {
         return true
     }
 
-    /// Mean premultiplied RGBA of horizontal strips, top to bottom.
-    private static func stripMeans(of image: CGImage) -> [[Double]]? {
-        let width = image.width, height = image.height
+    /// Mean premultiplied RGBA of strips of the image drawn `width` by `height` pixels large: horizontal ones,
+    /// top to bottom, or for an image of few rows upright ones, left to right, along its long side.
+    private static func stripMeans(of image: CGImage, width: Int, height: Int) -> [[Double]]? {
         guard width > 0, height > 0, let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                       space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         guard let pixelBytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
-        let stripCount = min(comparisonStripCount, height)
+        let areStripsUpright = height < comparisonStripCount * minimumRowsPerStrip && height < width
+        let stripCount = min(comparisonStripCount, areStripsUpright ? width : height)
         return (0..<stripCount).map { stripIndex in
             // Memory row 0 is the top row of the image.
-            let firstRow = stripIndex * height / stripCount, endRow = (stripIndex + 1) * height / stripCount
+            let rows = areStripsUpright ? 0..<height : (stripIndex * height / stripCount)..<((stripIndex + 1) * height / stripCount)
+            let columns = areStripsUpright ? (stripIndex * width / stripCount)..<((stripIndex + 1) * width / stripCount) : 0..<width
             var componentTotals = [Double](repeating: 0, count: 4)
-            for row in firstRow..<endRow {
-                for column in 0..<width {
+            for row in rows {
+                for column in columns {
                     let pixelOffset = row * width * 4 + column * 4
                     for component in 0..<4 { componentTotals[component] += Double(pixelBytes[pixelOffset + component]) }
                 }
             }
-            let pixelCount = Double(max(1, (endRow - firstRow) * width))
+            let pixelCount = Double(max(1, rows.count * columns.count))
             return componentTotals.map { total in total / pixelCount }
         }
     }
@@ -165,7 +173,7 @@ private final class BandPixelSource {
         self.raster = raster
         self.bandImage = bandImage
         bitmapInfo = raster.isOpaque ? CGImageAlphaInfo.noneSkipLast.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue
-        let referenceScale = Double(BandedPNGEncoder.referenceMaximumDimension) / Double(max(raster.pixelWidth, raster.pixelHeight))
+        let referenceScale = (Double(BandedPNGEncoder.referenceMaximumPixelCount) / (Double(raster.pixelWidth) * Double(raster.pixelHeight))).squareRoot()
         let referenceWidth = max(1, Int((Double(raster.pixelWidth) * min(1, referenceScale)).rounded()))
         let referenceHeight = max(1, Int((Double(raster.pixelHeight) * min(1, referenceScale)).rounded()))
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),

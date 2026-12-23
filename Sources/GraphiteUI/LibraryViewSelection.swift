@@ -6,8 +6,8 @@
  *              the bar over the grid while choosing, and the Mac's highlight, which a plain click moves as in the Finder.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -46,13 +46,13 @@ extension LibraryView {
 
     var selectionHeader: some View {
         let chosenEntries = library.items.filter { entry in selection.isChosen(entry.path) }
-        let shareLocations: [URL]? = chosenEntries.contains(where: \.isDirectory) ? nil : chosenEntries.compactMap { entry in entries.fileLocation(entry.path) }
         return LibrarySelectionHeader(
             content: LibrarySelectionBarContent(chosenCount: selection.chosenCount,
                                                 hasChosenAll: selection.hasChosenAll(listedCount: library.items.count),
-                                                shareLocations: shareLocations),
+                                                canShare: !chosenEntries.isEmpty && !chosenEntries.contains(where: \.isDirectory)),
             actions: LibrarySelectionBarActions(
                 toggleSelectAll: { toggleSelectAll() },
+                share: { actions.shareFiles(chosenPaths) },
                 duplicate: {
                     actions.duplicateItems(chosenPaths)
                     selection.end()

@@ -8,8 +8,8 @@
  *              again after the pages change, and nothing written to the PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -119,6 +119,27 @@ final class MacPDFTextFinderTests: XCTestCase {
         XCTAssertEqual(fixture.finder.statusText, "Not found")
     }
 
+    /// A narrow column breaks a phrase over three lines, and cuts its words.
+    func testAPhraseOverThreeLinesAndAWordCutByAHyphenAreFound() async throws {
+        let fixture = try await makeFixture(pageLines: [["The output of a low", "pass", "filter with one tran-", "sistor and a high-", "pass stage."],
+                                                        ["A transistor, a low pass filter", "and - a dash -", "stage."],
+                                                        ["Both pre-", "and post-tests of a 16-", "bit con-", "verter --", "slow."]], lineSpacing: 24)
+        for (text, found) in [("low pass filter", ["low\npass\nfilter", "low pass filter"]), ("Transistor", ["tran-\nsistor", "transistor"]),
+                              ("high-pass stage", ["high-\npass stage"]), ("highpass", ["high-\npass"]), ("one transistor and", ["one tran-\nsistor and"]),
+                              ("dash stage", []), ("dash - stage", ["dash -\nstage"]), ("16-bit converter", ["16-\nbit con-\nverter"]),
+                              ("pre- and post-tests", ["pre-\nand post-tests"]), ("converter -- slow", ["con-\nverter --\nslow"])] {
+            fixture.finder.search(for: text)
+            waitForTheSearch(of: fixture.finder)
+            var texts: [String] = []
+            for _ in 0..<fixture.finder.matchCount {
+                texts.append(try XCTUnwrap(fixture.finder.currentMatchText))
+                fixture.finder.showMatch(.forward)
+            }
+            XCTAssertEqual(texts, found, text)
+        }
+        XCTAssertFalse(fixture.session.hasUnsavedChanges)
+    }
+
     func testStraightQuotationMarksFindCurlyOnes() async throws {
         let fixture = try await makeFixture(pageLines: [["We don’t call it “gain” (‘slope’).", "It doesn't matter."]], lineSpacing: 24)
         for (text, found) in [("don't", "don’t"), ("\"gain\"", "“gain”"), ("'slope'", "‘slope’"), ("doesn't", "doesn't"), ("don’t", "don’t")] {
@@ -193,6 +214,16 @@ final class MacPDFTextFinderTests: XCTestCase {
         XCTAssertEqual(fixture.view.highlightedSelections?.count, 4)
         XCTAssertEqual(otherFinder.matchCount, 2)
         XCTAssertEqual(otherView.highlightedSelections?.count, 2)
+
+        // A match over a line's end is counted once by the search that was interrupted, too.
+        let brokenLines = try await makeFixture(pageLines: [["The low", "pass filter"], ["A low pass", "and a low", "pass"], ["low pass"]], lineSpacing: 24)
+        let secondFinder = MacPDFTextFinder(document: brokenLines.session.document, turns: brokenLines.session.searchTurns, view: { nil })
+        addTeardownBlock { secondFinder.clear() }
+        brokenLines.finder.search(for: "low pass")
+        secondFinder.search(for: "filter")
+        try await waitUntil("both searches end") { brokenLines.finder.progress == .finished && secondFinder.progress == .finished }
+        XCTAssertEqual(brokenLines.finder.matchCount, 4)
+        XCTAssertEqual(secondFinder.matchCount, 1)
 
         // The pages changed: both search again. One is closed before it ends, and the other still ends.
         fixture.finder.documentTextDidChange()
@@ -329,7 +360,7 @@ final class MacPDFTextFinderTests: XCTestCase {
 
     private static func searchField(in view: NSView) -> PDFFindSearchFieldView? {
         if let field = view as? PDFFindSearchFieldView { return field }
-        return view.subviews.lazy.compactMap { subview in searchField(in: subview) }.first
+        return view.subviews.lazy.map { subview in searchField(in: subview) }.first { found in found != nil } ?? nil
     }
 
     func testEveryMatchOfASingleLetterIsHighlightedOnceTheSearchEnds() async throws {

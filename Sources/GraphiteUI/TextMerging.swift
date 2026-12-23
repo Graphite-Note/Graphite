@@ -3,10 +3,10 @@
  * -----------------------
  * Layer: UI
  * Description: One text from two that were made from the same older text: what was typed, and what a plugin or a
- *              rename wrote meanwhile.
+ *              rename wrote meanwhile. Where the cursor goes in a text written elsewhere.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -72,6 +72,25 @@ extension TextDifference {
         NSMaxRange(first) <= second.location || first.location >= NSMaxRange(second)
     }
 
+    /// Where `selection` of `oldText` is in `newText`, which differs from it in `change` (`changedRanges`). Another device
+    /// that dated the note and added a line at its end changed nothing between the two: the cursor there stays in its
+    /// text, where from the change taken as one it went to the note's end, and the next key with it.
+    static func selection(_ selection: NSRange, from oldText: NSString, to newText: NSString, changedAt change: ChangedPlace) -> NSRange {
+        let isApart = NSMaxRange(selection) <= change.replacedRange.location || selection.location >= NSMaxRange(change.replacedRange)
+        // Both with one line break more: a last line that another one was added below, or taken from, is then the same line.
+        let lineBreak = [oldText, newText].contains { text in text.range(of: "\r\n").location != NSNotFound } ? "\r\n" : "\n"
+        let places = isApart ? [change]
+            : changedPlaces(from: oldText.appending(lineBreak) as NSString, to: newText.appending(lineBreak) as NSString, tellsGrownLines: true)
+        // From the last place to the first, so each still has its range of the older text.
+        let moved = places.reversed().reduce(selection) { movedSelection, place in
+            let editedRange = NSRange(location: place.replacedRange.location, length: place.replacementRange.length)
+            return TextRangeMapping.insertionTarget(movedSelection, through: CharacterEdit(
+                editedRange: editedRange, changeInLength: place.replacementRange.length - place.replacedRange.length))
+        }
+        let start = min(moved.location, newText.length)
+        return NSRange(location: start, length: min(NSMaxRange(moved), newText.length) - start)
+    }
+
     // MARK: Places
 
     /// The most lines compared one by one, both texts together. More lines than these between the first and the last
@@ -80,7 +99,9 @@ extension TextDifference {
 
     /// Where `newText` differs from `oldText`, in order, narrowed to the characters that changed. Lines beside each other
     /// are one place when others came or went among them.
-    static func changedPlaces(from oldText: NSString, to newText: NSString) -> [ChangedPlace] {
+    /// - Parameter tellsGrownLines: Whether a line that only got text at one end, beside lines that came or went, is a place
+    ///   of its own (`isOneLine`). That is a guess: good enough for where a cursor goes, not for joining two texts.
+    static func changedPlaces(from oldText: NSString, to newText: NSString, tellsGrownLines: Bool = false) -> [ChangedPlace] {
         guard let wholeChange = changedRanges(from: oldText, to: newText) else { return [] }
         // Compared as `NSString`, by their characters: Swift's strings are equal in either form of an accent.
         let oldLines = lines(of: oldText), newLines = lines(of: newText)
@@ -90,7 +111,8 @@ extension TextDifference {
         guard oldEnd + newEnd - 2 * firstLine <= maximumLinesCompared else { return [wholeChange] }
 
         let oldStarts = lineStarts(of: oldLines), newStarts = lineStarts(of: newLines)
-        return changedBlocks(from: oldLines[firstLine..<oldEnd], to: newLines[firstLine..<newEnd]).compactMap { oldBlock, newBlock in
+        let blocks = changedBlocks(from: oldLines[firstLine..<oldEnd], to: newLines[firstLine..<newEnd], tellsGrownLines: tellsGrownLines)
+        return blocks.compactMap { oldBlock, newBlock in
             let oldRange = NSRange(oldStarts[oldBlock.lowerBound]..<oldStarts[oldBlock.upperBound])
             let newRange = NSRange(newStarts[newBlock.lowerBound]..<newStarts[newBlock.upperBound])
             guard let change = changedRanges(from: oldText.substring(with: oldRange) as NSString,
@@ -101,7 +123,8 @@ extension TextDifference {
 
     /// The lines that changed, by their numbers in each text. As many lines as before were each changed by themselves,
     /// as the links of a list are by a rename.
-    private static func changedBlocks(from oldLines: ArraySlice<NSString>, to newLines: ArraySlice<NSString>) -> [(old: Range<Int>, new: Range<Int>)] {
+    private static func changedBlocks(from oldLines: ArraySlice<NSString>, to newLines: ArraySlice<NSString>,
+                                      tellsGrownLines: Bool) -> [(old: Range<Int>, new: Range<Int>)] {
         var removedLines = IndexSet(), insertedLines = IndexSet()
         for change in Array(newLines).difference(from: Array(oldLines)) {
             switch change {
@@ -118,12 +141,32 @@ extension TextDifference {
             if oldLine - firstOldLine == newLine - firstNewLine {
                 for (old, new) in zip(firstOldLine..<oldLine, firstNewLine..<newLine) { blocks.append((old..<old + 1, new..<new + 1)) }
             } else {
-                blocks.append((firstOldLine..<oldLine, firstNewLine..<newLine))
+                var oldBlock = firstOldLine..<oldLine, newBlock = firstNewLine..<newLine
+                var linesAfter: [(old: Range<Int>, new: Range<Int>)] = []
+                if tellsGrownLines {
+                    while let old = oldBlock.first, let new = newBlock.first, isOneLine(oldLines[old], newLines[new]) {
+                        blocks.append((old..<old + 1, new..<new + 1))
+                        oldBlock = oldBlock.dropFirst(); newBlock = newBlock.dropFirst()
+                    }
+                    while let old = oldBlock.last, let new = newBlock.last, isOneLine(oldLines[old], newLines[new]) {
+                        linesAfter.insert((old..<old + 1, new..<new + 1), at: 0)
+                        oldBlock = oldBlock.dropLast(); newBlock = newBlock.dropLast()
+                    }
+                }
+                if !oldBlock.isEmpty || !newBlock.isEmpty { blocks.append((oldBlock, newBlock)) }
+                blocks += linesAfter
             }
             // The line after them is the same in both.
             oldLine += 1; newLine += 1
         }
         return blocks
+    }
+
+    /// Whether a line is another one with text put in, or taken away, at its start or its end.
+    private static func isOneLine(_ line: NSString, _ otherLine: NSString) -> Bool {
+        let texts = [line, otherLine].map { text in (text as String).trimmingCharacters(in: .newlines) }
+        guard let shorter = texts.min(by: { first, second in first.utf16.count < second.utf16.count }), !shorter.isEmpty else { return false }
+        return texts.allSatisfy { text in text.hasPrefix(shorter) || text.hasSuffix(shorter) }
     }
 
     /// The lines, each with its line break.

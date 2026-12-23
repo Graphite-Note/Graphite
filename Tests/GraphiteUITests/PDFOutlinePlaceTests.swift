@@ -6,10 +6,11 @@
  *              only the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
+import GraphiteApple
 import GraphiteTestSupport
 import PDFKit
 import XCTest
@@ -55,13 +56,14 @@ final class PDFOutlinePlaceTests: XCTestCase {
         return location
     }
 
-    func testAnOutlineEntryShowsThePlaceItNames() async throws {
-        let location = try makePDF(destinations: [
-            ("1.2 Low on the page", "4 0 R /XYZ 72 400 null"), ("1.3 Without a side", "4 0 R /XYZ null 500 null"), ("2 The page", "4 0 R /Fit"),
-            ("Page 2", "4 0 R /XYZ 0 400 null"), ("3 On a turned page", "5 0 R /XYZ 300 700 null"), ("4 Damaged", "4 0 R /XYZ 72 9000 null"),
-            ("5 On a cropped page", "7 0 R /XYZ 72 400 null"), ("6 On a cropped, turned page", "8 0 R /XYZ 300 600 null"),
-        ])
-        let session = try await PDFSession.open(location)
+    private struct Fixture {
+        let session: PDFSession
+        let viewer: PDFSessionViewer
+        let view: GraphiteMacPDFView
+    }
+
+    private func makeFixture(destinations: [(title: String, destination: String)]) async throws -> Fixture {
+        let session = try await PDFSession.open(try makePDF(destinations: destinations))
         let viewer = PDFSessionViewer()
         session.use(viewer)
         let view = GraphiteMacPDFView(frame: CGRect(x: 0, y: 0, width: 400, height: 260))
@@ -73,39 +75,74 @@ final class PDFOutlinePlaceTests: XCTestCase {
         addTeardownBlock { @MainActor in window.close() }
         view.layoutSubtreeIfNeeded()
         viewer.view = view
+        return Fixture(session: session, viewer: viewer, view: view)
+    }
 
-        /// The place at the top of the view after the entry was chosen, measured down its page as shown.
-        func distanceDownThePage(ofEntry entryIndex: Int) async throws -> (pageIndex: Int, distance: CGFloat) {
-            session.go(to: 0, in: viewer)
-            let entry = session.outlineEntries[entryIndex]
-            session.go(to: entry, in: viewer)
-            view.needsLayout = true
-            view.layoutSubtreeIfNeeded()
-            for _ in 0..<5 { await Task.yield() }
-            XCTAssertNil(viewer.linkedPlaceRequest)
-            let pageIndex = try XCTUnwrap(entry.pageIndex)
-            let page = try XCTUnwrap(session.document.page(at: pageIndex))
-            let pageFrame = view.convert(page.bounds(for: .cropBox), from: page)
-            return (session.currentPageIndex, (pageFrame.maxY - view.bounds.maxY) / view.scaleFactor)
-        }
+    /// The place at the top of the view after the entry was chosen, measured down its page as shown.
+    private func distanceDownThePage(ofEntry entryIndex: Int, in fixture: Fixture) async throws -> (pageIndex: Int, distance: CGFloat) {
+        let session = fixture.session, view = fixture.view
+        session.go(to: 0, in: fixture.viewer)
+        let entry = session.outlineEntries[entryIndex]
+        session.go(to: entry, in: fixture.viewer)
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertNil(fixture.viewer.linkedPlaceRequest)
+        let pageIndex = try XCTUnwrap(entry.pageIndex)
+        let page = try XCTUnwrap(session.document.page(at: pageIndex))
+        let pageFrame = view.convert(page.bounds(for: .cropBox), from: page)
+        return (session.currentPageIndex, (pageFrame.maxY - view.bounds.maxY) / view.scaleFactor)
+    }
+
+    /// PDFKit gives only the page of an entry that names a height, a rectangle or an upright edge.
+    func testAnEntryThatNamesAHeightOrARectangleShowsItFromItsTop() async throws {
+        let fixture = try await makeFixture(destinations: [
+            ("1 A height", "4 0 R /FitH 400"), ("2 A rectangle", "4 0 R /FitR 72 100 300 500"), ("3 An upright edge", "4 0 R /FitV 72"),
+            ("4 No height", "4 0 R /FitH null"), ("5 An upright edge of a turned page", "5 0 R /FitV 300"),
+        ])
         // The first asks for a page laid out for the first time.
-        _ = try await distanceDownThePage(ofEntry: 0)
-        let lowOnThePage = try await distanceDownThePage(ofEntry: 0)
+        _ = try await distanceDownThePage(ofEntry: 0, in: fixture)
+        for (entryIndex, expectedDistance) in [(0, 400), (1, 300), (4, 300)] as [(Int, CGFloat)] {
+            let shown = try await distanceDownThePage(ofEntry: entryIndex, in: fixture)
+            XCTAssertEqual(shown.distance, expectedDistance, accuracy: 4, fixture.session.outlineEntries[entryIndex].label)
+        }
+        for entryIndex in [2, 3] {
+            let shown = try await distanceDownThePage(ofEntry: entryIndex, in: fixture)
+            XCTAssertEqual(shown.pageIndex, 1)
+            XCTAssertLessThan(abs(shown.distance), 20, fixture.session.outlineEntries[entryIndex].label)
+        }
+        // The file's first entry is no longer the outline's: it is not taken for the one now in its place.
+        fixture.session.document.outlineRoot?.child(at: 0)?.removeFromParent()
+        let item = try XCTUnwrap(fixture.session.document.outlineRoot?.child(at: 0)), page = try XCTUnwrap(item.destination?.page)
+        XCTAssertNil(PDFOutlineFilePlace.point(ofEntryAt: [0], labelled: item.label, on: page, in: fixture.session.document))
+        XCTAssertFalse(fixture.session.hasUnsavedChanges, "Going to a place changes nothing in the PDF.")
+    }
+
+    func testAnOutlineEntryShowsThePlaceItNames() async throws {
+        let fixture = try await makeFixture(destinations: [
+            ("1.2 Low on the page", "4 0 R /XYZ 72 400 null"), ("1.3 Without a side", "4 0 R /XYZ null 500 null"), ("2 The page", "4 0 R /Fit"),
+            ("Page 2", "4 0 R /XYZ 0 400 null"), ("3 On a turned page", "5 0 R /XYZ 300 700 null"), ("4 Damaged", "4 0 R /XYZ 72 9000 null"),
+            ("5 On a cropped page", "7 0 R /XYZ 72 400 null"), ("6 On a cropped, turned page", "8 0 R /XYZ 300 600 null"),
+        ])
+        let session = fixture.session
+        // The first asks for a page laid out for the first time.
+        _ = try await distanceDownThePage(ofEntry: 0, in: fixture)
+        let lowOnThePage = try await distanceDownThePage(ofEntry: 0, in: fixture)
         XCTAssertEqual(lowOnThePage.pageIndex, 1)
         XCTAssertEqual(lowOnThePage.distance, 400, accuracy: 4)
-        let withoutASide = try await distanceDownThePage(ofEntry: 1)
+        let withoutASide = try await distanceDownThePage(ofEntry: 1, in: fixture)
         XCTAssertEqual(withoutASide.distance, 300, accuracy: 4)
-        let onATurnedPage = try await distanceDownThePage(ofEntry: 4)
+        let onATurnedPage = try await distanceDownThePage(ofEntry: 4, in: fixture)
         XCTAssertEqual(onATurnedPage.pageIndex, 2)
         XCTAssertEqual(onATurnedPage.distance, 300, accuracy: 4)
-        let onACroppedPage = try await distanceDownThePage(ofEntry: 6)
+        let onACroppedPage = try await distanceDownThePage(ofEntry: 6, in: fixture)
         XCTAssertEqual(onACroppedPage.pageIndex, 4)
         XCTAssertEqual(onACroppedPage.distance, 300, accuracy: 4)
-        let onACroppedTurnedPage = try await distanceDownThePage(ofEntry: 7)
+        let onACroppedTurnedPage = try await distanceDownThePage(ofEntry: 7, in: fixture)
         XCTAssertEqual(onACroppedTurnedPage.pageIndex, 5)
         XCTAssertEqual(onACroppedTurnedPage.distance, 250, accuracy: 4)
         for entryIndex in [2, 3, 5] {
-            let pageAlone = try await distanceDownThePage(ofEntry: entryIndex)
+            let pageAlone = try await distanceDownThePage(ofEntry: entryIndex, in: fixture)
             XCTAssertEqual(pageAlone.pageIndex, 1)
             XCTAssertLessThan(abs(pageAlone.distance), 20, "\(session.outlineEntries[entryIndex].label) shows its page from the top.")
         }

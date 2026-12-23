@@ -73,4 +73,30 @@ final class BaseFilterLineEditingTests: XCTestCase {
         XCTAssertNil(BaseFilterCondition.starting(on: .note("status"), kind: .text).value(typed: " ", kind: .text))
         XCTAssertEqual(BaseFilterCondition(property: .file("tags"), filterOperator: .hasTag).value(typed: "#book", kind: .tag), .text("book"))
     }
+
+    /// The calendar shows today as chosen for a new date condition, which was left out as unfinished without a tap on another day.
+    func testADateConditionTakesTheDayItsCalendarShows() throws {
+        let today = try XCTUnwrap(BaseFilterDay.date(from: "2026-12-22"))
+        let new = BaseFilterCondition(property: .note("due"), filterOperator: .isLess)
+        XCTAssertNil(new.comparedDay)
+        XCTAssertEqual(new.value(leavingPageWithTyped: "", kind: .date, shownDay: today), .date("2026-12-22"))
+        XCTAssertNil(new.value(leavingPageWithTyped: "", kind: .text, shownDay: today))
+
+        let chosen = BaseFilterCondition(property: .note("due"), filterOperator: .isLess, value: .date("2026-12-01"))
+        XCTAssertNil(chosen.value(leavingPageWithTyped: "", kind: .date, shownDay: today), "A day chosen before stays.")
+    }
+
+    /// Obsidian's filter editor writes a day as text and has conditions this page does not offer; the calendar showed today
+    /// for them, and no condition was ticked.
+    func testAConditionWrittenByObsidianShowsItsOwnDayAndComparison() throws {
+        let day = try XCTUnwrap(BaseFilterDay.date(from: "2026-12-01"))
+        let notOnDay = try XCTUnwrap(BaseFilterCondition(expressionText: #"due != "2026-12-01""#))
+        XCTAssertEqual(notOnDay.comparedDay, day)
+        XCTAssertEqual(notOnDay.offeredOperators(kind: .date).first, .isNotEqual)
+        XCTAssertEqual(try XCTUnwrap(BaseFilterCondition(expressionText: #"due < "2026-12-01T10:30""#)).comparedDay, day)
+        XCTAssertNil(try XCTUnwrap(BaseFilterCondition(expressionText: #"due == "soon""#)).comparedDay)
+
+        let offered = BaseFilterOperator.operators(for: .date, isNoteProperty: true)
+        XCTAssertEqual(BaseFilterCondition(property: .note("due"), filterOperator: .isLess).offeredOperators(kind: .date), offered)
+    }
 }

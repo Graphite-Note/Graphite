@@ -7,8 +7,8 @@
  *              them. Deleting several asks once, where deleting one would ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -77,7 +77,9 @@ extension WorkspaceModel {
     private func reportingEveryProblem(ofEach paths: [VaultPath], _ work: (VaultPath) async -> Void) async {
         var latestMessage = errorMessage
         var messages: [String] = []
+        let vaultOfItems = store
         for path in paths {
+            guard store === vaultOfItems else { break } // Another vault was opened meanwhile, where the paths are other items'.
             await work(path)
             guard let message = errorMessage, message != latestMessage else { continue }
             latestMessage = message

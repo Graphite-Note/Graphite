@@ -6,8 +6,8 @@
  *              text the document takes as the box when typing ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -32,6 +32,8 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
     private let typingUndoManager = UndoManager()
     /// The page typed on, to tell when another device's version of it took its place.
     private weak var typedPage: PDFPage?
+    /// The annotation hidden while its box is typed in; nil for a new box.
+    private var hiddenAnnotation: PDFAnnotation?
     /// The zoom the text view's sizes are at.
     private var scale: CGFloat = 1
     /// The looks new text takes where the box has none yet.
@@ -77,7 +79,7 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         scale = max(pdfView.scaleFactor, 0.01)
         showText()
         place()
-        setBoxAnnotationHidden(true)
+        hideBoxAnnotation()
         pdfView.window?.makeFirstResponder(textView)
         if let viewPoint {
             let characterIndex = textView.characterIndexForInsertion(at: textView.convert(viewPoint, from: pdfView))
@@ -131,7 +133,7 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
                 showText()
                 place()
             }
-            setBoxAnnotationHidden(true)
+            hideBoxAnnotation()
         }
         // With the PDF on both sides of a split its pages are shown again, in a new document view.
         if let documentView = pdfView?.documentView, textView.superview !== documentView {
@@ -223,25 +225,33 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         do { try session.commitTextBox(box, in: step, typingContinues: typingContinues) }
         catch { session.reportFailedChange(error) }
         // The commit put a new annotation in the box's place, which shows under the text view.
-        if typingContinues { setBoxAnnotationHidden(true) }
+        if typingContinues { hideBoxAnnotation() }
     }
 
     /// Commits the box, unless it is gone from its page, and takes the text view away.
     func end(keepingText: Bool = true) {
         if keepingText { commit() }
         session.unregisterPendingInkRecordWriter(for: self)
-        setBoxAnnotationHidden(false)
+        showBoxAnnotation()
         textView.delegate = nil
         if pdfView?.window?.firstResponder === textView { pdfView?.window?.makeFirstResponder(pdfView) }
         textView.removeFromSuperview()
     }
 
-    /// Hides or shows the annotation that draws the box on the page, found by the box's name.
-    private func setBoxAnnotationHidden(_ isHidden: Bool) {
-        guard let page = step.page.page else { return }
-        for annotation in page.annotations where PDFTextBox(annotation: annotation)?.name == box.name {
-            if annotation.shouldDisplay == isHidden { annotation.shouldDisplay = !isHidden }
-        }
+    /// Hides the annotation that draws the box on the page: the box as the document has it, which may have no name yet
+    /// (`PDFTextBoxSelection`). One its application hid stays as it is.
+    private func hideBoxAnnotation() {
+        let annotation = step.page.page.flatMap { page in step.after?.reference(onPageAt: 0).annotation(among: page.annotations) }
+        guard annotation !== hiddenAnnotation else { return }
+        showBoxAnnotation()
+        guard let annotation, annotation.shouldDisplay else { return }
+        annotation.setHiddenWhileTypedIn(true)
+        hiddenAnnotation = annotation
+    }
+
+    private func showBoxAnnotation() {
+        hiddenAnnotation?.setHiddenWhileTypedIn(false)
+        hiddenAnnotation = nil
     }
 }
 

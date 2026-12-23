@@ -26,14 +26,15 @@ extension Math {
       }
     }
 
-    var level: Level
+    /// Graphite patch 27: nil, at the end of a group in braces, goes back to the style the list around it began in.
+    var level: Level?
 
     init(_ style: Style) {
       self.level = style.level
       super.init(style)
     }
 
-    init(level: Level = .display) {
+    init(level: Level? = .display) {
       self.level = level
       super.init(type: .style)
     }

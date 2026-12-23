@@ -170,7 +170,7 @@ public struct FileProviderConflictVersions: ConflictVersionStore {
 
     /// Whether the file's contents are not on the device (`SF_DATALESS`). Reading the flag
     /// reads metadata only.
-    private static func isPlaceholder(_ location: URL) -> Bool {
+    public static func isPlaceholder(_ location: URL) -> Bool {
         var fileStatus = stat()
         guard lstat(location.path, &fileStatus) == 0 else { return false }
         return fileStatus.st_flags & UInt32(SF_DATALESS) != 0

@@ -6,8 +6,8 @@
  *              document the import writes owns its pages and PDFKit writes their thousands of strokes in linear time.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
@@ -28,7 +28,10 @@ import NotebookImport
 struct ImportedPaperDocument {
     private let papers = PDFDocument()
     private var backgrounds: ImportedBackgroundPages
+    private var textAhead = ImportedFlowingTextAhead()
     private(set) var pageIndexBySourcePageNumber: [Int: Int] = [:]
+    /// The pages that got plain paper because their own background could not be read.
+    private(set) var pageIndexesWithoutTheirBackground: Set<Int> = []
 
     init(sourceFiles: any ImportSourceFiles) {
         backgrounds = ImportedBackgroundPages(sourceFiles: sourceFiles)
@@ -38,7 +41,12 @@ struct ImportedPaperDocument {
     /// the PDF's bookmarks follow the pages' order.
     mutating func add(paperOf plan: ImportedPagePlan) throws {
         let pageIndex = papers.pageCount
-        papers.insert(try backgrounds.page(for: plan, pageIndex: pageIndex), at: pageIndex)
+        var textAhead = textAhead
+        textAhead.add(pageOf: plan)
+        let paper = try backgrounds.paper(for: plan, pageIndex: pageIndex) { textAhead.runsOnTheLastPage() }
+        self.textAhead = textAhead
+        if paper.replacesUnreadableBackground { pageIndexesWithoutTheirBackground.insert(pageIndex) }
+        papers.insert(paper.page, at: pageIndex)
         pageIndexBySourcePageNumber[plan.sourcePageNumber] = pageIndex
         if plan.isBookmarked {
             try PDFPageManager.apply(.bookmark(page: pageIndex, label: PDFPageManager.bookmarkLabelPrefix + "\(pageIndex + 1)"), to: papers)

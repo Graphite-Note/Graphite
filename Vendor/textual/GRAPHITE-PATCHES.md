@@ -257,3 +257,51 @@ Tests: `ReadingSelectAllTests.testTheKeysThatScrollDoSoFromATextAndFromTheWholeN
 `Sources/Textual/StructuredText/Style/CodeBlockProxy.swift`: public `text` gives a code block style the code as it is written, without the fences. Upstream's `copyToPasteboard()` writes the pasteboard itself, and a block inside a list with the list's marker and indentation. Graphite's Copy button uses it (`ReadingCodeCopyButton`).
 
 Tests: `ReadingCodeCopyButtonTests`.
+
+## 52. A box in its own colors
+
+`Sources/Textual/Internal/Attachment/MathAttachment.swift` (`hasColors(_:)`), `DisplayMathRendering.swift`: a formula with a `\bbox` is drawn with the formula's own colors, as one with `\color` or `\textcolor` is. `\bbox[yellow]{x}` alone was drawn without its background, and the border of `\bbox[border: 1px solid red]{x}` in the text color.
+
+Tests: `FormulasDrawnAsMathJaxTests.testABoxWithoutAColorCommandIsDrawnInItsColors`.
+
+## 53. A selection follows the text
+
+`Sources/Textual/Internal/TextInteraction/Shared/TextLayout/LiveTextLayoutCollection.swift`, `TextLayoutCollection+Positioning.swift`, `Internal/TextFragment/TextFragment.swift`:
+
+- A line's runs, and the slices of a run, are in the order of the text. SwiftUI gives them from left to right, while positions, ranges and the drawing of a selection take a later one for later text, so a selection in Arabic or Hebrew was drawn with no width and copied nothing, and double-clicking a word stopped Debug builds on the assert of `TextRange`. Lines without such text are not sorted.
+- A text is a fragment when its first line *with text* says so. Code that begins with an empty line could not be selected, and a copy left it out.
+- The empty line after a last line break has the place its line fragment names. It had the place of the first character of the line before it, so a copy of the whole block ended there.
+- The word before the start of a block is looked for from the end of the block before it; a last word of one letter was passed over.
+
+Tests: `ReadingSelectionTextTests.testTextFromRightToLeftIsSelectedAndCopied`, `testEmptyLinesAtTheEdgesKeepTheTextWhole`, `testTheWordBeforeAParagraphMayBeOneLetter`.
+
+## 54. A copy keeps empty cells, and a formula it begins in
+
+`Sources/Textual/Internal/Formatting/Formatter.swift`, `Internal/Attachment/MathAttachment.swift` and `ReadingHighlight.swift` (`wholeFormula`):
+
+- A copied table has every cell in the column its presentation intent names. An empty cell has no run (patch 8), so the values after it were copied under the heading to their left, in the HTML and in the plain text. A selection within one row has only the columns it goes over.
+- A formula drawn in pieces (patch 21) is copied by its first piece. A selection that begins at a later piece now copies the formula too; it was left out.
+
+Tests: `ReadingSelectionTextTests.testACopiedTableKeepsItsEmptyCells`, `testASelectionThatBeginsInsideAFormulaCopiesIt`.
+
+## 55. A copy has a link in one piece, and a formula as it is written
+
+`Sources/Textual/Internal/Formatting/Formatter.swift` (`StyledInlineNode`): the runs of one link, or of one style, are written inside it once, the style that goes over the most runs outermost. Each run was written by itself, so a link that holds code or a formula was copied as several links side by side. Runs of code side by side are one piece of code: text read aloud has attributes of its own for each word.
+
+`Sources/Textual/MarkdownParser/SyntaxExtension.swift` (`math(drawnAs:)`), `Internal/Attachment/MathAttachment.swift` (`writtenFormula`): a host that draws a formula from other LaTeX than was written gives the function that makes it. The text keeps what was written, and a copy has that. Upstream has one LaTeX for both.
+
+Tests: `ReadingSelectionTextTests.testALinkOrBoldTextIsCopiedInOnePiece`, `testCodeWithAttributesInItIsCopiedInOnePiece`, `testAFormulaIsCopiedAsItIsWritten`.
+
+## 56. A line may end at a star after a command
+
+`Sources/Textual/Internal/Attachment/InlineMathLineBreaks.swift` (`commandsWithAStar`): the star of `2\pi*r` is an operator a line may end after. It was read as part of the command's name, as the star of `\operatorname*` is.
+
+Tests: `AppProjectTextualPatchTests.testInlineMathBreaksAfterOperatorsAndRelationsAtItsOuterLevelOnly`.
+
+## 57. Formulas that end in a line break, and formulas too large for a picture
+
+`Sources/Textual/Internal/MarkdownParser/PatternTokenizer.swift` (`mathInline`): a backslash takes the character after it, so `$a\\$` is a formula that ends in `\\`. It was shown as source, as the last backslash was taken for one that escapes the dollar.
+
+`Sources/Textual/InlineMathRendering.swift` (`maximumPictureArea`): `metrics(for:fontSize:)` is nil for a formula of more than four million square points, which only a `\rule`, a `\raise` or a `\hspace` of hundreds of em makes. Its picture would take gigabytes.
+
+Tests: `AppProjectTextualPatchTests.testInlineMathNeedsNoSpaceInsideTheDollarsAndNoDigitAfterTheClosingOne`, `FormulasDrawnAsMathJaxTests.testHugeLengthsNeitherStopTheAppNorFillTheMemory`.

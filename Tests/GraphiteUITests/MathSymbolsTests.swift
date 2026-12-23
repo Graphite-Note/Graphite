@@ -6,8 +6,8 @@
  *              the cursor inside the first braces, a space only where a letter follows a command.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -53,6 +53,35 @@ final class MathSymbolsTests: XCTestCase {
         XCTAssertEqual(result.text, "$\\alpha x$")
         XCTAssertEqual(result.cursor, 8, "After the space, where x follows.")
         XCTAssertEqual(apply(alpha, to: "$2$", selection: NSRange(location: 1, length: 0)).text, "$\\alpha2$", "No space before a digit.")
+    }
+
+    /// What typing `key` right after the key's `\\alpha` in `$…$` leaves; the text as typed when no space is needed.
+    private func typing(_ key: String, afterAlphaIn written: inout WrittenMathCommand, note: String = "$\\alpha$", at location: Int = 7) -> String {
+        let source = note as NSString
+        let range = NSRange(location: location, length: 0)
+        let edit = written.typingEdit(replacing: range, with: key, in: source) ?? MarkdownTextEdit(range: range, replacement: key, selectionAfter: range)
+        return source.replacingCharacters(in: edit.range, with: edit.replacement)
+    }
+
+    /// `x` typed right after the key's `\\alpha` made `\\alphax`, which no renderer knows.
+    func testALetterTypedRightAfterAKeysCommandGetsASpaceAndNothingElseDoes() throws {
+        let alpha = try XCTUnwrap(MathSymbol.greekLetters.first { symbol in symbol.name == "Alpha" })
+        var written = WrittenMathCommand()
+        XCTAssertEqual(typing("x", afterAlphaIn: &written), "$\\alphax$", "A command typed by hand is left alone.")
+        written.remember(.insertMath(alpha))
+        XCTAssertEqual(typing("x", afterAlphaIn: &written), "$\\alpha x$")
+        XCTAssertEqual(typing("x", afterAlphaIn: &written), "$\\alphax$", "Only the first key after it.")
+        for key in ["$", "_", "2", " ", "}", "xy"] {
+            written.remember(.insertMath(alpha))
+            XCTAssertEqual(typing(key, afterAlphaIn: &written), "$\\alpha\(key)$")
+        }
+        written.remember(.insertMath(alpha))
+        XCTAssertEqual(typing("x", afterAlphaIn: &written, note: "$\\alpha$ and", at: 12), "$\\alpha$ andx", "Typed elsewhere.")
+        written.remember(.insertMath(alpha))
+        written.remember(.bold)
+        XCTAssertEqual(typing("x", afterAlphaIn: &written), "$\\alphax$", "Another command came between.")
+        written.remember(.insertMath(.squareRoot))
+        XCTAssertEqual(typing("x", afterAlphaIn: &written), "$\\alphax$")
     }
 
     func testTheRowHasTheSymbolsAskedForAndEachWritesALatexCommand() {

@@ -5,8 +5,8 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.6
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -102,10 +102,21 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private var filteredTree: FilteredFileTree?
     private var shownFilter = FilteredFileTree.Filter()
     /// The workspace's latest state while filtering, applied to the tree once the filter is cleared.
-    private var stateWhileFiltering: State?
-    /// A folder revealed (`revealFolder`) or picked in the tree, which stays selected until another file opens, so
-    /// Return, Delete and Copy act on it after it unfolds and the tree lists its rows again.
-    private var folderKeptSelected: VaultPath?
+    var stateWhileFiltering: State?
+    /// What the person picked last: the rows chosen in the tree, a folder revealed (`revealFolder`), or another file they
+    /// opened. While the tree has the keyboard nothing else is ever highlighted (`showHighlight`), as its keys act on the
+    /// highlight: with the open file's row highlighted in place of one deleted, moved or folded away, the next ⌘⌫ deleted
+    /// that file.
+    var pickedPaths: [VaultPath] = []
+    /// Where the highlight was last, from which the arrow keys go on once nothing is highlighted.
+    var rowLastHighlighted: Int?
+    /// The rename or move made last, for the items picked to be found under their new paths.
+    var latestMove: (path: VaultPath, newPath: VaultPath)?
+    /// The vault the picked paths are of, and the tab that showed the open file: gone, it was closed.
+    weak var storeOfPickedPaths: VaultStore?
+    var tabOfOpenFile: UUID?
+    /// The save of the items being dragged, with what stopped it.
+    private var saveOfDraggedItems: Task<(any Error)?, Never>?
     private(set) var rootNodes: [FileTreeNode] = []
     /// Every node listed, by path, so a listing reuses the nodes already made.
     private(set) var nodesByPath: [VaultPath: FileTreeNode] = [:]
@@ -124,7 +135,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private var foldersToListAgain: Set<VaultPath> = []
     /// Set while the tree expands, folds or selects rows itself, so the delegate does not
     /// take that for the person's doing.
-    private var isApplyingState = false
+    var isApplyingState = false
     /// A file to show once the folders above it are listed.
     private var pendingReveal: VaultPath?
 
@@ -186,12 +197,12 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
             return
         }
         if filteredTree != nil {
-            if newState.selection != (stateWhileFiltering ?? state).selection { folderKeptSelected = nil }
+            openFileChanged(from: (stateWhileFiltering ?? state).selection, to: newState.selection)
             stateWhileFiltering = newState
-            return selectOpenFile()
+            return showHighlight()
         }
         guard newState != state, let outlineView else { return }
-        if newState.selection != state.selection { folderKeptSelected = nil }
+        openFileChanged(from: state.selection, to: newState.selection)
         let previousState = state
         state = newState
         isApplyingState = true
@@ -207,7 +218,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         } else if newState.folderListingVersions != previousState.folderListingVersions {
             listAgain(foldersChangedBetween: previousState.folderListingVersions, and: newState.folderListingVersions)
         }
-        selectOpenFile()
+        showHighlight()
         publishKeyboardSelection()
     }
 
@@ -298,6 +309,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
 
     /// Lists a folder's contents in the background, and shows them once they differ.
     private func list(_ node: FileTreeNode) {
+        let workspace = workspace
         guard let store = workspace.store else { return }
         guard foldersBeingListed.insert(node.path).inserted else {
             foldersToListAgain.insert(node.path)
@@ -307,7 +319,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         Task { [weak self] in
             defer { self?.listingEnded(of: node) }
             do {
-                let listedEntries = try await store.children(of: node.path, sortedBy: sortOrder)
+                let listedEntries = try await workspace.childrenForFileList(of: node.path, in: store, sortedBy: sortOrder)
                 self?.show(listedEntries, in: node)
             } catch {
                 // A folder another app removed or renamed goes away with its parent's next
@@ -340,7 +352,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         // While filtering, the outline shows the filter's own nodes and has no row of this folder.
         if filteredTree == nil { outlineView.showRows(of: node, from: previousNodes, to: listing, slidingIn: slidesIn) }
         expandFolders(state.expandedFolders)
-        selectOpenFile()
+        showHighlight()
         revealPendingFile()
         startNamingWaitingFor(node)
     }
@@ -356,32 +368,17 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         }
     }
 
-    private func selectOpenFile() {
-        // Rows chosen together stay chosen while the vault changes around them.
-        guard let outlineView, outlineView.numberOfSelectedRows < 2 else { return }
-        let selection = (stateWhileFiltering ?? state).selection
-        let row = selection.flatMap(shownNode(for:)).map { node in outlineView.row(forItem: node) } ?? -1
-        guard row != outlineView.selectedRow else { return }
-        // A folder revealed or picked stays selected until another file opens.
-        if let folderKeptSelected, let keptNode = shownNode(for: folderKeptSelected), outlineView.row(forItem: keptNode) == outlineView.selectedRow { return }
-        // A folder the person picked stays selected while the open file's row is hidden.
-        if row < 0, let selectedNode = outlineView.item(atRow: outlineView.selectedRow) as? FileTreeNode, selectedNode.entry.isDirectory { return }
-        let wasApplyingState = isApplyingState
-        isApplyingState = true
-        defer { isApplyingState = wasApplyingState }
-        if row >= 0 {
-            outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        } else {
-            outlineView.deselectAll(nil)
-        }
-    }
-
     // MARK: Revealing a file
 
     /// Shows a file's row: the folders above it expand, which the workspace has already
     /// recorded (`revealCurrentFile`), and the row scrolls to the middle once it exists.
     func reveal(_ path: VaultPath) {
         pendingReveal = path
+        // The open file asked for is highlighted again, also after a deletion.
+        if path == (stateWhileFiltering ?? state).selection {
+            pickedPaths = [path]
+            showHighlight()
+        }
         revealPendingFile()
     }
 
@@ -391,7 +388,8 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         guard row >= 0 else { return }
         pendingReveal = nil
         if node.entry.isDirectory, path == workspace.fileTreeContents.revealedFolder {
-            folderKeptSelected = path
+            pickedPaths = [path]
+            latestMove = nil
             let wasApplyingState = isApplyingState
             isApplyingState = true
             outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
@@ -423,7 +421,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         let isNewResult = filteredTree == nil || filter.result != previousFilter.result
         if isNewResult { filteredTree = FilteredFileTree(result: filter.result) }
         filteredTree?.show(filter.expandedFolders, in: outlineView, reloading: isNewResult, previouslyExpanded: previousFilter.expandedFolders)
-        selectOpenFile()
+        showHighlight()
     }
 
     /// The tree's own rows back, with its expanded folders, then whatever changed while filtering.
@@ -438,12 +436,12 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
             stateWhileFiltering = nil
             update(latestState)
         }
-        selectOpenFile()
+        showHighlight()
         revealPendingFile()
     }
 
     /// The node of a row shown: the filter's while it filters, the tree's otherwise.
-    private func shownNode(for path: VaultPath) -> FileTreeNode? {
+    func shownNode(for path: VaultPath) -> FileTreeNode? {
         filteredTree.map { tree in tree.nodesByPath[path] } ?? nodesByPath[path]
     }
 
@@ -544,15 +542,14 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     /// Picking a file opens it, with the mouse or the arrow keys, as a note does in Notes; choosing several opens none.
     func outlineViewSelectionDidChange(_ notification: Notification) {
         publishKeyboardSelection()
-        guard !isApplyingState, let outlineView, outlineView.numberOfSelectedRows == 1,
-              let node = outlineView.item(atRow: outlineView.selectedRow) as? FileTreeNode else { return }
+        guard !isApplyingState, let outlineView else { return }
         // A folder picked stays selected when it unfolds: the tree's next update otherwise put the selection back on
         // the open note, and Return renamed the note instead of the folder.
-        if node.entry.isDirectory {
-            folderKeptSelected = node.path
-            return
-        }
-        guard node.path != workspace.selection else { return }
+        let nodes = chosenNodes()
+        pickedPaths = nodes.map(\.path)
+        latestMove = nil
+        if let row = outlineView.selectedRowIndexes.first { rowLastHighlighted = row }
+        guard nodes.count == 1, let node = nodes.first, !node.entry.isDirectory, node.path != workspace.selection else { return }
         Task { await workspace.open(node.path) }
     }
 
@@ -570,6 +567,13 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         guard !isApplyingState else { return }
         state.expandedFolders.insert(node.path)
         workspace.expandedFolders.insert(node.path)
+    }
+
+    /// The highlight folded away with its folder leaves its place to the row after that folder.
+    func outlineViewItemWillCollapse(_ notification: Notification) {
+        guard let outlineView, let node = notification.userInfo?["NSObject"] as? FileTreeNode else { return }
+        let row = outlineView.row(forItem: node)
+        if row >= 0, pickedPaths.contains(where: { path in path != node.path && path.isInside(node.path) }) { rowLastHighlighted = row + 1 }
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
@@ -602,6 +606,34 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
             pasteboardItem.setString(location.absoluteString, forType: .fileURL)
         }
         return pasteboardItem
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint,
+                     forItems items: [Any]) {
+        saveDraggedItems(items.compactMap { item in (item as? FileTreeNode)?.path })
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint,
+                     operation: NSDragOperation) {
+        let windowNumber = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0)
+        let isTakenByAnotherApp = !operation.isEmpty && NSApp.window(withWindowNumber: windowNumber) == nil
+        Task { await draggedItemsWereLetGo(isTakenByAnotherApp: isTakenByAnotherApp) }
+    }
+
+    /// The drag gives the Finder the files themselves, so their last edits are saved while it is on its way.
+    func saveDraggedItems(_ paths: [VaultPath]) {
+        saveOfDraggedItems = Task { [workspace] in
+            do { try await workspace.saveEditsInEveryWindow(of: paths) } catch { return error }
+            return nil
+        }
+    }
+
+    /// Tells a failed save once the files are with another app. Told at once, its message lay over the window while the drag
+    /// was still on its way to a note or a folder there; a drop in Graphite needs no file.
+    func draggedItemsWereLetGo(isTakenByAnotherApp: Bool) async {
+        let save = saveOfDraggedItems
+        saveOfDraggedItems = nil
+        if isTakenByAnotherApp, let failure = await save?.value { workspace.errorMessage.report(failure) }
     }
 
     /// A drop on a folder moves into it; on a file, into the file's folder, as in Obsidian;

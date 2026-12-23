@@ -23,19 +23,26 @@ package enum ObsidianInlineMarkup {
                                           taskLocation: ((_ lineIndex: Int, _ status: Unicode.Scalar) -> ReadingTasks.Location?)? = nil) -> String {
         // The note's own marker characters are escaped first, so they are not read as
         // markers; `ObsidianMarkdownParser` restores them.
-        var text = ReadingInlineMarking.removingBlockIdentifiers(from: ObsidianComments.removingComments(from: ReadingMarkers.escaping(markdown)))
-        text = ReadingInlineHTML.prepared(text)
+        let textWithoutComments = ReadingInlineMarking.removingBlockIdentifiers(
+            from: ObsidianComments.removingComments(from: ReadingMarkers.escaping(markdown)))
+        // A table written in HTML takes other lines as a Markdown table; the lines around it keep their indices.
+        let textWithTables = HTMLTableSyntax.markdownTablesKeepingLineIndices(in: textWithoutComments)
+        var text = ReadingInlineHTML.prepared(textWithTables.text)
         text = ReadingMathPreparation.displayMathInTableCellsMadeInline(text)
         // A comment removed here can join two lines; the lines that follow no longer have
         // the indices `taskLocation` knows them by, so no task is given a place.
-        let keepsLines = taskLocation != nil && lineCount(of: text) == lineCount(of: markdown)
+        let keepsLines = taskLocation != nil && lineCount(of: textWithoutComments) == lineCount(of: markdown)
+            && lineCount(of: text) == lineCount(of: textWithTables.text)
         let protected = ReadingMathPreparation.protectingMathKeepingLineIndices(in: text)
         text = protected.text
+        let lineIndices = textWithTables.lineIndices.map { indices in
+            protected.lineIndices.compactMap { lineIndex in indices.indices.contains(lineIndex) ? indices[lineIndex] : nil }
+        } ?? protected.lineIndices
         if colorsEnabled { text = ReadingInlineMarking.markingColors(in: text, paletteHexByName: paletteHexByName) }
         text = ReadingLinkTextStyles.marked(in: ReadingInlineMarking.markingHighlights(in: text))
         text = ReadingEmphasisDelimiters.joiningAtPunctuation(in: text)
         return ReadingInlineMarking.markingTasks(in: text,
-                                                 lineIndices: keepsLines ? protected.lineIndices : nil, taskLocation: taskLocation)
+                                                 lineIndices: keepsLines ? lineIndices : nil, taskLocation: taskLocation)
     }
 
     private static func lineCount(of text: String) -> Int {

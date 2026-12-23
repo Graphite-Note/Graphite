@@ -53,6 +53,23 @@ final class VaultCloudNotesTests: XCTestCase {
         XCTAssertEqual(notesStillInTheCloud, [])
     }
 
+    /// A copy of the vault, such as the PostgreSQL Mirror, holds each of its notes, and `.markdown` is a note's extension too.
+    func testNotesOfBothExtensionsAreCopiedWithTheirLinks() async throws {
+        let vault = try TemporaryVault.make(prefix: "CopiedNotesVault", for: self).root
+        for name in ["Paris.md", "Lyon.markdown"] {
+            try Data("---\nnear: \"[[Paris]]\"\n---\n[[Paris]]\n".utf8).write(to: vault.appendingPathComponent(name))
+        }
+        try Data("{}".utf8).write(to: vault.appendingPathComponent("Board.canvas"))
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"))
+        _ = try await index.reconcile(root: vault)
+
+        let revisions = try await index.noteRevisions()
+        XCTAssertEqual(revisions.keys.sorted(), ["Lyon.markdown", "Paris.md"])
+        let links = try await index.resolvedLinks()
+        XCTAssertEqual(links["Lyon.markdown"]?.map(\.destination), [try VaultPath("Paris.md"), try VaultPath("Paris.md")])
+        XCTAssertEqual(links["Lyon.markdown"]?.map(\.isInProperties), [false, true])
+    }
+
     /// Two windows on one vault look for the same notes, and the first one's reading left the other nothing to find.
     func testAnArrivedNoteIsReportedToTheWindowThatLooksSecond() async throws {
         let vault = try TemporaryVault.make(prefix: "CloudNotesVault", for: self).root

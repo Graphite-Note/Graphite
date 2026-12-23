@@ -217,6 +217,8 @@ final class AddOnLibrary {
     /// connection) is a failed connection; "could not save" is for the files on this device.
     static func failure(for error: Error) -> AddOnFailure {
         switch error {
+        case let urlError as URLError where AddOnPackStore.isAboutThisDevicesFiles(urlError):
+            .couldNotSave
         case is URLError:
             .noConnection
         case AddOnPackStore.InstallError.fileDoesNotMatch:

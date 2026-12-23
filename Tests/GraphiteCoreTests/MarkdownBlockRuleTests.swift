@@ -267,7 +267,7 @@ final class MarkdownBlockRuleTests: XCTestCase {
             ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: false, paletteHexByName: [:])
         }
         XCTAssertEqual(prepared("a <!-- hidden --> b"), "a  b")
-        XCTAssertEqual(prepared("x\n<!--\nmany\nlines\n-->\ny"), "x\n\ny")
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "x\n<!--\nmany\nlines\n-->\ny"), [.markdown("x\n\ny")], "Over several lines it goes with the blocks in it.")
         XCTAssertEqual(prepared("line one<br>line two<br/>three<BR />four"),
                        "line one\(ReadingMarkers.lineBreakMarker)line two\(ReadingMarkers.lineBreakMarker)three\(ReadingMarkers.lineBreakMarker)four")
         XCTAssertEqual(prepared("H<sub>2</sub>O and E=mc<sup>2</sup>"), "H\u{2082}O and E=mc\u{00B2}")

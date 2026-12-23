@@ -113,8 +113,11 @@ final class NumberedEquationTests: XCTestCase {
 
     func testInlineMathAndFormulasInTableCellsHaveNoNumbers() {
         // MathJax gives a number only to display math; a table cell draws its formula inline.
-        XCTAssertEqual(ObsidianInlineMarkup.preparedForReading("Inline $x \\tag{1}$ here", colorsEnabled: false, paletteHexByName: [:]), "Inline $x $ here")
-        XCTAssertEqual(ObsidianInlineMarkup.preparedForReading("| $$x \\tag{1}$$ | b |", colorsEnabled: false, paletteHexByName: [:]), "| $x $ | b |")
+        XCTAssertEqual(ObsidianInlineMarkup.preparedForReading("Inline $x \\tag{1}$ here", colorsEnabled: false, paletteHexByName: [:]),
+                       "Inline $x \\\\tag\\{1\\}$ here", "A copy takes it as it is written.")
+        XCTAssertEqual(ObsidianInlineMarkup.preparedForReading("| $$x \\tag{1}$$ | b |", colorsEnabled: false, paletteHexByName: [:]),
+                       "| $x \\\\tag\\{1\\}$ | b |")
+        XCTAssertEqual(ReadingMathPreparation.drawnLatex(of: "x \\tag{1}", isBlock: false), "x ")
     }
 
     func testNumberedFormulaAmongOtherTextIsNotAloneAndTakesItsNumberInline() throws {
@@ -122,7 +125,14 @@ final class NumberedEquationTests: XCTestCase {
         XCTAssertNil(ReadingMathPreparation.numberedEquation(aloneIn: prepared))
         let inlined = ReadingMathPreparation.inliningEquationNumbers(in: prepared)
         XCTAssertFalse(inlined.contains(ReadingMarkers.numberedEquationStartMarker))
-        XCTAssertTrue(inlined.contains("$$ x\\^2  \\\\qquad \\\\text\\{\\(\\}\\\\text\\{1\\}\\\\text\\{\\)\\} $$"), inlined)
+        XCTAssertTrue(inlined.contains("$$ x\\^2 \\\\tag\\{1\\} $$"), inlined)
+        XCTAssertEqual(ReadingMathPreparation.drawnLatex(of: "x^2 \\tag{1}", isBlock: true), "x^2  \\qquad \\text{(}\\text{1}\\text{)}")
+    }
+
+    /// The `$$` of the code was taken for the start of a formula, which ended where the formula after it began.
+    func testAFormulaAfterCodeWithDollarsIsKeptAsItIsWritten() {
+        XCTAssertEqual(ObsidianInlineMarkup.preparedForReading("Write `$$` for $$a*b*c$$ and $d*e*f$", colorsEnabled: false, paletteHexByName: [:]),
+                       "Write `$$` for $$a\\*b\\*c$$ and $d\\*e\\*f$")
     }
 
     func testCodeIsNotAFormula() {

@@ -6,8 +6,8 @@
  *              saved, renamed, moved, duplicated and appended files and new folders, on a real temporary vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -75,6 +75,30 @@ final class ComposedFileNamesTests: XCTestCase {
         XCTAssertNotNil(refusal, "A move never replaces another file.")
         try await store.move(try VaultPath("Other.md"), to: try VaultPath("OTHER.md"))
         XCTAssertEqual(try namesOnDisk(in: vault), composedBytes("Caf\u{E9} 2.md", "OTHER.md"), "A change of capitals alone is a rename of the same file.")
+    }
+
+    /// Mac OS Extended says a name is taken when only its capitals or accents change, by the item itself. The volume's answer is
+    /// given here, the files are real.
+    func testANameChangesInCapitalsAloneOnAVolumeThatSaysItIsTaken() throws {
+        let vault = try TemporaryVault.make(for: self).root
+        func moveWhereEveryTakenNameIsRefused(_ source: String, to destination: String) throws {
+            try ComposedFileNames.moveItem(at: vault.appendingPathComponent(source), to: vault.appendingPathComponent(destination)) { _, _ in EEXIST }
+        }
+        try Data("the note".utf8).write(to: vault.appendingPathComponent("note.md"))
+        try moveWhereEveryTakenNameIsRefused("note.md", to: "Note.md")
+        XCTAssertEqual(try namesOnDisk(in: vault), composedBytes("Note.md"), "The note itself has the name: it is renamed.")
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Note.md"), encoding: .utf8), "the note")
+
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("lectures"), withIntermediateDirectories: false)
+        try moveWhereEveryTakenNameIsRefused("lectures", to: "Lectures")
+        XCTAssertEqual(try namesOnDisk(in: vault), composedBytes("Note.md", "Lectures"), "A folder too.")
+
+        try Data("another note".utf8).write(to: vault.appendingPathComponent("Other.md"))
+        XCTAssertThrowsError(try moveWhereEveryTakenNameIsRefused("Note.md", to: "Other.md"), "Another item's name stays taken.") { error in
+            XCTAssertEqual((error as? POSIXError)?.code, .EEXIST)
+        }
+        XCTAssertEqual(try namesOnDisk(in: vault), composedBytes("Note.md", "Lectures", "Other.md"))
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Other.md"), encoding: .utf8), "another note", "It is not replaced.")
     }
 
     func testSavingANoteWrittenDecomposedKeepsItsNameOnDisk() async throws {

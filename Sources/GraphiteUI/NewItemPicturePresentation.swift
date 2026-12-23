@@ -42,8 +42,14 @@ struct NewItemPicturePresentation: ViewModifier {
     #if canImport(UIKit)
     private func saveTaken(_ image: UIImage) async {
         let takenAt = WallClock.currentDate()
-        guard let cgImage = image.cgImage, let pictureData = PictureFileEncoding.jpegData(of: cgImage) else { return }
+        guard let pictureData = await Self.photoData(of: image) else { return }
         await save(pictureData, takenAt, directory)
+    }
+
+    /// The camera's photo as JPEG, encoded off the main thread. `UIImage` writes which way up it was taken; its `cgImage`
+    /// alone is the sensor's picture, on its side for a photo taken upright.
+    static func photoData(of image: UIImage) async -> Data? {
+        await Task.detached(priority: .userInitiated) { image.jpegData(compressionQuality: PictureFileEncoding.convertedQuality) }.value
     }
     #endif
 }

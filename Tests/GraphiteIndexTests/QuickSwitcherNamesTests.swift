@@ -5,8 +5,8 @@
  * Description: The quick switcher's names come from the index on names without losing one that matches.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -57,6 +57,25 @@ final class QuickSwitcherNamesTests: XCTestCase {
 
         XCTAssertEqual(matches.prefix(2).map(\.path.rawValue), ["Some/Very/Deep/Folder/L.md", "Some/Very/Deep/Folder/La.md"])
         XCTAssertEqual(pictures.map(\.path.rawValue), ["Some/Very/Deep/Folder/L.png"])
+    }
+
+    /// More pictures than are ranked hold the query, all with names shorter than the notes' or starting with it, which the notes do not.
+    func testNotesAreNotLeftOutForThousandsOfPicturesThatMatchToo() async throws {
+        var files = try (0..<(VaultIndex.maximumQuickSwitcherCandidates + 200)).flatMap { number in
+            [try file("Attachments/Pasted image \(10_000 + number).png"), try file("Photos/IMG_\(10_000 + number).jpg")]
+        }
+        files += [try file("Physics/Introduction to medical image processing.md"), try file("Physics/Impulse response of linear systems.md"),
+                  try file("Physics/Paper on the theory of operators.md")]
+        for start in stride(from: 0, to: files.count, by: 1_000) {
+            try await index.update(Array(files[start..<min(start + 1_000, files.count)]), generation: "bulk")
+        }
+        for (query, note) in [("image", "Introduction to medical image processing.md"), ("im", "Impulse response of linear systems.md"),
+                              ("pa", "Paper on the theory of operators.md")] {
+            let matches = try await index.quickSwitcherMatches(for: query)
+            let pictures = try await index.quickSwitcherMatches(for: query, onlyFileExtensions: ["png", "jpg"])
+            XCTAssertEqual(matches.first?.path.name, note, query)
+            XCTAssertEqual(pictures.count, 60, query)
+        }
     }
 
     /// Several words that no name holds are looked for in the paths, whatever their accents and capitals.

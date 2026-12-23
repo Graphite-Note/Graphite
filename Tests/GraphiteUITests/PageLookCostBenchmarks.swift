@@ -99,7 +99,7 @@ extension PerformanceBenchmarkTests {
 
     private static func fileTree(in window: NSWindow) -> FileTreeOutlineView? {
         func search(_ view: NSView) -> FileTreeOutlineView? {
-            (view as? FileTreeOutlineView) ?? view.subviews.lazy.compactMap(search).first
+            (view as? FileTreeOutlineView) ?? view.subviews.lazy.map(search).first { found in found != nil } ?? nil
         }
         return window.contentView.flatMap(search)
     }

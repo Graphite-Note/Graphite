@@ -52,10 +52,10 @@ enum InlineTitleVisibility {
         var remainder = Substring(text)
         func nextLine() -> Substring? {
             guard !remainder.isEmpty else { return nil }
-            let end = remainder.firstIndex(of: "\n") ?? remainder.endIndex
+            let end = remainder.firstIndex(where: NoteLineBreaks.isLineBreak) ?? remainder.endIndex
             let line = remainder[..<end]
             remainder = end < remainder.endIndex ? remainder[remainder.index(after: end)...] : ""
-            return line.hasSuffix("\r") ? line.dropLast() : line
+            return line
         }
         var line = nextLine()
         if line?.trimmingCharacters(in: .whitespaces) == "---" {

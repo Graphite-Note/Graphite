@@ -5,7 +5,7 @@
  * Description: Graphite's icon maker: a picture made into a folder icon with templates, framing and background removal.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 22/12/2026
  */
 
@@ -66,7 +66,7 @@ struct FolderIconMaker: View {
                 Text(problem?.message ?? "")
             }
             .fileExporter(isPresented: Binding(get: { exportedIcon != nil }, set: { isShown in if !isShown { exportedIcon = nil } }),
-                          document: exportedIcon, contentType: .png, defaultFilename: "\(folderName) Icon") { result in
+                          document: exportedIcon, contentType: .png, defaultFilename: "\(folderName) Icon.png") { result in
                 problem = FolderIconMakerProblem(ofExport: result)
             }
         }

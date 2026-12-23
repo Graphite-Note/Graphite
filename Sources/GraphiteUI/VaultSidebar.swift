@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.73
- * Date: 22/12/2026
+ * Version: 0.75
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -47,9 +47,11 @@ enum CreationKind: String, Identifiable {
     }
 
     /// The name a new file gets from what was typed: the typed name without surrounding spaces, or `untitledName` when
-    /// nothing was typed, so Create works with an empty field, as Obsidian's new note does (HUNT-296).
+    /// nothing was typed, so Create works with an empty field, as Obsidian's new note does (HUNT-296). The new file's
+    /// extension is added to it, so a typed copy ("Groceries.md") is dropped, as a rename drops it.
     func chosenName(typed: String) -> String {
-        let trimmedName = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = RenamedFileName.withoutTypedExtension(typed.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                                fileExtension: FileTreeCreatableKind(self)?.fileExtension ?? "pdf")
         return trimmedName.isEmpty ? untitledName : trimmedName
     }
 }
@@ -237,6 +239,15 @@ struct VaultSidebar: View {
             do { try await workspace.clock.sleep(for: delay); await workspace.search() } catch { return }
             // A task a newer query cancelled does not say its query was answered.
             if !Task.isCancelled { searchedQuery = query }
+        }
+        .task(id: SearchFollowingChanges(query: workspace.searchQuery, searchedQuery: searchedQuery, indexVersion: workspace.indexVersion)) {
+            // Files changed while a search is open, or while it ran: a renamed note has its new name, a deleted one is gone, and
+            // a match is where its words are now.
+            guard !searchedQuery.isEmpty, searchedQuery == workspace.searchQuery, workspace.searchedIndexVersion != workspace.indexVersion else { return }
+            do { try await workspace.clock.sleep(for: SearchFollowingChanges.pause(afterSearchLasting: workspace.lastSearchDuration)) } catch { return }
+            // A scan's own search may have taken the change in meanwhile.
+            guard workspace.searchedIndexVersion != workspace.indexVersion else { return }
+            await workspace.search(followsChanges: true)
         }
         .toolbar {
             #if canImport(UIKit)
@@ -689,6 +700,17 @@ struct VaultSidebar: View {
     }
 }
 
+/// What an open search runs again for: a change of the index, once the query typed was answered.
+struct SearchFollowingChanges: Equatable {
+    let query: String
+    let searchedQuery: String
+    let indexVersion: Int
+
+    /// How long the vault rests before an open search runs again, so a scan or an import runs it once at its end. Every save while
+    /// typing changes the index: a search that takes long in a large vault waits longer, for the typing to end.
+    static func pause(afterSearchLasting duration: Duration) -> Duration { max(.milliseconds(300), duration * 5) }
+}
+
 /// The order of the search's results, chosen from a symbol in the results' header, and Bookmark This Search.
 private struct SearchSortMenu: View {
     @Binding var sortOrder: SearchSortOrder
@@ -948,7 +970,7 @@ private struct VaultEntryRow: View, Equatable {
             // While filtering, a folder shows what the vault's names hold (`FileTreeNameIndex`): nothing is listed.
             guard isExpanded.wrappedValue, !filter.isFiltering, let store = workspace.store else { return }
             do {
-                let listedChildren = try await store.children(of: entry.path, sortedBy: workspace.vaultSettings.fileSortOrder)
+                let listedChildren = try await workspace.childrenForFileList(of: entry.path, in: store, sortedBy: workspace.vaultSettings.fileSortOrder)
                 // Every directory refresh lists the folder again; unchanged rows are left alone.
                 contents.setChildren(listedChildren, of: entry.path)
                 workspace.checkConflictVersions(ofListedFiles: listedChildren.lazy.filter { child in !child.isDirectory }.map(\.path))

@@ -6,7 +6,7 @@
  *              the excerpts of matching lines.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 
@@ -102,8 +102,7 @@ public enum SearchQueryParser {
     }
 
     static func tokens(in query: String) -> [Token] {
-        // The iPad keyboard turns typed quotes into curly ones.
-        let characters = Array(query.replacingOccurrences(of: "[\u{201C}\u{201D}\u{201E}\u{201F}\u{2033}]", with: "\"", options: .regularExpression))
+        let characters = charactersWithPlainQuotes(of: query)
         var tokens: [Token] = []
         var index = 0
         func isBreak(_ character: Character) -> Bool { character.isWhitespace || character == "(" || character == ")" }
@@ -164,7 +163,7 @@ public enum SearchQueryParser {
     }
 
     /// Text up to an unescaped `closing` character; `\"` inside a phrase is a quote.
-    private static func readDelimited(_ characters: [Character], from start: Int, closing: Character) -> (String, Int) {
+    static func readDelimited(_ characters: [Character], from start: Int, closing: Character) -> (String, Int) {
         var text = ""
         var index = start
         while index < characters.count {
@@ -182,7 +181,7 @@ public enum SearchQueryParser {
     /// a `/` inside a character class such as `[/]`, which JavaScript patterns, as Obsidian
     /// reads them, allow. An unclosed class falls back to the first unescaped `/`, so the
     /// pattern is reported as invalid instead of becoming words.
-    private static func regularExpressionClosingIndex(in characters: [Character], from start: Int) -> Int? {
+    static func regularExpressionClosingIndex(in characters: [Character], from start: Int) -> Int? {
         var firstUnescapedSlash: Int?
         var characterClassDepth = 0
         var index = start
@@ -207,7 +206,7 @@ public enum SearchQueryParser {
     }
 
     /// The `]` closing a property, skipping brackets inside quotes and nested brackets.
-    private static func closingBracketIndex(in characters: [Character], from start: Int) -> Int? {
+    static func closingBracketIndex(in characters: [Character], from start: Int) -> Int? {
         var depth = 0
         var isInQuotes = false
         var index = start

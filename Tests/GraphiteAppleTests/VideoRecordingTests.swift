@@ -5,8 +5,8 @@
  * Description: Video recording through the app's writer with a synthetic camera, checked by an independent reader.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -478,6 +478,43 @@ final class VideoRecordingTests: XCTestCase {
         XCTAssertNil(controller.recoveryURL)
         XCTAssertEqual(try recoveryFolderContents(), [])
         XCTAssertEqual(source.stopCount, 1, "The camera that answered late is let go.")
+    }
+
+    /// The camera runs already and its first frames are written: Cancel at that moment went on recording.
+    func testAStartCancelledAtItsLastMomentLeavesNothingBehind() async throws {
+        let source = SyntheticCaptureSource()
+        let controller = makeController(source: source)
+        source.whileListingCameras = { [weak source] in
+            await source?.deliver(seconds: 0.5)
+            await controller.cancelStart()
+        }
+        await start(controller, destination: attachmentsFolder.appendingPathComponent("Lecture.mp4"))
+
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertNil(controller.recoveryURL)
+        XCTAssertEqual(try recoveryFolderContents(), [])
+        XCTAssertEqual(source.stopCount, 1, "The camera is let go.")
+    }
+
+    /// The system can take the camera away while it is being started, as when another app holds it.
+    func testAnInterruptionWhileTheCameraStartsIsShownAndTheVideoGoesOnAfterIt() async throws {
+        let source = SyntheticCaptureSource()
+        source.interruptsWhileStarting(.cameraInUseByAnotherApplication)
+        let controller = makeController(source: source)
+        let destination = attachmentsFolder.appendingPathComponent("Lecture.mp4")
+        await start(controller, destination: destination)
+        try await waitUntil { controller.state == .interrupted }
+        XCTAssertEqual(controller.message, CaptureInterruptionReason.cameraInUseByAnotherApplication.explanation)
+
+        await source.endInterruption()
+        try await waitUntil { controller.state == .recording }
+        await source.deliver(seconds: 2)
+        try await waitUntil { controller.videoAspectRatio != nil }
+        controller.stop()
+        try await waitUntil { controller.state == .idle }
+
+        let savedSeconds = try await MovieInspection.of(destination).durationSeconds
+        XCTAssertEqual(savedSeconds, 2, accuracy: 0.1)
     }
 
     // MARK: Storage

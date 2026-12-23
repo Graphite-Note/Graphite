@@ -6,8 +6,8 @@
  *              calendar's event notes go, and the Reminders lists tasks are sent to and brought in from.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -67,6 +67,20 @@ public struct CalendarSettings: Equatable, Sendable {
         ])
     }
 
+    /// `current` with what differs here from `previous`, folder by folder: what a page changed goes over what the file holds,
+    /// not what it showed before it had read the file, or while it could not.
+    public func carryingChanges(since previous: CalendarSettings, onto current: CalendarSettings) -> CalendarSettings {
+        var merged = current
+        for calendarTitle in Set(eventNoteFolders.keys).union(previous.eventNoteFolders.keys)
+        where eventNoteFolders[calendarTitle] != previous.eventNoteFolders[calendarTitle] {
+            merged.eventNoteFolders[calendarTitle] = eventNoteFolders[calendarTitle]
+        }
+        if defaultEventNoteFolder != previous.defaultEventNoteFolder { merged.defaultEventNoteFolder = defaultEventNoteFolder }
+        if taskListTitle != previous.taskListTitle { merged.taskListTitle = taskListTitle }
+        if importedListTitle != previous.importedListTitle { merged.importedListTitle = importedListTitle }
+        return merged
+    }
+
     /// The folder for a note of an event of `calendarTitle`: the calendar's own, else the default; nil when neither is
     /// set, for the vault's default location for new notes.
     public func eventNoteFolder(forCalendarTitled calendarTitle: String) -> VaultPath? {
@@ -81,7 +95,11 @@ extension VaultStore {
         try CalendarSettings(configurationData: configurationData(at: CalendarSettings.configurationPath))
     }
 
-    public func saveCalendarSettings(_ settings: CalendarSettings) throws {
-        try saveConfiguration(at: CalendarSettings.configurationPath) { existingData in try settings.mergedConfigurationData(existingData: existingData) }
+    /// Writes what differs from `previous`, the settings the caller changed; the rest stays as the file has it now.
+    public func saveCalendarSettings(_ settings: CalendarSettings, changedFrom previous: CalendarSettings) throws {
+        try saveConfiguration(at: CalendarSettings.configurationPath) { existingData in
+            try settings.carryingChanges(since: previous, onto: CalendarSettings(configurationData: existingData))
+                .mergedConfigurationData(existingData: existingData)
+        }
     }
 }

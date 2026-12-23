@@ -5,8 +5,8 @@
  * Description: How the Templates folder's problems and a chosen file that cannot become a template are worded.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import GraphiteCore
@@ -17,6 +17,7 @@ extension TemplateLibraryFailure {
         case .notListed, .legacyTemplatesNotMoved: "Templates"
         case .couldNotKeep: "Template Not Saved"
         case .couldNotChange: "Template Not Changed"
+        case .fileChange: "Templates"
         case .couldNotMakeGroup: "Group Not Made"
         }
     }
@@ -32,6 +33,7 @@ extension TemplateLibraryFailure {
             "“\(templateName)” could not be saved as a template. Nothing was added."
         case .couldNotChange(let templateName):
             "“\(templateName)” could not be changed."
+        case .fileChange(let message): message
         case .couldNotMakeGroup(let groupName):
             "The group “\(groupName)” could not be made. A group is a folder: its name may already be taken, or not be usable as a folder's name."
         }

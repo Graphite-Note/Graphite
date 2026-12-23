@@ -103,6 +103,73 @@ final class NotePreviewDocumentCommentTests: XCTestCase {
         ])
     }
 
+    func testAnHTMLCommentOverLinesHidesTheBlocksInIt() {
+        let body = "Visible\n<!--\nDraft\n\n# Draft heading\n![[secret.png]]\n```\ncode\n-->\n# Shown\nText"
+        XCTAssertEqual(NotePreviewDocument.blocks(from: body), [
+            .markdown("Visible\n"), .heading(level: 1, text: "Shown", anchor: "shown"), .markdown("Text"),
+        ])
+        XCTAssertEqual(NotePreviewDocument.outline(of: body).map(\.text), ["Shown"])
+        // With Windows line endings, and in a paragraph two comments, one opened where the other closed.
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "a\r\n<!-- x\r\n# H\r\n-->\r\nb"), [.markdown("a\n\nb")])
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "a <!-- x\r\ny --> b <!--\r\n![[secret.png]]\r\n--> c"), [.markdown("a  b  c")])
+        let callout = "> [!note] Title\n> <!--\n> # Draft\n> -->\n> Body"
+        XCTAssertEqual(NotePreviewDocument.blocks(from: callout), [
+            .callout(type: "note", title: "Title", folding: .notFoldable, body: [.markdown("\nBody")]),
+        ])
+    }
+
+    func testWhatIsNoHTMLCommentOverLinesHidesNothing() {
+        let headings = { (body: String) in NotePreviewDocument.outline(of: body).map(\.text) }
+        XCTAssertEqual(headings("```html\n<!--\n```\n# A\n-->"), ["A"], "The marker is code.")
+        XCTAssertEqual(headings("Write `<!--` first.\n# A\n-->"), ["A"], "The marker is code.")
+        XCTAssertEqual(headings("<!-- never closed\n# A"), ["A"])
+        XCTAssertEqual(headings("Text <!-- in a paragraph\n\n# A\n-->"), ["A"], "A blank line ends the paragraph, and its comment.")
+        XCTAssertEqual(headings("> <!-- in a quote\n\n# A\n\n<!-- b -->"), ["A"], "The comment ends with its quote.")
+        XCTAssertEqual(headings("<!-- one line -->\n# A\n<!-- another -->"), ["A"])
+        XCTAssertEqual(headings("<!-->\n# A\n<!-- another -->"), ["A"], "`<!-->` is a whole comment.")
+        XCTAssertEqual(headings("<!--\nx\n--> <!--\n# A\n-->"), ["A"], "The line that closes a comment belongs to it whole.")
+        XCTAssertEqual(headings("    <!--\n\n# A\n\n<!-- b -->"), ["A"], "Indented this far it is code.")
+    }
+
+    /// A comment after other text belongs to its paragraph, which these lines end: the headings and embeds up to the next `-->`
+    /// were hidden, and a code fence lost its first line, after which the rest of the note was code.
+    func testACommentOpenedInAParagraphEndsWithIt() {
+        let headings = { (body: String) in NotePreviewDocument.outline(of: body).map(\.text) }
+        XCTAssertEqual(headings("Comments start with <!--\n# A\ntext\n<!-- b -->"), ["A"])
+        XCTAssertEqual(headings("Comments start with <!--\n```html\n<!-- b --> c\n```\n# A"), ["A"])
+        XCTAssertEqual(headings("# A <!--\ntext\n# B\n<!-- c -->"), ["A <!--", "B"])
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "Text <!--\n- item\n![[shown.png]]\n-->").count, 3)
+        let paragraph = "Text <!-- one\n\ntwo\n--> three"
+        XCTAssertEqual(ObsidianInlineMarkup.preparedForReading(paragraph, colorsEnabled: false, paletteHexByName: [:]), paragraph, "Nothing is hidden.")
+    }
+
+    /// In a list item the comment may go on over a blank line, as long as its lines are the item's.
+    func testACommentInAListItemEndsWithIt() {
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "- a\n\n  <!-- x\n\n  y\n  -->\n- b"), [.markdown("- a\n\n  \n- b")])
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "- <!-- x\n\n  y\n  -->\n- b"), [.markdown("- \n- b")])
+        let left = "- a\n\n  <!-- x\n\n# A\n\n<!-- b -->"
+        XCTAssertEqual(NotePreviewDocument.outline(of: left).map(\.text), ["A"], "The heading ends the list, and the comment with it.")
+    }
+
+    /// A line that goes on with the item without being indented ended the item here: the comment below it, indented as the item
+    /// is, hid the headings after the list up to the next `-->`.
+    func testACommentBelowAListItemsUnindentedLineEndsWithTheItem() {
+        let headings = { (body: String) in NotePreviewDocument.outline(of: body).map(\.text) }
+        XCTAssertEqual(headings("- item\ntext\n  <!-- x\n\n## A\n\n<!-- b -->"), ["A"])
+        XCTAssertEqual(headings("> 1. item\n> text\n>    <!-- x\n> # A\n>\n> <!-- b -->\n\n# B"), ["B"], "In a quote too.")
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "- item\ntext\n  <!-- x\n  # y\n  -->\nend"), [.markdown("- item\ntext\n  \nend")])
+        // A comment that is not indented is below the item, and a line below a blank one does not go on with it.
+        XCTAssertEqual(headings("- item\n<!-- x\n## A\n-->"), [])
+        XCTAssertEqual(headings("- item\n\ntext\n  <!-- x\n## A\n-->"), [])
+    }
+
+    /// Notes with a comment opened on each line of a long quote are read once, not once per line.
+    func testManyCommentsLeftOpenInAQuoteAreReadOnce() {
+        let note = String(repeating: "> <!-- a\n", count: 20_000) + "\n<!-- b -->"
+        let clock = ContinuousClock()
+        XCTAssertLessThan(clock.measure { XCTAssertTrue(HTMLCommentsOverLines.ranges(in: note, outside: []).isEmpty) }, .seconds(5))
+    }
+
     func testUnclosedCommentStaysVisible() {
         XCTAssertEqual(ObsidianComments.removingComments(from: "a %% b\nc"), "a %% b\nc")
     }
@@ -434,6 +501,18 @@ final class NotePreviewDocumentTests: XCTestCase {
         XCTAssertEqual(NotePreviewDocument.headingLineLocation(ofHeadingWithAnchor: "1. overview", in: body), overviewLocation)
         XCTAssertNil(NotePreviewDocument.headingLineLocation(ofHeadingWithAnchor: "missing-heading", in: body))
         XCTAssertEqual(NotePreviewDocument.locatedSectionIfPresent(of: body, headingAnchor: "21-objectives")?.text, "### 2.1 Objectives\nmore")
+    }
+
+    /// `[[Note#Chapter 2#Exercises]]` goes to the exercises of the second chapter, as Obsidian follows it, not to the first ones.
+    func testAHeadingPathIsFoundAtTheHeadingInsideItsParent() {
+        let body = "# Chapter 1\n## Exercises\none\n# Chapter 2\ntext\n## Exercises\ntwo\n# C#\n## Loops\n"
+        func location(ofFragment fragment: String) -> Int? {
+            NotePreviewDocument.headingLineLocation(ofHeadingWithAnchor: NotePreviewDocument.anchor(forHeading: fragment), in: body)
+        }
+        XCTAssertEqual(location(ofFragment: "Chapter 2#Exercises"), (body as NSString).range(of: "## Exercises\ntwo").location)
+        XCTAssertEqual(location(ofFragment: "Chapter 1#Exercises"), (body as NSString).range(of: "## Exercises\none").location)
+        XCTAssertEqual(location(ofFragment: "C#"), (body as NSString).range(of: "# C#").location, "A heading's own “#” is no path.")
+        XCTAssertNil(location(ofFragment: "Chapter 1#Loops"))
     }
 
     func testDisplayMathBlockBecomesOneLineWithItsLaTeXProtected() {

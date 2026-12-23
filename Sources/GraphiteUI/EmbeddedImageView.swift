@@ -6,8 +6,8 @@
  *              zooms into it or edits the drawing, and its menu and hover buttons open it in a tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -119,8 +119,8 @@ struct EmbeddedImageView: View {
             .onHover { isPointerOver in isHovered = isPointerOver }
             .onTapGesture(perform: tapped)
             #if os(macOS)
-            // ⌘-click opens the picture in a new tab, as for a link; the gesture waits for ⌘.
-            .highPriorityGesture(TapGesture().modifiers(.command).onEnded { open(at: .newTab) }, including: tabbedPicture == nil ? .none : .all)
+            // ⌘-click opens the picture in a tab, as for a link; the gesture waits for ⌘.
+            .highPriorityGesture(TapGesture().modifiers(.command).onEnded { commandClicked() }, including: tabbedPicture == nil ? .none : .all)
             #else
             // SwiftUI's taps on the iPad carry no modifier keys: the keys held as the touch began
             // are noted, so a ⌘-tap with a keyboard opens the picture in a new tab, as for a link.
@@ -132,9 +132,12 @@ struct EmbeddedImageView: View {
     /// The picture's own element is a button that zooms or edits it, with the picture's commands. It is given to the
     /// picture alone: given around the resize handle too, it would make the handle a second picture.
     private func pictureAccessibility(_ content: some View) -> some View {
-        content
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(edit != nil ? "Opens the drawing to edit" : "Opens the image to zoom")
+        let open = edit ?? view
+        return content
+            .accessibilityAddTraits(open == nil ? [] : .isButton)
+            .accessibilityHint(open == nil ? "" : edit != nil ? "Opens the drawing to edit" : "Opens the image to zoom")
+            // A tap gesture is no accessibility action: on the Mac a press did nothing.
+            .accessibilityAction { open?() }
             .accessibilityActions {
                 if let drawOnImage { Button("Draw on Image", action: drawOnImage) }
                 // Zooming is the image's own action; the tabs are named.
@@ -191,9 +194,19 @@ struct EmbeddedImageView: View {
         if tabbedPicture != nil, let placement = PictureTabOpening.placement(forClickWith: heldKeys.modifiers) {
             return open(at: placement)
         }
+        #else
+        if tabbedPicture != nil, NSEvent.modifierFlags.contains(.command) { return commandClicked() }
         #endif
         (edit ?? view)?()
     }
+
+    #if os(macOS)
+    /// Opens the picture where a link clicked with ⌘ and the other keys held opens. The gesture tells only that ⌘ was held.
+    private func commandClicked() {
+        let heldKeys = NSEvent.modifierFlags
+        open(at: TabPlacement.forLink(command: true, option: heldKeys.contains(.option), shift: heldKeys.contains(.shift)))
+    }
+    #endif
 
     private func open(at placement: TabPlacement) {
         guard let tabbedPicture else { return }

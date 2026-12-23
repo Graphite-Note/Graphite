@@ -239,7 +239,9 @@
             if (this.shownSettingTab) {
                 const settingTab = this.shownSettingTab;
                 this.shownSettingTab = null;
-                settingTab.hide();
+                try { settingTab.hide(); } catch (error) { console.error(error); }
+                // A tab's own `hide()` often leaves out Obsidian's, which does this too.
+                if (runtime.declarativeSettings) runtime.declarativeSettings.cleanUp(settingTab);
                 settingTab.containerEl.detach();
             }
             if (this.settingsWindowElement) this.settingsWindowElement.detach();
@@ -262,8 +264,8 @@
             this.shownSettingTab = settingTab;
             this.addSettingsHeader();
             this.settingsContentElement().appendChild(settingTab.containerEl);
-            this.drawSettingTab(settingTab);
-            this.present(title);
+            // One that fails half way shows the options it drew until then, as in Obsidian.
+            try { this.drawSettingTab(settingTab); } finally { this.present(title); }
         },
         /// Obsidian mobile's settings header, with its back button and title, which some plugins
         /// look up (Commander gives the back button its own pages). Graphite's settings have
@@ -332,6 +334,8 @@
             // Told once the plugin's code returns, so buttons it adds to the notice right away
             // (Smart Connections' "Load Smart Environment") are on Graphite's toast too.
             Promise.resolve().then(() => {
+                // Hidden by then ("Loading…" around work that waits for nothing): shown now, it would never go.
+                if (!shownNotices.has(this.noticeIdentifier)) return;
                 hostBridge.notify('notice.show', {
                     noticeIdentifier: this.noticeIdentifier,
                     message: this.messageEl.getText(),
@@ -990,9 +994,16 @@
             containerElement.on('mousemove', '.suggestion-item', (event, element) => {
                 this.setSelectedItem(this.suggestionElements.indexOf(element));
             });
-            scope.register([], 'ArrowUp', (event) => { this.setSelectedItem(this.selectedPosition - 1); event.preventDefault(); return false; });
-            scope.register([], 'ArrowDown', (event) => { this.setSelectedItem(this.selectedPosition + 1); event.preventDefault(); return false; });
-            scope.register([], 'Enter', (event) => { this.useSelectedItem(event); return false; });
+            // A key that chooses among Japanese or Chinese characters belongs to the keyboard's own list. WebKit gives the
+            // Return that ends such typing after the typing ended, by the key code 229 alone.
+            const registerKey = (key, action) => scope.register([], key, (event) => {
+                if (event.isComposing || event.keyCode === 229) return undefined;
+                action(event);
+                return false;
+            });
+            registerKey('ArrowUp', () => this.setSelectedItem(this.selectedPosition - 1));
+            registerKey('ArrowDown', () => this.setSelectedItem(this.selectedPosition + 1));
+            registerKey('Enter', (event) => this.useSelectedItem(event));
         }
         setSuggestions(values) {
             this.containerEl.empty();

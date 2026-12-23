@@ -64,6 +64,23 @@ final class NotebookImportRunTests: XCTestCase {
         XCTAssertFalse(summary.wasCancelled)
     }
 
+    /// The notebook's own name fits, and with the recording's name after it the file's name would not.
+    func testARecordingOfANotebookWithALongNameIsCopiedUnderAShorterName() async throws {
+        let export = try TemporaryVault.make(prefix: "NotebookLongName", for: self)
+        let longName = String(repeating: "Thermodynamics ", count: 15) + "in two parts, one"
+        let source = try export.writeFile(longName + ".goodnotes", data: Data(contentsOf: lecture))
+        let vault = try TemporaryVault.make(prefix: "NotebookImportRun", for: self)
+        let summary = await Self.run([source], into: .root, vault: vault, written: WrittenFiles())
+        let notebook = try XCTUnwrap(summary.outcomes.first?.importedNotebook)
+        XCTAssertEqual(notebook.pdf.rawValue, longName + ".pdf")
+        XCTAssertEqual(notebook.recordings.count, 1)
+        let recording = try XCTUnwrap(notebook.recordings.first?.rawValue)
+        XCTAssertLessThanOrEqual(recording.utf8.count, 255)
+        XCTAssertTrue(recording.hasPrefix("Thermodynamics "), recording)
+        XCTAssertTrue(recording.hasSuffix(" - Recording 1.m4a"), recording)
+        XCTAssertTrue(vault.fileExists(at: recording))
+    }
+
     func testAChosenFolderKeepsItsFoldersAndReportsWhatItHeldBesidesNotebooks() async throws {
         let export = try TemporaryVault.make(prefix: "NotebookLibraryExport", for: self)
         try export.writeFile("Semester/Physics/Week 1/Lecture.goodnotes", data: Data(contentsOf: lecture))

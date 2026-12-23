@@ -123,6 +123,7 @@ enum ArchiveImportWording {
         case .compressionNotSupported: "compressed in a way Graphite does not read"
         case .damaged: "damaged"
         case .nameTaken: "another file of the archive has its name"
+        case .symbolicLink: "it is only a link to another file"
         case .notWritten: "it could not be written"
         }
     }

@@ -39,8 +39,11 @@ final class SyntheticCaptureSource: VideoCaptureSource, @unchecked Sendable {
     private var problemOnResume: (any Error)?
     private var cameras: [CameraPosition] = [.back, .front]
     private var isInterrupted = false
+    private var interruptionOnStart: CaptureInterruptionReason?
     private var holdsStart = false
     private var startRelease: CheckedContinuation<Void, Never>?
+    /// Runs while the cameras are being listed, the last thing a start waits for; set before the start.
+    var whileListingCameras: @Sendable () async -> Void = {}
     private(set) var startCount = 0
     private(set) var stopCount = 0
 
@@ -68,6 +71,12 @@ final class SyntheticCaptureSource: VideoCaptureSource, @unchecked Sendable {
             self.camera = camera
             delivery = Delivery(queue: deliveryQueue, samples: samples, events: events)
         }
+        if let reason = lock.withLock({ interruptionOnStart }) { await interrupt(reason) }
+    }
+
+    /// Makes the system take the camera away before `start` has returned.
+    func interruptsWhileStarting(_ reason: CaptureInterruptionReason) {
+        lock.withLock { interruptionOnStart = reason }
     }
 
     /// Makes `start` wait, as a camera or a permission prompt that takes its time does.
@@ -84,7 +93,10 @@ final class SyntheticCaptureSource: VideoCaptureSource, @unchecked Sendable {
         continuation?.resume()
     }
 
-    func availableCameras() async -> [CameraPosition] { lock.withLock { cameras } }
+    func availableCameras() async -> [CameraPosition] {
+        await whileListingCameras()
+        return lock.withLock { cameras }
+    }
 
     func switchCamera(to camera: CameraPosition) async throws {
         try lock.withLock {

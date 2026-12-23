@@ -239,7 +239,7 @@ private enum MacSnappinessWindow {
     }
 
     static func editor(in window: NSWindow) -> MarkdownMacTextView? {
-        func find(in view: NSView) -> MarkdownMacTextView? { (view as? MarkdownMacTextView) ?? view.subviews.lazy.compactMap(find).first }
+        func find(in view: NSView) -> MarkdownMacTextView? { (view as? MarkdownMacTextView) ?? view.subviews.lazy.map(find).first { found in found != nil } ?? nil }
         return window.contentView.flatMap(find)
     }
 
@@ -248,7 +248,7 @@ private enum MacSnappinessWindow {
     /// Found once: walking the window's views at each poll keeps the main thread busy (`ViewSwitchingBenchmarks`).
     static func fileTree(in window: NSWindow) -> FileTreeOutlineView? {
         if let foundFileTree, foundFileTree.window === window { return foundFileTree }
-        func find(in view: NSView) -> FileTreeOutlineView? { (view as? FileTreeOutlineView) ?? view.subviews.lazy.compactMap(find).first }
+        func find(in view: NSView) -> FileTreeOutlineView? { (view as? FileTreeOutlineView) ?? view.subviews.lazy.map(find).first { found in found != nil } ?? nil }
         foundFileTree = window.contentView.flatMap(find)
         return foundFileTree
     }

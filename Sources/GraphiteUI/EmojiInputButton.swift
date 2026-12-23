@@ -6,8 +6,8 @@
  *              or Character Viewer and hands over the first emoji, Genmoji, sticker or Memoji inserted.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -28,14 +28,30 @@ struct EmojiInputButton: View {
     let currentEmoji: String?
     var chooseSticker: ((StickerPicture) -> Void)? = nil
     let choose: (String) -> Void
+    #if os(macOS)
+    /// The field a press from VoiceOver goes to, as a click does.
+    @State private var fieldReference = CharacterPaletteFieldReference()
+    #endif
+
+    private var field: EmojiInputField {
+        #if os(macOS)
+        EmojiInputField(acceptsStickers: chooseSticker != nil, fieldReference: fieldReference) { input in hand(input) }
+        #else
+        EmojiInputField(acceptsStickers: chooseSticker != nil) { input in hand(input) }
+        #endif
+    }
 
     var body: some View {
         label
             .bottomButtonLabel()
-            .overlay { EmojiInputField(acceptsStickers: chooseSticker != nil) { input in hand(input) } }
+            .overlay { field }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(currentEmoji.map { emoji in "Emoji, \(emoji)" } ?? "Emoji")
             .accessibilityAddTraits(.isButton)
+            #if os(macOS)
+            // The field takes clicks alone: a press did nothing.
+            .accessibilityAction { fieldReference.field?.openCharacterViewer() }
+            #endif
     }
 
     @ViewBuilder private var label: some View {
@@ -141,6 +157,7 @@ final class EmojiKeyboardTextField: UITextField {
 /// viewer offers Genmoji, stickers and Memoji.
 struct EmojiInputField: NSViewRepresentable {
     let acceptsStickers: Bool
+    var fieldReference: CharacterPaletteFieldReference? = nil
     let hand: (EmojiFieldInput) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(hand: hand, acceptsStickers: acceptsStickers) }
@@ -149,6 +166,7 @@ struct EmojiInputField: NSViewRepresentable {
         let field = CharacterPaletteField()
         field.allowsEditingTextAttributes = acceptsStickers
         field.delegate = context.coordinator
+        fieldReference?.field = field
         return field
     }
 
@@ -180,7 +198,15 @@ struct EmojiInputField: NSViewRepresentable {
     }
 }
 
+/// Where the Emoji button finds its field.
+@MainActor final class CharacterPaletteFieldReference {
+    weak var field: CharacterPaletteField?
+}
+
 final class CharacterPaletteField: NSTextField {
+    /// Shows the system's viewer; a test asks for it without showing it.
+    var orderFrontViewer: (CharacterPaletteField) -> Void = { field in NSApp.orderFrontCharacterPalette(field) }
+
     init() {
         super.init(frame: .zero)
         isBordered = false
@@ -192,10 +218,13 @@ final class CharacterPaletteField: NSTextField {
 
     required init?(coder: NSCoder) { nil }
 
-    override func mouseDown(with event: NSEvent) {
+    override func mouseDown(with event: NSEvent) { openCharacterViewer() }
+
+    /// Makes this field the place the viewer types into, then shows the viewer.
+    func openCharacterViewer() {
         window?.makeFirstResponder(self)
         (currentEditor() as? NSTextView)?.insertionPointColor = .clear
-        NSApp.orderFrontCharacterPalette(self)
+        orderFrontViewer(self)
     }
 }
 #endif

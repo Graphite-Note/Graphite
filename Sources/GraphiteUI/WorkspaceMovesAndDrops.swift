@@ -6,8 +6,8 @@
  *              and what a drop of dragged items on a folder or on a note in the reading view does.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -86,6 +86,8 @@ extension WorkspaceModel {
         let linkText = await linkText(for: path, in: session.path)
         session.insertBlock(linkText, at: range.map { range in Self.insertionRange(range, chosenIn: textWhenDropped, in: session) },
                             placedByTheEditor: placedByTheEditor && session.isEditorAttached)
+        if let range { session.rememberLateInsertion(askedAt: range, chosenIn: textWhenDropped) }
+        await saveInsertion(in: session)
     }
 
     /// Where an insertion chosen at `range` of `textWhenChosen` goes in the session's text
@@ -93,7 +95,29 @@ extension WorkspaceModel {
     /// without replacing anything: replacing characters other than the ones chosen would
     /// delete the person's own text.
     static func insertionRange(_ range: NSRange, chosenIn textWhenChosen: String, in session: MarkdownSession) -> NSRange {
-        insertionRange(range, chosenIn: textWhenChosen, currentText: session.text) ?? NSRange(location: session.selection.location, length: 0)
+        let chosen = session.placeAfterLateInsertion(askedAt: range, chosenIn: textWhenChosen) ?? (range: range, text: textWhenChosen)
+        return insertionRange(chosen.range, chosenIn: chosen.text, currentText: session.text) ?? NSRange(location: session.selection.location, length: 0)
+    }
+
+    /// Saves a pasted or dropped file as an attachment of the note and embeds it at `range`, after the
+    /// attachments asked for before it: the files of one drop all ask for one place, and each goes
+    /// after the one before, rather than in the order their saves happen to end.
+    func saveAttachmentInOrder(_ data: Data, stem: String, fileExtension: String, into session: MarkdownSession, at range: NSRange) {
+        // An open editor follows the note's edits since the drop itself and puts each file after the one before
+        // (`PendingInsertionRequests`); measured again here against the text of the drop, the place of a later file
+        // fell inside an earlier one's embed, and the editor took it for no request of its own.
+        let isPlacedByTheEditor = session.isEditorAttached
+        let textWhenChosen: String? = isPlacedByTheEditor ? nil : session.text
+        let previousSave = session.lastAttachmentSave
+        let saveIdentifier = UUID()
+        let attachmentSave = Task {
+            await previousSave?.value
+            await saveAttachment(data, stem: stem, fileExtension: fileExtension, into: session, at: range, textWhenChosen: textWhenChosen,
+                                 placedByTheEditor: isPlacedByTheEditor)
+            attachmentSavesUnderWay[saveIdentifier] = nil
+        }
+        session.lastAttachmentSave = attachmentSave
+        attachmentSavesUnderWay[saveIdentifier] = attachmentSave
     }
 
     /// Links an item of the vault dropped or pasted into a note at `range`, after what the same drop asked for before it
@@ -112,15 +136,33 @@ extension WorkspaceModel {
     /// file: the session holding them, kept alive here, still points at the old place.
     func savePDFEditsMadeDuringMove(_ sessions: [PDFSession], from path: VaultPath, to destination: VaultPath, in store: VaultStore) async
         -> (writtenPaths: [VaultPath], problems: [String]) {
+        await savePDFEdits(of: sessions, leftBehindIn: store.root, in: store) { oldPath in try oldPath.replacingPrefix(path, with: destination) }
+    }
+
+    /// The vault's folder moved, and is open at its new place. Annotations on PDFs that notes showed, which no file has yet,
+    /// go into copies there: a copy made at the old place, as on quitting, would make the old folder again.
+    func copyEmbeddedPDFEditsLeftBehind(inVaultFolder oldRoot: URL) async {
+        guard let store, Self.comparablePath(of: store.root) != Self.comparablePath(of: oldRoot) else { return }
+        let sessions = embeddedPDFSessions.sessionsWithUnsavedChanges(inside: oldRoot)
+        guard !sessions.isEmpty else { return }
+        let problems = await savePDFEdits(of: sessions, leftBehindIn: oldRoot, in: store) { oldPath in oldPath }.problems
+        await refreshDirectory()
+        errorMessage = problems.joined(separator: "\n\n")
+    }
+
+    /// - Parameter newPath: Where a PDF is now, from the path it had in `oldRoot`.
+    private func savePDFEdits(of sessions: [PDFSession], leftBehindIn oldRoot: URL, in store: VaultStore, newPath: (VaultPath) throws -> VaultPath) async
+        -> (writtenPaths: [VaultPath], problems: [String]) {
         let root = store.root
         var writtenPaths: [VaultPath] = []
         var problems: [String] = []
         for session in sessions {
             let name = session.location.lastPathComponent
             do {
-                guard let oldPath = Self.vaultPath(for: session.location, root: root) else { throw GraphiteError.outsideVault }
-                let newPath = try oldPath.replacingPrefix(path, with: destination)
+                guard let oldPath = Self.vaultPath(for: session.location, root: oldRoot) else { throw GraphiteError.outsideVault }
+                let newPath = try newPath(oldPath)
                 let copyLocation = try await session.saveSeparateCopy(inFolder: try newPath.parent.url(in: root))
+                session.letGoOfChangesInLastCopy()
                 if let copyPath = Self.vaultPath(for: copyLocation, root: root) { writtenPaths.append(copyPath) }
                 problems.append("“\(newPath.name)” changed while it moved, so the changes made meanwhile were saved separately as "
                     + "“\(copyLocation.lastPathComponent)”.")
@@ -154,7 +196,7 @@ extension WorkspaceModel {
         let revisions = Dictionary(tabDocuments.values.compactMap(\.markdownSession).map { session in (session.path, session.revision) }
             + tabDocuments.values.compactMap(\.canvasSession).map { session in (session.path, session.revision) }) { firstRevision, _ in firstRevision }
         let edits = unsavedEdits(inside: oldPath, movedTo: newPath, revisionsBeforeMove: revisions)
-        let pdfsWithEdits = pdfSessionsWithEdits(inside: oldPath)
+        let pdfsWithEdits = pdfSessionsLeftBehind(inside: oldPath)
         expandedFolders = Set(expandedFolders.map { folder in (try? folder.replacingPrefix(oldPath, with: newPath)) ?? folder }) // Outside it: unchanged.
         followMoveInNavigation(from: oldPath, to: newPath)
         moveDrafts(from: oldPath, to: newPath)

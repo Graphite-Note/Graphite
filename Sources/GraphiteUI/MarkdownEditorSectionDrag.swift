@@ -6,8 +6,8 @@
  *              on links to the section; the block it starts in gets its identifier only once the page reads it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -26,7 +26,7 @@ enum MarkdownEditorSectionDrag {
     /// can be undone, with the cursor left where it was. A note changed since the drag began
     /// is left alone: the block may have moved.
     static func addIdentifier(_ edit: MarkdownTextEdit?, to session: MarkdownSession, expectingText text: String) {
-        guard let edit, session.text == text else { return }
+        guard let edit, session.text.isExactly(text) else { return }
         let selection = session.selection
         let insertedLength = (edit.replacement as NSString).length - edit.range.length
         let keptSelection = NSRange(location: selection.location >= NSMaxRange(edit.range) ? selection.location + insertedLength : selection.location,

@@ -10,7 +10,7 @@ import NotebookImport
 ///
 /// A picture whose file the notebook cannot give is left out and counted in the page's report, as the planner counts
 /// one the notebook does not list, and so is a file that is not an image ImageIO decodes, as a damaged one; a picture
-/// the plan places badly, or one too large even made smaller, is a typed error.
+/// the plan places badly is a typed error.
 enum ImportedPagePictures {
     /// The pictures of a page left out as it was written.
     struct LeftOut: Equatable {
@@ -88,8 +88,6 @@ enum ImportedPagePictures {
         } catch .cropUnusable {
             throw NotebookImportWriterError.pictureCropUnusable(picture.file, cropRectangleInPixels: picture.cropRectangleInPixels ?? .null,
                                                                 pageIndex: pageIndex)
-        } catch .tooLarge(let byteCount) {
-            throw NotebookImportWriterError.pictureTooLarge(picture.file, byteCount: byteCount, pageIndex: pageIndex)
         }
     }
 

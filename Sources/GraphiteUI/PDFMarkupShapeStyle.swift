@@ -64,14 +64,18 @@ struct PDFMarkupShapeStyle: Hashable, Sendable, RawRepresentable {
         PDFShape(kind: kind, start: start, end: end, borderColor: borderColor, fillColor: fillColor, lineWidth: width.points)
     }
 
-    /// `shape` with this style's colours and width; its kind and place stay.
+    /// `shape` with this style's colours and width; its kind and place stay. A width another application gave it, which
+    /// the row shows as the nearest of its own, stays as well until another one is chosen, and a filled box without a
+    /// border gets none by another fill; without its fill it gets one, or nothing of it would show.
     func restyling(_ shape: PDFShape) -> PDFShape {
+        let staysFilledWithoutBorder = fillColor != nil && fillColor?.hex != shape.fillColor?.hex
+        let keepsLineWidth = width == PDFMarkupShapeStyle(shape: shape).width && (shape.lineWidth > 0 || staysFilledWithoutBorder)
         var lineEndings = shape.lineEndings
         // An arrow's filled head has the colour of its line, and keeps it.
         if lineEndings?.fillColor == shape.borderColor { lineEndings?.fillColor = borderColor }
         return PDFShape(name: shape.name, kind: shape.kind, start: shape.start, end: shape.end, borderColor: borderColor, fillColor: fillColor,
-                        lineWidth: width.points, author: shape.author, contents: shape.contents, dashLengths: shape.dashLengths,
-                        lineEndings: lineEndings, opacity: shape.opacity)
+                        lineWidth: keepsLineWidth ? shape.lineWidth : width.points, author: shape.author, contents: shape.contents,
+                        dashLengths: shape.dashLengths, lineEndings: lineEndings, opacity: shape.opacity)
     }
 }
 

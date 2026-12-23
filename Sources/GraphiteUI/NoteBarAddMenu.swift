@@ -7,8 +7,8 @@
  *              entry from there or from a `/` list.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -76,6 +76,14 @@ struct NoteAddEntryRunner {
 
     /// From the navigation bar's Add, in any view (`NoteBarAddPlace`).
     func performFromNoteBar(_ entry: NoteAddMenuEntry) {
+        #if canImport(UIKit)
+        // While a table's cell is edited, the note's own cursor is where it was before: a link goes in the cell and
+        // everything else below the table, as from the keyboard bar's Add.
+        if let cell = session.blockViews.editedTableCell {
+            if entry == .linkToNote, cell.text.runInCell(.insertWikilink) { return }
+            cell.table.leaveTable(.after)
+        }
+        #endif
         switch NoteBarAddPlace.place(viewMode: session.viewMode, isTyping: session.isTyping, hasPlacedCursor: session.hasPlacedCursor) {
         case .endAfterSwitchingToEditing: performFromReadingView(entry)
         case .end: addAtTheEnd(entry)

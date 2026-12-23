@@ -5,8 +5,8 @@
  * Description: Obsidian's Vault, DataAdapter and FileManager for plugins, over Graphite's vault bridge.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 19/12/2026
+ * Version: 0.13
+ * Date: 22/12/2026
  */
 
 // Obsidian's vault for plugins: the file tree (`TFile`, `TFolder`), `Vault`, the low-level
@@ -18,7 +18,8 @@
     const runtime = globalScope.GraphitePluginRuntime;
     const exportedApi = runtime.obsidianModule;
     const { Events, normalizePath, arrayBufferToBase64, base64ToArrayBuffer, parseYaml, stringifyYaml, getFrontMatterInfo } = exportedApi;
-    const hostBridge = runtime.hostBridge;
+    const { composedPath, hostBridge } = runtime;
+    const noBreakSpacePattern = /[\u00A0\u202F]/;
 
     // MARK: Files and folders
 
@@ -134,8 +135,6 @@
 
     // MARK: Data adapter
 
-    /// A path as the adapter takes it: the vault's root may be named "/" or "." (isomorphic-git,
-    /// which Git uses on mobile, asks for "/"), and is "" for Graphite.
     /// A file's stat, or none for a path no file can be at: outside the vault ("../x", which
     /// isomorphic-git looks in for a parent repository) or not a valid path. Obsidian's adapter
     /// answers these as missing too, rather than failing.
@@ -146,11 +145,6 @@
             if (error.kind === 'outsideVault' || error.kind === 'invalidPath') return { stat: null };
             throw error;
         }
-    }
-
-    function adapterPath(path) {
-        const normalizedPath = normalizePath(path);
-        return normalizedPath === '/' || normalizedPath === '.' ? '' : normalizedPath;
     }
 
     /// The vault's file system as Obsidian mobile's adapter exposes it: paths relative to the
@@ -164,8 +158,14 @@
         getName() {
             return this.vault.vaultName;
         }
+        /// A path as the adapter takes it: the vault's root may be named "/" or "." (isomorphic-git,
+        /// which Git uses on mobile, asks for "/"), and is "" for Graphite.
+        adapterPath(path) {
+            const storedPath = this.vault.storedPath(path);
+            return storedPath === '/' || storedPath === '.' ? '' : storedPath;
+        }
         async exists(path, isCaseSensitive) {
-            const normalizedPath = adapterPath(path);
+            const normalizedPath = this.adapterPath(path);
             if (normalizedPath === '') return true;
             const response = await statOrNothing(normalizedPath);
             if (!response.stat) return false;
@@ -173,17 +173,17 @@
             return true;
         }
         async stat(path) {
-            const response = await statOrNothing(adapterPath(path));
+            const response = await statOrNothing(this.adapterPath(path));
             if (!response.stat) return null;
             return { type: response.stat.isFolder ? 'folder' : 'file', ctime: response.stat.created || 0, mtime: response.stat.modified || 0, size: response.stat.size || 0 };
         }
         async list(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const response = await hostBridge.send('vault.listFolder', { path: normalizedPath === '/' ? '' : normalizedPath });
             return { files: response.files || [], folders: response.folders || [] };
         }
         async read(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             let response;
             try {
                 response = await hostBridge.send('vault.read', { path: normalizedPath, encoding: 'text' });
@@ -208,7 +208,7 @@
             return null;
         }
         async readBinary(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const response = await hostBridge.send('vault.read', { path: normalizedPath, encoding: 'binary' });
             this.revisionsByPath.set(normalizedPath, response.revision);
             return base64ToArrayBuffer(response.base64);
@@ -253,7 +253,7 @@
             return next;
         }
         async write(path, data, options) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const pluginIdentifier = runtime.callingPluginIdentifier();
             const text = textFromData(data);
             const payload = Object.assign({ text }, writtenTimes(options));
@@ -264,12 +264,12 @@
         /// device left there, as in Obsidian: the plugin holds its settings in memory and has
         /// no way to act on a refusal, so it would stop saving for the rest of the run.
         async writeReplacing(path, text) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const pluginIdentifier = runtime.callingPluginIdentifier();
             await this.writeInTurn(normalizedPath, () => this.writeData(normalizedPath, { text }, { kind: 'replace' }, true, pluginIdentifier));
         }
         async writeBinary(path, data, options) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const pluginIdentifier = runtime.callingPluginIdentifier();
             const base64 = arrayBufferToBase64(data);
             const payload = Object.assign({ base64 }, writtenTimes(options));
@@ -286,7 +286,7 @@
         /// being read back. The revision kept for the file is forgotten, since Graphite does not
         /// read the grown file to give one: the next write replaces whatever is there.
         async appendBinary(path, data, options) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const payload = Object.assign({ path: normalizedPath, base64: arrayBufferToBase64(data) }, writtenTimes(options));
             await this.writeInTurn(normalizedPath, async () => {
                 const response = await hostBridge.send('vault.append', payload);
@@ -307,7 +307,7 @@
             return this.processInTurn(path, transform, options, false);
         }
         async processInTurn(path, transform, options, isCreatingMissingFile) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const pluginIdentifier = runtime.callingPluginIdentifier();
             const previousCall = this.processCallsByPath.get(normalizedPath) || Promise.resolve();
             const call = previousCall.catch(() => {}).then(() => this.processNow(normalizedPath, transform, options, pluginIdentifier, isCreatingMissingFile));
@@ -349,44 +349,44 @@
             throw conflictError(normalizedPath);
         }
         getResourcePath(path) {
-            return exportedApi.Platform.resourcePathPrefix + normalizePath(path).split('/').map(encodeURIComponent).join('/');
+            return exportedApi.Platform.resourcePathPrefix + this.vault.storedPath(path).split('/').map(encodeURIComponent).join('/');
         }
         async mkdir(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const response = await hostBridge.send('vault.createFolder', { path: normalizedPath });
             this.vault.reconcileWrittenPath(normalizedPath, response.stat);
         }
         async trashSystem(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const response = await hostBridge.send('vault.remove', { path: normalizedPath, method: 'system' });
             this.forgetRemovedPath(normalizedPath);
             return response.outcome === 'systemTrash';
         }
         async trashLocal(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             await hostBridge.send('vault.remove', { path: normalizedPath, method: 'local' });
             this.forgetRemovedPath(normalizedPath);
         }
         async rmdir(path, isRecursive) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             await hostBridge.send('vault.remove', { path: normalizedPath, method: 'permanent', isRecursive: Boolean(isRecursive), isFolderExpected: true });
             this.forgetRemovedPath(normalizedPath);
         }
         async remove(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             await hostBridge.send('vault.remove', { path: normalizedPath, method: 'permanent', isFolderExpected: false });
             this.forgetRemovedPath(normalizedPath);
         }
         async rename(path, newPath) {
-            const normalizedPath = normalizePath(path);
-            const normalizedNewPath = normalizePath(newPath);
+            const normalizedPath = this.vault.storedPath(path);
+            const normalizedNewPath = this.vault.storedPathForNewName(newPath);
             await hostBridge.send('vault.rename', { path: normalizedPath, destinationPath: normalizedNewPath });
             this.moveRevisions(normalizedPath, normalizedNewPath);
             this.vault.reconcileMovedPath(normalizedPath, normalizedNewPath);
         }
         async copy(path, newPath) {
-            const normalizedNewPath = normalizePath(newPath);
-            const response = await hostBridge.send('vault.copy', { path: normalizePath(path), destinationPath: normalizedNewPath });
+            const normalizedNewPath = this.vault.storedPath(newPath);
+            const response = await hostBridge.send('vault.copy', { path: this.vault.storedPath(path), destinationPath: normalizedNewPath });
             this.vault.reconcileWrittenPath(normalizedNewPath, response.stat);
         }
         forgetRemovedPath(path) {
@@ -432,8 +432,57 @@
             this.configuration = {};
             this.adapter = new CapacitorAdapter(this);
             this.abstractFilesByPath = new Map();
+            /// The paths with a no-break space, by the form plugins write them in (`normalizePath`).
+            this.storedPathsByNormalizedPath = new Map();
             this.root = new TFolder(this, '/', null);
             this.abstractFilesByPath.set('/', this.root);
+        }
+
+        // Paths as plugins write them.
+
+        /// The vault's own path for `path`. As in Obsidian, plugins see and write an ordinary space where a name
+        /// has a no-break one, and still reach the file, and what they make in such a folder goes in it. The tree
+        /// does not list hidden files, so their paths are taken as written, as in Obsidian.
+        storedPath(path) {
+            const writtenPath = composedPath(path);
+            if (this.abstractFilesByPath.has(writtenPath) || isHiddenPath(writtenPath)) return writtenPath;
+            const normalizedPath = normalizePath(writtenPath);
+            if (this.storedPathsByNormalizedPath.size === 0) return normalizedPath;
+            // A folder written with its no-break space is that one, not another that has an ordinary space there.
+            const folderPath = parentPath(writtenPath);
+            const isFolderExact = noBreakSpacePattern.test(folderPath) && this.abstractFilesByPath.has(folderPath);
+            return [normalizedPath, this.storedPathsByNormalizedPath.get(normalizedPath)].find((candidate) =>
+                this.abstractFilesByPath.has(candidate) && (!isFolderExact || parentPath(candidate) === folderPath))
+                || this.storedPathForNewName(writtenPath);
+        }
+        /// The path a file gets that is moved to `path`: its folder as the vault has it, and the name as given.
+        storedPathForNewName(path) {
+            const writtenPath = composedPath(path);
+            const separatorPosition = writtenPath.lastIndexOf('/');
+            if (separatorPosition < 1) return normalizePath(writtenPath);
+            return this.storedPath(writtenPath.slice(0, separatorPosition)) + '/' + normalizePath(writtenPath.slice(separatorPosition + 1));
+        }
+        /// The file or folder Graphite names `path`, or null: never another whose name has other spaces.
+        itemNamed(path) { return this.abstractFilesByPath.get(composedPath(path)) || null; }
+        /// The path of a file a plugin holds. Once that file is gone, its path must not lead to another whose name
+        /// has other spaces: a plugin's late save would write over that one.
+        pathOf(file) {
+            const writtenPath = composedPath(file.path);
+            const storedPath = this.storedPath(writtenPath);
+            const isAnotherFile = storedPath !== writtenPath && this.abstractFilesByPath.has(storedPath);
+            if (file instanceof TFile && isAnotherFile) throw new Error('“' + file.path + '” no longer exists.');
+            return file.path;
+        }
+        keepInTree(abstractFile) {
+            const path = abstractFile.path;
+            this.abstractFilesByPath.set(path, abstractFile);
+            if (noBreakSpacePattern.test(path)) this.storedPathsByNormalizedPath.set(normalizePath(path), path);
+        }
+        takeOutOfTree(path) {
+            this.abstractFilesByPath.delete(path);
+            if (!noBreakSpacePattern.test(path)) return;
+            const normalizedPath = normalizePath(path);
+            if (this.storedPathsByNormalizedPath.get(normalizedPath) === path) this.storedPathsByNormalizedPath.delete(normalizedPath);
         }
 
         // Loading and reconciling the tree.
@@ -475,7 +524,7 @@
             const parent = this.ensureFolder(parentPath(path), isTriggeringEvents);
             const abstractFile = isFolder ? new TFolder(this, path, parent) : new TFile(this, path, parent, stat);
             parent.children.push(abstractFile);
-            this.abstractFilesByPath.set(path, abstractFile);
+            this.keepInTree(abstractFile);
             if (isTriggeringEvents) this.trigger('create', abstractFile);
             return abstractFile;
         }
@@ -492,7 +541,7 @@
                 for (const child of abstractFile.children.slice()) this.removeAbstractFile(child, isTriggeringEvents);
             }
             if (abstractFile.parent) abstractFile.parent.children.remove(abstractFile);
-            this.abstractFilesByPath.delete(abstractFile.path);
+            this.takeOutOfTree(abstractFile.path);
             if (isTriggeringEvents) this.trigger('delete', abstractFile);
         }
 
@@ -534,11 +583,11 @@
             collect(abstractFile);
             const oldPaths = new Map(movedFiles.map((item) => [item, item.path]));
             for (const item of movedFiles) {
-                this.abstractFilesByPath.delete(item.path);
+                this.takeOutOfTree(item.path);
                 item.path = newPath + item.path.slice(oldPath.length);
                 item.name = item.path.slice(item.path.lastIndexOf('/') + 1);
                 if (item instanceof TFile) item.updateNameParts();
-                this.abstractFilesByPath.set(item.path, item);
+                this.keepInTree(item);
             }
             for (const item of movedFiles) this.trigger('rename', item, oldPaths.get(item));
         }
@@ -547,7 +596,7 @@
         /// Each path comes with what is there now (nothing when it is gone).
         async reconcileChangedPaths(changes) {
             for (const change of changes) {
-                const path = normalizePath(change.path);
+                const path = composedPath(change.path);
                 if (isHiddenPath(path)) continue;
                 const existing = this.abstractFilesByPath.get(path);
                 // The revision a plugin read stays: a write based on that read must not
@@ -577,7 +626,7 @@
         getName() { return this.vaultName; }
         getRoot() { return this.root; }
         getAbstractFileByPath(path) {
-            return this.abstractFilesByPath.get(normalizePath(path)) || null;
+            return this.abstractFilesByPath.get(this.storedPath(path)) || null;
         }
         getAbstractFileByPathInsensitive(path) {
             const exact = this.getAbstractFileByPath(path);
@@ -620,12 +669,12 @@
             if (folder instanceof TFolder) for (const child of folder.children) Vault.recurseChildren(child, callback);
         }
 
-        async read(file) { return this.adapter.read(file.path); }
-        async cachedRead(file) { return this.adapter.read(file.path); }
-        async readBinary(file) { return this.adapter.readBinary(file.path); }
+        async read(file) { return this.adapter.read(this.pathOf(file)); }
+        async cachedRead(file) { return this.adapter.read(this.pathOf(file)); }
+        async readBinary(file) { return this.adapter.readBinary(this.pathOf(file)); }
 
         async create(path, data, options) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.storedPath(path);
             if (this.abstractFilesByPath.has(normalizedPath)) throw new Error('File already exists.');
             const text = textFromData(data);
             await this.adapter.writeData(normalizedPath, Object.assign({ text }, writtenTimes(options)), { kind: 'absent' });
@@ -634,25 +683,25 @@
             return file;
         }
         async createBinary(path, data, options) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.storedPath(path);
             if (this.abstractFilesByPath.has(normalizedPath)) throw new Error('File already exists.');
             await this.adapter.writeData(normalizedPath, Object.assign({ base64: arrayBufferToBase64(data) }, writtenTimes(options)), { kind: 'absent' });
             return this.getFileByPath(normalizedPath);
         }
         async createFolder(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.storedPath(path);
             if (this.abstractFilesByPath.has(normalizedPath)) throw new Error('Folder already exists.');
             await this.adapter.mkdir(normalizedPath);
             return this.getFolderByPath(normalizedPath);
         }
         async modify(file, data, options) {
-            await this.adapter.write(file.path, data, options);
+            await this.adapter.write(this.pathOf(file), data, options);
             if (runtime.app && runtime.app.metadataCache.indexWrittenText) runtime.app.metadataCache.indexWrittenText(file, textFromData(data));
         }
-        async modifyBinary(file, data, options) { await this.adapter.writeBinary(file.path, data, options); }
-        async append(file, data, options) { await this.adapter.append(file.path, data, options); }
-        async appendBinary(file, data, options) { await this.adapter.appendBinary(file.path, data, options); }
-        async process(file, transform, options) { return this.adapter.process(file.path, transform, options); }
+        async modifyBinary(file, data, options) { await this.adapter.writeBinary(this.pathOf(file), data, options); }
+        async append(file, data, options) { await this.adapter.append(this.pathOf(file), data, options); }
+        async appendBinary(file, data, options) { await this.adapter.appendBinary(this.pathOf(file), data, options); }
+        async process(file, transform, options) { return this.adapter.process(this.pathOf(file), transform, options); }
         async delete(file) {
             await hostBridge.send('vault.remove', { path: file.path, method: 'permanent', isRecursive: true, isFolderExpected: file instanceof TFolder });
             this.adapter.forgetRemovedPath(file.path);
@@ -662,14 +711,14 @@
             this.adapter.forgetRemovedPath(file.path);
         }
         async rename(file, newPath) {
-            const normalizedNewPath = normalizePath(newPath);
+            const normalizedNewPath = this.storedPathForNewName(newPath);
             if (this.abstractFilesByPath.has(normalizedNewPath) && normalizedNewPath.toLowerCase() !== file.path.toLowerCase()) throw new Error('Destination file already exists!');
-            await this.adapter.rename(file.path, normalizedNewPath);
+            await this.adapter.rename(this.pathOf(file), normalizedNewPath);
         }
         async copy(file, newPath) {
-            const normalizedNewPath = normalizePath(newPath);
+            const normalizedNewPath = this.storedPath(newPath);
             if (this.abstractFilesByPath.has(normalizedNewPath)) throw new Error('Destination file already exists!');
-            await this.adapter.copy(file.path, normalizedNewPath);
+            await this.adapter.copy(this.pathOf(file), normalizedNewPath);
             return this.getAbstractFileByPath(normalizedNewPath);
         }
         getResourcePath(file) {
@@ -734,7 +783,7 @@
         async renameFile(file, newPath) {
             // Graphite renames the file and rewrites links to it per the vault's
             // "Automatically update internal links" setting, as Obsidian does here.
-            const normalizedNewPath = normalizePath(newPath);
+            const normalizedNewPath = this.vault.storedPathForNewName(newPath);
             const path = file.path;
             await hostBridge.send('workspace.renameFile', { path, destinationPath: normalizedNewPath });
             // Graphite may have told of the move before it answered.
@@ -821,7 +870,7 @@
         /// Obsidian's `processFrontMatter`: the frontmatter as an object, changed in place by
         /// `transform`, then written back. An unchanged object leaves the note untouched.
         async processFrontMatter(file, transform, options) {
-            await this.vault.adapter.process(file.path, (existingText) => {
+            await this.vault.adapter.process(this.vault.pathOf(file), (existingText) => {
                 const information = getFrontMatterInfo(existingText);
                 const frontmatter = (information.exists ? parseYaml(information.frontmatter) : null) || {};
                 const before = JSON.stringify(frontmatter);

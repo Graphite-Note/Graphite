@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.137
+ * Version: 0.139
  * Date: 23/12/2026
  */
 
@@ -294,16 +294,6 @@ enum GraphiteOpenLink {
         guard location.scheme == scheme, let queryItems = URLComponents(url: location, resolvingAgainstBaseURL: false)?.queryItems,
               let rawPath = queryItems.first(where: { item in item.name == zoomedImageKey })?.value else { return nil }
         return try? VaultPath(rawPath) // A link no vault path can hold zooms into nothing.
-    }
-
-    /// The target for a Markdown link's destination as written, such as `../Syllabus.md`,
-    /// `Lecture.pdf#page=3` or `#Some%20Heading`. The path stays percent-encoded, as link
-    /// following expects of a Markdown link (so an encoded `#` in a file name is not taken
-    /// for a heading); the heading or page after the `#` is decoded.
-    static func markdownLinkTarget(destination: String) -> String {
-        let parts = destination.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 2 else { return destination }
-        return parts[0] + "#" + (parts[1].removingPercentEncoding ?? parts[1])
     }
 }
 
@@ -903,7 +893,7 @@ actor ReadingViewBuilder {
     /// built. A link in an embedded note is relative to that note, so its path is resolved
     /// here.
     private func markdownLinkTarget(of link: NoteLink, in note: VaultPath) -> (target: String, isWiki: Bool) {
-        let target = GraphiteOpenLink.markdownLinkTarget(destination: link.target)
+        let target = LinkLocator.markdownLinkTarget(destination: link.target)
         guard let hostNote, note != hostNote else { return (target, false) }
         let parts = target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
         let fragment = parts.count == 2 ? parts[1] : nil
@@ -999,15 +989,18 @@ struct HeadingScrollRequest: Equatable {
 
     /// The reading-view scroll target a `#` link's anchor goes to: the heading with that
     /// anchor, or else the heading whose GitHub slug it is, as tables of contents written
-    /// for GitHub link (`[Setup](#2-setup)`). A footnote's anchor stays that footnote.
+    /// for GitHub link (`[Setup](#2-setup)`), or the one its heading path leads to
+    /// (`[[#Chapter 2#Setup]]`). A footnote's anchor stays that footnote.
     static func readingScrollTarget(forLinkAnchor anchor: String, in blocks: [RenderedBlock]) -> String {
         var headingTargets: [String] = []
+        var headingLevels: [Int] = []
         // Only headings and footnotes have anchors; `if case` names them without a `default:`
         // that would take in kinds of blocks added later (FR-18).
         for block in blocks {
-            if case .heading(_, _, _, let headingTarget?) = block {
+            if case .heading(_, let level, _, let headingTarget?) = block {
                 if headingTarget == anchor { return anchor }
                 headingTargets.append(headingTarget)
+                headingLevels.append(level)
             } else if case .footnotes(_, let notes) = block,
                       notes.contains(where: { footnote in RenderedFootnote.anchor(for: footnote.linkNumber) == anchor }) {
                 return anchor
@@ -1020,8 +1013,10 @@ struct HeadingScrollRequest: Equatable {
         if let keyPosition = headingAnchors.firstIndex(where: { headingAnchor in NotePreviewDocument.headingLinkKey(forAnchor: headingAnchor) == linkKey }) {
             return headingTargets[keyPosition]
         }
-        guard let slugPosition = HeadingSlug.position(ofSlug: anchor, amongHeadingAnchors: headingAnchors) else { return anchor }
-        return headingTargets[slugPosition]
+        if let slugPosition = HeadingSlug.position(ofSlug: anchor, amongHeadingAnchors: headingAnchors) { return headingTargets[slugPosition] }
+        let headings = zip(headingLevels, headingAnchors).map { level, headingAnchor in (level, headingAnchor) }
+        let pathPosition = NotePreviewDocument.headingPosition(ofPath: anchor, among: headings)
+        return pathPosition.map { position in headingTargets[position] } ?? anchor
     }
 
     /// The identifier of the note's top-level block that holds a scroll target: the heading's
@@ -1299,7 +1294,9 @@ final class ReadingPosition {
     /// What the reading view shows, for the editor the note switches to, nil before any block was laid out.
     func switchSnapshot() -> NoteViewSwitchSnapshot? {
         guard hasLaidOutBlocks else { return nil }
-        return NoteViewSwitchSnapshot(spans: shownSpans(), visibleHeight: visibleHeight, isAtTop: topLocation() == nil)
+        // Scrolled down a first block that starts the note, `topLocation()` is nil too: a long paragraph, or the title or
+        // the cover above it.
+        return NoteViewSwitchSnapshot(spans: shownSpans(), visibleHeight: visibleHeight, isAtTop: topLocation() == nil && shownVerticalOffset <= 1)
     }
 }
 
@@ -1444,7 +1441,7 @@ struct MarkdownPreview: View {
     /// What builds the note again when it changes: its text, the files its shown build embeds, how it is drawn, and the
     /// index while an embed is missing.
     private var buildRequest: ReadingBuildRequest {
-        ReadingBuildRequest(source: source, fileVersion: configuration.fileVersion(ofEmbedTargets: shownBuildKey?.embedTargets ?? []),
+        ReadingBuildRequest(source: ExactText(source), fileVersion: configuration.fileVersion(ofEmbedTargets: shownBuildKey?.embedTargets ?? []),
                             renderingHash: configuration.hashValueForReload,
                             indexVersion: hasMissingEmbeds ? configuration.indexVersion : -1, embeddedNoteTaskEditCount: embeddedNoteTaskEditCount)
     }
@@ -1999,7 +1996,7 @@ private struct ReadingNoteBlocks: View, Equatable {
 /// every update. A long note read aloud kept the main thread hashing until the system ended
 /// Graphite (`Character.hashValue` under `MarkdownPreview.body`, the physical iPad, 2026-10-12).
 private struct ReadingBuildRequest: Equatable {
-    let source: String
+    let source: ExactText
     /// `ReadingConfiguration.fileVersion(ofEmbedTargets:)` of the files the shown build embeds.
     let fileVersion: Int
     let renderingHash: Int
@@ -2033,7 +2030,7 @@ struct ReadingBuildKey: Equatable {
     func describesBuild(of source: String, path: VaultPath, root: URL, configuration: ReadingConfiguration) -> Bool {
         self.path == path && self.root == root && fileVersion == configuration.fileVersion(ofEmbedTargets: embedTargets)
             && renderingHash == configuration.hashValueForReload && (indexVersion == nil || indexVersion == configuration.indexVersion)
-            && self.source == source
+            && self.source.isExactly(source)
     }
 }
 
@@ -2857,7 +2854,8 @@ struct ObsidianMarkdownParser: MarkupParser {
     /// when asked to, and only while the prepared text has the lines it was given, which are the lines the block knows.
     private func markdownParser(for markdown: String, preparedFrom input: String) -> AttributedStringMarkdownParser {
         let marksLines = marksBlockStartLines && Self.lineCount(of: markdown) == Self.lineCount(of: input)
-        return AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math], marksBlockStartLines: marksLines)
+        return AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math(drawnAs: ReadingMathPreparation.drawnLatex)],
+                                              marksBlockStartLines: marksLines)
     }
 
     static func lineCount(of text: String) -> Int {

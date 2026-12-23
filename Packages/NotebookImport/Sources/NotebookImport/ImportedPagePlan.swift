@@ -10,6 +10,9 @@ public struct ImportedPagePlan: Sendable, Equatable {
     public let sourcePageNumber: Int
     public let sizeInPoints: CGSize
     public let background: ImportedPageBackground
+    /// The colour of the paper the source records for the page, beside a background that is a PDF page; nil when it
+    /// records none.
+    public let recordedPaperColor: NotebookImportColor?
     /// In drawing order.
     public let strokes: [ImportedStroke]
     /// Under the ink, in drawing order (the first drawn first): Graphite draws a page's pictures under its ink.
@@ -25,13 +28,15 @@ public struct ImportedPagePlan: Sendable, Equatable {
     /// What was simplified or left out on this page, and why.
     public let report: [ImportReportEntry]
 
-    /// A page with no pictures, text or links, and not bookmarked, unless they are given.
-    public init(sourcePageNumber: Int, sizeInPoints: CGSize, background: ImportedPageBackground, strokes: [ImportedStroke],
+    /// A page with no recorded paper colour, pictures, text or links, and not bookmarked, unless they are given.
+    public init(sourcePageNumber: Int, sizeInPoints: CGSize, background: ImportedPageBackground,
+                recordedPaperColor: NotebookImportColor? = nil, strokes: [ImportedStroke],
                 pictures: [ImportedPicture] = [], textBoxes: [ImportedTextBox] = [], flowingText: ImportedFlowingText? = nil,
                 links: [ImportedLink] = [], isBookmarked: Bool = false, report: [ImportReportEntry]) {
         self.sourcePageNumber = sourcePageNumber
         self.sizeInPoints = sizeInPoints
         self.background = background
+        self.recordedPaperColor = recordedPaperColor
         self.strokes = strokes
         self.pictures = pictures
         self.textBoxes = textBoxes
@@ -163,17 +168,28 @@ public struct ImportedStroke: Sendable, Equatable {
 }
 
 extension ImportedStroke {
-    /// The stroke without samples whose position or width is not a finite number (a damaged source), or nil when none
-    /// is left; an outline with a non-finite point is dropped, leaving PencilKit's own appearance.
-    func keepingFiniteSamples() -> ImportedStroke? {
-        let finiteSamples = samples.filter { sample in
-            sample.location.x.isFinite && sample.location.y.isFinite && sample.width.isFinite && sample.width >= 0
+    /// How far from the page's top left corner a point may be, and how wide ink may be: more than a hundred pages.
+    /// PencilKit's work and memory grow with a stroke's length, and one point ten million points away takes minutes and
+    /// gigabytes.
+    static let greatestDistanceInPoints = 100_000.0
+
+    /// The stroke without the samples of a damaged source: a position or width that is not a finite number or is beyond
+    /// `greatestDistanceInPoints`. Nil when none is left; an outline with such a point is dropped, leaving PencilKit's
+    /// own appearance.
+    func keepingUsableSamples() -> ImportedStroke? {
+        let usableSamples = samples.filter { sample in
+            Self.isUsable(sample.location) && (0...Self.greatestDistanceInPoints).contains(sample.width)
         }
-        guard !finiteSamples.isEmpty else { return nil }
-        let finiteOutline = outline.flatMap { subpaths in
-            subpaths.allSatisfy { subpath in subpath.allSatisfy { point in point.x.isFinite && point.y.isFinite } } ? subpaths : nil
+        guard !usableSamples.isEmpty else { return nil }
+        let usableOutline = outline.flatMap { subpaths in
+            subpaths.allSatisfy { subpath in subpath.allSatisfy(Self.isUsable) } ? subpaths : nil
         }
-        return ImportedStroke(ink: ink, color: color, samples: finiteSamples, outline: finiteOutline)
+        return ImportedStroke(ink: ink, color: color, samples: usableSamples, outline: usableOutline)
+    }
+
+    /// False for a number that is not finite as well: it compares as neither smaller nor equal.
+    private static func isUsable(_ point: CGPoint) -> Bool {
+        abs(point.x) <= greatestDistanceInPoints && abs(point.y) <= greatestDistanceInPoints
     }
 }
 

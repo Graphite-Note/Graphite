@@ -5,8 +5,8 @@
  * Description: Creating a notebook after Goodnotes' New Notebook sheet: the first page large, its settings beside it, every paper below.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -200,7 +200,7 @@ private struct PaperPicturesLifecycle: ViewModifier {
         content
             .onAppear {
                 pictures.draw(for: options)
-                templateLibrary?.refresh()
+                templateLibrary?.sheetOpened()
             }
             .onChange(of: options) { _, changedOptions in pictures.draw(for: changedOptions) }
             .onChange(of: options.paperTemplatePath, initial: true) { _, path in requestPreview(of: path, kind: .paper) }
@@ -209,7 +209,7 @@ private struct PaperPicturesLifecycle: ViewModifier {
             .onChange(of: options.cover) { pictures.drawCover(titled: cover.title, color: coverColor, pageSize: cover.pageSize) }
             .onDisappear {
                 pictures.stop()
-                templateLibrary?.forgetPreviews()
+                templateLibrary?.sheetClosed()
             }
     }
 

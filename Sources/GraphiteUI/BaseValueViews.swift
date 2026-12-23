@@ -171,6 +171,7 @@ struct BaseValueView: View {
     }
 
     static func formatted(_ date: BaseDate) -> String {
+        if let relativeText = date.relativeText { return relativeText }
         if date.hasTime { return date.date.formatted(.dateTime.year().month(.abbreviated).day().hour().minute()) }
         return date.date.formatted(.dateTime.year().month(.abbreviated).day())
     }

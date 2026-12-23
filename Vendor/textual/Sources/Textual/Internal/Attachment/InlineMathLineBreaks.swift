@@ -6,8 +6,8 @@
  *              break it, so a formula is drawn in pieces that wrap like words.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 @_spi(Textual) private import SwiftUIMath
@@ -70,6 +70,10 @@ private struct Scanner {
   private static let commandsThatPreventBreaking: Set<String> = [
     "displaystyle", "textstyle", "scriptstyle", "scriptscriptstyle",
     "over", "atop", "choose", "brack", "brace",
+  ]
+  /// Commands a star right after belongs to.
+  private static let commandsWithAStar: Set<String> = [
+    "operatorname", "hspace", "tag", "newcommand", "renewcommand", "providecommand", "DeclareMathOperator",
   ]
   /// Spacing commands, which change no class.
   private static let spaceCommands: Set<String> = ["quad", "qquad"]
@@ -136,8 +140,8 @@ private struct Scanner {
       position += 1
     }
     let name = String(characters[nameStart..<position])
-    // `\operatorname*` and the like: the star belongs to the command.
-    if position < characters.count, characters[position] == "*" { position += 1 }
+    // Graphite patch 56: after any other command, as in `2\pi*r`, a star is an operator.
+    if Self.commandsWithAStar.contains(name), position < characters.count, characters[position] == "*" { position += 1 }
 
     switch name {
     case "left":

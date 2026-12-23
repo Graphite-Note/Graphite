@@ -35,7 +35,7 @@ struct NotionImportDestination: ImportDestination {
         await pause.waitWhilePaused()
         let vaultPath = try Self.vaultPath(of: path)
         do {
-            _ = try await store.save(Data(contents), at: vaultPath, expecting: .absent)
+            _ = try await store.save(Self.withoutSignatures(Data(contents), of: path), at: vaultPath, expecting: .absent)
         } catch GraphiteError.conflict {
             throw ImportDestinationError.fileAlreadyExists(path)
         }
@@ -70,6 +70,14 @@ struct NotionImportDestination: ImportDestination {
         // Every type the Importer writes is one of Obsidian's, which Graphite knows by the same names.
         let vaultTypes = types.compactMapValues { type in GraphiteCore.PropertyType(rawValue: type.rawValue) }
         return try await store.assignPropertyTypesKeepingExisting(vaultTypes)
+    }
+
+    /// The report note without the signatures of the addresses it names: the Importer writes the whole address of a file
+    /// Notion did not give, whose query lets anyone who reads the note ask for that file while it is valid. Any other
+    /// file is as the Importer wrote it.
+    private static func withoutSignatures(_ contents: Data, of path: ImporterCore.VaultPath) -> Data {
+        guard path.name.hasPrefix(NotionImportRun.reportName), let text = String(data: contents, encoding: .utf8) else { return contents }
+        return Data(text.replacingOccurrences(of: "(the file at https?[^\\s?]+)\\?\\S*", with: "$1", options: .regularExpression).utf8)
     }
 
     /// Graphite's path of an Importer path, both relative to the vault's folder.
@@ -234,6 +242,8 @@ actor NotionImportWrittenFiles {
     static let batchFileCount = 50
     private let deliver: @MainActor @Sendable ([GraphiteCore.VaultPath]) async -> Void
     private var pending: [GraphiteCore.VaultPath] = []
+    /// How many files the import has written.
+    private(set) var fileCount = 0
 
     init(deliver: @escaping @MainActor @Sendable ([GraphiteCore.VaultPath]) async -> Void) {
         self.deliver = deliver
@@ -241,6 +251,7 @@ actor NotionImportWrittenFiles {
 
     func add(_ path: GraphiteCore.VaultPath) async {
         pending.append(path)
+        fileCount += 1
         if pending.count >= Self.batchFileCount { await deliverPending() }
     }
 

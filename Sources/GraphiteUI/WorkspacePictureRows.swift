@@ -6,8 +6,8 @@
  *              embedded on one line, which the phone draws as a grid (`PictureRows`), as one change Undo takes back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -31,7 +31,7 @@ extension WorkspaceModel {
         let textWhenChosen = session.text
         do {
             let settings = try await store.settings()
-            let directory = try resolver.directory(for: settings.attachmentLocation, note: session.path)
+            let directory = try resolver.directory(for: settings.attachmentLocation, note: await session.pathOnceMoved())
             try await store.createDirectory(directory)
             var savedPaths: [VaultPath] = []
             var embeds: [String] = []

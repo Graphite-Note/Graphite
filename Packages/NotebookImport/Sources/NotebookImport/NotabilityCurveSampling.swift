@@ -8,12 +8,13 @@ import Foundation
 enum NotabilityCurveSampling {
     static let flatteningToleranceInPoints = 0.1
 
+    /// The strokes as sampled, points of a damaged note far outside the page included (`ImportReportTally.usableStrokes`).
     static func strokes(for curve: NotabilityCurve, transform: (CGPoint) -> CGPoint, pointsPerUnit: Double,
                         pageHeightInPoints: Double) -> [ImportedStroke] {
         let samples = samples(of: curve, transform: transform, pointsPerUnit: pointsPerUnit)
         let ink: ImportedStroke.Ink = curve.style == .highlighter ? .highlighter : .pen
-        return pieces(of: samples, pageHeightInPoints: pageHeightInPoints).compactMap { piece in
-            ImportedStroke(ink: ink, color: curve.color, samples: piece, outline: nil).keepingFiniteSamples()
+        return pieces(of: samples, pageHeightInPoints: pageHeightInPoints).map { piece in
+            ImportedStroke(ink: ink, color: curve.color, samples: piece, outline: nil)
         }
     }
 

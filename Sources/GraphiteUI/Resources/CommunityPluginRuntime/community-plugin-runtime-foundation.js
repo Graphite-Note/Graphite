@@ -6,8 +6,8 @@
  *              and the utility functions and library loaders the obsidian module exports.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 21/12/2026
+ * Version: 0.12
+ * Date: 22/12/2026
  */
 
 // The base of Graphite's runtime for Obsidian community plugins: the channel to the
@@ -211,7 +211,10 @@
         unload() {
             if (!this.isComponentLoaded) return;
             this.isComponentLoaded = false;
-            for (const child of this.childComponents.splice(0)) child.unload();
+            // One part that fails at going keeps neither the others nor this one's own events and commands.
+            for (const child of this.childComponents.splice(0)) {
+                try { child.unload(); } catch (error) { console.error(error); }
+            }
             for (const cleanup of this.cleanupCallbacks.splice(0)) {
                 try { cleanup(); } catch (error) { console.error(error); }
             }
@@ -276,10 +279,17 @@
 
     // MARK: Paths and links
 
+    /// A path as Graphite names it, with its name's own spaces: composed (NFC), without doubled or outer slashes.
+    function composedPath(path) {
+        const composed = String(path).replace(/([\\/])+/g, '/').replace(/(^\/+|\/+$)/g, '').normalize('NFC');
+        return composed === '' ? '/' : composed;
+    }
+    runtime.composedPath = composedPath;
+
+    /// Obsidian's form of a path: ordinary spaces stand for no-break ones, as the Mac writes in a screenshot's
+    /// name before "PM". `Vault.storedPath` finds the file that has them.
     function normalizePath(path) {
-        let normalized = String(path).replace(/([\\/])+/g, '/').replace(/(^\/+|\/+$)/g, '');
-        if (normalized === '') normalized = '/';
-        return normalized.replace(/ | /g, ' ').normalize('NFC');
+        return composedPath(path).replace(/[\u00A0\u202F]/g, ' ');
     }
 
     function parseLinktext(linktext) {

@@ -16,19 +16,19 @@ import GraphiteCore
 /// The calendar view's options, as Calendar Bases' view menu offers them.
 struct BaseCalendarOptionsSection: View {
     @Binding var draft: BaseViewDraft
-    /// Every property the view can read: the note's, the formulas and the file's (its created and modified times).
-    let choices: [BasePropertyIdentifier]
+    /// Every property the view can read, the given chosen one included: the note's, the formulas and the file's (its created and modified times).
+    let choices: (BasePropertyIdentifier?) -> [BasePropertyIdentifier]
     let displayName: (BasePropertyIdentifier) -> String
 
     var body: some View {
         Section {
             Picker("Start Date", selection: $draft.calendarStartDateProperty) {
                 Text("None").tag(BasePropertyIdentifier?.none)
-                ForEach(choices, id: \.self) { property in Text(displayName(property)).tag(BasePropertyIdentifier?.some(property)) }
+                BasePropertyMenuItems(properties: choices(draft.calendarStartDateProperty), displayName: displayName)
             }
             Picker("End Date", selection: $draft.calendarEndDateProperty) {
                 Text("None").tag(BasePropertyIdentifier?.none)
-                ForEach(choices, id: \.self) { property in Text(displayName(property)).tag(BasePropertyIdentifier?.some(property)) }
+                BasePropertyMenuItems(properties: choices(draft.calendarEndDateProperty), displayName: displayName)
             }
             Picker("Week Starts On", selection: $draft.calendarWeekStartDay) {
                 ForEach(BaseCalendarWeekday.allCases, id: \.self) { weekday in Text(weekday.title).tag(weekday) }
@@ -42,6 +42,16 @@ struct BaseCalendarOptionsSection: View {
             }
             .explanatoryFooterText()
         }
+    }
+}
+
+/// The items of a picker that chooses one property or none.
+struct BasePropertyMenuItems: View {
+    let properties: [BasePropertyIdentifier]
+    let displayName: (BasePropertyIdentifier) -> String
+
+    var body: some View {
+        ForEach(properties, id: \.self) { property in Text(displayName(property)).tag(BasePropertyIdentifier?.some(property)) }
     }
 }
 

@@ -5,8 +5,8 @@
  * Description: What the open vault answers the Importer about the folders it holds.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -33,5 +33,31 @@ final class NotionImportDestinationTests: XCTestCase {
         XCTAssertEqual(namesInTheVault, ["Course"])
         XCTAssertEqual(namesInTheCourse.sorted(), ["Again", "Week 1.md"])
         XCTAssertEqual(namesBehindTheLink, [])
+    }
+
+    /// The report shows only the message of a `ReportedError`; the Importer tells its own errors apart by their type.
+    func testARefusedWriteIsWordedAndTheImportersOwnErrorsStay() async throws {
+        let vault = try TemporaryVault.make(prefix: "NotionImportDestination", files: ["Taken.md": "Notes"], for: self).root
+        let destination = NotionImportWordedDestination(destination: NotionImportDestination(
+            store: VaultStore(root: vault), pause: NotionImportPause(), filesWritten: NotionImportWrittenFiles { _ in }))
+        let insideAFile = try XCTUnwrap(ImporterCore.VaultPath(components: ["Taken.md", "Folder"]))
+        let taken = try XCTUnwrap(ImporterCore.VaultPath(components: ["Taken.md"]))
+
+        do {
+            try await destination.createFolder(at: insideAFile)
+            XCTFail("A folder was made inside a file")
+        } catch {
+            let reported = try XCTUnwrap(error as? ReportedError)
+            XCTAssertFalse(reported.message.contains("Domain"), reported.message)
+            XCTAssertFalse(reported.message.hasSuffix("."), "the report ends the sentence")
+        }
+        do {
+            try await destination.writeNewFile(Array("New".utf8), at: taken)
+            XCTFail("A note was replaced")
+        } catch {
+            XCTAssertEqual(error as? ImportDestinationError, .fileAlreadyExists(taken))
+        }
+        XCTAssertTrue(NotionImportWordedErrors.worded(CancellationError()) is CancellationError)
+        XCTAssertEqual(NotionImportRun.failureMessage(for: ReportedError("the disk is full")), "The import could not be finished (the disk is full).")
     }
 }

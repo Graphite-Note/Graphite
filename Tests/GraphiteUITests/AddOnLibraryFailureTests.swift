@@ -5,8 +5,8 @@
  * Description: Checks which reason an add-on download failure is given.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -27,6 +27,13 @@ final class AddOnLibraryFailureTests: XCTestCase {
     func testFileErrorsStayCouldNotSave() {
         XCTAssertEqual(AddOnLibrary.failure(for: CocoaError(.fileWriteOutOfSpace)), .couldNotSave)
         XCTAssertEqual(AddOnLibrary.failure(for: CocoaError(.fileWriteNoPermission)), .couldNotSave)
+    }
+
+    /// `URLSession` gives a full disk as a `URLError`, which read "could not connect to the internet".
+    func testADownloadThisDeviceCouldNotWriteIsNotAFailedConnection() {
+        for code in [URLError.Code.cannotCreateFile, .cannotOpenFile, .cannotCloseFile, .cannotWriteToFile, .cannotRemoveFile, .cannotMoveFile] {
+            XCTAssertEqual(AddOnLibrary.failure(for: URLError(code)), .couldNotSave, "\(code.rawValue)")
+        }
     }
 
     func testTheStoresOwnErrorsKeepTheirReasons() {

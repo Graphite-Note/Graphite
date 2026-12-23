@@ -183,6 +183,26 @@ final class UiBasesDocumentModelTests: XCTestCase {
         XCTAssertEqual(model.selectedView?.name, "C")
     }
 
+    func testDeletingAHiddenViewKeepsTheShownOneOfSeveralWithItsName() async throws {
+        try write("A", to: "A.md")
+        let sourceText = "views:\n" + (1...3).map { limit in "  - type: table\n    name: Books\n    limit: \(limit)\n" }.joined()
+        try write(sourceText, to: "V.base")
+        let model = try await loadedModel(basePath: "V.base")
+        let hiddenView = BaseViewTarget(try XCTUnwrap(model.views.first))
+        await model.selectView(1)
+
+        await model.deleteView(hiddenView)
+        XCTAssertNil(model.actionErrorMessage)
+        XCTAssertEqual(model.views.map(\.limit), [2, 3])
+        XCTAssertEqual(model.selectedView?.limit, 2, "The view shown stays shown, not the one that took its place in the list.")
+        XCTAssertEqual(model.result?.view.limit, 2)
+
+        let isUndone = await model.undoNewestEdit()
+        XCTAssertTrue(isUndone)
+        XCTAssertEqual(model.views.map(\.limit), [1, 2, 3])
+        XCTAssertEqual(model.selectedView?.limit, 2, "Nor does the view that comes back before it take its place.")
+    }
+
     func testAnOlderReloadDoesNotReplaceTheDefinitionOfANewerOne() async throws {
         try write("A", to: "A.md")
         var largeDefinition = "views:\n"

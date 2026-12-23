@@ -8,7 +8,7 @@ public enum DroppedFileStaging {
 
     /// A copy of `file` in a folder of its own, so two dropped files of one name do not meet.
     /// The copy is named `suggestedName` when there is one, else the file's own name, else
-    /// `unnamedFileStem`; a name without an extension gets `fileExtension`, and a hidden name (the
+    /// `unnamedFileStem`; a name without an extension (`nameExtension`) gets `fileExtension`, and a hidden name (the
     /// system's temporary name for an item with none) counts as none.
     public static func stage(_ file: URL, namedAfter suggestedName: String? = nil, fileExtension: String? = nil) throws -> (copy: URL, folder: URL) {
         let folder = try makeStagingFolder()
@@ -37,8 +37,22 @@ public enum DroppedFileStaging {
     static func fileName(suggestedName: String?, fileName: String, fileExtension: String) -> String {
         let candidates = [suggestedName, fileName].compactMap { $0 }.filter { name in !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") }
         let name = candidates.first ?? unnamedFileStem
-        guard !fileExtension.isEmpty, (name as NSString).pathExtension.isEmpty else { return name }
+        guard !fileExtension.isEmpty, nameExtension(of: name, fileExtension: fileExtension).isEmpty else { return name }
         return name + "." + fileExtension
+    }
+
+    /// The extension in a name an app suggests for a file of type `fileExtension`, empty when it has none. Apps often leave
+    /// it out, and an ending of digits alone is then part of the name, as in "Lecture 3.1" or "Screenshot at 10.15.32",
+    /// unless the file has that very extension.
+    public static func nameExtension(of name: String, fileExtension: String) -> String {
+        let ending = (name as NSString).pathExtension
+        let isNumber = ending.utf8.allSatisfy { byte in (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) }
+        return isNumber && ending != fileExtension ? "" : ending
+    }
+
+    /// The name an app suggests for a file of type `fileExtension`, without its extension (`nameExtension`).
+    public static func nameStem(of name: String, fileExtension: String) -> String {
+        nameExtension(of: name, fileExtension: fileExtension).isEmpty ? name : (name as NSString).deletingPathExtension
     }
 
     /// Removes the staged copies once their import has finished or failed.

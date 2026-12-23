@@ -160,7 +160,7 @@ final class UiBasesMapTilesTests: XCTestCase {
 
     private static func descendant(of view: NSView) -> MKMapView? {
         if let mapView = view as? MKMapView { return mapView }
-        return view.subviews.lazy.compactMap(descendant(of:)).first
+        return view.subviews.lazy.map(descendant(of:)).first { found in found != nil } ?? nil
     }
 }
 

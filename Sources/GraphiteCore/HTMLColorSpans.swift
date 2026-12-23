@@ -12,7 +12,8 @@
 
 import Foundation
 
-/// A span of the note whose style gives its text a colour, its background a colour, or both.
+/// A span of the note whose style gives its text a colour, its background a colour, or both: a `<span>`, or a `<mark>`
+/// with a background of its own, as the community plugin Highlightr writes.
 public struct HTMLColorSpan: Equatable, Sendable {
     public let openingTagRange: NSRange
     public let closingTagRange: NSRange
@@ -30,25 +31,33 @@ public enum HTMLColorSpans {
     /// Spans are looked for in at most this many characters of a block: a note's coloured words, not a whole book.
     static let maximumScannedLength = 200_000
 
+    /// How the tags of the spans start: a text with none of them has no span.
+    public static let tagStarts = ["<span", "<mark"]
+
     /// The colour and background spans of `text`, in the order they open. A span in code stays text, and a span
-    /// that is never closed colours nothing, as in Obsidian.
+    /// that is never closed colours nothing, as in Obsidian. A `<mark>` without a background is a plain highlight and
+    /// not among them.
     public static func spans(in text: NSString) -> [HTMLColorSpan] {
-        guard text.length <= maximumScannedLength, text.range(of: "<span", options: .caseInsensitive).location != NSNotFound else { return [] }
+        guard text.length <= maximumScannedLength, ASCIIMarkerSearch.mayContainAnyCaseInsensitively(tagStarts, in: text) else { return [] }
         let codeRanges = MarkdownCodeRanges.rangeSet(in: text)
-        var openTags: [(range: NSRange, textHex: String?, backgroundHex: String?)] = []
+        var openTags: [(name: String, range: NSRange, textHex: String?, backgroundHex: String?)] = []
         var found: [HTMLColorSpan] = []
         for match in tagPattern.matches(in: text as String, range: NSRange(location: 0, length: text.length)) where !codeRanges.intersects(match.range) {
             if match.range(at: 1).location != NSNotFound {
-                guard let opening = openTags.popLast() else { continue }
+                let name = text.substring(with: match.range(at: 1)).lowercased()
+                guard let openingIndex = openTags.lastIndex(where: { openTag in openTag.name == name }) else { continue }
+                let opening = openTags.remove(at: openingIndex)
                 guard opening.textHex != nil || opening.backgroundHex != nil else { continue }
                 let contentStart = NSMaxRange(opening.range)
                 found.append(HTMLColorSpan(openingTagRange: opening.range, closingTagRange: match.range,
                                            contentRange: NSRange(location: contentStart, length: match.range.location - contentStart),
-                                           textHex: opening.textHex, backgroundHex: opening.backgroundHex, depth: openTags.count))
+                                           textHex: opening.textHex, backgroundHex: opening.backgroundHex, depth: openingIndex))
             } else {
-                let attributes = match.range(at: 2).location == NSNotFound ? "" : text.substring(with: match.range(at: 2))
+                let name = text.substring(with: match.range(at: 2)).lowercased()
+                let attributes = match.range(at: 3).location == NSNotFound ? "" : text.substring(with: match.range(at: 3))
                 let colors = self.colors(inAttributes: attributes)
-                openTags.append((match.range, colors.text, colors.background))
+                let isPlainHighlight = name == "mark" && colors.background == nil
+                openTags.append((name, match.range, isPlainHighlight ? nil : colors.text, colors.background))
             }
         }
         return found.sorted { firstSpan, secondSpan in firstSpan.openingTagRange.location < secondSpan.openingTagRange.location }
@@ -72,7 +81,8 @@ public enum HTMLColorSpans {
         var textHex: String?, backgroundHex: String?
         for declaration in source.substring(with: valueRange).split(separator: ";") {
             let parts = declaration.split(separator: ":", maxSplits: 1).map { part in part.trimmingCharacters(in: .whitespaces).lowercased() }
-            guard parts.count == 2, let hex = hex(ofCSSColor: parts[1]) else { continue }
+            // `background: none` is no background, and takes a `<mark>` its highlight.
+            guard parts.count == 2, let hex = parts[0] == "background" && parts[1] == "none" ? "#00000000" : hex(ofCSSColor: parts[1]) else { continue }
             switch parts[0] {
             case "color": textHex = hex
             case "background-color", "background": backgroundHex = hex
@@ -82,23 +92,10 @@ public enum HTMLColorSpans {
         return (textHex, backgroundHex)
     }
 
-    /// The canonical hex of a CSS colour written as `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r, g, b)` or `rgba(r, g, b, a)`;
-    /// nil for any other form.
+    /// The canonical hex of a CSS colour (`#rgb`, `rgb()`, `hsl()`, a name such as `yellow`), read as a tag that only
+    /// colours or sizes its text reads it; nil for a theme variable or text CSS would reject.
     public static func hex(ofCSSColor value: String) -> String? {
-        let trimmed = value.replacingOccurrences(of: "!important", with: "").trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("#") {
-            let digits = trimmed.dropFirst()
-            if digits.count == 3 { return TextColorMarkup.canonicalHex("#" + digits.map { digit in "\(digit)\(digit)" }.joined()) }
-            return TextColorMarkup.canonicalHex(trimmed)
-        }
-        guard trimmed.hasPrefix("rgb"), let open = trimmed.firstIndex(of: "("), trimmed.hasSuffix(")") else { return nil }
-        let numbers = trimmed[trimmed.index(after: open)..<trimmed.index(before: trimmed.endIndex)]
-            .split(whereSeparator: { character in character == "," || character == " " || character == "/" })
-            .compactMap { part in Double(part.trimmingCharacters(in: .whitespaces)) }
-        guard numbers.count == 3 || numbers.count == 4, numbers.prefix(3).allSatisfy({ number in (0...255).contains(number) }) else { return nil }
-        var hex = "#" + numbers.prefix(3).map { number in String(format: "%02x", Int(number.rounded())) }.joined()
-        if numbers.count == 4, numbers[3] < 1 { hex += String(format: "%02x", Int((min(max(numbers[3], 0), 1) * 255).rounded())) }
-        return TextColorMarkup.canonicalHex(hex)
+        ReadingInlineHTMLStyle.colorHex(value.replacingOccurrences(of: "!important", with: "").trimmingCharacters(in: .whitespaces))
     }
 
     /// The span the selection is in: the innermost one whose text holds the cursor, or that holds the whole selection.
@@ -175,8 +172,9 @@ public enum HTMLColorSpans {
 
 /// The constant patterns of `HTMLColorSpans`; `StaticPatternTests` compiles every case.
 enum HTMLColorSpansPattern: String, StaticPatternSet {
-    /// A closing `</span>` (group 1), or an opening `<span …>` with its attributes (group 2).
-    case tag = #"(</span\s*>)|<span(\s(?:[^<>"']|"[^"]*"|'[^']*')*)?>"#
+    /// A closing `</span>` or `</mark>` with its name (group 1), or an opening one with its name and its attributes
+    /// (groups 2 and 3).
+    case tag = #"</(span|mark)\s*>|<(span|mark)(\s(?:[^<>"']|"[^"]*"|'[^']*')*)?>"#
     /// A `style` attribute, its value in double (group 1) or single (group 2) quotes.
     case style = #"style\s*=\s*(?:"([^"]*)"|'([^']*)')"#
 

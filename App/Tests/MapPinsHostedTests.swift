@@ -160,7 +160,7 @@ final class MapPinsHostedTests: XCTestCase {
 
     private static func firstMapView(in view: UIView) -> MKMapView? {
         if let mapView = view as? MKMapView { return mapView }
-        return view.subviews.lazy.compactMap(firstMapView(in:)).first
+        return view.subviews.lazy.map(firstMapView(in:)).first { found in found != nil } ?? nil
     }
 
     private func attachScreenshot(of controller: UIViewController, named name: String) {

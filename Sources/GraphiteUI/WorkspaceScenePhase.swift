@@ -6,8 +6,8 @@
  *              closes its window.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 18/12/2026
+ * Version: 0.11
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -54,6 +54,14 @@ extension WorkspaceModel {
             errorMessage.report(error)
             return false
         }
+        // The window goes with what a PDF shown in a note could not save, and that note may be closed: a copy keeps it.
+        for pdf in embeddedPDFSessions.sessionsWithUnsavedChanges() {
+            do { _ = try await pdf.copyWithEveryChange() } catch {
+                errorMessage.report(error)
+                return false
+            }
+        }
+        await saveVaultAppearanceNow()
         await communityPlugins.saveOpenFileViews()
         return true
     }

@@ -6,8 +6,8 @@
  *              whole, so the pages nobody changed, their ink and the zoom stay as they are.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -35,13 +35,19 @@ extension PDFSession {
         }.value
     }
 
+    /// Whether the open session can take the pages that changed, rather than be replaced whole or kept with its own edits.
+    func canTakePages(of reloaded: PDFSession, change: PDFFileChange) -> Bool {
+        guard case .annotations = change else { return false }
+        return !hasUnsavedChanges && !isSaving && !hasExternalConflict
+            && reloaded.document.pageCount == document.pageCount && reloaded.hasDigitalSignatures == hasDigitalSignatures
+            && reloaded.isPasswordProtected == isPasswordProtected && reloaded.formFieldPageNumbers == formFieldPageNumbers
+            && reloaded.structureEntriesLostByPageChanges == structureEntriesLostByPageChanges
+    }
+
     /// Takes from `reloaded` the pages whose annotations changed, and its reading of the file. False when the change is
     /// more than that, or this session has edits of its own or is saving them; `reloaded` then takes its place whole.
     func takePagesChanged(in reloaded: PDFSession, change: PDFFileChange) -> Bool {
-        guard case .annotations(let changedPageIndices) = change, !hasUnsavedChanges, !isSaving, !hasExternalConflict,
-              reloaded.document.pageCount == document.pageCount, reloaded.hasDigitalSignatures == hasDigitalSignatures,
-              reloaded.isPasswordProtected == isPasswordProtected, reloaded.formFieldPageNumbers == formFieldPageNumbers,
-              reloaded.structureEntriesLostByPageChanges == structureEntriesLostByPageChanges else { return false }
+        guard case .annotations(let changedPageIndices) = change, canTakePages(of: reloaded, change: change) else { return false }
         var replacements: [Int: PDFPage] = [:]
         for pageIndex in changedPageIndices {
             guard let page = reloaded.document.page(at: pageIndex) else { return false }
@@ -69,11 +75,19 @@ extension PDFSession {
     /// A mark or note held since a menu, a colour panel or a click named it, as the document has it now: on the page that
     /// took its page's place when another device wrote there. Nil when the page, or the annotation on the new one, is gone.
     func annotationNow(_ annotation: PDFAnnotation, on page: PDFPage) -> (annotation: PDFAnnotation, page: PDFPage)? {
-        guard page.document !== document else { return (annotation, page) }
-        // A page replaced goes on naming the box that follows it, for as long as something holds the page.
-        guard let pageNow = historyPages.object(forKey: page)?.page, pageNow.document === document else { return nil }
+        guard let pageNow = pageNow(for: page) else { return nil }
+        guard pageNow !== page else { return (annotation, page) }
         let reference = PDFAnnotationReference(annotation: annotation, pageIndex: document.index(for: pageNow))
         return pageNow.annotations.first(where: reference.matches).map { annotationNow in (annotationNow, pageNow) }
+    }
+
+    /// A page a tool holds since a press began or something on it was selected, as the document has it now: the page itself,
+    /// or the one that took its place when another device wrote there. Nil when it is gone.
+    func pageNow(for page: PDFPage) -> PDFPage? {
+        guard page.document !== document else { return page }
+        // A page replaced goes on naming the box that follows it, for as long as something holds the page.
+        guard let pageNow = historyPages.object(forKey: page)?.page, pageNow.document === document else { return nil }
+        return pageNow
     }
 
     /// Whether this session has edits that another version of the file must not replace, asked right before its pages are

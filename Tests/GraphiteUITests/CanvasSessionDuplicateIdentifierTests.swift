@@ -128,4 +128,78 @@ final class CanvasSessionDuplicateIdentifierTests: XCTestCase {
         XCTAssertEqual(session.file.edges.last?.toNode, "dup")
         XCTAssertEqual(session.file.edges.last?.fromNode, "solo")
     }
+
+    // MARK: Cards without an identifier
+
+    /// Such a card is known by its place in the file, where another card stands after a deletion, a new order or an undo.
+    func testDeletingAndReorderingCardsWithoutIdentifiersNeverSelectsAnotherCard() async throws {
+        let cards = ["One", "Two", "Three"].enumerated().map { cardIndex, text in
+            "{\"type\":\"text\",\"text\":\"\(text)\",\"x\":\(cardIndex * 300),\"y\":0,\"width\":250,\"height\":200}"
+        }
+        try Data("{\"nodes\":[\(cards.joined(separator: ","))],\"edges\":[]}".utf8).write(to: vault.appendingPathComponent(canvasPath.rawValue))
+        let session = try await openSession()
+        XCTAssertEqual(session.file.nodes.count, 3)
+
+        session.selectedNodeIdentifiers = [session.file.nodes[0].id]
+        session.bringSelectionToFront()
+        XCTAssertEqual(session.file.nodes.map(\.content), [.text("Two"), .text("Three"), .text("One")])
+        XCTAssertEqual(session.selectedNodes.map(\.content), [.text("One")], "The card moved stays selected.")
+        session.sendSelectionToBack()
+        XCTAssertEqual(session.selectedNodes.map(\.content), [.text("One")])
+
+        session.deleteSelection()
+        XCTAssertEqual(session.file.nodes.map(\.content), [.text("Two"), .text("Three")])
+        XCTAssertFalse(session.hasSelection, "Delete pressed twice deletes one card.")
+
+        session.selectedNodeIdentifiers = [session.file.nodes[0].id]
+        session.undoManager.undo()
+        XCTAssertEqual(session.file.nodes.count, 3)
+        XCTAssertFalse(session.hasSelection, "The card that took the place of the selected one is not selected.")
+    }
+
+    /// The first of the cards that share an `id` has it as it is written, and another card is the first after an undo.
+    func testTheFirstOfTheCardsThatShareAnIdentifierIsNotExchangedForAnotherByAnUndo() async throws {
+        let session = try await openSession()
+        session.selectedNodeIdentifiers = ["solo"]
+        session.sendSelectionToBack()
+        session.selectedNodeIdentifiers = ["dup"]
+        session.bringSelectionToFront()
+        XCTAssertEqual(session.selectedNodes.map(\.content), [.text("First")])
+        session.selectedNodeIdentifiers = ["dup"]
+        XCTAssertEqual(session.selectedNodes.map(\.content), [.text("Second")])
+        session.undoManager.undo()
+        XCTAssertFalse(session.hasSelection, "`dup` is the first card again.")
+        session.undoManager.undo()
+        XCTAssertEqual(session.file.data, Data(board.utf8))
+    }
+
+    /// A name typed for a group without an `id` never goes to the group that takes its place in the file.
+    func testANameBeingTypedIsNotGivenToTheGroupThatTakesTheNamedOnesPlace() async throws {
+        let groups = ["One", "Two"].enumerated().map { groupIndex, label in
+            "{\"type\":\"group\",\"label\":\"\(label)\",\"x\":\(groupIndex * 300),\"y\":0,\"width\":250,\"height\":200}"
+        }
+        try Data("{\"nodes\":[\(groups.joined(separator: ","))],\"edges\":[]}".utf8).write(to: vault.appendingPathComponent(canvasPath.rawValue))
+        let session = try await openSession()
+        func beginNamingTheFirstGroup() {
+            let identifier = session.file.nodes[0].id
+            session.selectedNodeIdentifiers = [identifier]
+            session.nameRequest = .groupLabel(nodeIdentifier: identifier)
+            session.typedName = "New name"
+        }
+        beginNamingTheFirstGroup()
+        session.bringSelectionToFront()
+        session.endNaming()
+        let labels = session.file.nodes.map(\.content)
+        XCTAssertEqual(labels, [.group(label: "Two", background: nil, backgroundStyle: .cover), .group(label: "New name", background: nil, backgroundStyle: .cover)])
+
+        beginNamingTheFirstGroup()
+        session.undoManager.undo()
+        session.endNaming()
+        XCTAssertEqual(session.file.nodes.map(\.content), labels.reversed(), "Undo put the other group in the place of the named one.")
+
+        beginNamingTheFirstGroup()
+        session.deleteSelection()
+        session.endNaming()
+        XCTAssertEqual(session.file.nodes.map(\.content), [labels[0]])
+    }
 }

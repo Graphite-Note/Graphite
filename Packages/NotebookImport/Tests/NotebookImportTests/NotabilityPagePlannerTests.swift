@@ -146,6 +146,20 @@ final class NotabilityPagePlannerTests: XCTestCase {
         XCTAssertEqual(plan.strokes, [])
     }
 
+    /// A damaged note: PencilKit needs minutes and gigabytes for a stroke to a point ten million points away.
+    func testAPointFarOutsideThePageIsLeftOutOfItsStroke() throws {
+        let strayPoints = [CGPoint(x: 50, y: 1e25), CGPoint(x: 50, y: 5e6), CGPoint(x: -5e6, y: 300)]
+        for strayPoint in strayPoints {
+            let knotPositions = [CGPoint(x: 50, y: 100), CGPoint(x: 50, y: 200), strayPoint]
+            let curve = Self.curve(width: 1, points: Self.straightChain(through: knotPositions), knots: knotPositions.map { _ in Self.knot() })
+            let plan = try XCTUnwrap(Self.plannedPlan(NotabilityPagePlanner.plan(Self.page(number: 1, curves: [curve]), note: Self.note())))
+            XCTAssertEqual(plan.strokes.map { stroke in stroke.samples.map { sample in sample.location.y } },
+                           [[100, 200].map { verticalUnits in verticalUnits * Self.pointsPerUnit }], "\(strayPoint)")
+            // A point beyond any page is named once for the whole note, not on the page.
+            XCTAssertEqual(plan.report, strayPoint.y == 1e25 ? [] : [.pointsFarOutsidePageLeftOut(strokeCount: 1)], "\(strayPoint)")
+        }
+    }
+
     // MARK: Ink styles
 
     func testAHighlighterCurveHasHighlighterInkAndIsCounted() throws {

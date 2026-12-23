@@ -36,11 +36,37 @@ final class NotePDFExportTests: XCTestCase {
         try? FileManager.default.removeItem(at: vault.cacheDirectory) // Best-effort removal of a temporary folder.
     }
 
-    private func makeExport(purpose: NotePDFPurpose) throws -> NotePDFExport {
+    private func makeExport(purpose: NotePDFPurpose, title: String = "Lecture") throws -> NotePDFExport {
         let source = NotePDFSource(text: "# Lecture\n\nThe body of the note.", path: try VaultPath("Lecture.md"),
-                                   vault: try XCTUnwrap(ReadingVault(vault.root, index)), readingConfiguration: ReadingConfiguration(), title: "Lecture",
+                                   vault: try XCTUnwrap(ReadingVault(vault.root, index)), readingConfiguration: ReadingConfiguration(), title: title,
                                    appearance: NotePDFAppearance(typography: .standard, codeColorTheme: .obsidian, accent: .blue))
         return NotePDFExport(source: source, defaults: NotePDFExportDefaults(defaults: defaults), purpose: purpose)
+    }
+
+    /// A preview that could not be drawn left its spinner turning for good once its message was closed.
+    func testAPreviewThatCannotBeDrawnSaysSoUntilItIsTriedAgain() async throws {
+        let export = try makeExport(purpose: .save)
+        export.startPreview()
+        try await waitUntil { !export.previewPages.isEmpty }
+
+        export.finishPreview(.failure(NotePDFExportError.drawnPDFUnreadable))
+
+        XCTAssertTrue(export.hasPreviewFailed)
+        XCTAssertFalse(export.isPreparingPreview)
+        XCTAssertTrue(export.previewPages.isEmpty, "The pages of the options before would pass for these.")
+        guard case .failed = export.phase else { return XCTFail("The reason is said.") }
+        export.dismissFailure()
+        XCTAssertTrue(export.hasPreviewFailed, "The place of the preview goes on saying it.")
+
+        export.startPreview()
+        XCTAssertFalse(export.hasPreviewFailed)
+        try await waitUntil { !export.previewPages.isEmpty }
+        XCTAssertFalse(export.hasPreviewFailed)
+    }
+
+    func testThePDFIsSavedUnderANameWithItsExtension() throws {
+        XCTAssertEqual(try makeExport(purpose: .save, title: "Lecture 1.2").fileName, "Lecture 1.2.pdf")
+        XCTAssertEqual(try makeExport(purpose: .save).fileName, "Lecture.pdf")
     }
 
     func testAPDFMadeToPrintUsesTheRememberedOptionsAndLeavesThemAsTheyWere() async throws {
@@ -97,6 +123,23 @@ final class NotePDFExportTests: XCTestCase {
         let note = try await NotePDFExportPresentation.printedNote(at: path, in: readingVault, focusedNote: nil, openNote: { _ in openNote })
 
         XCTAssertEqual(note.text, "Typed just now")
+    }
+
+    /// A property's field wrote its text into the note only once it was left, and choosing Export or Print leaves no field.
+    func testAPropertyBeingTypedIsPrinted() async throws {
+        try vault.writeFile("Course/Plan.md", text: "---\nroom: \n---\n")
+        let store = VaultStore(root: vault.root), path = try VaultPath("Course/Plan.md")
+        let openNote = try MarkdownSession(path: path, snapshot: try await store.read(path, maximumBytes: 1_024), store: store) { _ in }
+        let readingVault = try XCTUnwrap(ReadingVault(vault.root, index, store: store))
+        openNote.blockViews.setOpenFieldCommit({ openNote.text = "---\nroom: ELA 1\n---\n" }, ofProperty: "room")
+
+        let focusedNote = try await NotePDFExportPresentation.printedNote(at: nil, in: readingVault, focusedNote: openNote)
+        XCTAssertEqual(focusedNote.text, "---\nroom: ELA 1\n---\n")
+
+        openNote.blockViews.setOpenFieldCommit({ openNote.text = "---\nroom: ELA 2\n---\n" }, ofProperty: "room")
+        let listedNote = try await NotePDFExportPresentation.printedNote(at: path, in: readingVault, focusedNote: nil, openNote: { _ in openNote })
+        XCTAssertEqual(listedNote.text, "---\nroom: ELA 2\n---\n")
+        openNote.blockViews.setOpenFieldCommit(nil, ofProperty: "room")
     }
 
     /// HUNT-218: cancelling the Save dialog threw the finished PDF away, and Export made it again from the start.

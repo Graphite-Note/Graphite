@@ -6,13 +6,14 @@
  *              once, and hands them back in the items' order, ready to be saved as the note's attachments.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
 import UIKit
 import UniformTypeIdentifiers
+import GraphiteApple
 
 /// A picture or file of a paste or drop, read and ready to be saved in the vault.
 struct PastedAttachment: Equatable, Sendable {
@@ -37,23 +38,29 @@ enum PastedContentImporter {
     }
 
     private static func attachment(of provider: NSItemProvider, kind: PastedContentKind) async -> PastedAttachment? {
-        let suggestedStem = provider.suggestedName.map { name in (name as NSString).deletingPathExtension }
         switch kind {
         case .picture(let type, let fileExtension):
+            let stem = suggestedStem(of: provider, fileExtension: fileExtension)
             guard let data = await dataRepresentation(of: provider, type: type) else { return nil }
-            return PastedAttachment(data: data, stem: suggestedStem ?? WorkspaceModel.pastedImageStem(), fileExtension: fileExtension)
+            return PastedAttachment(data: data, stem: stem ?? WorkspaceModel.pastedImageStem(), fileExtension: fileExtension)
         case .convertedPicture(let type):
+            let stem = suggestedStem(of: provider, fileExtension: type.preferredFilenameExtension ?? "")
             guard let data = await dataRepresentation(of: provider, type: type) else { return nil }
-            let converted = await Task.detached(priority: .userInitiated) { jpegData(converting: data) }.value
-            let fileExtension = converted == nil ? (type.preferredFilenameExtension ?? "jpg") : "jpg"
-            return PastedAttachment(data: converted ?? data, stem: suggestedStem ?? WorkspaceModel.pastedImageStem(), fileExtension: fileExtension)
+            let converted = await Task.detached(priority: .userInitiated) { convertedPicture(data) }.value
+            return PastedAttachment(data: converted?.data ?? data, stem: stem ?? WorkspaceModel.pastedImageStem(),
+                                    fileExtension: converted?.fileExtension ?? type.preferredFilenameExtension ?? "jpg")
         case .file(let type):
-            return await file(of: provider, type: type, suggestedStem: suggestedStem)
+            return await file(of: provider, type: type)
         case .fileAddress:
-            return await fileAtAddress(of: provider, suggestedStem: suggestedStem)
+            return await fileAtAddress(of: provider)
         case .vaultItem, .text:
             return nil
         }
+    }
+
+    /// The name the item's app suggests, without the extension of a file of type `fileExtension`; nil when it suggests none.
+    private static func suggestedStem(of provider: NSItemProvider, fileExtension: String) -> String? {
+        provider.suggestedName.map { name in DroppedFileStaging.nameStem(of: name, fileExtension: fileExtension) }
     }
 
     private static func dataRepresentation(of provider: NSItemProvider, type: UTType) async -> Data? {
@@ -63,8 +70,8 @@ enum PastedContentImporter {
     }
 
     /// Any other file, such as a PDF, a recording or a Word document, keeps its own format.
-    private static func file(of provider: NSItemProvider, type: UTType, suggestedStem: String?) async -> PastedAttachment? {
-        let suggestedExtension = provider.suggestedName.map { name in (name as NSString).pathExtension } ?? ""
+    private static func file(of provider: NSItemProvider, type: UTType) async -> PastedAttachment? {
+        let suggestedName = provider.suggestedName
         return await withCheckedContinuation { continuation in
             _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { location, _ in
                 // The system removes its file when this handler returns, so it is read here.
@@ -72,21 +79,24 @@ enum PastedContentImporter {
                     continuation.resume(returning: nil)
                     return
                 }
+                let typeExtension = type.preferredFilenameExtension ?? ""
+                let suggestedExtension = suggestedName.map { name in DroppedFileStaging.nameExtension(of: name, fileExtension: typeExtension) } ?? ""
                 let fileExtension = !location.pathExtension.isEmpty ? location.pathExtension
-                    : !suggestedExtension.isEmpty ? suggestedExtension : (type.preferredFilenameExtension ?? "bin")
-                let stem = suggestedStem ?? location.deletingPathExtension().lastPathComponent
+                    : !suggestedExtension.isEmpty ? suggestedExtension : typeExtension.isEmpty ? "bin" : typeExtension
+                let stem = suggestedName.map { name in DroppedFileStaging.nameStem(of: name, fileExtension: fileExtension) }
+                    ?? location.deletingPathExtension().lastPathComponent
                 continuation.resume(returning: PastedAttachment(data: data, stem: stem, fileExtension: fileExtension))
             }
         }
     }
 
     /// The file at the address an item offers.
-    private static func fileAtAddress(of provider: NSItemProvider, suggestedStem: String?) async -> PastedAttachment? {
+    private static func fileAtAddress(of provider: NSItemProvider) async -> PastedAttachment? {
         guard let location = await address(of: provider), location.isFileURL else { return nil }
-        return await attachment(atFileAddress: location, suggestedStem: suggestedStem)
+        return await attachment(atFileAddress: location, suggestedStem: suggestedStem(of: provider, fileExtension: location.pathExtension))
     }
 
-    /// The file at `location`, read with the access its app granted. A picture Obsidian does not show is saved as JPEG.
+    /// The file at `location`, read with the access its app granted. A picture Obsidian does not show is converted (`convertedPicture`).
     static func attachment(atFileAddress location: URL, suggestedStem: String?) async -> PastedAttachment? {
         await Task.detached(priority: .userInitiated) { () -> PastedAttachment? in
             let hasAccess = location.startAccessingSecurityScopedResource()
@@ -101,8 +111,8 @@ enum PastedContentImporter {
             if pictureExtension != "jpg" || UTType(filenameExtension: fileExtension)?.conforms(to: .jpeg) == true {
                 return PastedAttachment(data: data, stem: stem, fileExtension: pictureExtension)
             }
-            guard let converted = jpegData(converting: data) else { return PastedAttachment(data: data, stem: stem, fileExtension: fileExtension) }
-            return PastedAttachment(data: converted, stem: stem, fileExtension: "jpg")
+            guard let converted = convertedPicture(data) else { return PastedAttachment(data: data, stem: stem, fileExtension: fileExtension) }
+            return PastedAttachment(data: converted.data, stem: stem, fileExtension: converted.fileExtension)
         }.value
     }
 
@@ -131,9 +141,11 @@ enum PastedContentImporter {
         return URL(dataRepresentation: data, relativeTo: nil)
     }
 
-    /// A picture in another format, such as HEIC, as a JPEG; nil when it is no picture UIKit reads.
-    nonisolated private static func jpegData(converting data: Data) -> Data? {
-        UIImage(data: data)?.jpegData(compressionQuality: 0.9)
+    /// A picture in another format, such as HEIC, as a JPEG, or as a PNG when it has transparency, which a JPEG shows black;
+    /// nil when it is no picture UIKit reads.
+    nonisolated private static func convertedPicture(_ data: Data) -> (data: Data, fileExtension: String)? {
+        if let pngData = PictureFileEncoding.pngContents(ofPictureWithTransparency: data) { return (pngData, "png") }
+        return UIImage(data: data)?.jpegData(compressionQuality: 0.9).map { jpegData in (jpegData, "jpg") }
     }
 }
 #endif

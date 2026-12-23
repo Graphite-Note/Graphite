@@ -7,8 +7,8 @@
  *              and explains the date format in words.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -49,6 +49,18 @@ struct SettingsDraftSource<VaultSettings: Equatable> {
     }
 }
 
+/// Why a page's settings cannot be changed: its file is still being read, as while iCloud downloads it, or cannot be. What
+/// the page shows until then are Obsidian's defaults, and a change would write them over the vault's own settings.
+private struct SettingsFileProblem: View {
+    let reason: String?
+
+    var body: some View {
+        if let reason {
+            Section { Text(reason).foregroundStyle(.secondary) }
+        }
+    }
+}
+
 /// Obsidian's Templates options, kept in the vault's `.obsidian/templates.json`.
 struct TemplatesSettingsPage: View {
     @Bindable var workspace: WorkspaceModel
@@ -61,6 +73,7 @@ struct TemplatesSettingsPage: View {
     var body: some View {
         Form {
             if workspace.store == nil { SettingsNeedAVault(what: "template settings") }
+            SettingsFileProblem(reason: workspace.templateSettingsReading.unreadableReason)
             Section {
                 if isPhone {
                     SettingsFolderRow(title: "Template Folder", folder: draft.folder, vaultRoot: workspace.folderAccess?.root) { folder in
@@ -82,9 +95,11 @@ struct TemplatesSettingsPage: View {
                     .formFooterAlignment()
             }
         }
-        .disabled(workspace.store == nil)
+        .disabled(workspace.store == nil || workspace.templateSettingsReading.settings == nil)
         .navigationTitle("Templates")
         .onAppear(perform: refreshDraft)
+        // A file that could not be read is tried again as the page opens, not only as the window comes to the front.
+        .task { if workspace.templateSettingsReading.settings == nil { await workspace.rereadTemplateSettings() } }
         .onChange(of: workspace.currentVaultIdentifier, refreshDraft)
         .onChange(of: workspace.templateSettings, refreshDraft)
         .savesWhatWasTyped(in: workspace.typedSettings, with: save)
@@ -144,6 +159,7 @@ struct DailyNotesSettingsPage: View {
     var body: some View {
         Form {
             if workspace.store == nil { SettingsNeedAVault(what: "daily notes settings") }
+            SettingsFileProblem(reason: workspace.dailyNoteSettingsReading.unreadableReason)
             Section {
                 SettingsTextField(title: "Date Format", prompt: MomentDateFormat.defaultDateFormat, text: $draft.format, submit: save)
                 if isPhone {
@@ -174,9 +190,10 @@ struct DailyNotesSettingsPage: View {
                     .formFooterAlignment()
             }
         }
-        .disabled(workspace.store == nil)
+        .disabled(workspace.store == nil || workspace.dailyNoteSettingsReading.settings == nil)
         .navigationTitle("Daily Notes")
         .onAppear(perform: refreshDraft)
+        .task { if workspace.dailyNoteSettingsReading.settings == nil { await workspace.rereadDailyNoteSettings() } }
         .onChange(of: workspace.currentVaultIdentifier, refreshDraft)
         .onChange(of: workspace.dailyNoteSettings, refreshDraft)
         .savesWhatWasTyped(in: workspace.typedSettings, with: save)

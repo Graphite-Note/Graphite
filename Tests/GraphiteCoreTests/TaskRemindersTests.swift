@@ -6,8 +6,8 @@
  *              task, the reminder's link back to it, which side of a link changed, and reminders as tasks.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -128,6 +128,14 @@ final class TaskRemindersTests: XCTestCase {
         XCTAssertNotNil(VaultURI(url: link), "The link still opens the note from Reminders.")
         XCTAssertNil(ReminderTaskLink.target(of: try XCTUnwrap(URL(string: opening))), "A link without a block ID is not a task's.")
         XCTAssertNil(ReminderTaskLink.target(of: try XCTUnwrap(URL(string: "https://example.com/?vault=A&file=B&block=C"))))
+    }
+
+    func testAReminderFindsANoteWhoseNameHoldsADotOrHasAnotherEnding() throws {
+        for name in ["Homework 2.1.md", "Courses/22.12.2026.md", "Plan.markdown", "Courses/Plan 1.1.markdown", "Old.MD"] {
+            let opening = VaultURI.openingLink(to: try VaultPath(name), inVaultNamed: "Study")
+            let link = try XCTUnwrap(ReminderTaskLink.url(openingLink: opening, blockIdentifier: "reminder-k3j9x2ab"))
+            XCTAssertEqual(ReminderTaskLink.target(of: link)?.notePath.rawValue, name)
+        }
     }
 
     // MARK: Which side changed

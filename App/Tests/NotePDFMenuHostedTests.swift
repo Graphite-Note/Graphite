@@ -4,11 +4,12 @@
  * Layer: Tests
  * Description: Export to PDF…, Print… and Start Presentation taken from a note's More menu in the iPad's window, on a
  *              demo vault of course notes: the options sheet with its preview, the file exporter it hands the PDF to, the
- *              system's print panel after the progress sheet, and the note's slides full screen.
+ *              system's print panel after the progress sheet, and the note's slides full screen, with the
+ *              screen kept on until they end.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 26/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -211,6 +212,7 @@ final class NotePDFMenuHostedTests: SettingsHostedTestCase {
     func testStartPresentationFromTheMoreMenuShowsTheSlidesFullScreenAndLeavesTheNoteAsItWas() async throws {
         let (workspace, controller) = try await showNote("Digital IC Design/Sampling slides.md")
         let noteLocation = try XCTUnwrap(workspace.folderAccess?.root).appendingPathComponent("Digital IC Design/Sampling slides.md")
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
         try await choose("Start Presentation", inSubmenu: "File", of: controller)
         var surface: PresentationTouchSurfaceView?
         try await waitUntil("the slides full screen", timeoutSeconds: 15) {
@@ -221,6 +223,7 @@ final class NotePDFMenuHostedTests: SettingsHostedTestCase {
         let window = try XCTUnwrap(self.window)
         let frame = shownSurface.convert(shownSurface.bounds, to: window)
         XCTAssertGreaterThan(frame.width, Self.windowSize.width - 1, "The slide covers the window: \(frame)")
+        try await waitUntil("the screen stays on while nobody touches it") { UIApplication.shared.isIdleTimerDisabled }
         attachScreenshot(named: "First slide from More › File › Start Presentation")
 
         await SynthesizedTouches(window: window).drag(from: CGPoint(x: frame.maxX - 200, y: frame.midY),
@@ -231,12 +234,13 @@ final class NotePDFMenuHostedTests: SettingsHostedTestCase {
         let end = try await element(in: controller, "End Presentation") { object in object.accessibilityLabel == "End Presentation" }
         XCTAssertTrue(end.accessibilityActivate())
         try await waitUntil("the presentation ends", timeoutSeconds: 10) { self.presentedControllers(over: controller).isEmpty }
+        try await waitUntil("the screen goes dark by itself again") { !UIApplication.shared.isIdleTimerDisabled }
         XCTAssertEqual(try String(contentsOf: noteLocation, encoding: .utf8), Self.slidesNote, "Presenting writes nothing.")
         XCTAssertEqual(workspace.markdownSession?.text, Self.slidesNote)
     }
 
     private static func touchSurface(in view: UIView) -> PresentationTouchSurfaceView? {
-        (view as? PresentationTouchSurfaceView) ?? view.subviews.lazy.compactMap(touchSurface(in:)).first
+        (view as? PresentationTouchSurfaceView) ?? view.subviews.lazy.map(touchSurface(in:)).first { found in found != nil } ?? nil
     }
 }
 #endif

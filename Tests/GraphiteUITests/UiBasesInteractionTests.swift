@@ -99,6 +99,19 @@ final class UiBasesInteractionTests: XCTestCase {
         XCTAssertEqual(model.editorKind(for: .note("title"), currentValue: .string("Dune")), .text)
     }
 
+    func testAnEmptyCellIsEditedAsTheColumnsOtherValuesAre() async throws {
+        try write("---\nrating: 4\ndue: 2027-03-14\n---\n", to: "Notes/A.md")
+        try write("---\nrating:\n---\n", to: "Notes/B.md")
+        try write("filters: 'file.inFolder(\"Notes\")'\nviews:\n  - type: table\n    name: Table\n    order: [file.name, note.rating, note.due, note.title]\n",
+                  to: "Notes.base")
+        let model = try await loadedModel(basePath: "Notes.base")
+        XCTAssertEqual(model.editorKind(for: .note("rating"), currentValue: .null), .number, "Typed as text, 5 was written in quotes")
+        XCTAssertEqual(model.editorKind(for: .note("due"), currentValue: .null), .date)
+        XCTAssertEqual(model.editorKind(for: .note("title"), currentValue: .null), .text, "No note has a value")
+        XCTAssertEqual(model.editorKind(for: .note("tags"), currentValue: .null), .list)
+        XCTAssertEqual(model.editorKind(for: .note("Aliases"), currentValue: .null), .list)
+    }
+
     func testTheEmbeddedModelCacheKeepsRecentModelsUpToItsCapacity() throws {
         let cache = EmbeddedBaseModelCache()
         let note = try VaultPath("Note.md")
@@ -152,6 +165,27 @@ final class UiBasesInteractionTests: XCTestCase {
         XCTAssertEqual(ordinaryCenter.longitude, 4, accuracy: 0.000_1)
         let pacificCenter = BaseMapView.centerCoordinate(of: [CLLocationCoordinate2D(latitude: 0, longitude: 170), CLLocationCoordinate2D(latitude: 0, longitude: -160)])
         XCTAssertEqual(pacificCenter.longitude, -175, accuracy: 0.000_1)
+    }
+
+    func testPlacesAreFramedAcrossTheAntimeridianAndSeveralNotesAtOnePlaceKeepSurroundings() {
+        let fiji = CLLocationCoordinate2D(latitude: -17.8, longitude: 178), samoa = CLLocationCoordinate2D(latitude: -13.8, longitude: -172)
+        let pacific = BaseMapCameraTarget.region(fitting: [fiji, samoa])
+        XCTAssertEqual(abs(pacific.center.longitude), 177, accuracy: 0.01)
+        XCTAssertLessThan(pacific.span.longitudeDelta, 20, "Not the whole globe between the two.")
+
+        // On all sides of the globe, the widest stretch without a place is left out, wherever it is.
+        let aroundTheGlobe = [170.0, -170, 10, -10].map { longitude in CLLocationCoordinate2D(latitude: 0, longitude: longitude) }
+        XCTAssertEqual(MKCoordinateRegion(MKMapRect(framing: aroundTheGlobe)).span.longitudeDelta, 200, accuracy: 0.01)
+        let bothPoles = [90.0, -90].map { latitude in CLLocationCoordinate2D(latitude: latitude, longitude: 0) }
+        XCTAssertTrue(MKMapRect(framing: bothPoles, smallestSpan: 5_000).width.isFinite)
+
+        let paris = CLLocationCoordinate2D(latitude: 48.85, longitude: 2.35), newYork = CLLocationCoordinate2D(latitude: 40.7, longitude: -74)
+        XCTAssertEqual(MKCoordinateRegion(MKMapRect(framing: [paris, newYork])).span.longitudeDelta, 76.35, accuracy: 0.01)
+
+        let samePlace = MKMapRect(framing: [paris, paris], smallestSpan: 5_000)
+        XCTAssertEqual(samePlace.width / MKMapPointsPerMeterAtLatitude(paris.latitude), 5_000, accuracy: 1)
+        XCTAssertEqual(samePlace.midX, MKMapPoint(paris).x, accuracy: 1)
+        XCTAssertTrue(MKMapRect(framing: []).isNull)
     }
 
     func testALowZoomInALargeViewStaysWithinTheGlobe() {
