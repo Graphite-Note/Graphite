@@ -50,8 +50,8 @@ class GuideVideosTests(unittest.TestCase):
         self.site = os.path.join(self.folder.name, "site")
         self.recording = os.path.join(self.folder.name, "recording.mov")
         self.write("Sources/List.swift", "// one\n")
-        self.write("Guide/Graphite Guide/Lesson 2.md", LESSON)
-        self.write("Guide/Graphite Guide/Other.md", "# Other\n\nNo video.\n")
+        self.write("Guide/Built/iPad/Lesson 2.md", LESSON)
+        self.write("Guide/Built/iPad/Other.md", "# Other\n\nNo video.\n")
         scene = {"topic": "your-first-note", "title": "Your first note", "notes": ["Lesson 2.md"], "sources": ["Sources/List.swift"],
                  "ipad": {"steps": [{"tap": {"label": "New"}}, {"hold": {"label": "Row"}, "seconds": 1}]}}
         self.write("Guide/Videos/your-first-note.json", json.dumps(scene))
@@ -132,7 +132,7 @@ class GuideVideosTests(unittest.TestCase):
         self.make()
         self.assertEqual(videos.address_problems(self.site, self.root), [])
         good, bad = "your-first-note/ipad.html", "your-first-note/mac.html"
-        self.write("Guide/Graphite Guide/Other.md", "\n".join(f'<iframe src="{videos.PUBLISHED_ADDRESS}{page}"></iframe>\n' for page in (good, bad)))
+        self.write("Guide/Built/iPad/Other.md", "\n".join(f'<iframe src="{videos.PUBLISHED_ADDRESS}{page}"></iframe>\n' for page in (good, bad)))
         problems = videos.address_problems(self.site, self.root)
         self.assertEqual(len(problems), 1)
         self.assertIn(bad, problems[0])
@@ -160,7 +160,7 @@ class GuideVideosTests(unittest.TestCase):
         git("add", ".")
         git("commit", "-qm", "First")
         videos.write_manifest(self.site, [{"topic": "your-first-note", "device": "ipad", "commit": git("rev-parse", "HEAD")}])
-        self.write("Guide/Graphite Guide/Other.md", "# Something no scene shows\n")
+        self.write("Guide/Built/iPad/Other.md", "# Something no scene shows\n")
         git("commit", "-qam", "Another note")
         self.assertEqual(videos.stale_clips(self.site, self.root), [])
         self.write("Sources/List.swift", "// two\n")
@@ -171,21 +171,45 @@ class GuideVideosTests(unittest.TestCase):
         self.addCleanup(os.environ.pop, "GIT_DIR", None)
         self.assertEqual([changed for _, changed in videos.stale_clips(self.site, self.root)], [["Sources/List.swift"]])
 
-    def test_the_patch_puts_each_clip_first_in_its_devices_callout(self):
-        clips = [{"topic": "your-first-note", "device": device, "title": "Your first note", "seconds": 20.2} for device in ("ipad", "mac")]
-        videos.write_manifest(self.site, clips)
-        patch = videos.embeds_patch(self.site, self.root)
-        subprocess.run(["git", "init", "-q", self.root], check=True)
-        subprocess.run(["git", "-C", self.root, "apply", "-"], input=patch, text=True, check=True)
-        with open(os.path.join(self.root, "Guide/Graphite Guide/Lesson 2.md"), encoding="utf-8") as handle:
-            text = handle.read()
-        ipad = text.split("> [!ipad]- iPad\n")[1]
-        self.assertTrue(ipad.startswith(f'> <iframe src="{videos.PUBLISHED_ADDRESS}your-first-note/ipad.html"'))
-        self.assertIn("> *A silent video, 20 seconds. The steps follow in writing.*\n>\n> Tap **New**.", ipad)
-        # The lesson has no callout for the Mac: one of its own, after the line that says how long the lesson takes.
-        self.assertIn("nothing.\n\n> [!mac]- Watch it on Mac\n> <iframe", text)
-        self.assertEqual(text.count("<iframe"), 2)
-        self.assertEqual(videos.embeds_patch(self.site, self.root), "", "A lesson that has its clips is left alone.")
+    def test_the_words_stand_under_the_picture_and_a_tap_brings_it_closer(self):
+        record(self.recording, box_x=40)
+        scene = videos.scenes()["your-first-note"]
+        scene["ipad"]["steps"] = [{"wait": 1, "say": "Let's make a note"}, {"tap": {"label": "New"}, "say": "Tap New"}, {"wait": 1}]
+        self.write("Guide/Videos/your-first-note.json", json.dumps(scene))
+        times = os.path.join(self.folder.name, "times.json")
+        with open(times, "w", encoding="utf-8") as handle:
+            json.dump({"width": 1210, "height": 834, "steps": [{"step": 0, "seconds": 0}, {"step": 1, "seconds": 1}, {"step": 2, "seconds": 3}],
+                       "touches": [{"step": 1, "seconds": 1.9, "x": 190, "y": 300}]}, handle)
+        self.assertEqual(videos.make_clip(self.site, "your-first-note", "ipad", self.recording, "a" * 40, times=times), "new")
+        clip = videos.read_manifest(self.site)[0]
+        self.assertEqual((clip["width"], clip["height"]), (1280, 978), "The picture as it was, and a bar for the words.")
+        self.assertEqual(videos.clip_problems(self.site), [])
+
+        def dark_share(second, part):
+            """How much of the picture's box is black at a second of the clip."""
+            data = videos.run(["ffmpeg", "-loglevel", "error", "-ss", str(second), "-i", videos.clip_file(self.site, "your-first-note", "ipad", "mp4"),
+                               "-frames:v", "1", "-vf", f"crop={part},format=gray", "-f", "rawvideo", "-"])
+            return sum(value < 30 for value in data) / len(data)
+        # Half as close again: the box takes 1.5 × 1.5 times the room.
+        picture = "1280:882:0:0"
+        self.assertAlmostEqual(dark_share(1.9, picture) / dark_share(5, picture), 2.25, delta=0.2)
+        words = [videos.run(["ffmpeg", "-loglevel", "error", "-ss", str(second), "-i", videos.clip_file(self.site, "your-first-note", "ipad", "mp4"),
+                             "-frames:v", "1", "-vf", "crop=1280:96:0:882,format=gray", "-f", "rawvideo", "-"]) for second in (0.2, 0.5, 2.5)]
+        self.assertTrue(videos.shows_the_same(words[0], words[1]), "The same words stay.")
+        self.assertFalse(videos.shows_the_same(words[1], words[2]), "The next step has words of its own.")
+
+    def test_words_longer_than_a_line_are_refused(self):
+        scene = videos.scenes()["your-first-note"]
+        scene["ipad"]["steps"] = [{"tap": {"label": "New"}, "say": "word " * 13}, {"wait": 1, "say": ""}]
+        self.write("Guide/Videos/your-first-note.json", json.dumps(scene))
+        self.assertEqual(len(videos.scene_problems(self.root)), 2)
+
+    def test_the_guides_list_names_each_clip_with_its_size(self):
+        record(self.recording)
+        self.make()
+        listed = json.loads(videos.guide_list(self.site))
+        self.assertEqual(listed, {"address": "https://graphite-note.github.io/GuideVideos",
+                                  "clips": {"your-first-note": {"title": "Your first note", "devices": {"ipad": {"width": 1280, "height": 882}}}}})
 
 
 if __name__ == "__main__":

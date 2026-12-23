@@ -6,46 +6,46 @@
  "ipad": {
   "opens": "Start here.md",
   "steps": [
-   {"wait": 1.5},
-   {"tap": {"label": "6 Everyday examples"}},
+   {"wait": 1.5, "say": "Your files are on the left, your note is on the right"},
+   {"tap": {"label": "6 Everyday examples"}, "say": "Tap a folder to open it"},
    {"wait": 0.6},
    {"drag": [{"point": [0.13, 0.7]}, {"point": [0.13, 0.38]}], "seconds": 0.6},
    {"wait": 0.7},
-   {"tap": {"label": "Recipes"}},
+   {"tap": {"label": "Recipes"}, "say": "There can be folders inside"},
    {"wait": 0.7},
-   {"tap": {"label": "Pancakes"}},
+   {"tap": {"label": "Pancakes"}, "say": "Tap a note to read it"},
    {"wait": 2},
-   {"tap": {"label": "Back"}},
+   {"tap": {"label": "Back"}, "say": "The arrow takes you back"},
    {"wait": 1.8},
-   {"tap": {"label": "Forward"}},
+   {"tap": {"label": "Forward"}, "say": "And this one, forward again"},
    {"wait": 1.6},
-   {"tap": {"label": "Hide Sidebar"}},
+   {"tap": {"label": "Hide Sidebar"}, "say": "Need more room? Hide your files"},
    {"wait": 1.8},
-   {"tap": {"label": "Show Sidebar"}},
+   {"tap": {"label": "Show Sidebar"}, "say": "And bring them back"},
    {"wait": 1.4},
-   {"tap": {"label": "Inspector"}},
+   {"tap": {"label": "Inspector"}, "say": "This side tells you about the note"},
    {"wait": 2.2},
-   {"tap": {"label": "Inspector"}},
-   {"wait": 1.2}
+   {"tap": {"label": "Inspector"}, "say": "Tap again to close it"},
+   {"wait": 1.2, "say": "That's most of Graphite already"}
   ]
  },
  "iphone": {
   "steps": [
-   {"wait": 1.5},
-   {"tap": {"label": "6 Everyday examples"}},
+   {"wait": 1.5, "say": "These are your files"},
+   {"tap": {"label": "6 Everyday examples"}, "say": "Tap a folder to open it"},
    {"wait": 0.6},
    {"drag": [{"point": [0.6, 0.72]}, {"point": [0.6, 0.4]}], "seconds": 0.6},
    {"wait": 0.8},
-   {"tap": {"label": "Recipes"}},
+   {"tap": {"label": "Recipes"}, "say": "There can be folders inside"},
    {"wait": 0.7},
-   {"tap": {"label": "Pancakes"}},
+   {"tap": {"label": "Pancakes"}, "say": "Tap a note to read it"},
    {"wait": 2},
-   {"tap": {"label": "Links and Outline"}},
+   {"tap": {"label": "Links and Outline"}, "say": "This tells you about the note"},
    {"wait": 2.4},
-   {"tap": {"label": "Done"}},
+   {"tap": {"label": "Done"}, "say": "Done closes it"},
    {"wait": 1.4},
-   {"tap": {"label": "Home"}},
-   {"wait": 1.8}
+   {"tap": {"label": "Home"}, "say": "Home takes you back to your files"},
+   {"wait": 1.8, "say": "That's most of Graphite already"}
   ]
  }
 }
