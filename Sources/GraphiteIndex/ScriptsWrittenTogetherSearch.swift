@@ -6,7 +6,7 @@
  *              in 我用Python写程序, set apart so that search finds them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
@@ -20,6 +20,9 @@ import GraphiteCore
 /// A vault without such files has an empty table.
 enum ScriptsWrittenTogetherSearch {
     static let table = "mixed_script_search"
+    /// The rows of the files whose words match a `MATCH` query, which is given once for each of the two tables.
+    /// A file may be there twice.
+    static let rowsOfWords = "SELECT rowid FROM search WHERE search MATCH ? UNION ALL SELECT rowid FROM \(table) WHERE \(table) MATCH ?"
 
     /// Makes the table and fills it from the words and the texts `search` holds, so that no file is read again. The words are
     /// looked through first (0.7 seconds for 20,000 notes of English), and only the texts with one written so are read.

@@ -725,8 +725,8 @@ final class WorkspaceModel {
         pruneRecoverySnapshots()
         // The settings decide the note's fonts and the root's order, and normally take a moment.
         // A file iCloud has evicted makes its read wait for a download, which the note does not.
-        let settingsReading = Task { await reloadVaultSettings() }
-        await waitBriefly(for: settingsReading)
+        let settingsReading = startReadingVaultSettings()
+        await waitBriefly(for: settingsReading.forDocuments)
         // Cleared before the tabs below are laid out, with no suspension between, so no frame
         // shows the column without either.
         isLayingOutVaultTabs = false
@@ -742,7 +742,7 @@ final class WorkspaceModel {
             tabsToKeepDidChange()
         }
         showFrontFilePlaceInFileTree()
-        await fillInVaultBehindDocuments(vaultIdentifier: vaultIdentifier, root: root, vaultStore: vaultStore, settingsReading: settingsReading)
+        await fillInVaultBehindDocuments(vaultIdentifier: vaultIdentifier, root: root, vaultStore: vaultStore, settingsReading: settingsReading.ofEveryFile)
         guard store === vaultStore else { return }
         checkForUnfinishedRecordings()
         if vaultSwitches.hasNewerRequest {
@@ -776,6 +776,8 @@ final class WorkspaceModel {
     /// Reads what the documents already showing do not need: the index, the root's listing and
     /// the rest of the settings. A vault left meanwhile takes none of it.
     private func fillInVaultBehindDocuments(vaultIdentifier: UUID, root: URL, vaultStore: VaultStore, settingsReading: Task<Void, Never>) async {
+        // The file list shows without the index, whose opening can take longer than listing the root.
+        let rootListing = Task { await listRoot() }
         do {
             // The index another window has open on this vault, or this vault's own.
             let vaultIndexLease = try await processServices.vaultIndexes.lease(forVault: vaultIdentifier, root: root)
@@ -790,7 +792,7 @@ final class WorkspaceModel {
             indexingMessage = "Index needs attention"
             errorMessage = "Graphite couldn't open this vault's index, so search and links are unavailable. Rebuilding the index in Settings may help."
         }
-        await listRoot()
+        await rootListing.value
         guard await vaultSwitches.waitUnlessReplaced(for: settingsReading), store === vaultStore else { return }
         startVideoOffloadPasses()
     }
@@ -867,41 +869,6 @@ final class WorkspaceModel {
     }
 
     // MARK: Settings
-
-    func reloadVaultSettings() async {
-        guard let store else { return }
-        let filesRevision = await store.settingsFilesRevision()
-        guard store === self.store else { return }
-        settingsFilesRevisionAtLastReading = filesRevision
-        // Each file is read on its own, and a file that cannot be read replaces what the last
-        // vault's file said: its settings are never used in this vault.
-        let templateReading = await Self.settingsReading { try await store.templateSettings() }
-        let dailyNoteReading = await Self.settingsReading { try await store.dailyNoteSettings() }
-        // Another vault may have opened while the files were read, and has its own.
-        guard store === self.store else { return }
-        templateSettingsReading = templateReading
-        dailyNoteSettingsReading = dailyNoteReading
-        await reloadKeyboardShortcuts(from: store)
-        guard store === self.store else { return }
-        reportSettingsProblem(.templatesOrDailyNotes, message: unreadableSettingsMessage)
-        await reloadBookmarks()
-        await reloadVaultAppearance()
-        await reloadMediaSettings(from: store)
-        do {
-            // On the phone "Automatically update internal links" is on while the vault's file does not say (nothing is written).
-            let settings = try await store.settings(updatesLinksWhenKeyIsAbsent: SettingsDevice.current == .phone)
-            // Another vault may have opened while the file was read.
-            guard store === self.store else { return }
-            let sortOrderChanged = settings.fileSortOrder != vaultSettings.fileSortOrder
-            vaultSettings = settings
-            // While a vault opens the root is listed next, in this order.
-            if sortOrderChanged, hasListedRoot { await refreshDirectory() }
-            reportSettingsProblem(.obsidianAppSettings, message: nil)
-        } catch {
-            guard store === self.store else { return }
-            reportSettingsProblem(.obsidianAppSettings, message: "Graphite could not read the Obsidian settings in this vault. " + error.localizedDescription)
-        }
-    }
 
     /// Writes the settings Obsidian shares with Graphite into `.obsidian/app.json`.
     func updateVaultSettings(_ settings: ObsidianSettings) async {

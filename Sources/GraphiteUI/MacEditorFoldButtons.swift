@@ -6,8 +6,8 @@
  *              open section's chevron shows while the pointer is over its header's line, as in Obsidian, a folded one always.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -16,7 +16,10 @@ import GraphiteCore
 
 @MainActor
 final class MacEditorFoldButtons {
-    private var buttons: [String: (chevron: NSButton, ellipsis: NSButton)] = [:]
+    private var chevrons: [String: NSButton] = [:]
+    /// The "…" after each folded header, made when its section is first shown folded: most never are, and making one for
+    /// every header that scrolled into view was half of what these buttons cost a scroll step.
+    private var ellipses: [String: NSButton] = [:]
     /// What each chevron shows now, so a scroll step that changes neither leaves the button alone.
     private var shownStates: [String: ShownState] = [:]
     private static let foldedChevron = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
@@ -36,7 +39,7 @@ final class MacEditorFoldButtons {
     private static let chevronSize: CGFloat = 18
 
     /// How many sections show a button now, for tests.
-    var shownCount: Int { buttons.count }
+    var shownCount: Int { chevrons.count }
 
     /// Places the buttons of the lines TextKit has laid out on screen, and takes away the others.
     func place(regionsByStart: [Int: FoldableRegion], foldedKeys: Set<String>, source: NSString, in textView: NSTextView) {
@@ -52,16 +55,13 @@ final class MacEditorFoldButtons {
             let fragmentStart = contentManager.offset(from: documentStart, to: fragment.rangeInElement.location)
             if let region = regionsByStart[fragmentStart], NSMaxRange(region.headerRange) <= source.length {
                 keysInUse.insert(region.key)
-                let pair = buttons[region.key] ?? makeButtons(for: region.key, in: textView)
-                buttons[region.key] = pair
-                position(pair, of: region, isFolded: foldedKeys.contains(region.key), on: fragment, origin: origin, source: source)
+                position(region, isFolded: foldedKeys.contains(region.key), on: fragment, origin: origin, source: source, in: textView)
             }
             return fragment.rangeInElement.location.compare(viewportRange.endLocation) == .orderedAscending
         }
-        for (key, pair) in buttons where !keysInUse.contains(key) {
-            pair.chevron.removeFromSuperview()
-            pair.ellipsis.removeFromSuperview()
-            buttons[key] = nil
+        for key in Array(chevrons.keys) where !keysInUse.contains(key) {
+            chevrons.removeValue(forKey: key)?.removeFromSuperview()
+            ellipses.removeValue(forKey: key)?.removeFromSuperview()
             shownStates[key] = nil
             headerLines[key] = nil
         }
@@ -82,7 +82,7 @@ final class MacEditorFoldButtons {
         let previousKey = keyUnderPointer
         keyUnderPointer = key
         for changedKey in [previousKey, key].compactMap({ changedKey in changedKey }) {
-            if let chevron = buttons[changedKey]?.chevron, let state = shownStates[changedKey] {
+            if let chevron = chevrons[changedKey], let state = shownStates[changedKey] {
                 chevron.alphaValue = chevronAlpha(key: changedKey, isFolded: state.isFolded)
             }
         }
@@ -98,58 +98,64 @@ final class MacEditorFoldButtons {
         isFolded ? 1 : key == keyUnderPointer ? Self.openChevronAlphaUnderPointer : 0
     }
 
-    private func position(_ pair: (chevron: NSButton, ellipsis: NSButton), of region: FoldableRegion, isFolded: Bool, on fragment: NSTextLayoutFragment,
-                          origin: CGPoint, source: NSString) {
+    private func position(_ region: FoldableRegion, isFolded: Bool, on fragment: NSTextLayoutFragment, origin: CGPoint, source: NSString,
+                          in textView: NSTextView) {
+        let chevron = chevrons[region.key] ?? makeChevron(for: region.key, in: textView)
         guard let firstLine = fragment.textLineFragments.first, let lastLine = fragment.textLineFragments.last else { return }
         let fragmentOrigin = CGPoint(x: origin.x + fragment.layoutFragmentFrame.minX, y: origin.y + fragment.layoutFragmentFrame.minY)
         let header = source.substring(with: region.headerRange)
         let indentLength = (header.prefix { character in character == " " || character == "\t" } as Substring).utf16.count
         let textStartX = firstLine.locationForCharacter(at: min(indentLength, max(0, firstLine.characterRange.length - 1))).x
         let firstLineBounds = firstLine.typographicBounds
-        pair.chevron.frame = CGRect(x: max(2, fragmentOrigin.x + textStartX - Self.chevronSize - 4),
-                                    y: fragmentOrigin.y + firstLineBounds.minY + (firstLineBounds.height - Self.chevronSize) / 2,
-                                    width: Self.chevronSize, height: Self.chevronSize)
+        chevron.frame = CGRect(x: max(2, fragmentOrigin.x + textStartX - Self.chevronSize - 4),
+                               y: fragmentOrigin.y + firstLineBounds.minY + (firstLineBounds.height - Self.chevronSize) / 2,
+                               width: Self.chevronSize, height: Self.chevronSize)
         let lineTop = fragmentOrigin.y + firstLineBounds.minY
         headerLines[region.key] = lineTop...(lineTop + max(firstLineBounds.height, Self.chevronSize))
         // Set when the fold or the header changes, not on every step of a scroll: a new image redraws the button.
         let shownState = ShownState(isFolded: isFolded, header: header)
         if shownStates[region.key] != shownState {
             shownStates[region.key] = shownState
-            pair.chevron.image = isFolded ? Self.foldedChevron : Self.unfoldedChevron
-            pair.chevron.alphaValue = chevronAlpha(key: region.key, isFolded: isFolded)
+            chevron.image = isFolded ? Self.foldedChevron : Self.unfoldedChevron
+            chevron.alphaValue = chevronAlpha(key: region.key, isFolded: isFolded)
             let headerText = header.trimmingCharacters(in: .whitespaces).drop { character in character == "#" }.trimmingCharacters(in: .whitespaces)
-            pair.chevron.setAccessibilityLabel(isFolded ? "Unfold \(headerText)" : "Fold \(headerText)")
-            pair.ellipsis.isHidden = !isFolded
+            chevron.setAccessibilityLabel(isFolded ? "Unfold \(headerText)" : "Fold \(headerText)")
+            ellipses[region.key]?.isHidden = !isFolded
         }
         guard isFolded else { return }
+        let ellipsis = ellipses[region.key] ?? makeEllipsis(for: region.key, in: textView)
         let lastLineBounds = lastLine.typographicBounds
-        pair.ellipsis.frame = CGRect(x: fragmentOrigin.x + lastLineBounds.maxX + 6,
-                                     y: fragmentOrigin.y + lastLineBounds.minY + (lastLineBounds.height - Self.chevronSize) / 2,
-                                     width: 28, height: Self.chevronSize)
+        ellipsis.frame = CGRect(x: fragmentOrigin.x + lastLineBounds.maxX + 6,
+                                y: fragmentOrigin.y + lastLineBounds.minY + (lastLineBounds.height - Self.chevronSize) / 2,
+                                width: 28, height: Self.chevronSize)
     }
 
     func removeAll() {
-        for pair in buttons.values {
-            pair.chevron.removeFromSuperview()
-            pair.ellipsis.removeFromSuperview()
-        }
-        buttons.removeAll()
+        for button in Array(chevrons.values) + Array(ellipses.values) { button.removeFromSuperview() }
+        chevrons.removeAll()
+        ellipses.removeAll()
         shownStates.removeAll()
         headerLines.removeAll()
     }
 
-    private func makeButtons(for key: String, in textView: NSTextView) -> (chevron: NSButton, ellipsis: NSButton) {
+    private func makeChevron(for key: String, in textView: NSTextView) -> NSButton {
         let chevron = KeyedFoldButton(foldKey: key, owner: self)
         chevron.isBordered = false
         chevron.imagePosition = .imageOnly
         chevron.contentTintColor = .secondaryLabelColor
+        textView.addSubview(chevron)
+        chevrons[key] = chevron
+        return chevron
+    }
+
+    private func makeEllipsis(for key: String, in textView: NSTextView) -> NSButton {
         let ellipsis = KeyedFoldButton(foldKey: key, owner: self)
         ellipsis.title = "…"
         ellipsis.isBordered = false
         ellipsis.setAccessibilityLabel("Unfold")
-        textView.addSubview(chevron)
         textView.addSubview(ellipsis)
-        return (chevron, ellipsis)
+        ellipses[key] = ellipsis
+        return ellipsis
     }
 
     fileprivate func buttonWasPressed(_ key: String) {

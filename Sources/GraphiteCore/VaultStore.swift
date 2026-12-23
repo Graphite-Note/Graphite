@@ -6,8 +6,8 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 19/12/2026
+ * Version: 0.18
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -121,12 +121,9 @@ public actor VaultStore {
     public nonisolated let root: URL
     public nonisolated let writer: AtomicFileWriter
     nonisolated let directoryListings = Mutex(0)
-    /// The Obsidian settings Graphite last read or saved, which a save without an explicit
-    /// starting point compares against: only the keys that differ are written, so a key
-    /// Obsidian changed since then keeps its new value. Read and written by `VaultStoreObsidianSettings.swift` alone.
-    var settingsBaseline: ObsidianSettings?
-    /// The appearance settings Graphite last read or saved, as `settingsBaseline` is for `app.json`.
-    var appearanceBaseline: ObsidianAppearance?
+    /// What Graphite last read or saved of the settings files. Not the actor's, as they are read beside it
+    /// (`readSettingsFile`). Read and written by `VaultStoreObsidianSettings.swift` and `VaultStoreSettingsReading.swift` alone.
+    nonisolated let settingsFilesRecord = Mutex(SettingsFilesRecord())
 
     public init(root: URL, filePresenter: (any NSFilePresenter & Sendable)? = nil) {
         self.root = root
@@ -185,7 +182,10 @@ public actor VaultStore {
         try writer.append(data, to: path.url(in: root))
     }
 
-    public func fileExists(_ path: VaultPath) throws -> Bool {
+    public func fileExists(_ path: VaultPath) throws -> Bool { try isThere(path) }
+
+    /// The same without a turn on the actor.
+    nonisolated func isThere(_ path: VaultPath) throws -> Bool {
         FileManager.default.fileExists(atPath: try path.url(in: root).path)
     }
 

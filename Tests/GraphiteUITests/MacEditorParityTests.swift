@@ -5,8 +5,8 @@
  * Description: The Mac note editor does what the iPad's does: lists, Tab, pairs, code fences, folds, the note's name, and clicks that act on release.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 27/11/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -294,7 +294,27 @@ final class MacEditorParityTests: XCTestCase {
         editor.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
         editor.coordinator.positionFoldButtons(in: editor.textView)
         XCTAssertEqual(editor.coordinator.foldButtons.shownCount, 2)
-        XCTAssertEqual(editor.textView.subviews.filter { subview in subview is NSButton }.count, 4, "A chevron and an ellipsis for each.")
+        XCTAssertEqual(editor.textView.subviews.filter { subview in subview is NSButton }.count, 2, "A chevron for each open section, and no ellipsis.")
+    }
+
+    /// The "…" after a header is made as its section is folded, and hidden while it is open again.
+    func testAFoldedLineShowsItsEllipsisUntilItIsUnfolded() async throws {
+        let editor = try await foldingEditor()
+        func shownEllipsisCount() -> Int {
+            editor.textView.layoutSubtreeIfNeeded()
+            editor.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            editor.coordinator.positionFoldButtons(in: editor.textView)
+            return editor.textView.subviews.count { subview in (subview as? NSButton)?.title == "\u{2026}" && !subview.isHidden }
+        }
+        XCTAssertEqual(shownEllipsisCount(), 0)
+        for _ in 0..<2 {
+            editor.session.foldAll()
+            editor.coordinator.applyFolds(in: editor.textView)
+            XCTAssertEqual(shownEllipsisCount(), 2)
+            editor.session.unfoldAll()
+            editor.coordinator.applyFolds(in: editor.textView)
+            XCTAssertEqual(shownEllipsisCount(), 0)
+        }
     }
 
     /// The text view overrides `scrollWheel(with:)`, which turns AppKit's responsive

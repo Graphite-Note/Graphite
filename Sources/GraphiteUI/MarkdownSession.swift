@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.34
- * Date: 22/12/2026
+ * Version: 0.35
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -29,13 +29,23 @@ final class MarkdownSession {
     let store: VaultStore
     private let didSave: @MainActor (VaultPath) -> Void
     var text: String {
+        get { exactText.string }
+        set { exactText = ExactText(newValue) }
+    }
+    /// `text` for what follows its changes, such as a view's `task(id:)`: comparing it is quick in every language.
+    private(set) var exactText: ExactText {
         didSet {
-            guard text != oldValue else { return }
+            guard exactText != oldValue else { return }
+            let newOpeningHeading = InlineTitleVisibility.openingHeading(of: text)
+            if newOpeningHeading != openingHeading { openingHeading = newOpeningHeading }
             editVersion += 1
             textDidChange?()
             if !isTakingSharedText { shareText() }
         }
     }
+    /// The heading the text opens with (`InlineTitleVisibility.openingHeading(of:)`), set only when it changes: the note's
+    /// pane reads it to leave out a title that repeats it, and reading the text there rebuilt the pane at every keystroke.
+    private(set) var openingHeading: String?
     /// The open notes of every window, where this note's other sessions are found; nil for a
     /// session alone, as in tests.
     @ObservationIgnored let openNotes: OpenNoteFiles?
@@ -190,7 +200,11 @@ final class MarkdownSession {
     private var pendingInsertions: [EditorInsertion] = []
     /// The next insertion for the editor to apply.
     var pendingInsertion: EditorInsertion? { pendingInsertions.first }
-    private(set) var savedText: String
+    private(set) var savedText: String {
+        get { exactSavedText.string }
+        set { exactSavedText = ExactText(newValue) }
+    }
+    private var exactSavedText: ExactText
     /// Foundation's UTF-8 decoding drops a leading byte-order mark, so it is remembered and
     /// written back: saving must not change bytes the person did not edit.
     private(set) var hasByteOrderMark: Bool
@@ -209,13 +223,15 @@ final class MarkdownSession {
     var isSaving: Bool { activeSave != nil }
     /// The folder of the vault the note is in.
     var vaultRoot: URL { store.root }
-    var hasUnsavedChanges: Bool { text != savedText || !pendingInsertions.isEmpty }
+    var hasUnsavedChanges: Bool { exactText != exactSavedText || !pendingInsertions.isEmpty }
 
     init(path: VaultPath, snapshot: FileSnapshot, store: VaultStore, openNotes: OpenNoteFiles? = nil,
          didSave: @escaping @MainActor (VaultPath) -> Void) throws {
         guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw GraphiteError.invalidFile("This note is not UTF-8 encoded.") }
         self.path = path; self.store = store; self.didSave = didSave
-        text = decoded.text; savedText = decoded.text; hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
+        exactText = ExactText(decoded.text); exactSavedText = ExactText(decoded.text)
+        openingHeading = InlineTitleVisibility.openingHeading(of: decoded.text)
+        hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
         self.openNotes = openNotes
         fileKey = OpenNoteFiles.key(for: try path.url(in: store.root))
         // Open in another window already: this one shows its text, edits not saved yet included.
@@ -444,7 +460,7 @@ final class MarkdownSession {
     private func adopt(_ snapshot: FileSnapshot) throws {
         guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw GraphiteError.invalidFile("External note is not UTF-8.") }
         // The version another app replaced is kept, in case its change was unwanted.
-        if decoded.text != savedText { willReplaceSavedText?(savedText, .byOtherVersion) }
+        if !decoded.text.isExactly(savedText) { willReplaceSavedText?(savedText, .byOtherVersion) }
         pendingInsertions = []
         text = decoded.text; savedText = decoded.text; hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
         hasExternalConflict = false; errorMessage = nil
@@ -461,7 +477,7 @@ final class MarkdownSession {
         guard FileRevision.of(NoteTextEncoding.encode(savedText, hasByteOrderMark: hasByteOrderMark)) == revision else { return false }
         guard let decoded = NoteTextEncoding.decode(snapshot.data),
               let textWithBothChanges = TextDifference.merging(edit: text, with: decoded.text, bothMadeFrom: savedText) else { return false }
-        if decoded.text != savedText { willReplaceSavedText?(savedText, .byOtherVersion) }
+        if !decoded.text.isExactly(savedText) { willReplaceSavedText?(savedText, .byOtherVersion) }
         text = textWithBothChanges; savedText = decoded.text; hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
         hasExternalConflict = false; errorMessage = nil
         shareSavedState()

@@ -5,8 +5,8 @@
  * Description: Places in the note that matched, in order. Empty when only the name matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 22/12/2026
+ * Version: 0.14
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -57,6 +57,14 @@ public enum SearchSortOrder: String, CaseIterable, Identifiable, Sendable {
         case .modifiedOldestFirst: "files.modified, files.path"
         case .createdNewestFirst: "coalesce(files.created, files.modified) DESC, files.path"
         case .createdOldestFirst: "coalesce(files.created, files.modified), files.path"
+        }
+    }
+
+    /// Whether the results follow the names, which an index keeps in order.
+    var isByName: Bool {
+        switch self {
+        case .fileNameAscending, .fileNameDescending: true
+        case .modifiedNewestFirst, .modifiedOldestFirst, .createdNewestFirst, .createdOldestFirst: false
         }
     }
 
@@ -157,23 +165,15 @@ extension VaultIndex {
 
     private static func searchPage(for expression: SearchExpression?, sortOrder: SearchSortOrder, maximumResults: Int,
                                    after continuation: SearchContinuation?, in database: Database) throws -> SearchPage {
-        let condition = expression.map { expression in SearchSQLCompiler.condition(for: expression) } ?? SearchSQLCondition(sql: "1", arguments: [], isExact: true)
-        var results: [(rowIdentifier: Int64, path: String, title: String)] = []
-        var excludedPaths: [String] = []
         // As in Obsidian's quick search, files whose name contains every word lead. No more
         // lead than fit on the first page; the rest appear among the other results.
-        // A term that could be part of `.md` would list every note by its extension alone.
-        if let terms = expression?.plainTerms, !terms.isEmpty, !terms.contains(where: SearchMatcher.mayMatchNoteExtension) {
-            let nameCondition = terms.map { _ in "folded_name LIKE ? ESCAPE '\\'" }.joined(separator: " AND ")
-            let namePatterns = terms.map { term in "%" + escapedForLike(foldedKey(term.text)) + "%" }
-            // Notes before attachments, then the shorter names.
-            let notesFirst = "CASE WHEN path LIKE '%.md' OR path LIKE '%.canvas' OR path LIKE '%.base' THEN 0 ELSE 1 END"
-            let nameRows = try Row.fetchAll(database, sql: "SELECT rowid, path, title FROM files WHERE \(nameCondition) ORDER BY \(notesFirst), length(basename), basename, path LIMIT ?",
-                                            arguments: StatementArguments(namePatterns.map { pattern in pattern as any DatabaseValueConvertible } + [min(maximumNameMatches, maximumResults)]))
-            excludedPaths = nameRows.map { row in row["path"] }
-            if continuation == nil { results = nameRows.map { row in (row["rowid"], row["path"], row["title"]) } }
-        }
-        let exclusion = excludedPaths.isEmpty ? "" : " AND files.path NOT IN (\(excludedPaths.map { _ in "?" }.joined(separator: ", ")))"
+        let plan = expression.flatMap(SearchRowPlan.plan(for:))
+        let names = try SearchedNames(holding: plan?.plan.nameTexts ?? [], in: database)
+        let leadingFiles = try SearchedNames.leadingFiles(holdingEvery: leadingNameTexts(of: expression), names: names,
+                                                          limit: min(maximumNameMatches, maximumResults), in: database)
+        var results: [(rowIdentifier: Int64, path: String, title: String)] = []
+        if continuation == nil { results = leadingFiles.map { file in (file.rowIdentifier, file.path, file.title) } }
+        let candidates = try SearchCandidates(for: expression, plan: plan, names: names, sortOrder: sortOrder, listedFiles: leadingFiles, in: database)
         var matcher = expression.map(SearchMatcher.init(expression:))
         var lastChecked = continuation?.lastChecked
         var checkedCandidates = 0
@@ -182,19 +182,9 @@ extension VaultIndex {
         let startTime = clock.now
         collecting: while results.count < maximumResults {
             try Task.checkCancellation()
-            let batchLimit = condition.isExact ? maximumResults - results.count : checkedCandidateBatchSize
-            var arguments = condition.arguments + excludedPaths.map { path in path as (any DatabaseValueConvertible)? }
-            var positionCondition = ""
-            if let lastChecked {
-                positionCondition = " AND " + sortOrder.sqlRowsAfterPosition
-                arguments += [lastChecked.sortValue, lastChecked.sortValue, lastChecked.path]
-            }
-            arguments.append(batchLimit)
-            let rows = try Row.fetchAll(database, sql: """
-                SELECT files.rowid, files.path, files.title, files.contentIndexed, \(sortOrder.sqlSortValue) AS sortValue FROM files
-                WHERE (\(condition.sql))\(exclusion)\(positionCondition) ORDER BY \(sortOrder.sqlOrdering) LIMIT ?
-                """, arguments: StatementArguments(arguments))
-            let filesToCheck = condition.isExact || matcher == nil ? nil : try searchableFiles(forRows: rows, in: database)
+            let batchLimit = candidates.areExact ? maximumResults - results.count : checkedCandidateBatchSize
+            let rows = try candidates.rows(after: lastChecked, limit: batchLimit, in: database)
+            let filesToCheck = candidates.areExact || matcher == nil ? nil : try searchableFiles(forRows: rows, in: database)
             for row in rows {
                 lastChecked = SearchSortPosition(sortValue: row["sortValue"], path: row["path"])
                 checkedCandidates += 1
@@ -223,6 +213,13 @@ extension VaultIndex {
             return SearchResult(path: try VaultPath(result.path), title: result.title, matches: matches?.matches ?? [], matchCount: matches?.totalCount ?? 0)
         }
         return SearchPage(results: searchResults, continuation: hasMoreCandidates ? SearchContinuation(lastChecked: lastChecked) : nil)
+    }
+
+    /// The folded words a leading file's name must all hold: those of a search made of plain words and phrases.
+    private static func leadingNameTexts(of expression: SearchExpression?) -> [String] {
+        // A term that could be part of `.md` would list every note by its extension alone.
+        guard let terms = expression?.plainTerms, !terms.contains(where: SearchMatcher.mayMatchNoteExtension) else { return [] }
+        return terms.map { term in foldedKey(term.text) }
     }
 
     /// Reports a malformed `/…/` pattern instead of letting it quietly match nothing.
@@ -361,6 +358,15 @@ enum SearchSQLCompiler {
                            arguments: conditions.flatMap(\.arguments), isExact: conditions.allSatisfy(\.isExact))
     }
 
+    /// What FTS5 looks for to find a word or phrase, or nil for a term without words.
+    static func fullTextPhrase(for term: SearchTerm) -> String? {
+        let words = SearchTextTokens(term.text).tokens.map { token in (term.text as NSString).substring(with: token.range) }
+        guard !words.isEmpty else { return nil }
+        // The words go to FTS5 as written: its `unicode61` tokenizer folds them exactly as
+        // it folded the notes, which Foundation's folding does not (it turns "ß" into "ss").
+        return "\"" + words.joined(separator: " ") + "\"" + (term.kind == .word ? "*" : "")
+    }
+
     private static func termCondition(_ term: SearchTerm, target: Target) -> SearchSQLCondition {
         if term.kind == .regularExpression {
             let pattern = RegularExpressionFunction.argument(pattern: term.text, isCaseSensitive: false)
@@ -373,9 +379,15 @@ enum SearchSQLCompiler {
             switch target {
             case .contentPart:
                 // `^` and `$` stand at the ends of the part there, and a task's text starts within its
-                // line, so a pattern cannot narrow the notes: the matcher tries it on each part.
-                // Reading them so takes 1.4 times what the pattern over each whole note takes.
-                return SearchSQLCondition(sql: "files.contentIndexed = 1 AND files.basename NOT LIKE '%.canvas'", arguments: [], isExact: false)
+                // line, so the matcher tries the pattern on each part. Only text that every match holds
+                // narrows the notes.
+                let readNotes = "files.contentIndexed = 1 AND files.basename NOT LIKE '%.canvas'"
+                guard RegularExpressionFunction.cache.pattern(for: pattern)?.requiredText != nil else {
+                    return SearchSQLCondition(sql: readNotes, arguments: [], isExact: false)
+                }
+                let mayMatch = RegularExpressionFunction.mayMatchFunctionName
+                return SearchSQLCondition(sql: "\(readNotes) AND files.rowid IN (SELECT rowid FROM search WHERE \(mayMatch)(?, body))",
+                                          arguments: [pattern], isExact: false)
             case .note:
                 return SearchSQLCondition(sql: "\(function)(?, files.basename) OR \(function)(?, files.path) OR (\(contentCondition))",
                                           arguments: [pattern, pattern, pattern], isExact: true)
@@ -415,12 +427,8 @@ enum SearchSQLCompiler {
                 return SearchSQLCondition(sql: "\(contentCondition) OR \(nameCondition) OR (\(pathCondition))",
                                           arguments: fragmentArguments + [namePattern] + fragmentArguments, isExact: false)
             }
-            let words = SearchTextTokens(term.text).tokens.map { token in (term.text as NSString).substring(with: token.range) }
             // A term of variation selectors alone has nothing to look for either.
-            guard !words.isEmpty else { return SearchSQLCondition(sql: "1", arguments: [], isExact: true) }
-            // The words go to FTS5 as written: its `unicode61` tokenizer folds them exactly as
-            // it folded the notes, which Foundation's folding does not (it turns "ß" into "ss").
-            let phrase = "\"" + words.joined(separator: " ") + "\"" + (term.kind == .word ? "*" : "")
+            guard let phrase = fullTextPhrase(for: term) else { return SearchSQLCondition(sql: "1", arguments: [], isExact: true) }
             let wordCondition = ScriptsWrittenTogetherSearch.condition(phrase: phrase, onlyInBody: target != .note)
             if target != .note { return wordCondition }
             return SearchSQLCondition(sql: "\(wordCondition.sql) OR \(nameCondition)", arguments: wordCondition.arguments + [namePattern],
@@ -438,63 +446,6 @@ enum SearchSQLCompiler {
             return SearchSQLCondition(sql: "files.path IN (SELECT path FROM tags WHERE tag = ? COLLATE NOCASE OR tag LIKE ? ESCAPE '\\')",
                                       arguments: [tag, VaultIndex.escapedForLike(tag) + "/%"], isExact: true)
         }
-    }
-}
-
-/// `graphite_regexp(pattern, text)` for SQLite: whether an ICU regular expression, as
-/// Obsidian's `/…/` search, finds a match in the text.
-enum RegularExpressionFunction {
-    /// A pattern with nested repetition, such as `(a+)+$`, can take minutes on one line.
-    /// SQLite cannot interrupt a function while it runs, so the function stops itself.
-    static let maximumMatchDuration = TimeLimitedRegularExpression.maximumMatchDuration
-    static let timeLimitMessage = "graphite_regexp: the regular expression took too long"
-    static let invalidPatternMessage = "graphite_regexp: invalid regular expression"
-
-    /// Case sensitivity travels with the pattern, so one function serves both.
-    static func argument(pattern: String, isCaseSensitive: Bool) -> String {
-        (isCaseSensitive ? "c:" : "i:") + pattern
-    }
-
-    static let function = DatabaseFunction(SearchSQLCompiler.regularExpressionFunctionName, argumentCount: 2, pure: true) { values in
-        guard let argument = String.fromDatabaseValue(values[0]), let text = String.fromDatabaseValue(values[1]) else { return false }
-        guard let regularExpression = cache.regularExpression(for: argument) else {
-            throw DatabaseError(resultCode: .SQLITE_ERROR, message: invalidPatternMessage)
-        }
-        return try containsMatch(regularExpression, in: text)
-    }
-
-    /// Whether `text` has a match, giving up after `maximumMatchDuration` with an error, or
-    /// early when the searching task is cancelled (GRDB then fails the statement).
-    static func containsMatch(_ regularExpression: NSRegularExpression, in text: String) throws -> Bool {
-        do {
-            return try TimeLimitedRegularExpression.firstMatch(of: regularExpression, in: text, maximumDuration: maximumMatchDuration) != nil
-        } catch TimeLimitedRegularExpression.Interruption.timeLimitExceeded {
-            throw DatabaseError(resultCode: .SQLITE_ERROR, message: timeLimitMessage)
-        } catch {
-            return false
-        }
-    }
-
-    static let cache = RegularExpressionCache()
-}
-
-/// Compiled patterns shared by every database connection.
-/// `NSCache` is thread-safe and `NSRegularExpression` is immutable, so the cache can be
-/// used from SQLite's threads without further locking.
-final class RegularExpressionCache: @unchecked Sendable {
-    private let compiled = NSCache<NSString, NSRegularExpression>()
-
-    init() { compiled.countLimit = 64 }
-
-    /// Nil for a malformed pattern; `VaultIndex.search` reports those before any SQL runs.
-    func regularExpression(for argument: String) -> NSRegularExpression? {
-        if let cached = compiled.object(forKey: argument as NSString) { return cached }
-        let isCaseSensitive = argument.hasPrefix("c:")
-        let options = SearchRegularExpressions.options(isCaseSensitive: isCaseSensitive)
-        // The person's own pattern: a malformed one matches nothing.
-        guard let regularExpression = try? NSRegularExpression(pattern: String(argument.dropFirst(2)), options: options) else { return nil } // Told of before.
-        compiled.setObject(regularExpression, forKey: argument as NSString)
-        return regularExpression
     }
 }
 
@@ -527,8 +478,8 @@ extension VaultIndex {
     private static func fileExtensionCondition(for fileExtensions: Set<String>?) -> (sql: String, arguments: [String]) {
         guard let fileExtensions else { return ("", []) }
         let sortedExtensions = fileExtensions.sorted()
-        let conditions = sortedExtensions.map { _ in "lower(path) LIKE ? ESCAPE '\\'" }.joined(separator: " OR ")
-        return (" AND (" + conditions + ")", sortedExtensions.map { fileExtension in "%." + escapedForLike(fileExtension.lowercased()) })
+        let conditions = sortedExtensions.map { _ in "folded_path LIKE ? ESCAPE '\\'" }.joined(separator: " OR ")
+        return (" AND (" + conditions + ")", sortedExtensions.map { fileExtension in "%." + escapedForLike(foldedKey(fileExtension)) })
     }
 
     /// Files whose name, path, or alias contains the query's characters in order, best first.
@@ -539,19 +490,15 @@ extension VaultIndex {
                                                  onlyFileExtensions: Set<String>? = nil) async throws -> [QuickSwitcherMatch] {
         let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
         guard !trimmedQuery.isEmpty, limit > 0, onlyFileExtensions?.isEmpty != true else { return [] }
-        let extensionCondition = Self.fileExtensionCondition(for: onlyFileExtensions)
         let matchesPath = trimmedQuery.contains("/")
         let candidatePattern = FuzzyCandidatePattern(query: trimmedQuery)
+        let preparedQuery = FuzzyMatcher.PreparedQuery(trimmedQuery)
         return try await readOnAReader { database in
-            let column = matchesPath ? "coalesce(path_key, path)" : "coalesce(name_key, basename)"
-            // Which candidates reach the ranking goes by how well the text matches and how
-            // little else it holds, not by how deep the file is: an exact name in a deep folder
-            // is never dropped for weak matches with short paths.
-            let closeness = Self.quickSwitcherClosenessOrder(of: trimmedQuery, on: column)
-            let rows = try Row.fetchAll(database,
-                sql: "SELECT path, basename FROM files WHERE \(candidatePattern.sql(on: column))\(extensionCondition.sql) ORDER BY \(closeness.sql), length(\(column)), length(path) LIMIT ?",
-                                        arguments: StatementArguments((candidatePattern.arguments + extensionCondition.arguments).map { argument in argument as any DatabaseValueConvertible }
-                                            + closeness.arguments + [Self.maximumQuickSwitcherCandidates]))
+            let rows = matchesPath
+                ? try Self.quickSwitcherPathRows(where: candidatePattern, order: Self.quickSwitcherClosenessOrder(of: trimmedQuery, on: "folded_path"),
+                                                 onlyFileExtensions: onlyFileExtensions, in: database)
+                : try QuickSwitcherNames(query: trimmedQuery, candidatePattern: candidatePattern, fileExtensions: onlyFileExtensions)
+                    .rows(limit: Self.maximumQuickSwitcherCandidates, in: database)
             // Stored paths and names are already normalized, so candidates are ranked by
             // their text, and only those shown become `VaultPath`s.
             var candidates: [SwitcherCandidate] = []
@@ -562,15 +509,15 @@ extension VaultIndex {
                 if rowPosition.isMultiple(of: Self.cancellationCheckInterval) { try Task.checkCancellation() }
                 let pathText: String = row["path"]
                 let text = matchesPath ? Self.switcherPathText(pathText) : Self.switcherName(fileName: row["basename"])
-                guard let match = FuzzyMatcher.match(trimmedQuery, in: text) else { continue }
+                guard let match = FuzzyMatcher.match(preparedQuery, in: text) else { continue }
                 candidates.append(SwitcherCandidate(pathText: pathText, name: text, wordCount: wordCount, match: match))
             }
             if !matchesPath, onlyFileExtensions == nil {
-                candidates += try Self.candidatesByAlias(for: trimmedQuery, wordCount: wordCount, candidatePattern: candidatePattern, in: database)
+                candidates += try Self.candidatesByAlias(for: preparedQuery, wordCount: wordCount, candidatePattern: candidatePattern, in: database)
             }
             if wordCount > 1, candidates.count(where: { candidate in candidate.tier < SwitcherCandidate.firstTierOfScatteredLetters }) < limit {
-                candidates += try Self.candidatesNamedWithTheirFolders(for: trimmedQuery, wordCount: wordCount, candidatePattern: candidatePattern,
-                                                                       extensionCondition: extensionCondition, besides: candidates, in: database)
+                candidates += try Self.candidatesNamedWithTheirFolders(for: trimmedQuery, wordCount: wordCount, onlyFileExtensions: onlyFileExtensions,
+                                                                       besides: candidates, in: database)
             }
             // A name that holds the letters scattered may be found with its folders as well: the better of the two is shown.
             var shownPaths: Set<String> = []
@@ -580,7 +527,7 @@ extension VaultIndex {
         }
     }
 
-    private static func candidatesByAlias(for query: String, wordCount: Int, candidatePattern: FuzzyCandidatePattern,
+    private static func candidatesByAlias(for query: FuzzyMatcher.PreparedQuery, wordCount: Int, candidatePattern: FuzzyCandidatePattern,
                                           in database: Database) throws -> [SwitcherCandidate] {
         let rows = try Row.fetchAll(database, sql: "SELECT path, alias FROM aliases WHERE \(candidatePattern.sql(on: "alias")) LIMIT ?",
                                     arguments: StatementArguments(candidatePattern.arguments.map { argument in argument as any DatabaseValueConvertible }
@@ -598,24 +545,34 @@ extension VaultIndex {
 
     /// The files whose path holds the query's words in order, each word in one piece, as Obsidian finds "physics lecture 1"
     /// in `Physics/Lecture 1`. Asked only for several words that few names hold, so a name's first letters cost nothing more.
-    private static func candidatesNamedWithTheirFolders(for query: String, wordCount: Int, candidatePattern: FuzzyCandidatePattern,
-                                                        extensionCondition: (sql: String, arguments: [String]), besides candidates: [SwitcherCandidate],
-                                                        in database: Database) throws -> [SwitcherCandidate] {
+    private static func candidatesNamedWithTheirFolders(for query: String, wordCount: Int, onlyFileExtensions: Set<String>?,
+                                                        besides candidates: [SwitcherCandidate], in database: Database) throws -> [SwitcherCandidate] {
+        let preparedQuery = FuzzyMatcher.PreparedQuery(query)
         let foundPaths = Set(candidates.filter { candidate in candidate.tier < SwitcherCandidate.firstTierOfScatteredLetters }.map(\.pathText))
-        let rows = try Row.fetchAll(database,
-            sql: "SELECT path FROM files WHERE \(candidatePattern.sql(on: "coalesce(path_key, path)"))\(extensionCondition.sql) ORDER BY length(path) LIMIT ?",
-            arguments: StatementArguments(
-                (candidatePattern.arguments + extensionCondition.arguments).map { argument in argument as any DatabaseValueConvertible }
-                + [maximumQuickSwitcherCandidates]))
+        let rows = try quickSwitcherPathRows(where: FuzzyCandidatePattern(wordsOf: query), order: nil, onlyFileExtensions: onlyFileExtensions, in: database)
         var foundCandidates: [SwitcherCandidate] = []
         for (rowPosition, row) in rows.enumerated() {
             if rowPosition.isMultiple(of: cancellationCheckInterval) { try Task.checkCancellation() }
             let pathText: String = row["path"]
-            guard !foundPaths.contains(pathText), let match = FuzzyMatcher.match(query, in: switcherPathText(pathText)),
+            guard !foundPaths.contains(pathText), let match = FuzzyMatcher.match(preparedQuery, in: switcherPathText(pathText)),
                   match.matchedRanges.count <= wordCount else { continue }
             foundCandidates.append(SwitcherCandidate(pathText: pathText, pathMatch: match))
         }
         return foundCandidates
+    }
+
+    /// The files whose path fits `pattern`, with the columns `path` and `basename`: those first by `order`, then the shorter
+    /// paths. As with names, how well the path matches and how little else it holds decide which of too many are kept.
+    private static func quickSwitcherPathRows(where pattern: FuzzyCandidatePattern, order: (sql: String, arguments: [String])?,
+                                              onlyFileExtensions: Set<String>?, in database: Database) throws -> [Row] {
+        let extensionCondition = fileExtensionCondition(for: onlyFileExtensions)
+        // `files_folded_path` has nothing but the paths, and only the files kept are looked up in the table.
+        return try Row.fetchAll(database, sql: """
+            SELECT files.path, files.basename FROM (
+                SELECT rowid AS rowIdentifier FROM files WHERE \(pattern.sql(on: "folded_path"))\(extensionCondition.sql)
+                ORDER BY \(order.map { order in order.sql + ", " } ?? "")length(folded_path), folded_path LIMIT ?
+            ) CROSS JOIN files ON files.rowid = rowIdentifier
+            """, arguments: StatementArguments(pattern.arguments + extensionCondition.arguments + (order?.arguments ?? [])) + [maximumQuickSwitcherCandidates])
     }
 
     /// A file found for the quick switcher, before it is ranked.
@@ -668,7 +625,7 @@ extension VaultIndex {
     /// row in another file (an image, a PDF), then scattered over a note's name, last scattered over
     /// another file's. A picture whose name only holds the query's letters apart does not lead the notes.
     private static func switcherTier(pathText: String, matchedRangeCount: Int) -> Int {
-        let kind = DocumentKind(fileExtension: (pathText as NSString).pathExtension)
+        let kind = isPlainlyMarkdown(pathText) ? .markdown : DocumentKind(fileExtension: (pathText as NSString).pathExtension)
         let isNote = kind == .markdown || kind == .canvas || kind == .base
         return (matchedRangeCount > 1 ? 2 : 0) + (isNote ? 0 : 1)
     }
@@ -691,8 +648,8 @@ extension VaultIndex {
     /// An SQL order putting the name equal to the query first, with or without `.md`, then those
     /// starting with it, then those holding it, then the rest. LIKE folds ASCII letters; a name
     /// with other letters written differently falls to its length among the rest.
-    private static func quickSwitcherClosenessOrder(of query: String, on column: String) -> (sql: String, arguments: [any DatabaseValueConvertible]) {
-        let escapedQuery = escapedForLike(query)
+    private static func quickSwitcherClosenessOrder(of query: String, on column: String) -> (sql: String, arguments: [String]) {
+        let escapedQuery = escapedForLike(foldedKey(query))
         let sql = "CASE WHEN \(column) LIKE ? ESCAPE '\\' OR \(column) LIKE ? ESCAPE '\\' THEN 0 "
             + "WHEN \(column) LIKE ? ESCAPE '\\' THEN 1 WHEN \(column) LIKE ? ESCAPE '\\' THEN 2 ELSE 3 END"
         return (sql, [escapedQuery, escapedQuery + ".%", escapedQuery + "%", "%" + escapedQuery + "%"])
@@ -704,11 +661,23 @@ extension VaultIndex {
     }
 
     static func switcherName(fileName: String) -> String {
-        DocumentKind(fileExtension: (fileName as NSString).pathExtension) == .markdown ? (fileName as NSString).deletingPathExtension : fileName
+        withoutMarkdownExtension(fileName)
     }
 
     public static func switcherPathText(_ pathText: String) -> String {
-        DocumentKind(fileExtension: (pathText as NSString).pathExtension) == .markdown ? (pathText as NSString).deletingPathExtension : pathText
+        withoutMarkdownExtension(pathText)
+    }
+
+    private static func withoutMarkdownExtension(_ text: String) -> String {
+        if isPlainlyMarkdown(text) { return String(text.utf8.dropLast(3)) ?? text }
+        return DocumentKind(fileExtension: (text as NSString).pathExtension) == .markdown ? (text as NSString).deletingPathExtension : text
+    }
+
+    /// Whether the text ends in `.md` after a name, as nearly every note's does. Its bytes tell without asking Foundation
+    /// for the extension, which takes longer than ranking the name.
+    private static func isPlainlyMarkdown(_ text: String) -> Bool {
+        let ending = text.utf8.suffix(4)
+        return ending.count == 4 && ending.first != UInt8(ascii: "/") && ending.dropFirst().elementsEqual(".md".utf8)
     }
 }
 
@@ -723,8 +692,16 @@ struct FuzzyCandidatePattern {
 
     init(query: String) {
         let queryCharacters = Self.folded(query).filter { character in !character.isWhitespace }
-        let likePattern = "%" + queryCharacters.map { character in VaultIndex.escapedForLike(String(character)) }.joined(separator: "%") + "%"
-        arguments = [likePattern, Self.glob(for: query)]
+        self.init(piecesInOrder: queryCharacters.map { character in String(character) }, of: query)
+    }
+
+    /// Keeps the text that holds each word of `query` in one piece, and any text outside ASCII that holds its letters.
+    init(wordsOf query: String) {
+        self.init(piecesInOrder: Self.folded(query).split(whereSeparator: \.isWhitespace).map(String.init), of: query)
+    }
+
+    private init(piecesInOrder pieces: [String], of query: String) {
+        arguments = ["%" + pieces.map(VaultIndex.escapedForLike).joined(separator: "%") + "%", Self.glob(for: query)]
     }
 
     /// The condition on `column`, taking `arguments` in order. Text has a character outside

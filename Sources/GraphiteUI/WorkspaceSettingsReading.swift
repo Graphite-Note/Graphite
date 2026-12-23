@@ -1,0 +1,98 @@
+/**
+ * File: WorkspaceSettingsReading.swift
+ * ------------------------------------
+ * Layer: UI
+ * Description: Reads the open vault's settings files side by side: first those the note in front is drawn by, which it
+ *              waits for a moment, and with them those it does not need.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 22/12/2026
+ */
+
+import Foundation
+import GraphiteCore
+
+/// A reading of the open vault's settings files under way.
+struct VaultSettingsReadingUnderWay {
+    /// The fonts, colors and editor settings a note is drawn by.
+    let forDocuments: Task<Void, Never>
+    /// Every settings file, `forDocuments` among them.
+    let ofEveryFile: Task<Void, Never>
+}
+
+/// Each file is read on its own, and one that cannot be read replaces what the last vault's file said: its settings are
+/// never used in this vault. Another vault may open while a file is read, and has its own.
+extension WorkspaceModel {
+    func reloadVaultSettings() async {
+        await startReadingVaultSettings().ofEveryFile.value
+    }
+
+    /// Starts reading every settings file at once. Read one after another, the templates, daily notes, shortcuts and
+    /// bookmarks used up the time the first note waits for its fonts (`settingsWaitBeforeFirstNote`).
+    func startReadingVaultSettings() -> VaultSettingsReadingUnderWay {
+        let store = store
+        // Asked before any file is read, so that a change made while they are read is read again.
+        let revisionTaking = Task { await rememberSettingsFilesRevision(of: store) }
+        let forDocuments = Task {
+            await revisionTaking.value
+            await reloadSettingsForDocuments(from: store)
+        }
+        let ofEveryFile = Task {
+            await revisionTaking.value
+            await reloadSettingsBesideDocuments(from: store)
+            await forDocuments.value
+        }
+        return VaultSettingsReadingUnderWay(forDocuments: forDocuments, ofEveryFile: ofEveryFile)
+    }
+
+    private func rememberSettingsFilesRevision(of store: VaultStore?) async {
+        guard let store else { return }
+        let filesRevision = await store.settingsFilesRevision()
+        guard store === self.store else { return }
+        settingsFilesRevisionAtLastReading = filesRevision
+    }
+
+    private func reloadSettingsForDocuments(from store: VaultStore?) async {
+        guard let store, store === self.store else { return }
+        async let appearanceReading: Void = reloadVaultAppearance()
+        async let applicationSettingsReading: Void = reloadApplicationSettings(from: store)
+        _ = await (appearanceReading, applicationSettingsReading)
+    }
+
+    private func reloadSettingsBesideDocuments(from store: VaultStore?) async {
+        guard let store, store === self.store else { return }
+        async let templateReading: Void = reloadTemplateAndDailyNoteSettings(from: store)
+        async let shortcutReading: Void = reloadKeyboardShortcuts(from: store)
+        async let bookmarkReading: Void = reloadBookmarks()
+        async let mediaReading: Void = reloadMediaSettings(from: store)
+        _ = await (templateReading, shortcutReading, bookmarkReading, mediaReading)
+    }
+
+    private func reloadTemplateAndDailyNoteSettings(from store: VaultStore) async {
+        async let templateReading = Self.settingsReading { try await store.templateSettings() }
+        async let dailyNoteReading = Self.settingsReading { try await store.dailyNoteSettings() }
+        let readings = await (template: templateReading, dailyNote: dailyNoteReading)
+        guard store === self.store else { return }
+        templateSettingsReading = readings.template
+        dailyNoteSettingsReading = readings.dailyNote
+        reportSettingsProblem(.templatesOrDailyNotes, message: unreadableSettingsMessage)
+    }
+
+    /// Obsidian's own settings (`.obsidian/app.json`).
+    private func reloadApplicationSettings(from store: VaultStore) async {
+        do {
+            // On the phone "Automatically update internal links" is on while the vault's file does not say (nothing is written).
+            let settings = try await store.settings(updatesLinksWhenKeyIsAbsent: SettingsDevice.current == .phone)
+            guard store === self.store else { return }
+            let sortOrderChanged = settings.fileSortOrder != vaultSettings.fileSortOrder
+            vaultSettings = settings
+            // While a vault opens the root is listed next, in this order.
+            if sortOrderChanged, hasListedRoot { await refreshDirectory() }
+            reportSettingsProblem(.obsidianAppSettings, message: nil)
+        } catch {
+            guard store === self.store else { return }
+            reportSettingsProblem(.obsidianAppSettings, message: "Graphite could not read the Obsidian settings in this vault. " + error.localizedDescription)
+        }
+    }
+}

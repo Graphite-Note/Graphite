@@ -7,8 +7,8 @@
  *              follow as the vault says), with a short message under the title when the name cannot be used.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -40,10 +40,15 @@ enum InlineTitleVisibility {
         }
     }
 
-    /// Whether `text` opens, after its frontmatter and blank lines, with a top-level heading that is `name` (letter case and
-    /// spaces aside). The phone and the Mac then leave the inline title out, so the name shows once, as that heading. Reads only up to
-    /// the first line of text, however long the note.
-    static func openingHeadingRepeats(_ name: String, in text: String) -> Bool {
+    /// Whether the heading a note opens with (`openingHeading(of:)`) is `name`, letter case and spaces aside. The phone and
+    /// the Mac then leave the inline title out, so the name shows once, as that heading.
+    static func isName(_ name: String, openingHeading: String?) -> Bool {
+        openingHeading?.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespaces)) == .orderedSame
+    }
+
+    /// The top-level heading `text` opens with, after its frontmatter and blank lines, nil when it opens with anything
+    /// else. Reads only up to the first line of text, however long the note.
+    static func openingHeading(of text: String) -> String? {
         var remainder = Substring(text)
         func nextLine() -> Substring? {
             guard !remainder.isEmpty else { return nil }
@@ -58,8 +63,8 @@ enum InlineTitleVisibility {
             line = nextLine()
         }
         while let blank = line, blank.trimmingCharacters(in: .whitespaces).isEmpty { line = nextLine() }
-        guard let heading = line, heading.hasPrefix("# ") else { return false }
-        return heading.dropFirst(2).trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name.trimmingCharacters(in: .whitespaces)) == .orderedSame
+        guard let heading = line, heading.hasPrefix("# ") else { return nil }
+        return heading.dropFirst(2).trimmingCharacters(in: .whitespaces)
     }
 }
 

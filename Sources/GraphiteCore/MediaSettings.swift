@@ -6,8 +6,8 @@
  *              once on a device to carry it over to the device's own Offload Watched Videos (`VideoOffloadDelay`).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 08/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -39,7 +39,7 @@ public struct MediaSettings: Equatable, Sendable {
 
 extension VaultStore {
     /// How the vault kept its videos (`.obsidian/graphite-media.json`); defaults when the file is missing.
-    public func mediaSettings() throws -> MediaSettings {
-        try MediaSettings(configurationData: configurationData(at: MediaSettings.configurationPath))
+    public nonisolated func mediaSettings() async throws -> MediaSettings {
+        try await readSettingsFile(at: MediaSettings.configurationPath, as: MediaSettings.init(configurationData:))
     }
 }

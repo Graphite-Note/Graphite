@@ -4,8 +4,8 @@ import Foundation
 extension VaultStore {
     /// The shortcuts the vault changed (`.obsidian/hotkeys.json`); none when missing. Throws a
     /// `HotkeyFileProblem` when the file is there and is not Obsidian's format.
-    public func hotkeys() throws -> HotkeyFile {
-        try HotkeyFile(configurationData: configurationData(at: HotkeyFile.configurationPath))
+    public nonisolated func hotkeys() async throws -> HotkeyFile {
+        try await readSettingsFile(at: HotkeyFile.configurationPath, as: HotkeyFile.init(configurationData:))
     }
 
     /// Applies `change` to the shortcuts as they are in the file now, so a change Obsidian made
