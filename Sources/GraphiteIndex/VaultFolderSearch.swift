@@ -6,8 +6,8 @@
  *              narrows notes to those inside a matching folder, and the file list the file tree's filter reads.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -59,6 +59,7 @@ extension VaultIndex {
 enum SearchSQLFunctions {
     static func add(to database: Database) {
         database.add(function: RegularExpressionFunction.function)
+        database.add(function: RegularExpressionFunction.mayMatchFunction)
         database.add(function: FolderNameFunction.function)
         database.add(function: FoldedTextFunction.function)
     }
@@ -92,10 +93,10 @@ enum FolderNameFunction {
             let foldedText = String(argument.dropFirst(wordPrefix.count))
             return folderNames.contains { folderName in VaultNameMatching.folded(String(folderName)).range(of: foldedText, options: .literal) != nil }
         }
-        guard let regularExpression = RegularExpressionFunction.cache.regularExpression(for: String(argument.dropFirst(regularExpressionPrefix.count))) else {
+        guard let pattern = RegularExpressionFunction.cache.pattern(for: String(argument.dropFirst(regularExpressionPrefix.count))) else {
             throw DatabaseError(resultCode: .SQLITE_ERROR, message: RegularExpressionFunction.invalidPatternMessage)
         }
-        for folderName in folderNames where try RegularExpressionFunction.containsMatch(regularExpression, in: String(folderName)) { return true }
+        for folderName in folderNames where try RegularExpressionFunction.containsMatch(pattern.regularExpression, in: String(folderName)) { return true }
         return false
     }
 }

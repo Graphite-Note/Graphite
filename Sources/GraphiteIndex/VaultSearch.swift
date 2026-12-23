@@ -5,8 +5,8 @@
  * Description: Places in the note that matched, in order. Empty when only the name matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 22/12/2026
+ * Version: 0.14
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -379,9 +379,15 @@ enum SearchSQLCompiler {
             switch target {
             case .contentPart:
                 // `^` and `$` stand at the ends of the part there, and a task's text starts within its
-                // line, so a pattern cannot narrow the notes: the matcher tries it on each part.
-                // Reading them so takes 1.4 times what the pattern over each whole note takes.
-                return SearchSQLCondition(sql: "files.contentIndexed = 1 AND files.basename NOT LIKE '%.canvas'", arguments: [], isExact: false)
+                // line, so the matcher tries the pattern on each part. Only text that every match holds
+                // narrows the notes.
+                let readNotes = "files.contentIndexed = 1 AND files.basename NOT LIKE '%.canvas'"
+                guard RegularExpressionFunction.cache.pattern(for: pattern)?.requiredText != nil else {
+                    return SearchSQLCondition(sql: readNotes, arguments: [], isExact: false)
+                }
+                let mayMatch = RegularExpressionFunction.mayMatchFunctionName
+                return SearchSQLCondition(sql: "\(readNotes) AND files.rowid IN (SELECT rowid FROM search WHERE \(mayMatch)(?, body))",
+                                          arguments: [pattern], isExact: false)
             case .note:
                 return SearchSQLCondition(sql: "\(function)(?, files.basename) OR \(function)(?, files.path) OR (\(contentCondition))",
                                           arguments: [pattern, pattern, pattern], isExact: true)
@@ -440,63 +446,6 @@ enum SearchSQLCompiler {
             return SearchSQLCondition(sql: "files.path IN (SELECT path FROM tags WHERE tag = ? COLLATE NOCASE OR tag LIKE ? ESCAPE '\\')",
                                       arguments: [tag, VaultIndex.escapedForLike(tag) + "/%"], isExact: true)
         }
-    }
-}
-
-/// `graphite_regexp(pattern, text)` for SQLite: whether an ICU regular expression, as
-/// Obsidian's `/…/` search, finds a match in the text.
-enum RegularExpressionFunction {
-    /// A pattern with nested repetition, such as `(a+)+$`, can take minutes on one line.
-    /// SQLite cannot interrupt a function while it runs, so the function stops itself.
-    static let maximumMatchDuration = TimeLimitedRegularExpression.maximumMatchDuration
-    static let timeLimitMessage = "graphite_regexp: the regular expression took too long"
-    static let invalidPatternMessage = "graphite_regexp: invalid regular expression"
-
-    /// Case sensitivity travels with the pattern, so one function serves both.
-    static func argument(pattern: String, isCaseSensitive: Bool) -> String {
-        (isCaseSensitive ? "c:" : "i:") + pattern
-    }
-
-    static let function = DatabaseFunction(SearchSQLCompiler.regularExpressionFunctionName, argumentCount: 2, pure: true) { values in
-        guard let argument = String.fromDatabaseValue(values[0]), let text = String.fromDatabaseValue(values[1]) else { return false }
-        guard let regularExpression = cache.regularExpression(for: argument) else {
-            throw DatabaseError(resultCode: .SQLITE_ERROR, message: invalidPatternMessage)
-        }
-        return try containsMatch(regularExpression, in: text)
-    }
-
-    /// Whether `text` has a match, giving up after `maximumMatchDuration` with an error, or
-    /// early when the searching task is cancelled (GRDB then fails the statement).
-    static func containsMatch(_ regularExpression: NSRegularExpression, in text: String) throws -> Bool {
-        do {
-            return try TimeLimitedRegularExpression.firstMatch(of: regularExpression, in: text, maximumDuration: maximumMatchDuration) != nil
-        } catch TimeLimitedRegularExpression.Interruption.timeLimitExceeded {
-            throw DatabaseError(resultCode: .SQLITE_ERROR, message: timeLimitMessage)
-        } catch {
-            return false
-        }
-    }
-
-    static let cache = RegularExpressionCache()
-}
-
-/// Compiled patterns shared by every database connection.
-/// `NSCache` is thread-safe and `NSRegularExpression` is immutable, so the cache can be
-/// used from SQLite's threads without further locking.
-final class RegularExpressionCache: @unchecked Sendable {
-    private let compiled = NSCache<NSString, NSRegularExpression>()
-
-    init() { compiled.countLimit = 64 }
-
-    /// Nil for a malformed pattern; `VaultIndex.search` reports those before any SQL runs.
-    func regularExpression(for argument: String) -> NSRegularExpression? {
-        if let cached = compiled.object(forKey: argument as NSString) { return cached }
-        let isCaseSensitive = argument.hasPrefix("c:")
-        let options = SearchRegularExpressions.options(isCaseSensitive: isCaseSensitive)
-        // The person's own pattern: a malformed one matches nothing.
-        guard let regularExpression = try? NSRegularExpression(pattern: String(argument.dropFirst(2)), options: options) else { return nil } // Told of before.
-        compiled.setObject(regularExpression, forKey: argument as NSString)
-        return regularExpression
     }
 }
 
