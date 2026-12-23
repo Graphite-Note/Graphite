@@ -7,8 +7,8 @@
  *              whose bytes name no widget is not read page by page, and a long one is read a part at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 import XCTest
 import PDFKit
@@ -75,6 +75,34 @@ final class PDFFormFieldPagesTests: XCTestCase {
         let location = try writeWorksheet(named: "Long worksheet.pdf", pageCount: 3 * partSize + 5, fieldPageIndices: fieldPageIndices,
                                           inkPageIndices: [1, partSize + 1])
         XCTAssertEqual(PDFFormFieldPages.pageNumbers(at: location), Set(fieldPageIndices.map { pageIndex in pageIndex + 1 }))
+    }
+
+    /// PDFKit names no visible page yet as it says that a jump changed them, and does not say it again: a field there kept
+    /// taking text, which a save drops.
+    func testTheFieldsOfAPageReachedByAJumpAreReadOnly() async throws {
+        let location = try writeWorksheet(named: "Worksheet.pdf", pageCount: 9, fieldPageIndices: [7], inkPageIndices: [])
+        let session = try await PDFSession.open(location)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 700, height: 900))
+        view.displayMode = .singlePageContinuous
+        view.autoScales = true
+        window.contentView = view
+        view.document = session.document
+        view.layoutSubtreeIfNeeded()
+        let observer = PDFViewPageObserver(session: session, view: view)
+        defer { observer.stop() }
+        try await waitUntil("the first page is on screen") { !view.visiblePages.isEmpty }
+        let page = try XCTUnwrap(session.document.page(at: 7))
+        let field = try XCTUnwrap(page.annotations.first { annotation in annotation.type == "Widget" })
+        XCTAssertFalse(field.isReadOnly)
+
+        view.go(to: page)
+
+        try await waitUntil("the field takes no text") { field.isReadOnly }
+        XCTAssertEqual(view.pageIndicesInView?.contains(7), true)
+        XCTAssertEqual(view.pageIndicesInView?.contains(0), false)
     }
 
     /// `pageCount` pages, a text field on each of `fieldPageIndices` and forty ink strokes on each of `inkPageIndices`.

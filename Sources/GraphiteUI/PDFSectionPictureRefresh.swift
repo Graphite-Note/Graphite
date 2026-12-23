@@ -6,8 +6,8 @@
  *              view, or a note changes while it is in view, a section whose text changed is drawn again.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -99,7 +99,6 @@ struct PDFSectionPictureRefresh: View {
     }
 
     private func currentPagesInView() -> [Int] {
-        guard let pdfView = session.pdfView, let document = pdfView.document else { return [] }
-        return pdfView.visiblePages.map { page in document.index(for: page) }.filter { pageIndex in pageIndex != NSNotFound }
+        session.pdfView?.pageIndicesInView.map(Array.init) ?? []
     }
 }

@@ -5,8 +5,8 @@
  * Description: Follows the page a PDF view shows and its scrolling, on the iPad, the iPhone and the Mac.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -151,7 +151,8 @@ final class PDFViewPageObserver: NSObject {
     /// Reads PDFKit's annotations only of the pages that hold form fields (`PDFFormFieldPages`): reading them makes
     /// every annotation of the page, each stroke of a handwritten page among them.
     func makeFormFieldsReadOnlyOnVisiblePages() {
-        for page in view?.visiblePages ?? []
+        guard let pageIndicesInView = view?.pageIndicesInView else { return }
+        for page in pageIndicesInView.compactMap({ pageIndex in session.document.page(at: pageIndex) })
         where PDFFormFieldPages.mayHaveFormField(page, in: session.document, pageNumbers: session.formFieldPageNumbers) {
             // PDFKit reports the subtype without the leading slash of `PDFAnnotationSubtype`.
             for annotation in page.annotations where annotation.type == "Widget" && !annotation.isReadOnly {
