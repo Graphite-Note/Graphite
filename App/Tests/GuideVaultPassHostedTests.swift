@@ -10,6 +10,7 @@
  */
 
 #if os(iOS)
+import GraphiteCore
 import XCTest
 @testable import GraphiteUI
 
