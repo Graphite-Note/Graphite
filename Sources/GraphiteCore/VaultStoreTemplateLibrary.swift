@@ -7,8 +7,8 @@
  *              `.obsidian/graphite-templates`.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -21,7 +21,7 @@ extension VaultStore {
     /// The Templates folder: the one Obsidian's Templates settings name, or `Templates`. Throws when the settings file
     /// exists and cannot be read.
     public func templateLibraryFolder() throws -> VaultPath {
-        TemplateLibraryLayout.folder(for: try templateSettings())
+        TemplateLibraryLayout.folder(for: try templateSettingsInTurn())
     }
 
     /// Lists the library in `folder`, off the store's actor: every template sorted by kind, group and name, and the
@@ -75,7 +75,7 @@ extension VaultStore {
     /// The Templates folder, written to Obsidian's Templates settings when they name none, so that Obsidian lists the note
     /// templates Graphite saves there.
     func adoptTemplateLibraryFolder() throws -> VaultPath {
-        var settings = try templateSettings()
+        var settings = try templateSettingsInTurn()
         if let folder = settings.folderPath { return folder }
         settings.folder = TemplateLibraryLayout.defaultFolderName
         try saveTemplateSettings(settings)

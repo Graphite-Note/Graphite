@@ -39,6 +39,8 @@ struct GraphiteBenchmarks {
         TimedQuery(text: "file:nowhere") { _ in false },
         // Names containing the phrase lead (Lecture 4242 and 42420 to 42429); 4243 links 4242.
         TimedQuery(text: "\"Lecture 4242\"") { noteNumber in String(noteNumber).hasPrefix("4242") || noteNumber == 4_243 },
+        // In the name and the text of every note: the names that lead are chosen from all of them.
+        TimedQuery(text: "Lecture") { _ in true },
         TimedQuery(text: "-quantization") { _ in false },
         TimedQuery(text: "quantization OR nothing") { _ in true },
         TimedQuery(text: "path:\"Course 7/\" sampling") { noteNumber in noteNumber % 100 == 7 },
@@ -87,7 +89,7 @@ struct GraphiteBenchmarks {
             var durations: [Double] = []
             for _ in 0..<10 {
                 let queryStart = clock.now
-                let resultCount = try await index.search(query.text).results.count
+                let resultCount = try await firstResultCount(for: query.text, in: index)
                 durations.append(milliseconds(queryStart.duration(to: clock.now)))
                 guard resultCount == expectedCount else {
                     throw GraphiteError.invalidFile("Search \(query.text) found \(resultCount) results; expected \(expectedCount).")
@@ -115,6 +117,18 @@ struct GraphiteBenchmarks {
         measureLocalGraph(graph, recordCount: requestedCount)
         measureLayout(graph)
         print("This measures an index on this Mac, not iPad/cloud/PDF performance.")
+    }
+
+    /// How many results a search shows at first. On a busy Mac a page of candidates checked one by one ends at its time
+    /// limit before it is full, and the next one goes on, as in the search panel.
+    private static func firstResultCount(for query: String, in index: VaultIndex) async throws -> Int {
+        var page = try await index.search(query)
+        var resultCount = page.results.count
+        while resultCount < searchPageSize, let continuation = page.continuation {
+            page = try await index.search(query, after: continuation)
+            resultCount += page.results.count
+        }
+        return min(resultCount, searchPageSize)
     }
 
     /// Runs the benchmark of a vault's work or scans when the arguments name one.

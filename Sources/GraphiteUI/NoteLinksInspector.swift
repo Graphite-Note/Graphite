@@ -6,7 +6,7 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.15
+ * Version: 0.16
  * Date: 22/12/2026
  */
 
@@ -160,7 +160,7 @@ struct NoteLinksInspector: View {
         .onAppear { selectAvailablePanel() }
         // Settings can turn off the shown panel's plugin while the sidebar stays open.
         .onChange(of: availablePanels) { selectAvailablePanel() }
-        .task(id: NoteTextSource(path: session.path, text: session.text)) { await readNoteParts() }
+        .task(id: NoteTextSource(path: session.path, text: session.exactText)) { await readNoteParts() }
         // Mentions are in other notes: they change when the index takes in new contents of
         // another note, or this note's name or aliases change, not as this note is typed.
         .task(id: "\(selectedPanel)-\(workspace.indexChangeLog.newestVersionAffectingBacklinks(of: session.path))-\(session.path.rawValue)") {

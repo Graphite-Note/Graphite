@@ -6,8 +6,8 @@
  *              thread, as it does at every switch to another note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -94,8 +94,8 @@ final class NoteLinksInspectorPartsTests: XCTestCase {
     /// The parts are cleared when the note's path changes, so they are read again for it even when the text is the same:
     /// after a rename, and at a switch between a note and its copy, the panels stayed empty until something was typed.
     func testThePartsAreReadAgainForARenamedNoteOrACopyWithTheSameText() throws {
-        let source = NoteTextSource(path: try VaultPath("Lecture.md"), text: note)
-        XCTAssertNotEqual(source, NoteTextSource(path: try VaultPath("Lecture 1.md"), text: note))
-        XCTAssertEqual(source, NoteTextSource(path: try VaultPath("Lecture.md"), text: note))
+        let source = NoteTextSource(path: try VaultPath("Lecture.md"), text: ExactText(note))
+        XCTAssertNotEqual(source, NoteTextSource(path: try VaultPath("Lecture 1.md"), text: ExactText(note)))
+        XCTAssertEqual(source, NoteTextSource(path: try VaultPath("Lecture.md"), text: ExactText(note)))
     }
 }

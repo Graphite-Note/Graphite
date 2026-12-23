@@ -77,7 +77,7 @@ extension MarkdownSession {
     /// - Returns: Whether the note now shows the draft's text.
     func restore(_ draft: UnsavedDocumentDraft) -> Bool {
         guard !hasUnsavedChanges, let decoded = NoteTextEncoding.decode(draft.contents) else { return false }
-        guard decoded.text != savedText else {
+        guard !decoded.text.isExactly(savedText) else {
             draftKeeper?.remove()
             return false
         }

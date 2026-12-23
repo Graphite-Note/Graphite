@@ -178,7 +178,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         }
         coordinator.refreshBlockViews(in: textView)
         let hasAppliedInsertion = coordinator.applyPendingInsertions(to: textView)
-        if !hasAppliedInsertion, !textView.hasMarkedText(), session.text != coordinator.lastSynchronizedText {
+        if !hasAppliedInsertion, !textView.hasMarkedText(), !session.text.isExactly(coordinator.lastSynchronizedText) {
             // The file changed on disk, or properties were edited from a panel.
             coordinator.replaceText(with: session.text, in: textView)
         }
@@ -497,7 +497,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
             offerCommandsOnEachSelection(of: textView)
             session.showTextFromElsewhere = { [weak self, weak textView] in
-                guard let self, let textView, !textView.hasMarkedText(), self.session.text != self.lastSynchronizedText else { return }
+                guard let self, let textView, !textView.hasMarkedText(), !self.session.text.isExactly(self.lastSynchronizedText) else { return }
                 self.replaceText(with: self.session.text, in: textView)
             }
             styling.observeCharacterEdits(in: textView) { [weak self, weak textView] in
@@ -751,7 +751,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             let text = currentSource(of: textView) as String
             // The session's text changed elsewhere, and the update that brings it here has not
             // run or is waiting out a composition; see `TextDifference.carryingEdit`.
-            if session.text != lastSynchronizedText, session.text != text {
+            if !session.text.isExactly(lastSynchronizedText), !session.text.isExactly(text) {
                 guard !textView.hasMarkedText() else { return }
                 let merged = TextDifference.carryingEdit(from: lastSynchronizedText, to: text, onto: session.text)
                 session.text = merged
