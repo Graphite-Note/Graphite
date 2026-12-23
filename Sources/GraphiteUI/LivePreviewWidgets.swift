@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.65
- * Date: 22/12/2026
+ * Version: 0.66
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -119,10 +119,12 @@ struct LivePreviewEnvironment {
 
     /// What the blocks of the note at `path`, embedded in this one, are drawn with. Its links are written for where it is:
     /// `![](images/plan.png)` is the picture beside it, and `[[#Heading]]` is a heading of it, not of the note around it.
+    /// Its bases are about it as well.
     func environment(ofNoteEmbeddedAt path: VaultPath) -> LivePreviewEnvironment {
         guard let links = linksOfNote?(path) else { return self }
         var embeddedNoteEnvironment = self
         embeddedNoteEnvironment.notePath = path
+        embeddedNoteEnvironment.baseContext = baseContext?.context(ofNoteEmbeddedAt: path)
         embeddedNoteEnvironment.resolve = links.resolve
         embeddedNoteEnvironment.follow = { target, isWiki in
             if target.hasPrefix("#") {
@@ -412,7 +414,7 @@ struct LivePreviewWidgetView: View {
                 .onTapGesture(perform: revealSource)
         case .embed(let embed):
             if let video = WebVideo(embed: embed) {
-                WebVideoCard(video: video, writtenTitle: embed.label, revealSource: revealSource)
+                WebVideoCard(video: video, writtenTitle: embed.title, revealSource: revealSource)
             } else {
                 LivePreviewEmbedView(embed: embed, environment: environment, revealSource: revealSource, resizeImage: resizeImage(of: embed),
                                      chooseBaseView: chooseBaseView(of: embed))
@@ -628,8 +630,10 @@ enum LivePreviewText {
             guard isPicture else {
                 // Any other file, as a PDF in a table cell, is a link to it named by its file, as the reading
                 // view writes it: left alone, its source showed with its `!` (HUNT-352). An audio file is a player.
+                // In the text of a link, which holds no other, it is the file's name.
                 let destination = GraphiteOpenLink.markdownDestination(target: embed.target, isWiki: embed.isWiki)
-                let link = "[\(ReadingViewBuilder.escapedLabel(path.name))](\(destination))"
+                let name = ReadingViewBuilder.escapedLabel(path.name)
+                let link = EmbedLocator.isInLinkText(embed.range, of: markdown as NSString) ? name : "[\(name)](\(destination))"
                 output.replaceCharacters(in: embed.range, with: InlineAudioAttachment.markdown(name: path.name, location: location) ?? link)
                 continue
             }
@@ -750,6 +754,7 @@ struct LivePreviewEmbedView: View {
                 // The </> button shows the source.
                 EmbeddedImageView(image: image, aspectRatio: aspectRatio,
                                   displayWidth: environment.shownDisplaySize(of: embed).map { size in CGFloat(size.fittedWidth(aspectRatio: aspectRatio)) },
+                                  isDrawing: isEditableDrawing,
                                   edit: isEditableDrawing ? environment.editDrawing.map { editDrawing in { editDrawing(path) } } : nil,
                                   view: environment.viewImage.map { viewImage in { viewImage(path) } } ?? revealSource,
                                   drawOnImage: DrawableImages.canDrawOn(path) ? environment.drawOnImage.map { drawOnImage in { drawOnImage(path) } } : nil,

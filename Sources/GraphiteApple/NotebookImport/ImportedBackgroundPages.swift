@@ -25,6 +25,8 @@ struct ImportedBackgroundPages {
         let page: PDFPage
         /// Whether the page is plain paper because its own background could not be read.
         let replacesUnreadableBackground: Bool
+        /// Where the links lead in the notebook's PDF, for a page taken from it as it is.
+        var linkTargets: PDFLinkTargets?
     }
 
     /// Source PDFs whose bytes are kept at once; the least recently used is let go first.
@@ -33,8 +35,9 @@ struct ImportedBackgroundPages {
     static let sizeTolerancePoints = 0.01
 
     private let sourceFiles: any ImportSourceFiles
-    /// The bytes of source PDFs known to open, the most recently used last.
-    private var openSourceDocuments: [(file: ImportedSourceFile, contents: Data)] = []
+    /// The bytes of source PDFs known to open, without their links when many pages hold some, and where the links lead; the
+    /// most recently used last.
+    private var openSourceDocuments: [(file: ImportedSourceFile, contents: Data, linkTargets: PDFLinkTargets)] = []
     /// Source PDFs that did not open, so a notebook whose pages all name one reads it once.
     private var unreadableFiles: Set<ImportedSourceFile> = []
 
@@ -56,7 +59,7 @@ struct ImportedBackgroundPages {
             return Paper(page: try generatedPage(Self.paper(for: ruledPaper, size: size), pageIndex: pageIndex), replacesUnreadableBackground: false)
         case .pdfPage(let file, let pageNumber):
             do {
-                return Paper(page: try sourcePage(numbered: pageNumber, of: file, size: size, pageIndex: pageIndex), replacesUnreadableBackground: false)
+                return try sourcePaper(numbered: pageNumber, of: file, size: size, pageIndex: pageIndex)
             } catch is NotebookImportWriterError {
                 // Every way the notebook's PDF cannot give the page: the caller reports the plain paper drawn instead.
                 let paperColor = Self.replacementPaperColor(for: plan, flowingText: flowingText())
@@ -104,13 +107,13 @@ struct ImportedBackgroundPages {
     }
 
     /// The source PDF's page, copied when it already has the plan's size, else drawn again at that size.
-    private mutating func sourcePage(numbered pageNumber: Int, of file: ImportedSourceFile, size: CGSize, pageIndex: Int) throws -> PDFPage {
-        let sourcePage = try page(numbered: pageNumber, of: file)
+    private mutating func sourcePaper(numbered pageNumber: Int, of file: ImportedSourceFile, size: CGSize, pageIndex: Int) throws -> Paper {
+        let (sourcePage, linkTargets) = try page(numbered: pageNumber, of: file)
         if sourcePage.rotation % 360 == 0, Self.isSameSize(sourcePage.bounds(for: .cropBox).size, size),
            let copiedPage = sourcePage.copy() as? PDFPage {
-            return copiedPage
+            return Paper(page: copiedPage, replacesUnreadableBackground: false, linkTargets: linkTargets)
         }
-        return try redrawnPage(sourcePage, size: size, pageIndex: pageIndex)
+        return Paper(page: try redrawnPage(sourcePage, size: size, pageIndex: pageIndex), replacesUnreadableBackground: false)
     }
 
     private static func isSameSize(_ firstSize: CGSize, _ secondSize: CGSize) -> Bool {
@@ -144,21 +147,21 @@ struct ImportedBackgroundPages {
         return "#" + components.map { component in String(format: "%02x", component) }.joined()
     }
 
-    private mutating func page(numbered pageNumber: Int, of file: ImportedSourceFile) throws -> PDFPage {
-        let document = try openDocument(file)
+    private mutating func page(numbered pageNumber: Int, of file: ImportedSourceFile) throws -> (page: PDFPage, linkTargets: PDFLinkTargets) {
+        let (document, linkTargets) = try openDocument(file)
         guard pageNumber >= 1, pageNumber <= document.pageCount, let page = document.page(at: pageNumber - 1) else {
             throw NotebookImportWriterError.sourcePageMissing(file, pageNumber: pageNumber, sourcePageCount: document.pageCount)
         }
-        return page
+        return (page, linkTargets)
     }
 
     /// A document of its own for the file, so the page taken from it shares its annotations with no other page.
-    private mutating func openDocument(_ file: ImportedSourceFile) throws -> PDFDocument {
+    private mutating func openDocument(_ file: ImportedSourceFile) throws -> (document: PDFDocument, linkTargets: PDFLinkTargets) {
         if let openIndex = openSourceDocuments.firstIndex(where: { openDocument in openDocument.file == file }) {
             let reused = openSourceDocuments.remove(at: openIndex)
             openSourceDocuments.append(reused)
             guard let document = PDFDocument(data: reused.contents) else { throw NotebookImportWriterError.sourceFileNotOpenablePDF(file) }
-            return document
+            return (document, reused.linkTargets)
         }
         guard !unreadableFiles.contains(file) else { throw NotebookImportWriterError.sourceFileNotOpenablePDF(file) }
         let contents: Data
@@ -168,13 +171,17 @@ struct ImportedBackgroundPages {
             unreadableFiles.insert(file)
             throw NotebookImportWriterError.sourceFileUnreadable(file, underlyingError: error)
         }
-        guard let document = PDFDocument(data: contents), !document.isLocked else {
+        guard let readDocument = PDFDocument(data: contents), !readDocument.isLocked else {
             unreadableFiles.insert(file)
             throw NotebookImportWriterError.sourceFileNotOpenablePDF(file)
         }
+        let linkTargets = PDFLinkTargets(in: readDocument)
+        let copiedContents = linkTargets.dataWithoutLinks(from: contents) ?? contents
+        // Opened again: PDFKit's copy of a page whose annotations were read has a popup more for a note without one.
+        guard let document = PDFDocument(data: copiedContents) else { throw NotebookImportWriterError.sourceFileNotOpenablePDF(file) }
         if openSourceDocuments.count >= Self.maximumOpenSourceDocuments { openSourceDocuments.removeFirst() }
-        openSourceDocuments.append((file, contents))
-        return document
+        openSourceDocuments.append((file, copiedContents, linkTargets))
+        return (document, linkTargets)
     }
 
     /// The source page as it is shown (its crop box, turned by its rotation), stretched to `size`.

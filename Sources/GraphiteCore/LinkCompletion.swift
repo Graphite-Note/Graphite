@@ -5,8 +5,8 @@
  * Description: Suggestions for what is being typed as a link or tag, and finding the link around a character.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -511,10 +511,11 @@ public struct LocatedLinkInText: Equatable, Sendable {
 /// The constant patterns of `LinkLocator`; `StaticPatternTests` compiles every case.
 enum LinkLocatorPattern: String, StaticPatternSet {
     case wikilinkPattern = #"(!?)\[\[([^\]|\n]+)(?:\|[^\]\n]+)?\]\]"#
-    /// The destination may hold one level of balanced parentheses, as the style scanner reads it.
-    case markdownLinkPattern = #"(?<!!)\[[^\]\n]*\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#
+    /// The destination may hold one level of balanced parentheses, as the style scanner reads it. The text may hold pictures
+    /// (`[![](a.png)](b.md)`) and brackets (`[Smith [2020]](b.md)`), but no other link; `[[1]](b.md)` is a Wikilink.
+    case markdownLinkPattern = #"(?<!!)\[(?!\[[^\]\n]+\]\])(?>!\[\[[^\]\n]+\]\]|!\[[^\[\]\n]*\]|\[[^\[\]\n]*\](?!\()|\\.|[^\[\]\\\n])*\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#
     /// A quoted title after the address.
     case linkTitle = #"[ \t]+(?:"[^"\n]*"|'[^'\n]*')[ \t]*$"#
     /// Any wikilink, Markdown link or embed, inside which an address is not a link of its own.
-    case linkOrEmbed = #"!?\[\[[^\]\n]+\]\]|!?\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)"#
+    case linkOrEmbed = #"!?\[\[[^\]\n]+\]\]|!?\[(?>!\[\[[^\]\n]+\]\]|!\[[^\[\]\n]*\]|\[[^\[\]\n]*\](?!\()|\\.|[^\[\]\\\n])*\]\((?:[^()\n]|\([^()\n]*\))*\)"#
 }

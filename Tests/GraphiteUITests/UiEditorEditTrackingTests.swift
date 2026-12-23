@@ -5,7 +5,7 @@
  * Description: Live Preview's edit tracking keeps blocks and styling in step with the text whichever path changed it.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 23/12/2026
  */
 import XCTest
@@ -119,6 +119,40 @@ final class UiEditorEditTrackingTests: XCTestCase {
         textState.recordCharacterEdit(typing, revealedRange: nil)
         textState.update(source: newText, findsBlocks: true, isRendered: { _ in true })
         XCTAssertEqual(textState.takeRestylePlan(revealedRange: nil), .everything)
+    }
+
+    /// Whether the edit restyles the whole note, as one that changes the lines below it must.
+    private func restylesEverything(_ source: String, replacing fragment: String, with replacement: String) -> Bool {
+        let textState = textState(for: source)
+        let (newText, change) = edit(source, replacing: (source as NSString).range(of: fragment), with: replacement)
+        textState.recordCharacterEdit(change, revealedRange: nil)
+        textState.update(source: newText, findsBlocks: true, isRendered: { _ in true })
+        return textState.takeRestylePlan(revealedRange: nil) == .everything
+    }
+
+    /// Backspace at the start of a fence joins it to the line above, and Return in front of one gives it its own line: the
+    /// lines below kept their old styling, since only the line above was read.
+    func testALineBreakTakenOutOrPutInBesideAFenceRestylesEverything() {
+        XCTAssertTrue(restylesEverything("```c\nint a;\n}\n```\n\nEnd\n", replacing: "}\n", with: "}"))
+        XCTAssertTrue(restylesEverything("Text ```c\nint a;\n\nEnd\n", replacing: "Text ", with: "Text\n"))
+        XCTAssertFalse(restylesEverything("Text one\ntwo\n\nEnd\n", replacing: "one\n", with: "one"), "No fence is near.")
+    }
+
+    /// Code in a quote ends where the quote does: taking `> ` off one of its lines makes the closing fence open code.
+    func testTakingALineOutOfAQuoteWithCodeRestylesEverything() {
+        let source = "> ```c\n> int a;\n> int b;\n> ```\nAfter\n"
+        XCTAssertTrue(restylesEverything(source, replacing: "> int b;", with: "int b;"))
+        XCTAssertTrue(restylesEverything("> ```c\n> int a;\n\n> ```\nAfter\n", replacing: "\n\n>", with: "\n> \n>"))
+        XCTAssertFalse(restylesEverything(source, replacing: "int b;", with: "int c;"), "Typing in the code changes its line only.")
+        XCTAssertFalse(restylesEverything("> one\n> two\n> three\n", replacing: "> two", with: "two"), "The quote holds no code.")
+    }
+
+    /// A fence indented like code is one only in its list item: without the item's marker it is text.
+    func testTakingTheMarkerOffAnItemWithCodeRestylesEverything() {
+        let source = "1. one\n   - two\n\n     ```c\n     int a;\n     ```\nEnd\n"
+        XCTAssertTrue(restylesEverything(source, replacing: "   - two", with: "two"))
+        XCTAssertFalse(restylesEverything(source, replacing: "two", with: "twos"))
+        XCTAssertFalse(restylesEverything(source, replacing: "   - two\n", with: "   - two\n   - three\n"), "The code is in the same column.")
     }
 
     /// Undo moves the cursor far from where it was; the lines revealed before the edit are

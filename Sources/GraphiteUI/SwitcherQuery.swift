@@ -5,8 +5,8 @@
  * Description: What the quick switcher's field says: the file to find, a heading or block to jump to, and the folder and name of a new note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -21,7 +21,7 @@ struct SwitcherQuery: Equatable {
     let fragment: String?
     /// The folder a new note goes in, or nil for the vault's usual place for new notes.
     let folder: VaultPath?
-    /// The name a new note gets.
+    /// The name a new note gets, without a `.md` typed after it, which it gets anyway.
     let newName: String
     /// The ways to read a field with “#” or “^” in it, the longest name first: `C#/Topic#Loops` may name the file `C#/Topic#Loops`,
     /// the place `Loops` in `C#/Topic`, or the place `/Topic#Loops` in `C`. One reading, the whole field, for any other text.
@@ -52,10 +52,10 @@ struct SwitcherQuery: Equatable {
         if let slash = notePart.lastIndex(of: "/") {
             let folderText = String(notePart[..<slash])
             folder = folderText.isEmpty ? nil : (try? VaultPath(folderText)) // Typed text; not a path: no folder, and the reason is given.
-            newName = String(notePart[notePart.index(after: slash)...]).trimmingCharacters(in: .whitespaces)
+            newName = RenamedFileName.withoutTypedExtension(String(notePart[notePart.index(after: slash)...]), fileExtension: "md")
         } else {
             folder = nil
-            newName = notePart
+            newName = RenamedFileName.withoutTypedExtension(notePart, fileExtension: "md")
         }
     }
 

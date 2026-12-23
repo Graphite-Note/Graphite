@@ -5,8 +5,8 @@
  * Description: Fenced code in the editor: each block drawn as one box, its tokens colored, and quoted code inside its quote's bars.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -95,7 +95,9 @@ extension MarkdownTextStyler {
             let tokens = highlighter.tokens(inLine: codeRange, of: units)
             // Hidden lines (a folded section, a callout drawn as a view) stay hidden.
             if !hiddenRanges.contains(where: { hiddenRange in NSIntersectionRange(hiddenRange, lineRange).length > 0 }) {
-                textStorage.addAttribute(.foregroundColor, value: codeColor, range: NSRange(location: lineStart, length: contentLength))
+                // The code alone: a quote's markers before it are hidden under its bars.
+                textStorage.addAttribute(.foregroundColor, value: codeColor,
+                                         range: NSRange(location: lineStart + codeRange.lowerBound, length: codeRange.count))
                 for token in tokens {
                     textStorage.addAttribute(.foregroundColor, value: codePalette.color(for: token.kind), range: token.range.shifted(by: lineStart))
                 }
@@ -201,7 +203,8 @@ extension MarkdownTextStyler {
     }
 
     /// A code line of a block in a quote or callout carries the quote's `>` markers inside its
-    /// code span; without this they showed as text on the code's background, left of the bars.
+    /// code span; without this they showed as text on the code's background, left of the bars. Source mode shows them as
+    /// written, in the color of the quote's other markers.
     private func drawQuoteBars(ofQuotedCodeLine span: MarkdownStyleSpan, quoteDepth: Int, in textStorage: NSTextStorage, source: NSString,
                                baseFont: PlatformFont) {
         guard NSMaxRange(span.range) <= source.length, NSMaxRange(span.range) <= textStorage.length else { return }
@@ -211,6 +214,10 @@ extension MarkdownTextStyler {
         let markersRange = NSRange(location: lineRange.location, length: line.utf16.count - content.utf16.count)
         guard markersRange.length > 0 else { return }
         textStorage.removeAttribute(.backgroundColor, range: markersRange)
+        guard configuration.mode == .livePreview else {
+            textStorage.addAttribute(.foregroundColor, value: markerColor, range: markersRange)
+            return
+        }
         replace(markersRange, with: .quoteBar, in: textStorage, baseFont: baseFont)
     }
 

@@ -6,8 +6,8 @@
  *              Rename… and the tile's Rename… put its name in a field under the picture, with the file tree's rules.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -20,11 +20,22 @@ import GraphiteCore
     var renamingPath: VaultPath?
     /// The tiles of the folder shown, which the library sets as it appears.
     @ObservationIgnored var listedPaths: () -> [VaultPath] = { [] }
+    /// Ends the open field as a click elsewhere does, with the name typed in it so far.
+    @ObservationIgnored private var leaveField: (() -> Void)?
+    /// Renaming the tile named last.
+    @ObservationIgnored private var workOfLatestNaming: Task<Void, Never>?
 
     func beginNaming(_ request: FileTreeNamingRequest) -> Bool {
         guard case .rename(let path) = request, listedPaths().contains(path) else { return false }
+        // A name typed for another tile is kept, as when its field is left by a click elsewhere.
+        if path != renamingPath { leaveField?() }
         renamingPath = path
         return true
+    }
+
+    func keepNameBeingTyped() async {
+        leaveField?()
+        await workOfLatestNaming?.value
     }
 
     var canNameInRows: Bool { !listedPaths().isEmpty }
@@ -32,30 +43,40 @@ import GraphiteCore
     /// Ends a rename whose tile is no longer listed: another folder shows, or the file went meanwhile. Its field left with
     /// the tile and says nothing, and the grid's keys would keep waiting for it.
     func keepListed(_ orderedPaths: [VaultPath]) {
-        if let renamingPath, !orderedPaths.contains(renamingPath) { self.renamingPath = nil }
+        guard let renamingPath, !orderedPaths.contains(renamingPath) else { return }
+        self.renamingPath = nil
+        leaveField = nil
     }
 }
 
 extension LibraryTileNaming {
     /// The field that renames `entry` in its tile, with the names of its folder's other items. `rename` renames the item;
     /// `ended` is told the item's path after the rename, nil when the field ended without one.
-    func renaming(of entry: VaultEntry, namesInFolder: [String], rename: @escaping (VaultPath, String) -> Void,
+    func renaming(of entry: VaultEntry, namesInFolder: [String], rename: @escaping (VaultPath, String) async -> Void,
                   ended: @escaping (VaultPath?) -> Void) -> LibraryTileRenaming {
         let draft = FileTreeNameDraft(subject: .existingItem(entry.path, isFolder: entry.isDirectory), namesInFolder: namesInFolder)
-        return LibraryTileRenaming(draft: draft) { [weak self] outcome in
-            self?.renamingPath = nil
+        let finish = { [weak self] (outcome: FileTreeNamingOutcome) in
+            // The field says so once more as it goes, after its name was kept for it.
+            guard let self, renamingPath == entry.path else { return }
+            renamingPath = nil
+            leaveField = nil
             guard case .rename(let path, let name) = outcome else { return ended(nil) }
-            rename(path, name)
+            workOfLatestNaming = Task { await rename(path, name) }
             let fileExtension = (path.name as NSString).pathExtension
             let fileName = entry.isDirectory || fileExtension.isEmpty ? name : name + "." + fileExtension
             ended(try? path.parent.appending(fileName)) // A name the store refuses leaves no path.
         }
+        return LibraryTileRenaming(draft: draft, typedNameDidChange: { [weak self] typed in
+            self?.leaveField = { finish(draft.outcome(typed: typed, endedBy: .focusLeft) ?? .cancel) }
+        }, finish: finish)
     }
 }
 
 /// What renaming a tile in place needs: the name's rules and what the field's end asks for.
 struct LibraryTileRenaming {
     let draft: FileTreeNameDraft
+    /// Told the name as it is typed, which is kept when the field goes before it is left, as with its vault.
+    let typedNameDidChange: (String) -> Void
     let finish: (FileTreeNamingOutcome) -> Void
 }
 
@@ -102,6 +123,7 @@ struct LibraryTileNameField: View {
             isFocused = true
             textSelection = TextSelection(range: text.startIndex..<text.endIndex)
         }
+        .onChange(of: text) { _, typed in renaming.typedNameDidChange(typed) }
         .onChange(of: isFocused) { _, focused in
             if !focused { end(.focusLeft) }
         }

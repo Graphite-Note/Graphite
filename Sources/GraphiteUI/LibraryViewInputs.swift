@@ -6,8 +6,8 @@
  *              items, and how each item is named and offered.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -79,7 +79,7 @@ struct LibraryActions {
     /// Asks which folder the items move to.
     let requestMove: ([VaultPath]) -> Void
     /// Renames an item to a name its tile's field checked.
-    let renameItem: (VaultPath, String) -> Void
+    let renameItem: (VaultPath, String) async -> Void
     /// On the Mac, the items the grid highlights while it has the keyboard, so the File menu's Move to Trash (⌘⌫),
     /// Duplicate (⌘D), Rename… and the rest act on them as Finder's do; empty once the grid lets the keyboard go.
     let showKeyboardSelection: ([VaultEntry]) -> Void

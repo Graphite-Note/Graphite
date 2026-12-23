@@ -6,8 +6,8 @@
  *              closing one on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -244,24 +244,21 @@ public struct GraphiteWindowScene: View {
                 // vault's index, which closes unless another window has the vault open.
                 // Edits that could not be saved are kept as copies, which a remaining
                 // window names.
-                Task {
-                    let outcome = await workspace.saveBeforeWindowCloses()
-                    workspace.windowDidClose()
-                    guard let problem = Self.closingProblem(copied: outcome.copied, notCopied: outcome.notCopied,
-                                                            keepsUnsavedRecording: workspace.recording.recoveryURL != nil) else { return }
-                    processServices.openWindows.all.first?.presentProblem(problem)
-                }
+                Task { await workspace.saveAndLetGoOfClosedWindow() }
             }
     }
 
     /// What a remaining window says about a closed window's edits, and its recording, that could not be saved.
-    static func closingProblem(copied: [String], notCopied: [String], keepsUnsavedRecording: Bool) -> String? {
+    /// - Parameter areEditsKept: Whether drafts and copies hold all of it, as they do unless the Mac's own disk is full too.
+    static func closingProblem(copied: [String], notCopied: [String], areEditsKept: Bool = true, keepsUnsavedRecording: Bool) -> String? {
         var sentences: [String] = []
         if !copied.isEmpty {
             sentences.append("A closed window's edits could not be saved in place, so they were saved as " + copied.joined(separator: ", ") + ".")
         }
         if !notCopied.isEmpty {
-            sentences.append("The edits to " + notCopied.joined(separator: ", ") + " in a closed window could not be saved. Notes and canvases get them back when they open again.")
+            sentences.append("The edits to " + notCopied.joined(separator: ", ") + " in a closed window could not be saved. "
+                             + (areEditsKept ? "Notes and canvases get them back when they open again."
+                                 : "Graphite keeps trying while it is open. Check that the disk has room and is connected."))
         }
         if keepsUnsavedRecording {
             sentences.append("The recording of a closed window could not be saved in its vault. "

@@ -7,8 +7,8 @@
  *              inserting their pages as one undo step; a page of the list dragged to another place in it moves there.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -215,10 +215,11 @@ enum PDFPageListDropReader {
             return document
         }
         guard documents.count > 1, let combined = documents.first else { return droppedPDFs.first ?? Data() }
-        for document in documents.dropFirst() {
-            for pageIndex in 0..<document.pageCount {
-                guard let page = document.page(at: pageIndex)?.copy() as? PDFPage else { throw PDFPageListDropError.pageNotCopied }
-                combined.insert(page, at: combined.pageCount)
+        for pdfData in droppedPDFs.dropFirst() {
+            do {
+                try PDFPageManager.insertPages(from: pdfData, at: combined.pageCount, into: combined, isForWrittenDocument: true)
+            } catch {
+                throw PDFPageListDropError.pageNotCopied
             }
         }
         // Without it PDFKit leaves out what Graphite needs to edit the pages' ink, text boxes and pictures again.

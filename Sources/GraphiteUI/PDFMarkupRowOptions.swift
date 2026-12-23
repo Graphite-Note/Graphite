@@ -9,8 +9,8 @@
  *              as plain values.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -165,17 +165,23 @@ struct PDFMarkupInkOptions: View {
 struct PDFMarkupTextFormatSource {
     /// The format of the box selected or typed in; nil while none is.
     let boxFormat: PDFTextBoxDefaults?
-    /// Formats the box selected or typed in; nil while none is.
-    let applyToBox: ((PDFTextBoxFormatChange) -> Void)?
+    private let currentBoxFormatting: @MainActor () -> ((PDFTextBoxFormatChange) -> Void)?
 
-    init(boxFormat: PDFTextBoxDefaults?, applyToBox: ((PDFTextBoxFormatChange) -> Void)?) {
+    /// Formats the box selected or typed in; nil while none is. Asked for at each choice: the colour panel stays open while
+    /// another box is selected, or none.
+    @MainActor var applyToBox: ((PDFTextBoxFormatChange) -> Void)? { currentBoxFormatting() }
+
+    @MainActor init(boxFormat: PDFTextBoxDefaults?, applyToBox: ((PDFTextBoxFormatChange) -> Void)?) {
         self.boxFormat = boxFormat
-        self.applyToBox = applyToBox
+        currentBoxFormatting = { applyToBox }
     }
 
     @MainActor init(session: PDFSession) {
         boxFormat = session.textBoxFormat
-        applyToBox = session.textBoxActivity == .idle ? nil : session.applyTextBoxFormat
+        currentBoxFormatting = { [weak session] in
+            guard let session, session.textBoxActivity != .idle else { return nil }
+            return session.applyTextBoxFormat
+        }
     }
 }
 
@@ -315,7 +321,7 @@ struct PDFMarkupTextFormatControls: View {
                 Button(choice.title) { apply(choice.change) }
             }
             Button("Other Color…") {
-                // The box selected when the panel opened, or the next new box.
+                // The box selected when the colour is chosen, or the next new box.
                 let apply = apply
                 MacMarkupColorPanel.shared.open(with: format.attributes.color.panelColor) { [storedPalette = $storedColorPalette] chosen in
                     let color = PDFTextColor(panelColor: chosen)
@@ -356,7 +362,7 @@ struct PDFMarkupTextFormatControls: View {
     @ViewBuilder private var fillItems: some View {
         ForEach(PDFMarkupTextFormatMenus.fills) { choice in Button(choice.title) { apply(choice.change) } }
         Button("Other Fill Color…") {
-            // The box selected when the panel opened, or the next new box, as Other Color… does.
+            // The box selected when the colour is chosen, or the next new box, as Other Color… does.
             let apply = apply
             MacMarkupColorPanel.shared.open(with: (format.boxStyle.fillColor ?? PDFTextColor(red: 1, green: 1, blue: 1)).panelColor) { chosen in
                 apply(.fill(PDFTextColor(panelColor: chosen)))

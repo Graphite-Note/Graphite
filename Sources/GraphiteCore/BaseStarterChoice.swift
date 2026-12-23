@@ -6,8 +6,8 @@
  *              property, or every note), the filter that choice writes, and the columns of its first table.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -73,26 +73,29 @@ public enum BaseStarterChoice: Hashable, Sendable {
     /// The columns of the first table: the file's name, then the note properties at least half the notes share, most
     /// shared first (the chosen property first of all), at most `maximumPropertyColumnCount`.
     public func firstColumns(records: [BaseFileRecord]) -> [BasePropertyIdentifier] {
-        var counts: [String: Int] = [:]
-        var firstSeen: [String: Int] = [:]
+        // Notes write one property in different capitals (`Rating`, `rating`), which is one column: written as in the
+        // first note that has it.
+        struct NoteShare {
+            let firstSeen: Int
+            let writtenName: String
+            var noteCount = 0
+        }
+        var shares: [String: NoteShare] = [:]
         for record in records {
-            var keysOfRecord = Set<String>()
+            var namesOfRecord = Set<String>()
             // In the note's own order, so properties every note shares keep the order the notes write them in.
-            for key in record.properties.map(\.key) where keysOfRecord.insert(key).inserted && !Self.presentationPropertyNames.contains(key.lowercased()) {
-                counts[key, default: 0] += 1
-                if firstSeen[key] == nil { firstSeen[key] = firstSeen.count }
+            for key in record.properties.map(\.key) {
+                let name = key.lowercased()
+                guard !Self.presentationPropertyNames.contains(name), namesOfRecord.insert(name).inserted else { continue }
+                let newShare = NoteShare(firstSeen: shares.count, writtenName: key)
+                shares[name, default: newShare].noteCount += 1
             }
         }
         let threshold = max(1, (records.count + 1) / 2)
-        var names = counts.filter { _, count in count >= threshold }.keys.sorted { leftName, rightName in
-            let leftCount = counts[leftName] ?? 0
-            let rightCount = counts[rightName] ?? 0
-            return leftCount != rightCount ? leftCount > rightCount : (firstSeen[leftName] ?? 0) < (firstSeen[rightName] ?? 0)
+        let sharesByCount = shares.filter { name, share in share.noteCount >= threshold && name != chosenProperty?.lowercased() }.values.sorted { left, right in
+            left.noteCount != right.noteCount ? left.noteCount > right.noteCount : left.firstSeen < right.firstSeen
         }
-        if let chosenProperty {
-            names.removeAll { name in name == chosenProperty }
-            names.insert(chosenProperty, at: 0)
-        }
+        let names = [chosenProperty].compactMap { name in name } + sharesByCount.map(\.writtenName)
         return [.file("name")] + names.prefix(Self.maximumPropertyColumnCount).map(BasePropertyIdentifier.note)
     }
 }

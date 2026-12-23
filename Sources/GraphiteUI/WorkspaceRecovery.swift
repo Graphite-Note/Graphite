@@ -5,8 +5,8 @@
  * Description: File recovery for the open vault: copies of notes taken before they are replaced or deleted, and kept outside the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 02/11/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -52,9 +52,17 @@ extension WorkspaceModel {
             guard let self, let session, self.preferences.isEnabled(.fileRecovery), let fileRecovery = self.fileRecovery else { return }
             let path = session.path
             let interval = replacement == .bySave ? self.snapshotInterval : 0
-            Task.detached(priority: .utility) {
-                _ = try? fileRecovery.takeSnapshot(of: replacedText, for: path, minimumInterval: interval)
-            }
+            self.workOnRecoveryCopies { _ = try? fileRecovery.takeSnapshot(of: replacedText, for: path, minimumInterval: interval) }
+        }
+    }
+
+    /// Works on the copies off the main thread, in the order asked for. A note renamed twice in a row could have its second move
+    /// made first, which found no copies yet, and they then stayed under the name in between; so could the copy of a save
+    /// that a rename came right after.
+    func workOnRecoveryCopies(_ work: @escaping @Sendable () -> Void) {
+        latestRecoveryWork = Task.detached(priority: .utility) { [latestRecoveryWork] in
+            await latestRecoveryWork?.value
+            work()
         }
     }
 
@@ -77,6 +85,14 @@ extension WorkspaceModel {
 
     static var maximumNotesCopiedBeforeDeletion: Int { 500 }
 
+    /// Takes up the copies of the vault that opens, without those that have become too old.
+    func useRecoveryCopiesOfCurrentVault() {
+        fileRecovery = currentVaultIdentifier.flatMap { identifier in
+            try? FileRecoveryStore.forVault(identifier: identifier, in: applicationFolders.applicationSupportFolder) // No copies are made then.
+        }
+        pruneRecoverySnapshots()
+    }
+
     /// Removes copies older than the history length, in the background. The task ends when
     /// they are gone; nil when no vault is open.
     @discardableResult
@@ -95,43 +111,80 @@ extension WorkspaceModel {
     }
 
     /// Puts a snapshot's text back: through the note's editor when it is open, so it can be
-    /// undone; otherwise into the file, which is created again if it was deleted. The
-    /// version being replaced is copied first.
-    func restore(_ snapshot: FileRecoveryStore.Snapshot, of path: VaultPath) async {
+    /// undone; otherwise into the file. A deleted file is made again, whether its tab is still
+    /// open or not. The version being replaced is copied first.
+    func restore(_ snapshot: FileRecoveryStore.Snapshot, of copiedPath: VaultPath) async {
         guard let store, let fileRecovery else { return }
         do {
             let text = try fileRecovery.text(of: snapshot)
             // Restore can still be chosen in a sheet that is closing because another vault opened.
-            guard try fileRecovery.snapshots(for: path).contains(snapshot) else {
-                throw FileRecoveryRestoreError.versionOfAnotherVault(noteName: path.name)
+            guard try fileRecovery.snapshots(for: copiedPath).contains(snapshot) else {
+                throw FileRecoveryRestoreError.versionOfAnotherVault(noteName: copiedPath.name)
             }
+            // A note whose capitals changed while Graphite was closed is still that file, open or listed under its new name.
+            let path = storedPath(for: copiedPath)
+            let isFileGone = try await !store.fileExists(path)
+            guard store === self.store else { return }
             if let session = openNoteTakingChanges(at: path) {
+                session.bringWaitingTextIntoNote() // What is typed in a table's cell is part of the version replaced.
+                // Undo in the note's editor brings any text back; in the reading view only a copy does.
+                guard session.isEditorAttached || session.text.utf8.count <= FileRecoveryStore.maximumSnapshotBytes else {
+                    throw FileRecoveryRestoreError.currentVersionCannotBeKept(noteName: path.name)
+                }
+                if isFileGone { try await makeFileAgain(of: session, holding: text, at: path, in: store) }
                 _ = try? fileRecovery.takeSnapshot(of: session.text, for: path, minimumInterval: 0)
                 let length = (session.text as NSString).length
                 session.apply(MarkdownTextEdit(range: NSRange(location: 0, length: length), replacement: text, selectionAfter: NSRange(location: 0, length: 0)))
                 // Another window's editor may apply it later than this one opens the note.
-                if openMarkdownSession(at: path) !== session { try await session.save() }
-                await open(path)
+                if isFileGone || openMarkdownSession(at: path) !== session { try await session.save() }
+                guard store === self.store else { return }
+                if isFileGone { await showRestoredFile(path, in: store) } else { await open(path) }
                 return
             }
-            if try await store.fileExists(path) {
-                let current = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
-                let currentVersion = NoteTextEncoding.decode(current.data)
-                // The person was told the current version is kept, and a closed note has no Undo: without the copy it stays.
-                guard let currentVersion, currentVersion.text.utf8.count <= FileRecoveryStore.maximumSnapshotBytes else {
-                    throw FileRecoveryRestoreError.currentVersionCannotBeKept(noteName: path.name)
-                }
-                try fileRecovery.takeSnapshot(of: currentVersion.text, for: path, minimumInterval: 0)
-                _ = try await store.save(NoteTextEncoding.encode(text, hasByteOrderMark: currentVersion.hasByteOrderMark), at: path,
-                                         expecting: .revision(current.revision))
+            if !isFileGone {
+                try await replaceTextOfClosedNote(at: path, with: text, in: store, keepingCurrentVersionIn: fileRecovery)
             } else {
                 try await store.createDirectory(path.parent)
                 _ = try await store.save(Data(text.utf8), at: path, expecting: .absent)
-                await showInListings(path)
             }
             guard store === self.store else { return } // Another vault opened meanwhile, with its own note of that name.
+            if isFileGone { return await showRestoredFile(path, in: store) }
             refreshIndex(for: [path])
             await open(path)
         } catch { errorMessage.report(error) }
+    }
+
+    /// Lists, indexes and opens a file just made again, under the spelling its folder has now: a copy may name the folder with
+    /// the capitals it had before, and the note was listed and found twice then.
+    private func showRestoredFile(_ copiedPath: VaultPath, in store: VaultStore) async {
+        let path = storedPath(for: copiedPath)
+        refreshIndex(for: [path])
+        await showInListings(path)
+        guard store === self.store else { return }
+        await open(path)
+    }
+
+    /// Makes the file of a note whose tab outlived it, before the restored text goes into the tab: a save of that text
+    /// expects the version deleted, and one of a text the tab already shows writes nothing.
+    private func makeFileAgain(of session: MarkdownSession, holding text: String, at path: VaultPath, in store: VaultStore) async throws {
+        // One begun a moment ago is refused, the file being gone, and would report that after the file is back.
+        _ = try? await session.activeSave?.value // It fails as told above; its text is still the tab's.
+        try await store.createDirectory(path.parent)
+        let bytes = NoteTextEncoding.encode(text, hasByteOrderMark: session.hasByteOrderMark)
+        session.takeRecreatedFile(holding: text, revision: try await store.save(bytes, at: path, expecting: .absent))
+    }
+
+    /// Writes the restored text over a note that is not open, once the version it replaces is copied.
+    private func replaceTextOfClosedNote(at path: VaultPath, with text: String, in store: VaultStore,
+                                         keepingCurrentVersionIn fileRecovery: FileRecoveryStore) async throws {
+        let current = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
+        // The person was told the current version is kept, and a closed note has no Undo: without the copy it stays.
+        guard let currentVersion = NoteTextEncoding.decode(current.data),
+              currentVersion.text.utf8.count <= FileRecoveryStore.maximumSnapshotBytes else {
+            throw FileRecoveryRestoreError.currentVersionCannotBeKept(noteName: path.name)
+        }
+        try fileRecovery.takeSnapshot(of: currentVersion.text, for: path, minimumInterval: 0)
+        _ = try await store.save(NoteTextEncoding.encode(text, hasByteOrderMark: currentVersion.hasByteOrderMark), at: path,
+                                 expecting: .revision(current.revision))
     }
 }

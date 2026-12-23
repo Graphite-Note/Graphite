@@ -5,8 +5,8 @@
  * Description: Brings the reader's copy of the Graphite Guide vault up to a newer pack without losing what they wrote.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -25,6 +25,9 @@ import GraphiteApple
 /// - A note the reader changed is kept, and the pack's version is written beside it ("Name (Guide update).md"), once for
 ///   each version: not when the pack the copy was brought up to before had the same one.
 /// - The reader's own files, and settings in `.obsidian` the reader changed, are left as they are.
+///
+/// Where the volume finds a file under its name in any capitals, as a Mac's does, a page whose name changed only its
+/// capitals between two packs is one page.
 struct GuideVaultCopyUpdate {
     /// What the update did to one file of the copy.
     enum Change: Equatable {
@@ -49,38 +52,61 @@ struct GuideVaultCopyUpdate {
     /// they were recorded: then every file missing from the copy counts as new.
     let previousFileNames: Set<String>?
     /// The SHA-256 of each file of that pack, or nil for a copy brought up to it before they were recorded.
-    var previousFileHashes: [String: String]?
+    let previousFileHashes: [String: String]?
+    /// Whether the copy's volume can hold two files whose names differ only in capitals, as an iPad's can.
+    private let volumeTellsCapitalsApart: Bool
 
     static let settingsFolderPrefix = ".obsidian/"
     static let besideSuffix = " (Guide update)"
+
+    init(packFolder: URL, copyFolder: URL, files: [AddOnFile], earlierFiles: [AddOnFile], previousFileNames: Set<String>?,
+         previousFileHashes: [String: String]? = nil) {
+        self.packFolder = packFolder
+        self.copyFolder = copyFolder
+        self.files = files
+        self.earlierFiles = earlierFiles
+        self.previousFileNames = previousFileNames
+        self.previousFileHashes = previousFileHashes
+        // A volume that does not say is taken for one that does not: no page is removed under another page's name.
+        volumeTellsCapitalsApart = (try? copyFolder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))? // see above
+            .volumeSupportsCaseSensitiveNames ?? false
+    }
+
+    /// A file's name as two packs' names are compared: without its capitals, unless the copy's volume tells them apart.
+    /// Taken as they are written, a folder the Guide renamed from "2 Topics" to "2 topics" is new and the old one dropped:
+    /// both are the same folder on a Mac, whose pages the update then deleted.
+    private func comparedName(_ name: String) -> String { volumeTellsCapitalsApart ? name : name.lowercased() }
 
     /// Applies the update, file by file in the order of their paths, and returns what changed. A file that cannot be
     /// written stops the update with its error; what was done before stays, and running it again finishes it.
     func apply() throws -> [String: Change] {
         let fileManager = FileManager.default
         var changes: [String: Change] = [:]
-        let knownHashesByPath = Dictionary(grouping: files + earlierFiles, by: \.name).mapValues { versions in Set(versions.map(\.sha256)) }
+        let knownHashesByName = Dictionary(grouping: files + earlierFiles) { file in comparedName(file.name) }
+            .mapValues { versions in Set(versions.map(\.sha256)) }
+        let previousNames = Set((previousFileNames ?? []).map(comparedName))
         for file in files.sorted(by: { first, second in first.name < second.name }) {
             let destination = copyFolder.appendingPathComponent(file.name)
             guard fileManager.fileExists(atPath: destination.path) else {
-                if previousFileNames?.contains(file.name) != true {
+                if !previousNames.contains(comparedName(file.name)) {
                     try place(file, at: destination)
                     changes[file.name] = .added
                 }
                 continue
             }
             guard let currentHash = DownloadedFileCheck.sha256(of: destination), currentHash != file.sha256 else { continue }
-            if knownHashesByPath[file.name]?.contains(currentHash) == true {
+            let knownHashes = knownHashesByName[comparedName(file.name)] ?? []
+            if knownHashes.contains(currentHash) {
                 try place(file, at: destination)
                 changes[file.name] = .replaced
             } else if file.name.hasPrefix(Self.settingsFolderPrefix) {
                 changes[file.name] = .keptReadersSetting
-            } else if isNewToReader(file, versionCount: knownHashesByPath[file.name]?.count ?? 1) {
+            } else if isNewToReader(file, versionCount: knownHashes.count) {
                 changes[file.name] = .keptWithNewVersionBeside(besidePath: try placeBeside(file))
             }
         }
-        let currentNames = Set(files.map(\.name))
-        for earlier in earlierFiles where !currentNames.contains(earlier.name) && changes[earlier.name] == nil {
+        let currentNames = Set(files.map { file in comparedName(file.name) })
+        for earlier in earlierFiles where !currentNames.contains(comparedName(earlier.name)) && changes[earlier.name] == nil {
             let location = copyFolder.appendingPathComponent(earlier.name)
             guard DownloadedFileCheck.sha256(of: location) == earlier.sha256 else { continue }
             try fileManager.removeItem(at: location)
@@ -96,8 +122,10 @@ struct GuideVaultCopyUpdate {
     /// was made from or last brought up to had another one, or none.
     /// - Parameter versionCount: How many versions of the file the packs had so far, this one included.
     private func isNewToReader(_ file: AddOnFile, versionCount: Int) -> Bool {
-        if let previousFileHashes { return previousFileHashes[file.name] != file.sha256 }
-        guard previousFileNames?.contains(file.name) == true else { return true }
+        if let previousFileHashes {
+            return !previousFileHashes.contains { name, hash in hash == file.sha256 && comparedName(name) == comparedName(file.name) }
+        }
+        guard previousFileNames?.contains(where: { name in comparedName(name) == comparedName(file.name) }) == true else { return true }
         // Only that pack's file names are known: a file with one version in every pack has nothing new, and a version
         // already beside the reader's was shown by the update that wrote it.
         return versionCount > 1 && !versionBeside(file).isAlreadyThere

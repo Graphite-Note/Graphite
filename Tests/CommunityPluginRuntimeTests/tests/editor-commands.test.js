@@ -263,3 +263,50 @@ test('a note that mixes line endings keeps each of them when a plugin changes on
         harness.close();
     }
 });
+
+test('processLines asks for the lines the selection covers and gives each line and its value', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const editorOf = (text, selectionAnchor, selectionHead) => new harness.runtime.SnapshotEditor({ path: 'Note.md', snapshotIdentifier: 's', text, selectionAnchor, selectionHead });
+        const addDash = (editor, ...rest) => {
+            const heard = [];
+            editor.processLines((line, text) => (text === 'skip' ? null : text.length), (line, text, value) => {
+                heard.push([line, text, value]);
+                return { from: { line, ch: 0 }, text: '- ' };
+            }, ...rest);
+            return heard;
+        };
+        const several = editorOf('one\ntwo\n\nskip\nfive\nsix', 5, 15);
+        assert.deepEqual(addDash(several), [[1, 'two', 3], [4, 'five', 4]]);
+        assert.equal(several.getValue(), 'one\n- two\n\nskip\n- five\nsix');
+        const empty = editorOf('one\n\nthree', 4, 4);
+        addDash(empty);
+        assert.equal(empty.getValue(), 'one\n- \nthree', 'an empty line alone is meant');
+        assert.deepEqual(plain(empty.getCursor()), { line: 1, ch: 2 }, 'the cursor goes after the dash');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a place after the last line is the end of the note, and changes at one place keep their order', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const editorOf = (text) => new harness.runtime.SnapshotEditor({ path: 'Note.md', snapshotIdentifier: 's', text, selectionAnchor: 0, selectionHead: 0 });
+        const added = editorOf('one\ntwo');
+        added.replaceRange('\nthree', { line: added.lineCount(), ch: 0 });
+        assert.equal(added.getValue(), 'one\ntwo\nthree');
+        const shortened = editorOf('one\ntwo');
+        shortened.replaceRange('', { line: 1, ch: 0 }, { line: 2, ch: 0 });
+        assert.equal(shortened.getValue(), 'one\n');
+        shortened.setCursor({ line: 0 });
+        assert.deepEqual(plain(shortened.getCursor()), { line: 0, ch: 3 });
+        assert.equal(shortened.posToOffset({ line: 0, ch: -1 }), 2);
+
+        const ordered = editorOf('word');
+        const start = { line: 0, ch: 0 };
+        ordered.transaction({ changes: [{ from: start, text: 'a' }, { from: start, text: 'b' }, { from: start, to: { line: 0, ch: 4 }, text: 'c' }] });
+        assert.equal(ordered.getValue(), 'abc');
+    } finally {
+        harness.close();
+    }
+});

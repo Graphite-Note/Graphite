@@ -279,6 +279,43 @@ final class UiFileManagementVaultLibraryTests: XCTestCase {
         XCTAssertEqual(VaultLibrary(defaults: defaults).vaults.map(\.name), ["Another", "Good"])
     }
 
+    func testAnUndecodableVaultThatGaveWayIsWrittenBackToo() throws {
+        let entryOfANewerBuild: [String: Any] = ["name": "Future", "location": ["anchor": ["kindFromANewerBuild": [String: String]()]]]
+        defaults.set(try JSONSerialization.data(withJSONObject: ["vaults": [Any]()]), forKey: "GraphiteKnownVaults")
+        defaults.set(try JSONSerialization.data(withJSONObject: [entryOfANewerBuild]), forKey: VaultLibrary.vaultsThatGaveWayKey)
+        let library = VaultLibrary(defaults: defaults)
+
+        library.recordOpening(identifier: nil, root: URL(fileURLWithPath: "/Another"), location: VaultLocation(anchor: .applicationDocuments, relativePath: "Another"))
+
+        let savedObject = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(defaults.data(forKey: "GraphiteKnownVaults"))) as? [String: Any])
+        XCTAssertEqual((savedObject["vaults"] as? [[String: Any]])?.compactMap { entry in entry["name"] as? String }, ["Another"])
+        let savedEntries = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(defaults.data(forKey: VaultLibrary.vaultsThatGaveWayKey))) as? [[String: Any]])
+        XCTAssertEqual(savedEntries.compactMap { entry in entry["name"] as? String }, ["Future"])
+        XCTAssertNil(defaults.data(forKey: VaultLibrary.unreadableListKey))
+    }
+
+    /// An earlier build writes the list without what it does not know. The vaults that gave way went with that, and what is
+    /// kept for them could not be reached again.
+    func testVaultsThatGaveWayAreKnownAgainAfterAnEarlierBuildWroteTheList() async throws {
+        let parentFolder = try TemporaryVault.make(prefix: "UiFileManagementGaveWay", for: self).root
+        let place = VaultLocation(anchor: .applicationDocuments, relativePath: "Study")
+        let studyFolder = parentFolder.appendingPathComponent("Study", isDirectory: true)
+        let folderIdentity = try XCTUnwrap(VaultFolderIdentity.read(parentFolder))
+        let library = VaultLibrary(defaults: defaults)
+        let older = library.recordOpening(identifier: nil, root: studyFolder, location: place, folderIdentity: folderIdentity)
+        _ = try await library.makeNewVaultFolder(named: "Study", in: parentFolder, applicationICloudDocumentsFolder: nil)
+        XCTAssertNil(library.vault(withIdentifier: older))
+
+        let storedObject = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(defaults.data(forKey: "GraphiteKnownVaults"))) as? [String: Any])
+        XCTAssertEqual(Array(storedObject.keys), ["vaults"], "Nothing in the list that an earlier build would drop.")
+        defaults.set(try JSONEncoder().encode(VaultList()), forKey: "GraphiteKnownVaults")
+
+        let nextLibrary = VaultLibrary(defaults: defaults)
+        XCTAssertEqual(nextLibrary.recordOpening(identifier: nil, root: parentFolder, location: VaultLocation(anchor: .applicationDocuments, relativePath: "Elsewhere"),
+                                                 folderIdentity: folderIdentity), older)
+        XCTAssertNil(defaults.data(forKey: VaultLibrary.vaultsThatGaveWayKey))
+    }
+
     func testUnreadableStoredListIsKeptInsteadOfOverwritten() throws {
         let unreadableData = Data("not a vault list".utf8)
         defaults.set(unreadableData, forKey: "GraphiteKnownVaults")

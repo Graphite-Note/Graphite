@@ -78,7 +78,7 @@ test('processFrontMatter writes nothing for an unchanged object', async () => {
     }
 });
 
-test('processFrontMatter keeps the note\'s CRLF line endings, reads a date as text and writes it back quoted', async () => {
+test('processFrontMatter keeps the note\'s CRLF line endings, reads a date as text and writes it back as it was', async () => {
     const harness = await startRuntime({ files: { 'Note.md': '---\r\ndate: 2024-05-01\r\ntags:\r\n  - a\r\n---\r\nBody\r\n' } });
     try {
         const note = harness.app.vault.getFileByPath('Note.md');
@@ -86,9 +86,7 @@ test('processFrontMatter keeps the note\'s CRLF line endings, reads a date as te
             assert.equal(frontmatter.date, '2024-05-01', 'the core schema reads a date as text, not as a Date');
             frontmatter.status = 'done';
         });
-        // The text is read with the core schema, but written with js-yaml's default dump, which
-        // quotes a string that would read as a date.
-        assert.equal(harness.readVaultFile('Note.md'), "---\r\ndate: '2024-05-01'\r\ntags:\r\n  - a\r\nstatus: done\r\n---\r\nBody\r\n");
+        assert.equal(harness.readVaultFile('Note.md'), "---\r\ndate: 2024-05-01\r\ntags:\r\n  - a\r\nstatus: done\r\n---\r\nBody\r\n");
     } finally {
         harness.close();
     }
@@ -108,4 +106,81 @@ test('processFrontMatter dumps long values on one line and adds frontmatter to a
     } finally {
         harness.close();
     }
+});
+
+test('processFrontMatter leaves the properties a plugin did not change as Obsidian leaves them', async () => {
+    const properties = 'due: 2026-12-01\nstatus:\nanswer: yes\nlink: "[[Notes, second]]"\nword: "null"\nitems:\n  -\n  - one\n';
+    const harness = await startRuntime({ files: { 'Note.md': '---\n' + properties + '---\nBody\n' } });
+    try {
+        const note = harness.app.vault.getFileByPath('Note.md');
+        await harness.app.fileManager.processFrontMatter(note, (frontmatter) => { frontmatter.done = true; });
+        assert.equal(harness.readVaultFile('Note.md'), '---\n' + properties + 'done: true\n---\nBody\n');
+    } finally {
+        harness.close();
+    }
+});
+
+test('processFrontMatter writes dates and moments, one list twice, and leaves out what was set to undefined', async () => {
+    const harness = await startRuntime({ files: { 'Note.md': '---\nold: 1\n---\n' } });
+    try {
+        const note = harness.app.vault.getFileByPath('Note.md');
+        await harness.app.fileManager.processFrontMatter(note, (frontmatter) => {
+            const people = ['Ada'];
+            Object.assign(frontmatter, { old: undefined, made: new harness.window.Date(0), due: harness.window.moment.utc('2026-12-01'), authors: people, readers: people });
+        });
+        assert.equal(harness.readVaultFile('Note.md'),
+            '---\nmade: 1970-01-01T00:00:00.000Z\ndue: 2026-12-01T00:00:00.000Z\nauthors:\n  - Ada\nreaders:\n  - Ada\n---\n');
+    } finally {
+        harness.close();
+    }
+});
+
+/// `changes`, each: the properties before, what the plugin does to them, and the note after it.
+async function assertPropertyChanges(changes) {
+    const harness = await startRuntime({ files: Object.fromEntries(changes.map(([before], position) => ['Note ' + position + '.md', before])) });
+    try {
+        for (const [position, [, transform, after]] of changes.entries()) {
+            const name = 'Note ' + position + '.md';
+            await harness.app.fileManager.processFrontMatter(harness.app.vault.getFileByPath(name), transform);
+            assert.equal(harness.readVaultFile(name), after);
+        }
+    } finally {
+        harness.close();
+    }
+}
+
+test('processFrontMatter writes anew only the lines of what a plugin changed', async () => {
+    const above = '# About the book\ntitle: "Dune" # working title\nphone: 0262033844\nversion: 1.10\ngenres: [a, b]\n\nauthors:\n- Ada\n# later\n- Bob\n';
+    await assertPropertyChanges([
+        ['---\n' + above + 'status: open # mine\nnote: |\n  # text\n  more\n# end\n---\nBody\n',
+            (frontmatter) => { frontmatter.status = 'done'; frontmatter.note = 'short'; frontmatter.rating = 5; },
+            '---\n' + above + 'status: done # mine\nnote: short\nrating: 5\n# end\n---\nBody\n'],
+        ['---\r\na: 1.10\r\nb: # list\r\n  - x\r\n  # below\r\nc: 0123\r\n---\r\nBody\n',
+            (frontmatter) => { frontmatter.b.push('y'); delete frontmatter.a; },
+            '---\r\nb: # list\r\n  - x\r\n  - y\r\n  # below\r\nc: 0123\r\n---\r\nBody\n'],
+        // Renamed in its place, as a plugin does by writing every key again, and sorted.
+        ['---\none: 01\n# two\ntwo: 02\nthree: 03\n---\n',
+            (frontmatter) => { for (const [key, value] of Object.entries(frontmatter)) { delete frontmatter[key]; frontmatter[key === 'two' ? 'second' : key] = value; } },
+            '---\none: 01\nsecond: 2\n# two\nthree: 03\n---\n'],
+        ['---\nb: 01\n# a\na: 02\n---\n',
+            (frontmatter) => { const { b: moved } = frontmatter; delete frontmatter.b; frontmatter.b = moved; },
+            '---\n# a\na: 02\nb: 01\n---\n'],
+    ]);
+});
+
+test('processFrontMatter writes all properties anew where their lines cannot be told apart', async () => {
+    await assertPropertyChanges([
+        ['---\n{a: 1, b: x}\n---\n', (frontmatter) => { frontmatter.b = 'y'; }, '---\na: 1\nb: y\n---\n'],
+        ['---\nbase: &list\n  - x\nother: *list\n---\n', (frontmatter) => { delete frontmatter.base; }, '---\nother:\n  - x\n---\n'],
+        ['---\nbase: &list\n  - x\nother: *list # kept\n---\n', (frontmatter) => { frontmatter.done = true; }, '---\nbase: &list\n  - x\nother: *list # kept\ndone: true\n---\n'],
+    ]);
+});
+
+test('processFrontMatter fills an empty block, takes away one without properties, and follows the line endings of the block', async () => {
+    await assertPropertyChanges([
+        ['---\n---\nBody', (frontmatter) => { frontmatter.status = 'new'; }, '---\nstatus: new\n---\nBody'],
+        ['---\nstatus: new\n---\nBody', (frontmatter) => { delete frontmatter.status; }, 'Body'],
+        ['---\n# mine\nstatus: new\n---\nBody', (frontmatter) => { delete frontmatter.status; }, '---\n# mine\n---\nBody'],
+        ['---\na: 1\n---\nPasted\r\ntext\n', (frontmatter) => { frontmatter.b = 2; }, '---\na: 1\nb: 2\n---\nPasted\r\ntext\n'],
+    ]);
 });

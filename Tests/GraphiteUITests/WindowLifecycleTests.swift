@@ -71,6 +71,41 @@ final class WindowLifecycleTests: XCTestCase {
         XCTAssertTrue(processServices.openWindows.all.isEmpty)
     }
 
+    /// The vault takes no file and the Mac's own disk no draft, as when both are one full disk: the text went with the window.
+    func testAClosedWindowsTextThatNothingTakesIsKeptUntilItCanBeSaved() async throws {
+        let vault = try makeVault(note: "Course/Lecture.md")
+        let folder = vault.appendingPathComponent("Course")
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        let clock = ManualClock()
+        let closingWindow = WorkspaceModel(processServices: processServices, clock: clock)
+        try await closingWindow.openFolderAsVault(vault)
+        await closingWindow.open(try VaultPath("Course/Lecture.md"))
+        let note = try XCTUnwrap(closingWindow.markdownSession)
+        // A file where the drafts' folder would be made.
+        let draftsFolder = processServices.unsavedDrafts.directory
+        try? FileManager.default.removeItem(at: draftsFolder) // None was made yet, which is as good.
+        try FileManager.default.createDirectory(at: draftsFolder.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: draftsFolder)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        note.text = "Typed before closing."
+
+        let outcome = await closingWindow.saveBeforeWindowCloses()
+        XCTAssertEqual(outcome.notCopied, ["Lecture.md"])
+        let isKept = await closingWindow.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: true)
+        XCTAssertFalse(isKept)
+        XCTAssertEqual(closingWindow.lossesByQuittingNow(), ["What you last typed in “Lecture.md”."])
+        XCTAssertTrue(closingWindow.openWindow.isClosed, "What quitting says is shown elsewhere.")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        let keeping = Task { await closingWindow.keepUnsavedDocumentsOfClosedWindow() }
+        try await waitUntil("the text to be saved") {
+            clock.advance(by: .seconds(2))
+            return !note.hasUnsavedChanges
+        }
+        await keeping.value
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("Lecture.md"), encoding: .utf8), "Typed before closing.")
+    }
+
     func testAClosedWindowNoLongerLooksForVideosOrTriesItsDatabaseAgain() async throws {
         let vault = try makeVault(note: "Lecture.md")
         let (closingWindow, _) = try await window(showing: "Lecture.md", in: vault)

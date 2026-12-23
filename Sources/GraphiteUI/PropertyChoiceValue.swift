@@ -8,8 +8,8 @@
  *              the value as plain text.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -37,8 +37,8 @@ struct PropertyChoiceValue: View {
     @Binding var isPicking: Bool
     /// Writes the chosen text into the note; `.empty` clears it.
     let commit: (PropertyValue) -> Void
-    /// Writes the property's choices into the vault's choices file.
-    let saveChoices: (PropertyChoiceSet) -> Void
+    /// Changes the property's choices in the vault's choices file, as they are there by then.
+    let changeChoices: (_ change: @escaping @Sendable (PropertyChoiceSet) -> PropertyChoiceSet) -> Void
 
     var body: some View {
         Button { isPicking = true } label: {
@@ -57,7 +57,7 @@ struct PropertyChoiceValue: View {
         .accessibilityLabel(value.isEmpty ? "No value" : value)
         .accessibilityHint("Shows the choices")
         .popover(isPresented: $isPicking) {
-            PropertyChoicePicker(value: value, choiceSet: choiceSet, saveChoices: saveChoices) { chosen in
+            PropertyChoicePicker(value: value, choiceSet: choiceSet, changeChoices: changeChoices) { chosen in
                 commit(chosen.map(PropertyValue.text) ?? .empty)
                 isPicking = false
             }
@@ -71,7 +71,7 @@ struct PropertyChoiceValue: View {
 struct PropertyChoicePicker: View {
     let value: String
     let choiceSet: PropertyChoiceSet
-    let saveChoices: (PropertyChoiceSet) -> Void
+    let changeChoices: (_ change: @escaping @Sendable (PropertyChoiceSet) -> PropertyChoiceSet) -> Void
     /// Nil clears the value.
     let choose: (String?) -> Void
     @State private var newChoice = ""
@@ -154,7 +154,7 @@ struct PropertyChoicePicker: View {
         let trimmed = newChoice.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         newChoice = ""
-        if choiceSet.choice(for: trimmed) == nil { saveChoices(choiceSet.adding(trimmed)) }
+        if choiceSet.choice(for: trimmed) == nil { changeChoices { choices in choices.adding(trimmed) } }
         choose(choiceSet.choice(for: trimmed)?.value ?? trimmed)
     }
 
@@ -171,16 +171,11 @@ struct PropertyChoicePicker: View {
     }
 
     private func recolor(_ choice: PropertyChoice, to color: PropertyChoiceColor) {
-        var updated = choiceSet
-        guard let position = updated.choices.firstIndex(of: choice) else { return }
-        updated.choices[position].color = color
-        saveChoices(updated)
+        changeChoices { choices in choices.recoloring(choice.value, to: color) }
     }
 
     private func remove(_ choice: PropertyChoice) {
-        var updated = choiceSet
-        updated.choices.removeAll { existing in existing == choice }
         editedChoice = nil
-        saveChoices(updated)
+        changeChoices { choices in choices.removing(choice.value) }
     }
 }

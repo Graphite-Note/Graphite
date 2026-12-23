@@ -7,8 +7,8 @@
  *              them. Deleting several asks once, where deleting one would ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -19,6 +19,11 @@ extension WorkspaceModel {
     /// answered as a move of its own is (`move(_:to:)`): the question "Update links?" is asked in turn, and an item that
     /// cannot move (its folder already holds the name) is reported while the others still move.
     func move(_ paths: [VaultPath], into folder: VaultPath) async {
+        // Of all of them, so that quitting between two does not leave the rest where they were.
+        await vaultChangesAskedFor.including { await moveOneAfterAnother(paths, into: folder) }
+    }
+
+    private func moveOneAfterAnother(_ paths: [VaultPath], into folder: VaultPath) async {
         await fileUndo.offerOneUndo { [self] in
             var movesWaitingForAnswer: Set<VaultPath> = []
             await reportingEveryProblem(ofEach: paths.filter { path in !folder.isInside(path) && folder != path.parent }) { path in

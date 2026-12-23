@@ -3,12 +3,12 @@
  * ------------------------------
  * Layer: Apple
  * Description: Duplicates a page of a PDF with its annotations and their Graphite keys, which PDFKit's copy of a page
- *              read from a file leaves out, and a shown page's combined ink groups. A text box typed in
- *              meanwhile is not hidden in the duplicate.
+ *              read from a file leaves out, a shown page's combined ink groups, and the pages its links lead to. A
+ *              text box typed in meanwhile is not hidden in the duplicate.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
@@ -19,9 +19,18 @@ extension PDFPageManager {
     static func duplicate(_ source: PDFPage, at pageIndex: Int, in document: PDFDocument) throws {
         guard let duplicate = source.copy() as? PDFPage else { throw GraphiteError.invalidFile("Cannot duplicate page.") }
         document.insert(duplicate, at: pageIndex + 1)
+        if holdsLinks(source) { carryLinkTargets(from: source, to: duplicate) }
         carryGraphiteKeys(from: source, to: duplicate)
         carryCombinedInk(from: source, to: duplicate)
         showBoxTypedIn(on: source, in: duplicate)
+    }
+
+    /// Makes the links of a duplicate lead where the page's own do: those of a copy of a copy led nowhere until the PDF was
+    /// opened again.
+    private static func carryLinkTargets(from source: PDFPage, to duplicate: PDFPage) {
+        let sourceLinks = links(on: source), duplicateLinks = links(on: duplicate)
+        guard sourceLinks.count == duplicateLinks.count else { return }
+        for (sourceLink, duplicateLink) in zip(sourceLinks, duplicateLinks) { point(duplicateLink, where: sourceLink) }
     }
 
     /// Shows the copy of a text box that is hidden on its own page only while it is typed in there.

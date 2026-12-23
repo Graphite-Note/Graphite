@@ -6,8 +6,8 @@
  *              VSCodium's explorer, else in its sheet; and what a finished name field does.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation

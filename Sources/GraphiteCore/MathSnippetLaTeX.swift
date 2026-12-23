@@ -207,7 +207,28 @@ struct LaTeXFormula: Sendable {
             }
             let content = text(pair.opening.upperBound..<pair.closing.lowerBound)
             return commands.contains { command in !command.isEmpty && content.contains(command) }
+                && !holdsEndOfCellOrRow(pair.opening.upperBound..<pair.closing.lowerBound)
         }
+    }
+
+    /// Whether a cell or a row of what is around `range` ends in it, those of an environment or a group inside it aside. No
+    /// `\left…\right` reaches over one: LaTeX and MathJax refuse such a formula.
+    private func holdsEndOfCellOrRow(_ range: Range<Int>) -> Bool {
+        var depth = 0
+        for token in tokens where range.contains(token.range.lowerBound) {
+            switch token.kind {
+            case .comment: continue
+            case .command:
+                let command = text(token.range)
+                if command == "\\begin" { depth += 1 } else if command == "\\end" { depth -= 1 }
+            case .escapedSign:
+                if depth == 0, text(token.range) == "\\\\" { return true }
+            case .character:
+                if token.isCharacter("{") { depth += 1 } else if token.isCharacter("}") { depth -= 1 }
+                if depth == 0, token.isCharacter("&") { return true }
+            }
+        }
+        return false
     }
 
     /// A `[` after one of these holds an argument or a line's extra space, not a bracket of the formula.

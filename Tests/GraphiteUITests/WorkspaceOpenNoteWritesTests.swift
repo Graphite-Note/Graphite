@@ -7,8 +7,8 @@
  *              a byte-order mark off a file.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -388,5 +388,114 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         await workspace.restore(try XCTUnwrap(try fileRecovery.snapshots(for: path).first), of: path)
         XCTAssertEqual(workspace.errorMessage, FileRecoveryRestoreError.currentVersionCannotBeKept(noteName: "Log.md").errorDescription)
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Log.md"), encoding: .utf8), largeText)
+    }
+
+    /// "Recreate this note" made no file while the note's tab was still open: the tab's save expected the version deleted.
+    func testRestoringADeletedNoteStillOpenInItsTabMakesTheFileAgain() async throws {
+        for restoredText in ["As it was.", "Now."] {
+            let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lectures/Log.md": "Now."])
+            let path = try VaultPath("Lectures/Log.md"), fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+            try await testBed.open(path.rawValue, in: workspace)
+            let note = try XCTUnwrap(workspace.markdownSession)
+            try fileRecovery.takeSnapshot(of: restoredText, for: path, minimumInterval: 0)
+            let snapshot = try XCTUnwrap(try fileRecovery.snapshots(for: path).first)
+            try FileManager.default.removeItem(at: vault.appendingPathComponent("Lectures"))
+            await note.checkExternalChange()
+            XCTAssertNotNil(note.errorMessage, "The tab says the file cannot be opened.")
+
+            await workspace.restore(snapshot, of: path)
+
+            XCTAssertNil(workspace.errorMessage)
+            XCTAssertNil(note.errorMessage)
+            XCTAssertEqual(try testBed.text(of: path.rawValue, in: vault), restoredText)
+            XCTAssertEqual(note.text, restoredText)
+            try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
+        }
+    }
+
+    /// What was typed after the deletion is kept as a copy, and does not stand in the restored note's way.
+    func testRestoringADeletedNoteOverUnsavedTextKeepsThatTextAsACopy() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Log.md": "Now."])
+        let path = try VaultPath("Log.md"), fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        try await testBed.open(path.rawValue, in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        try fileRecovery.takeSnapshot(of: "Earlier.", for: path, minimumInterval: 0)
+        let snapshot = try XCTUnwrap(try fileRecovery.snapshots(for: path).first)
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("Log.md"))
+        note.text = "Now. Typed since."
+        try? await note.save() // Refused: the file is gone.
+        XCTAssertTrue(note.hasExternalConflict)
+
+        await workspace.restore(snapshot, of: path)
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try testBed.text(of: "Log.md", in: vault), "Earlier.")
+        XCTAssertTrue(try fileRecovery.snapshots(for: path).contains { copy in try fileRecovery.text(of: copy) == "Now. Typed since." })
+        try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
+    }
+
+    /// A copy names the folder as it was spelled then: the note made again is listed and found under the folder's name now.
+    func testADeletedNoteOfAFolderWithOtherCapitalsIsMadeAgainUnderTheFoldersName() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lectures/Plan.md": "Plan."])
+        // On a disk that tells capitals apart, the copy is of a note in another folder.
+        let isSameFolder = FileManager.default.fileExists(atPath: vault.appendingPathComponent("lectures").path)
+        let expectedPath = isSameFolder ? "Lectures/Log.md" : "lectures/Log.md"
+        let copiedPath = try VaultPath("lectures/Log.md"), fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        try fileRecovery.takeSnapshot(of: "Earlier.", for: copiedPath, minimumInterval: 0)
+
+        await workspace.restore(try XCTUnwrap(try fileRecovery.snapshots(for: copiedPath).first), of: copiedPath)
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.selection?.rawValue, expectedPath)
+        XCTAssertEqual(try testBed.text(of: expectedPath, in: vault), "Earlier.")
+    }
+
+    /// Each move of the copies ran by itself: a later one could look before the one before it had brought them.
+    func testCopiesFollowANoteRenamedSeveralTimesInARow() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: [:])
+        let fileRecovery = try XCTUnwrap(workspace.fileRecovery), names = (0...12).map { number in "Name \(number).md" }
+        let paths = try names.map { name in try VaultPath(name) }
+        for number in 0..<20 { try fileRecovery.takeSnapshot(of: "Version \(number)", for: paths[0], minimumInterval: 0) }
+
+        for (oldPath, newPath) in zip(paths, paths.dropFirst()) { workspace.followMoveInNavigation(from: oldPath, to: newPath) }
+        await workspace.latestRecoveryWork?.value
+
+        XCTAssertEqual(try fileRecovery.recoverableNotes().map(\.path), [paths[12]])
+        XCTAssertEqual(try fileRecovery.snapshots(for: paths[12]).count, 20)
+    }
+
+    /// In the reading view Undo does not bring the replaced text back, so a text too large for a copy stays.
+    func testRestoringOverAnOpenNoteWithoutAnEditorKeepsATextTooLargeToCopy() async throws {
+        let largeText = String(repeating: "word ", count: FileRecoveryStore.maximumSnapshotBytes / 5 + 1)
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Log.md": largeText])
+        let path = try VaultPath("Log.md"), fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        try await testBed.open("Log.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        try fileRecovery.takeSnapshot(of: "Earlier", for: path, minimumInterval: 0)
+
+        await workspace.restore(try XCTUnwrap(try fileRecovery.snapshots(for: path).first), of: path)
+
+        XCTAssertEqual(workspace.errorMessage, FileRecoveryRestoreError.currentVersionCannotBeKept(noteName: "Log.md").errorDescription)
+        XCTAssertEqual(note.text, largeText)
+    }
+
+    /// Copies kept under a name whose capitals were changed while Graphite was closed belong to the same file.
+    func testRestoringACopyUnderOtherCapitalsGoesIntoTheOpenNote() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "Now."])
+        // A disk that tells capitals apart has no such file: the copy is then of a deleted one, made again under its own name.
+        let isSameFile = FileManager.default.fileExists(atPath: vault.appendingPathComponent("lecture.md").path)
+        let restoredName = isSameFile ? "Lecture.md" : "lecture.md"
+        try await testBed.open("Lecture.md", in: workspace)
+        let copiedPath = try VaultPath("lecture.md"), fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        try fileRecovery.takeSnapshot(of: "Earlier.", for: copiedPath, minimumInterval: 0)
+
+        await workspace.restore(try XCTUnwrap(try fileRecovery.snapshots(for: copiedPath).first), of: copiedPath)
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.selection?.rawValue, restoredName)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        XCTAssertEqual(note.text, "Earlier.")
+        try await note.save()
+        XCTAssertEqual(try testBed.text(of: restoredName, in: vault), "Earlier.")
     }
 }

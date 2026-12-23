@@ -7,8 +7,8 @@
  *              (`PictureViewerKind`).
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 09/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -36,8 +36,10 @@ struct ImageZoomOverlay: View {
     /// The picture alone, for the gallery when it was not opened from a note.
     @State private var singlePictureGallery: PictureGallery
     #endif
-    @State private var image: CGImage?
-    /// The file `image` was read from: stepping on shows no picture but the one stepped to.
+    /// The appearance of the note behind the zoom, which itself is dark.
+    @Environment(\.colorScheme) private var noteColorScheme
+    @State private var picture: ZoomedPictureContent?
+    /// The file `picture` was read from: stepping on shows no picture but the one stepped to.
     @State private var imageLocation: URL?
     @State private var message: String?
     /// The zoom takes the keyboard from the note behind it, so Escape closes it and typing
@@ -78,7 +80,7 @@ struct ImageZoomOverlay: View {
     var body: some View {
         #if canImport(UIKit)
         if Self.viewerKind == .gallery {
-            PictureGalleryOverlay(gallery: galleryShown, drawOnImage: drawOnImage, close: close)
+            PictureGalleryOverlay(gallery: galleryShown, drawOnImage: drawOnImage, isNoteDark: noteColorScheme == .dark, close: close)
         } else {
             zoom
         }
@@ -132,8 +134,8 @@ struct ImageZoomOverlay: View {
             ZoomedVideo(location: location, mediaPlayers: gallery?.mediaPlayers)
                 .padding(.vertical, 64)
                 .padding(.horizontal, 72)
-        } else if let image, imageLocation == location {
-            ZoomedPicture(image: image, closeWhenTappedFitted: close)
+        } else if let picture, imageLocation == location {
+            ZoomedPicture(image: picture.image, isOnWhite: picture.isOnWhite(isNoteDark: noteColorScheme == .dark), closeWhenTappedFitted: close)
                 .ignoresSafeArea()
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(.isImage)
@@ -150,10 +152,10 @@ struct ImageZoomOverlay: View {
         guard !isVideo else { return }
         do {
             let readLocation = location
-            let readImage = try await ImageFileService().displayImage(at: readLocation, maximumPixelDimension: Self.maximumPixelDimension)
+            let readPicture = try await ZoomedPictureContent.load(from: readLocation, maximumPixelDimension: Self.maximumPixelDimension)
             // A large picture stepped past goes on being read, and can end after the one stepped to.
             guard !Task.isCancelled else { return }
-            image = readImage
+            picture = readPicture
             imageLocation = readLocation
         } catch {
             if !Task.isCancelled { message = error.localizedDescription }
@@ -285,6 +287,8 @@ private struct ZoomedVideo: View {
 /// The picture in a scroll view that pinches and double-taps to zoom.
 private struct ZoomedPicture: UIViewRepresentable {
     let image: CGImage
+    /// Whether a white page is behind the picture (`PicturePage`).
+    let isOnWhite: Bool
     let closeWhenTappedFitted: () -> Void
 
     func makeUIView(context: Context) -> ZoomingImageScrollView {
@@ -293,12 +297,14 @@ private struct ZoomedPicture: UIViewRepresentable {
         // Fitted to the window, a small picture too, as Obsidian's zoom shows it.
         scrollView.enlargesToFit = true
         scrollView.image = UIImage(cgImage: image)
+        scrollView.showsWhitePage = isOnWhite
         scrollView.singleTapWhileFitted = closeWhenTappedFitted
         return scrollView
     }
 
     func updateUIView(_ scrollView: ZoomingImageScrollView, context: Context) {
         if scrollView.image?.cgImage !== image { scrollView.image = UIImage(cgImage: image) }
+        scrollView.showsWhitePage = isOnWhite
         scrollView.singleTapWhileFitted = closeWhenTappedFitted
     }
 }
@@ -306,10 +312,12 @@ private struct ZoomedPicture: UIViewRepresentable {
 /// The picture in a scroll view that magnifies with a pinch or a double-click.
 private struct ZoomedPicture: View {
     let image: CGImage
+    /// Whether a white page is behind the picture (`PicturePage`).
+    let isOnWhite: Bool
     let closeWhenTappedFitted: () -> Void
 
     var body: some View {
-        MagnifyingImageView(image: image, singleClickWhileFitted: closeWhenTappedFitted, enlargesToFit: true)
+        MagnifyingImageView(image: image, isOnWhite: isOnWhite, singleClickWhileFitted: closeWhenTappedFitted, enlargesToFit: true)
     }
 }
 #endif

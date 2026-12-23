@@ -6,8 +6,8 @@
  *              ⇧ with an arrow extending it from the anchor, type-select's matching and pause, and the column count.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -112,5 +112,33 @@ final class LibraryGridKeysTests: XCTestCase {
         naming.keepListed([])
 
         XCTAssertNil(naming.renamingPath, "The folder was left: no field is open any more.")
+    }
+
+    /// What was typed under a tile was lost when another tile's rename began, or another vault opened, with the field open.
+    @MainActor func testANameBeingTypedUnderATileIsKeptWhenItsFieldGoes() async throws {
+        let naming = LibraryTileNaming()
+        let lecture = try VaultPath("Lecture.md"), exercises = try VaultPath("Exercises.md")
+        naming.listedPaths = { [exercises, lecture] }
+        var renames: [String] = []
+        func renaming(of path: VaultPath) -> LibraryTileRenaming {
+            let entry = VaultEntry(path: path, isDirectory: false, size: 0, modified: Date(timeIntervalSinceReferenceDate: 0))
+            return naming.renaming(of: entry, namesInFolder: ["Exercises.md", "Lecture.md"], rename: { path, name in
+                renames.append(path.rawValue + " to " + name)
+            }, ended: { _ in })
+        }
+        XCTAssertTrue(naming.beginNaming(.rename(lecture)))
+        let lectureField = renaming(of: lecture)
+        lectureField.typedNameDidChange("Lecture 1")
+
+        XCTAssertTrue(naming.beginNaming(.rename(exercises)))
+        lectureField.finish(.rename(lecture, to: "Lecture 1")) // The field says so too as it leaves the screen.
+        XCTAssertEqual(naming.renamingPath, exercises)
+        renaming(of: exercises).typedNameDidChange("Exercises 1")
+        await naming.keepNameBeingTyped()
+
+        XCTAssertNil(naming.renamingPath)
+        XCTAssertEqual(renames, ["Lecture.md to Lecture 1", "Exercises.md to Exercises 1"])
+        await naming.keepNameBeingTyped()
+        XCTAssertEqual(renames.count, 2, "A name is kept once.")
     }
 }

@@ -6,8 +6,8 @@
  *              Markdown between them, as Live Preview draws the line (HUNT-351).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -63,9 +63,10 @@ enum ReadingPDFLine {
             segments.append(.markdown(text, offsetInLine: markdownStart + leadingWhitespace))
         }
         for embed in pdfEmbeds {
-            appendMarkdown(upTo: embed.range.location)
+            let writtenRange = EmbedLocator.rangeWithItsLink(embed.range, in: source)
+            appendMarkdown(upTo: writtenRange.location)
             segments.append(.pdf(embed))
-            markdownStart = NSMaxRange(embed.range)
+            markdownStart = NSMaxRange(writtenRange)
         }
         appendMarkdown(upTo: source.length)
         return segments
