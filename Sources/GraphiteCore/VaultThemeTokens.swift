@@ -116,13 +116,6 @@ public enum ThemeContrastGuard {
         let result = mixed(upperFraction)
         return (result.red, result.green, result.blue)
     }
-
-    /// Whether a theme's highlight could be taken for Read Aloud's blue word highlight: a
-    /// blue or cyan hue. Such a highlight is replaced by Graphite's own yellow.
-    public static func resemblesReadAloudHighlight(_ color: ThemeColor) -> Bool {
-        guard let hue = color.hue else { return false }
-        return (180...255).contains(hue)
-    }
 }
 
 /// What a theme sets for one appearance, light or dark, resolved by WebKit from the theme,

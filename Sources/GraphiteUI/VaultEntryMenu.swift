@@ -43,7 +43,6 @@ struct VaultEntryMenu: View {
             actionButton(.openOnOtherSide)
             OpenInNewWindowButton { Task { await workspace.open(entry.path, placement: .newWindow) } }
         }
-        if let navigator = workspace.readAloudNavigator { ReadAloudQueueMenuItems(navigator: navigator, path: entry.path) }
         Divider()
         actionButton(.rename)
         actionButton(.moveTo)

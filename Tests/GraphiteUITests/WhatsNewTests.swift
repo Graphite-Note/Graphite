@@ -3,11 +3,11 @@
  * -------------------------
  * Layer: Tests
  * Description: The release history this build bundles reads in full and lists something on every device,
- *              and the What's New page draws it.
+ *              the What's New page draws it, and one window opens it after an update.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import GraphiteCore
@@ -32,6 +32,13 @@ final class WhatsNewTests: XCTestCase {
         let olderMoment = try XCTUnwrap(history.versions.last?.groups.last?.moment)
         let renderer = ImageRenderer(content: WhatsNewPage(history: history, newSince: olderMoment).frame(width: 600, height: 800))
         XCTAssertNotNil(renderer.cgImage, "the page draws")
+    }
+
+    func testOfSeveralWindowsReopeningAtOnceOnlyTheFirstOpensIt() {
+        let opening = WhatsNewOpening()
+        XCTAssertTrue(opening.take())
+        XCTAssertFalse(opening.take())
+        XCTAssertFalse(opening.take())
     }
 
     func testAGroupsDateIsTheSameOnADeviceSetToAnotherCalendar() throws {

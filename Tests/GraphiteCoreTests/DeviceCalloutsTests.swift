@@ -2,12 +2,11 @@
  * File: DeviceCalloutsTests.swift
  * -------------------------------
  * Layer: Tests
- * Description: Callouts written for one device start open on that device and folded on the others, in the reading
- *              view's start and in what Read Aloud skips.
+ * Description: Callouts written for one device start open on that device and folded on the others.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -38,19 +37,10 @@ final class DeviceCalloutsTests: XCTestCase {
         XCTAssertEqual(header.title, "iPhone")
     }
 
-    func testReadAloudReadsTheStepsOfTheDeviceInHandOnly() {
-        let text = "Make a note:\n\n> [!iphone]- iPhone\n> Tap New Note.\n\n> [!ipad]- iPad\n> Tap New.\n\n> [!mac]- Mac\n> Press ⌘N.\n"
-        let source = text as NSString
-        let hidden = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: [:], device: .iphone)
-        XCTAssertEqual(hidden, [source.range(of: "> Tap New.\n"), source.range(of: "> Press ⌘N.\n")])
-        let opened = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: ["mac|Mac": true], device: .iphone)
-        XCTAssertEqual(opened, [source.range(of: "> Tap New.\n")], "The Mac's steps, opened by the reader, are read too.")
-    }
-
     func testAPictureInAnotherDevicesStepsNamesThatCalloutToOpen() {
         let text = "> [!iphone]- iPhone\n> ![[phone.png]]\n\n> [!mac]- Mac\n> ![[mac.png]]\n"
         let location = (text as NSString).range(of: "![[mac.png]]").location
-        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location, in: text, calloutExpansion: [:], device: .iphone), ["mac|Mac"])
-        XCTAssertEqual(ReadAloudFolding.collapsedCalloutKeys(hiding: location, in: text, calloutExpansion: [:], device: .mac), [])
+        XCTAssertEqual(CalloutFoldKeys.collapsedCalloutKeys(hiding: location, in: text, calloutExpansion: [:], device: .iphone), ["mac|Mac"])
+        XCTAssertEqual(CalloutFoldKeys.collapsedCalloutKeys(hiding: location, in: text, calloutExpansion: [:], device: .mac), [])
     }
 }

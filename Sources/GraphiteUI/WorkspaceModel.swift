@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.165
+ * Version: 0.167
  * Date: 23/12/2026
  */
 
@@ -87,7 +87,7 @@ final class WorkspaceModel {
     /// commands act on in place of the file in front (`FileMenuFileItems`).
     var fileTreeKeyboardSelection: [VaultEntry] = []
 
-    private static func expandedFoldersKey(for vaultIdentifier: UUID) -> String {
+    static func expandedFoldersKey(for vaultIdentifier: UUID) -> String {
         "GraphiteExpandedFolders." + vaultIdentifier.uuidString
     }
     /// A move whose link updates wait for the person's answer.
@@ -417,16 +417,10 @@ final class WorkspaceModel {
     /// The Calendar Copy core plugin's copies of the open vault into Apple Calendar.
     let calendarCopy: CalendarCopyController
     let recording = RecordingController()
-    /// The window's reading, while the Read Aloud core plugin is on; nil while it is off, so
-    /// no speech engine, voice library or renderer exists and no Read Aloud control shows.
-    private(set) var readAloud: ReadAloudController?
-    /// Callouts the person expanded or collapsed, which Read Aloud follows.
+    /// Callouts the person expanded or collapsed.
     let calloutFolds = CalloutFoldStore()
-    /// Jumps, section skips, the listening queue and remembered places for Read Aloud; nil
-    /// while Read Aloud is off.
-    private(set) var readAloudNavigator: ReadAloudNavigator?
-    /// What every window of the app shares: the place store, the add-on packs and what builds
-    /// `readAloud` when the plugin is on at launch or turned on later.
+    /// What every window of the app shares: the place store, the add-on packs and the open
+    /// windows.
     @ObservationIgnored let processServices: ProcessServices
     /// The open vault's Obsidian community plugins, which every window on the vault shares
     /// (`CommunityPluginHosts`); before a vault opens, an idle host of the window's own.
@@ -452,12 +446,14 @@ final class WorkspaceModel {
     private let vaultSwitches = VaultSwitchQueue()
     /// The window closed while a vault was opening in it, which is let go of again once it has opened.
     @ObservationIgnored private var closedDuringVaultOpening = false
+    /// The vault being read since Graphite started and the window's tabs in it, until the window shows it or opens a vault without it.
+    @ObservationIgnored private var vaultReadAtStart: LastVaultReading.InWindow?
+    /// The vault the window shows from that reading, until the rest of it is read (`finishOpeningVaultShownAtFirst`).
+    @ObservationIgnored private var vaultShownAtFirst: LastVaultReading.Vault?
     /// This window among the process's windows (`OpenWindows`), for what one window runs at a time.
     @ObservationIgnored private(set) lazy var openWindow = OpenWindow(
         name: { [weak self] in self?.windowName ?? "" },
         isRecording: { [weak self] in self?.recording.state.isActive ?? false },
-        isReadingAloud: { [weak self] in self?.readAloud?.isReading ?? false },
-        stopReadingAloud: { [weak self] in self?.readAloud?.stop(); self?.readAloud?.showsReader = false },
         saveOpenDocuments: { [weak self] in try await self?.saveBeforeQuitting() },
         hasMoreToSave: { [weak self] in self?.hasMoreToSaveBeforeQuitting ?? false },
         lossesByQuitting: { [weak self] in self?.lossesByQuittingNow() ?? [] },
@@ -501,7 +497,8 @@ final class WorkspaceModel {
     /// One window's workspace over the services every window shares: the preferences, the
     /// vault list, the place store and the folders, with its delays counted on `clock`. The
     /// app builds the services once per process and a workspace for each window.
-    init(processServices: ProcessServices, clock: any ApplicationClock) {
+    /// - Parameter vaultAtFirst: The vault the window shows in its first frame, if it is read by then.
+    init(processServices: ProcessServices, clock: any ApplicationClock, vaultAtFirst: LastVaultReading.InWindow? = nil) {
         self.clock = clock
         fileUndo = FileUndoModel(clock: clock)
         postgreSQLMirror = PostgreSQLMirrorController(clock: clock, copyStore: MirroredVaultCopyStore(defaults: processServices.defaults))
@@ -517,13 +514,12 @@ final class WorkspaceModel {
         if let applicationSupportFolder = processServices.applicationFolders.applicationSupportFolder {
             recording.recoveryFolderLocation = { try RecordingRecoveryFolder.location(in: applicationSupportFolder) }
         }
-        if preferences.isEnabled(.readAloud) { startReadAloud() }
         processServices.openWindows.add(openWindow)
+        vaultReadAtStart = vaultAtFirst
+        showVaultReadAtStart()
     }
 
-    /// Turns a core plugin on or off, and starts or ends what it runs in every window, with no relaunch:
-    /// Read Aloud's speech is built when it is turned on, and stopped and dropped when it is
-    /// turned off. Its voices, prepared audio, pronunciations and places are kept.
+    /// Turns a core plugin on or off, and starts or ends what it runs in every window, with no relaunch.
     func setCorePluginEnabled(_ plugin: CorePlugin, _ isEnabled: Bool) {
         preferences.setEnabled(plugin, isEnabled)
         runCorePlugin(plugin, isEnabled)
@@ -532,9 +528,7 @@ final class WorkspaceModel {
 
     /// This window's part of a core plugin's switch.
     private func runCorePlugin(_ plugin: CorePlugin, _ isEnabled: Bool) {
-        if plugin == .readAloud {
-            if isEnabled { startReadAloud() } else { endReadAloud() }
-        } else if plugin == .postgreSQLMirror {
+        if plugin == .postgreSQLMirror {
             // The mirror copies once turned on (when set up) and stops once turned off.
             if isEnabled { copyToPostgreSQLMirrorNow() } else { postgreSQLMirror.stop() }
         } else if plugin == .calendarCopy {
@@ -543,29 +537,6 @@ final class WorkspaceModel {
         } else if plugin == .mathSnippets, !isEnabled {
             mathSnippets.close()
         }
-    }
-
-    private func startReadAloud() {
-        guard readAloud == nil else { return }
-        let reader = processServices.makeReadAloudController { [weak self] in self?.readAloudStartRefusal }
-        reader.vaultRoot = folderAccess?.root
-        let navigator = ReadAloudNavigator(reader: reader)
-        navigator.startReading = { [weak self] path, resumeLocation in
-            Task { @MainActor in await self?.startReadingAloud(path, resumeLocation: resumeLocation) }
-        }
-        navigator.visiblePageIndex = { [weak self] in self?.activeDocument.pdfPageIndex }
-        navigator.vaultRoot = { [weak self] in self?.folderAccess?.root }
-        navigator.vaultIdentifier = { [weak self] in self?.currentVaultIdentifier }
-        readAloud = reader
-        readAloudNavigator = navigator
-    }
-
-    /// Stops reading as Stop does (speech, audio session, rendering ahead, Now Playing), closes
-    /// the reader, and drops the controller and the navigator.
-    private func endReadAloud() {
-        readAloud?.clearAndLeaveNowPlaying()
-        readAloud = nil
-        readAloudNavigator = nil
     }
 
     /// A workspace on the app's own device state. Callers that do not pass their own are the
@@ -591,12 +562,6 @@ final class WorkspaceModel {
     /// pick joins `vaultSwitches`, so picks made in a row open in that order.
     func openFolderAsVault(_ folder: URL) async throws {
         try await openVault(identifier: nil, location: VaultLocator.location(forPickedFolder: folder))
-    }
-
-    /// Whether Graphite's folder in iCloud Drive can hold a new vault now: an iCloud account is
-    /// signed in and iCloud Drive is on for Graphite. Found off the main thread.
-    func isApplicationICloudFolderAvailable() async -> Bool {
-        (try? await ApplicationICloudFolder.documentsFolderInBackground()) != nil // a failure means it is not available
     }
 
     /// Returns without opening it when a newer choice replaced this one while it waited its turn
@@ -639,26 +604,7 @@ final class WorkspaceModel {
         guard vault.id != currentVaultIdentifier else { return }
         guard !processServices.vaultIndexes.isOpen(vault.id) else { throw VaultRemovalRefusal.openInAnotherWindow }
         vaultLibrary.remove(vault.id)
-        // Its File recovery copies would otherwise stay on the device with nothing to show them.
-        if let fileRecovery = try? FileRecoveryStore.forVault(identifier: vault.id, in: applicationFolders.applicationSupportFolder) {
-            Task.detached(priority: .utility) { try? fileRecovery.removeAllSnapshots() }
-        }
-        processServices.unsavedDrafts.removeAll(inVault: vault.id)
-        VaultIndex.removeIndex(forVault: vault.id, in: applicationFolders.cachesFolder)
-        CommunityPluginHost.forgetVault(vault.id, defaults: deviceDefaults)
-        // Opening the folder again makes a new identifier, so nothing would read these again.
-        let vaultKeys = [Self.expandedFoldersKey(for: vault.id),
-                         Self.tabLayoutKey(for: vault.id), Self.foldsKey(for: vault.id),
-                         Self.noteViewsKey(for: vault.id), Self.vaultNoteViewKey(for: vault.id), Self.linkedTasksKey(for: vault.id),
-                         VideoDownloadRecords.keptDownloadsKey(for: vault.id), VideoDownloadRecords.lastUseDatesKey(for: vault.id),
-                         WrittenFolderIcons.defaultsKey(forVault: vault.id), MirroredVaultCopyStore.defaultsKey(forVault: vault.id)]
-        for key in vaultKeys {
-            deviceDefaults.removeObject(forKey: key)
-        }
-        processServices.documentPlaceStore.forgetVault(vault.id)
-        processServices.recentFilesStore.forgetVault(vault.id)
-        processServices.vaultUsageStore.forgetVault(vault.id)
-        processServices.graphColorGroups.forgetVault(vault.id)
+        processServices.forgetVault(vault.id)
     }
 
     /// Refuses to leave the vault during a recording, or while a drawing is open in its editor or a sheet in Settings,
@@ -748,26 +694,13 @@ final class WorkspaceModel {
         let layoutOfVaultReopened = isReopeningWithOwnLayout ? layout.saved : nil
         forgetStateOfVaultBeingLeft()
         isLayingOutVaultTabs = true
-        folderAccess = access; store = vaultStore; monitor = vaultMonitor
-        readAloud?.vaultRoot = access.root
-        embeddedPDFSessions.useVault(root: root, saving: embeddedPDFSaving(writer: vaultStore.writer))
-        hasCompletedIndexScan = false
-        indexFinishedAnEarlierScan = false
         // If this vault's settings cannot be read, Obsidian's defaults apply, rather than
-        // the last vault's deletion or link settings.
-        vaultSettings = ObsidianSettings()
-        // The last vault's fonts and accent do not carry over while this vault's are read.
-        applyVaultAppearance(ObsidianAppearance())
-        currentVaultIdentifier = vaultLibrary.recordOpening(identifier: vaultIdentifier, root: root, location: refreshedLocation ?? location,
-                                                            folderIdentity: access.folderIdentity)
+        // the last vault's deletion or link settings. The last vault's fonts and accent do
+        // not carry over while this vault's are read.
+        let openedIdentifier = vaultLibrary.recordOpening(identifier: vaultIdentifier, root: root, location: refreshedLocation ?? location,
+                                                          folderIdentity: access.folderIdentity)
+        useVault(openedIdentifier, access: access, store: vaultStore, monitor: vaultMonitor, settings: ObsidianSettings(), appearance: ObsidianAppearance())
         vaultLeaving.end()
-        if let currentVaultIdentifier {
-            // Folders renamed or deleted in the meantime simply stay closed.
-            let savedFolders = deviceDefaults.stringArray(forKey: Self.expandedFoldersKey(for: currentVaultIdentifier)) ?? []
-            expandedFolders = Set(savedFolders.compactMap { folder in try? VaultPath(folder) })
-            processServices.recentFilesStore.load(forVault: currentVaultIdentifier)
-        }
-        useRecoveryCopiesOfCurrentVault()
         // The settings decide the note's fonts and the root's order, and normally take a moment.
         // A file iCloud has evicted makes its read wait for a download, which the note does not.
         let settingsReading = startReadingVaultSettings()
@@ -776,10 +709,32 @@ final class WorkspaceModel {
         // shows the column without either.
         isLayingOutVaultTabs = false
         guard store === vaultStore else { return }
-        // Returns to where the user left this vault, as Obsidian restores its workspace. A
-        // window opened from another starts empty, and saves its tabs once they change. The window's tabs are of the
-        // vault it was opened on, which may not be the one found there.
-        let isVaultAskedFor = identifier == nil || identifier == vaultIdentifier
+        layOutTabs(tabs, reopening: layoutOfVaultReopened, isVaultAskedFor: identifier == nil || identifier == vaultIdentifier)
+        tellAboutNamesKept()
+        await finishOpeningVault(vaultIdentifier, settingsReading: settingsReading.ofEveryFile, restoresTabs: tabs != .none && !isReopeningWithOwnLayout)
+    }
+
+    /// Makes a vault the one the window shows, before its tabs are laid out.
+    private func useVault(_ vaultIdentifier: UUID, access: FolderAccess, store vaultStore: VaultStore, monitor vaultMonitor: VaultMonitor,
+                          settings: ObsidianSettings, appearance: ObsidianAppearance) {
+        folderAccess = access; store = vaultStore; monitor = vaultMonitor
+        embeddedPDFSessions.useVault(root: access.root, saving: embeddedPDFSaving(writer: vaultStore.writer))
+        hasCompletedIndexScan = false
+        indexFinishedAnEarlierScan = false
+        vaultSettings = settings
+        applyVaultAppearance(appearance)
+        currentVaultIdentifier = vaultIdentifier
+        // Folders renamed or deleted in the meantime simply stay closed.
+        let savedFolders = deviceDefaults.stringArray(forKey: Self.expandedFoldersKey(for: vaultIdentifier)) ?? []
+        expandedFolders = Set(savedFolders.compactMap { folder in try? VaultPath(folder) })
+        processServices.recentFilesStore.load(forVault: vaultIdentifier)
+        useRecoveryCopiesOfCurrentVault()
+    }
+
+    /// Returns to where the user left this vault, as Obsidian restores its workspace. A
+    /// window opened from another starts empty, and saves its tabs once they change.
+    /// - Parameter isVaultAskedFor: False when another vault was found at the place of the one asked for: the window's tabs are not its own.
+    private func layOutTabs(_ tabs: WindowTabsToRestore, reopening layoutOfVaultReopened: SavedTabLayout? = nil, isVaultAskedFor: Bool = true) {
         switch tabs {
         case .window where !isVaultAskedFor: restoreTabLayout(nil)
         case .vaultsLast: restoreTabLayout(layoutOfVaultReopened)
@@ -790,8 +745,13 @@ final class WorkspaceModel {
             tabsToKeepDidChange()
         }
         showFrontFilePlaceInFileTree()
-        tellAboutNamesKept()
-        await fillInVaultBehindDocuments(vaultIdentifier: vaultIdentifier, root: root, vaultStore: vaultStore, settingsReading: settingsReading.ofEveryFile)
+    }
+
+    /// What follows the tabs, while the documents already show.
+    /// - Parameter restoresTabs: Whether the window took up the vault where it was left, as a vault that starts up does.
+    private func finishOpeningVault(_ vaultIdentifier: UUID, settingsReading: Task<Void, Never>, restoresTabs: Bool) async {
+        guard let vaultStore = store, let root = folderAccess?.root else { return }
+        await fillInVaultBehindDocuments(vaultIdentifier: vaultIdentifier, root: root, vaultStore: vaultStore, settingsReading: settingsReading)
         guard store === vaultStore else { return }
         checkForUnfinishedRecordings()
         if vaultSwitches.hasNewerRequest {
@@ -804,7 +764,7 @@ final class WorkspaceModel {
         let isFirstWindowOnVault = joinVaultsPlugins()
         // Once as the vault opens, as in Obsidian: a further window on it keeps its own tabs, or
         // the empty tab or the file it was opened for, and a vault whose folder moved its tabs.
-        let isVaultStartingUp = isFirstWindowOnVault && tabs != .none && !isReopeningWithOwnLayout
+        let isVaultStartingUp = isFirstWindowOnVault && restoresTabs
         if isVaultStartingUp, preferences.isEnabled(.dailyNotes), dailyNoteSettings.opensOnStartup { await openDailyNote() }
         // Tasks ticked in Reminders while Graphite was closed; nothing is asked or read without Reminders access.
         await updateLinkedTasksAndReminders()
@@ -821,6 +781,55 @@ final class WorkspaceModel {
         }, onItemMove: { [weak self] oldLocation, newLocation in
             Task { @MainActor in await self?.followExternalMove(from: oldLocation, to: newLocation) }
         })
+    }
+
+    // MARK: The vault read while the window was made
+
+    /// Shows at once what is read of that vault: its tabs in its fonts, and its file list when that is read too.
+    /// `finishOpeningVaultShownAtFirst` reads the rest. Nothing happens while the vault is not read, or when the window
+    /// shows another one.
+    func showVaultReadAtStart() {
+        guard let vaultAtFirst = vaultReadAtStart, folderAccess == nil, !vaultSwitches.isBusy,
+              let (vault, rootListing) = vaultAtFirst.reading.take() else { return }
+        vaultReadAtStart = nil
+        // At the place it had, the folder of another known vault may be by now, which opens as itself.
+        guard vaultLibrary.existingIdentifier(identifier: vault.identifier, root: vault.access.root, location: vault.location,
+                                              folderIdentity: vault.access.folderIdentity) == vault.identifier else { return }
+        let vaultMonitor = makeVaultMonitor(root: vault.access.root)
+        useVault(vault.identifier, access: vault.access, store: VaultStore(root: vault.access.root, filePresenter: vaultMonitor), monitor: vaultMonitor,
+                 settings: vault.settings, appearance: vault.appearance)
+        vaultLibrary.recordOpening(identifier: vault.identifier, root: vault.access.root, location: vault.location,
+                                   folderIdentity: vault.access.folderIdentity)
+        layOutTabs(vaultAtFirst.tabs)
+        if let rootListing {
+            rootDateAtLastListing = rootListing.date
+            adoptRootListing(rootListing.entries)
+        }
+        // No change of selection tells the root view, which is made with it.
+        DiagnosticContext.showsFile(selection)
+        vaultShownAtFirst = vault
+    }
+
+    /// Shows the vault read since Graphite started, unless it shows already, and reads the rest of it. False when it is not
+    /// read in time, or cannot be: the window then opens the vault as any other.
+    func finishOpeningVaultShownAtFirst() async -> Bool {
+        if let reading = vaultReadAtStart?.reading {
+            if let readingUnderWay = reading.underWay { await waitBriefly(for: readingUnderWay) }
+            showVaultReadAtStart()
+            reading.leave()
+            vaultReadAtStart = nil
+        }
+        guard let vault = vaultShownAtFirst else { return false }
+        vaultShownAtFirst = nil
+        guard await vaultSwitches.begin() else { return false }
+        defer {
+            vaultSwitches.end()
+            if closedDuringVaultOpening { letGoOfVaultOfClosedWindow() }
+        }
+        // Another vault may have been opened in the window meanwhile.
+        guard folderAccess === vault.access else { return false }
+        await finishOpeningVault(vault.identifier, settingsReading: startReadingVaultSettings().ofEveryFile, restoresTabs: true)
+        return true
     }
 
     /// How long a note's first showing waits for the vault's settings, so it does not draw in
@@ -865,13 +874,14 @@ final class WorkspaceModel {
         monitor?.stop(); stopIndexing(); externalChangeTask?.cancel()
         pendingExternalChanges.removeAll(); firstPendingExternalChangeTime = nil
         indexingMessage = ""
+        vaultReadAtStart?.reading.leave()
+        vaultReadAtStart = nil
+        vaultShownAtFirst = nil
         rootEntries = []; hasListedRoot = false; folderListingVersions = [:]; folderListingsAfterSaves.forgetAll()
         rootListingNumber += 1; rootListingInFlight = nil; rootDateAtLastListing = nil; settingsFilesRevisionAtLastReading = nil
         isRefreshWaitingForScan = false
         reportedSettingsProblems = [:]
         forgetSettingsOfVaultBeingLeft()
-        readAloud?.clear()
-        readAloudNavigator?.clearQueueHistoryAndPenMarks()
         calloutFolds.forgetEveryNote()
         // Nothing open in the vault being left is saved into the new vault's layout.
         layoutVaultIdentifier = nil
@@ -1168,7 +1178,6 @@ final class WorkspaceModel {
 
     private func letGoOfVaultOfClosedWindow() {
         markdownEditorRetention.stopKeepingEditors()
-        readAloud?.clearAndLeaveNowPlaying()
         stopVideoOffloadPasses()
         postgreSQLMirror.stop()
         monitor?.stop(); monitor = nil
@@ -1218,18 +1227,9 @@ final class WorkspaceModel {
         return "“\(selection.stem)” in \(title)"
     }
 
-    /// Whether this window or another records: the device has one microphone and camera, and
-    /// narration would reconfigure a lecture recording's audio session.
+    /// Whether this window or another records: the device has one microphone and camera.
     var isRecordingInAnyWindow: Bool {
         recording.state.isActive || processServices.openWindows.windowRecording(besides: openWindow) != nil
-    }
-
-    /// Why this window may not start reading aloud now, naming the window that records or reads.
-    private var readAloudStartRefusal: OtherWindowActivity? {
-        let openWindows = processServices.openWindows
-        if let recordingWindow = openWindows.windowRecording(besides: openWindow) { return .recording(windowName: recordingWindow.name()) }
-        if let readingWindow = openWindows.windowReadingAloud(besides: openWindow) { return .readingAloud(windowName: readingWindow.name()) }
-        return nil
     }
 
     /// Empties the index and scans the vault again, for every window on it.
@@ -1450,13 +1450,6 @@ final class WorkspaceModel {
         }
     }
 
-    /// Shows the block with this `^id` in the tab's note and marks it.
-    func showBlock(_ identifier: String, inTab tabID: UUID) {
-        let document = document(for: tabID)
-        guard let text = document.markdownSession?.text, let block = NoteBlocks.block(withIdentifier: identifier, in: text) else { return }
-        document.headingScrollRequest = HeadingLocator.scrollRequest(showing: block.range, in: text as NSString)
-    }
-
     /// Creates the note an unresolved link names: at the path it gives (`[[Folder/Name]]`,
     /// or relative to the linking note for a Markdown link, `[[./Name]]` and `[[../Folder/Name]]`), else in the new-note folder. A path that starts with `/` starts at
     /// the vault's top level.
@@ -1502,43 +1495,6 @@ final class WorkspaceModel {
     /// Obsidian reads a backslash as a folder separator, so it would find another folder.
     static func refuseBackslash(in folderText: String) throws {
         guard !folderText.contains("\\") else { throw GraphiteError.unavailable("A name cannot contain any of these characters: / \\ : * ? \" < > |") }
-    }
-
-    /// A new `.base` file with Obsidian's default: one table view of the whole vault.
-    func createBase(named name: String, in directory: VaultPath? = nil, opens: Bool = true) async {
-        guard let store else { return }
-        do {
-            if let problem = FileNameRules.problem(with: name, isNote: false) { throw GraphiteError.unavailable(problem) }
-            let directory = newFileDirectory(directory)
-            try await store.createDirectory(directory)
-            let path = try await store.uniquePath(directory: directory, stem: name, extension: "base")
-            _ = try await store.save(Data("views:\n  - type: table\n    name: Table\n".utf8), at: path, expecting: .absent)
-            guard store === self.store else { return } // Another vault opened meanwhile: the new file is in the one left.
-            refreshIndex(for: [path])
-            if opens { await open(path) }
-            await showInListings(path)
-        } catch { errorMessage.report(error) }
-    }
-
-    /// What bases inside `note` need to run; nil when Bases are turned off or no vault is open.
-    func baseEmbedContext(for note: VaultPath) -> BaseEmbedContext? {
-        guard preferences.isEnabled(.bases), let store, let index else { return nil }
-        return BaseEmbedContext(store: store, index: index, embeddingNote: note, contentVersion: indexVersion, contentChange: lastIndexChange,
-            isIndexComplete: isIndexUsable,
-                                open: { [weak self] path in Task { await self?.open(path) } },
-                                filesChanged: { [weak self] paths in self?.filesSavedOutsideEditors(paths) },
-                                openBase: { [weak self] basePath, viewName in Task { await self?.openBase(basePath, viewName: viewName) } },
-                                modelCache: embeddedBaseModelCache, noteServices: baseNoteServices)
-    }
-
-    /// Opens a `.base` file at the named view, as `[[Books.base#Gallery]]` and an embedded
-    /// base's Open Base ask. A nil or unknown name shows the base's first view.
-    @discardableResult
-    func openBase(_ path: VaultPath, viewName: String?, placement: TabPlacement = .currentTab, takesFocus: Bool = true) async -> UUID? {
-        guard let tabID = await open(path, placement: placement, takesFocus: takesFocus) else { return nil }
-        let requestedViewName = viewName.flatMap { name in name.isEmpty ? nil : name }
-        document(for: tabID).baseViewRequest = requestedViewName.map { name in BaseViewRequest(path: storedPath(for: path), viewName: name) }
-        return tabID
     }
 
     /// Files Graphite saved outside their editor tab, such as a property set from a base.
@@ -1892,13 +1848,6 @@ final class WorkspaceModel {
                 showsRecordingPreview = true
                 await recording.startVideo(destination: destination, manifest: manifest, camera: preferences.recordingCamera, filePresenter: monitor)
             }
-            // Narration in any window stops once the recording runs, not before: a recording refused (microphone or camera
-            // denied) leaves the listening session where it was. The narration's audio session is let go only if it is
-            // still the playback one (`AppleReadAloudSpeech.releaseAudio`), so the recording's stays. A video whose camera was
-            // taken away as it started is interrupted by now, and records by itself once the camera is back.
-            if recording.state.canStop {
-                for window in processServices.openWindows.all { window.stopReadingAloud() }
-            }
         } catch { errorMessage.report(error) }
     }
 
@@ -2105,11 +2054,6 @@ final class WorkspaceModel {
     /// each file it writes (the PDF, or a separate copy beside it) from `didSave`.
     func openPDFSession(at location: URL, password: String?) async throws -> PDFSession {
         let session = try await PDFSession.open(location, password: password, writer: store?.writer ?? AtomicFileWriter())
-        // Ink and saves are not changes to what is read; Read Aloud looks at the pages' text.
-        session.contentDidChange = { [weak self, weak session] in
-            guard let self, let session else { return }
-            readAloud?.pdfContentDidChange(session)
-        }
         session.didSave = { [weak self] savedLocation in
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
             embeddedFileChanges.recordSave(of: savedPath)
@@ -2206,28 +2150,6 @@ final class WorkspaceModel {
             layout.show(path, inTab: tabID, recordsHistory: path != layout.tab(withID: tabID)?.path)
             await showInListings(path)
         } catch { errorMessage.report(error) }
-    }
-}
-
-extension WorkspaceModel {
-    /// Opens a note or PDF from the listening queue and reads it, from where it was left.
-    func startReadingAloud(_ path: VaultPath, resumeLocation: Int?) async {
-        guard let readAloud, let readAloudNavigator else { return }
-        await open(path)
-        if let session = markdownSession, session.path == path {
-            let hidden = ReadAloudFolding.hiddenRanges(in: session.text, foldedKeys: session.foldedKeys,
-                                                       calloutExpansion: calloutFolds.expansion(for: path.rawValue),
-                                                       device: SettingsDevice.current.calloutDevice)
-            readAloud.readMarkdown(session.text, path: path, hiddenRanges: hidden)
-            readAloudNavigator.resumeWhenPrepared(at: resumeLocation)
-        } else if let pdf = pdfSession, pdf.location.lastPathComponent == path.name {
-            // A PDF's place is its page, remembered by its file.
-            let remembered = readAloudNavigator.rememberedLocation(for: pdf.location.path) ?? 0
-            let first = min(max(0, remembered), max(0, pdf.pageCount - 1))
-            readAloud.readPDF(pdf, firstPageIndex: first, lastPageIndex: max(first, pdf.pageCount - 1))
-        } else if activeDocument.oversizedNote != nil {
-            errorMessage = "This note is too large to read aloud."
-        }
     }
 }
 

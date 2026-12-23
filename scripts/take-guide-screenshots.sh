@@ -48,12 +48,11 @@ chflags -R nohidden "$container/Documents/$vault_name"
 rm -rf "$container/Library/Application Support/Drawing Drafts"
 preferences="$container/Library/Preferences/$bundle"
 
-# shot name, file in the vault, view (reading or editing), appearance (light or dark). Only Graphite's own controls and
-# layouts are pictured: a note's content is shown in the guide itself, live, not as a picture of it.
+# shot name, file in the vault, view (reading or editing), appearance (light or dark). A picture is only there to
+# show which button to press or where a part of the screen is (Docs/Guide-vault-todo.md, section 12): never a page, a slide,
+# handwriting or a split, which the guide shows live. `The Write button`, `The fixed bar`, `The floating palette`, `The bar
+# of a linked picture` and `Mac - The markup buttons` are cut by hand from larger pictures, down to the buttons.
 shots=(
-  "Slides|6 Everyday examples/Everyday Electronics/Week 1 slides.pdf|reading|light"
-  "Diagrams in a split, dark|4 Making notes look good/Diagrams.md|reading|dark|top=**What you see**;split=right:6 Everyday examples/Everyday Electronics/Week 1 - Voltage and current.md;crop=0:0.72"
-  "A PDF above its note|6 Everyday examples/Everyday Electronics/Week 1 slides.pdf|reading|light|split=down:6 Everyday examples/Everyday Electronics/Week 1 - Voltage and current.md"
   # The lessons of 1 Learn Graphite (section 9)
   "The screen|1 Learn Graphite/Practice/Practice note.md|editing|light"
   "A note|6 Everyday examples/Signals and Sound/Week 1 - Sampling.md|reading|light"

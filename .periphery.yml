@@ -17,7 +17,6 @@ targets:
   - GraphiteCore
   - GraphiteIndex
   - GraphiteApple
-  - GraphiteVoices
   - GraphiteUI
 
 # A member that only tests call is dead in production (LSP 15, TR 4): test targets are not scanned, so their uses do not count.

@@ -6,12 +6,14 @@ made again the same way:
 
 - the pictures of the everyday examples: dishes seen from above for the recipes, book covers for the reading list, a
   banner for the trip and the travel journal's landscapes, drawn as flat shapes (no photo, no person);
-- the covers of the dashboards (`banner`) and the Solar Boat Team's picture icon (`icon`), an SVG;
+- the covers of Start here and of Signals and Sound (`banner`), the examples' pictures in Start here's gallery,
+  and the Solar Boat Team's picture icon (`icon`), an SVG;
 - the slides of the example course, a PDF with an outline, drawn with the release vault's PDF writer;
 - copies of files Graphite's own writers made for the release test vault (Tests/ReleaseVault): a drawing of every Pencil
   tool, a circuit drawing and a Cornell notebook, so they open for editing stroke by stroke;
-- the pack list of the guide (`Sources/GraphiteUI/GuideVaultPack.swift`'s file list), with `--pack-revision <commit>`:
-  every file's name, size and SHA-256 at that commit, for the in-app Guide's download, and the earlier files: each path
+- the pack list of the guides (`Sources/GraphiteUI/GuideVaultPackFiles.swift`), with `--pack-revision <commit>`: every
+  file of each device's guide (`Guide/Built`, made by scripts/build-device-guides.py), its name, size and SHA-256 at that
+  commit, for the in-app Guide's download, and the earlier files: each path
   and SHA-256 that a revision pinned before had and this one does not, so the Guide can tell its own unchanged files in
   a reader's copy from the reader's edits when it brings the copy up to date (Docs/Guide-vault-todo.md, section 7).
 
@@ -22,6 +24,7 @@ The output is the same on every run: nothing depends on when it runs.
 Usage:
   python3 scripts/make-guide-vault.py
   python3 scripts/make-guide-vault.py --pack-revision <commit on main that holds the vault>
+  python3 scripts/make-guide-vault.py --pack-checkout    the guides as they are now, to test them before they are committed
 """
 import argparse
 import hashlib
@@ -37,7 +40,12 @@ REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GUIDE_FOLDER = "Guide/Graphite Guide"
 VAULT_ROOT = os.path.join(REPOSITORY_ROOT, GUIDE_FOLDER)
 RELEASE_VAULT = os.path.join(REPOSITORY_ROOT, "Tests", "ReleaseVault")
-PACK_DEFINITION = os.path.join(REPOSITORY_ROOT, "Sources", "GraphiteUI", "GuideVaultPack.swift")
+PACK_DEFINITION = os.path.join(REPOSITORY_ROOT, "Sources", "GraphiteUI", "GuideVaultPackFiles.swift")
+PACK_EARLIER_FILES = os.path.join(REPOSITORY_ROOT, "Sources", "GraphiteUI", "GuideVaultPackEarlierFiles.swift")
+# Where the list was until 2026-12-22, for the revisions pinned before.
+EARLIER_PACK_DEFINITION = os.path.join(REPOSITORY_ROOT, "Sources", "GraphiteUI", "GuideVaultPack.swift")
+BUILT_FOLDER = "Guide/Built"
+DEVICE_FOLDERS = {"iPhone": "iPhone", "iPad": "iPad", "mac": "Mac", "iPhoneDuo": "iPhone Duo"}
 MAXIMUM_VAULT_BYTES = 5 * 1_048_576
 
 
@@ -336,6 +344,89 @@ def campus_courier_cover():
     return picture
 
 
+def guide_cover():
+    """A page of a notebook with writing, and three linked notes: the start page's cover."""
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(30, 58, 104), (52, 104, 158), (112, 170, 200)]))
+    wave(picture, 262, 10, 420, 26, (40, 84, 138))
+    paper, ink, accent = (252, 250, 244), (44, 70, 120), (232, 146, 66)
+    picture.rectangle(410, 44, 640, 300, paper, 10)
+    picture.rectangle(434, 66, 560, 80, ink, 5)
+    for line in range(6):
+        picture.rectangle(434, 104 + line * 30, 616, 106 + line * 30, (206, 214, 226))
+    wave(picture, 122, 9, 34, 2, ink)
+    picture.shapes[-1] = clipped(picture.shapes[-1], 434, 590)
+    wave(picture, 182, 9, 28, 2, accent)
+    picture.shapes[-1] = clipped(picture.shapes[-1], 434, 540)
+    # A pencil resting at the end of the written line.
+    picture.polygon([(546, 184), (560, 160), (572, 170)], (240, 214, 176)).polygon([(560, 160), (672, 40), (684, 50), (572, 170)], accent)
+    picture.polygon([(672, 40), (686, 26), (698, 36), (684, 50)], (238, 232, 224))
+    for first, second in (((760, 96), (868, 168)), ((868, 168), (756, 226)), ((760, 96), (756, 226))):
+        line_x, line_y = second[0] - first[0], second[1] - first[1]
+        length = math.hypot(line_x, line_y)
+        across_x, across_y = -line_y / length * 2.5, line_x / length * 2.5
+        picture.polygon([(first[0] + across_x, first[1] + across_y), (second[0] + across_x, second[1] + across_y),
+                         (second[0] - across_x, second[1] - across_y), (first[0] - across_x, first[1] - across_y)], (214, 230, 240))
+    picture.circle(760, 96, 22, (250, 206, 110)).circle(868, 168, 28, (240, 130, 110)).circle(756, 226, 18, (150, 214, 176))
+    return picture
+
+
+def clipped(shape, left, right):
+    """`shape` between two columns only."""
+    inside, color, (_, top, _, bottom) = shape
+    return (inside, color, (left, top, right, bottom))
+
+
+def recipes_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(238, 226, 206), (232, 214, 190), (222, 198, 170)]))
+    for center_x, food, topping in ((350, (240, 206, 96), (252, 246, 224)), (600, (214, 84, 56), (250, 236, 220)), (850, (206, 152, 92), (92, 142, 82))):
+        picture.circle(center_x, 150, 112, PLATE_RIM).circle(center_x, 150, 102, PLATE).circle(center_x, 150, 74, food)
+        for offset_x, offset_y in ((-26, -20), (24, -28), (4, 26), (-34, 24), (36, 16)):
+            picture.circle(center_x + offset_x, 150 + offset_y, 9, topping)
+    for left in (468, 718):
+        picture.rectangle(left, 62, left + 12, 238, (176, 178, 184), 6)
+    return picture
+
+
+def travels_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(252, 214, 170), (246, 178, 150), (176, 150, 190)]))
+    picture.circle(690, 118, 44, (255, 242, 206))
+    picture.polygon([(180, 230), (400, 70), (600, 230)], (120, 116, 156)).polygon([(420, 230), (560, 120), (740, 230)], (96, 98, 142))
+    picture.polygon([(352, 105), (400, 70), (444, 105), (420, 116), (400, 102), (376, 118)], (250, 246, 244))
+    picture.rectangle(0, 226, COVER_WIDTH, COVER_HEIGHT, (74, 112, 156))
+    wave(picture, 226, 5, 130, 4, (74, 112, 156))
+    wave(picture, 262, 4, 170, 2, (140, 176, 206), phase=0.6)
+    picture.polygon([(770, 238), (872, 238), (852, 258), (788, 258)], (250, 246, 240))
+    picture.polygon([(818, 138), (818, 230), (872, 230)], (232, 104, 84)).polygon([(812, 156), (812, 230), (778, 230)], (250, 246, 240))
+    return picture
+
+
+def bakery_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(250, 232, 214), (246, 214, 196), (236, 190, 176)]))
+    picture.rectangle(0, 238, COVER_WIDTH, COVER_HEIGHT, (168, 112, 80))
+    crust, crumb = (196, 128, 66), (236, 186, 116)
+    for center_x in (360, 850):
+        picture.ellipse(center_x, 196, 104, 52, crust)
+        for offset in (-48, 0, 48):
+            picture.polygon([(center_x + offset - 16, 166), (center_x + offset - 4, 160), (center_x + offset + 16, 206), (center_x + offset + 4, 212)], crumb)
+    # A cake on its stand between the loaves.
+    picture.rectangle(590, 206, 614, 238, (244, 244, 240)).rectangle(492, 196, 712, 208, (244, 244, 240), 6)
+    picture.rectangle(520, 122, 684, 196, (250, 240, 226), 8).rectangle(520, 152, 684, 166, (214, 96, 104))
+    picture.rectangle(520, 112, 684, 134, (232, 130, 140), 10)
+    for berry in range(4):
+        picture.circle(546 + berry * 38, 106, 11, (196, 48, 62))
+    return picture
+
+
+def budget_cover():
+    picture = FlatPicture(COVER_WIDTH, COVER_HEIGHT, left_to_right([(214, 236, 224), (170, 214, 200), (112, 170, 166)]))
+    picture.rectangle(0, 256, COVER_WIDTH, COVER_HEIGHT, (64, 116, 116))
+    for position, (height, color) in enumerate(((72, (96, 156, 150)), (104, (240, 184, 84)), (88, (96, 156, 150)), (142, (232, 116, 92)), (176, (44, 92, 100)))):
+        picture.rectangle(346 + position * 70, 256 - height, 394 + position * 70, 256, color, 6)
+    for coin in range(5):
+        picture.ellipse(800, 246 - coin * 20, 58, 17, (206, 150, 52)).ellipse(800, 240 - coin * 20, 58, 17, (250, 208, 104))
+    return picture
+
+
 SOLAR_BOAT_ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <circle cx="44" cy="18" r="10" fill="#f5b83d"/>
   <rect x="14" y="26" width="30" height="10" rx="2" fill="#24406e"/>
@@ -368,6 +459,11 @@ PICTURES = {
     "Attachments/Cover - Solar Boat Team.png": solar_boat_cover,
     "Attachments/Cover - Balcony Garden.png": balcony_garden_cover,
     "Attachments/Cover - Campus Courier.png": campus_courier_cover,
+    "Attachments/Cover - Graphite Guide.png": guide_cover,
+    "Attachments/Cover - Recipes.png": recipes_cover,
+    "Attachments/Cover - Travel journal.png": travels_cover,
+    "Attachments/Cover - Crumb and Co.png": bakery_cover,
+    "Attachments/Cover - Budget 2026.png": budget_cover,
 }
 
 
@@ -415,68 +511,109 @@ def copy_graphite_files():
 
 # The pack list ----------------------------------------------------------------------------------------------------------
 
-def vault_files_at(revision):
-    """Every file of the guide vault at `revision`, hidden settings included, with its bytes."""
-    listing = subprocess.run(["git", "-C", REPOSITORY_ROOT, "ls-tree", "-r", "-z", "--name-only", revision, "--", GUIDE_FOLDER],
+def files_at(revision, folder):
+    """Every file of `folder` at `revision`, hidden settings included: its path in the folder and its bytes."""
+    listing = subprocess.run(["git", "-C", REPOSITORY_ROOT, "ls-tree", "-r", "-z", "--name-only", revision, "--", folder],
                              capture_output=True, check=True).stdout.decode("utf-8").split("\0")
-    files = []
-    for path in sorted(path for path in listing if path):
-        contents = subprocess.run(["git", "-C", REPOSITORY_ROOT, "show", f"{revision}:{path}"], capture_output=True, check=True).stdout
-        files.append((path[len(GUIDE_FOLDER) + 1:], contents))
+    paths = sorted(path for path in listing if path)
+    requests = "".join(f"{revision}:{path}\n" for path in paths).encode("utf-8")
+    contents = subprocess.run(["git", "-C", REPOSITORY_ROOT, "cat-file", "--batch"], input=requests, capture_output=True, check=True).stdout
+    files, position = [], 0
+    for path in paths:
+        header_end = contents.index(b"\n", position)
+        byte_count = int(contents[position:header_end].split()[-1])
+        files.append((path[len(folder) + 1:], contents[header_end + 1:header_end + 1 + byte_count]))
+        position = header_end + 2 + byte_count
     return files
 
 
+def files_in_checkout(folder):
+    files = []
+    for current, _, names in os.walk(os.path.join(REPOSITORY_ROOT, folder)):
+        for name in names:
+            location = os.path.join(current, name)
+            if name != ".DS_Store":
+                with open(location, "rb") as handle:
+                    files.append((os.path.relpath(location, os.path.join(REPOSITORY_ROOT, folder)), handle.read()))
+    return sorted(files)
+
+
 def pinned_revisions():
-    """Every revision the pack list was pinned at in the history of the checkout, the one written now included."""
-    history = subprocess.run(["git", "-C", REPOSITORY_ROOT, "log", "--format=", "-p", "--", os.path.relpath(PACK_DEFINITION, REPOSITORY_ROOT)],
-                             capture_output=True, check=True, text=True).stdout
+    """Every revision the pack was pinned at in the history of the checkout, the one written now included."""
+    definitions = [os.path.relpath(path, REPOSITORY_ROOT) for path in (PACK_DEFINITION, EARLIER_PACK_DEFINITION)]
+    history = subprocess.run(["git", "-C", REPOSITORY_ROOT, "log", "--format=", "-p", "--"] + definitions, capture_output=True, check=True, text=True).stdout
     current = open(PACK_DEFINITION, encoding="utf-8").read()
     return set(re.findall(r'static let revision = "([0-9a-f]{40})"', history + current))
 
 
-def earlier_files(revision, current_files):
-    """(name, contents) of each path and version that an earlier pinned revision had and `revision` does not."""
-    current = {(name, hashlib.sha256(contents).hexdigest()) for name, contents in current_files}
+def earlier_files(revision, current_guides):
+    """(name, contents) of each path and version that a guide pinned earlier had and the same device's guide does not have now."""
+    current = {device: {(name, hashlib.sha256(contents).hexdigest()) for name, contents in files} for device, files in current_guides.items()}
     earlier = {}
     for earlier_revision in sorted(pinned_revisions() - {revision}):
         resolves = subprocess.run(["git", "-C", REPOSITORY_ROOT, "cat-file", "-e", earlier_revision + "^{commit}"], capture_output=True).returncode == 0
         if not resolves:
             continue
-        for name, contents in vault_files_at(earlier_revision):
-            key = (name, hashlib.sha256(contents).hexdigest())
-            if key not in current:
-                earlier[key] = contents
+        guides = {device: files_at(earlier_revision, f"{BUILT_FOLDER}/{folder}") for device, folder in DEVICE_FOLDERS.items()}
+        if not any(guides.values()):
+            # The one guide for every device, until 2026-12-23: any device's copy can be of it.
+            guides = dict.fromkeys(DEVICE_FOLDERS, files_at(earlier_revision, GUIDE_FOLDER))
+        for device, files in guides.items():
+            for name, contents in files:
+                key = (name, hashlib.sha256(contents).hexdigest())
+                if key not in current[device]:
+                    earlier[key] = contents
     return sorted((name, contents) for (name, _), contents in earlier.items())
 
 
-def pack_lines(files):
-    return [f'        AddOnFile(name: "{name}", byteCount: {len(contents)},\n                  sha256: "{hashlib.sha256(contents).hexdigest()}"),'
-            for name, contents in files]
+def pack_lines(files, indentation):
+    return "".join(f'{indentation}AddOnFile(name: "{name}", byteCount: {len(contents)},\n{indentation}          sha256: "{hashlib.sha256(contents).hexdigest()}"),\n'
+                   for name, contents in files)
 
 
-def write_pack_list(revision):
-    files = vault_files_at(revision)
-    earlier = earlier_files(revision, files)
-    definition = open(PACK_DEFINITION, encoding="utf-8").read()
-    definition = re.sub(r'static let revision = "[0-9a-f]{40}"', f'static let revision = "{revision}"', definition)
-    for list_name, entries in (("files", files), ("earlierFiles", earlier)):
-        definition = re.sub(rf"(static let {list_name}: \[AddOnFile\] = \[\n)(?:.*?\n)?(    \])",
-                            lambda match: match.group(1) + "".join(line + "\n" for line in pack_lines(entries)) + match.group(2),
-                            definition, count=1, flags=re.DOTALL)
-    with open(PACK_DEFINITION, "w", encoding="utf-8") as handle:
+def write_list(path, list_name, element, lines, revision=None):
+    definition = open(path, encoding="utf-8").read()
+    if revision:
+        definition = re.sub(r'static let revision = "[0-9a-f]{40}"', f'static let revision = "{revision}"', definition)
+    definition = re.sub(rf"(static let {list_name}: \[{element}\] = \[\n)(?:.*?\n)??(    \]\n)",
+                        lambda match: match.group(1) + lines + match.group(2), definition, count=1, flags=re.DOTALL)
+    with open(path, "w", encoding="utf-8") as handle:
         handle.write(definition)
-    print(f"{os.path.relpath(PACK_DEFINITION, REPOSITORY_ROOT)}: {len(files)} files at {revision[:10]}, {sum(len(contents) for _, contents in files) / 1_048_576:.2f} MB,"
-          f" {len(earlier)} earlier versions")
+
+
+def write_pack_list(revision, from_checkout):
+    guides = {device: files_in_checkout(f"{BUILT_FOLDER}/{folder}") if from_checkout else files_at(revision, f"{BUILT_FOLDER}/{folder}")
+              for device, folder in DEVICE_FOLDERS.items()}
+    devices_by_file = {}
+    for device, files in guides.items():
+        for file in files:
+            devices_by_file.setdefault(file, []).append(device)
+    groups = {}
+    for file, devices in sorted(devices_by_file.items()):
+        groups.setdefault(tuple(devices), []).append(file)
+    earlier = earlier_files(revision, guides)
+    group_lines = "".join(f"        GuideVaultFileGroup(devices: [{', '.join('.' + device for device in devices)}], files: [\n"
+                          + pack_lines(files, " " * 12) + "        ]),\n" for devices, files in sorted(groups.items(), key=lambda group: -len(group[0])))
+    write_list(PACK_DEFINITION, "fileGroups", "GuideVaultFileGroup", group_lines, revision)
+    write_list(PACK_EARLIER_FILES, "filesPinnedBefore", "AddOnFile", pack_lines(earlier, " " * 8))
+    for device, files in guides.items():
+        print(f"{DEVICE_FOLDERS[device]}: {len(files)} files, {sum(len(contents) for _, contents in files) / 1_048_576:.2f} MB")
+    print(f"{os.path.relpath(PACK_DEFINITION, REPOSITORY_ROOT)}: {len(devices_by_file)} different files "
+          f"{'in the checkout' if from_checkout else 'at ' + revision[:10]}, {len(earlier)} earlier versions")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pack-revision", metavar="COMMIT", help="write the pack list of the vault as it is at this commit, and nothing else")
+    parser.add_argument("--pack-checkout", action="store_true", help="write the pack list of the guides in the checkout, keeping the revision")
     arguments = parser.parse_args()
+    if arguments.pack_checkout:
+        write_pack_list(re.search(r'static let revision = "([0-9a-f]{40})"', open(PACK_DEFINITION, encoding="utf-8").read()).group(1), from_checkout=True)
+        return 0
     if arguments.pack_revision:
         revision = subprocess.run(["git", "-C", REPOSITORY_ROOT, "rev-parse", arguments.pack_revision], capture_output=True, check=True,
                                   text=True).stdout.strip()
-        write_pack_list(revision)
+        write_pack_list(revision, from_checkout=False)
         return 0
     for relative_path, make_picture in PICTURES.items():
         write_file(relative_path, make_picture().png())

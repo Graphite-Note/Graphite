@@ -41,7 +41,7 @@ struct ResponsivenessStartLine: Encodable {
         version = information["CFBundleShortVersionString"] as? String ?? "?"
         build = information["CFBundleVersion"] as? String ?? "?"
         system = ProcessInfo.processInfo.operatingSystemVersionString
-        device = ProcessConditions.deviceModel()
+        device = DeviceModelIdentifier.current
         thresholds = Thresholds(countedMilliseconds: Int(RunLoopPassRange.shortestCountedSeconds * 1_000),
                                 hangMilliseconds: Int(ResponsivenessRecorder.hangSeconds * 1_000),
                                 sampleIntervalMilliseconds: Int(ResponsivenessRecorder.watchIntervalSeconds * 1_000))

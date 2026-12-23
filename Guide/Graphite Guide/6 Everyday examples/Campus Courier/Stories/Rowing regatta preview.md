@@ -1,5 +1,4 @@
 ---
-icon: 📝
 section: "[[Sport]]"
 writer: Jonah
 words: 400

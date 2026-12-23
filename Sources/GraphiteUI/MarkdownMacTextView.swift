@@ -44,29 +44,6 @@ final class MarkdownMacTextView: NSTextView {
         return scrollView
     }
 
-    var readAloudRange: NSRange? { didSet { if readAloudRange != oldValue { needsDisplay = true } } }
-    var suspendReadingFollow: (() -> Void)?
-
-    func followReadingRange() {
-        guard window != nil, let range = readAloudRange, range.location >= 0, range.length > 0,
-              let textStorage, range.location <= textStorage.length, range.length <= textStorage.length - range.location else { return }
-        scrollRangeToVisible(range)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard let range = readAloudRange, range.location >= 0, range.length > 0,
-              let textStorage, range.location <= textStorage.length, range.length <= textStorage.length - range.location,
-              let textLayoutManager, let contentManager = textLayoutManager.textContentManager,
-              let start = contentManager.location(contentManager.documentRange.location, offsetBy: range.location),
-              let end = contentManager.location(start, offsetBy: range.length), let textRange = NSTextRange(location: start, end: end) else { return }
-        ReadAloudHighlightStyle.fill.setFill()
-        textLayoutManager.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, _, _ in
-            let positionedFrame = frame.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y)
-            if positionedFrame.intersects(dirtyRect) { NSBezierPath(roundedRect: positionedFrame, xRadius: 3, yRadius: 3).fill() }
-            return true
-        }
-    }
     /// Saves pasted or dropped files and images, and links vault items; set by the coordinator.
     var insertAttachment: ((_ data: Data, _ stem: String, _ fileExtension: String, _ range: NSRange) -> Void)?
     /// What saves a file as the note's attachment without this editor, for a file that arrives after the editor has gone;
@@ -205,11 +182,10 @@ final class MarkdownMacTextView: NSTextView {
     /// trackpad gesture and its momentum waited for the main thread and nothing was drawn
     /// ahead of the visible text, so scrolling a note never felt like the rest of the Mac.
     /// The override only needs the first event of a gesture: what it does (release the held
-    /// line, close a link's card, stop following Read Aloud) happens once per gesture.
+    /// line, close a link's card) happens once per gesture.
     override class var isCompatibleWithResponsiveScrolling: Bool { true }
 
     override func scrollWheel(with event: NSEvent) {
-        suspendReadingFollow?()
         didScrollByWheel?()
         // A link's card stays where the link was; the note moves away from it.
         pointerMoveThrottle?.dropWaitingPlace()

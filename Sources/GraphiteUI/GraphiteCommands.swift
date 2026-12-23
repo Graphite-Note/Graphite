@@ -140,15 +140,11 @@ public struct GraphiteCommands: Commands {
     }
 
     #if os(macOS)
-    /// Preview's Annotate and Arrange for the PDF in front, then Read Aloud's player as commands while Read Aloud is on.
+    /// Preview's Annotate and Arrange for the PDF in front, then recording.
     @ViewBuilder private var toolsMenuItems: some View {
         PDFAnnotateMenu(actions: pdfMarkupActions, shortcut: shortcut)
         PDFArrangeCommandsMenu(actions: pdfArrangeActions, shortcut: shortcut)
         RecordingMenuItems(isOffered: offers(.audioRecorder), actions: workspace?.recordingMenuActions)
-        if let reader = workspace?.readAloud {
-            Divider()
-            ReadAloudMenuItems(reader: reader, navigator: workspace?.readAloudNavigator)
-        }
     }
 
     private func requestFindInNote(_ request: MarkdownSession.FindRequest) {

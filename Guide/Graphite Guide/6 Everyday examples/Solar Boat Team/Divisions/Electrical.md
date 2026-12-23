@@ -1,5 +1,4 @@
 ---
-icon: ⚡
 lead: Tomás
 members: 5
 meets: Thursday
@@ -19,7 +18,6 @@ Six solar panels charge a 48 V battery that drives one motor. Nothing on the boa
 
 With full sun on all six panels, the boat gets $6 \times 160\ \text{W} = 960\ \text{W}$, about half of what the motor uses flat out.
 
-> [!warning] ⚠️
-> Two people at every battery job, and read [[Safety on the water]] first.
+Two people at every battery job, and read [[Safety on the water]] first.
 
 Back to [[Solar Boat Team]].

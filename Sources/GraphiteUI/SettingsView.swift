@@ -12,7 +12,6 @@
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
-import GraphiteVoices
 
 /// Settings laid out like Obsidian's: options on the left, one page per area or plugin.
 struct SettingsView: View {
@@ -72,7 +71,7 @@ struct SettingsView: View {
     }
 
     /// Plugins that have options of their own, like Obsidian's plugin tabs.
-    private static let configurablePlugins: [CorePlugin] = [.colors, .drawings, .audioRecorder, .readAloud, .templates, .dailyNotes, .properties,
+    private static let configurablePlugins: [CorePlugin] = [.colors, .drawings, .audioRecorder, .templates, .dailyNotes, .properties,
                                                             .calendar, .calendarCopy, .fileRecovery, .postgreSQLMirror, .mathSnippets]
 
     /// The plugin pages the sidebar's Core Plugins section lists: those of the plugins that
@@ -241,9 +240,9 @@ struct SettingsView: View {
         switch page {
         case .general:
             // The Guide's own link, which reaches a window of notes on the Mac even when none is open.
-            GeneralSettingsPage(workspace: workspace, manageVaults: { dismiss(); manageVaults() }, openGuideVault: {
+            GeneralSettingsPage(workspace: workspace, manageVaults: { dismiss(); manageVaults() }, openGuideVault: { device in
                 dismiss()
-                if let link = VaultURI.guideLink(to: nil, freshCopy: false) { openURL(link) }
+                if let link = VaultURI.guideLink(to: nil, device: device) { openURL.openInThisApplication(link) }
             }, startGettingStartedTour: {
                 // Settings closes first: the tour points at the note's buttons, which Settings covers.
                 dismiss()
@@ -259,13 +258,6 @@ struct SettingsView: View {
         case .plugin(.colors): ColorsSettingsPage(preferences: workspace.preferences)
         case .plugin(.drawings): DrawingsSettingsPage(preferences: workspace.preferences)
         case .plugin(.audioRecorder): AudioRecorderSettingsPage(preferences: workspace.preferences)
-        // Turned off while its page is open, Read Aloud's page gives way to Core Plugins.
-        case .plugin(.readAloud):
-            if let reader = workspace.readAloud {
-                ReadAloudSettingsPage(reader: reader, vaultRoot: workspace.folderAccess?.root)
-            } else {
-                CorePluginsSettingsPage(workspace: workspace, preferences: workspace.preferences)
-            }
         case .plugin(.templates): TemplatesSettingsPage(workspace: workspace)
         case .plugin(.dailyNotes): DailyNotesSettingsPage(workspace: workspace)
         case .plugin(.properties):
@@ -291,7 +283,7 @@ struct SettingsView: View {
 private struct GeneralSettingsPage: View {
     @Bindable var workspace: WorkspaceModel
     let manageVaults: () -> Void
-    let openGuideVault: () -> Void
+    let openGuideVault: (GuideDevice) -> Void
     let startGettingStartedTour: () -> Void
     @State private var showsWelcomeTour = false
     @State private var showsWhatsNew = false
@@ -368,17 +360,6 @@ private struct GeneralSettingsPage: View {
             }
             if let issues = ProjectAddresses.issues {
                 Link(destination: issues) { Label("Report a Problem", systemImage: "exclamationmark.bubble") }
-            }
-            // Only while Read Aloud is on: reading the voice library builds it. A phone lists the credits once, on Read
-            // Aloud's own page.
-            if !isPhone, workspace.preferences.isEnabled(.readAloud), let library = ReadAloudVoices.library {
-                NavigationLink("Voice Credits") {
-                    Form { Section { NeuralVoiceCredits(voices: library.manifest.voices) } footer: {
-                        Text("Read Aloud’s downloadable voices, by their makers, under these licenses.")
-                            .formFooterAlignment()
-                    } }
-                    .navigationTitle("Voice Credits")
-                }
             }
         }
     }
@@ -608,39 +589,6 @@ private struct DrawingsSettingsPage: View {
             #endif
         }
         .navigationTitle(CorePlugin.drawings.title(on: SettingsDevice.current))
-    }
-}
-
-/// Voice and speed for Read Aloud. The math and PDF choices stay with the passage being read.
-private struct ReadAloudSettingsPage: View {
-    @Bindable var reader: ReadAloudController
-    let vaultRoot: URL?
-    @AppStorage("GraphiteReadAloudFloatingPlayer") private var usesFloatingPlayer = true
-
-    var body: some View {
-        Form {
-            if let library = ReadAloudVoices.library {
-                ReadAloudModeSection(library: library, speech: reader.neuralSpeech)
-                NeuralVoicesSection(library: library)
-            }
-            ReadAloudVoiceSettings(reader: reader)
-            Section {
-                Toggle("Floating Player", isOn: $usesFloatingPlayer)
-            } footer: {
-                Text("A small player in a corner of the window while reading: skip by sentence, section or page, change speed, and jump back after scrolling. Drag it to another corner. When off, the controls are in the toolbar.")
-                    .formFooterAlignment()
-            }
-            Section {
-                NavigationLink("Pronunciations") { ReadAloudPronunciationEditor(vaultRoot: vaultRoot) }
-            } footer: {
-                Text("How technical terms are said: CMOS as \"see moss\", LUT as \"look-up table\", and your own terms for this vault. Downloaded voices read the same respellings.")
-                    .formFooterAlignment()
-            }
-            if let library = ReadAloudVoices.library {
-                ReadAloudStorageSection(library: library)
-            }
-        }
-        .navigationTitle("Read Aloud")
     }
 }
 

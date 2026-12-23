@@ -249,7 +249,7 @@ final class EditingContinuityTests: XCTestCase {
     /// The note's text view is made with its own initial values and on TextKit 2. Made by
     /// UIKit's `UITextView(usingTextLayoutManager:)`, its properties were left zero: Live
     /// Preview's column started full width, and the first array among them crashed the
-    /// view's first layout (Read Aloud's highlights, 2026-10-11).
+    /// view's first layout (2026-10-11).
     func testNotesTextViewStartsWithItsInitialValuesOnTextKit2() {
         let textView = MarkdownTextView()
         XCTAssertTrue(textView.usesReadableLineLength)

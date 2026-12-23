@@ -3,12 +3,12 @@
  * -----------------------------------------
  * Layer: UI
  * Description: Graphite's own Pencil actions as buttons of a PDF's toolbar while Apple's floating palette is on screen:
- *              Add Image, the text tool, Graphite's lasso, the laser pointer and the Read Aloud pen, one tap away as on
- *              the Fixed Bar (HUNT-309).
+ *              Add Image, the text tool, Graphite's lasso and the laser pointer, one tap away as on the Fixed Bar
+ *              (HUNT-309).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -18,14 +18,13 @@ import UIKit
 
 /// The actions the Fixed Bar has and Apple's floating palette cannot hold, as toolbar buttons beside the PDF's own while
 /// the palette is on screen: Add Image (a tap opens the photo library, a long press offers a file or the pasteboard's
-/// picture), the text tool, Graphite's lasso (Select Ink), the laser pointer, and the Read Aloud pen where it is on.
+/// picture), the text tool, Graphite's lasso (Select Ink) and the laser pointer.
 /// They take up the room of the Undo and Redo buttons, which the palette has of its own, so the toolbar keeps its row
 /// and nothing is added to the screen; what the toolbar has no room for is in its overflow menu, as for its other
 /// buttons. The tools are the window's (`PaletteInkSelection`), the same the palette's Graphite button turns on.
 struct PencilPaletteCompanionButtons: View {
     let session: PDFSession
     @Binding var pictureSource: PDFPictureSource?
-    var offersReadAloudPen = false
     /// The window's Graphite tools, which the palette's canvases follow.
     let inkSelection: () -> PaletteInkSelection
     /// The tool in use, read again whenever it changes, in the palette's menu or here.
@@ -43,9 +42,6 @@ struct PencilPaletteCompanionButtons: View {
             toolButton("Text Box", tool: .textBox, image: Image(systemName: PencilToolKind.text.symbolName))
             toolButton("Select Ink", tool: .lasso, image: Image(systemName: LassoShape.stored.symbolName))
             toolButton("Laser Pointer", tool: .laser, image: glyph(LaserPointerGlyph.templateImage(), else: PencilToolKind.laser.symbolName))
-            if offersReadAloudPen {
-                toolButton("Read Aloud Pen", tool: .readAloudPen, image: glyph(ReadAloudPenGlyph.templateImage(), else: PencilToolKind.readAloud.symbolName))
-            }
         }
         .onAppear { toolInUse = inkSelection().tool }
         .onReceive(NotificationCenter.default.publisher(for: PaletteInkSelection.didChange)) { _ in toolInUse = inkSelection().tool }

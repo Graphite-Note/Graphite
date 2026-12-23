@@ -8,6 +8,6 @@
 | Birthday cake, 20 cm | 45 | one week's notice |
 | Wedding cake, per tier | 120 | tasting box first |
 
-Sort the table by price: touch and hold a cell of the Price column (on the Mac, right-click it) › **Sort by column (A to Z)**.
+Sort the table by price: touch and hold a cell of the Price column › **Sort by column (A to Z)**.
 
 Back to [[Crumb and Co]].

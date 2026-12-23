@@ -3,12 +3,12 @@ import GraphiteCore
 @testable import GraphiteUI
 
 /// The callouts a person expanded or collapsed are remembered per note, for the session only,
-/// under `ReadAloudFolding.calloutKey`; the callout's own marker is the starting point.
+/// under `CalloutFoldKeys.calloutKey`; the callout's own marker is the starting point.
 @MainActor
 final class CalloutFoldStoreTests: XCTestCase {
     func testAnEntryIsKeptPerNotePath() {
         let store = CalloutFoldStore()
-        let key = ReadAloudFolding.calloutKey(type: "NOTE", title: " Title ")
+        let key = CalloutFoldKeys.calloutKey(type: "NOTE", title: " Title ")
         store.setExpanded(true, notePath: "Lectures/One.md", key: key)
         XCTAssertEqual(store.expansion(for: "Lectures/One.md"), ["note|Title": true])
         XCTAssertEqual(store.expansion(for: "Lectures/Two.md"), [:])
@@ -32,11 +32,12 @@ final class CalloutFoldStoreTests: XCTestCase {
         XCTAssertEqual(CalloutFoldStore().expansion(for: "A.md"), [:])
     }
 
-    func testTheStoresExpansionDrivesReadAloudsHiddenRanges() {
+    func testTheStoresExpansionDecidesWhichCalloutsHideAPlace() {
         let store = CalloutFoldStore()
         let text = "> [!NOTE]-  Title \n> body\n"
-        XCTAssertEqual(ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: store.expansion(for: "A.md"), device: .ipad).count, 1)
-        store.setExpanded(true, notePath: "A.md", key: ReadAloudFolding.calloutKey(type: "note", title: "Title"))
-        XCTAssertEqual(ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: store.expansion(for: "A.md"), device: .ipad), [])
+        let body = (text as NSString).range(of: "body").location
+        XCTAssertEqual(CalloutFoldKeys.collapsedCalloutKeys(hiding: body, in: text, calloutExpansion: store.expansion(for: "A.md"), device: .ipad), ["note|Title"])
+        store.setExpanded(true, notePath: "A.md", key: CalloutFoldKeys.calloutKey(type: "note", title: "Title"))
+        XCTAssertEqual(CalloutFoldKeys.collapsedCalloutKeys(hiding: body, in: text, calloutExpansion: store.expansion(for: "A.md"), device: .ipad), [])
     }
 }

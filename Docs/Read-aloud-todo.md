@@ -2,7 +2,18 @@
 
 Created: 2026-10-10.
 
-Status: implementation in progress, 2026-10-12 (native-voice polish on branch `alpha-readaloud`). Checked items below identify implemented portions; unchecked items remain open, including partially implemented tasks whose complete acceptance criteria are not met. See `Coverage.md` for actual test/build evidence and outstanding device validation. Voice improvements are deferred so functional work can proceed. Human-sounding voice acceptance remains future work, rather than a blocker for this increment. This document retains the complete request and does not redefine the product scope in `OBJECTIVE.md`.
+**Not planned for now, decided 2026-12-22.** No further work on Read Aloud is planned, and issues #1 to #12 are closed as not planned.
+
+**Removed from the app, 2026-12-22.** Its code, voices, packages, menus, settings and tests are gone; `7a521bec` is the last commit with them, so it can be brought back from there (`git show 7a521bec:<path>`). The items below are kept as the record of what was built and what was not.
+
+What it left behind is not deleted:
+
+- On a device: the downloaded voices in `Application Support/Voices` (236 MB for Pocket TTS alba, more for others), the rendered audio in `Caches/ReadAloudAudio`, which the system may clear, and the preferences. Nothing in the app shows or deletes the voices any more; deleting the app does.
+- In a vault: `.graphite/pronunciations.json`, a file the person wrote. Graphite no longer reads or writes it.
+
+What changed beside it: `graphite://read` links open nothing and say so, and a theme's blue highlight shows in the theme's own blue, which used to be replaced so that it was not taken for the word being read.
+
+Status before that decision: implementation in progress, 2026-10-12 (native-voice polish on branch `alpha-readaloud`). Checked items below identify implemented portions; unchecked items remain open, including partially implemented tasks whose complete acceptance criteria are not met. See `Coverage.md` for actual test/build evidence and outstanding device validation. Voice improvements are deferred so functional work can proceed. Human-sounding voice acceptance remains future work, rather than a blocker for this increment. This document retains the complete request and does not redefine the product scope in `OBJECTIVE.md`.
 
 Current increment: temporary local Apple voices, remembered voice/speed, fixed-sample and current-passage voice previews, Markdown document/selection/cursor/start-end/heading-section reading, PDF document/page/page-range/native-selection/start-end reading with exact cross-page anchors, previous/next sentence and repeat-passage controls, a reviewable transcript with callback-driven word highlighting, temporary Markdown Source/Live Preview/Reading-view and original PDF-page highlights, explicit Show in PDF navigation, optional source following, and offline structured English math speech. PDF Page Layout order uses on-device paragraph detection on macOS/iOS 26+, maps every original token to native page coordinates, and falls back visibly to file order for uncertain layouts/tables or older systems. File Order remains selectable and remembered. Image-only pages now use bounded on-device text recognition, pause for review, and highlight recognized word rectangles; temporary word corrections retain those rectangles. Scanned transcript words can define inclusive start/end points on the current page, preserving corrections and stopping before the next page. Read Section Pages uses available PDF outlines, explicitly including full boundary pages; exact outline heading endpoints remain open. Mixed native/scanned documents are read one page at a time. MathJax plus Speech Rule Engine now handle base/AMS equations, including sums, products, integrals, limits, derivative notation, vectors, matrices, cases and aligned rows, with remembered concise/detailed modes. Unknown commands and exceeded limits are announced; custom macros, arbitrary TeX documents and PDF math recognition remain open. Rendered Markdown mapping requires complete token agreement; unsupported transformations retain transcript highlighting. Formulas highlight as whole expressions. No cloud provider or listening approval is claimed.
 
@@ -22,7 +33,7 @@ Let the user listen to a Markdown note or PDF paper in a normal, human-sounding 
 
 ## 1. Define supported documents and completion evidence
 
-Issue: [#1](https://github.com/Graphite-Note/Graphite/issues/1)
+Issue: [#1](https://github.com/Graphite-Note/Graphite/issues/1) (not planned for now, 2026-12-22)
 
 - [ ] Support Markdown notes containing prose, Obsidian syntax, inline LaTeX, and display equations.
 - [ ] Support PDFs containing selectable text, including scientific papers and lecture slides.
@@ -36,7 +47,7 @@ Issue: [#1](https://github.com/Graphite-Note/Graphite/issues/1)
 
 ### Voice selection and listening review
 
-Issue: [#2](https://github.com/Graphite-Note/Graphite/issues/2)
+Issue: [#2](https://github.com/Graphite-Note/Graphite/issues/2) (not planned for now, 2026-12-22)
 
 - [ ] Audition native Apple voices, cloud speech services, and suitable on-device speech models against the same passages. Select providers after listening and device measurement.
 - [ ] Evaluate calm, clear narration suited to sustained study. Check sentence intonation, punctuation, paragraph pauses, heading pauses, and emphasis.
@@ -58,7 +69,7 @@ Issue: [#2](https://github.com/Graphite-Note/Graphite/issues/2)
 
 ### Acceptance gate for natural narration
 
-Issue: [#3](https://github.com/Graphite-Note/Graphite/issues/3)
+Issue: [#3](https://github.com/Graphite-Note/Graphite/issues/3) (not planned for now, 2026-12-22)
 
 These are proposed release criteria, not measured results.
 
@@ -71,7 +82,7 @@ These are proposed release criteria, not measured results.
 
 ### Speech provider capabilities
 
-Issue: [#4](https://github.com/Graphite-Note/Graphite/issues/4)
+Issue: [#4](https://github.com/Graphite-Note/Graphite/issues/4) (not planned for now, 2026-12-22)
 
 - [ ] Inspect `AVSpeechSynthesizer` and available device voices for native playback, pause/resume, rate control, and spoken-range callbacks. Verify supported voices on physical devices.
 - [ ] Evaluate cloud services that return audio plus word or character alignment, such as ElevenLabs. Verify timing support for the specific chosen model and endpoint.
@@ -90,7 +101,7 @@ Issue: [#4](https://github.com/Graphite-Note/Graphite/issues/4)
 
 ## 3. Read exactly the requested passage
 
-Issue: [#5](https://github.com/Graphite-Note/Graphite/issues/5)
+Issue: [#5](https://github.com/Graphite-Note/Graphite/issues/5) (not planned for now, 2026-12-22)
 
 - [ ] Add **Read Document**, **Read From Here**, and **Read Selection** to relevant document controls and selection menus.
 - [ ] Add **Set Reading Start**, **Set Reading End**, and **Read Range** for passages that are inconvenient to select in one gesture.
@@ -110,7 +121,7 @@ Issue: [#5](https://github.com/Graphite-Note/Graphite/issues/5)
 
 ## 4. Interpret Markdown and Obsidian syntax
 
-Issue: [#6](https://github.com/Graphite-Note/Graphite/issues/6)
+Issue: [#6](https://github.com/Graphite-Note/Graphite/issues/6) (not planned for now, 2026-12-22)
 
 - [x] Use the existing Markdown parser and semantic structures. Avoid stripping punctuation with a single regular expression.
 - [x] Read heading text with a heading pause. `## Introduction` must sound like “Introduction.” (0.6 s before and after; not yet listened to with a Premium voice.)
@@ -146,7 +157,7 @@ Issue: [#6](https://github.com/Graphite-Note/Graphite/issues/6)
 
 ## 5. Read mathematics with structure
 
-Issue: [#7](https://github.com/Graphite-Note/Graphite/issues/7)
+Issue: [#7](https://github.com/Graphite-Note/Graphite/issues/7) (not planned for now, 2026-12-22)
 
 - [x] Parse mathematical expressions into a structure that preserves grouping and operators before producing speech. Production preparation uses MathJax MathML and Speech Rule Engine; unsupported syntax is announced.
 - [x] Evaluate and integrate MathJax and Speech Rule Engine for speech generation. Pinned offline JavaScriptCore bundle, licenses, source inventory and rebuild instructions are in `Vendor/math-speech`; native rendering remains separate.
@@ -168,7 +179,7 @@ Issue: [#7](https://github.com/Graphite-Note/Graphite/issues/7)
 
 ## 6. Extract PDF papers in reading order
 
-Issue: [#8](https://github.com/Graphite-Note/Graphite/issues/8)
+Issue: [#8](https://github.com/Graphite-Note/Graphite/issues/8) (not planned for now, 2026-12-22)
 
 - [x] Use PDFKit text extraction, selections, and character bounds for text PDFs. Keep framework object ownership consistent with documented threading constraints.
 - [ ] Build a page-local reading model with stable passage identifiers and page coordinates. Extract only the requested pages and bounded lookahead.
@@ -192,7 +203,7 @@ Issue: [#8](https://github.com/Graphite-Note/Graphite/issues/8)
 
 ## 7. Synchronize speech and highlights
 
-Issue: [#9](https://github.com/Graphite-Note/Graphite/issues/9)
+Issue: [#9](https://github.com/Graphite-Note/Graphite/issues/9) (not planned for now, 2026-12-22)
 
 - [ ] Maintain explicit mappings between source locations, rendered locations, prepared spoken text, and audio timing/spoken-range events.
 - [ ] Handle one-to-many and many-to-one mappings, including symbols, pronunciation overrides, removed markup, joined PDF words, and normalized numbers.
@@ -213,7 +224,7 @@ Issue: [#9](https://github.com/Graphite-Note/Graphite/issues/9)
 
 ## 8. Playback controls and session behavior
 
-Issue: [#10](https://github.com/Graphite-Note/Graphite/issues/10)
+Issue: [#10](https://github.com/Graphite-Note/Graphite/issues/10) (not planned for now, 2026-12-22)
 
 - [x] Provide play, pause, resume, stop, previous/next sentence, repeat passage, speed, voice, and **Follow Reading** controls. Device gesture delivery and sustained playback still require validation.
 - [x] Show the document, active range, current section/page, and buffering or error state without crowding the study interface. (Toolbar Pause/Resume and a Reading Controls popover; Reading Options opens by itself only for errors and scans.)
@@ -232,7 +243,7 @@ Issue: [#10](https://github.com/Graphite-Note/Graphite/issues/10)
 
 ## 9. Architecture, storage, and responsiveness
 
-Issue: [#11](https://github.com/Graphite-Note/Graphite/issues/11)
+Issue: [#11](https://github.com/Graphite-Note/Graphite/issues/11) (not planned for now, 2026-12-22)
 
 The responsibilities below describe planned boundaries, not existing components or a requirement to introduce a protocol for each responsibility.
 
@@ -256,7 +267,7 @@ The responsibilities below describe planned boundaries, not existing components 
 
 ## 10. Verification and release checklist
 
-Issue: [#12](https://github.com/Graphite-Note/Graphite/issues/12)
+Issue: [#12](https://github.com/Graphite-Note/Graphite/issues/12) (not planned for now, 2026-12-22)
 
 - [ ] Unit-test semantic narration and source mappings using expected spoken passages, including the required Markdown examples above.
 - [ ] Test range boundaries, headings, cross-page selections, mathematical endpoints, empty content, and filters that would remove the entire selection.

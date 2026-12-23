@@ -11,11 +11,11 @@ A capacitor stores charge, like a small bucket for electricity. With a resistor 
 
 ## The RC circuit
 
-Drawn in class with Apple Pencil, inside this note:
+Drawn by hand in class, inside this note:
 
 ![[Circuit drawing.png|460]]
 
-Tap the drawing's **Edit** button to change it stroke by stroke. See [[Drawings in notes]].
+⟦iphone ipad duo: Tap the drawing's **Edit** button to change it stroke by stroke. See [[Drawings in notes]].⟧
 
 ## How fast it fills
 

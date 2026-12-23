@@ -5,8 +5,8 @@
  * Description: Which callouts are expanded in each note, for this run of the app.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -14,7 +14,7 @@ import Observation
 import GraphiteCore
 
 /// Which callouts the person has expanded or collapsed, per note, shared by the reading view
-/// and Live Preview, so Read Aloud reads what is open and skips what is folded. Kept for the
+/// and Live Preview, so a callout folded in one is folded in the other. Kept for the
 /// session and the open vault only; the note's own `-` and `+` markers remain the starting point.
 @MainActor @Observable
 final class CalloutFoldStore {

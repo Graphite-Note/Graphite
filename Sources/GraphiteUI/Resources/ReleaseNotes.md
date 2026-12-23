@@ -2,6 +2,23 @@
 
 ## 1.0.3
 
+### 2026-12-23 09:16
+
+- Changed: Read Aloud is removed. The voices and audio it saved are deleted, which frees their space.
+- Changed: What's New opens after every update, also when a link or a file opened Graphite.
+- Fixed [Mac]: A form field on a PDF page reached by a link, a search result or a thumbnail no longer takes text that would be lost on saving: fields in PDFs cannot be filled in yet.
+
+### 2026-12-23 09:02
+
+- Changed: The Graphite Guide is now made for your device, with a new front page and shorter lessons. A copy you already have is updated. Notes you changed in it are kept, with the new version beside them.
+- Changed [iPad, iPhone]: Graphite shows your last note sooner after a start: its tabs and the file list are there from the first picture of the window.
+- Changed: Graphite takes up a little less space.
+- Fixed: Typing stays quick in long notes, also after you scroll to the end, change the theme or an editor setting, or come back from the reading view.
+- Fixed: Links in the Graphite Guide open in the window you use, and on a Mac in the same copy of Graphite.
+- Fixed: A cover no longer says "Cover not found" while a new vault is still being read.
+- Fixed: Embedded web pages and videos keep the shape set by their aspect-ratio.
+- Changed [Mac, iPad]: A note without properties of its own shows only Add Property, not an empty Properties heading.
+
 ### 2026-12-23 06:20
 
 - Fixed [Mac]: Quitting right after you rename or move something, or rename a property in every note, no longer leaves broken links or old names behind, and what you type in one window while another is still being saved is kept.

@@ -6,32 +6,32 @@
  "ipad": {
   "opens": "Start here.md",
   "steps": [
+   {"wait": 1.2, "say": "A vault is one folder for all your notes"},
+   {"tap": {"labelStart": "Vault"}, "say": "Tap the vault's name"},
    {"wait": 1.2},
-   {"tap": {"labelStart": "Vault"}},
-   {"wait": 1.2},
-   {"tap": {"label": "Manage Vaults…"}},
+   {"tap": {"label": "Manage Vaults…"}, "say": "Tap Manage Vaults…"},
    {"wait": 1.8},
-   {"tap": {"labelStart": "Create New Vault"}},
+   {"tap": {"labelStart": "Create New Vault"}, "say": "Create New Vault"},
    {"wait": 1.4},
-   {"type": "Notes"},
+   {"type": "Notes", "say": "Give it a name"},
    {"wait": 1},
-   {"tap": {"label": "Create"}},
-   {"wait": 3}
+   {"tap": {"label": "Create"}, "say": "Tap Create"},
+   {"wait": 3, "say": "All yours. Write something!"}
   ]
  },
  "iphone": {
   "steps": [
+   {"wait": 1.2, "say": "A vault is one folder for all your notes"},
+   {"tap": {"labelStart": "Vault, "}, "say": "Tap the vault's name"},
    {"wait": 1.2},
-   {"tap": {"labelStart": "Vault, "}},
-   {"wait": 1.2},
-   {"tap": {"label": "Manage Vaults…"}},
+   {"tap": {"label": "Manage Vaults…"}, "say": "Tap Manage Vaults…"},
    {"wait": 1.8},
-   {"tap": {"labelStart": "Create New Vault"}},
+   {"tap": {"labelStart": "Create New Vault"}, "say": "Create New Vault"},
    {"wait": 1.4},
-   {"type": "Notes"},
+   {"type": "Notes", "say": "Give it a name"},
    {"wait": 1},
-   {"tap": {"label": "Create"}},
-   {"wait": 3}
+   {"tap": {"label": "Create"}, "say": "Tap Create"},
+   {"wait": 3, "say": "All yours. Write something!"}
   ]
  }
 }

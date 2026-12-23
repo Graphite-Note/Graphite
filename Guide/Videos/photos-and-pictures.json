@@ -8,20 +8,20 @@
   "notes": {"Breakfast.md": "# Breakfast\n\nSunday, for two:\n\n![[Pancakes.png|300]]\n\nWith blueberries on top.\n"},
   "steps": [
    {"wait": 1},
-   {"tap": {"text": "on top.", "edge": "end"}},
+   {"tap": {"text": "on top.", "edge": "end"}, "say": "Tap where the picture should go"},
    {"wait": 1},
-   {"tap": {"label": "Attach"}},
+   {"tap": {"label": "Attach"}, "say": "Tap Attach: photos, camera, a scan or a file"},
    {"wait": 2.4},
    {"tap": {"point": [0.6, 0.12]}},
    {"wait": 0.8},
-   {"tap": {"label": "Hide keyboard"}},
+   {"tap": {"label": "Hide keyboard"}, "say": "Here's one already in the note"},
    {"wait": 1},
-   {"drag": [{"label": "Resize Image"}, {"label": "Resize Image", "offset": [-110, -80]}], "seconds": 1},
+   {"drag": [{"label": "Resize Image"}, {"label": "Resize Image", "offset": [-110, -80]}], "seconds": 1, "say": "Drag its corner to make it smaller"},
    {"wait": 1.4},
-   {"tap": {"label": "Source"}},
+   {"tap": {"label": "Source"}, "say": "The number is its width"},
    {"wait": 2},
    {"tap": {"label": "Live Preview"}},
-   {"wait": 1.8}
+   {"wait": 1.8, "say": "Tap a picture to see it large"}
   ]
  },
  "iphone": {
@@ -29,20 +29,20 @@
   "notes": {"Breakfast.md": "# Breakfast\n\nSunday, for two:\n\n![[Pancakes.png|300]]\n\nWith blueberries on top.\n"},
   "steps": [
    {"wait": 1},
-   {"tap": {"text": "Sunday, for two:", "edge": "end"}},
+   {"tap": {"text": "Sunday, for two:", "edge": "end"}, "say": "Tap where the picture should go"},
    {"wait": 1},
-   {"tap": {"label": "Attach"}},
+   {"tap": {"label": "Attach"}, "say": "Tap Attach: photos, camera, a scan or a file"},
    {"wait": 2.4},
    {"tap": {"point": [0.5, 0.12]}},
    {"wait": 0.8},
-   {"tap": {"label": "Hide Keyboard"}},
+   {"tap": {"label": "Hide Keyboard"}, "say": "Here's one already in the note"},
    {"wait": 1},
-   {"drag": [{"label": "Resize Image"}, {"label": "Resize Image", "offset": [-110, -80]}], "seconds": 1},
+   {"drag": [{"label": "Resize Image"}, {"label": "Resize Image", "offset": [-110, -80]}], "seconds": 1, "say": "Drag its corner to make it smaller"},
    {"wait": 1.4},
-   {"tap": {"label": "Source"}},
+   {"tap": {"label": "Source"}, "say": "The number is its width"},
    {"wait": 2},
    {"tap": {"label": "Live Preview"}},
-   {"wait": 1.8}
+   {"wait": 1.8, "say": "Tap a picture to see it large"}
   ]
  }
 }

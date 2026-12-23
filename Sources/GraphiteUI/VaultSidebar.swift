@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.76
+ * Version: 0.77
  * Date: 23/12/2026
  */
 
@@ -65,7 +65,7 @@ struct VaultSidebar: View {
     @Binding var showsVaultManager: Bool
     /// Shows the document column on a phone, where the list and the document take turns
     /// on screen; also for the file already open, whose selection does not change.
-    var showDocument: () -> Void = {}
+    @UnchangingAction var showDocument: () -> Void = {}
     /// Whether the window is as narrow as a phone. The sidebar's own column is narrow on an
     /// iPad too, so the library's place is decided by the window's width, not the column's.
     var isWindowCompact = false
@@ -105,7 +105,6 @@ struct VaultSidebar: View {
     @Environment(LibraryModel.self) private var library: LibraryModel?
     /// Read rather than the library's presentation, which changes one update before the column folds (`SidebarFilesPlace`).
     @Environment(\.sidebarFilesPlace) private var filesPlace
-    @AppStorage(SidebarPanelSettingKey.showsNestedTags) private var showsNestedTags = true
 
     /// In Library mode on a wide window the library is the file browser, so the sidebar
     /// keeps search, bookmarks, tags and properties but not a second file tree.
@@ -185,9 +184,9 @@ struct VaultSidebar: View {
         .toolbar(removing: isCompactWidth ? .title : nil)
         .background { if isPhoneList { phoneNewItemPicker } }
         #endif
-        .task(id: "\(panel.rawValue)-\(panel.reloadVersion(indexVersion: workspace.indexVersion, structureVersion: workspace.structureVersion))-\(workspace.propertyTypesVersion)-\(showsNestedTags)-\(workspace.currentVaultIdentifier?.uuidString ?? "")") {
+        .modifier(SidebarPanelLoading(contents: { workspace.sidebarContents(of: panel) }, load: { showsNestedTags in
             await overview.load(panel, workspace: workspace, showsNestedTags: showsNestedTags)
-        }
+        }))
         // A plugin asked to show one of its sidebar views (`revealLeaf`).
         .onChange(of: workspace.communityPlugins.sidebarViewRequest) { _, request in
             guard let request, workspace.isWindowOfItsPlugins else { return }

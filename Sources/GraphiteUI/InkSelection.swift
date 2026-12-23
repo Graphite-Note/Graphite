@@ -7,13 +7,13 @@
  *              floating toolbar `LassoSelectionToolbar`.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
+ * Version: 0.20
  * Date: 23/12/2026
  */
 import Foundation
 
 /// Graphite's own tools that the canvases following the floating palette take instead of
-/// drawing: its lasso, its laser pointer, the Read Aloud pen and the text tool. The palette's
+/// drawing: its lasso, its laser pointer and the text tool. The palette's
 /// own lasso is PencilKit's, which can neither resize nor recolor what it selects and tells
 /// nobody what that is. Each is switched on from the palette's accessory menu and off again
 /// by choosing any tool; only one is on at a time, as one value holds which. They are not
@@ -25,7 +25,7 @@ import Foundation
 final class PaletteInkSelection {
     /// The tool of Graphite's the palette's canvases use, or none, while they draw.
     enum Tool: Equatable {
-        case none, lasso, laser, readAloudPen, textBox
+        case none, lasso, laser, textBox
     }
 
     /// Posted with the selection that changed as its object.
@@ -43,11 +43,6 @@ final class PaletteInkSelection {
     var pointsWithLaser: Bool {
         get { tool == .laser }
         set { take(.laser, isOn: newValue) }
-    }
-    /// The Read Aloud pen.
-    var pointsToRead: Bool {
-        get { tool == .readAloudPen }
-        set { take(.readAloudPen, isOn: newValue) }
     }
     /// The text tool, on PDF pages.
     var placesTextBoxes: Bool {

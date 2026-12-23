@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.18
- * Date: 21/12/2026
+ * Version: 0.19
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -75,8 +75,8 @@ struct PropertiesPanel: View {
     static func startsFoldedWhileEditing(on device: SettingsDevice) -> Bool { device != .mac }
 
     private var isPhone: Bool { SettingsDevice.current == .phone }
-    /// The phone shows no heading over an empty list.
-    private var showsOnlyAddProperty: Bool { isPhone && shownProperties.isEmpty }
+    /// No heading over an empty list, on any device: the iPad said "Properties 0" above a note with only a cover and an icon.
+    private var showsOnlyAddProperty: Bool { shownProperties.isEmpty }
     /// The phone's rows: calm until tapped (`PropertyRowsMode`); without a request, always open.
     private var rowsMode: PropertyRowsMode { entry?.rowsMode ?? .calm }
 

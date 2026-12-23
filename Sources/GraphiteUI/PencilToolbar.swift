@@ -7,7 +7,7 @@
  *              colors with its plus, the ruler and Add Image staying on the bar, then a condensed form.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
+ * Version: 0.20
  * Date: 22/12/2026
  */
 
@@ -27,8 +27,6 @@ struct PencilToolbar<LeadingControls: View, TrailingControls: View>: View {
     var addImage: (() -> Void)?
     /// The document's history, for the Undo and Redo of the palette Apple Pencil's squeeze opens.
     var undoAvailability: UndoAvailability?
-    /// The Read Aloud pen, on PDF pages.
-    var offersReadAloudPen = false
     /// The text tool, on PDF pages.
     var offersTextBoxes = false
     /// The text highlighter, on PDF pages with text to mark.
@@ -45,7 +43,7 @@ struct PencilToolbar<LeadingControls: View, TrailingControls: View>: View {
         HStack(spacing: 12) {
             leadingControls.padding(.leading, 16)
             PencilToolRow(toolbox: toolbox, drawsShapes: $drawsShapes, addImage: addImage,
-                          undoAvailability: undoAvailability, offersReadAloudPen: offersReadAloudPen, offersTextBoxes: offersTextBoxes,
+                          undoAvailability: undoAvailability, offersTextBoxes: offersTextBoxes,
                           offersTextMarking: offersTextMarking)
                 // With the tool's own action: the tool tapped is the one written with.
                 .simultaneousGesture(TapGesture().onEnded { beginWriting?() }, isEnabled: beginWriting != nil)
@@ -62,14 +60,14 @@ struct PencilToolbar<LeadingControls: View, TrailingControls: View>: View {
 }
 
 /// The fixed bar's tools in one row: the ink presets, the eraser, the lasso, the laser pointer,
-/// and on PDF pages the text tool and the Read Aloud pen; the tool's own choices and the three
+/// and on PDF pages the text tool; the tool's own choices and the three
 /// sizes of the ink or eraser in use; black and every favorite color, or for a highlighter its own
 /// lighter colors, from Settings › Colors, in a strip that scrolls sideways only past nine of them,
 /// with the plus that saves a color and Other Color; then Shapes, the Ruler and Add Image. The
 /// row takes the first form that fits (`PencilToolRowLayout`): the whole row,
 /// closer and with smaller colors as the bar narrows; then, at the mini size, the least used
 /// controls behind one More control a stage at a time (`PencilToolRowLayout.FoldStage`: the
-/// laser, text and Read Aloud tools; then the tool's choices, Other Color and Shapes; then Add
+/// laser and text tools; then the tool's choices, Other Color and Shapes; then Add
 /// Image), the tools a person writes with, the sizes, the strip of colors with its plus and the
 /// ruler staying on the bar; then that row with a narrower strip, only where nine colors do not
 /// fit even at the mini size; then fewer tools. Nothing is cut off.
@@ -89,8 +87,6 @@ struct PencilToolRow: View {
     /// The document's history, for the Undo and Redo of the palette Apple Pencil's squeeze opens.
     var undoAvailability: UndoAvailability?
     var rowHeight: CGFloat = PencilToolbarMetrics.height
-    /// The Read Aloud pen, where there is text to read: on PDF pages.
-    var offersReadAloudPen = false
     /// The text tool, on PDF pages.
     var offersTextBoxes = false
     /// The text highlighter, on PDF pages.
@@ -138,7 +134,7 @@ struct PencilToolRow: View {
     private var layoutContents: PencilToolRowLayout.Contents {
         PencilToolRowLayout.contents(of: toolbox, favorites: GraphitePreferences.colorPalette(decoding: storedColorPalette),
                                      highlighterColors: GraphitePreferences.highlighterPalette(decoding: storedHighlighterPalette),
-                                     offersTextMarking: offersTextMarking, offersTextBoxes: offersTextBoxes, offersReadAloudPen: offersReadAloudPen,
+                                     offersTextMarking: offersTextMarking, offersTextBoxes: offersTextBoxes,
                                      offersImages: addImage != nil)
     }
 
@@ -184,7 +180,7 @@ struct PencilToolRow: View {
     }
 
     /// The folded row's More control: what the form's fold stage moved off the bar, in the bar's order: the tools used
-    /// now and then (the laser pointer, the text tool, the Read Aloud pen), the tool's own choices (the eraser's kind,
+    /// now and then (the laser pointer, the text tool), the tool's own choices (the eraser's kind,
     /// the lasso's type), Other Color, Shapes, and Add Image.
     private func moreToolsButton(_ placement: PencilToolRowLayout.Placement) -> some View {
         PencilBarMoreButton(accessibilityLabel: "More Tools", width: placement.density.toolPitch, rowHeight: rowHeight) { isPresented in
@@ -227,8 +223,7 @@ struct PencilToolRow: View {
 
     /// Every tool of the row, in order.
     private var allTools: [PencilToolRowLayout.Tool] {
-        PencilToolRowLayout.tools(presetCount: toolbox.presets.count, offersTextMarking: offersTextMarking, offersTextBoxes: offersTextBoxes,
-                                  offersReadAloudPen: offersReadAloudPen)
+        PencilToolRowLayout.tools(presetCount: toolbox.presets.count, offersTextMarking: offersTextMarking, offersTextBoxes: offersTextBoxes)
     }
 
     /// The tool in use as a tool of the row.
@@ -236,7 +231,7 @@ struct PencilToolRow: View {
 
     /// The tool in use's own choices apart from its sizes (`PencilToolChoices`).
     private var toolChoices: some View {
-        PencilToolChoices(toolbox: toolbox, offersReadAloudPen: offersReadAloudPen, offersTextBoxes: offersTextBoxes)
+        PencilToolChoices(toolbox: toolbox, offersTextBoxes: offersTextBoxes)
     }
 
     /// Whether the tool in use has the three sizes: an ink or the eraser.
@@ -264,7 +259,6 @@ struct PencilToolRow: View {
         case .laser: buttons.toolButton(.laser)
         case .text: buttons.toolButton(.text)
         case .textHighlighter: buttons.toolButton(.textHighlighter)
-        case .readAloud: buttons.toolButton(.readAloud)
         }
     }
     /// The three sizes of the ink or the eraser in use, as dots as wide as they draw: the
@@ -290,7 +284,7 @@ struct PencilToolRow: View {
                 .opacity(toolbox.erasesWholeStrokes ? 0.55 : 1)
                 .accessibilityHint(toolbox.erasesWholeStrokes ? "Erases pixels at this width" : "")
             }
-        case .lasso, .laser, .text, .readAloud, .textHighlighter:
+        case .lasso, .laser, .text, .textHighlighter:
             EmptyView()
         }
     }
@@ -362,7 +356,7 @@ struct PencilToolRow: View {
     }
 
     /// Whether the colors follow the tool's own controls: not for the laser pointer, which
-    /// points in its own red, nor for the Read Aloud pen or the text tool, which have their own.
+    /// points in its own red, nor for the text tool, which has its own.
     static func offersColors(toolInUse: PencilToolKind) -> Bool { PencilToolRowLayout.offersColors(toolInUse: toolInUse) }
 
     /// A hairline between two sections, as wide as the density's room for it.
@@ -493,9 +487,9 @@ private extension View {
 
 extension PencilToolbar where LeadingControls == EmptyView, TrailingControls == EmptyView {
     init(toolbox: PencilToolbox, drawsShapes: Binding<Bool>, addImage: (() -> Void)? = nil, undoAvailability: UndoAvailability? = nil,
-         offersReadAloudPen: Bool = false, offersTextBoxes: Bool = false, offersTextMarking: Bool = false, beginWriting: (() -> Void)? = nil) {
+         offersTextBoxes: Bool = false, offersTextMarking: Bool = false, beginWriting: (() -> Void)? = nil) {
         self.init(toolbox: toolbox, drawsShapes: drawsShapes, addImage: addImage, undoAvailability: undoAvailability,
-                  offersReadAloudPen: offersReadAloudPen, offersTextBoxes: offersTextBoxes, offersTextMarking: offersTextMarking, beginWriting: beginWriting,
+                  offersTextBoxes: offersTextBoxes, offersTextMarking: offersTextMarking, beginWriting: beginWriting,
                   leadingControls: { EmptyView() }, trailingControls: { EmptyView() })
     }
 }

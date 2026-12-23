@@ -50,7 +50,7 @@ struct LaserPointerGlyph: View {
 
 }
 
-/// The pointer the laser's and the Read Aloud pen's glyphs share, upright: a slim body with a
+/// The laser glyph's pointer, upright: a slim body with a
 /// rounded end and a pointed tip, in the glyph's 22-point square.
 struct PencilPointerOutline: Shape {
     /// Where the tip is, in the 22-point square.

@@ -62,7 +62,6 @@ enum GuideTopic: CaseIterable, Identifiable {
     case notebooks
     // Studying
     case recording
-    case readAloud
     // Making It Yours
     case appearance
     case corePlugins
@@ -81,7 +80,7 @@ enum GuideTopic: CaseIterable, Identifiable {
              .propertiesAndTags: .writing
         case .search, .quickSwitcherAndCommands, .tabsAndSplit, .library, .bases, .canvas, .graphAndMap, .templatesAndDailyNotes: .organizing
         case .drawings, .pencilTools, .annotatingPDFs, .notebooks: .handwritingAndPDFs
-        case .recording, .readAloud: .studying
+        case .recording: .studying
         case .appearance, .corePlugins, .communityPlugins, .syncAndObsidian, .fileRecovery, .keyboardShortcuts, .sourceCodeAndFeedback: .customizing
         }
     }
@@ -93,7 +92,7 @@ enum GuideTopic: CaseIterable, Identifiable {
         case .drawings, .pencilTools, .notebooks: true
         case .annotatingPDFs, .vaults, .firstNote, .readAndWrite, .filesAndFolders, .formatting, .links, .embeds, .listsAndTasks, .tables,
              .calloutsMathAndCode, .mathSnippets, .imagesAndAttachments, .propertiesAndTags, .search, .quickSwitcherAndCommands, .tabsAndSplit,
-             .library, .bases, .canvas, .graphAndMap, .templatesAndDailyNotes, .recording, .readAloud, .appearance, .corePlugins,
+             .library, .bases, .canvas, .graphAndMap, .templatesAndDailyNotes, .recording, .appearance, .corePlugins,
              .communityPlugins, .syncAndObsidian, .fileRecovery, .keyboardShortcuts, .sourceCodeAndFeedback: false
         }
     }

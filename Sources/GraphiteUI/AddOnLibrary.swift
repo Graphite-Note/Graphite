@@ -82,7 +82,7 @@ final class AddOnLibrary {
     /// The packs the app ships definitions of, with a download session that keeps no cookies
     /// or cache of its own; what the person removed is remembered in `defaults`.
     static func standard(applicationFolders: ApplicationFolders, defaults: UserDefaults) -> AddOnLibrary {
-        AddOnLibrary(packs: [WelcomeTourScreenshotPack.forThisPlatform, GuideVaultPack.pack].compactMap { pack in pack },
+        AddOnLibrary(packs: [WelcomeTourScreenshotPack.forThisPlatform].compactMap { pack in pack } + GuideVaultPack.packs(on: .current),
                      applicationFolders: applicationFolders, session: URLSession(configuration: .ephemeral),
                      includedCopies: .live(defaults: defaults))
     }
@@ -121,6 +121,13 @@ final class AddOnLibrary {
     func downloadedFolder(of pack: AddOnPack) -> URL? {
         guard state(of: pack) == .downloaded, let store, store.isInstalled(pack) else { return nil }
         return store.folder(of: pack)
+    }
+
+    /// The folder of a downloaded pack, fetching it first if it is not here; nil when that failed (`state(of:)` says why).
+    func downloadedFolderOnceFetched(of pack: AddOnPack) async -> URL? {
+        download(pack)
+        while let fetch = fetches[pack.id] { await fetch.value }
+        return downloadedFolder(of: pack)
     }
 
     /// Fetches the pack unless it is here or already on its way: from the copy that came with the app when it is

@@ -15,5 +15,4 @@ tags:
 | Echo | $y[n] = x[n] + a\, x[n - D]$ |
 | Decibels | $L = 20 \log_{10}(A / A_0)$ |
 
-> [!info|no-title]
-> Copy it onto your one page for the exam, then add what you keep forgetting.
+Copy it onto your one page for the exam, then add what you keep forgetting.

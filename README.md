@@ -87,7 +87,7 @@ Highlight, underline and strike through text, draw with the mouse or trackpad, a
 
 ### Built to be trusted
 
-- **A small core.** The welcome tour's pictures come with the iPad and iPhone app and can be removed in Settings; larger extras such as voices are downloaded on first use.
+- **A small core.** The welcome tour's pictures come with the iPad and iPhone app and can be removed in Settings; larger extras such as the Guide vault are downloaded on first use.
 - **Tested on every feature.** `Tests/ReleaseVault` holds a note or file for every feature, and a release pass opens each one in every view on the Mac and the iPad before an upload.
 
 ## Apple Pencil drawings inside notes
@@ -140,7 +140,7 @@ On the Mac, Graphite is a Mac app through and through: SwiftUI and AppKit, real 
 
 | Measured on the Mac | Result |
 | --- | --- |
-| App size | 60 MB |
+| App size | 63 MB |
 | Launch to first window | 0.7 to 1.0 s |
 | Memory at rest, vault and note open | 137 MB (58 MB with no vault) |
 | Processor time at rest | 0.00 to 0.01 s over 30 s |

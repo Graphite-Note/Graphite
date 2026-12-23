@@ -39,7 +39,6 @@ final class MarkdownSession {
             let newOpeningHeading = InlineTitleVisibility.openingHeading(of: text)
             if newOpeningHeading != openingHeading { openingHeading = newOpeningHeading }
             editVersion += 1
-            textDidChange?()
             if !isTakingSharedText { shareText() }
         }
     }
@@ -53,9 +52,6 @@ final class MarkdownSession {
     @ObservationIgnored var fileKey: String
     /// Set while the text comes from another session of the note, so it is not sent back.
     @ObservationIgnored private var isTakingSharedText = false
-    /// A window-level consumer can invalidate a reading snapshot even when the
-    /// editor is hidden in another tab. The session does not own that consumer.
-    @ObservationIgnored var textDidChange: (@MainActor () -> Void)?
     /// Also counts queued insertions, so an asynchronous reload cannot erase work the
     /// editor has not applied yet, or an edit followed by an undo back to the same text.
     private(set) var editVersion = 0

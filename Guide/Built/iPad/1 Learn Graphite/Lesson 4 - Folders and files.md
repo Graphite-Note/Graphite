@@ -1,0 +1,27 @@
+# Lesson 4: Folders and files
+
+You have a note now. Soon you will have fifty, so let's make a place for them.
+
+## Make a folder
+
+Tap **New**, then **Folder**, and type its name.
+
+## Put a note in it
+
+Touch and hold the note in your files and choose **Move to…**. The same menu has **Rename…** and **Delete**.
+
+![[iPad - A file's menu.jpg|360]]
+
+## Oops
+
+Moved or deleted the wrong thing? An **Undo** bar shows at the bottom of your files for a moment. Tap it, and everything is back.
+
+And if you notice later: deleted notes go to the trash first, and Graphite keeps earlier versions of every note. [[Backups]] shows how to get one back.
+
+## Your turn
+
+- [ ] Make a folder called *My notes*, and move *My first note* into it.
+- [ ] Rename *My first note* to *Hello*.
+- [ ] Delete a note you don't need, then bring it back.
+
+**Next:** [[Lesson 5 - Linking notes]]

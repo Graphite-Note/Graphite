@@ -6,8 +6,8 @@
  *              its Settings: the one view setting, the folder picker's choices, the grouped core plugins and plain words.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 05/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -17,7 +17,7 @@ import GraphiteTestSupport
 
 @MainActor
 final class PhoneMenusAndSettingsTests: XCTestCase {
-    private static let everything = PhoneNoteMenuOffer(offersReadAloud: true, offersNoteAdditions: true, offersSettings: true)
+    private static let everything = PhoneNoteMenuOffer(offersNoteAdditions: true, offersSettings: true)
 
     // MARK: The note's menu
 
@@ -41,9 +41,8 @@ final class PhoneMenusAndSettingsTests: XCTestCase {
     }
 
     func testTheMenuLeavesOutWhatIsTurnedOff() {
-        let offer = PhoneNoteMenuOffer(offersReadAloud: false, offersNoteAdditions: false, offersSettings: false)
+        let offer = PhoneNoteMenuOffer(offersNoteAdditions: false, offersSettings: false)
         let entries = PhoneNoteMenuLayout.sections(for: offer).flatMap { section in section }
-        XCTAssertFalse(entries.contains(.readAloud))
         XCTAssertFalse(entries.contains(.settings))
         XCTAssertTrue(entries.contains(.view))
         XCTAssertEqual(entries.last, .delete, "Delete stays, alone at the end")

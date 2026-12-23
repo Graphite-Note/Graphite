@@ -43,7 +43,7 @@ final class WebFrameEmbedTests: XCTestCase {
         XCTAssertEqual(color.green, 0.8, accuracy: 0.001)
         XCTAssertEqual(color.blue, 0.8, accuracy: 0.001)
         XCTAssertEqual(frame.shownWidth(columnWidth: 700), 700)
-        XCTAssertEqual(frame.shownHeight, 900)
+        XCTAssertEqual(frame.shownHeight(columnWidth: 700), 900)
         XCTAssertEqual(frame.siteName, "research.cs.wisc.edu")
         XCTAssertEqual(frame.name, frame.address.absoluteString, "Without a title the frame is named by its address.")
     }
@@ -83,6 +83,18 @@ final class WebFrameEmbedTests: XCTestCase {
         XCTAssertNil(frame("<iframe src=\"https://example.com\"\n\n></iframe>"), "A blank line ends an HTML block.")
     }
 
+    func testAnAspectRatioGivesTheHeightAtTheWidthShown() throws {
+        let video = try XCTUnwrap(frame(#"<iframe src="https://a.example" width="1280" style="aspect-ratio: 16 / 9"></iframe>"#))
+        XCTAssertEqual(video.shownHeight(columnWidth: 1_600), 720)
+        XCTAssertEqual(video.shownHeight(columnWidth: 640), 360, "A narrow column keeps the shape, with no empty band.")
+        XCTAssertEqual(frame(#"<iframe src="https://a.example" width="100%" style="aspect-ratio: 2"></iframe>"#)?.shownHeight(columnWidth: 500), 250)
+        XCTAssertEqual(frame(#"<iframe src="https://a.example" height="200" style="aspect-ratio: 2"></iframe>"#)?.shownHeight(columnWidth: 500), 200,
+                       "A height wins, as in a browser.")
+        for unread in ["auto", "16 / 0", "-2", "1 / 2 / 3", "", "16 /", "nan", "1e9"] {
+            XCTAssertNil(frame("<iframe src=\"https://a.example\" style=\"aspect-ratio: \(unread)\"></iframe>")?.aspectRatio, unread)
+        }
+    }
+
     func testSizesInPointsPercentagesAndTheStyleWhichWinsOverTheAttributes() throws {
         XCTAssertEqual(frame(#"<iframe src="https://a.example" width="600px" height="320px"></iframe>"#)?.width, .points(600))
         XCTAssertEqual(frame(#"<iframe src="https://a.example" width="50%"></iframe>"#)?.shownWidth(columnWidth: 700), 350)
@@ -91,7 +103,7 @@ final class WebFrameEmbedTests: XCTestCase {
         XCTAssertEqual(styled.height, 400)
         let defaults = try XCTUnwrap(frame(#"<iframe src="https://a.example"></iframe>"#))
         XCTAssertNil(defaults.height)
-        XCTAssertEqual(defaults.shownHeight, 150, "Without a height, a browser's 150 points.")
+        XCTAssertEqual(defaults.shownHeight(columnWidth: 700), 150, "Without a height, a browser's 150 points.")
         // Units Graphite does not read, a height in percent, and nonsense leave the default.
         let unread = try XCTUnwrap(frame(#"<iframe src="https://a.example" width="20em" height="50%" style="height: 3vh; color: red"></iframe>"#))
         XCTAssertNil(unread.width)

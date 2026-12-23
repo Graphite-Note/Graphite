@@ -1,7 +1,3 @@
----
-tags:
-  - guide/examples
----
 # Recipes
 
 A recipe collection: one note per dish, each with a picture and a few properties (how long, how many it serves, what kind of dish), and a base that shows them as a gallery.

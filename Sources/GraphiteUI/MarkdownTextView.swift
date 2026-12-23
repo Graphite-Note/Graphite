@@ -2,8 +2,8 @@
  * File: MarkdownTextView.swift
  * ----------------------------
  * Layer: UI
- * Description: The iPad's and iPhone's note text view: paste, focus, the readable column and Read Aloud's highlight; what
- *              a drop inserts is in MarkdownTextViewDrops.swift.
+ * Description: The iPad's and iPhone's note text view: paste, focus and the readable column; what a drop inserts is in
+ *              MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
  * Version: 0.12
@@ -47,18 +47,6 @@ final class MarkdownTextView: UITextView {
         set { super.inputAccessoryView = newValue }
     }
 
-    var readAloudRange: NSRange? { didSet { if readAloudRange != oldValue { setNeedsLayout() } } }
-    var followsReading = false {
-        didSet {
-            guard followsReading != oldValue else { return }
-            // Following again (after Back to Reading) reveals the current word at once.
-            lastHighlightLayout = nil
-            setNeedsLayout()
-        }
-    }
-    private(set) var readAloudHighlights: [UIView] = []
-    /// Tells the floating player where the highlight is on screen, so it can move aside.
-    var reportReadingHighlightFrame: ((CGRect?, CGRect?) -> Void)?
     static let readableColumnWidth: CGFloat = 740
     static let minimumHorizontalInset: CGFloat = 28
     var usesReadableLineLength = true { didSet { setNeedsLayout() } }
@@ -214,66 +202,6 @@ final class MarkdownTextView: UITextView {
         // Setting equal insets would still invalidate the layout.
         if textContainerInset != insets { textContainerInset = insets }
         didLayout?(self)
-        // UIKit lays a scroll view out on every frame of a scroll. The highlight is measured
-        // again only when the word, the width or the text's height changed, so scrolling by
-        // hand never pays for it, and never scrolls back to it.
-        let highlightLayout = ReadAloudHighlightLayout(range: readAloudRange, width: bounds.width, contentHeight: contentSize.height)
-        if highlightLayout != lastHighlightLayout {
-            let wordChanged = highlightLayout.range != lastHighlightLayout?.range
-            lastHighlightLayout = highlightLayout
-            updateReadAloudHighlights(revealsWord: wordChanged)
-        } else if let window, let first = readAloudHighlights.first {
-            // Scrolling moves the highlight on screen; the player is told where it now is.
-            let union = readAloudHighlights.dropFirst().reduce(first.frame) { $0.union($1.frame) }
-            reportReadingHighlightFrame?(convert(union, to: nil), window.bounds)
-        }
-    }
-
-    private struct ReadAloudHighlightLayout: Equatable {
-        let range: NSRange?
-        let width: CGFloat
-        let contentHeight: CGFloat
-    }
-    private var lastHighlightLayout: ReadAloudHighlightLayout?
-
-    private func updateReadAloudHighlights(revealsWord: Bool) {
-        guard let range = readAloudRange, range.location >= 0, range.length > 0,
-              range.location <= textStorage.length, range.length <= textStorage.length - range.location,
-              let start = position(from: beginningOfDocument, offset: range.location),
-              let end = position(from: start, offset: range.length), let textRange = textRange(from: start, to: end) else {
-            readAloudHighlights.forEach { highlight in highlight.removeFromSuperview() }
-            readAloudHighlights.removeAll(keepingCapacity: true)
-            reportReadingHighlightFrame?(nil, nil)
-            return
-        }
-        let frames = selectionRects(for: textRange).map(\.rect).filter { frame in frame.width > 0 && frame.height > 0 }
-        defer {
-            if let window, let first = frames.first {
-                reportReadingHighlightFrame?(convert(frames.dropFirst().reduce(first) { $0.union($1) }, to: nil), window.bounds)
-            }
-        }
-        let isScrolledByHand = isTracking || isDragging || isDecelerating
-        let comfortableArea = bounds.inset(by: UIEdgeInsets(top: adjustedContentInset.top + 40, left: 0, bottom: adjustedContentInset.bottom + 120, right: 0))
-        if revealsWord, followsReading, !isScrolledByHand, window != nil, let frame = frames.first, !comfortableArea.contains(frame) {
-            // The word comes back a third of the way down, not at the very edge, so the
-            // lines that follow are already in view.
-            let visibleHeight = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
-            let maximumOffset = max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height)
-            let destination = frame.minY - adjustedContentInset.top - visibleHeight / 3
-            setContentOffset(CGPoint(x: contentOffset.x, y: min(max(-adjustedContentInset.top, destination), maximumOffset)), animated: false)
-        }
-        guard readAloudHighlights.map(\.frame) != frames else { return }
-        readAloudHighlights.forEach { highlight in highlight.removeFromSuperview() }
-        readAloudHighlights.removeAll(keepingCapacity: true)
-        for frame in frames {
-            let highlight = UIView(frame: frame)
-            highlight.backgroundColor = ReadAloudHighlightStyle.fill
-            highlight.layer.cornerRadius = 3
-            highlight.isUserInteractionEnabled = false
-            highlight.isAccessibilityElement = false
-            addSubview(highlight)
-            readAloudHighlights.append(highlight)
-        }
     }
 
     // MARK: Find

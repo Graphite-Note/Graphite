@@ -12,7 +12,8 @@ that they can be removed. The script checks that Graphite.xcodeproj takes exactl
 files, each for iOS only and with the pack's tag, no Mac file, and the tag known to the project and named
 in ON_DEMAND_RESOURCES_INITIAL_INSTALL_TAGS.
 
-The Graphite Guide vault (`GuideVaultPack`) is a download only, so only its files at its revision are checked.
+The Graphite Guide vaults (`GuideVaultPack`), one for each device, are a download only, so only their files at their
+revision are checked, each in the folder of every device it is listed for.
 
 Usage:
   python3 scripts/check-add-on-packs.py
@@ -25,7 +26,9 @@ import sys
 import urllib.parse
 
 REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PACK_DEFINITIONS = ["Sources/GraphiteUI/WelcomeTourScreenshotPack.swift", "Sources/GraphiteUI/GuideVaultPack.swift"]
+PACK_DEFINITIONS = ["Sources/GraphiteUI/WelcomeTourScreenshotPack.swift", "Sources/GraphiteUI/GuideVaultPackFiles.swift"]
+GUIDE_FOLDER = "Guide/Built"
+GUIDE_DEVICE_FOLDERS = {"iPhone": "iPhone", "iPad": "iPad", "mac": "Mac", "iPhoneDuo": "iPhone Duo"}
 FILE_PATTERN = re.compile(r'AddOnFile\(name: "([^"]+)", byteCount: (\d+),\s*sha256: "([0-9a-f]{64})"\)')
 PROJECT_PATH = "Graphite.xcodeproj/project.pbxproj"
 BUILD_FILE_PATTERN = re.compile(r'/\* (\S+\.jpg) in Resources \*/ = \{isa = PBXBuildFile; [^\n]*?platformFilters = \((\w+), \);(?: settings = \{ASSET_TAGS = \((\w+), \); \};)? \};')
@@ -54,29 +57,53 @@ def check_project_resources(definition_path):
     return problems
 
 
+def check_files(revision, files):
+    """What is wrong with (path, byte count, SHA-256) of each file at `revision`, all read from one git process."""
+    requests = "".join(f"{revision}:{path}\n" for path, _, _ in files).encode("utf-8")
+    output = subprocess.run(["git", "-C", REPOSITORY_ROOT, "cat-file", "--batch"], input=requests, capture_output=True, check=True).stdout
+    problems, position = [], 0
+    for path, byte_count, sha256 in files:
+        header_end = output.index(b"\n", position)
+        header = output[position:header_end]
+        position = header_end + 1
+        if header.endswith(b" missing"):
+            problems.append(f"{path} is not in {revision[:10]}")
+            continue
+        length = int(header.split()[-1])
+        contents = output[position:position + length]
+        position += length + 1
+        if length != int(byte_count) or hashlib.sha256(contents).hexdigest() != sha256:
+            problems.append(f"{path} at {revision[:10]} does not match its size or SHA-256")
+    return problems
+
+
+def check_guides(definition_path):
+    text = open(os.path.join(REPOSITORY_ROOT, definition_path), encoding="utf-8").read()
+    revision = re.search(r'static let revision = "([0-9a-f]{40})"', text).group(1)
+    files = []
+    for devices, group in re.findall(r"GuideVaultFileGroup\(devices: \[([^\]]+)\], files: \[\n(.*?)\n        \]\)", text, flags=re.DOTALL):
+        for device in re.findall(r"\w+", devices):
+            files += [(f"{GUIDE_FOLDER}/{GUIDE_DEVICE_FOLDERS[device]}/{name}", byte_count, sha256) for name, byte_count, sha256 in FILE_PATTERN.findall(group)]
+    problems = check_files(revision, files)
+    if not files:
+        problems.append(f"{definition_path} lists no file")
+    print(f"{definition_path}: {len(files)} files of {len(GUIDE_DEVICE_FOLDERS)} guides at {revision[:10]}, {len(problems)} problems")
+    return problems
+
+
 def check(definition_path):
     text = open(os.path.join(REPOSITORY_ROOT, definition_path), encoding="utf-8").read()
     revision = re.search(r'static let revision = "([0-9a-f]{40})"', text).group(1)
     # The address's folder, with its spaces as the repository names them (`Guide/Graphite%20Guide`).
     folder = urllib.parse.unquote(re.search(r'/\\\(revision\)/([^"]+)"\)', text).group(1))
-    problems = []
-    # Only the pack's own list: the guide also lists the files of earlier revisions (`earlierFiles`), which are not at this one.
-    pack_list = re.search(r"static let files: \[AddOnFile\] = \[\n(.*?)\n    \]", text, flags=re.DOTALL)
-    files = FILE_PATTERN.findall(pack_list.group(1) if pack_list else text)
-    for name, byte_count, sha256 in files:
-        path = f"{folder}/{name}"
-        result = subprocess.run(["git", "-C", REPOSITORY_ROOT, "show", f"{revision}:{path}"], capture_output=True)
-        if result.returncode != 0:
-            problems.append(f"{path} is not in {revision[:10]}")
-            continue
-        if len(result.stdout) != int(byte_count) or hashlib.sha256(result.stdout).hexdigest() != sha256:
-            problems.append(f"{path} at {revision[:10]} does not match its size or SHA-256")
+    files = FILE_PATTERN.findall(text)
+    problems = check_files(revision, [(f"{folder}/{name}", byte_count, sha256) for name, byte_count, sha256 in files])
     print(f"{definition_path}: {len(files)} files at {revision[:10]}, {len(problems)} problems")
     return problems
 
 
 def main():
-    problems = [problem for path in PACK_DEFINITIONS for problem in check(path)]
+    problems = check(PACK_DEFINITIONS[0]) + check_guides(PACK_DEFINITIONS[1])
     problems += check_project_resources(PACK_DEFINITIONS[0])
     for problem in problems:
         print("  " + problem)

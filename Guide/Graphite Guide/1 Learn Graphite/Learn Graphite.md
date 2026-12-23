@@ -1,46 +1,33 @@
----
-tags:
-  - guide/learn
----
 # Learn Graphite
 
-> Eleven short lessons, from your first note to your own vault. No experience needed.
+Eleven small lessons. Each one is a few minutes: watch or read, then try it yourself. Start at the top, stop whenever you like, and ⟦iphone ipad duo: tap⟧⟦mac: click⟧ the box when you have done one, so you know where you were.
 
-Each lesson takes about five minutes. It says what you will learn, walks you through it step by step, and ends with a short **Try it** list you can tick off right in the note. Do them in order: each one builds on the one before.
+## The basics
 
-Where the steps differ by device, the ones for the device you are using are open and the others are folded: tap **iPad**, **iPhone** or **Mac** to see theirs.
+- [ ] [[Lesson 1 - Finding your way around]]: where things are
+- [ ] [[Lesson 2 - Your first note]]: make one, write in it
+- [ ] [[Lesson 3 - Making text look good]]: bold, headings, checklists
+- [ ] [[Lesson 4 - Folders and files]]: tidy up, and undo a mistake
+- [ ] [[Lesson 5 - Linking notes]]: jump from one note to another
 
-**Tick as you go.** Tap the box in front of a lesson when you have done it. The tick is saved in this note, so you always know where you stopped.
+⟦iphone: ## Pictures and PDFs
 
-## ~={#337EA9}The basics=~
+- [ ] [[Lesson 6 - Drawing with a finger]]: a quick sketch inside a note
+- [ ] [[Lesson 7 - PDFs in your pocket]]: read and highlight them⟧⟦ipad duo: ## Pencil in hand
 
-- [ ] [[Lesson 1 - Finding your way around]]: the parts of the screen, opening a note, going back
-- [ ] [[Lesson 2 - Your first note]]: make a note, write in it, find it again
-- [ ] [[Lesson 3 - Making text look good]]: headings, bold, lists and checklists, and the three ways to see a note
-- [ ] [[Lesson 4 - Folders and files]]: make folders, move, rename and delete notes, and undo
+- [ ] [[Lesson 6 - Writing by hand]]: draw inside a note
+- [ ] [[Lesson 7 - Notebooks and PDFs]]: paper to write on, and slides to scribble over⟧⟦mac: ## PDFs and pictures
 
-## ~={#448361}Connecting your notes=~
+- [ ] [[Lesson 6 - Marking up a PDF]]: highlight, type and sign
+- [ ] [[Lesson 7 - Hands on the keyboard]]: the few shortcuts worth knowing⟧
+- [ ] [[Lesson 8 - Photos and pictures]]: put them in a note
 
-- [ ] [[Lesson 5 - Linking notes]]: link one note to another, and see what links back
+## Finding things again
 
-## ~={#D9730D}Writing by hand=~
+- [ ] [[Lesson 9 - Finding anything]]: search, and jump straight to a note
+- [ ] [[Lesson 10 - Tags and properties]]: group notes your way
+- [ ] [[Lesson 11 - Your own vault]]: a home for your own notes
 
-- [ ] [[Lesson 6 - Writing by hand]]: draw inside a note with Apple Pencil or a finger
-- [ ] [[Lesson 7 - Notebooks and PDFs]]: notebooks with real paper, and writing on slides and PDFs
-- [ ] [[Lesson 8 - Photos and pictures]]: photos, scans and pictures in your notes
+That is all you need for every day. When you are curious about the rest, [[What Graphite can do]] shows it on one page.
 
-## ~={#9065B0}Staying organised=~
-
-- [ ] [[Lesson 9 - Finding anything]]: search, the Quick Switcher and commands
-- [ ] [[Lesson 10 - Tags and properties]]: group notes across folders
-- [ ] [[Lesson 11 - Your own vault]]: make your own vault, choose where it lives, keep it safe
-
-## When you are done
-
-You know enough to use Graphite every day. From here:
-
-- [[What Graphite can do]] shows everything else, with pictures.
-- [[Everything you can learn]] finds the page for one particular task.
-- [[Everyday examples]] shows how real collections of notes fit together: recipes, a course, a trip, a team's wiki.
-
-**Where do I practise?** The lessons use the [[Practice note]] in the *Practice* folder. Write anything there: it is yours to fill, change and delete.
+The lessons use the [[Practice note]]. Scribble in it as much as you like.

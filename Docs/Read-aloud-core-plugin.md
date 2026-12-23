@@ -1,5 +1,7 @@
 # Read Aloud as a core plugin, off by default
 
+**Out of date since 2026-12-22:** Read Aloud was removed from the app (`Read-aloud-todo.md`). This page is the record of how it was one of the core plugins. The switch for plugins that are off by default, which it brought, stays (`CorePluginSwitches`).
+
 Decided 2026-10-19: Read Aloud is a core plugin, like Obsidian's core plugins (built in, listed in Settings › Core Plugins with a switch), and it is off by default.
 
 ## What exists today

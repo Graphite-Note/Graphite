@@ -23,7 +23,6 @@ flowchart LR
     In[Microphone] --> Filter[Average of two samples] --> Out[Speaker]
 ```
 
-> [!tip] 💡
-> Hearing is the best check: play a recording before and after the filter, and listen for what is gone.
+Hearing is the best check: play a recording before and after the filter, and listen for what is gone.
 
 Practice: [[Lab 2 - An echo]].

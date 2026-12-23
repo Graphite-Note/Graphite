@@ -7,8 +7,7 @@ import GraphiteCore
 import GraphiteTestSupport
 #endif
 
-/// One recording and one Read Aloud at a time across the windows of a process: the device
-/// has one microphone, one audio output and one Now Playing entry. Starting one in a second
+/// One recording at a time across the windows of a process: the device has one microphone. Starting one in a second
 /// window says where the first is running.
 @MainActor
 final class OneActivityAcrossWindowsTests: XCTestCase {
@@ -18,7 +17,6 @@ final class OneActivityAcrossWindowsTests: XCTestCase {
     override func setUp() async throws {
         device = try IsolatedWorkspaceDevice.make(for: self)
         processServices = device.makeServices()
-        processServices.preferences.setEnabled(.readAloud, true)
     }
 
     private func makeWindow(on vault: URL) async throws -> WorkspaceModel {
@@ -33,30 +31,7 @@ final class OneActivityAcrossWindowsTests: XCTestCase {
         return vault.resolvingSymlinksInPath()
     }
 
-    func testReadAloudStartedInASecondWindowSaysWhereTheFirstReads() async throws {
-        let vault = try makeVault(named: "ReadingVault")
-        let firstWindow = try await makeWindow(on: vault)
-        let secondWindow = try await makeWindow(on: vault)
-        let firstReader = try XCTUnwrap(firstWindow.readAloud)
-        let secondReader = try XCTUnwrap(secondWindow.readAloud)
-        XCTAssertNotIdentical(firstReader, secondReader, "Each window has its own controls.")
-
-        firstReader.readMarkdown("A note to read.", path: try VaultPath("Note.md"))
-        secondReader.readMarkdown("A note to read.", path: try VaultPath("Note.md"))
-
-        XCTAssertTrue(firstReader.isReading)
-        XCTAssertFalse(secondReader.isReading)
-        XCTAssertEqual(secondReader.errorMessage, OtherWindowActivity.readingAloud(windowName: firstWindow.windowName).errorDescription)
-        XCTAssertTrue(secondReader.errorMessage?.contains(firstWindow.title) == true, "The message names the window.")
-
-        firstReader.clear()
-        secondReader.readMarkdown("A note to read.", path: try VaultPath("Note.md"))
-
-        XCTAssertTrue(secondReader.isReading, "Once the first window stops, the second may read.")
-        XCTAssertNil(secondReader.errorMessage)
-    }
-
-    func testARecordingInOneWindowRefusesARecordingAndReadAloudInAnother() async throws {
+    func testARecordingInOneWindowRefusesARecordingInAnother() async throws {
         let firstWindow = try await makeWindow(on: try makeVault(named: "LectureVault"))
         let secondWindow = try await makeWindow(on: try makeVault(named: "OtherVault"))
         let recordingFolder = try TemporaryVault.make(prefix: "Recording", for: self).root
@@ -68,25 +43,18 @@ final class OneActivityAcrossWindowsTests: XCTestCase {
 
         XCTAssertEqual(secondWindow.recording.state, .idle)
         XCTAssertEqual(secondWindow.errorMessage, OtherWindowActivity.recording(windowName: firstWindow.windowName).errorDescription)
-        let secondReader = try XCTUnwrap(secondWindow.readAloud)
-        secondReader.readMarkdown("A note to read.", path: try VaultPath("Note.md"))
-        XCTAssertFalse(secondReader.isReading)
-        XCTAssertEqual(secondReader.errorMessage, OtherWindowActivity.recording(windowName: firstWindow.windowName).errorDescription)
     }
 
-    func testAClosedWindowNoLongerHoldsWhatItRan() async throws {
+    func testAClosedWindowIsNoLongerAmongTheOpenOnes() async throws {
         let vault = try makeVault(named: "ClosingVault")
         let firstWindow = try await makeWindow(on: vault)
         let secondWindow = try await makeWindow(on: vault)
-        try XCTUnwrap(firstWindow.readAloud).readMarkdown("A note to read.", path: try VaultPath("Note.md"))
+        XCTAssertEqual(processServices.openWindows.all.count, 2)
 
         firstWindow.windowDidClose()
-        XCTAssertFalse(try XCTUnwrap(firstWindow.readAloud).isReading, "No control is left to stop a closed window's reading.")
-        let secondReader = try XCTUnwrap(secondWindow.readAloud)
-        secondReader.readMarkdown("A note to read.", path: try VaultPath("Note.md"))
 
-        XCTAssertTrue(secondReader.isReading)
         XCTAssertEqual(processServices.openWindows.all.count, 1)
+        XCTAssertTrue(processServices.openWindows.all.first === secondWindow.openWindow)
     }
 
     /// Half a second of a quiet tone, written to a file and never played.

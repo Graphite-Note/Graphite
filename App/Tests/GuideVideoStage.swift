@@ -6,8 +6,8 @@
  *              steps in it: finds a button, a row or a word, touches it, types and draws.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -32,6 +32,22 @@ final class GuideVideoStage {
     private static let keySeconds: [Double] = [0.09, 0.12, 0.08, 0.14, 0.1]
     /// The pause after each step, so a viewer sees what it did.
     private static let afterStepSeconds = 0.35
+
+    /// How long new words stand under the picture before the step they belong to: long enough to read them.
+    private static func readingSeconds(of words: String) -> Double { max(0.9, 0.5 + Double(words.count) * 0.03) }
+
+    var screenSize: CGSize { window.bounds.size }
+
+    /// Plays the scene's steps, and notes in `times` when each starts and where its finger lands.
+    func play(_ steps: [GuideVideoStep], times: GuideVideoTimes) async throws {
+        touches.onLanding = { point in times.fingerLands(at: point) }
+        defer { touches.onLanding = nil }
+        for (index, step) in steps.enumerated() {
+            times.stepStarts(index)
+            if let words = step.say, step.wait == nil { try await expectThroughout(seconds: Self.readingSeconds(of: words)) }
+            try await perform(step)
+        }
+    }
 
     /// `windowsBehind` are the app's own windows behind this one, whose buttons are not the scene's.
     private init(workspace: WorkspaceModel, window: UIWindow, windowsBehind: [UIWindow], scene: UIWindowScene) {
@@ -100,7 +116,7 @@ final class GuideVideoStage {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         testCase.addTeardownBlock { try? FileManager.default.removeItem(at: folder) } // Gone already: nothing to remove.
         let root = folder.appendingPathComponent(GuideVaultCopy.folderName, isDirectory: true)
-        try FileManager.default.copyItem(at: FixtureFolders.guideVault, to: root)
+        try FileManager.default.copyItem(at: FixtureFolders.guideVault(ofDevice: GuideDevice.current.name), to: root)
         return root
     }
 

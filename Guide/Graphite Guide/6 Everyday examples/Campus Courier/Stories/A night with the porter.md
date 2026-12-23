@@ -1,5 +1,4 @@
 ---
-icon: 📝
 section: "[[Photos]]"
 writer: Theo
 words: 250

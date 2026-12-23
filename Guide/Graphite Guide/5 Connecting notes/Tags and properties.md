@@ -1,7 +1,3 @@
----
-tags:
-  - guide/connecting
----
 # Tags and properties
 
 ## Tags
@@ -18,7 +14,7 @@ Quick to make on a weeknight. #quick #vegetarian
 
 Quick to make on a weeknight. #quick #vegetarian
 
-Tap a tag to search for every note that has it. Tags can be nested, as in `#recipe/dessert`. The left sidebar's **Tags** panel lists every tag with how many notes have it.
+Tap a tag to search for every note that has it. Tags can be nested, as in `#recipe/dessert`. ⟦iphone duo: The **Tags** tab above your files⟧⟦ipad mac: The left sidebar's **Tags** panel⟧ lists every tag with how many notes have it.
 
 ## Properties
 
@@ -36,7 +32,7 @@ tags:
 ---
 ```
 
-Once a note has them, Graphite shows them as a panel at the top of the note, where you can change them without touching the text. **Add Property** adds one; a property's menu has **Change Type** and **Remove Property**. On iPhone the panel starts folded (tap its heading to open it), and a new note, which has no panel yet, shows **Add Property** under its title. The sheet it opens lists your vault's property names and also **Icon** and **Cover**, which are kinds of property like the rest; tap a property's name for its menu. Look at the top of [[Blue Tile Tasca]] to see a panel.
+Once a note has them, Graphite shows them as a panel at the top of the note, where you can change them without touching the text. **Add Property** adds one; a property's menu has **Change Type** and **Remove Property**.⟦iphone duo:  The panel starts folded (tap its heading to open it), and a new note shows **Add Property** under its title. The sheet it opens lists your vault's property names, and also **Icon** and **Cover**. Tap a property's name for its menu.⟧ Look at the top of [[Blue Tile Tasca]] to see a panel.
 
 A property has a type, which decides how it is shown and edited:
 
@@ -49,7 +45,7 @@ A property has a type, which decides how it is shown and edited:
 | List | `tags: [restaurant, lisbon]` |
 | A link | `recipe: "[[Tomato soup]]"` |
 
-The left sidebar's **Properties** panel lists every property in the vault. Search finds notes by property: `[cuisine:Portuguese]`.
+⟦iphone duo: The **Properties** tab above your files⟧⟦ipad mac: The left sidebar's **Properties** panel⟧ lists every property in the vault. Search finds notes by property: `[cuisine:Portuguese]`.
 
 ## Why bother
 

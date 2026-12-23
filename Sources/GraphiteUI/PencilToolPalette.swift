@@ -4,7 +4,7 @@
  * Layer: UI
  * Description: The system's floating Pencil palette as every canvas uses it, and the menu of Graphite's button at its end:
  *              favorite colors and adding the color in use to them, shapes, Graphite's lasso, the laser pointer, the text
- *              box, the Read Aloud pen and, on the iPad, Use Fixed Bar.
+ *              box and, on the iPad, Use Fixed Bar.
  *
  * Authors: Bahey Shalash
  * Version: 0.4
@@ -25,8 +25,8 @@ import PencilKit
 /// Format › Color menu uses; Draw Shapes, which turns the shape tool on and off
 /// (`PencilShapes`); Select Ink, which turns on Graphite's lasso (`InkSelectionController`),
 /// with its type, freehand or rectangular; the laser pointer (`LaserPointerController`),
-/// with its dot or line; on PDF pages, the Read Aloud pen (`ReadAloudPenController`)
-/// and the text tool (`TextBoxToolController`); and, on the iPad, Use Fixed Bar, which shows
+/// with its dot or line; on PDF pages, the text tool
+/// (`TextBoxToolController`); and, on the iPad, Use Fixed Bar, which shows
 /// Graphite's own bar in place of this palette, as Settings › Pencil Tools does.
 @MainActor
 enum PencilToolPalette {
@@ -54,8 +54,7 @@ enum PencilToolPalette {
     ///
     /// A button of its own rather than a plain bar item: the palette would fill a selected
     /// item with the system's blue, the one color in a row of neutral buttons.
-    static func makeAccessoryItem(for toolPicker: PKToolPicker, offersReadAloudPen: @escaping @MainActor () -> Bool = { false },
-                                  offersTextBoxes: Bool = false) -> UIBarButtonItem {
+    static func makeAccessoryItem(for toolPicker: PKToolPicker, offersTextBoxes: Bool = false) -> UIBarButtonItem {
         let button = PaletteAccessoryButton(configuration: .plain())
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -66,14 +65,12 @@ enum PencilToolPalette {
         // the pen in use; otherwise it is the colors button.
         button.configurationUpdateHandler = { button in
             let inkSelection = PaletteInkSelection.of(button.window?.windowScene)
-            let selectsInk = inkSelection.isOn, pointsWithLaser = inkSelection.pointsWithLaser
-            let pointsToRead = inkSelection.pointsToRead, placesTextBoxes = inkSelection.placesTextBoxes
-            let isInverted = selectsInk || pointsWithLaser || pointsToRead || placesTextBoxes || button.isSelected
+            let selectsInk = inkSelection.isOn, pointsWithLaser = inkSelection.pointsWithLaser, placesTextBoxes = inkSelection.placesTextBoxes
+            let isInverted = selectsInk || pointsWithLaser || placesTextBoxes || button.isSelected
             var configuration = UIButton.Configuration.plain()
             let symbolName = selectsInk ? LassoShape.stored.symbolName : placesTextBoxes ? PencilToolKind.text.symbolName
                 : button.isSelected ? "square.fill.on.circle.fill" : "swatchpalette"
-            configuration.image = pointsToRead ? ReadAloudPenGlyph.templateImage()
-                : pointsWithLaser ? LaserPointerGlyph.templateImage() : UIImage(systemName: symbolName)
+            configuration.image = pointsWithLaser ? LaserPointerGlyph.templateImage() : UIImage(systemName: symbolName)
             configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
             configuration.cornerStyle = .capsule
             configuration.baseForegroundColor = isInverted ? .systemBackground : .label
@@ -91,7 +88,7 @@ enum PencilToolPalette {
             UIDeferredMenuElement.uncached { [weak toolPicker, weak button] provideElements in
                 let inkSelection = PaletteInkSelection.of(button?.window?.windowScene)
                 provideElements(toolPicker.map { toolPicker in
-                    menuElements(for: toolPicker, inkSelection: inkSelection, offersReadAloudPen: offersReadAloudPen(), offersTextBoxes: offersTextBoxes,
+                    menuElements(for: toolPicker, inkSelection: inkSelection, offersTextBoxes: offersTextBoxes,
                                  offersFixedBar: SettingsDevice.current.writesWithApplePencil)
                 } ?? [])
             },
@@ -114,18 +111,18 @@ enum PencilToolPalette {
     /// Whether shapes are on, and the tool of Graphite's that is in use.
     static func accessibilityValue(shapesAreOn: Bool, inkSelection: PaletteInkSelection) -> String {
         (shapesAreOn ? "Shapes on" : "Shapes off") + (inkSelection.isOn ? ", selecting ink"
-            : inkSelection.pointsWithLaser ? ", laser pointer" : inkSelection.pointsToRead ? ", Read Aloud pen"
+            : inkSelection.pointsWithLaser ? ", laser pointer"
             : inkSelection.placesTextBoxes ? ", text" : "")
     }
 
     /// Favorite colors as a row of swatches, or the highlighter's own colors while the marker
-    /// is in use, then the Draw Shapes switch, Graphite's lasso and laser, the text box and the
-    /// Read Aloud pen where offered, and last Use Fixed Bar where offered (`fixedBarAction`).
+    /// is in use, then the Draw Shapes switch, Graphite's lasso and laser, the text box
+    /// where offered, and last Use Fixed Bar where offered (`fixedBarAction`).
     /// - Parameter offersFixedBar: Whether this device can show Graphite's fixed bar instead: the
     ///   iPad, where Settings › Pencil Tools offers it too. A phone always shows the palette.
     static func menuElements(for toolPicker: PKToolPicker, inkSelection: PaletteInkSelection, palette: [PaletteColor] = GraphitePreferences.storedColorPalette(),
                              highlighterPalette: [PaletteColor] = GraphitePreferences.storedHighlighterPalette(),
-                             offersReadAloudPen: Bool = false, offersTextBoxes: Bool = false, offersFixedBar: Bool = false) -> [UIMenuElement] {
+                             offersTextBoxes: Bool = false, offersFixedBar: Bool = false) -> [UIMenuElement] {
         let shapesAction = UIAction(title: "Draw Shapes", image: UIImage(systemName: "square.on.circle"),
                                     state: drawsShapes ? .on : .off) { _ in
             UserDefaults.standard.set(!drawsShapes, forKey: drawsShapesPreferenceKey)
@@ -155,11 +152,6 @@ enum PencilToolPalette {
             ? favoriteColorsMenu(for: toolPicker, palette: highlighterPalette, title: "Highlighter Colors")
             : favoriteColorsMenu(for: toolPicker, palette: palette)
         let addColorMenus = addColorInUseMenus(for: toolPicker, palette: palette, highlighterPalette: highlighterPalette)
-        let readAloudPenAction = UIAction(title: "Read Aloud Pen", subtitle: "Tap a word to read from it, then another to stop there",
-                                          image: ReadAloudPenGlyph.templateImage(), state: inkSelection.pointsToRead ? .on : .off) { _ in
-            inkSelection.pointsToRead.toggle()
-        }
-        let readAloudMenus: [UIMenuElement] = offersReadAloudPen ? [UIMenu(options: .displayInline, children: [readAloudPenAction])] : []
         let textBoxAction = UIAction(title: "Text Box", subtitle: "Tap the page to type, or a box to edit it",
                                      image: UIImage(systemName: PencilToolKind.text.symbolName), state: inkSelection.placesTextBoxes ? .on : .off) { _ in
             inkSelection.placesTextBoxes.toggle()
@@ -178,7 +170,7 @@ enum PencilToolPalette {
                     laserAction,
                     UIMenu(title: "Laser Type", subtitle: LaserPointerStyle.stored.title, image: UIImage(systemName: LaserPointerStyle.stored.symbolName),
                            options: .singleSelection, children: laserStyles),
-                ])] + textMenus + readAloudMenus + fixedBarMenus
+                ])] + textMenus + fixedBarMenus
     }
 
     /// Shows Graphite's own bar above the page in place of this palette, on every canvas, as

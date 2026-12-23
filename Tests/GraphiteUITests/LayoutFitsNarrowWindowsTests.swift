@@ -6,8 +6,8 @@
  *              where they stand, and the phone's palette and bookmarks.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/11/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -21,28 +21,27 @@ import GraphiteTestSupport
 /// commands on a phone. Nothing here draws.
 @MainActor
 final class LayoutFitsNarrowWindowsTests: XCTestCase {
-    /// A PDF page's bar: three presets, the eraser, the lasso, the laser, the text highlighter, the text tool and the
-    /// Read Aloud pen.
-    private let pageTools = PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: true, offersTextBoxes: true, offersReadAloudPen: true)
+    /// A PDF page's bar: three presets, the eraser, the lasso, the laser, the text highlighter and the text tool.
+    private let pageTools = PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: true, offersTextBoxes: true)
 
     // MARK: HUNT-262, HUNT-289, HUNT-265: the Pencil bar never scrolls
 
     func testTheToolsOfTheRowAreThePresetsThenTheOthersWhereThePageHasThem() {
-        XCTAssertEqual(PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: false, offersTextBoxes: false, offersReadAloudPen: false),
+        XCTAssertEqual(PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: false, offersTextBoxes: false),
                        [.preset(index: 0), .preset(index: 1), .preset(index: 2), .eraser, .lasso, .laser])
-        XCTAssertEqual(pageTools.suffix(3), [.textHighlighter, .text, .readAloud])
-        XCTAssertEqual(PencilToolRowLayout.tools(presetCount: 0, offersTextMarking: false, offersTextBoxes: false, offersReadAloudPen: false),
+        XCTAssertEqual(pageTools.suffix(3), [.laser, .textHighlighter, .text])
+        XCTAssertEqual(PencilToolRowLayout.tools(presetCount: 0, offersTextMarking: false, offersTextBoxes: false),
                        [.eraser, .lasso, .laser])
     }
 
-    /// The folded forms put the text highlighter behind More with the laser, the text tool and the Read Aloud pen, and
+    /// The folded forms put the text highlighter behind More with the laser and the text tool, and
     /// keep it on the bar while it is in use; a drawing's bar has no text highlighter.
     func testTheFoldedBarShowsTheTextHighlighterWhileItIsInUse() {
         let split = PencilToolRowLayout.compactSplit(pageTools, toolInUse: .preset(index: 0))
-        XCTAssertEqual(split.folded, [.laser, .textHighlighter, .text, .readAloud])
+        XCTAssertEqual(split.folded, [.laser, .textHighlighter, .text])
         XCTAssertEqual(PencilToolRowLayout.compactSplit(pageTools, toolInUse: .textHighlighter).shown,
                        [.preset(index: 0), .preset(index: 1), .preset(index: 2), .eraser, .lasso, .textHighlighter])
-        XCTAssertFalse(PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: false, offersTextBoxes: false, offersReadAloudPen: false)
+        XCTAssertFalse(PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: false, offersTextBoxes: false)
             .contains(.textHighlighter))
     }
 
@@ -59,18 +58,18 @@ final class LayoutFitsNarrowWindowsTests: XCTestCase {
     }
 
     func testTheToolInUseIsAlwaysOnTheBarEvenWhenItWouldHaveBeenFolded() {
-        let split = PencilToolRowLayout.split(pageTools, showing: 3, toolInUse: .readAloud)
-        XCTAssertTrue(split.shown.contains(.readAloud))
+        let split = PencilToolRowLayout.split(pageTools, showing: 3, toolInUse: .text)
+        XCTAssertTrue(split.shown.contains(.text))
         XCTAssertEqual(split.shown.count, 3)
-        XCTAssertEqual(split.shown, [.preset(index: 0), .preset(index: 1), .readAloud], "In the bar's order, the last place taken.")
+        XCTAssertEqual(split.shown, [.preset(index: 0), .preset(index: 1), .text], "In the bar's order, the last place taken.")
         XCTAssertEqual(Set(split.shown + split.folded), Set(pageTools))
     }
 
     func testABarKeepsAtLeastOneToolAndIgnoresAToolItDoesNotHave() {
         XCTAssertEqual(PencilToolRowLayout.split(pageTools, showing: 0, toolInUse: .eraser).shown, [.eraser])
-        let withoutReadAloud = PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: true, offersTextBoxes: true, offersReadAloudPen: false)
-        let split = PencilToolRowLayout.split(withoutReadAloud, showing: 2, toolInUse: .readAloud)
-        XCTAssertEqual(split.shown, Array(withoutReadAloud.prefix(2)), "The Read Aloud pen is not on a page without text.")
+        let drawingTools = PencilToolRowLayout.tools(presetCount: 3, offersTextMarking: false, offersTextBoxes: false)
+        let split = PencilToolRowLayout.split(drawingTools, showing: 2, toolInUse: .text)
+        XCTAssertEqual(split.shown, Array(drawingTools.prefix(2)), "The text tool is not on a drawing's bar.")
     }
 
     // MARK: HUNT-264, HUNT-261: a split uses the fixed bar
@@ -109,19 +108,6 @@ final class LayoutFitsNarrowWindowsTests: XCTestCase {
         XCTAssertFalse(DocumentToolbarLayout.hidesChromeWhileTyping(verticalSizeClass: .compact, isKeyboardShown: false), "They come back with the keyboard's going.")
         XCTAssertFalse(DocumentToolbarLayout.hidesChromeWhileTyping(verticalSizeClass: .regular, isKeyboardShown: true), "An iPad or a phone held upright keeps them.")
         XCTAssertFalse(DocumentToolbarLayout.hidesChromeWhileTyping(verticalSizeClass: nil, isKeyboardShown: true))
-    }
-
-    // MARK: HUNT-285
-
-    func testATypedPageNumberStaysInsideThePDF() {
-        let pages = 1...400
-        XCTAssertEqual(ReadAloudPageNumberInput.page(typing: "399", in: pages), 399)
-        XCTAssertEqual(ReadAloudPageNumberInput.page(typing: "0", in: pages), 1)
-        XCTAssertEqual(ReadAloudPageNumberInput.page(typing: "9999", in: pages), 400)
-        XCTAssertEqual(ReadAloudPageNumberInput.page(typing: "99999999999999999999", in: pages), 400, "Past any PDF, not an overflow.")
-        XCTAssertEqual(ReadAloudPageNumberInput.page(typing: "2", in: 5...400), 5, "The last page is never before the first.")
-        XCTAssertNil(ReadAloudPageNumberInput.page(typing: "", in: pages), "An emptied field waits for digits.")
-        XCTAssertNil(ReadAloudPageNumberInput.page(typing: "abc", in: pages))
     }
 
     // MARK: HUNT-281, HUNT-287

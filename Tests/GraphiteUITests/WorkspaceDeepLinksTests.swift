@@ -61,43 +61,11 @@ final class WorkspaceDeepLinksTests: XCTestCase {
         XCTAssertEqual(workspace.markdownSession?.path, try VaultPath("C.md"), "With no such file it is still a heading.")
     }
 
-    func testReadLinkToAMissingFileDoesNotReadTheNoteThatIsOpen() async throws {
-        let vault = try makeVault(files: ["Open.md": "The note that is already open."])
-        let workspace = device.makeWorkspace()
-        workspace.setCorePluginEnabled(.readAloud, true)
-        let reader = try XCTUnwrap(workspace.readAloud)
-        try await workspace.openFolderAsVault(vault)
-        await workspace.open(try VaultPath("Open.md"))
-        XCTAssertNotNil(workspace.markdownSession)
-        reader.stop()
-
-        await workspace.handle(try XCTUnwrap(URL(string: "graphite://read?file=Missing")))
-
-        XCTAssertNotNil(workspace.errorMessage)
-        XCTAssertFalse(reader.isActive)
-    }
-
-    func testReadLinkToAnExistingNoteReadsThatNote() async throws {
-        let vault = try makeVault(files: ["Open.md": "The note that is already open.", "Target.md": "The linked note."])
-        let workspace = device.makeWorkspace()
-        workspace.setCorePluginEnabled(.readAloud, true)
-        let reader = try XCTUnwrap(workspace.readAloud)
-        try await workspace.openFolderAsVault(vault)
-        await workspace.open(try VaultPath("Open.md"))
-
-        await workspace.handle(try XCTUnwrap(URL(string: "graphite://read?file=Target")))
-
-        XCTAssertEqual(workspace.markdownSession?.path.rawValue, "Target.md")
-        XCTAssertEqual(reader.sourceIdentifier, "Target.md")
-    }
-
-    /// BUG-SHELL-12: a note already open on the other side of the split was shown there
-    /// without focus, so the link opened it and read nothing.
-    func testReadLinkToANoteOpenOnTheOtherSideOfTheSplitReadsThatNote() async throws {
+    /// BUG-SHELL-12: a note already open on the other side of the split is shown there and keeps the focus where it is, and
+    /// the link still counts as one that opened its note.
+    func testAnOpenLinkToANoteOpenOnTheOtherSideOfTheSplitShowsItThereWithoutTakingFocus() async throws {
         let vault = try makeVault(files: ["Open.md": "The note that has focus.", "Target.md": "The linked note, open on the other side."])
         let workspace = device.makeWorkspace()
-        workspace.setCorePluginEnabled(.readAloud, true)
-        let reader = try XCTUnwrap(workspace.readAloud)
         try await workspace.openFolderAsVault(vault)
         let openedTabID = await workspace.open(try VaultPath("Open.md"))
         let focusedTabID = try XCTUnwrap(openedTabID)
@@ -107,10 +75,27 @@ final class WorkspaceDeepLinksTests: XCTestCase {
         XCTAssertTrue(workspace.layout.isSplit)
         XCTAssertEqual(workspace.selection?.rawValue, "Open.md", "The linked note is open on the side without focus.")
 
-        await workspace.handle(try XCTUnwrap(URL(string: "graphite://read?file=Target")))
+        let requests = workspace.linkedFileShowRequest
+
+        await workspace.handle(try XCTUnwrap(URL(string: "graphite://open?file=Target")))
 
         XCTAssertNil(workspace.errorMessage)
-        XCTAssertEqual(reader.sourceIdentifier, "Target.md")
-        XCTAssertEqual(workspace.markdownSession?.path.rawValue, "Target.md")
+        XCTAssertEqual(workspace.linkedFileShowRequest, requests + 1)
+        XCTAssertEqual(workspace.layout.focusedGroup.activeTabID, focusedTabID)
+        XCTAssertEqual(workspace.layout.tabID(showing: try VaultPath("Target.md")), otherSideTabID, "No second tab opens for it.")
+    }
+
+    /// Reading aloud left Graphite on 2026-12-22: an old Shortcut's `read` link says that nothing opens it, and leaves the
+    /// note on screen as it is.
+    func testAReadLinkOfAnEarlierVersionSaysThatNothingOpensIt() async throws {
+        let vault = try makeVault(files: ["Open.md": "The note that is already open.", "Target.md": "The linked note."])
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Open.md"))
+
+        await workspace.handle(try XCTUnwrap(URL(string: "graphite://read?file=Target")))
+
+        XCTAssertNotNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.selection?.rawValue, "Open.md")
     }
 }

@@ -5,8 +5,8 @@
  * Description: The Guide's buttons that open the Graphite Guide vault at a note, downloading it first if it is not here.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -32,7 +32,7 @@ struct GuideVaultButton: View {
     /// Set by a press while the pack downloads, so the vault opens when it arrives.
     @State private var opensWhenDownloaded = false
 
-    private var pack: AddOnPack? { GuideVaultPack.pack }
+    private var pack: AddOnPack? { GuideVaultPack.pack(for: .current, on: .current) }
     private var state: AddOnPackState { pack.flatMap { pack in addOns?.state(of: pack) } ?? .notDownloaded }
 
     var body: some View {
@@ -123,6 +123,6 @@ struct GuideVaultButton: View {
     private func open() {
         guard let link = VaultURI.guideLink(to: note, freshCopy: freshCopy) else { return }
         didOpen()
-        openURL(link)
+        openURL.openInThisApplication(link)
     }
 }

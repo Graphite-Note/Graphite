@@ -5,8 +5,8 @@
  * Description: A person's drag or pinch on a PDF always wins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.7
- * Date: 04/11/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -19,21 +19,18 @@ import GraphiteIndex
 @testable import GraphiteUI
 
 /// A person's drag or pinch on a PDF always wins: the page stays where the gesture leaves it,
-/// whatever else is going on (Read Aloud playing, a save), in a window of any size. Gestures
+/// whatever else is going on (a save), in a window of any size. Gestures
 /// are real finger touches delivered through UIKit (`SynthesizedTouches`), so PDFKit's and
 /// PencilKit's own recognizers take them as they take a finger's.
 ///
 /// A filmed PDF at about 250% whose page moved a little under the finger and then
-/// sprang back, after every drag and pinch (2026-10-13). With Read Aloud following the word
-/// read, following scrolled the page back at every view update; these tests fail with that
-/// code. In the filmed build, the window tiled beside another app was laid out
+/// sprang back, after every drag and pinch (2026-10-13). In the filmed build, the window tiled beside another app was laid out
 /// wider than its tile, and the page's right side could not be scrolled into view.
 @MainActor
 final class PDFGestureWinsTests: XCTestCase {
     private var windows: [UIWindow] = []
     private var directory: URL?
     private var savedPreferences: [String: Any?] = [:]
-    private var savedReadingSpeed: Double?
     private var workspace: WorkspaceModel?
 
     /// The zoom written at: 250%.
@@ -50,10 +47,6 @@ final class PDFGestureWinsTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let workspace {
-            workspace.activeReadAloud.clear()
-            if let savedReadingSpeed { workspace.activeReadAloud.session.setSpeed(savedReadingSpeed) }
-        }
         workspace = nil
         for window in windows { window.isHidden = true; window.rootViewController = nil }
         windows = []
@@ -91,57 +84,6 @@ final class PDFGestureWinsTests: XCTestCase {
         try await assertStaysStill(pdfView, seconds: 2, name: "after a save")
         XCTAssertEqual(position(of: pdfView), beforeSave)
         attachScreenshot(of: window, named: "Zoomed page after a drag, a pinch and a save")
-    }
-
-    /// The same while Read Aloud reads the page: a pinch and a drag pause following, the page
-    /// stays where they put it while reading goes on, through a save and past the moment
-    /// following used to come back by itself. Back to Reading brings the word read into view
-    /// once, and following then never scrolls the page back and forth between two places.
-    func testWhileReadAloudPlaysADragAndAPinchStay() async throws {
-        let (workspace, session) = try await openPaper()
-        let window = try host(workspace, size: nil)
-        let pdfView = try await zoomedPDFView(of: session, in: window)
-        let reader = workspace.activeReadAloud
-        reader.readPDF(session, firstPageIndex: 1, lastPageIndex: session.pageCount - 1)
-        try await waitUntil(timeoutSeconds: 30) { reader.session.state == .speaking && !(pdfView.highlightedSelections ?? []).isEmpty }
-        try await Task.sleep(for: .milliseconds(600))
-        let touches = SynthesizedTouches(window: window)
-        let middle = visibleMiddle(of: pdfView, in: window)
-
-        let beforePinch = position(of: pdfView)
-        await touches.pinch(firstFinger: (CGPoint(x: middle.x - 30, y: middle.y - 30), CGPoint(x: middle.x - 80, y: middle.y - 80)),
-                            secondFinger: (CGPoint(x: middle.x + 30, y: middle.y + 30), CGPoint(x: middle.x + 80, y: middle.y + 80)))
-        XCTAssertGreaterThan(pdfView.scaleFactor, beforePinch.scale * 1.2, "The pinch zooms in while reading.")
-        XCTAssertFalse(reader.followsReading, "A pinch pauses following, as a scroll does.")
-        let placeBefore = readingPlace(of: reader)
-        try await assertStaysStill(pdfView, seconds: 2, name: "after a pinch while reading")
-
-        await touches.drag(from: CGPoint(x: middle.x, y: middle.y + 120), to: CGPoint(x: middle.x, y: middle.y - 120))
-        try await session.save()
-        // Following came back by itself five seconds after a scroll; on a PDF it waits for
-        // Back to Reading.
-        try await assertStaysStill(pdfView, seconds: 6, name: "after a drag and a save while reading")
-        XCTAssertEqual(reader.session.state, .speaking, "Reading goes on.")
-        XCTAssertNotEqual(readingPlace(of: reader), placeBefore, "Reading moved on to other words meanwhile.")
-        attachScreenshot(of: window, named: "Page kept where the gestures left it while reading")
-
-        workspace.activeReadAloudNavigator.backToReading()
-        try await waitUntil { self.highlightIsOnScreen(in: pdfView) }
-        // Following now brings each word into view once: the page never goes back and forth.
-        var offsets: [CGFloat] = [position(of: pdfView).offset.y]
-        let end = ContinuousClock.now + .seconds(4)
-        while ContinuousClock.now < end {
-            try await Task.sleep(for: .milliseconds(20))
-            let offset = position(of: pdfView).offset.y
-            if abs(offset - (offsets.last ?? offset)) > 0.5 { offsets.append(offset) }
-        }
-        let reversals = zip(offsets, offsets.dropFirst()).filter { pair in pair.1 < pair.0 - 0.5 }.count
-        XCTAssertEqual(reversals, 0, "Following scrolled the page back up: \(offsets.map { offset in Int(offset) })")
-
-        // Paused, nothing follows: a drag stays though the word read is off screen.
-        reader.session.pause()
-        await touches.drag(from: CGPoint(x: middle.x, y: middle.y + 150), to: CGPoint(x: middle.x, y: middle.y - 150))
-        try await assertStaysStill(pdfView, seconds: 2, name: "after a drag while reading is paused")
     }
 
     // MARK: Split view
@@ -396,13 +338,9 @@ final class PDFGestureWinsTests: XCTestCase {
         try writePaper(to: folder.appendingPathComponent("Paper.pdf"))
         try Data("# Untitled\n\nNotes beside the paper.\n".utf8).write(to: folder.appendingPathComponent("Untitled.md"))
         let workspace = WorkspaceModel()
-        // Read Aloud is a core plugin that is off by default; these tests read.
-        workspace.setCorePluginEnabled(.readAloud, true)
         workspace.folderAccess = FolderAccess(root: folder)
         workspace.store = VaultStore(root: folder)
         workspace.index = try VaultIndex(databaseURL: folder.appendingPathComponent("index.sqlite"))
-        savedReadingSpeed = workspace.activeReadAloud.session.speed
-        workspace.activeReadAloud.session.setSpeed(1.5)
         self.workspace = workspace
         await workspace.open(try VaultPath("Untitled.md"))
         await workspace.open(try VaultPath("Paper.pdf"), placement: .newTab)
@@ -425,8 +363,8 @@ final class PDFGestureWinsTests: XCTestCase {
         }
     }
 
-    /// Graphite's whole window (sidebar, toolbar, tabs, the Pencil bar and the Read Aloud
-    /// player) in a window of the app's scene, at the scene's size or the size given.
+    /// Graphite's whole window (sidebar, toolbar, tabs and the Pencil bar)
+    /// in a window of the app's scene, at the scene's size or the size given.
     private func host(_ workspace: WorkspaceModel, size: CGSize?) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
         let controller = UIHostingController(rootView: GraphiteRootView(workspace: workspace))
@@ -517,18 +455,6 @@ final class PDFGestureWinsTests: XCTestCase {
     private func visibleMiddle(of pdfView: PDFView, in window: UIWindow) -> CGPoint {
         let frame = visibleFrame(of: pdfView, in: window)
         return CGPoint(x: frame.midX, y: frame.midY)
-    }
-
-    /// Where reading is: the passage and the word's offset in it. The word's text would not tell: the paper repeats one
-    /// sentence, so reading comes back to the same word every few seconds (at the pace of a silent reading, exactly as the
-    /// test looks again).
-    private func readingPlace(of reader: ReadAloudController) -> [Int] {
-        [reader.session.passageIndex, reader.session.spokenRange?.location ?? -1]
-    }
-
-    private func highlightIsOnScreen(in pdfView: PDFView) -> Bool {
-        guard let selection = pdfView.highlightedSelections?.first, let page = selection.pages.first else { return false }
-        return pdfView.bounds.intersects(pdfView.convert(selection.bounds(for: page), from: page))
     }
 
     private var strokeCount = 0

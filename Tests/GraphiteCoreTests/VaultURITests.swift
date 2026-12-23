@@ -34,9 +34,6 @@ final class VaultURITests: XCTestCase {
                        "Overwriting is no option for the daily note, as in Obsidian.")
         XCTAssertEqual(uri("obsidian://daily?paneType=split"),
                        VaultURI(vault: nil, action: .dailyText(content: "", opensNote: true, isAtStart: false, options: .init(pane: .split))))
-        XCTAssertEqual(uri("graphite://read?vault=Physics&file=Course%2FLecture%201"), VaultURI(vault: "Physics", action: .read(file: "Course/Lecture 1")),
-                       "Graphite's own action: open the note and read it aloud.")
-        XCTAssertNil(uri("graphite://read?vault=Physics"), "Reading needs a note.")
         XCTAssertEqual(uri("GRAPHITE://OPEN?Vault=Physics&FILE=Note"), VaultURI(vault: "Physics", action: .open(file: "Note", path: nil)), "Ignoring capitals.")
         XCTAssertEqual(uri("obsidian:open?vault=Physics&file=Note"), VaultURI(vault: "Physics", action: .open(file: "Note", path: nil)))
         XCTAssertEqual(uri("obsidian://vault/Physics/Course/Lecture%201"), VaultURI(vault: "Physics", action: .open(file: "Course/Lecture 1", path: nil)))
@@ -52,6 +49,22 @@ final class VaultURITests: XCTestCase {
             let link = try? XCTUnwrap(VaultURI.guideLink(to: file, freshCopy: freshCopy))
             XCTAssertEqual(link.flatMap(VaultURI.init(url:)), VaultURI(vault: nil, action: .guide(file: file, freshCopy: freshCopy)), "\(String(describing: file))")
         }
+    }
+
+    func testTheGuideLinkNamesTheDeviceWhoseGuideItOpens() {
+        for device in GuideDevice.allCases {
+            XCTAssertEqual(uri("graphite://guide?device=\(device.rawValue)"), VaultURI(vault: nil, action: .guide(file: nil, freshCopy: false, device: device)))
+            XCTAssertEqual(VaultURI.guideLink(to: "Start here", device: device).flatMap(VaultURI.init(url:)),
+                           VaultURI(vault: nil, action: .guide(file: "Start here", freshCopy: false, device: device)))
+        }
+        XCTAssertEqual(uri("graphite://guide?device=toaster"), VaultURI(vault: nil, action: .guide(file: nil, freshCopy: false)), "This device's guide.")
+    }
+
+    func testTheModelIdentifierTellsAPhoneThatOpensFromOneThatDoesNot() {
+        XCTAssertEqual(GuideDevice(modelIdentifier: "iPhone19,4", isPhone: true), .iPhoneDuo)
+        XCTAssertEqual(GuideDevice(modelIdentifier: "iPhone18,1", isPhone: true), .iPhone)
+        XCTAssertEqual(GuideDevice(modelIdentifier: "iPad17,3", isPhone: false), .iPad)
+        XCTAssertEqual(GuideDevice(modelIdentifier: "?", isPhone: true), .iPhone)
     }
 
     func testReadsNewNotes() {

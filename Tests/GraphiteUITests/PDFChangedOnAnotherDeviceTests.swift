@@ -6,8 +6,8 @@
  *              keeps the others, their ink and the zoom; a PDF read again whole keeps the zoom.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -169,18 +169,18 @@ final class PDFChangedOnAnotherDeviceTests: XCTestCase {
         XCTAssertFalse(hasChangedSinceTaken)
     }
 
-    func testThePageListAndThumbnailsFollowAReplacedPageAndReadAloudReadsOn() async throws {
+    func testThePageListAndThumbnailsFollowAReplacedPageAndThePagesTextStays() async throws {
         let workspace = try await openedWorkspace()
         let session = try XCTUnwrap(workspace.pdfSession)
         let pageListVersion = session.pageListVersion
-        let readingTextVersion = session.readingTextVersion
+        let pageTextVersion = session.pageTextVersion
 
         try await writeOnTheOtherDevice([.addMarkup(page: 1, markup: highlight())])
         await workspace.checkOpenDocumentsForExternalChanges()
 
         XCTAssertTrue(workspace.pdfSession === session)
         XCTAssertGreaterThan(session.pageListVersion, pageListVersion, "Page lists read the page at its index again.")
-        XCTAssertEqual(session.readingTextVersion, readingTextVersion, "The pages' text did not change.")
+        XCTAssertEqual(session.pageTextVersion, pageTextVersion, "The pages' text did not change.")
     }
 
     // MARK: Read again whole

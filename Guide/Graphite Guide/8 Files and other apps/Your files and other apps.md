@@ -1,7 +1,3 @@
----
-tags:
-  - guide/files
----
 # Your files and other apps
 
 Graphite keeps nothing locked away. Your notes are ordinary files in a folder you choose, so other apps can open them, you can share a folder, and you can bring your notes in from the app you used before.

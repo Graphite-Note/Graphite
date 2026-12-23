@@ -1,7 +1,3 @@
----
-tags:
-  - guide/markdown
----
 # Code
 
 Code goes between three backticks, with the name of its language after the first three, for colours.
@@ -44,4 +40,4 @@ Settings › Editor › **Code Theme** picks the colours: **Obsidian**, **One Mo
 
 **Colours while writing.** Code is coloured in the reading view. While you write, a code block is shown in a plain monospaced font.
 
-To make a code block without typing the backticks: **Insert** › **Code Block** (touch and hold in the text on iPad and iPhone, right-click on the Mac).
+To make a code block without typing the backticks: **Insert** › **Code Block** (⟦iphone ipad duo: touch and hold⟧⟦mac: right-click⟧ in the text).

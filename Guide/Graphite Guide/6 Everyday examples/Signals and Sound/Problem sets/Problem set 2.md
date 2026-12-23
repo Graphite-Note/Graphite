@@ -1,5 +1,4 @@
 ---
-icon: 📝
 course: "[[Signals and Sound]]"
 due: 2026-10-19
 status: done

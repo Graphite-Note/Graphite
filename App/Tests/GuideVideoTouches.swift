@@ -6,8 +6,8 @@
  *              them as they answer a hand, each shown by a dot for the Guide's videos.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -34,6 +34,9 @@ final class GuideVideoTouches {
     private let windows: @MainActor () -> [UIWindow]
     /// The panel shown in the keyboard's place, such as the iPhone's Format panel.
     private let keyboardPanel: @MainActor () -> UIView?
+
+    /// Told where a finger lands, when it does.
+    var onLanding: (@MainActor (CGPoint) -> Void)?
 
     init(scene: UIWindowScene, windows: @escaping @MainActor () -> [UIWindow], keyboardPanel: @escaping @MainActor () -> UIView?) {
         self.scene = scene
@@ -114,6 +117,7 @@ final class GuideVideoTouches {
     private func begin(at point: CGPoint) throws -> Finger {
         guard let window = window(at: point) else { throw GuideVideoError.nothingAtPoint(point) }
         dot.press(at: point)
+        onLanding?(point)
         let finger = Finger(window: window, panelKey: panelKey(at: point))
         finger.panelKey?.isHighlighted = true
         if finger.panelKey == nil { send(.lands, at: point, to: window) }

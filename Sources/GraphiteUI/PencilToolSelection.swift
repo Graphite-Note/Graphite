@@ -5,8 +5,8 @@
  * Description: The tool a canvas draws with, as a value, and the PencilKit tool it becomes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -32,7 +32,7 @@ extension PencilToolSelection {
         switch kind {
         case .ink: preset.inkingTool
         case .eraser: erasesWholeStrokes ? PKEraserTool(.vector) : PKEraserTool(.fixedWidthBitmap, width: CGFloat(eraserWidth))
-        case .lasso, .laser, .readAloud, .text, .textHighlighter: PKLassoTool()
+        case .lasso, .laser, .text, .textHighlighter: PKLassoTool()
         }
     }
 }

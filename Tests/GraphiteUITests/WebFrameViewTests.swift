@@ -63,7 +63,7 @@ final class WebFrameViewTests: XCTestCase {
                                                          index: index, configuration: ReadingConfiguration())
         let frames = build.blocks.compactMap { block -> WebFrameEmbed? in if case .webFrame(_, let frame) = block { frame } else { nil } }
         XCTAssertEqual(frames.map(\.address.absoluteString), ["https://research.cs.wisc.edu/multifacet/amdahl/"])
-        XCTAssertEqual(frames.first?.shownHeight, 900)
+        XCTAssertEqual(frames.first?.shownHeight(columnWidth: 700), 900)
         let texts = build.blocks.compactMap { block -> String? in if case .markdown(_, let text) = block { text } else { nil } }
         XCTAssertFalse(texts.contains { text in text.contains("iframe") }, "The tag is not shown as text.")
         XCTAssertTrue(NotePDFBlocks.markdownTexts(in: try XCTUnwrap(build.blocks.first { block in if case .webFrame = block { true } else { false } }))
@@ -217,6 +217,17 @@ final class WebFrameViewTests: XCTestCase {
         XCTAssertEqual(callouts.count, 2)
         XCTAssertNil(DetachedWidgetPool<Int>.estimatedMegabytes(of: callouts[0]), "A callout holding a frame is not kept off screen.")
         XCTAssertNotNil(DetachedWidgetPool<Int>.estimatedMegabytes(of: callouts[1]))
+    }
+
+    /// A frame with an `aspect-ratio` is as tall as its shape makes it at the column's width, in Live Preview's estimate
+    /// and in the view.
+    func testAnAspectRatioSetsTheBoxsHeight() throws {
+        let line = #"<iframe src="https://example.com/clip" width="1280" style="aspect-ratio: 1280 / 960"></iframe>"#
+        let block = try XCTUnwrap(LivePreviewBlockScanner.blocks(in: line as NSString).first)
+        XCTAssertEqual(LivePreviewBlockHeightEstimate.height(of: block, columnWidth: 640), 488)
+        let frame = try XCTUnwrap(frame(src: "https://example.com/clip", attributes: #"width="1280" style="aspect-ratio: 1280 / 960""#))
+        let hosting = NSHostingView(rootView: WebFrameBlock(frame: frame).environment(\.webFramePresentation, .placeholder).frame(width: 640))
+        XCTAssertEqual(hosting.fittingSize.height, 480, accuracy: 0.5)
     }
 
     // MARK: Where no live page is made

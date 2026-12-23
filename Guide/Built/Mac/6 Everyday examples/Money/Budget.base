@@ -1,0 +1,39 @@
+filters:
+  and:
+    - file.hasTag("month")
+    - file.inFolder("6 Everyday examples/Money/Months")
+formulas:
+  spent: note.rent + note.food + note.transport + note.going_out
+properties:
+  file.name:
+    displayName: Month
+  note.rent:
+    displayName: Rent
+  note.food:
+    displayName: Food
+  note.transport:
+    displayName: Transport
+  note.going_out:
+    displayName: Going out
+  formula.spent:
+    displayName: Spent
+  note.saved:
+    displayName: Saved
+views:
+  - type: table
+    name: Months
+    order:
+      - file.name
+      - rent
+      - food
+      - transport
+      - going_out
+      - formula.spent
+      - saved
+    sort:
+      - property: file.name
+        direction: ASC
+    summaries:
+      food: Average
+      going_out: Average
+      saved: Sum

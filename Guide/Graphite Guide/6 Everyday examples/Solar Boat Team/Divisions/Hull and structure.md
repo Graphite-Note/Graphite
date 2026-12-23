@@ -1,5 +1,4 @@
 ---
-icon: 🛶
 lead: Mira
 members: 6
 meets: Tuesday
@@ -15,7 +14,6 @@ The hull is 6 m long and weighs 58 kg. This year it gets a lighter frame for the
 - [ ] Cut the new panel frame
 - [ ] Weigh the boat with everything on board
 
-> [!tip] 💡
-> Sanding is the job for a first evening: everyone learns it, and the hull always needs it.
+Sanding is the job for a first evening: everyone learns it, and the hull always needs it.
 
 Back to [[Solar Boat Team]].

@@ -5,8 +5,8 @@
  * Description: Compiles every constant regular expression of GraphiteCore, so a malformed pattern fails here.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 21/12/2026
+ * Version: 0.13
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -53,8 +53,6 @@ final class StaticPatternTests: XCTestCase {
         assertEveryCaseCompiles(NoteLinkScannerPattern.self)
         assertEveryCaseCompiles(NotePreviewDocumentPattern.self)
         assertEveryCaseCompiles(PropertyRenamingPattern.self)
-        assertEveryCaseCompiles(ReadAloudDocumentPattern.self)
-        assertEveryCaseCompiles(ReadAloudPronunciationsPattern.self)
         assertEveryCaseCompiles(ReadingInlineHTMLPattern.self)
         assertEveryCaseCompiles(ReadingInlineHTMLStylePattern.self)
         assertEveryCaseCompiles(InlineHTMLStyleTagsPattern.self)
@@ -71,15 +69,6 @@ final class StaticPatternTests: XCTestCase {
         assertEveryCaseCompiles(CalendarTemplateVariablePattern.self)
         assertEveryCaseCompiles(TaskReminderPattern.self)
         assertEveryCaseCompiles(TextColorMarkupPattern.self)
-    }
-
-    /// `numberWithUnit` spells out the unit table; a unit added to one must be added to the other.
-    func testNumberWithUnitPatternSpellsOutEveryUnit() {
-        let symbols = ReadAloudPronunciations.units.keys
-            .sorted { first, second in first.count != second.count ? first.count > second.count : first < second }
-            .map(NSRegularExpression.escapedPattern(for:))
-            .joined(separator: "|")
-        XCTAssertTrue(ReadAloudPronunciationsPattern.numberWithUnit.rawValue.contains("(" + symbols + ")"))
     }
 
     private func assertEveryCaseCompiles<PatternSet: StaticPatternSet>(_ patternSet: PatternSet.Type) {

@@ -3,11 +3,11 @@
  * ------------------------------------------------
  * Layer: Tests
  * Description: Live Preview's own text draws a long inline formula in pieces that wrap after its operators, as the
- *              reading view and tables do, while the cursor, copying and Read Aloud still see one formula (issue #109).
+ *              reading view and tables do, while the cursor and copying still see one formula (issue #109).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -135,7 +135,7 @@ final class UiLivePreviewInlineMathWrappingTests: XCTestCase {
         XCTAssertTrue(try rooms(in: laidOut).isEmpty)
     }
 
-    // MARK: One formula for the cursor, copying and Read Aloud
+    // MARK: One formula for the cursor and copying
 
     func testTheCursorInTheFormulaShowsItsWholeSource() throws {
         let source = Self.paragraph as NSString
@@ -163,14 +163,6 @@ final class UiLivePreviewInlineMathWrappingTests: XCTestCase {
         let copied = try XCTUnwrap(pasteboard.string(forType: .string))
         XCTAssertEqual(copied, Self.paragraph)
         XCTAssertEqual(copied.components(separatedBy: "C_{total}").count, 2, "The formula is copied once.")
-    }
-
-    func testReadAloudReadsTheFormulaAsOneEquation() throws {
-        let source = Self.paragraph as NSString
-        let document = try ReadAloudDocument.markdown(Self.paragraph, mathematicalSpeech: { _ in "an equation" })
-        let equations = document.passages.flatMap(\.spans).filter(\.isEquation)
-        XCTAssertEqual(equations.count, 1)
-        XCTAssertEqual(equations.first?.sourceRange, source.range(of: "$" + Self.longLatex + "$"))
     }
 
     // MARK: Short formulas

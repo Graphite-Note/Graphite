@@ -6,8 +6,8 @@
 #              simulator's screen is recorded, each gesture on its own, and made into a small looping GIF with no sound in the
 #              vault's Attachments/Screenshots folder.
 # Authors: Bahey Shalash
-# Version: 0.3
-# Date: 19/12/2026
+# Version: 0.4
+# Date: 22/12/2026
 #
 # The simulator must be one of your own, and the hosted tests built for it with build-for-testing into the derived data
 # folder given. The test runs through run-hosted-suite-silently.sh, which stops it if the simulator's audio output opens.
@@ -55,11 +55,10 @@ pkill -P "$listener" 2>/dev/null; kill "$listener" 2>/dev/null || true
 for pid_file in "$work"/*.pid(N); do kill -INT "$(cat "$pid_file")" 2>/dev/null || true; done
 if [ -n "${test_status:-}" ]; then echo "The test failed ($test_status): no pictures made." >&2; exit "$test_status"; fi
 
+# The test also plays switching views and writing on a page, which are no longer pictured (section 12).
 # gesture name|picture name|the part of the screen shown (an ffmpeg crop, the whole screen when empty)|width|colours|frames a second
 # The lasso moves the whole selection over the ruled paper, so every frame changes: fewer colours and frames keep it small.
 pictures=(
-  "switching-views|iPad - Switching views||560|96|10"
-  "drawing|iPad - Writing on a page||560|96|10"
   "lasso|iPad - The lasso||560|48|8"
   "pen-colors|iPad - Choosing and arranging colours|crop=iw:ih*0.72:0:0,|640|96|10"
 )

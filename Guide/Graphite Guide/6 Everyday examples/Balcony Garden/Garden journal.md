@@ -1,5 +1,4 @@
 ---
-icon: 📓
 tags:
   - garden
 ---

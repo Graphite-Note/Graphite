@@ -1,12 +1,10 @@
 ---
-icon: 🦺
 tags:
   - team
 ---
 # Safety on the water
 
-> [!danger] 🛑
-> Nobody goes on the boat without a life jacket, and nobody goes on the water alone.
+**Nobody goes on the boat without a life jacket, and nobody goes on the water alone.**
 
 - [ ] A life jacket that fits, checked before each trip
 - [ ] The chase boat on the water before the solar boat

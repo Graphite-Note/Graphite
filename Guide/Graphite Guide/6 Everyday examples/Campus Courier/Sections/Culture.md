@@ -1,5 +1,4 @@
 ---
-icon: 🎭
 editor: Arno
 pages: 4
 tags:
