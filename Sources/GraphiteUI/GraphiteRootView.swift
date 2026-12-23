@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.94
+ * Version: 0.95
  * Date: 23/12/2026
  */
 
@@ -33,9 +33,9 @@ struct GraphiteRootView: View {
     /// `graphite://` links wait until the last vault has reopened.
     @State private var isVaultRestored = false
     @State private var pendingLinks: [URL] = []
-    /// Whether links launched Graphite: it shows what they opened, and What's New waits for the next launch rather
-    /// than covering it (HUNT-433).
-    @State private var opensLinksOfLaunch = false
+    /// Whether the last vault has reopened and the links that launched Graphite, if any, have opened what they point to:
+    /// What's New opens after them, over what they opened.
+    @State private var isLaunchSettled = false
     @State private var opensVaultManagerAfterSettings = false
     @State private var creation: CreationRequest?
     @State private var library = LibraryModel()
@@ -170,9 +170,10 @@ struct GraphiteRootView: View {
         .modifier(LinkPreviewLayer(isEnabled: workspace.preferences.isEnabled(.pagePreview), vault: workspace.linkPreviewVault))
         // Once per device, over the reopened vault or the welcome screen.
         .modifier(firstLaunchWelcomeTour)
-        // Once after an update, in the same launches as the welcome tour (never one that hosts tests), and not over
-        // the file a link that launched Graphite opened.
-        .modifier(AfterUpdateWhatsNew(isReadyToShow: presentsWelcomeTour && !isRestoringVault && !opensLinksOfLaunch))
+        // Once after every update, in the same launches as the welcome tour (never one that hosts tests), and after the
+        // question of which vault takes files opened with Graphite, which a page over the window would keep from showing.
+        .modifier(AfterUpdateWhatsNew(isReadyToShow: presentsWelcomeTour && isLaunchSettled && workspace.openedFilesAwaitingVault == nil,
+                                      opening: workspace.processServices.whatsNewOpening))
         // The settings the views keep with `@AppStorage` are read from the preferences the
         // workspace writes to: the standard ones in the app, a private suite in a hosted run.
         .defaultAppStorage(workspace.deviceDefaults)
@@ -295,8 +296,6 @@ struct GraphiteRootView: View {
                                                choose: { files, vault in Task { await workspace.importOpenedFiles(files, into: vault) } }))
         .task {
             if restoresLastVault { await openVaultOfWindow() }
-            // Set with the end of the restoring, so What's New, decided as it ends, waits for a launch without links.
-            opensLinksOfLaunch = !pendingLinks.isEmpty
             isRestoringVault = false
             showFileListWhenNothingIsOpen()
             // Links that arrived while the last vault reopened, as when one launched Graphite.
@@ -304,6 +303,7 @@ struct GraphiteRootView: View {
             let links = pendingLinks
             pendingLinks = []
             for link in links { await workspace.handle(link) }
+            isLaunchSettled = true
         }
         // A search asked for from anywhere (⇧⌘F, a tag, a link) shows where it happens.
         .onChange(of: workspace.searchFocusRequest) { showSidebar() }

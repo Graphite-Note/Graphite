@@ -5,7 +5,7 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.19
+ * Version: 0.20
  * Date: 23/12/2026
  */
 
@@ -73,6 +73,8 @@ public final class ProcessServices {
     let openVideos = OpenVideos()
     /// The page Settings was last left on, so it opens there again (`SettingsOpening`).
     let settingsPageMemory = SettingsPageMemory()
+    /// Which window opens What's New after an update.
+    let whatsNewOpening = WhatsNewOpening()
     /// Obsidian's list of community themes once loaded, for the Theme page.
     let themeDirectoryCache = ThemeDirectoryCache()
     /// Where the device is, for the maps' location control, shared by every window. It makes no
