@@ -16,14 +16,18 @@ import System
 
 /// A vault whose files are listed.
 struct OpenVault: Sendable {
+    /// The vault's folder itself, never a link to it: the index lists no files through a link, and each vault has one lock.
     let root: URL
+    /// The folder as the caller names it.
+    let namedRoot: URL
     let walk: VaultFolderWalk
 
     /// Where a location is in the vault; nil for one outside it.
     func path(of location: URL) -> VaultPath? {
         // As written first, so a linked folder inside the vault keeps its name there. The vault and the location may also be
         // written through different links (`/tmp` and `/private/tmp`).
-        Self.path(of: location.withoutDotSegments, in: root.withoutDotSegments)
+        Self.path(of: location.withoutDotSegments, in: namedRoot.withoutDotSegments)
+            ?? Self.path(of: location.withoutDotSegments, in: root.withoutDotSegments)
             ?? Self.path(of: location.withoutLinks, in: root.withoutLinks)
     }
 
@@ -86,8 +90,10 @@ struct VaultOpening: Sendable {
             throw Self.noAnswer(for: root)
         }
         if case .failure(let reason) = firstListing { throw Self.refused(root, reason: reason) }
-        let folder = URL(filePath: root.withoutDotSegments.path(percentEncoded: false), directoryHint: .isDirectory)
-        do { return OpenVault(root: folder, walk: try VaultFolderWalk(root: root, access: access)) } catch { throw Self.refused(root, reason: error) }
+        let folder = URL(filePath: root.withoutLinks.path(percentEncoded: false), directoryHint: .isDirectory)
+        do {
+            return OpenVault(root: folder, namedRoot: root, walk: try VaultFolderWalk(root: folder, access: access))
+        } catch { throw Self.refused(root, reason: error) }
     }
 
     static func notInAVault(_ location: URL) -> CommandFailure {

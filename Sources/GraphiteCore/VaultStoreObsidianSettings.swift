@@ -4,10 +4,11 @@
  * Layer: Core
  * Description: The vault's Obsidian settings files in `.obsidian`: `app.json`, property types, bookmarks, Templates,
  *              Daily notes and appearance, each read as Obsidian writes it and saved by merging only what changed.
+ *              They are read beside the store's actor (VaultStoreSettingsReading.swift) and saved on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -16,34 +17,30 @@ import Foundation
 /// meanwhile, so a setting Obsidian changed since Graphite read it is kept.
 extension VaultStore {
     public static let applicationConfigurationPath = ".obsidian/app.json"
-    public static let maximumConfigurationBytes = 1_048_576
 
     /// - Parameter updatesLinksWhenKeyIsAbsent: The value of "Automatically update internal links" while the file does not
     ///   say; see `ObsidianSettings.init(applicationConfigurationData:updatesLinksWhenKeyIsAbsent:)`.
-    public func settings(updatesLinksWhenKeyIsAbsent: Bool = false) throws -> ObsidianSettings {
-        let path = try VaultPath(Self.applicationConfigurationPath)
-        var settings = ObsidianSettings()
-        if try fileExists(path) {
-            settings = try ObsidianSettings(applicationConfigurationData: read(path, maximumBytes: Self.maximumConfigurationBytes).data,
-                                            updatesLinksWhenKeyIsAbsent: updatesLinksWhenKeyIsAbsent)
-        } else {
-            settings.updatesLinksAutomatically = updatesLinksWhenKeyIsAbsent
-        }
-        settingsBaseline = settings
-        return settings
+    public nonisolated func settings(updatesLinksWhenKeyIsAbsent: Bool = false) async throws -> ObsidianSettings {
+        try await readSettingsFile(at: Self.applicationConfigurationPath, as: { configurationData in
+            guard let configurationData else {
+                var settings = ObsidianSettings()
+                settings.updatesLinksAutomatically = updatesLinksWhenKeyIsAbsent
+                return settings
+            }
+            return try ObsidianSettings(applicationConfigurationData: configurationData, updatesLinksWhenKeyIsAbsent: updatesLinksWhenKeyIsAbsent)
+        }, keeping: { record, settings in record.settings = settings })
     }
 
     /// Property types assigned in Obsidian (`.obsidian/types.json`). Missing or unreadable
     /// files mean no assignments, and types are then inferred from values.
-    public func propertyTypes() -> [String: PropertyType] {
-        guard let path = try? VaultPath(Self.propertyTypesPath), (try? fileExists(path)) == true,
-              let snapshot = try? read(path, maximumBytes: Self.maximumConfigurationBytes) else { return [:] }
-        return Self.propertyTypes(inConfiguration: snapshot.data)
+    public nonisolated func propertyTypes() async -> [String: PropertyType] {
+        let assignedTypes = try? await readSettingsFile(at: Self.propertyTypesPath, as: Self.propertyTypes) // Unreadable: none, as above.
+        return assignedTypes ?? [:]
     }
 
-    /// The property types the contents of `.obsidian/types.json` assign.
-    public static func propertyTypes(inConfiguration data: Data) -> [String: PropertyType] {
-        guard let configuration = try? JSONSerialization.jsonObject(with: data) as? [String: Any], // Damaged, it assigns nothing, as in Obsidian.
+    /// The property types the contents of `.obsidian/types.json` assign, none without the file.
+    public static func propertyTypes(configurationData: Data?) throws -> [String: PropertyType] {
+        guard let configurationData, let configuration = try JSONSerialization.jsonObject(with: configurationData) as? [String: Any],
               let assignedTypes = configuration["types"] as? [String: Any] else { return [:] }
         // One assignment that is not a name, as another program may write, leaves the others their types.
         return assignedTypes.compactMapValues { assignedType in (assignedType as? String).flatMap(PropertyType.init(rawValue:)) }
@@ -98,8 +95,8 @@ extension VaultStore {
 
     /// Obsidian's bookmarks (`.obsidian/bookmarks.json`); none when missing, an error when
     /// the file exists and cannot be read.
-    public func bookmarks() throws -> BookmarkList {
-        try BookmarkList(configurationData: configurationData(at: BookmarkList.configurationPath))
+    public nonisolated func bookmarks() async throws -> BookmarkList {
+        try await readSettingsFile(at: BookmarkList.configurationPath, as: BookmarkList.init(configurationData:))
     }
 
     /// Applies `change` to the bookmarks as they are in the file now, so a change made
@@ -126,7 +123,12 @@ extension VaultStore {
 
     /// Obsidian's Templates settings (`.obsidian/templates.json`); defaults when missing, an
     /// error when the file exists and cannot be read.
-    public func templateSettings() throws -> TemplateSettings {
+    public nonisolated func templateSettings() async throws -> TemplateSettings {
+        try await readSettingsFile(at: TemplateSettings.configurationPath, as: TemplateSettings.init(configurationData:))
+    }
+
+    /// The same, read in turn with the store's other work: for a step on the actor that goes on to write by them.
+    func templateSettingsInTurn() throws -> TemplateSettings {
         try TemplateSettings(configurationData: configurationData(at: TemplateSettings.configurationPath))
     }
 
@@ -137,12 +139,12 @@ extension VaultStore {
     /// Obsidian's Daily notes settings (`.obsidian/daily-notes.json`); defaults when missing,
     /// an error when the file exists and cannot be read. The folder for new notes stands in for a folder of their own
     /// only while the vault has it, as in Obsidian.
-    public func dailyNoteSettings() throws -> DailyNoteSettings {
-        var settings = try DailyNoteSettings(configurationData: configurationData(at: DailyNoteSettings.configurationPath))
+    public nonisolated func dailyNoteSettings() async throws -> DailyNoteSettings {
+        var settings = try await readSettingsFile(at: DailyNoteSettings.configurationPath, as: DailyNoteSettings.init(configurationData:))
         settings.folder = folderAsStored(settings.folder) ?? settings.folder
-        let applicationSettings = try? configurationData(at: Self.applicationConfigurationPath).map { data in // Told of by `settings()`.
-            try ObsidianSettings(applicationConfigurationData: data)
-        }
+        let applicationSettings = try? await readSettingsFile(at: Self.applicationConfigurationPath, as: { data in // Told of by `settings()`.
+            try data.map { data in try ObsidianSettings(applicationConfigurationData: data) }
+        })
         if let applicationSettings,
            case .specifiedFolder(let folder) = applicationSettings.newNoteLocation {
             settings.folderForNewNotes = folderAsStored(folder) ?? ""
@@ -152,7 +154,7 @@ extension VaultStore {
 
     /// A folder of the vault spelled as the file system has it, nil when the vault has none there. A disk finds `Daily` by
     /// `daily`, but the vault's own paths are compared letter by letter.
-    private func folderAsStored(_ folder: String) -> String? {
+    private nonisolated func folderAsStored(_ folder: String) -> String? {
         guard !folder.isEmpty, let location = try? VaultPath(folder).url(in: root), // A path outside the vault is no folder of it.
               let values = try? location.resourceValues(forKeys: [.isDirectoryKey, .canonicalPathKey]), // Not there: the vault has none.
               values.isDirectory == true else { return nil }
@@ -170,13 +172,10 @@ extension VaultStore {
 
     /// Obsidian's appearance settings (`.obsidian/appearance.json`); Obsidian's defaults
     /// when the file is missing. Throws when the file is there but is not a JSON object.
-    public func appearance() throws -> ObsidianAppearance {
-        let path = try VaultPath(ObsidianAppearance.configurationPath)
-        let appearance = try fileExists(path)
-            ? try ObsidianAppearance(configurationData: read(path, maximumBytes: Self.maximumConfigurationBytes).data)
-            : ObsidianAppearance()
-        appearanceBaseline = appearance
-        return appearance
+    public nonisolated func appearance() async throws -> ObsidianAppearance {
+        try await readSettingsFile(at: ObsidianAppearance.configurationPath, as: { configurationData in
+            try configurationData.map(ObsidianAppearance.init(configurationData:)) ?? ObsidianAppearance()
+        }, keeping: { record, appearance in record.appearance = appearance })
     }
 
     /// Writes the appearance settings that changed into `.obsidian/appearance.json`,
@@ -186,16 +185,16 @@ extension VaultStore {
     ///   differ from them are written, so a key Obsidian changed since keeps its new value.
     ///   Without them, the settings Graphite last read or saved are the starting point.
     public func saveAppearance(_ appearance: ObsidianAppearance, changedFrom previousAppearance: ObsidianAppearance? = nil) throws {
-        let startingAppearance = previousAppearance ?? appearanceBaseline
+        let startingAppearance = previousAppearance ?? settingsFilesRecord.withLock { record in record.appearance }
         // Without a file, a save that changes nothing has nothing to write.
         if try !fileExists(VaultPath(ObsidianAppearance.configurationPath)), appearance == (startingAppearance ?? ObsidianAppearance()) {
-            appearanceBaseline = appearance
+            settingsFilesRecord.withLock { record in record.appearance = appearance }
             return
         }
         try saveConfiguration(at: ObsidianAppearance.configurationPath) { existingData in
             try appearance.mergedConfigurationData(existingData: existingData, changedFrom: startingAppearance)
         }
-        appearanceBaseline = appearance
+        settingsFilesRecord.withLock { record in record.appearance = appearance }
     }
 
     /// Internal so other Obsidian settings files in Core (community plugins) read the same way.
@@ -217,6 +216,7 @@ extension VaultStore {
         let mergedConfiguration = try merge(existingSnapshot?.data)
         guard mergedConfiguration != existingSnapshot?.data else { return }
         try writer.write(mergedConfiguration, to: url, expecting: existingSnapshot.map { snapshot in .revision(snapshot.revision) } ?? .absent)
+        settingsFilesRecord.withLock { record in record.countSave() }
     }
 
     /// Writes the Graphite settings that changed into `.obsidian/app.json`, preserving
@@ -230,10 +230,10 @@ extension VaultStore {
         let path = try VaultPath(Self.applicationConfigurationPath)
         let url = try path.url(in: root)
         let fileIsThere = try fileExists(path)
-        let startingSettings = previousSettings ?? settingsBaseline
+        let startingSettings = previousSettings ?? settingsFilesRecord.withLock { record in record.settings }
         // Without a file, a save that changes nothing has nothing to write.
         guard fileIsThere || settings != (startingSettings ?? ObsidianSettings()) else {
-            settingsBaseline = settings
+            settingsFilesRecord.withLock { record in record.settings = settings }
             return
         }
         try createDirectory(path.parent)
@@ -242,6 +242,9 @@ extension VaultStore {
         if mergedConfiguration != existingSnapshot?.data {
             try writer.write(mergedConfiguration, to: url, expecting: existingSnapshot.map { snapshot in .revision(snapshot.revision) } ?? .absent)
         }
-        settingsBaseline = settings
+        settingsFilesRecord.withLock { record in
+            record.settings = settings
+            record.countSave()
+        }
     }
 }

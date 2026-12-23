@@ -59,7 +59,7 @@ final class WriteCommandTests: XCTestCase {
         XCTAssertEqual(result.exitCode, .success, result.errorOutput)
         XCTAssertEqual(try text("Home.md", in: vault), "[[New]]\n")
         let realPath = vault.root.resolvingSymlinksInPath().path
-        let privateFolder = URL(filePath: realPath.hasPrefix("/private/") ? realPath : "/private" + realPath)
+        let privateFolder = URL(filePath: realPath.hasPrefix("/private/") ? realPath : "/private" + realPath, directoryHint: .isDirectory)
         let back = await CommandLineTool(currentDirectory: privateFolder, cache: CommandCache(directory: vault.location(of: ".cache")))
             .run(["move", "New.md", "Old.md"])
         XCTAssertEqual(back.exitCode, .success, back.errorOutput)
@@ -98,6 +98,20 @@ final class WriteCommandTests: XCTestCase {
         XCTAssertEqual(allowed.exitCode, .problemsFound)
         XCTAssertTrue(allowed.output.contains("Locked.md"), allowed.output)
         XCTAssertEqual(try text("Home.md", in: vault), "[[New]]")
+    }
+
+    /// The index does not look into a linked folder, whose notes Obsidian shows as part of the vault.
+    func testMoveRefusesWhileANoteInALinkedFolderMayLink() async throws {
+        let vault = try makeVault(["Old name.md": "", "Free.md": ""])
+        let outside = try makeVault(["Linked.md": "[there](Old%20name.md)", "Unrelated.md": "Text"])
+        try FileManager.default.createSymbolicLink(at: vault.location(of: "Shared"), withDestinationURL: outside.root)
+        let refused = await run(["move", "Old name.md", "New.md"], in: vault)
+        XCTAssertEqual(refused.exitCode, .failure)
+        XCTAssertTrue(refused.errorOutput.contains("Shared/Linked.md"), refused.errorOutput)
+        XCTAssertFalse(refused.errorOutput.contains("Unrelated.md"), refused.errorOutput)
+        XCTAssertTrue(exists("Old name.md", in: vault))
+        let unlinked = await run(["move", "Free.md", "Renamed.md"], in: vault)
+        XCTAssertEqual(unlinked.exitCode, .success, unlinked.errorOutput)
     }
 
     func testMoveRefusesWhatWouldGoWrong() async throws {

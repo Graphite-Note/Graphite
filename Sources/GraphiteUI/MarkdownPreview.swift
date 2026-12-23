@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.135
- * Date: 22/12/2026
+ * Version: 0.136
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -1069,6 +1069,7 @@ final class ReadingPosition {
             guard blockLocations != oldValue else { return }
             let identifiers = Set(blockLocations.map(\.blockIdentifier))
             blockFrames = blockFrames.filter { identifier, _ in identifiers.contains(identifier) }
+            blockRoomAbove = blockRoomAbove.filter { identifier, _ in identifiers.contains(identifier) }
             partFrames = partFrames.filter { identifier, _ in identifiers.contains(identifier) }
             partBaselines = partBaselines.filter { identifier, _ in identifiers.contains(identifier) }
             blockBaselines = blockBaselines.filter { identifier, _ in identifiers.contains(identifier) }
@@ -1147,19 +1148,23 @@ final class ReadingPosition {
     /// Each block's frame in the reading view's coordinates, as last laid out, for the
     /// blocks the lazy stack holds.
     private var blockFrames: [String: CGRect] = [:]
+    /// The empty room each block's frame begins with: a heading's space above it, which is no part of its text.
+    private var blockRoomAbove: [String: CGFloat] = [:]
     /// The order the frames were last reported in. A block on screen reports at every scroll
     /// step; one the lazy stack let go without a word keeps an old frame and an old number.
     private var blockReportNumbers: [String: Int] = [:]
     private var lastReportNumber = 0
 
-    func record(_ frame: CGRect, ofBlock identifier: String) {
+    func record(_ frame: CGRect, roomAbove: CGFloat = 0, ofBlock identifier: String) {
         blockFrames[identifier] = frame
+        blockRoomAbove[identifier] = roomAbove
         lastReportNumber += 1
         blockReportNumbers[identifier] = lastReportNumber
     }
 
     func forget(_ identifier: String) {
         blockFrames[identifier] = nil
+        blockRoomAbove[identifier] = nil
         partFrames[identifier] = nil
         partBaselines[identifier] = nil
         blockReportNumbers[identifier] = nil
@@ -1264,8 +1269,11 @@ final class ReadingPosition {
             guard let frame = blockFrames[location.blockIdentifier] else { return [] }
             // A run of Markdown by its parts, when they told where they are: the run as a whole would join its paragraphs.
             guard let parts = partFrames[location.blockIdentifier], !parts.isEmpty else {
-                return [NoteViewSpan(location: location.noteOffset, top: frame.minY - visibleTop, bottom: frame.maxY - visibleTop, isText: location.isText,
-                                     firstBaseline: location.isText ? blockBaselines[location.blockIdentifier].map(Double.init) : nil)]
+                // From the block's text on: a heading whose room above it is under the top edge is whole, and the one read.
+                let roomAbove = blockRoomAbove[location.blockIdentifier] ?? 0
+                let firstBaseline = location.isText ? blockBaselines[location.blockIdentifier].map { baseline in Double(baseline - roomAbove) } : nil
+                return [NoteViewSpan(location: location.noteOffset, top: frame.minY + roomAbove - visibleTop, bottom: frame.maxY - visibleTop,
+                                     isText: location.isText, firstBaseline: firstBaseline)]
             }
             return partSpans(of: parts, baselines: partBaselines[location.blockIdentifier] ?? [:], blockTop: frame.minY)
         }
@@ -2139,7 +2147,8 @@ struct ReadingBlocksView: View {
             blockView(for: entry)
                 .padding(.top, spacing[entry.block.id]?.top ?? 0)
                 .padding(.bottom, spacing[entry.block.id]?.bottom ?? 0)
-                .modifier(ReadingBlockPositionReporter(blockIdentifier: entry.block.id, positions: blockPositions))
+                .modifier(ReadingBlockPositionReporter(blockIdentifier: entry.block.id, positions: blockPositions,
+                                                       roomAbove: spacing[entry.block.id]?.top ?? 0))
         }
     }
 
@@ -2363,13 +2372,15 @@ private struct ReadingCallout<Content: View>: View {
 private struct ReadingBlockPositionReporter: ViewModifier {
     let blockIdentifier: String
     let positions: ReadingPosition?
+    /// The empty room the block's frame begins with (`ReadingHeadingSpacing`).
+    let roomAbove: CGFloat
 
     func body(content: Content) -> some View {
         if let positions {
             content.onGeometryChange(for: CGRect.self) { geometry in
                 geometry.frame(in: .named(ReadingCoordinateSpace.name))
             } action: { frame in
-                positions.record(frame, ofBlock: blockIdentifier)
+                positions.record(frame, roomAbove: roomAbove, ofBlock: blockIdentifier)
             }
             // Its first line's baseline, measured in its own coordinates, which do not move as it scrolls
             // (`NoteViewSpan.firstBaseline`): a view of no size stands on it.

@@ -48,7 +48,7 @@ struct VaultChecker: Sendable {
         let typesLocation = root.appending(path: VaultStore.propertyTypesPath)
         switch access.contents(ofFileAt: typesLocation, maximumBytes: VaultStore.maximumConfigurationBytes) {
         case .success(let data):
-            declaredTypes = VaultStore.propertyTypes(inConfiguration: data)
+            declaredTypes = (try? VaultStore.propertyTypes(configurationData: data)) ?? [:] // Damaged, it assigns nothing, as in Obsidian.
             configurationDiagnostic = nil
         case .failure(let reason):
             declaredTypes = [:]

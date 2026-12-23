@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: links, backlinks, bases, the graph, tags, properties, note icons and the map's places are quicker (section 1, 2026-12-22). Typing in list items and callouts no longer reads the whole note (section 2). Since then the graph's filters and layout, the file tree's filter and lists sorted by name are quicker too, and the first scan of a vault takes about a third of the time; what is left is in section 3.
+Status: links, backlinks, bases, the graph, tags, properties, note icons and the map's places are quicker (section 1, 2026-12-22). Typing in list items and callouts no longer reads the whole note (section 2). Typing in a long note with accents costs what it does in English (section 4). Search and the quick switcher take a third to a half of the time in a vault of 100,000 notes (section 5), and a vault that opens reads its settings files at once (section 6). Since then the graph's filters and layout, the file tree's filter and lists sorted by name are quicker too, and the first scan of a vault takes about a third of the time; what is left is in section 3.
 
 ## Request
 
@@ -86,3 +86,58 @@ Issue: [#490](https://github.com/Graphite-Note/Graphite/issues/490)
 - [x] Most of what was left of a first scan went on writing, and two fifths of that on ending each batch of 64 files: every commit writes the pages it changed to SQLite's log, much the same ones each time.
   Done 2026-12-22: a batch holds up to 256 files (4 MB of text at most, as before) and SQLite empties its log at 8,000 pages during a scan (`VaultIndex.maximumBatchFileCount`, `VaultIndexCheckpoints`). For 8,000 notes on the disk 2.9 to 3.3 s became 2.2 to 2.4 s, and 5.6 to 7.3 s became 4.2 to 5.8 s on a busier Mac (`GraphiteBenchmarks scan 8000`, Release, in turns). The peak of memory rose from 27 to 33 MB, the log on the disk can reach 32 MB instead of 16, and the index takes in a note saved during the scan after 29 and 31 ms instead of 24 and 15 (median; at most 183 instead of 85 ms, on the busy Mac). Not timed on an iPhone or iPad. Tests: `ScanBatchesTests`.
 - [ ] A base over the whole vault that no filter narrows holds 60 to 70 MB of loaded notes.
+
+## 4. Typing in long notes with accents
+
+Issue: [#518](https://github.com/Graphite-Note/Graphite/issues/518)
+
+- [x] A key in a long note that holds an accent, a dash or an emoji compared the whole note with itself about five times (Observation, the session, autosave twice, the word count), each time by Swift's `==`, which normalizes a text of the text view from its start when it holds more than ASCII.
+  Done 2026-12-22: `ExactText` compares the characters as they are, and the session's text, its observers and both editors use it. One comparison of 118,800 characters with accents in every line: 13.1 ms became less than 0.001 ms when a letter was added, 13.9 ms became 0.05 ms when both are the same (Release, on the Mac, median of 20); in English both took a few microseconds and still do. A key at the end of a note of 1,500 parts with accents in each, until the main thread is free: 51 to 76 ms became 9 to 13 ms, as in the same note in English (iPad simulator, Release, medians of 30 keys, four runs of each in turns on a busy Mac). A note rewritten with its accents spelled the other way (`é` as one character or as two) now counts as changed and is saved; it did not. The rest of what the engine does with a note was timed with and without accents (17 steps, 96,000 characters): nothing else stands out; the most is styling the whole note, 25.6 ms and 32.4 ms, and Live Preview's blocks, 9.8 and 15.2 ms. Tests: `ExactTextTests`, `EditingContinuityTests.testAKeyInALongNoteWithAccentsCostsWhatItDoesInEnglish` (iPad simulator).
+
+## 5. Search and the quick switcher in a large vault
+
+Issue: [#521](https://github.com/Graphite-Note/Graphite/issues/521)
+
+- [x] A search read the name of every file twice, once for the files that lead and once for the results, each time in `files`, whose rows hold everything else the index knows of a file. Words found in the text were matched to it one file at a time.
+  Done 2026-12-22: the names are read once, in their own index (`SearchedNames`), a word in the text is looked up once, and what they find is joined as sets of one bit a file (`SearchRowSet`, `SearchRowPlan`); a page is then read in the order of the results (`SearchCandidates`). Tags, paths, folders, properties, regular expressions and text without word breaks still go through `SearchSQLCompiler`, and so does a search of words that are each in more than 1,000 names, which finds a page soon. When more than 1,000 names match, the 20 that lead are ordered by their folded names, so names of one length no longer come with capitals first. The times are in the table below. Tests: `SearchRowPlanTests` (34 searches against the rows of their SQL condition, pages in every order in a vault of 1,300 notes, the files that lead among many), `IndexSearchFixTests`, `SearchRankingAndOrderTests`, `SearchSyntaxTests`.
+- [x] The quick switcher read `files` at every key too, sorted every match and folded what was typed once for each name.
+  Done 2026-12-22: `QuickSwitcherNames` reads the index on names, starting with the names that begin with what was typed: when those fill the 3,000 that are ranked, no other name is read. `FuzzyMatcher.PreparedQuery` folds the query once. Tests: `QuickSwitcherNamesTests` (every name `FuzzyMatcher` accepts, with its score; the exact and the shortest names among 3,200 that start with the letter), `QuickSwitcherTests`, `IndexSearchFixTests`.
+- [x] Looking for several words in the folders as well (round 10 of the Mac bug hunt) read every row of `files`, for every path with the letters in order.
+  Done 2026-12-22: it reads the index on paths, for the paths that hold each word in one piece, and so do queries with a `/`. In turns with cfe55859 on a busy Mac `lec 4242` took 18 to 25 ms instead of 30 to 48. Tests: `QuickSwitcherNamesTests` (words with accents and capitals in folders, only one kind of file, a query with a `/`), `IndexSearchFixTests`; all 322 index tests.
+
+- [x] A regular expression was tried at every character of every note by ICU, the slowest search left.
+  Done 2026-12-23: the longest run of ASCII characters that every match holds, such as `Lecture 9` in `/Lecture 9\d+/`, is looked for in the note's bytes first (`RegularExpressionRequiredText`), and only a note that holds it goes to ICU; `line:`, `block:`, `section:` and `task:` with a pattern leave out the same notes. `/Lecture 9\d+/`, which a tenth of the notes hold in part, took 23 ms instead of 226 in 30,000 notes and 102 ms instead of 721 in 100,000 (medians of 10, Release, both builds at the same moment on a busy Mac). A pattern without such a run (`/\d+/`), with a choice at its top level (`/cat|dog/`) or with inline options takes as long as before. A note with a character that folds to ASCII letters (`ß`, `ﬁ`, the Kelvin sign) always goes to ICU. Tests: `RegularExpressionRequiredTextTests` (4,000 made-up patterns against ICU's answers), `IndexSearchFixTests`; all index tests. Not timed on an iPhone or iPad.
+
+`GraphiteBenchmarks 100000`, Release, on the Mac, medians of 10 in milliseconds, both builds at the same moment so that they share the Mac. The first pair ran on a quiet Mac and before the search for a word in every name was added to the benchmark; the other column is the range of two later pairs on a busy one:
+
+| Search | Before | After | Before, busy | After, busy |
+|---|---|---|---|---|
+| A word no note has | 20.7 | 4.0 | 33 to 35 | 7 |
+| `file:` with such a word | 11.2 | 3.6 | 18 to 19 | 6 to 7 |
+| A phrase few notes have | 29.6 | 5.4 | 49 to 51 | 9 |
+| A phrase every note has | 18.2 | 10.4 | 33 to 34 | 17 to 18 |
+| A word in every name and note | not run | not run | 25 to 27 | 16 to 18 |
+| `-` with a word every note has | 26.5 | 12.1 | 45 | 19 to 21 |
+| `OR`, one word in every note and one in none | 7.9 | 10.9 | 13 to 14 | 18 to 19 |
+| `path:` and a word | 8.2 | 8.8 | 14 to 15 | 13 to 15 |
+| `line:` with two words | 34.4 to 34.6 | 10.1 to 10.5 | 59 to 62 | 18 to 19 |
+| A regular expression | 380 | 375 | 658 to 674 | 639 to 663 |
+| Quick switcher, `l` | 29.3 | 12.9 | 36 to 44 | 22 to 25 |
+| Quick switcher, `lec 4242` | 14.3 | 7.7 | 21 to 25 | 14 |
+| Quick switcher, a name no file has | 12.8 | 5.9 | 18 to 23 | 10 to 11 |
+
+The table compares with 960c6723, before round 10 made `lec 4242` look into the folders too. Only the `OR` is slower: it now reads the names, which it did not need to fill its first page. Not timed on an iPhone or iPad.
+
+## 6. The settings files read as a vault opens
+
+Issue: [#522](https://github.com/Graphite-Note/Graphite/issues/522)
+
+- [x] Opening a vault read eight settings files one after another, in turns on the vault's store, and the first note waited behind the templates, daily notes, shortcuts and bookmarks for its fonts. A file that iCloud still downloads held up all that came after it, and the file list was asked for only once the index was open.
+  Done 2026-12-22: each file is read beside the store's turns, on a thread of its own (`VaultStore.readSettingsFile`), and all at once; the first note waits, 150 ms at most as before, for `appearance.json` and `app.json` alone (`WorkspaceModel.startReadingVaultSettings`), and the root is listed while the index opens. A reading that a save overtakes is made again, so a setting saved meanwhile is kept (`SettingsFilesRecord`). Nine such files took 11 to 15 ms at once and 19 to 36 ms one after another (Mac). The whole start of the app was not timed with and without it. The files are not read through `readTogether`: its coordination opens them on the one queue Foundation has for coordinated access, and a file still being downloaded then kept every other file of the app from being read or closed, which `VaultSwitchQueueTests` caught. Tests: `VaultStoreSettingsReadingTests` (a file still awaited holds up neither a note nor another settings file, a reading overtaken by a save is made again, a save starts from what was read), `WorkspaceSettingsReadingTests` (the note, its fonts and the file list with the bookmarks still in iCloud), `VaultSwitchQueueTests`.
+
+## 7. What a key rebuilds around the editor
+
+Issue: [#524](https://github.com/Graphite-Note/Graphite/issues/524)
+
+- [ ] A key typed in a note rebuilt the note's pane, its toolbar and the editor on the Mac and the iPhone. Since 454a370c (2026-12-02) the note's name above the page read the whole text to know whether its first heading is that name, and so followed every change of it. On the Mac, SwiftUI's work was a third of a key in a list item (samples of a Release build).
+  Built 2026-12-23: `MarkdownSession.openingHeading` changes only when the note's opening heading does, and `InlineTitleVisibility.isName` compares that with the note's name. The editors answer `sizeThatFits` with the room they are offered; SwiftUI had Auto Layout measure the text view with every table, formula and picture in it, 8 % of a key. On the Mac the "…" of a section is a button only once the section is folded. Tests: `PhoneNoteHeaderTests.testTypingTellsNoOneThatFollowsTheOpeningHeadingUntilThatChanges`. Open: timed against the build before, on the Mac and the iPhone.

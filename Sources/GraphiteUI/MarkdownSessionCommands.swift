@@ -54,7 +54,7 @@ extension MarkdownSession {
         let properties = (try? MarkdownSemantics.parse(frontmatter).frontmatter).flatMap { yaml in NoteProperties.parse(yaml) } ?? [] // None: a new key.
         let position = NoteFrontmatterArrangement.coverPosition(verticalFocus, in: properties)
         let editedText = try BasePropertyEditing.settingProperty(position.key, to: position.value, in: text, declaredTypes: declaredPropertyTypes)
-        if editedText != text { text = editedText }
+        if !editedText.isExactly(text) { text = editedText }
     }
 
     /// Adds a property from the note's menu or the command palette: the Properties panel opens a new property's name
@@ -97,7 +97,7 @@ extension MarkdownSession {
                 editedText = try BasePropertyEditing.settingProperty(key, to: nil, in: editedText, declaredTypes: declaredPropertyTypes)
             }
         }
-        if editedText != text { text = editedText }
+        if !editedText.isExactly(text) { text = editedText }
     }
 
     /// Source mode's Add Property: an empty line at the end of the frontmatter, made when the note has none, with the

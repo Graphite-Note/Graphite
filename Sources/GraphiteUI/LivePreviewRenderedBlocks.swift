@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.42
- * Date: 22/12/2026
+ * Version: 0.43
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -782,7 +782,7 @@ final class LivePreviewRenderedBlocks {
     static func rootView(for entry: LivePreviewBlockEntry, environment: LivePreviewEnvironment, accentHex: String, colorScheme: ColorScheme?,
                          revealSource: @escaping () -> Void, reportHeight: @escaping (CGFloat) -> Void,
                          sourceEditing: RenderedBlockSourceEditing? = nil, currentLocation: (@MainActor () -> Int?)? = nil) -> RenderedBlockRoot {
-        let accent = Color.graphiteAccent(hex: accentHex) ?? .accentColor
+        let accent = GraphitePreferences.accentColor(forHex: accentHex)
         let widget = LivePreviewWidgetView(block: entry.block, environment: environment, revealSource: revealSource, reportHeight: reportHeight,
                                            sourceEditing: entry.block.editsSourceInItsView ? sourceEditing : nil,
                                            currentLocation: currentLocation)

@@ -11,21 +11,37 @@ public enum FuzzyMatcher {
         public let matchedRanges: [Range<Int>]
     }
 
+    /// A query folded once, to be matched against many candidates.
+    public struct PreparedQuery: Sendable {
+        let characters: [Character]
+        /// The same characters as bytes, when all are ASCII.
+        let asciiBytes: [UInt8]?
+
+        public init(_ query: String) {
+            characters = FuzzyMatcher.foldedQueryCharacters(query)
+            asciiBytes = FuzzyMatcher.asciiBytes(of: characters)
+        }
+    }
+
     /// The match of `query` in `candidate`, ignoring case and accents, or nil.
     ///
     /// Both are compared as folded characters, each candidate character giving all of its
     /// folded characters (`ß` gives `ss`, `ﬁ` gives `fi`), so a name matches itself.
     public static func match(_ query: String, in candidate: String) -> Match? {
-        let queryCharacters = foldedQueryCharacters(query)
-        guard !queryCharacters.isEmpty else { return Match(score: 0, matchedRanges: []) }
+        match(PreparedQuery(query), in: candidate)
+    }
+
+    /// The match of a query prepared once for many candidates, as `match(_:in:)` finds it.
+    public static func match(_ query: PreparedQuery, in candidate: String) -> Match? {
+        guard !query.characters.isEmpty else { return Match(score: 0, matchedRanges: []) }
         // Most names are ASCII. Their bytes fold and classify without Foundation or Unicode
         // property lookups, which dominate the cost of scoring thousands of names per
         // keystroke; results are the same as the general path's. `\r` is excluded because
         // `\r\n` is one Character, and the general path counts it once.
-        if let queryBytes = asciiBytes(of: queryCharacters), candidate.utf8.allSatisfy({ byte in byte < 0x80 && byte != 0x0D }) {
+        if let queryBytes = query.asciiBytes, candidate.utf8.allSatisfy({ byte in byte < 0x80 && byte != 0x0D }) {
             return asciiMatch(queryBytes, in: Array(candidate.utf8))
         }
-        return unicodeMatch(queryCharacters, in: candidate)
+        return unicodeMatch(query.characters, in: candidate)
     }
 
     private static func asciiBytes(of characters: [Character]) -> [UInt8]? {

@@ -73,8 +73,9 @@ struct MoveCommand: Sendable {
         let lock = try await VaultLock.acquire(for: vault.root, tool: tool)
         defer { withExtendedLifetime(lock) {} }
         let (paths, revision) = try checkedPaths(from: source, to: destination, vault: vault, options: options)
-        let operations = try await operations(for: vault)
-        let plan = try await operations.linkUpdates(forMoving: paths.source, to: paths.destination)
+        let (operations, index) = try await operations(for: vault)
+        var plan = try await operations.linkUpdates(forMoving: paths.source, to: paths.destination)
+        plan.notesNotChecked += try await NotesOutsideTheIndex(vault: vault, access: tool.access).mayLink(toAnyOf: plan.moves.keys, index: index)
         let plannedMove = PlannedMove(source: paths.source, destination: paths.destination, revision: revision, plan: plan)
         if options.isDryRun { return try result(of: plannedMove, report: nil, vault: vault, options: options) }
         guard plannedMove.isComplete || allowsIncomplete, !plan.hasNameThatBreaksWikilinks else { throw Self.incomplete(plan) }
@@ -108,20 +109,23 @@ struct MoveCommand: Sendable {
     }
 
     /// The vault's index in the command's own cache, brought up to date with what is on the disk now.
-    private func operations(for vault: OpenVault) async throws -> VaultFileOperations {
+    private func operations(for vault: OpenVault) async throws -> (operations: VaultFileOperations, index: VaultIndex) {
         let live = CloudFileStatus.live
         let cloudFileStatus = CloudFileStatus(isNotDownloaded: live.isNotDownloaded, isDatalessPlaceholder: live.isDatalessPlaceholder,
                                               requestDownload: { _ in })
         let index = try VaultIndex.openRebuildingIfDamaged(databaseURL: tool.cache.indexLocation(of: vault.root), cloudFileStatus: cloudFileStatus)
         _ = try await index.reconcile(root: vault.root)
-        return VaultFileOperations(store: VaultStore(root: vault.root), index: index, cloudFileStatus: cloudFileStatus, downloadsLinkingNotes: false)
+        let store = VaultStore(root: vault.root)
+        return (VaultFileOperations(store: store, index: index, cloudFileStatus: cloudFileStatus, downloadsLinkingNotes: false), index)
     }
 
     private static func incomplete(_ plan: LinkUpdatePlan) -> CommandFailure {
         var lines = ["Nothing was moved, as these notes would keep links to the old path:"]
         let failures = plan.notesNotUpdated.sorted { firstNote, secondNote in firstNote.key < secondNote.key }
         lines += failures.map { note, failure in "  \(note.rawValue): \(failure.explanation)" }
-        lines += plan.notesNotChecked.map { note in "  \(note.rawValue): it could not be read, so whether it links there is not known" }
+        lines += plan.notesNotChecked.map { note in
+            "  \(note.rawValue): it may link there, but could not be read or is in a linked folder, where links are not rewritten"
+        }
         // A Wikilink that cannot hold the name is broken by the move for certain, which no option allows.
         if !plan.hasNameThatBreaksWikilinks { lines.append("--allow-incomplete moves anyway and leaves those links as they are.") }
         return CommandFailure(lines.joined(separator: "\n"))
@@ -145,7 +149,7 @@ struct MoveCommand: Sendable {
             "\(isMoved ? "Updated" : "Would update") \(note.path): \(note.changedLinkCount) link\(note.changedLinkCount == 1 ? "" : "s")."
         }
         text += document.notesNotUpdated.map { note in "Not updated: \(note.path), as \(note.reason)." }
-        text += document.notesNotChecked.map { note in "Not checked: \(note), which could not be read." }
+        text += document.notesNotChecked.map { note in "Not checked: \(note), which may link there but could not be read or is in a linked folder." }
         let isIncomplete = !document.notesNotUpdated.isEmpty || !document.notesNotChecked.isEmpty
         return try ChangeOutput.result(document, text: text, options: options, exitCode: isIncomplete ? .problemsFound : .success)
     }

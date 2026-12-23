@@ -79,7 +79,7 @@ Would move Lecture 3.md to Course/Sampling.md.
 Would update Home.md: 2 links.
 ```
 
-Without `--dry-run` it moves the file or folder and rewrites the links in the style they were written in. It refuses when a note could not be read or rewritten, since its links would then be left behind, and lists such notes. `--allow-incomplete` moves anyway and exits with 1.
+Without `--dry-run` it moves the file or folder and rewrites the links in the style they were written in. It refuses when a note could not be read or rewritten, since its links would then be left behind, and lists such notes. Notes in a linked folder (a symbolic link) are listed too when they hold the name of what moves, as their links are not rewritten. `--allow-incomplete` moves anyway and exits with 1.
 
 The first move in a vault builds an index in `~/Library/Caches/graphite-command-line`, later ones bring it up to date. That folder can be deleted at any time.
 

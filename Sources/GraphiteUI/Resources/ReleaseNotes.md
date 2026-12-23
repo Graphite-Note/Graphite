@@ -2,6 +2,14 @@
 
 ## 1.0.3
 
+### 2026-12-23 02:46
+
+- Fixed: Typing on in a table cell after a short pause no longer replaces what you typed, and the cell stays open.
+- Changed: Search and the quick switcher are quicker in large vaults, most of all searches with a /pattern/.
+- Changed: Typing in a long note with accents, dashes or emoji is as quick as in plain English.
+- Changed: A settings file iCloud is still downloading no longer holds up opening a vault.
+- Fixed: Switching from the reading view to Live Preview keeps a heading at the top in place.
+
 ### 2026-12-22 21:31
 
 - Changed: New daily notes go into the folder for new notes when no folder is set for them, as in Obsidian. Daily notes at the top of the vault are still found.
