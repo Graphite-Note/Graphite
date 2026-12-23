@@ -243,7 +243,9 @@ def make_clip(site, topic, device, recording, commit, contact_sheet=None):
 
 def page(clip):
     """The page a note shows in a frame: the clip with the system's controls and its poster, nothing else. It has no script, and
-    its policy lets it load only its own clip and poster, from its own site. Nothing of the clip is loaded before Play."""
+    its policy lets it load only its own clip and poster, from its own site. Graphite's frames load nothing of a clip before the
+    tap on Play. WebKit then never loads one with `preload="none"`, and keeps a `poster` over the playing video, so the poster
+    is the video's background."""
     title = html.escape(f"{clip['title']}, on {DEVICE_NAMES[clip['device']]}")
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -256,11 +258,11 @@ def page(clip):
 <style>
 :root {{ color-scheme: light dark; }}
 html, body {{ height: 100%; margin: 0; background: Canvas; }}
-video {{ display: block; width: 100%; height: 100%; object-fit: contain; }}
+video {{ display: block; width: 100%; height: 100%; object-fit: contain; background: url("{clip['device']}.jpg") center / contain no-repeat; }}
 </style>
 </head>
 <body>
-<video controls muted playsinline preload="none" width="{clip['width']}" height="{clip['height']}" poster="{clip['device']}.jpg" aria-label="{title}, a silent video of {round(clip['seconds'])} seconds">
+<video controls muted playsinline preload="metadata" width="{clip['width']}" height="{clip['height']}" aria-label="{title}, a silent video of {round(clip['seconds'])} seconds">
 <source src="{clip['device']}.mp4" type="video/mp4">
 </video>
 </body>

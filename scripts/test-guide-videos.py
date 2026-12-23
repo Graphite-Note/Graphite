@@ -111,8 +111,11 @@ class GuideVideosTests(unittest.TestCase):
 
     def test_a_clips_page_has_controls_and_a_poster_and_no_script_or_other_site(self):
         page = videos.page({"topic": "your-first-note", "device": "iphone", "title": "Bold & \"big\"", "seconds": 21.4, "width": 720, "height": 1566})
-        self.assertIn("<video controls muted playsinline preload=\"none\"", page)
-        self.assertIn('poster="iphone.jpg"', page)
+        # Graphite's frames load no video before a tap, and with "none" WebKit then never fetches it.
+        self.assertIn("<video controls muted playsinline preload=\"metadata\"", page)
+        # And there it leaves a `poster` over the video that plays.
+        self.assertNotIn("poster=", page)
+        self.assertIn('background: url("iphone.jpg")', page)
         self.assertIn('src="iphone.mp4"', page)
         self.assertNotIn("<script", page)
         self.assertNotIn("autoplay", page)
