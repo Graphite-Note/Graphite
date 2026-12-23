@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.99
- * Date: 22/12/2026
+ * Version: 0.100
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -306,7 +306,7 @@ struct MarkdownPane: View {
     /// the note opens with a heading that is its name, which then names it once.
     private var inlineTitle: String? {
         guard workspace.showsInlineTitle else { return nil }
-        let isNameOnlyHeading = SettingsDevice.current != .pad && InlineTitleVisibility.openingHeadingRepeats(session.path.stem, in: session.text)
+        let isNameOnlyHeading = SettingsDevice.current != .pad && InlineTitleVisibility.isName(session.path.stem, openingHeading: session.openingHeading)
         return isNameOnlyHeading ? nil : session.path.stem
     }
 
@@ -1069,8 +1069,8 @@ private struct AutosaveDriver: View {
 
     var body: some View {
         Color.clear
-            .onChange(of: session.text) { _, _ in textDidChange() }
-            .task(id: session.text) {
+            .onChange(of: session.exactText) { _, _ in textDidChange() }
+            .task(id: session.exactText) {
                 await session.autosave(after: .milliseconds(900)) { delay in try await Task.sleep(for: delay) }
             }
     }
@@ -1177,7 +1177,7 @@ private struct WordCountDisplay: ViewModifier {
         @Binding var countedPath: VaultPath?
 
         var body: some View {
-            Color.clear.task(id: isShown ? NoteTextSource(path: session.path, text: session.text) : nil) {
+            Color.clear.task(id: isShown ? NoteTextSource(path: session.path, text: session.exactText) : nil) {
                 guard isShown else { return }
                 // The first count, when the note opens, does not wait for a pause.
                 if counts != nil, countedPath == session.path {
@@ -1214,7 +1214,7 @@ private struct WordCountDisplay: ViewModifier {
 /// for the path it was read of, so a renamed note, or a copy with the same text, has to be read again.
 struct NoteTextSource: Equatable {
     let path: VaultPath
-    let text: String
+    let text: ExactText
 }
 
 /// A note's words and characters as Obsidian's status bar counts them: after the frontmatter,

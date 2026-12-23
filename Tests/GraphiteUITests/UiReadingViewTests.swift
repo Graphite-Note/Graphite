@@ -5,8 +5,8 @@
  * Description: The reading view's build and drawing of a note: properties, links, embeds, tasks, math and the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -939,6 +939,33 @@ final class UiReadingViewTests: XCTestCase {
         XCTAssertEqual(shown.identifier, paragraph.blockIdentifier)
         XCTAssertEqual(shown.fractionDown, 0.5, accuracy: 0.001)
         XCTAssertEqual(position.block(containing: offset(of: "## Next"))?.identifier, readingBuild.blocks[3].id)
+    }
+
+    /// The room above a heading is part of its block. With that room under the top edge the heading shows whole: it is the
+    /// line read, and a switch to the editor keeps it, not the paragraph below it.
+    func testAHeadingWithOnlyItsRoomUnderTheTopEdgeIsKeptThroughASwitch() throws {
+        let position = ReadingPosition()
+        position.blockLocations = [ReadingBlockLocation(blockIdentifier: "heading", noteOffset: 100, lineNoteOffsets: [], isText: true),
+                                   ReadingBlockLocation(blockIdentifier: "paragraph", noteOffset: 110, lineNoteOffsets: [], isText: true)]
+        position.visibleTop = 50
+        position.visibleHeight = 600
+        position.verticalOffset = 900
+        // 24 points of room, then a line whose baseline is 21 points down it, drawn 1 point under the edge.
+        position.record(CGRect(x: 0, y: 27, width: 700, height: 50), roomAbove: 24, ofBlock: "heading")
+        position.recordFirstBaseline(45, ofBlock: "heading")
+        position.record(CGRect(x: 0, y: 94, width: 700, height: 60), ofBlock: "paragraph")
+        position.recordFirstBaseline(15, ofBlock: "paragraph")
+        let snapshot = try XCTUnwrap(position.switchSnapshot())
+        XCTAssertEqual(snapshot.spans.first, NoteViewSpan(location: 100, top: 1, bottom: 27, firstBaseline: 21))
+        // The editor's heading is 26 points tall with its baseline 20 down, its paragraph farther below than the reading view's.
+        let editorSpans = [NoteViewSpan(location: 100, top: 300, bottom: 326, firstBaseline: 20), NoteViewSpan(location: 110, top: 360, bottom: 420, firstBaseline: 15)]
+        let distance = try XCTUnwrap(NoteViewSwitchPlacement.scrollDistance(showing: snapshot, incomingSpans: editorSpans))
+        XCTAssertEqual(distance, 298, accuracy: 0.001, "The heading's baseline, 22 points under the edge, stays there")
+        // Its letters cut by the edge: the paragraph is the one read.
+        position.record(CGRect(x: 0, y: 14, width: 700, height: 50), roomAbove: 24, ofBlock: "heading")
+        position.record(CGRect(x: 0, y: 81, width: 700, height: 60), ofBlock: "paragraph")
+        let scrolled = try XCTUnwrap(position.switchSnapshot())
+        XCTAssertEqual(try XCTUnwrap(NoteViewSwitchPlacement.scrollDistance(showing: scrolled, incomingSpans: editorSpans)), 329, accuracy: 0.001)
     }
 }
 
