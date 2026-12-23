@@ -6,17 +6,19 @@
  *              and the window scene it closes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
 
 /// Closes the window that offers it: present only on the iPad while the app has another window (`WindowSessions`), so
 /// the menu bar, the More menu and the command palette show Close Window exactly when it can close one. The Mac's File
-/// menu closes its windows through AppKit.
-struct WindowClosing {
+/// menu closes its windows through AppKit. It always closes the same window, so any two values are equal and views that
+/// read it do not update needlessly.
+struct WindowClosing: Equatable {
     let closeWindow: () -> Void
+    static func == (leftClosing: WindowClosing, rightClosing: WindowClosing) -> Bool { true }
 }
 
 extension EnvironmentValues {

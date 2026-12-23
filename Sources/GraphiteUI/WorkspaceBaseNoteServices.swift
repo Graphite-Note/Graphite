@@ -2,18 +2,55 @@
  * File: WorkspaceBaseNoteServices.swift
  * -------------------------------------
  * Layer: UI
- * Description: The open vault's services for bases that link notes and make new ones: link format, search, templates,
- *              property types and opening a new note.
+ * Description: Makes and opens the open vault's bases, and gives those that link notes and make new ones their services:
+ *              link format, search, templates, property types and opening a new note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
 extension WorkspaceModel {
+    /// A new `.base` file with Obsidian's default: one table view of the whole vault.
+    func createBase(named name: String, in directory: VaultPath? = nil, opens: Bool = true) async {
+        guard let store else { return }
+        do {
+            if let problem = FileNameRules.problem(with: name, isNote: false) { throw GraphiteError.unavailable(problem) }
+            let directory = newFileDirectory(directory)
+            try await store.createDirectory(directory)
+            let path = try await store.uniquePath(directory: directory, stem: name, extension: "base")
+            _ = try await store.save(Data("views:\n  - type: table\n    name: Table\n".utf8), at: path, expecting: .absent)
+            guard store === self.store else { return } // Another vault opened meanwhile: the new file is in the one left.
+            refreshIndex(for: [path])
+            if opens { await open(path) }
+            await showInListings(path)
+        } catch { errorMessage.report(error) }
+    }
+
+    /// What bases inside `note` need to run; nil when Bases are turned off or no vault is open.
+    func baseEmbedContext(for note: VaultPath) -> BaseEmbedContext? {
+        guard preferences.isEnabled(.bases), let store, let index else { return nil }
+        return BaseEmbedContext(store: store, index: index, embeddingNote: note, contentVersion: indexVersion, contentChange: lastIndexChange,
+            isIndexComplete: isIndexUsable,
+                                open: { [weak self] path in Task { await self?.open(path) } },
+                                filesChanged: { [weak self] paths in self?.filesSavedOutsideEditors(paths) },
+                                openBase: { [weak self] basePath, viewName in Task { await self?.openBase(basePath, viewName: viewName) } },
+                                modelCache: embeddedBaseModelCache, noteServices: baseNoteServices)
+    }
+
+    /// Opens a `.base` file at the named view, as `[[Books.base#Gallery]]` and an embedded
+    /// base's Open Base ask. A nil or unknown name shows the base's first view.
+    @discardableResult
+    func openBase(_ path: VaultPath, viewName: String?, placement: TabPlacement = .currentTab, takesFocus: Bool = true) async -> UUID? {
+        guard let tabID = await open(path, placement: placement, takesFocus: takesFocus) else { return nil }
+        let requestedViewName = viewName.flatMap { name in name.isEmpty ? nil : name }
+        document(for: tabID).baseViewRequest = requestedViewName.map { name in BaseViewRequest(path: storedPath(for: path), viewName: name) }
+        return tabID
+    }
+
     /// What bases need to link and make notes in the open vault; nil when Bases are off or no vault is open.
     var baseNoteServices: BaseNoteServices? {
         guard preferences.isEnabled(.bases), index != nil, store != nil else { return nil }

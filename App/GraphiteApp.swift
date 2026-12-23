@@ -18,10 +18,17 @@ struct GraphiteApp: App {
     /// What every window shares (the preferences, the vault list, the add-on packs), built
     /// once here; each window builds its own workspace over it.
     private let processServices: ProcessServices
+    #if os(iOS)
+    /// The vault used last, read while SwiftUI makes the first window (`LastVaultReading`).
+    private let lastVaultReading: LastVaultReading?
+    #endif
 
     init() {
         launchMode = LaunchMode(arguments: ProcessInfo.processInfo.arguments, environment: ProcessInfo.processInfo.environment)
         processServices = ProcessServices.make(for: launchMode)
+        #if os(iOS)
+        lastVaultReading = LastVaultReading.start(for: launchMode, processServices: processServices)
+        #endif
         // Hang and crash reports, and a record of any freeze, in Library/Diagnostics.
         if launchMode.startsDiagnostics { GraphiteDiagnostics.start() }
         // The getting-started tour's popovers (TipKit); a launch that hosts tests shows none.
@@ -41,7 +48,8 @@ struct GraphiteApp: App {
         WindowGroup(id: GraphiteWindow.identifier, for: GraphiteWindowContent.self) { $windowContent in
             // A launch argument opens the voice measuring screen instead; see NeuralVoiceBenchmarkScreen.
             if NeuralVoiceBenchmarkScreen.isRequested { NeuralVoiceBenchmarkScreen() } else {
-                GraphiteWindowScene(processServices: processServices, launchMode: launchMode, windowContent: $windowContent)
+                GraphiteWindowScene(processServices: processServices, launchMode: launchMode, lastVaultReading: lastVaultReading,
+                                    windowContent: $windowContent)
             }
         }
             // No default size here, unlike the Mac: iPadOS 27 took it as the window's

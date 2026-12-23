@@ -5,8 +5,8 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 21/12/2026
+ * Version: 0.15
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -173,6 +173,39 @@ final class VaultOverviewModel {
             }
         } catch is CancellationError {
         } catch { workspace.errorMessage.report(error) }
+    }
+}
+
+/// What a sidebar panel lists, as far as the vault decides it: another value has the panel load its list again.
+struct SidebarPanelContents: Equatable {
+    let panel: SidebarPanel
+    let contentVersion: Int
+    let propertyTypesVersion: Int
+    let vaultIdentifier: UUID?
+}
+
+extension WorkspaceModel {
+    func sidebarContents(of panel: SidebarPanel) -> SidebarPanelContents {
+        SidebarPanelContents(panel: panel, contentVersion: panel.reloadVersion(indexVersion: indexVersion, structureVersion: structureVersion),
+                             propertyTypesVersion: propertyTypesVersion, vaultIdentifier: currentVaultIdentifier)
+    }
+}
+
+/// Loads what the shown panel lists, again when the vault's index or the panel's settings change. A modifier of its own,
+/// so that neither an index version nor the setting updates the sidebar: a view with an `@AppStorage` property is updated
+/// each time its parent is, whether the setting changed or not.
+struct SidebarPanelLoading: ViewModifier {
+    let contents: () -> SidebarPanelContents
+    let load: (_ showsNestedTags: Bool) async -> Void
+    @AppStorage(SidebarPanelSettingKey.showsNestedTags) private var showsNestedTags = true
+
+    private struct Request: Equatable {
+        let contents: SidebarPanelContents
+        let showsNestedTags: Bool
+    }
+
+    func body(content: Content) -> some View {
+        content.task(id: Request(contents: contents(), showsNestedTags: showsNestedTags)) { await load(showsNestedTags) }
     }
 }
 
