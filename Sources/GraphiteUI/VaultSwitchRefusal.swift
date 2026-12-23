@@ -2,10 +2,11 @@
  * File: VaultSwitchRefusal.swift
  * ------------------------------
  * Layer: UI
- * Description: Why a window keeps its vault open when another one is chosen, in words for the person.
+ * Description: Why a window keeps its vault open when another one is chosen, and why a vault stays in the vault list,
+ *              in words for the person.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 
@@ -28,6 +29,18 @@ enum VaultSwitchRefusal: LocalizedError, Equatable {
         case .notebookImportIsRunning: "Wait for the notebook import to finish, or stop it, before switching vaults."
         case .notionImportIsRunning: "Wait for the Notion import to finish, or stop it, before switching vaults."
         case .settingsSheetIsOpen: "Finish or cancel what is open in Settings before switching vaults."
+        }
+    }
+}
+
+/// Why a vault cannot be removed from the vault list.
+enum VaultRemovalRefusal: LocalizedError, Equatable {
+    /// Another window has the vault open.
+    case openInAnotherWindow
+
+    var errorDescription: String? {
+        switch self {
+        case .openInAnotherWindow: "This vault is open in another window. Close it there before removing it from the list."
         }
     }
 }

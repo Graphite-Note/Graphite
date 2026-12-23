@@ -112,9 +112,10 @@ public enum MyPaperTemplateBuilder {
         return try pdfData(drawing: embeddedImage, orientation: orientation)
     }
 
-    /// JPEG and PNG go into a PDF as they are; any other type is stored as JPEG.
+    /// JPEG and PNG go into a PDF as they are; any other type is stored as JPEG, unless it has transparency, which a JPEG
+    /// shows black where the page is to show white.
     private static func embeddable(_ image: CGImage, of typeIdentifier: String) throws -> CGImage {
-        if typeIdentifier == UTType.jpeg.identifier || typeIdentifier == UTType.png.identifier { return image }
+        if typeIdentifier == UTType.jpeg.identifier || typeIdentifier == UTType.png.identifier || PictureFileEncoding.hasClearPart(image) { return image }
         let converted = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(converted, UTType.jpeg.identifier as CFString, 1, nil) else {
             throw MyPaperTemplateError.notDrawn

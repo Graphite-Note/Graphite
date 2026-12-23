@@ -28,6 +28,14 @@ final class ParserNestingLimitsTests: XCTestCase {
         XCTAssertTrue(MarkdownNesting.exceedsSafeDepth(String(repeating: " ", count: 64) + "- x"), "32 levels of indentation and the marker make 33.")
     }
 
+    func testMarkdownIndentationInAQuoteCountsAsOutsideOne() {
+        XCTAssertFalse(MarkdownNesting.exceedsSafeDepth("> " + String(repeating: " ", count: 60) + "- x"), "The quote, 30 levels and the marker make 32.")
+        XCTAssertTrue(MarkdownNesting.exceedsSafeDepth("> " + String(repeating: " ", count: 62) + "- x"), "One level more makes 33.")
+        let nestedList = (0..<60).map { level in "> " + String(repeating: "  ", count: level) + "- item" }.joined(separator: "\n")
+        XCTAssertTrue(MarkdownNesting.exceedsSafeDepth(nestedList))
+        XCTAssertFalse(MarkdownNesting.exceedsSafeDepth("> " + String(repeating: " ", count: 80) + "text"), "Text indented far is code, not nested lists.")
+    }
+
     func testMarkdownDepthIsTheDeepestLineNotTheSum() {
         let shallowLines = Array(repeating: String(repeating: "> ", count: 20) + "x", count: 5).joined(separator: "\n")
         XCTAssertFalse(MarkdownNesting.exceedsSafeDepth(shallowLines))

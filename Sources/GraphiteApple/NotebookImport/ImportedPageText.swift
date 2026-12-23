@@ -5,8 +5,8 @@
  * Description: Puts a page's imported typed text on its PDF page as Graphite text boxes, and flows Notability's text from page to page.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -17,7 +17,8 @@ import NotebookImport
 /// Puts a page's imported text on its PDF page as Graphite text boxes (`PDFEdit.addTextBox`), over its pictures and
 /// ink: Goodnotes' text boxes, sticky notes and older text boxes where the plan places them, and the part of
 /// Notability's flowing text this page holds (`ImportedFlowingTextPlacement`). Each linked run gets its `/Link`
-/// annotation with the box. A box with no text is not written; one that cannot be placed is counted.
+/// annotation with the box. A box with no text is not written, unless a fill shows it (an empty sticky note);
+/// one whose text cannot be read or that cannot be placed is counted.
 enum ImportedPageText {
     /// What became of a page's text.
     struct Placed: Equatable {
@@ -42,7 +43,11 @@ enum ImportedPageText {
             let text = ImportedTextRuns(importedBox.content)
             placed.fontsReplacedRunCount += text.fontsReplacedRunCount
             placed.stylesNotKeptRunCount += text.stylesNotKeptRunCount
-            guard !text.isEmpty else { continue }
+            guard !text.isUnreadable else {
+                placed.notPlacedCount += 1
+                continue
+            }
+            guard !text.isEmpty || importedBox.fillColor != nil else { continue }
             let style = PDFTextBoxStyle(alignment: text.alignment, fillColor: importedBox.fillColor.map(textColor), padding: importedBox.padding)
             placed.add(place(text.runs, style: style, origin: importedBox.origin, width: importedBox.width, height: importedBox.height,
                              rotationRadiansClockwise: importedBox.rotationRadiansClockwise, onPageAt: pageIndex, of: document, coordinates: coordinates))
@@ -121,6 +126,12 @@ struct ImportedFlowingTextPlacement {
 
     var hasTextLeft: Bool { pending.map { pending in !pending.runs.isEmpty } ?? false }
 
+    /// The part of the text that waits which a page this high will hold; the text goes on waiting.
+    func runsOnNextPage(height: Double) -> [PDFTextRun] {
+        var placementAfterThePage = self
+        return placementAfterThePage.takeRuns(fittingHeight: height)
+    }
+
     /// Starts the text a plan's page carries; text still waiting from an earlier page is replaced (a plan starts it only
     /// on its first page).
     mutating func start(_ flowingText: ImportedFlowingText) -> ImportedPageText.Placed {
@@ -139,19 +150,25 @@ struct ImportedFlowingTextPlacement {
 
     /// Places on the page the lines that fit below `top` (page points from the page's top), and keeps the rest.
     mutating func placeLines(onPageAt pageIndex: Int, of document: PDFDocument, pageSize: CGSize, top: Double) throws -> ImportedPageText.Placed {
-        guard var current = pending, !current.runs.isEmpty, let page = document.page(at: pageIndex) else { return ImportedPageText.Placed() }
+        guard let current = pending, !current.runs.isEmpty, let page = document.page(at: pageIndex) else { return ImportedPageText.Placed() }
         let coordinates = try PageCoordinates(cropBox: page.bounds(for: .cropBox), overlaySize: pageSize)
-        let availableHeight = Double(pageSize.height) - top
-        let style = PDFTextBoxStyle(alignment: .left, padding: 0)
-        let fittingLength = Self.fittingLength(of: current.runs, width: current.width, height: availableHeight, style: style)
+        let onPage = takeRuns(fittingHeight: Double(pageSize.height) - top)
+        guard !onPage.isEmpty else { return ImportedPageText.Placed() }
+        return ImportedPageText.place(onPage, style: Self.style, origin: CGPoint(x: current.left, y: top), width: current.width, height: nil,
+                                      rotationRadiansClockwise: 0, onPageAt: pageIndex, of: document, coordinates: coordinates)
+    }
+
+    private static let style = PDFTextBoxStyle(alignment: .left, padding: 0)
+
+    /// Takes the lines that fit `height` off the text; the rest waits for the next page.
+    fileprivate mutating func takeRuns(fittingHeight height: Double) -> [PDFTextRun] {
+        guard var current = pending, !current.runs.isEmpty else { return [] }
+        let fittingLength = Self.fittingLength(of: current.runs, width: current.width, height: height, style: Self.style)
         let (fittingRuns, rest) = PDFTextRun.split(current.runs, atUTF16Offset: fittingLength)
         current.runs = rest
         pending = current
         // The page's end is the line break: kept, it would be an empty line below the page's last one.
-        let onPage = rest.isEmpty ? fittingRuns : Self.droppingTrailingLineBreak(of: fittingRuns)
-        guard !onPage.isEmpty else { return ImportedPageText.Placed() }
-        return ImportedPageText.place(onPage, style: style, origin: CGPoint(x: current.left, y: top), width: current.width, height: nil,
-                                      rotationRadiansClockwise: 0, onPageAt: pageIndex, of: document, coordinates: coordinates)
+        return rest.isEmpty ? fittingRuns : Self.droppingTrailingLineBreak(of: fittingRuns)
     }
 
     /// The UTF-16 units of the runs that fit `height` in whole lines; at least the first line, so a line taller than a
@@ -190,5 +207,35 @@ struct ImportedFlowingTextPlacement {
             start += length
         }
         return offset
+    }
+}
+
+/// The flowing text as it will lie on the pages whose paper is being chosen, before any page is written on. It is laid out
+/// only up to a page that asks, which one without its own background does.
+struct ImportedFlowingTextAhead {
+    private var placement = ImportedFlowingTextPlacement()
+    /// The text the notebook starts, until a page asks for it.
+    private var textNotLaidOut: ImportedFlowingText?
+    /// The room for text on each page since the last that asked.
+    private var pageHeights: [Double] = []
+
+    mutating func add(pageOf plan: ImportedPagePlan) {
+        if let flowingText = plan.flowingText {
+            textNotLaidOut = flowingText
+            pageHeights = []
+        }
+        pageHeights.append(Double(plan.sizeInPoints.height) - (plan.flowingText?.top ?? 0))
+    }
+
+    /// Asked at most once for each page.
+    mutating func runsOnTheLastPage() -> [PDFTextRun] {
+        if let flowingText = textNotLaidOut {
+            _ = placement.start(flowingText)
+            textNotLaidOut = nil
+        }
+        var runs: [PDFTextRun] = []
+        for height in pageHeights { runs = placement.takeRuns(fittingHeight: height) }
+        pageHeights = []
+        return runs
     }
 }

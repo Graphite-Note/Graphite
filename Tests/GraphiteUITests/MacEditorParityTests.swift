@@ -5,8 +5,8 @@
  * Description: The Mac note editor does what the iPad's does: lists, Tab, pairs, code fences, folds, the note's name, and clicks that act on release.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 27/11/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -294,7 +294,27 @@ final class MacEditorParityTests: XCTestCase {
         editor.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
         editor.coordinator.positionFoldButtons(in: editor.textView)
         XCTAssertEqual(editor.coordinator.foldButtons.shownCount, 2)
-        XCTAssertEqual(editor.textView.subviews.filter { subview in subview is NSButton }.count, 4, "A chevron and an ellipsis for each.")
+        XCTAssertEqual(editor.textView.subviews.filter { subview in subview is NSButton }.count, 2, "A chevron for each open section, and no ellipsis.")
+    }
+
+    /// The "…" after a header is made as its section is folded, and hidden while it is open again.
+    func testAFoldedLineShowsItsEllipsisUntilItIsUnfolded() async throws {
+        let editor = try await foldingEditor()
+        func shownEllipsisCount() -> Int {
+            editor.textView.layoutSubtreeIfNeeded()
+            editor.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            editor.coordinator.positionFoldButtons(in: editor.textView)
+            return editor.textView.subviews.count { subview in (subview as? NSButton)?.title == "\u{2026}" && !subview.isHidden }
+        }
+        XCTAssertEqual(shownEllipsisCount(), 0)
+        for _ in 0..<2 {
+            editor.session.foldAll()
+            editor.coordinator.applyFolds(in: editor.textView)
+            XCTAssertEqual(shownEllipsisCount(), 2)
+            editor.session.unfoldAll()
+            editor.coordinator.applyFolds(in: editor.textView)
+            XCTAssertEqual(shownEllipsisCount(), 0)
+        }
     }
 
     /// The text view overrides `scrollWheel(with:)`, which turns AppKit's responsive
@@ -492,6 +512,25 @@ final class MacEditorParityTests: XCTestCase {
             turnRunLoop(0.01)
         }
         return (try XCTUnwrap(nil as MarkdownMacTextView?, "SwiftUI did not make the editor within 20 s."), session, host)
+    }
+
+    /// The editor's update during a composition read no text, so SwiftUI no longer followed it: what another window or
+    /// device wrote afterwards was not shown, until something else updated the note's pane.
+    func testAChangeFromElsewhereIsShownAfterAnAccentWasComposed() async throws {
+        let (textView, session, host) = try await showRealEditor(text: "caf", configuration: EditorConfiguration())
+        textView.setSelectedRange(NSRange(location: 3, length: 0))
+        textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        host.layoutSubtreeIfNeeded()
+        turnRunLoop()
+        textView.insertText("é", replacementRange: textView.markedRange())
+        host.layoutSubtreeIfNeeded()
+        turnRunLoop()
+        XCTAssertEqual(session.text, "café")
+
+        session.text = "café\nfrom another window"
+        let deadline = Date.now.addingTimeInterval(5)
+        while textView.string != session.text, Date.now < deadline { host.layoutSubtreeIfNeeded(); turnRunLoop(0.02) }
+        XCTAssertEqual(textView.string, "café\nfrom another window")
     }
 
     /// Turning spell checking off reaches a note already open.

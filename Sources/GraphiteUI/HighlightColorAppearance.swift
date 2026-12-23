@@ -6,8 +6,8 @@
  *              and as a swatch in the keyboard's keys and the menus.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -19,8 +19,7 @@ import AppKit
 #endif
 
 extension HighlightColor {
-    /// The system colour of the highlight, which follows light and dark appearance. Blue is the system's light blue:
-    /// Read Aloud marks the word being read in the system blue, and a blue highlight is never to be taken for it.
+    /// The system colour of the highlight, which follows light and dark appearance. Blue is the system's light blue.
     var swatch: PlatformColor {
         switch self {
         case .red: .systemRed

@@ -31,7 +31,4 @@ public enum FixtureFolders {
 
     /// The Mac and iPad application's property lists.
     public static let applicationFolder = repositoryRoot.appendingPathComponent("App", isDirectory: true)
-
-    /// The voice manifest the app ships.
-    public static let shippedNeuralVoiceManifest = repositoryRoot.appendingPathComponent("Sources/GraphiteVoices/Resources/NeuralVoices.json")
 }

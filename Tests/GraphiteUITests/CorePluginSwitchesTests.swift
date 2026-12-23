@@ -6,8 +6,8 @@
  *              Aloud migration.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -16,7 +16,7 @@ import GraphiteTestSupport
 
 /// Which core plugins are on: each plugin's default, what Settings changes in the two
 /// recorded lists (`GraphiteDisabledCorePlugins` and `GraphiteEnabledCorePlugins`, `ST-04`),
-/// and that a fresh device starts with Read Aloud off and every other plugin on.
+/// and that a fresh device starts with the plugins that are off by default off and every other one on.
 @MainActor
 final class CorePluginSwitchesTests: XCTestCase {
     private var device: IsolatedWorkspaceDevice!
@@ -29,54 +29,44 @@ final class CorePluginSwitchesTests: XCTestCase {
         device = nil
     }
 
-    func testAFreshDeviceHasReadAloudThePostgreSQLMirrorCalendarCopyAndMathSnippetsOffAndEveryOtherPluginOn() {
+    func testAFreshDeviceHasThePostgreSQLMirrorCalendarCopyAndMathSnippetsOffAndEveryOtherPluginOn() {
         let preferences = device.makeServices().preferences
 
-        XCTAssertFalse(preferences.isEnabled(.readAloud))
         XCTAssertFalse(preferences.isEnabled(.postgreSQLMirror))
         XCTAssertFalse(preferences.isEnabled(.calendarCopy))
         XCTAssertFalse(preferences.isEnabled(.mathSnippets))
-        for plugin in CorePlugin.allCases where ![.readAloud, .postgreSQLMirror, .calendarCopy, .mathSnippets].contains(plugin) {
+        for plugin in CorePlugin.allCases where ![.postgreSQLMirror, .calendarCopy, .mathSnippets].contains(plugin) {
             XCTAssertTrue(preferences.isEnabled(plugin), "\(plugin.rawValue) is on until it is turned off.")
         }
     }
 
-    func testBuildingTheServicesOfAFreshDeviceRecordsThatTheMigrationRan() {
-        XCTAssertNil(device.defaults.object(forKey: "GraphiteEnabledCorePlugins"))
-
-        _ = device.makeServices()
-
-        XCTAssertEqual(device.defaults.stringArray(forKey: "GraphiteEnabledCorePlugins"), [])
-        XCTAssertNil(device.defaults.object(forKey: "GraphiteDisabledCorePlugins"), "The migration records nothing as turned off.")
-    }
-
-    func testOnlyReadAloudThePostgreSQLMirrorCalendarCopyAndMathSnippetsAreOffByDefault() {
+    func testOnlyThePostgreSQLMirrorCalendarCopyAndMathSnippetsAreOffByDefault() {
         let offByDefault = CorePlugin.allCases.filter { plugin in !plugin.isEnabledByDefault }
 
-        XCTAssertEqual(offByDefault, [.readAloud, .calendarCopy, .postgreSQLMirror, .mathSnippets],
+        XCTAssertEqual(offByDefault, [.calendarCopy, .postgreSQLMirror, .mathSnippets],
                        "The mirror sends notes to a server, and Calendar Copy writes the person's calendars, only once the person turns them on.")
     }
 
-    func testTurningReadAloudOnStoresItInTheEnabledListAndAnotherLaunchReadsItBack() {
+    func testTurningMathSnippetsOnStoresItInTheEnabledListAndAnotherLaunchReadsItBack() {
         let preferences = device.makeServices().preferences
 
-        preferences.setEnabled(.readAloud, true)
+        preferences.setEnabled(.mathSnippets, true)
 
-        XCTAssertEqual(device.defaults.stringArray(forKey: "GraphiteEnabledCorePlugins"), ["readAloud"])
-        XCTAssertEqual(device.defaults.stringArray(forKey: "GraphiteDisabledCorePlugins"), [], "Read Aloud is never recorded as turned off.")
-        XCTAssertTrue(preferences.isEnabled(.readAloud))
-        XCTAssertTrue(GraphitePreferences(defaults: device.defaults).isEnabled(.readAloud))
+        XCTAssertEqual(device.defaults.stringArray(forKey: "GraphiteEnabledCorePlugins"), ["mathSnippets"])
+        XCTAssertEqual(device.defaults.stringArray(forKey: "GraphiteDisabledCorePlugins"), [], "Math Snippets is never recorded as turned off.")
+        XCTAssertTrue(preferences.isEnabled(.mathSnippets))
+        XCTAssertTrue(GraphitePreferences(defaults: device.defaults).isEnabled(.mathSnippets))
     }
 
-    func testTurningReadAloudOffAgainRemovesItFromTheEnabledList() {
+    func testTurningMathSnippetsOffAgainRemovesItFromTheEnabledList() {
         let preferences = device.makeServices().preferences
-        preferences.setEnabled(.readAloud, true)
+        preferences.setEnabled(.mathSnippets, true)
 
-        preferences.setEnabled(.readAloud, false)
+        preferences.setEnabled(.mathSnippets, false)
 
         XCTAssertEqual(device.defaults.stringArray(forKey: "GraphiteEnabledCorePlugins"), [])
         XCTAssertEqual(device.defaults.stringArray(forKey: "GraphiteDisabledCorePlugins"), [], "Off is its default, so nothing is recorded as turned off.")
-        XCTAssertFalse(GraphitePreferences(defaults: device.defaults).isEnabled(.readAloud))
+        XCTAssertFalse(GraphitePreferences(defaults: device.defaults).isEnabled(.mathSnippets))
     }
 
     func testAPluginThatIsOnByDefaultTurnedOffIsStoredInTheDisabledListOnly() {
@@ -89,19 +79,20 @@ final class CorePluginSwitchesTests: XCTestCase {
         XCTAssertFalse(GraphitePreferences(defaults: device.defaults).isEnabled(.graph))
     }
 
-    func testAnUnknownPluginInTheEnabledListIsIgnored() {
-        device.defaults.set(["aPluginThatWasRemoved", "readAloud"], forKey: "GraphiteEnabledCorePlugins")
+    /// Read Aloud left Graphite on 2026-12-22; a device that had it on still lists it.
+    func testAPluginThatWasRemovedIsIgnoredInTheEnabledList() {
+        device.defaults.set(["readAloud", "mathSnippets"], forKey: "GraphiteEnabledCorePlugins")
 
         let switches = CorePluginSwitches(storedIn: device.defaults)
 
-        XCTAssertEqual(switches.turnedOn, [.readAloud])
+        XCTAssertEqual(switches.turnedOn, [.mathSnippets])
         XCTAssertEqual(switches.turnedOff, [])
     }
 
-    func testAnEnabledListWithOnlyAnUnknownPluginLeavesReadAloudOff() {
+    func testAnEnabledListWithOnlyAnUnknownPluginLeavesThePluginsOffByDefaultOff() {
         device.defaults.set(["aPluginThatWasRemoved"], forKey: "GraphiteEnabledCorePlugins")
 
-        XCTAssertFalse(GraphitePreferences(defaults: device.defaults).isEnabled(.readAloud))
+        XCTAssertFalse(GraphitePreferences(defaults: device.defaults).isEnabled(.mathSnippets))
     }
 
     func testAPluginOnByDefaultListedAsEnabledStaysOnAndTurningItOffRemovesItFromThatList() {

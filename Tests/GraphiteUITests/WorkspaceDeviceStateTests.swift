@@ -193,8 +193,10 @@ final class WorkspaceDeviceStateTests: XCTestCase {
         device.defaults.set(Data("{}".utf8), forKey: "GraphiteDocumentPlaces." + removedIdentifier.uuidString)
         workspace.processServices.graphColorGroups.addGroup(toVault: removedIdentifier)
         device.defaults.set(Data("{}".utf8), forKey: "graphColorGroups." + removedIdentifier.uuidString + ".unreadable")
+        device.defaults.set(Data("{}".utf8), forKey: "GraphiteWrittenFolderIcons." + removedIdentifier.uuidString)
+        device.defaults.set(Data("{}".utf8), forKey: "GraphiteMirroredVaultCopy." + removedIdentifier.uuidString)
         let remembered = ["GraphiteExpandedFolders", "GraphiteRecentFiles", "GraphiteTabLayout", "GraphiteCommunityPluginsTurnedOn", "GraphiteDocumentPlaces",
-                          "graphColorGroups"]
+                          "graphColorGroups", "GraphiteWrittenFolderIcons", "GraphiteMirroredVaultCopy"]
         for prefix in remembered { XCTAssertNotNil(device.defaults.object(forKey: key(prefix, removedIdentifier)), prefix) }
         let otherVault = try makeVault()
         try await workspace.openFolderAsVault(otherVault)

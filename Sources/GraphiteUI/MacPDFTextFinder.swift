@@ -7,8 +7,8 @@
  *              over the pages, whose field it puts the keyboard in.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -39,8 +39,9 @@ final class PDFSearchTurns {
 /// it is typed in, every match is highlighted, and the match shown is selected, so Tools ›
 /// Annotate can mark it. Finding writes nothing: neither the PDF nor its history changes.
 ///
-/// PDFKit's own asynchronous find does the searching (`PDFDocument.beginFindString`). It runs
-/// on the main thread in short slices and posts each match as it is found, and
+/// PDFKit's own asynchronous find does the searching (`PDFDocument.beginFindStrings`, with each of the text's
+/// `PDFFindWordings`), and the matches that go on over a line's end are added as each page is done
+/// (`PDFFindLineEnds`). It runs on the main thread in short slices and posts each match as it is found, and
 /// `cancelFindString` posts the end of the find before it returns, so a cancelled search never
 /// delivers a match later (measured, Docs/Mac-PDF-find-todo.md decision 1). Observers exist only
 /// while there is text to find.
@@ -67,6 +68,9 @@ final class MacPDFTextFinder {
     @ObservationIgnored private let view: () -> PDFView?
     @ObservationIgnored private var matches: [PDFSelection] = []
     @ObservationIgnored private var matchPageIndexes: [Int] = []
+    /// The matches of the page being searched, which PDFKit gives wording by wording; taken in the order of the page's
+    /// text once the page is done.
+    @ObservationIgnored private var matchesOnSearchedPage: [PDFSelection] = []
     /// The page in view when the search began: the first match shown is on it or after it.
     @ObservationIgnored private var startingPageIndex = 0
     /// How many matches the pages show highlighted; doubled each time, so a search of many
@@ -76,8 +80,9 @@ final class MacPDFTextFinder {
     @ObservationIgnored private var findObserver: PDFFindObserver?
     /// Another side's search took this one's turn (`PDFSearchTurns`): it goes on when the document's find has ended.
     @ObservationIgnored private var isWaitingForTurn = false
-    /// How many of the matches found next are already known, from the part of the search before it was interrupted.
-    @ObservationIgnored private var knownMatchesToSkip = 0
+    /// How many pages, from the first, have all their matches taken: a search that goes on after it was interrupted finds
+    /// theirs again.
+    @ObservationIgnored private var searchedPageCount = 0
     @ObservationIgnored private let turns: PDFSearchTurns
     /// The find bar's search field, which ⌘F puts the keyboard in.
     @ObservationIgnored private weak var searchField: NSSearchField?
@@ -183,10 +188,11 @@ final class MacPDFTextFinder {
         let isFindRunningHere = progress == .searching && !isWaitingForTurn
         progress = .idle
         isWaitingForTurn = false
-        knownMatchesToSkip = 0
+        searchedPageCount = 0
         if document.isFinding, isFindRunningHere { document.cancelFindString() }
         deselectShownMatch()
         matches = []
+        matchesOnSearchedPage = []
         matchPageIndexes = []
         matchCount = 0
         currentMatchIndex = nil
@@ -204,15 +210,15 @@ final class MacPDFTextFinder {
             turns.isMakingRoom = false
         }
         progress = .searching
-        document.beginFindString(query, withOptions: Self.compareOptions)
+        document.beginFindStrings(PDFFindWordings.wordings(of: query), withOptions: Self.compareOptions)
     }
 
     /// Goes on with a search another side interrupted, unless the document's find runs again: its end asks once more.
     private func takeTurn() {
         guard isWaitingForTurn, !document.isFinding else { return }
         isWaitingForTurn = false
-        knownMatchesToSkip = matches.count
-        document.beginFindString(query, withOptions: Self.compareOptions)
+        matchesOnSearchedPage = []
+        document.beginFindStrings(PDFFindWordings.wordings(of: query), withOptions: Self.compareOptions)
     }
 
     /// Takes the selection off the match the search showed, which keeps the find's colour and would
@@ -240,19 +246,39 @@ final class MacPDFTextFinder {
     fileprivate func didFind(_ match: PDFSelection) {
         // A find another part of the app ran on the same document, or the end of this one.
         guard progress == .searching, !isWaitingForTurn, let page = match.pages.first else { return }
-        guard knownMatchesToSkip == 0 else {
-            knownMatchesToSkip -= 1
-            return
-        }
         let pageIndex = document.index(for: page)
-        guard pageIndex != NSNotFound else { return }
+        guard pageIndex != NSNotFound, pageIndex >= searchedPageCount else { return }
         match.color = .findHighlightColor
-        matches.append(match)
-        matchPageIndexes.append(pageIndex)
+        matchesOnSearchedPage.append(match)
+    }
+
+    /// Takes the matches of the page just searched, in the order of its text, and shows the first of them when it is the
+    /// one to show.
+    fileprivate func pageSearchDidEnd(at pageIndex: Int) {
+        // The find that is ended for another side's search may have searched only a part of its page.
+        guard progress == .searching, !isWaitingForTurn, !turns.isMakingRoom, pageIndex >= searchedPageCount,
+              let page = document.page(at: pageIndex) else { return }
+        searchedPageCount = pageIndex + 1
+        matchesOnSearchedPage += matchesOverLineEnds(on: page)
+        guard !matchesOnSearchedPage.isEmpty else { return }
+        let firstMatchIndex = matches.count
+        matches += matchesOnSearchedPage.sorted { first, second in
+            first.range(at: 0, on: page).location < second.range(at: 0, on: page).location
+        }
+        matchPageIndexes += Array(repeating: pageIndex, count: matchesOnSearchedPage.count)
+        matchesOnSearchedPage = []
         matchCount = matches.count
         if matches.count >= max(1, highlightedMatchCount * 2) { updateHighlights() }
         if currentMatchIndex == nil, PDFFindNavigation.showsMatchAsFound(onPageIndex: pageIndex, startingPageIndex: startingPageIndex) {
-            show(matches.count - 1)
+            show(firstMatchIndex)
+        }
+    }
+
+    private func matchesOverLineEnds(on page: PDFPage) -> [PDFSelection] {
+        PDFFindLineEnds.ranges(of: PDFFindWordings.wordings(of: query), in: page.string ?? "", options: Self.compareOptions).compactMap { range in
+            let match = page.selection(for: range)
+            match?.color = .findHighlightColor
+            return match
         }
     }
 
@@ -288,7 +314,7 @@ final class MacPDFTextFinder {
     }
 }
 
-/// The finder's listener to PDFKit's find of one document. PDFKit posts each match and the end
+/// The finder's listener to PDFKit's find of one document. PDFKit posts each match, the end of each page and the end
 /// of the find on the main thread, where the find runs in slices; the methods are main-actor
 /// isolated, which Swift checks when PDFKit calls them. NotificationCenter lets go of the
 /// listener when it is released.
@@ -298,17 +324,25 @@ private final class PDFFindObserver: NSObject {
 
     /// The key of the match in a `PDFDocumentDidFindMatch` notification, which PDFKit names in its documentation only.
     private static let foundSelectionKey = "PDFDocumentFoundSelection"
+    /// The key of the page's index in a `PDFDocumentDidEndPageFind` notification, named there too.
+    private static let pageIndexKey = "PDFDocumentPageIndex"
 
     init(document: PDFDocument, finder: MacPDFTextFinder) {
         self.finder = finder
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(documentDidFindMatch(_:)), name: .PDFDocumentDidFindMatch, object: document)
+        NotificationCenter.default.addObserver(self, selector: #selector(documentDidEndPageFind(_:)), name: .PDFDocumentDidEndPageFind, object: document)
         NotificationCenter.default.addObserver(self, selector: #selector(documentDidEndFind(_:)), name: .PDFDocumentDidEndFind, object: document)
     }
 
     @objc private func documentDidFindMatch(_ notification: Notification) {
         guard let match = notification.userInfo?[Self.foundSelectionKey] as? PDFSelection else { return }
         finder?.didFind(match)
+    }
+
+    @objc private func documentDidEndPageFind(_ notification: Notification) {
+        guard let pageIndex = notification.userInfo?[Self.pageIndexKey] as? Int else { return }
+        finder?.pageSearchDidEnd(at: pageIndex)
     }
 
     @objc private func documentDidEndFind(_ notification: Notification) {

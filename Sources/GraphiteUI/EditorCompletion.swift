@@ -6,8 +6,8 @@
  *              ranked by how often and how lately each was chosen; the popup that lists them is `CompletionPopup.swift`.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -345,7 +345,7 @@ struct CompletionProvider {
         // Finding the blocks reads the whole note, so it stays off the main actor while typing.
         let blocks = await Task.detached(priority: .userInitiated) { NoteBlocks.blocks(in: text) }.value
         let filtered = blockQuery.isEmpty ? blocks : blocks.filter { block in
-            block.text.localizedCaseInsensitiveContains(blockQuery) || block.identifier?.localizedCaseInsensitiveContains(blockQuery) == true
+            block.text.containsSearchText(blockQuery) || block.identifier?.containsSearchText(blockQuery) == true
         }
         let existingIdentifiers = Set(blocks.compactMap(\.identifier))
         return filtered.prefix(Self.maximumItemCount).enumerated().map { position, block in
@@ -363,7 +363,7 @@ struct CompletionProvider {
                     // Typing the query since the blocks were listed moved them; the `^id`
                     // goes into the block where it is now.
                     let currentText = session.text
-                    let currentBlocks = currentText == text ? blocks : NoteBlocks.blocks(in: currentText)
+                    let currentBlocks = currentText.isExactly(text) ? blocks : NoteBlocks.blocks(in: currentText)
                     guard let currentBlock = Self.block(matching: block, in: currentBlocks) else {
                         throw GraphiteError.unavailable("This paragraph changed while its link was being made. Choose it again.")
                     }
@@ -414,14 +414,14 @@ extension WorkspaceModel {
     /// open, whose next save would otherwise find the file changed.
     func addBlockIdentifier(_ edit: MarkdownTextEdit, to path: VaultPath, expectingText text: String) async throws {
         if let session = openNoteTakingChanges(at: path) {
-            guard session.text == text else { throw GraphiteError.conflict }
+            guard session.text.isExactly(text) else { throw GraphiteError.conflict }
             session.apply(edit)
             try await saveChange(in: session)
             return
         }
         guard let store else { throw GraphiteError.unavailable("Open a vault first.") }
         let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
-        guard let decoded = NoteTextEncoding.decode(snapshot.data), decoded.text == text else { throw GraphiteError.conflict }
+        guard let decoded = NoteTextEncoding.decode(snapshot.data), decoded.text.isExactly(text) else { throw GraphiteError.conflict }
         let updated = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
         _ = try await store.save(NoteTextEncoding.encode(updated, hasByteOrderMark: decoded.hasByteOrderMark), at: path, expecting: .revision(snapshot.revision))
         refreshIndex(for: [path])

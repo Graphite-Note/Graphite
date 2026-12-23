@@ -12,6 +12,46 @@ final class PostgreSQLMirrorStatementsTests: XCTestCase {
         XCTAssertEqual(PostgreSQLMirrorStatements(schemaName: #"Notes "2026""#).schema, #""Notes ""2026""""#)
     }
 
+    /// Without it a device asleep in the middle of a copy keeps the vault's lock, and another device's copy waits for ever.
+    func testATransactionLeftUnfinishedEndsByItself() {
+        XCTAssertEqual(PostgreSQLMirrorStatements.transactionStart, ["BEGIN", "SET LOCAL idle_in_transaction_session_timeout = '120s'"])
+    }
+
+    /// Only rows nobody has written since the renamed vault's own last copy are deleted, which its copy number tells.
+    func testARenamedVaultsRowsAreDeletedOnlyWithTheNumberOfItsOwnCopy() {
+        let statements = PostgreSQLMirrorStatements(schemaName: "graphite")
+        XCTAssertEqual(statements.renamedVaultDeletion, #"DELETE FROM "graphite".vaults WHERE vault = $1 AND copy_number = $2 RETURNING vault"#)
+        XCTAssertEqual(statements.copyNumberIncrement, """
+            UPDATE "graphite".vaults SET copy_number = GREATEST(copy_number + 1, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint),
+              copied_at = now() WHERE vault = $1 RETURNING copy_number
+            """)
+        XCTAssertGreaterThan(Int64(Date.now.timeIntervalSince1970 * 1_000_000), PostgreSQLMirrorStatements.firstTimedCopyNumber)
+        let deletedWithTheVault = statements.schemaCreation.filter { statement in statement.contains("ON DELETE CASCADE") }
+        XCTAssertEqual(deletedWithTheVault.count, 3, "Notes and properties go with their vault, and links with their note.")
+    }
+
+    func testACopyIsOutdatedOnlyInItsOwnDatabaseAndUnderAnotherName() {
+        let configuration = PostgreSQLMirrorConfiguration(host: "maps.local", databaseName: "notes", userName: "graphite")
+        let copy = MirroredVaultCopy(vaultName: "Caf\u{E9}", copyNumber: 7, configuration: configuration)
+        XCTAssertFalse(copy.isOutdated(byName: "Caf\u{E9}", in: configuration))
+        XCTAssertTrue(copy.isOutdated(byName: "Journal", in: configuration))
+        XCTAssertTrue(copy.isOutdated(byName: "Cafe\u{301}", in: configuration), "For PostgreSQL these are two names.")
+
+        var sameDatabase = configuration
+        sameDatabase.host = " maps.local "
+        sameDatabase.userName = "someone else"
+        XCTAssertTrue(copy.isOutdated(byName: "Journal", in: sameDatabase))
+        let otherPlaces: [(inout PostgreSQLMirrorConfiguration) -> Void] = [
+            { place in place.host = "other.local" }, { place in place.port = 5433 },
+            { place in place.databaseName = "atlas" }, { place in place.schemaName = "maps" },
+        ]
+        for moveElsewhere in otherPlaces {
+            var elsewhere = configuration
+            moveElsewhere(&elsewhere)
+            XCTAssertFalse(copy.isOutdated(byName: "Journal", in: elsewhere), "\(elsewhere)")
+        }
+    }
+
     func testPropertiesMergeAcrossVaultsByNameWhateverTheirCapitals() {
         let columns = PostgreSQLMirrorStatements.viewColumns(from: [
             MirroredPropertyColumn(propertyName: "cours", propertyType: .text, noteCount: 3),
@@ -34,6 +74,23 @@ final class PostgreSQLMirrorStatementsTests: XCTestCase {
         ])
         XCTAssertEqual(columns.map(\.columnName), ["tags (property)", "name (property)"])
         XCTAssertEqual(columns.map(\.spellings), [["tags"], ["name"]])
+    }
+
+    /// PostgreSQL refuses an empty name, and with it the whole copy: one note with `"": text` in its properties stopped the mirror.
+    func testAPropertyWithoutANameHasNoColumn() {
+        XCTAssertEqual(BaseFrontmatter.entries(fromYAML: "\"\": text\npages: 3")?.map(\.key), ["", "pages"])
+        let columns = PostgreSQLMirrorStatements.viewColumns(from: [
+            MirroredPropertyColumn(propertyName: "", propertyType: .text, noteCount: 1),
+            MirroredPropertyColumn(propertyName: "pages", propertyType: .number, noteCount: 1),
+        ])
+        XCTAssertEqual(columns.map(\.columnName), ["pages"])
+    }
+
+    /// No text of PostgreSQL holds a zero character, which a quoted property can write (`"a\0b"`).
+    func testRowsAreSentWithoutZeroCharacters() throws {
+        let written = MirroredPropertyValue.list([.text("a\0b\0\u{301}"), .text(#"C:\u0000"#), .text("é\n\"")])
+        XCTAssertEqual(try MirrorJSON.encodedText(written), #"["ab\#u{301}","C:\\u0000","é\n\""]"#)
+        XCTAssertEqual(try MirrorJSON.encodedText(MirroredPropertyValue.text("plain")), #""plain""#)
     }
 
     func testOnlyTheMostUsedPropertiesGetAColumn() {

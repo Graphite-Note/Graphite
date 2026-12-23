@@ -6,8 +6,8 @@
  *              closing one on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -28,6 +28,10 @@ public struct GraphiteWindowContent: Codable, Hashable, Sendable {
     /// What follows the `#` of the link or bookmark the file was opened with: a heading, a block, a PDF's page or a
     /// base's view.
     var fragment: String?
+    /// The vault could not be opened, as one on a disk that is not attached: the next launch tries it again. It also tells
+    /// this window from one asked for on the same vault, which SwiftUI would bring this one forward for. Optional, as
+    /// content kept by an earlier version has no such value.
+    var couldNotOpenVault: Bool?
 
     /// The user activity a dragged file or tab carries on the iPad, which iPadOS opens as a new
     /// window when the drag ends at the edge of the screen. Declared in `NSUserActivityTypes`.
@@ -51,6 +55,22 @@ public struct GraphiteWindowContent: Codable, Hashable, Sendable {
     /// dragged file or tab ask for, at `fragment` for a link or bookmark that names a place in the file.
     static func showing(_ path: VaultPath, inVault vaultIdentifier: UUID?, atFragment fragment: String? = nil) -> GraphiteWindowContent {
         GraphiteWindowContent(vaultIdentifier: vaultIdentifier, opensFreshTabs: true, filePath: path.rawValue, fragment: fragment)
+    }
+
+    /// What a window keeps for its relaunch once it has tried to open the vault of `content`: the vault it shows, or, when
+    /// none opened, what it was asked for.
+    static func kept(afterOpening content: GraphiteWindowContent?, shownVault: UUID?) -> GraphiteWindowContent {
+        guard shownVault == nil, var askedFor = content, askedFor.vaultIdentifier != nil else {
+            return GraphiteWindowContent(vaultIdentifier: shownVault)
+        }
+        askedFor.couldNotOpenVault = true
+        return askedFor
+    }
+
+    /// The tabs the window opens its vault with; `keptTabs` are those its scene kept (`WindowTabs`).
+    func tabsToRestore(keptTabs: Data?) -> WindowTabsToRestore {
+        if opensFreshTabs { return .none }
+        return vaultIdentifier.flatMap { vault in WindowTabs.layout(in: keptTabs, forVault: vault) }.map(WindowTabsToRestore.window) ?? .vaultsLast
     }
 
     /// The file the window was opened to show, if its path still reads as one.
@@ -200,7 +220,7 @@ public struct GraphiteWindowScene: View {
                     // After the window's other request to open its vault, if one is running.
                     await workspace.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: content.file, atFragment: content.fragment)
                     // Opened: a relaunch shows the tabs the window then had, not one empty tab and this file again.
-                    windowContent = GraphiteWindowContent(vaultIdentifier: workspace.currentVaultIdentifier)
+                    windowContent = .kept(afterOpening: content, shownVault: workspace.currentVaultIdentifier)
                 }
             }
             .onChange(of: workspace.newWindowRequest) { _, request in
@@ -214,32 +234,31 @@ public struct GraphiteWindowScene: View {
                 }
             }
             .onChange(of: workspace.currentVaultIdentifier) { _, vaultIdentifier in
-                // A vault switched in the window: a relaunch opens the window there.
-                if windowContent?.vaultIdentifier != vaultIdentifier { windowContent = GraphiteWindowContent(vaultIdentifier: vaultIdentifier) }
+                // A vault switched in the window, or opened after all: a relaunch opens the window there.
+                if windowContent?.vaultIdentifier != vaultIdentifier || windowContent?.couldNotOpenVault == true {
+                    windowContent = GraphiteWindowContent(vaultIdentifier: vaultIdentifier)
+                }
             }
             .onDisappear {
                 // The window closed: what it has open is saved, then it lets go of the
                 // vault's index, which closes unless another window has the vault open.
                 // Edits that could not be saved are kept as copies, which a remaining
                 // window names.
-                Task {
-                    let outcome = await workspace.saveBeforeWindowCloses()
-                    workspace.windowDidClose()
-                    guard let problem = Self.closingProblem(copied: outcome.copied, notCopied: outcome.notCopied,
-                                                            keepsUnsavedRecording: workspace.recording.recoveryURL != nil) else { return }
-                    processServices.openWindows.all.first?.presentProblem(problem)
-                }
+                Task { await workspace.saveAndLetGoOfClosedWindow() }
             }
     }
 
     /// What a remaining window says about a closed window's edits, and its recording, that could not be saved.
-    static func closingProblem(copied: [String], notCopied: [String], keepsUnsavedRecording: Bool) -> String? {
+    /// - Parameter areEditsKept: Whether drafts and copies hold all of it, as they do unless the Mac's own disk is full too.
+    static func closingProblem(copied: [String], notCopied: [String], areEditsKept: Bool = true, keepsUnsavedRecording: Bool) -> String? {
         var sentences: [String] = []
         if !copied.isEmpty {
             sentences.append("A closed window's edits could not be saved in place, so they were saved as " + copied.joined(separator: ", ") + ".")
         }
         if !notCopied.isEmpty {
-            sentences.append("The edits to " + notCopied.joined(separator: ", ") + " in a closed window could not be saved. Notes and canvases get them back when they open again.")
+            sentences.append("The edits to " + notCopied.joined(separator: ", ") + " in a closed window could not be saved. "
+                             + (areEditsKept ? "Notes and canvases get them back when they open again."
+                                 : "Graphite keeps trying while it is open. Check that the disk has room and is connected."))
         }
         if keepsUnsavedRecording {
             sentences.append("The recording of a closed window could not be saved in its vault. "

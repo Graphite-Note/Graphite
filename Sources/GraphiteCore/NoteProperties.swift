@@ -52,7 +52,7 @@ public enum NoteProperties {
         guard let entries = mappingEntries(ofYAML: yaml) else { return nil }
         return entries.compactMap { entry in
             guard let key = entry.key.string else { return nil }
-            return NoteProperty(key: key, value: value(of: entry.value, declaredType: declaredTypes[key] ?? defaultType(forKey: key)))
+            return NoteProperty(key: key, value: value(of: entry.value, declaredType: type(declaredFor: key, in: declaredTypes)))
         }
     }
 
@@ -83,7 +83,7 @@ public enum NoteProperties {
             FrontmatterRegion(in: body as NSString) == nil ? body : sourceText.replacingCharacters(in: frontmatter.yamlRange, with: "")
         }
         let yaml = sourceText.substring(with: frontmatter.yamlRange)
-        if let splicedYAML = splicedYAML(yaml, with: properties, declaredTypes: declaredTypes, lineEnding: frontmatter.lineEnding) {
+        if let splicedYAML = splicedYAMLKeepingAliases(yaml, with: properties, declaredTypes: declaredTypes, lineEnding: frontmatter.lineEnding) {
             // Entries Graphite cannot name (`? [a, b]`) keep the frontmatter alive.
             guard !properties.isEmpty || mappingEntries(ofYAML: splicedYAML)?.isEmpty == false else { return textWithoutProperties() }
             return sourceText.replacingCharacters(in: frontmatter.yamlRange, with: splicedYAML)
@@ -99,13 +99,7 @@ public enum NoteProperties {
     /// written spelling (`007`, `1.10`, an ID longer than a Double holds) instead of the
     /// number it reads as.
     private static func rewrittenYAML(_ properties: [NoteProperty], keepingNumberSpellingsOf yaml: String, declaredTypes: [String: PropertyType], lineEnding: String) -> String {
-        var writtenNumbers: [String: (value: PropertyValue, spelling: String)] = [:]
-        for entry in mappingEntries(ofYAML: yaml) ?? [] {
-            guard let key = entry.key.string, writtenNumbers[key] == nil, case .scalar(let scalar) = entry.value, scalar.style == .plain else { continue }
-            let originalValue = value(of: entry.value, declaredType: declaredTypes[key] ?? defaultType(forKey: key))
-            guard case .number = originalValue else { continue }
-            writtenNumbers[key] = (originalValue, scalar.string)
-        }
+        let writtenNumbers = writtenNumbers(ofYAML: yaml, declaredTypes: declaredTypes)
         let lines = properties.flatMap { property -> [String] in
             guard let writtenNumber = writtenNumbers[property.key], isSameValue(property.value, writtenNumber.value) else { return serializedLines(of: property) }
             return ["\(quotedIfNeeded(property.key)): \(writtenNumber.spelling)"]
@@ -135,11 +129,62 @@ public enum NoteProperties {
         }
     }
 
+    /// The type a property's name has: the one assigned in `types.json`, else the one the name implies. Capitals do not
+    /// matter for either, as in Obsidian: `Rating` in a note has the type assigned to `rating`.
+    public static func type(declaredFor key: String, in declaredTypes: [String: PropertyType]) -> PropertyType? {
+        declaredTypes[key] ?? declaredTypes.first { entry in entry.key.caseInsensitiveCompare(key) == .orderedSame }?.value
+            ?? defaultType(forKey: key.lowercased())
+    }
+
+    /// `properties` with each number of the note that became text, as when its type is changed to Text, List or Select,
+    /// spelled as the note writes it: the telephone number `0791234567` is a number without its first zero, `1.10` is 1.1,
+    /// and an ID longer than a Double holds has other last digits.
+    public static func keepingNumberSpellings(of noteText: String, in properties: [NoteProperty],
+                                              declaredTypes: [String: PropertyType] = [:]) -> [NoteProperty] {
+        guard properties.contains(where: { property in numberTurnedIntoText(property.value) != nil }),
+              let yaml = BasePropertyEditing.frontmatterYAML(in: noteText) else { return properties }
+        let writtenNumbers = writtenNumbers(ofYAML: yaml, declaredTypes: declaredTypes)
+        return properties.map { property in
+            guard let text = numberTurnedIntoText(property.value), let written = writtenNumbers[property.key], written.value.displayText == text,
+                  written.spelling != text else { return property }
+            if case .list = property.value { return NoteProperty(key: property.key, value: .list([written.spelling])) }
+            return NoteProperty(key: property.key, value: .text(written.spelling))
+        }
+    }
+
+    /// The spelling of the number `value` in the text it replaces, as when a property's type is changed from Text back to
+    /// Number: the text `0791234567` becomes the number `0791234567`, not 791234567. Nil for any other change.
+    private static func digits(of value: PropertyValue, writtenAsText writtenValue: PropertyValue) -> String? {
+        guard case .number(let number) = value, let text = numberTurnedIntoText(writtenValue), coreSchemaNumber(text) == number else { return nil }
+        return text
+    }
+
+    /// The text of a value that may have been a number: text, or a list of one item.
+    private static func numberTurnedIntoText(_ value: PropertyValue) -> String? {
+        switch value {
+        case .text(let text) where coreSchemaNumber(text) != nil: text
+        case .list(let items) where items.count == 1 && coreSchemaNumber(items[0]) != nil: items[0]
+        case .empty, .text, .list, .number, .checkbox, .date, .dateTime, .unsupported: nil
+        }
+    }
+
+    /// Each number written plainly in `yaml` with its spelling, by the property's name.
+    private static func writtenNumbers(ofYAML yaml: String, declaredTypes: [String: PropertyType]) -> [String: (value: PropertyValue, spelling: String)] {
+        var writtenNumbers: [String: (value: PropertyValue, spelling: String)] = [:]
+        for entry in mappingEntries(ofYAML: yaml) ?? [] {
+            guard let key = entry.key.string, writtenNumbers[key] == nil, case .scalar(let scalar) = entry.value, scalar.style == .plain else { continue }
+            let originalValue = value(of: entry.value, declaredType: type(declaredFor: key, in: declaredTypes))
+            guard case .number = originalValue else { continue }
+            writtenNumbers[key] = (originalValue, scalar.string)
+        }
+        return writtenNumbers
+    }
+
     // MARK: Reading values
 
     /// The root mapping's entries, an empty list for empty or comment-only YAML, or nil
     /// when the YAML is invalid or not a mapping.
-    private static func mappingEntries(ofYAML yaml: String) -> [(key: Node, value: Node)]? {
+    static func mappingEntries(ofYAML yaml: String) -> [(key: Node, value: Node)]? {
         if yaml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [] }
         guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml) else { return nil }
         let rootNode: Node?
@@ -165,17 +210,14 @@ public enum NoteProperties {
     }
 
     private static func unsupportedValue(of node: Node) -> PropertyValue {
-        .unsupported((try? Yams.serialize(node: node).trimmingCharacters(in: .newlines)) ?? "")
+        .unsupported((try? Yams.serialize(node: withTextThatNeedsThemInQuotes(node)).trimmingCharacters(in: .newlines)) ?? "")
     }
 
     /// The type Obsidian gives a property across the vault: the one assigned in
     /// `types.json`, else the one its name implies (`tags`), else the one its first
     /// non-empty value suggests, else text.
     public static func type(ofKey key: String, sampleValues: [BaseFrontmatterNode], declaredTypes: [String: PropertyType]) -> PropertyType {
-        if let declaredType = declaredTypes[key] ?? declaredTypes.first(where: { entry in entry.key.caseInsensitiveCompare(key) == .orderedSame })?.value {
-            return declaredType
-        }
-        if let typeByName = defaultType(forKey: key.lowercased()) { return typeByName }
+        if let typeOfTheName = type(declaredFor: key, in: declaredTypes) { return typeOfTheName }
         for sampleValue in sampleValues {
             switch sampleValue {
             case .sequence: return .multitext
@@ -203,7 +245,7 @@ public enum NoteProperties {
     /// (and is written back quoted), and `!!int "7"` is a number. Quoted scalars carry the
     /// `str` tag. Yams resolves an implicit tag in place when a node is compared, hashed or
     /// written, so this reads the tag before any of those.
-    private static func isReadByValue(_ scalar: Node.Scalar) -> Bool {
+    static func isReadByValue(_ scalar: Node.Scalar) -> Bool {
         switch scalar.tag.rawValue {
         case Tag.Name.str.rawValue, Tag.Name.nonSpecific.rawValue:
             return false
@@ -267,10 +309,15 @@ public enum NoteProperties {
     }
 
     /// Equality that also treats two `.nan` numbers as the same value, so a `.nan` property
-    /// counts as unchanged.
-    private static func isSameValue(_ leftValue: PropertyValue, _ rightValue: PropertyValue) -> Bool {
+    /// counts as unchanged, and nested YAML written another way, such as `{a: 1}` for `a: 1` on a line of its own.
+    static func isSameValue(_ leftValue: PropertyValue, _ rightValue: PropertyValue) -> Bool {
         if case .number(let leftNumber) = leftValue, case .number(let rightNumber) = rightValue, leftNumber.isNaN, rightNumber.isNaN { return true }
-        return leftValue == rightValue
+        if leftValue == rightValue { return true }
+        guard case .unsupported(let leftYAML) = leftValue, case .unsupported(let rightYAML) = rightValue,
+              // With the line break its last line had, which a block of lines (`|`) ends in.
+              let leftNode = try? BoundedYAML.composed(leftYAML + "\n"), // YAML that cannot be read is compared by its text, above.
+              let rightNode = try? BoundedYAML.composed(rightYAML + "\n") else { return false } // As the line above.
+        return leftNode == rightNode
     }
 
     // MARK: Writing values
@@ -301,22 +348,26 @@ public enum NoteProperties {
     /// A value of the vault as it is written where one is typed in the YAML: a date, a number and a checkbox plain, so
     /// they keep their type, other text in quotes only when plain YAML would change it.
     /// - Parameters:
+    ///   - isText: Whether the vault writes it in quotes, as text: `"0791234567"` without them would be a number, and lose its zero.
     ///   - isInInlineList: Whether it is an item of `[a, b]`, where a comma or a bracket ends an item.
     ///   - openQuote: The quote already typed before the value, inside which the value only needs its escapes.
-    public static func writtenValue(_ text: String, isInInlineList: Bool, openQuote: Character?) -> String {
+    public static func writtenValue(_ text: String, isText: Bool = false, isInInlineList: Bool, openQuote: Character?) -> String {
         if openQuote == "'" { return text.replacingOccurrences(of: "'", with: "''") }
         if openQuote == "\"" { return String(quoted(text).dropFirst().dropLast()) }
-        if looksLikeDate(text) || Double(text) != nil || coreSchemaNumber(text) != nil || ["true", "false"].contains(text) { return text }
+        if !isText {
+            if case .checkbox = value(ofScalarText: text, isPlain: true, declaredType: nil) { return text }
+            if looksLikeDate(text) || Double(text) != nil || coreSchemaNumber(text) != nil { return text }
+        }
         let endsAnItem = isInInlineList && text.contains { character in ",[]{}".contains(character) }
         return needsQuotes(text) || endsAnItem ? quoted(text) : text
     }
 
-    /// Quotes only when plain YAML would change the meaning, as Obsidian does.
-    static func quotedIfNeeded(_ text: String) -> String {
+    /// A property's name or text as YAML, in quotes only when plain YAML would change the meaning, as Obsidian does.
+    public static func quotedIfNeeded(_ text: String) -> String {
         needsQuotes(text) ? quoted(text) : text
     }
 
-    private static func quoted(_ text: String) -> String {
+    static func quoted(_ text: String) -> String {
         var quoted = "\""
         for scalar in text.unicodeScalars {
             switch scalar {
@@ -364,7 +415,7 @@ public enum NoteProperties {
     /// `yaml` with each changed property's lines replaced, each removed property's lines
     /// dropped, and new properties appended, or nil when the entries cannot be matched to
     /// their lines or the result would not read back as `properties`.
-    private static func splicedYAML(_ yaml: String, with properties: [NoteProperty], declaredTypes: [String: PropertyType], lineEnding: String) -> String? {
+    static func splicedYAML(_ yaml: String, with properties: [NoteProperty], declaredTypes: [String: PropertyType], lineEnding: String) -> String? {
         guard let entries = mappingEntries(ofYAML: yaml) else { return nil }
         let lines = yamlLines(of: yaml)
         var entryStartLineIndices: [Int] = []
@@ -392,6 +443,7 @@ public enum NoteProperties {
 
         var splicedLines = Array(lines[0..<(entryStartLineIndices.first ?? lines.count)])
         var unchangedOriginalValues: [String: PropertyValue] = [:]
+        var linesWithKeptDigits: [String: String] = [:]
         for (entryPosition, entry) in entries.enumerated() {
             let entryEnd = entryPosition + 1 < entryStartLineIndices.count ? entryStartLineIndices[entryPosition + 1] : lines.count
             let entryLines = entryStartLineIndices[entryPosition]..<entryEnd
@@ -404,7 +456,7 @@ public enum NoteProperties {
                 splicedLines += lines[valueLinesEnd(of: entryLines, in: lines, entry: entry)..<entryLines.upperBound]
                 continue
             }
-            let originalValue = value(of: entry.value, declaredType: declaredTypes[key] ?? defaultType(forKey: key))
+            let originalValue = value(of: entry.value, declaredType: type(declaredFor: key, in: declaredTypes))
             if isSameValue(property.value, originalValue) || valuesWithoutLastLineBreak[key].map({ value in isSameValue(property.value, value) }) == true {
                 unchangedOriginalValues[key] = originalValue
                 splicedLines += lines[entryLines]
@@ -412,13 +464,12 @@ public enum NoteProperties {
             }
             let valueEnd = valueLinesEnd(of: entryLines, in: lines, entry: entry)
             var replacementLines = serializedLines(of: property)
-            if case .list(let items) = property.value, case .sequence(let sequence) = entry.value {
-                let editedLines = NotePropertyListLines.lines(of: items, key: quotedIfNeeded(key), replacing: sequence,
-                                                              writtenLines: lines[entryLines.lowerBound..<valueEnd].map(lineContent),
-                                                              firstLineNumber: entryLines.lowerBound + 1)
-                // Lines put together otherwise than the list reads are given up for the list written anew, not for every property.
-                if let editedList = mappingEntries(ofYAML: editedLines.joined(separator: "\n"))?.first,
-                   value(of: editedList.value, declaredType: nil) == property.value { replacementLines = editedLines }
+            if let digits = digits(of: property.value, writtenAsText: originalValue) {
+                replacementLines = ["\(quotedIfNeeded(key)): \(digits)"]
+                linesWithKeptDigits[key] = replacementLines[0]
+            } else if let editedLines = editedListLines(of: property, entry: entry, writtenLines: lines[entryLines.lowerBound..<valueEnd],
+                                                        firstLineNumber: entryLines.lowerBound + 1) {
+                replacementLines = editedLines
             }
             if valueEnd - entryLines.lowerBound == 1, replacementLines.count == 1 || replacementLines[0].hasSuffix(":"),
                let comment = trailingComment(of: lineContent(lines[entryLines.lowerBound]), entry: entry) {
@@ -441,10 +492,23 @@ public enum NoteProperties {
               let reparsedProperties = parse(splicedText, declaredTypes: declaredTypes), reparsedProperties.count == properties.count else { return nil }
         let reparsedValues = Dictionary(reparsedProperties.map { property in (property.key, property.value) }, uniquingKeysWith: { firstValue, _ in firstValue })
         for property in properties {
-            let expectedValue = unchangedOriginalValues[property.key] ?? parse(serialize([property]), declaredTypes: declaredTypes)?.first?.value
+            let expectedValue = unchangedOriginalValues[property.key]
+                ?? parse(linesWithKeptDigits[property.key] ?? serialize([property]), declaredTypes: declaredTypes)?.first?.value
             guard let reparsedValue = reparsedValues[property.key], let expectedValue, isSameValue(reparsedValue, expectedValue) else { return nil }
         }
         return splicedText
+    }
+
+    /// A changed list with the lines of the items it keeps as they are written; nil for any other value, and where lines put
+    /// together so do not read as the list, which is then written anew, not every property.
+    private static func editedListLines(of property: NoteProperty, entry: (key: Node, value: Node), writtenLines: ArraySlice<String>,
+                                        firstLineNumber: Int) -> [String]? {
+        guard case .list(let items) = property.value, case .sequence(let sequence) = entry.value else { return nil }
+        let editedLines = NotePropertyListLines.lines(of: items, key: quotedIfNeeded(property.key), replacing: sequence,
+                                                      writtenLines: writtenLines.map(lineContent), firstLineNumber: firstLineNumber)
+        guard let editedList = mappingEntries(ofYAML: editedLines.joined(separator: "\n"))?.first,
+              value(of: editedList.value, declaredType: nil) == property.value else { return nil }
+        return editedLines
     }
 
     /// The end of the lines that hold an entry's value. Comment and blank lines after the

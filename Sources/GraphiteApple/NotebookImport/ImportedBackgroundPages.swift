@@ -15,39 +15,105 @@ import NotebookImport
 /// PDFKit's copies of one page share a single list of annotations with that page and with each other, so a page copied
 /// from the template a second time would carry every annotation already added to the first copy (the ink, pictures and
 /// text of the pages before it).
+///
+/// A page whose source PDF the notebook does not hold, or that is damaged, locked with a password or too short, gets
+/// plain paper its ink shows on (`ImportedReplacementPaper`), as a page whose plan names no PDF does: a background must
+/// not cost the notebook its handwriting.
 struct ImportedBackgroundPages {
+    /// A page's paper as it was made.
+    struct Paper {
+        let page: PDFPage
+        /// Whether the page is plain paper because its own background could not be read.
+        let replacesUnreadableBackground: Bool
+        /// Where the links lead in the notebook's PDF, for a page taken from it as it is.
+        var linkTargets: PDFLinkTargets?
+    }
+
     /// Source PDFs whose bytes are kept at once; the least recently used is let go first.
     static let maximumOpenSourceDocuments = 4
     /// Sizes closer than this, in points, are the same size: rounding in the source's units.
     static let sizeTolerancePoints = 0.01
 
     private let sourceFiles: any ImportSourceFiles
-    /// The bytes of source PDFs known to open, the most recently used last.
-    private var openSourceDocuments: [(file: ImportedSourceFile, contents: Data)] = []
+    /// The bytes of source PDFs known to open, without their links when many pages hold some, and where the links lead; the
+    /// most recently used last.
+    private var openSourceDocuments: [(file: ImportedSourceFile, contents: Data, linkTargets: PDFLinkTargets)] = []
+    /// Source PDFs that did not open, so a notebook whose pages all name one reads it once.
+    private var unreadableFiles: Set<ImportedSourceFile> = []
 
     init(sourceFiles: any ImportSourceFiles) {
         self.sourceFiles = sourceFiles
     }
 
-    mutating func page(for plan: ImportedPagePlan, pageIndex: Int) throws -> PDFPage {
+    /// - Parameter flowingText: Gives the typed text that flows onto the page from an earlier one or starts on it; asked only
+    ///   for a page without its own background, as laying the text out up to the page takes time.
+    mutating func paper(for plan: ImportedPagePlan, pageIndex: Int, flowingText: () -> [PDFTextRun] = { [] }) throws -> Paper {
         let size = plan.sizeInPoints
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else {
             throw NotebookImportWriterError.unusablePageSize(pageIndex: pageIndex, sizeInPoints: size)
         }
-        switch plan.background {
+        switch Self.backgroundShowingTheText(of: plan, flowingText: flowingText) {
         case .plainColor(let color):
-            return try generatedPage(PaperSpecification(template: .blank, width: size.width, height: size.height,
-                                                        paperColorHex: Self.hexadecimalText(of: color)), pageIndex: pageIndex)
+            return Paper(page: try plainPage(color, size: size, pageIndex: pageIndex), replacesUnreadableBackground: false)
         case .ruledPaper(let ruledPaper):
-            return try generatedPage(Self.paper(for: ruledPaper, size: size), pageIndex: pageIndex)
+            return Paper(page: try generatedPage(Self.paper(for: ruledPaper, size: size), pageIndex: pageIndex), replacesUnreadableBackground: false)
         case .pdfPage(let file, let pageNumber):
-            let sourcePage = try page(numbered: pageNumber, of: file)
-            if sourcePage.rotation % 360 == 0, Self.isSameSize(sourcePage.bounds(for: .cropBox).size, size),
-               let copiedPage = sourcePage.copy() as? PDFPage {
-                return copiedPage
+            do {
+                return try sourcePaper(numbered: pageNumber, of: file, size: size, pageIndex: pageIndex)
+            } catch is NotebookImportWriterError {
+                // Every way the notebook's PDF cannot give the page: the caller reports the plain paper drawn instead.
+                let paperColor = Self.replacementPaperColor(for: plan, flowingText: flowingText())
+                return Paper(page: try plainPage(paperColor, size: size, pageIndex: pageIndex), replacesUnreadableBackground: true)
             }
-            return try redrawnPage(sourcePage, size: size, pageIndex: pageIndex)
         }
+    }
+
+    /// The plan's background. The planner chose the paper of a page whose PDF the notebook does not name without the text
+    /// only the platform can read or lay out: with such text on the page, it is chosen again.
+    private static func backgroundShowingTheText(of plan: ImportedPagePlan, flowingText: () -> [PDFTextRun]) -> ImportedPageBackground {
+        guard plan.report.contains(.backgroundFileMissing) else { return plan.background }
+        if case .pdfPage = plan.background { return plan.background }
+        let flowingRuns = flowingText()
+        let hasOlderTextBoxes = plan.textBoxes.contains { textBox in if case .rtf = textBox.content { true } else { false } }
+        guard hasOlderTextBoxes || !flowingRuns.isEmpty else { return plan.background }
+        let paperColor = replacementPaperColor(for: plan, flowingText: flowingRuns)
+        // The note's own lines stay where the writing shows on its paper.
+        if case .ruledPaper = plan.background, paperColor == plan.recordedPaperColor { return plan.background }
+        return .plainColor(paperColor)
+    }
+
+    private static func replacementPaperColor(for plan: ImportedPagePlan, flowingText: [PDFTextRun]) -> NotebookImportColor {
+        func importedRuns(_ runs: [PDFTextRun]) -> [ImportedTextRun] {
+            runs.map { run in
+                let textColor = run.attributes.color
+                let color = NotebookImportColor(red: textColor.red, green: textColor.green, blue: textColor.blue, alpha: 1)
+                return ImportedTextRun(text: run.text, font: .family(run.attributes.fontFamily), sizeInPoints: run.attributes.fontSize, color: color,
+                                       isUnderlined: false, link: nil)
+            }
+        }
+        let textBoxes = plan.textBoxes.map { textBox in
+            guard case .rtf = textBox.content else { return textBox }
+            return ImportedTextBox(content: .runs(importedRuns(ImportedTextRuns(textBox.content).runs)), origin: textBox.origin, width: textBox.width,
+                                   height: textBox.height, rotationRadiansClockwise: textBox.rotationRadiansClockwise, padding: textBox.padding,
+                                   fillColor: textBox.fillColor)
+        }
+        return ImportedReplacementPaper.color(recordedPaperColor: plan.recordedPaperColor, strokes: plan.strokes, pictures: plan.pictures,
+                                              textBoxes: textBoxes, flowingText: importedRuns(flowingText))
+    }
+
+    private func plainPage(_ color: NotebookImportColor, size: CGSize, pageIndex: Int) throws -> PDFPage {
+        try generatedPage(PaperSpecification(template: .blank, width: size.width, height: size.height,
+                                             paperColorHex: Self.hexadecimalText(of: color)), pageIndex: pageIndex)
+    }
+
+    /// The source PDF's page, copied when it already has the plan's size, else drawn again at that size.
+    private mutating func sourcePaper(numbered pageNumber: Int, of file: ImportedSourceFile, size: CGSize, pageIndex: Int) throws -> Paper {
+        let (sourcePage, linkTargets) = try page(numbered: pageNumber, of: file)
+        if sourcePage.rotation % 360 == 0, Self.isSameSize(sourcePage.bounds(for: .cropBox).size, size),
+           let copiedPage = sourcePage.copy() as? PDFPage {
+            return Paper(page: copiedPage, replacesUnreadableBackground: false, linkTargets: linkTargets)
+        }
+        return Paper(page: try redrawnPage(sourcePage, size: size, pageIndex: pageIndex), replacesUnreadableBackground: false)
     }
 
     private static func isSameSize(_ firstSize: CGSize, _ secondSize: CGSize) -> Bool {
@@ -81,34 +147,41 @@ struct ImportedBackgroundPages {
         return "#" + components.map { component in String(format: "%02x", component) }.joined()
     }
 
-    private mutating func page(numbered pageNumber: Int, of file: ImportedSourceFile) throws -> PDFPage {
-        let document = try openDocument(file)
+    private mutating func page(numbered pageNumber: Int, of file: ImportedSourceFile) throws -> (page: PDFPage, linkTargets: PDFLinkTargets) {
+        let (document, linkTargets) = try openDocument(file)
         guard pageNumber >= 1, pageNumber <= document.pageCount, let page = document.page(at: pageNumber - 1) else {
             throw NotebookImportWriterError.sourcePageMissing(file, pageNumber: pageNumber, sourcePageCount: document.pageCount)
         }
-        return page
+        return (page, linkTargets)
     }
 
     /// A document of its own for the file, so the page taken from it shares its annotations with no other page.
-    private mutating func openDocument(_ file: ImportedSourceFile) throws -> PDFDocument {
+    private mutating func openDocument(_ file: ImportedSourceFile) throws -> (document: PDFDocument, linkTargets: PDFLinkTargets) {
         if let openIndex = openSourceDocuments.firstIndex(where: { openDocument in openDocument.file == file }) {
             let reused = openSourceDocuments.remove(at: openIndex)
             openSourceDocuments.append(reused)
             guard let document = PDFDocument(data: reused.contents) else { throw NotebookImportWriterError.sourceFileNotOpenablePDF(file) }
-            return document
+            return (document, reused.linkTargets)
         }
+        guard !unreadableFiles.contains(file) else { throw NotebookImportWriterError.sourceFileNotOpenablePDF(file) }
         let contents: Data
         do {
             contents = try sourceFiles.contents(of: file)
         } catch {
+            unreadableFiles.insert(file)
             throw NotebookImportWriterError.sourceFileUnreadable(file, underlyingError: error)
         }
-        guard let document = PDFDocument(data: contents), !document.isLocked else {
+        guard let readDocument = PDFDocument(data: contents), !readDocument.isLocked else {
+            unreadableFiles.insert(file)
             throw NotebookImportWriterError.sourceFileNotOpenablePDF(file)
         }
+        let linkTargets = PDFLinkTargets(in: readDocument)
+        let copiedContents = linkTargets.dataWithoutLinks(from: contents) ?? contents
+        // Opened again: PDFKit's copy of a page whose annotations were read has a popup more for a note without one.
+        guard let document = PDFDocument(data: copiedContents) else { throw NotebookImportWriterError.sourceFileNotOpenablePDF(file) }
         if openSourceDocuments.count >= Self.maximumOpenSourceDocuments { openSourceDocuments.removeFirst() }
-        openSourceDocuments.append((file, contents))
-        return document
+        openSourceDocuments.append((file, copiedContents, linkTargets))
+        return (document, linkTargets)
     }
 
     /// The source page as it is shown (its crop box, turned by its rotation), stretched to `size`.

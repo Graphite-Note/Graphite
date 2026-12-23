@@ -7,8 +7,8 @@
  *              the start of the note's text. A name that cannot be used is said under the title, never in an alert.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -31,7 +31,7 @@ final class InlineTitleField: UITextView {
 }
 
 /// The editable inline title, a subview of the note's text view (`MarkdownTextView.inlineTitleView`).
-final class InlineTitleEditor: UIView, UITextViewDelegate {
+final class InlineTitleEditor: UIView, UITextViewDelegate, NameBeingTyped {
     /// The room between the title and the message under it.
     private static let messageSpacing: CGFloat = 4
 
@@ -49,6 +49,8 @@ final class InlineTitleEditor: UIView, UITextViewDelegate {
     /// True while the field gives up the keyboard after Return, whose edit was already used.
     private var isHandingOverToText = false
     private var measuredHeight: (width: CGFloat, height: CGFloat)?
+    /// Renaming the note to the name typed last.
+    private var latestRename: Task<Void, Never>?
 
     init() {
         super.init(frame: .zero)
@@ -80,18 +82,32 @@ final class InlineTitleEditor: UIView, UITextViewDelegate {
 
     required init?(coder: NSCoder) { nil }
 
-    /// Shows the note's name in its title font. While the name is being typed only the font changes, so a rename made
-    /// elsewhere does not overwrite the typing.
+    /// Shows the note's name in its title font. Once something is typed only the font changes, so a rename made elsewhere
+    /// does not overwrite the typing.
     func show(name: String, font: UIFont, color: UIColor) {
         var changed = false
         if field.font != font { field.font = font; changed = true }
         if field.textColor != color { field.textColor = color }
         if name != noteName {
+            let takesName = InlineTitleEdit.showsNameGivenElsewhere(typed: field.text, previousName: noteName,
+                                                                    isEditing: field.isFirstResponder)
             noteName = name
             setMessage(nil)
-            if !field.isFirstResponder, field.text != name { field.text = name; changed = true }
+            if takesName, field.text != name { replaceText(with: name); changed = true }
         }
         if changed { invalidateHeight() }
+    }
+
+    /// Puts `name` in the field. A name selected whole (New Note) stays selected whole; a cursor stays where it was.
+    private func replaceText(with name: String) {
+        let selection = field.selectedRange
+        let wasSelectedWhole = selection.length > 0 && selection.length == (field.text as NSString).length
+        field.text = name
+        guard field.isFirstResponder else { return }
+        field.undoManager?.removeAllActions()
+        let length = (name as NSString).length
+        field.selectedRange = wasSelectedWhole ? NSRange(location: 0, length: length)
+            : NSRange(location: min(selection.location, length), length: 0)
     }
 
     /// Puts the cursor in the title with the whole name selected, so typing replaces it (New Note on the phone).
@@ -143,6 +159,15 @@ final class InlineTitleEditor: UIView, UITextViewDelegate {
 
     // MARK: Typing
 
+    func keepNameBeingTyped() async {
+        if field.isFirstResponder { field.resignFirstResponder() } // Uses the name, as a tap elsewhere does.
+        await latestRename?.value
+    }
+
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        renaming?.typingBegan(self)
+    }
+
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         guard text == "\n" else { return true }
         finishEditing(movesToText: true)
@@ -188,7 +213,7 @@ final class InlineTitleEditor: UIView, UITextViewDelegate {
 
     private func rename(to name: String) {
         guard let renaming else { return }
-        Task { @MainActor [weak self] in
+        latestRename = Task { @MainActor [weak self] in
             let nameAfterwards = await renaming.rename(name)
             // A rename that did not happen (refused by the vault, or the question about links answered No) shows the
             // name the file still has.

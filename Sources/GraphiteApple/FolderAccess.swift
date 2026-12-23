@@ -6,8 +6,8 @@
  *              Graphite's own writes apart when macOS reports them too.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 03/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -20,6 +20,8 @@ import GraphiteCore
 public final class FolderAccess: Sendable {
     /// The vault folder.
     public let root: URL
+    /// Which folder it is, read here since access is created off the main thread; nil when unknown.
+    public let folderIdentity: VaultFolderIdentity?
     private let scopedFolder: URL
     private let isScoped: Bool
 
@@ -27,9 +29,18 @@ public final class FolderAccess: Sendable {
         self.root = root
         self.scopedFolder = scopedFolder ?? root
         isScoped = self.scopedFolder.startAccessingSecurityScopedResource()
+        folderIdentity = VaultFolderIdentity.read(root)
     }
 
     deinit { if isScoped { scopedFolder.stopAccessingSecurityScopedResource() } }
+}
+
+/// Where the folder of a vault was found that is no longer where Graphite last saw it.
+public struct MovedVaultFolder: Sendable {
+    public let root: URL
+    /// What finds it there from now on; nil in the Trash, where no vault opens.
+    public let location: VaultLocation?
+    public let identity: VaultFolderIdentity
 }
 
 /// Turns saved vault locations into folder access, and folders into saved locations.
@@ -118,13 +129,58 @@ public enum VaultLocator {
         }
     }
 
+    /// Where the folder of a vault last seen elsewhere is now, asked before a new vault is made at that place: once a
+    /// folder is there, macOS takes it for the one a bookmark was made of. Nil when it is not found. Blocks as
+    /// `access(_:)` does, but neither connects a disk nor asks for a password.
+    public static func movedFolder(of location: VaultLocation, applicationICloudDocumentsFolder: URL? = nil) -> MovedVaultFolder? {
+        guard let anchorFolder = try? resolvedAnchor(of: location, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder,
+                                                     waitsForDisks: false).folder else { return nil } // Gone, or its disk is.
+        let root = location.relativePath.isEmpty ? anchorFolder : anchorFolder.appendingPathComponent(location.relativePath, isDirectory: true)
+        let access = FolderAccess(root: root, scopedFolder: anchorFolder)
+        guard let folderIdentity = access.folderIdentity else { return nil }
+        guard !isInTrash(root) else { return MovedVaultFolder(root: root, location: nil, identity: folderIdentity) }
+        guard case .bookmark = location.anchor else { return MovedVaultFolder(root: root, location: location, identity: folderIdentity) }
+        let newBookmark = withExtendedLifetime(access) { try? bookmarkData(for: anchorFolder) } // Not to be had: the folder has to be picked again.
+        let newLocation = newBookmark.map { bookmark in VaultLocation(anchor: .bookmark(bookmark), relativePath: location.relativePath) }
+        return MovedVaultFolder(root: root, location: newLocation, identity: folderIdentity)
+    }
+
+    /// Where a vault's folder is now, found without opening it, so a file can be told to be in it though the folder was
+    /// moved or renamed while Graphite was closed. It is the folder `access(_:)` would open: macOS looks at the folder's
+    /// old place first, so one put there since is the vault. Nil when only the
+    /// place last seen is known: a disk that is not connected, a folder that is gone, and on the iPad and the iPhone a
+    /// folder of iCloud Drive or another app, whose app may take seconds to answer. Runs off the main thread.
+    public static func currentFolder(of location: VaultLocation) -> URL? {
+        let anchorFolder: URL?
+        switch location.anchor {
+        case .applicationDocuments:
+            // An update of the app moves its container, and with it every vault kept there.
+            anchorFolder = try? applicationDocumentsFolder() // Unknown: the place last seen stands.
+        case .applicationICloudDocuments:
+            anchorFolder = nil
+        case .bookmark(let bookmark):
+            #if os(macOS)
+            var isStale = false
+            let options: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI, .withoutMounting]
+            // Not found: the place last seen stands.
+            anchorFolder = try? URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &isStale) // As above.
+            #else
+            anchorFolder = nil
+            #endif
+        }
+        guard !location.relativePath.isEmpty else { return anchorFolder }
+        return anchorFolder?.appendingPathComponent(location.relativePath, isDirectory: true)
+    }
+
     /// Whether `folder` lies in a trash: the person's own, iCloud Drive's (`.Trash`) or another disk's (`.Trashes`).
     static func isInTrash(_ folder: URL) -> Bool {
         folder.pathComponents.contains { component in component == ".Trash" || component == ".Trashes" }
     }
 
     /// The folder a location starts from, and whether its bookmark has gone stale.
-    private static func resolvedAnchor(of location: VaultLocation, applicationICloudDocumentsFolder: URL?) throws -> (folder: URL, isStale: Bool) {
+    /// - Parameter waitsForDisks: Whether a disk or server that is not connected may be connected first, which can ask for a password.
+    private static func resolvedAnchor(of location: VaultLocation, applicationICloudDocumentsFolder: URL?,
+                                       waitsForDisks: Bool = true) throws -> (folder: URL, isStale: Bool) {
         switch location.anchor {
         case .applicationDocuments:
             return (try applicationDocumentsFolder(), false)
@@ -132,11 +188,11 @@ public enum VaultLocator {
             return (try ApplicationICloudFolder.requiredFolder(applicationICloudDocumentsFolder ?? ApplicationICloudFolder.documentsFolder()), false)
         case .bookmark(let bookmark):
             var isStale = false
+            var options: URL.BookmarkResolutionOptions = waitsForDisks ? [] : [.withoutUI, .withoutMounting]
             #if os(macOS)
-            let folder = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
-            #else
-            let folder = try URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale)
+            options.insert(.withSecurityScope)
             #endif
+            let folder = try URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &isStale)
             return (folder, isStale)
         }
     }
@@ -150,22 +206,35 @@ public enum VaultLocator {
     public static func createVaultFolder(
         named proposedName: String, in parentFolder: URL?, applicationDocumentsFolder: URL? = nil, applicationICloudDocumentsFolder: URL? = nil
     ) throws -> VaultLocation {
-        let name = try VaultList.validatedFolderName(proposedName)
         let isScoped = parentFolder?.startAccessingSecurityScopedResource() ?? false
         defer { if isScoped { parentFolder?.stopAccessingSecurityScopedResource() } }
-        let enclosingFolder = try parentFolder ?? applicationDocumentsFolder ?? Self.applicationDocumentsFolder()
+        // Decided before the folder exists, so a failure here leaves no empty folder behind
+        // that would make a second attempt with the same name fail.
+        let (enclosingFolder, name, vaultLocation) = try placeOfNewVault(
+            named: proposedName, in: parentFolder,
+            applicationDocumentsFolder: applicationDocumentsFolder, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder
+        )
         let vaultFolder = enclosingFolder.appendingPathComponent(name, isDirectory: true)
         guard !FileManager.default.fileExists(atPath: vaultFolder.path) else {
             throw GraphiteError.invalidFile("“\(enclosingFolder.lastPathComponent)” already contains an item named “\(name)”. Choose another name, or open that folder as a vault.")
         }
-        // Decided before the folder exists, so a failure here leaves no empty folder behind
-        // that would make a second attempt with the same name fail.
+        try AtomicFileWriter().createDirectory(at: vaultFolder)
+        return vaultLocation
+    }
+
+    /// Where `createVaultFolder` makes a vault of this name, with nothing made yet.
+    public static func placeOfNewVault(
+        named proposedName: String, in parentFolder: URL?, applicationDocumentsFolder: URL? = nil, applicationICloudDocumentsFolder: URL? = nil
+    ) throws -> (enclosingFolder: URL, name: String, location: VaultLocation) {
+        let name = try VaultList.validatedFolderName(proposedName)
+        let isScoped = parentFolder?.startAccessingSecurityScopedResource() ?? false
+        defer { if isScoped { parentFolder?.stopAccessingSecurityScopedResource() } }
+        let enclosingFolder = try parentFolder ?? applicationDocumentsFolder ?? Self.applicationDocumentsFolder()
         let vaultLocation = try location(
             forVaultNamed: name, in: parentFolder,
             applicationDocumentsFolder: applicationDocumentsFolder, applicationICloudDocumentsFolder: applicationICloudDocumentsFolder
         )
-        try AtomicFileWriter().createDirectory(at: vaultFolder)
-        return vaultLocation
+        return (enclosingFolder, name, vaultLocation)
     }
 
     private static func location(
@@ -265,10 +334,16 @@ public final class VaultMonitor: NSObject, NSFilePresenter, OwnWriteRecording, @
         report(url); completionHandler(nil)
     }
     // A file provider keeping a conflict version of a file, or letting one go, changes
-    // what Graphite shows for that file, though its contents may be the same.
-    public func presentedSubitem(at url: URL, didGain version: NSFileVersion) { report(url) }
-    public func presentedSubitem(at url: URL, didLose version: NSFileVersion) { report(url) }
-    public func presentedSubitem(at url: URL, didResolve version: NSFileVersion) { report(url) }
+    // what Graphite shows for that file, though its contents may be the same: as Graphite's own
+    // save left them, when that save is the one another device's edit met.
+    public func presentedSubitem(at url: URL, didGain version: NSFileVersion) { reportVersions(of: url) }
+    public func presentedSubitem(at url: URL, didLose version: NSFileVersion) { reportVersions(of: url) }
+    public func presentedSubitem(at url: URL, didResolve version: NSFileVersion) { reportVersions(of: url) }
+
+    private func reportVersions(of url: URL) {
+        guard !Self.isGraphiteStagingFile(url) else { return }
+        onChange(url)
+    }
 
     private func report(_ url: URL) {
         guard !Self.isGraphiteStagingFile(url), !isOwnWrite(url) else { return }

@@ -99,8 +99,9 @@ private final class CompiledMathPatterns {
 
   let mathBlock = PatternTokenizer.Pattern(regex: /(?s)\$\$(.+?)\$\$/, tokenType: .mathBlock)
   // Graphite patch: Obsidian's rules. No space just inside either `$`, and no digit after
-  // the closing one, so prices such as "$5 and $10" stay text.
-  let mathInline = PatternTokenizer.Pattern(regex: /\$(?![\s$])((?:\\\$|[^$\n])*?(?:\\\$|[^\s$\\]))\$(?![\d$])/, tokenType: .mathInline)
+  // the closing one, so prices such as "$5 and $10" stay text. A backslash takes the character after it, so
+  // `$a\\$` ends in a line break and `$a\$b$` holds a dollar.
+  let mathInline = PatternTokenizer.Pattern(regex: /\$(?![\s$])((?:\\.|[^$\n\\])*?(?:\\\S|[^\s$\\]))\$(?![\d$])/, tokenType: .mathInline)
 
   static var forCurrentThread: CompiledMathPatterns {
     let threadDictionary = Thread.current.threadDictionary

@@ -6,8 +6,8 @@
  *              goes, what it writes, the property types, Pause, Cancel, the report, and an export that is not one.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -122,6 +122,25 @@ final class NotionImportRunTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: export.appendingPathComponent("Course \(Self.courseIdentifier).html").path))
     }
 
+    /// The Importer writes an error it does not know as Swift describes it: "Error Domain=NSCocoaErrorDomain Code=257 …".
+    func testTheReportSaysInWordsWhyAFileOfTheExportWasNotCopied() async throws {
+        let vault = try TemporaryVault.make(prefix: "NotionImportRun", files: [".obsidian/types.json": "not the types"], for: self)
+        let exportFolder = try TemporaryVault.make(prefix: "NotionExport", for: self)
+        let export = try Self.writeExport(in: exportFolder)
+        // Listed with the export's files, but the system refuses to open it.
+        let picture = export.appendingPathComponent("Course \(Self.courseIdentifier)/diagram.png")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: picture.path)
+        let (summary, _) = await Self.run(Self.makeRun(vault: vault, delivered: DeliveredFiles()), sources: [export], into: .root)
+
+        XCTAssertNil(summary.failureMessage)
+        XCTAssertEqual(summary.noteCount, 3)
+        XCTAssertEqual(summary.attachmentCount, 0)
+        let report = try vault.readText(at: try XCTUnwrap(summary.reportPath).rawValue)
+        XCTAssertTrue(report.contains("could not be copied: "), report)
+        XCTAssertTrue(report.contains("the property types could not be written: "), report)
+        for systemWording in ["Error Domain", "NSCocoaErrorDomain", "UserInfo", "GraphiteError"] { XCTAssertFalse(report.contains(systemWording), report) }
+    }
+
     func testPauseHoldsEveryWriteUntilResume() async throws {
         let vault = try TemporaryVault.make(prefix: "NotionImportPause", for: self)
         let exportFolder = try TemporaryVault.make(prefix: "NotionExport", for: self)
@@ -192,6 +211,131 @@ final class NotionImportRunTests: XCTestCase {
         XCTAssertFalse(vault.fileExists(at: "Notion"))
     }
 
+    /// Unzipping a large export leaves a folder of its parts; unzipping those leaves a folder for each.
+    func testAFolderOfPartsAndSeveralFoldersAreReadAsOneExport() async throws {
+        let part = try Data(contentsOf: Self.madeUpExports.appendingPathComponent("made-up-export-Part-2.zip"))
+        let downloads = try TemporaryVault.make(prefix: "NotionExport", for: self)
+        try downloads.writeFile("Unzipped/Export-1111-Part-2.zip", data: part)
+        let vault = try TemporaryVault.make(prefix: "NotionImportFolderOfParts", for: self)
+        let delivered = DeliveredFiles()
+        let (summary, _) = await Self.run(Self.makeRun(vault: vault, delivered: delivered), sources: [downloads.location(of: "Unzipped")], into: .root)
+        XCTAssertNil(summary.failureMessage)
+        XCTAssertEqual(summary.noteCount, 2)
+        XCTAssertEqual(summary.attachmentCount, 0, "the part is read, not copied")
+
+        let export = try Self.writeExport(in: downloads)
+        let (bothSummary, _) = await Self.run(Self.makeRun(vault: vault, delivered: delivered), sources: [export, downloads.location(of: "Unzipped")],
+                                              into: .root)
+        XCTAssertNil(bothSummary.failureMessage)
+        XCTAssertEqual(bothSummary.folder?.rawValue, "Notion 1")
+        XCTAssertEqual(bothSummary.noteCount, 5)
+    }
+
+    /// A browser names a second download of a part "…-Part-2 (1).zip" or "…-Part-2 2.zip".
+    func testAPartDownloadedAgainUnderAnotherNameIsReadOnce() async throws {
+        let part = try Data(contentsOf: Self.madeUpExports.appendingPathComponent("made-up-export-Part-2.zip"))
+        let downloads = try TemporaryVault.make(prefix: "NotionExport", for: self)
+        let vault = try TemporaryVault.make(prefix: "NotionImportSecondDownload", for: self)
+        let delivered = DeliveredFiles()
+        for (folder, name) in [("Named by Chrome", "Export-1111-Part-2 (1).zip"), ("Named by Finder", "Export-1111-Part-2 2.zip")] {
+            try downloads.writeFile("\(folder)/\(name)", data: part)
+            let (summary, _) = await Self.run(Self.makeRun(vault: vault, delivered: delivered), sources: [downloads.location(of: folder)], into: .root)
+            XCTAssertNil(summary.failureMessage, name)
+            XCTAssertEqual(summary.noteCount, 2, name)
+            XCTAssertEqual(summary.attachmentCount, 0, name)
+        }
+        for name in ["Export-1111-Part-2.zip", "Export-1111-Part-2 (1).zip", "Export-1111-Part-2 2.zip"] {
+            try downloads.writeFile("Together/\(name)", data: part)
+        }
+        let (folderSummary, _) = await Self.run(Self.makeRun(vault: vault, delivered: delivered), sources: [downloads.location(of: "Together")], into: .root)
+        XCTAssertNil(folderSummary.failureMessage)
+        XCTAssertEqual(folderSummary.noteCount, 2, "one part in a folder under three names")
+        let chosenZips = [downloads.location(of: "Together/Export-1111-Part-2.zip"), downloads.location(of: "Together/Export-1111-Part-2 (1).zip")]
+        let (chosenSummary, _) = await Self.run(Self.makeRun(vault: vault, delivered: delivered), sources: chosenZips, into: .root)
+        XCTAssertNil(chosenSummary.failureMessage)
+        XCTAssertEqual(chosenSummary.noteCount, 2, "one part chosen under two names")
+        XCTAssertFalse(try vault.readText(at: "Notion 3/Notion import report.md").contains("second copy"), "a second download is not worth a word")
+    }
+
+    /// The Importer itself keeps one of two copies of a page, but not of a picture: it was "diagram 2.png", and the
+    /// report listed it as failed too.
+    func testAZipChosenWithTheFolderItWasUnzippedToBringsNothingInTwice() async throws {
+        let downloads = try TemporaryVault.make(prefix: "NotionExport", for: self)
+        let export = try Self.writeExport(in: downloads)
+        let paths = try FileManager.default.subpathsOfDirectory(atPath: export.path).filter { path in path.contains(".") }
+        let entries = try paths.map { path in
+            (name: "Export-11112222-3333-4444-5555-666677778888/" + path, contents: try Data(contentsOf: export.appendingPathComponent(path)))
+        }
+        try downloads.writeFile("Export-1111-Part-1.zip", data: StoredZipArchive.bytes(of: entries))
+        try downloads.writeFile("Export-1111-Part-1 (1).zip", data: StoredZipArchive.bytes(of: entries))
+        let zips = [downloads.location(of: "Export-1111-Part-1.zip"), downloads.location(of: "Export-1111-Part-1 (1).zip")]
+        let vault = try TemporaryVault.make(prefix: "NotionImportNothingTwice", for: self)
+        for (sources, folder) in [(zips, "Notion"), ([export, zips[0]], "Notion 1")] {
+            let (summary, _) = await Self.run(Self.makeRun(vault: vault, delivered: DeliveredFiles()), sources: sources, into: .root)
+            XCTAssertNil(summary.failureMessage, folder)
+            XCTAssertEqual(summary.noteCount, 3, folder)
+            XCTAssertEqual(summary.attachmentCount, 1, folder)
+            XCTAssertTrue(vault.fileExists(at: "\(folder)/Course/diagram.png"), folder)
+            XCTAssertFalse(try vault.readText(at: "\(folder)/Notion import report.md").contains("Failed"), folder)
+        }
+        XCTAssertTrue(try vault.readText(at: "Notion 1/Notion import report.md").contains("a second copy of 5 files was not read"))
+    }
+
+    /// Unzipping the parts where they were downloaded leaves the zips beside the pages.
+    func testAPartBesideUnzippedPagesIsNamedInTheReportAndNotCopied() async throws {
+        let downloads = try TemporaryVault.make(prefix: "NotionExport", for: self)
+        let export = try Self.writeExport(in: downloads)
+        try downloads.writeFile("Export/Export-1111-Part-2.zip", data: Data(contentsOf: Self.madeUpExports.appendingPathComponent("made-up-export-Part-2.zip")))
+        let vault = try TemporaryVault.make(prefix: "NotionImportPartBesidePages", for: self)
+        let (summary, _) = await Self.run(Self.makeRun(vault: vault, delivered: DeliveredFiles()), sources: [export], into: .root)
+        XCTAssertNil(summary.failureMessage)
+        XCTAssertEqual(summary.noteCount, 3)
+        XCTAssertEqual(summary.attachmentCount, 1, "the picture alone, not the zip")
+        XCTAssertTrue(try vault.readText(at: "Notion/Notion import report.md").contains("Part-2.zip was not read"))
+    }
+
+    /// The parts share the folder "Export-…", which a chosen folder can be, or hold a second time under Finder's name.
+    func testAnUnzippedPartAndAnotherPartsZipHaveTheirPagesInOneTree() async throws {
+        let exportFolder = "Export-11112222-3333-4444-5555-666677778888"
+        let semester = "Semester 0000000000000001dddddddddddddddd"
+        let partOne = Self.page("0000000000000001dddddddddddddddd", title: "Semester", body: """
+            <p id="a1" class="">See <a href="Semester%200000000000000001dddddddddddddddd/Algebra%200000000000000002dddddddddddddddd.html">Algebra</a>.</p>
+            """)
+        let analysis = Self.page("0000000000000004dddddddddddddddd", title: "Analysis", body: "<p id=\"b1\" class=\"\">Limits.</p>")
+        let partTwo = Self.madeUpExports.appendingPathComponent("made-up-export-Part-2.zip")
+        let downloads = try TemporaryVault.make(prefix: "NotionExport", files: [
+            "\(exportFolder)/\(semester).html": partOne,
+            "Both/\(exportFolder)/\(semester).html": partOne,
+            "Both/\(exportFolder) 2/\(semester)/Analysis 0000000000000004dddddddddddddddd.html": analysis
+        ], for: self)
+        let vault = try TemporaryVault.make(prefix: "NotionImportOneTree", for: self)
+        for (sources, folder, note) in [([downloads.location(of: exportFolder), partTwo], "Notion", "Algebra"),
+                                        ([downloads.location(of: "Both")], "Notion 1", "Analysis")] {
+            let (summary, _) = await Self.run(Self.makeRun(vault: vault, delivered: DeliveredFiles()), sources: sources, into: .root)
+            XCTAssertNil(summary.failureMessage, folder)
+            XCTAssertTrue(vault.fileExists(at: "\(folder)/Semester.md"), folder)
+            XCTAssertTrue(vault.fileExists(at: "\(folder)/Semester/\(note).md"), folder)
+        }
+        let semesterNote = try vault.readText(at: "Notion/Semester.md")
+        XCTAssertTrue(semesterNote.contains("[[Algebra]]"), semesterNote)
+    }
+
+    func testCancelWhileTheExportIsReadLeavesNothingInTheVault() async throws {
+        let vault = try TemporaryVault.make(prefix: "NotionImportCancelledReading", for: self)
+        let run = Self.makeRun(vault: vault, delivered: DeliveredFiles())
+        let importTask = Task.detached {
+            while !Task.isCancelled { await Task.yield() }
+            return await Self.run(run, sources: [Self.madeUpExports.appendingPathComponent("made-up-export-Part-2.zip")], into: .root)
+        }
+        importTask.cancel()
+        let (summary, _) = await importTask.value
+        XCTAssertTrue(summary.wasCancelled)
+        XCTAssertNil(summary.failureMessage)
+        XCTAssertNil(summary.folder)
+        XCTAssertFalse(vault.fileExists(at: "Notion"))
+        XCTAssertEqual(NotionImportWording.details(of: summary), ["The import was stopped. Nothing in the vault was changed."])
+    }
+
     func testAPartOfALargeExportAloneImportsItsPagesAndReportsTheLinkToAPageItLacks() async throws {
         let vault = try TemporaryVault.make(prefix: "NotionImportPartAlone", for: self)
         let delivered = DeliveredFiles()
@@ -212,6 +356,16 @@ final class NotionImportRunTests: XCTestCase {
         summary.wasCancelled = true
         XCTAssertEqual(NotionImportWording.title(of: summary), "Notion Import Stopped")
         XCTAssertEqual(NotionImportWording.details(of: summary).count, 2)
+        summary.wasCancelled = false
+        summary.stoppedBecause = "Notion could not be reached."
+        XCTAssertEqual(NotionImportWording.title(of: summary), "Notion Import Stopped", "an import that ended early did not finish")
+        let stoppedAtOnce = NotionImportSummary(wasCancelled: true)
+        XCTAssertEqual(NotionImportWording.headline(of: stoppedAtOnce), "Nothing was imported.")
+        XCTAssertEqual(NotionImportWording.details(of: stoppedAtOnce), ["The import was stopped. Nothing in the vault was changed."])
+        let failedHalfway = NotionImportSummary(folder: try VaultPath("Notion"), failureMessage: NotionImportRun.failureMessage(for: CocoaError(.fileWriteOutOfSpace)),
+                                                writtenFileCount: 12)
+        XCTAssertEqual(NotionImportWording.details(of: failedHalfway), ["What was written before stays in the vault: 12 files."])
+        XCTAssertFalse(NotionImportWording.headline(of: failedHalfway).contains("Domain"), NotionImportWording.headline(of: failedHalfway))
         XCTAssertEqual(NotionImportWording.progressDetail(NotionImportProgress(finishedPageCount: 3, pageCount: 40)), "3 of 40 pages")
         XCTAssertEqual(NotionImportWording.progressDetail(NotionImportProgress()), "Reading the export…")
     }

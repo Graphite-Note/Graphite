@@ -5,7 +5,7 @@ import Foundation
 struct ImportReportTally {
     enum CountedKind: Hashable {
         case highlighter, pencil, tape, olderVaryingWidthInk, dashes, pictureMovedUnderInk, animatedPicture, pictureFileMissing, shapeAsInk
-        case textStyle, stickyNote, textBoxNotPlaced
+        case textStyle, stickyNote, textBoxNotPlaced, pointsFarOutsidePage
         case element(ImportElementKind)
     }
 
@@ -20,6 +20,15 @@ struct ImportReportTally {
 
     mutating func add(_ entry: ImportReportEntry) {
         if !entries.contains(entry) { entries.append(entry) }
+    }
+
+    /// The strokes one stroke of the source became, without the points of a damaged source (`keepingUsableSamples`). The
+    /// source's stroke is counted once when it had any, unless the report names it elsewhere.
+    mutating func usableStrokes(of strokes: [ImportedStroke], isNamedElsewhere: Bool = false) -> [ImportedStroke] {
+        let usable = strokes.compactMap { stroke in stroke.keepingUsableSamples() }
+        func sampleCount(of strokes: [ImportedStroke]) -> Int { strokes.reduce(0) { sum, stroke in sum + stroke.samples.count } }
+        if !isNamedElsewhere, sampleCount(of: usable) < sampleCount(of: strokes) { count(.pointsFarOutsidePage) }
+        return usable
     }
 
     var report: [ImportReportEntry] {
@@ -40,6 +49,7 @@ struct ImportReportTally {
         case .textStyle: .textStylesNotKept(runCount: count)
         case .stickyNote: .stickyNotesAsTextBoxes(count: count)
         case .textBoxNotPlaced: .textBoxesNotPlaced(count: count)
+        case .pointsFarOutsidePage: .pointsFarOutsidePageLeftOut(strokeCount: count)
         case .element(let elementKind): .elementsNotYetConverted(kind: elementKind, count: count)
         }
     }

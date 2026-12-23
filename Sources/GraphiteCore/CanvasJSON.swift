@@ -81,6 +81,23 @@ struct CanvasJSONValue: Sendable {
         return nil
     }
 
+    /// A position or size: a number, or a number written as text (`"250"`), as some canvas tools write it and Obsidian reads it.
+    var measure: Double? {
+        if let number { return number }
+        guard let writtenNumber = string.flatMap({ text in Double(text.trimmingCharacters(in: .whitespaces)) }), writtenNumber.isFinite else { return nil }
+        return writtenNumber
+    }
+
+    /// The value read as the name of a card or connection: text, or a whole number, which some canvas tools write and
+    /// Obsidian takes.
+    var writtenIdentifier: String? {
+        if let string { return string }
+        return number.flatMap(Int.init(exactly:)).map { wholeNumber in String(wholeNumber) }
+    }
+
+    /// The `id` of a card or connection; nil when it has none.
+    var identifier: String? { member("id")?.value.writtenIdentifier }
+
     /// The member with this key. When a key is written twice the last one counts, as
     /// JavaScript's `JSON.parse` reads it.
     func member(_ key: String) -> Member? {

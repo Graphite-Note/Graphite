@@ -6,8 +6,8 @@
  *              any and none, and what the file holds afterwards.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import XCTest
 @testable import GraphiteCore
@@ -171,5 +171,18 @@ final class BaseFilterBuilderTests: XCTestCase {
         XCTAssertEqual(BaseStarterChoice.property("rare").firstColumns(records: records),
                        [.file("name"), .note("rare"), .note("author"), .note("rating")])
         XCTAssertEqual(BaseStarterChoice.everyNote.firstColumns(records: []), [.file("name")])
+    }
+
+    /// Half the notes with `Rating` and half with `rating` gave the first table that column twice; a third each, none.
+    func testTheFirstTableShowsAPropertyWrittenInDifferentCapitalsOnce() throws {
+        func records(_ keys: [String]) throws -> [BaseFileRecord] {
+            try keys.enumerated().map { index, key in
+                BaseFileRecord(path: try VaultPath("\(index).md"), size: 0, createdDate: .now, modifiedDate: .now,
+                               properties: [BaseFrontmatterEntry(key: key, node: .scalar(text: "x", isPlain: true))])
+            }
+        }
+        XCTAssertEqual(BaseStarterChoice.everyNote.firstColumns(records: try records(["Rating", "rating"])), [.file("name"), .note("Rating")])
+        XCTAssertEqual(BaseStarterChoice.property("rating").firstColumns(records: try records(["Rating", "rating"])), [.file("name"), .note("rating")])
+        XCTAssertEqual(BaseStarterChoice.everyNote.firstColumns(records: try records(["due", "Due", "DUE", "other"])), [.file("name"), .note("due")])
     }
 }

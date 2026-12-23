@@ -6,8 +6,8 @@
  *              and the Calendar plugin's settings file.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -220,10 +220,32 @@ final class CalendarMarkdownTests: XCTestCase {
 
         let missing = try await store.calendarSettings()
         XCTAssertEqual(missing, CalendarSettings())
-        try await store.saveCalendarSettings(CalendarSettings(eventNoteFolders: ["Courses": "Lectures"]))
+        try await store.saveCalendarSettings(CalendarSettings(eventNoteFolders: ["Courses": "Lectures"]), changedFrom: missing)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent(".obsidian/graphite-calendar.json").path))
         let saved = try await store.calendarSettings()
         XCTAssertEqual(saved.eventNoteFolders, ["Courses": "Lectures"])
+    }
+
+    /// Settings › Calendar shows the defaults until the file is read, as while iCloud downloads it: only what is changed there is written.
+    func testACalendarSettingChangedBeforeTheFileIsReadLeavesTheOthers() async throws {
+        let written = CalendarSettings(eventNoteFolders: ["Courses": "Lectures", "Work": "Meetings"], defaultEventNoteFolder: "Events", taskListTitle: "Study",
+                                       importedListTitle: "Home")
+        let vault = try TemporaryVault.make(prefix: "CalendarSettingsVault", for: self).root
+        let store = VaultStore(root: vault)
+        try await store.saveCalendarSettings(written, changedFrom: CalendarSettings())
+
+        try await store.saveCalendarSettings(CalendarSettings(eventNoteFolders: ["Club": "Rowing"], taskListTitle: "Shopping"), changedFrom: CalendarSettings())
+        var expected = written
+        expected.eventNoteFolders["Club"] = "Rowing"
+        expected.taskListTitle = "Shopping"
+        let saved = try await store.calendarSettings()
+        XCTAssertEqual(saved, expected)
+
+        var withoutWork = saved
+        withoutWork.eventNoteFolders["Work"] = nil
+        try await store.saveCalendarSettings(withoutWork, changedFrom: saved)
+        let savedAgain = try await store.calendarSettings()
+        XCTAssertEqual(savedAgain, withoutWork, "A folder taken away goes from the file.")
     }
 }

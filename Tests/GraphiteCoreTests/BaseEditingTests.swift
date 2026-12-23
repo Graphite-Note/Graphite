@@ -263,6 +263,31 @@ final class BasePropertyEditingTests: XCTestCase {
     }
 }
 
+final class BaseViewPlaceTests: XCTestCase {
+    /// Views of the name `Books`, each with a limit to know it by; 0 is a view of another name.
+    private func views(_ limits: [Int]) -> [BaseView] {
+        limits.enumerated().map { position, limit in
+            var view = BaseView(id: position, type: .table, name: limit == 0 ? "Other" : "Books")
+            view.limit = limit
+            return view
+        }
+    }
+
+    /// Another app edited the shown view and moved it: another view of its name was shown, and the next edit went into that.
+    func testAViewOfSeveralWithItsNameIsFoundByWhatTheOthersRead() {
+        let cases: [(shown: Int, before: [Int], after: [Int], expected: Int?)] = [
+            (0, [1, 2], [2, 9], 1), (1, [1, 2], [9, 1], 0), (2, [1, 2, 3], [0, 9, 1, 2], 1), // edited and moved
+            (0, [1, 2], [2, 1], 1), (1, [1, 2], [0, 1, 2], 2), (2, [1, 2, 3], [2, 3], 1), // moved
+            (1, [1, 2], [1, 9], 1), (1, [1, 2], [1, 1], 1), (0, [1, 1], [9, 1], 0), // edited in its place
+            (0, [1, 1], [1, 1], 0), (1, [1, 1], [1, 1], 1), (0, [1, 2], [8, 9], 0), // alike, or all edited
+            (0, [1, 2], [2], 0), (0, [1], [0, 9], 1), (0, [1], [0, 0], nil) // gone, or the only one
+        ]
+        for (shown, before, after, expected) in cases {
+            XCTAssertEqual(BaseView.index(ofViewAt: shown, of: views(before), in: views(after)), expected, "\(shown) of \(before) in \(after)")
+        }
+    }
+}
+
 final class BaseColorParsingTests: XCTestCase {
     func testCSSColorsAndObsidianVariables() {
         XCTAssertEqual(BaseColorParsing.color(from: "#ff0000"), .rgba(red: 1, green: 0, blue: 0, alpha: 1))

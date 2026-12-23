@@ -7,8 +7,8 @@
  *              blocks, into a list and beside another picture as one Undo, and a swipe over a picture still scrolls.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 07/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -215,6 +215,12 @@ final class EmbedMovingHostedTests: XCTestCase {
 
         moving.updateTarget(atWindowPoint: try linePoint(at: "Last text", in: editor, window: window))
         XCTAssertNil(moving.besidePreview.slotFrame, "Away from the picture the preview goes")
+
+        moving.updateTarget(atWindowPoint: blue.convert(CGPoint(x: blueFrame.maxX - 10, y: blueFrame.midY), to: window))
+        XCTAssertNotNil(moving.besidePreview.slotFrame)
+        moving.dropInteraction(try XCTUnwrap(moving.dropInteraction), sessionDidExit: TellingDropSession(providers: [], windowPoint: .zero))
+        XCTAssertNil(moving.besidePreview.slotFrame, "Over a bar nothing can be let go, so no slot stays open")
+
         moving.updateTarget(atWindowPoint: blue.convert(CGPoint(x: blueFrame.minX + 10, y: blueFrame.midY), to: window))
         XCTAssertTrue(moving.dropMove())
         moving.endMove()
@@ -452,6 +458,27 @@ final class EmbedMovingHostedTests: XCTestCase {
         try await waitUntilSettled("the note is laid out there", polls: 15) { [editor.contentOffset.y, editor.contentSize.height] }
     }
 
+    /// Scrolls the line holding `text` to 60 points below the editor's top and keeps it there until the note is still.
+    /// The room a photo takes is an estimate until the photo is measured, so one scroll by today's heights can leave
+    /// another photo at the top once the heights are known.
+    private func scroll(_ editor: MarkdownTextView, untilAtTheTop text: String) async throws {
+        var lastContentHeight: CGFloat = 0
+        var stillPolls = 0
+        try await waitUntil("\(text) stays at the editor's top") {
+            guard let top = try? self.lineTop(of: text, in: editor) else { return false }
+            let offset = top - editor.adjustedContentInset.top - 60
+            if abs(editor.contentOffset.y - offset) < 1, editor.contentSize.height == lastContentHeight {
+                stillPolls += 1
+            } else {
+                stillPolls = 0
+                editor.contentOffset.y = offset
+                editor.layoutIfNeeded()
+            }
+            lastContentHeight = editor.contentSize.height
+            return stillPolls >= 15
+        }
+    }
+
     /// Waits until `measure` has given the same answer for `polls` polls in a row, 20 ms apart.
     private func waitUntilSettled(_ description: String, polls: Int, _ measure: () -> [CGFloat]) async throws {
         var lastAnswer: [CGFloat] = []
@@ -589,11 +616,11 @@ final class EmbedMovingHostedTests: XCTestCase {
     /// slide back once the finger leaves the place.
     func testThePhotosOnEachSideOfTheDropPlaceSlideApartAndBack() async throws {
         let stack = ["IMG_4296.jpg", "IMG_4297.jpg", "IMG_4298.jpg", "IMG_4299.jpg", "IMG_4301.jpg", "IMG_4300.jpg", "IMG_4302.jpg"]
-        let text = "# Photos\n\nIntro text.\n\n\(stack.map { name in "![[\(name)]]" }.joined(separator: "\n"))\n\nLast text.\n\n\(Self.fillerLines)\n"
+        let text = "# Photos\n\nIntro text.\n\n\(stack.map { name in "![[\(name)|500]]" }.joined(separator: "\n"))\n\nLast text.\n\n\(Self.fillerLines)\n"
+        // 500 points wide, so that on an 11-inch iPad the photo under the drop place is well on the screen too.
         let (editor, _, window) = try await openNote(text, embedViewsShown: 1, photos: stack)
         let moving = try mover(of: editor)
-        editor.contentOffset.y = try lineTop(of: "![[IMG_4299", in: editor) - editor.adjustedContentInset.top - 60
-        editor.layoutIfNeeded()
+        try await scroll(editor, untilAtTheTop: "![[IMG_4299")
         var below: UIView?
         var lifted: UIView?
         try await waitUntil("the photos' views") {
@@ -604,7 +631,8 @@ final class EmbedMovingHostedTests: XCTestCase {
         let belowView = try XCTUnwrap(below)
         let liftedView = try XCTUnwrap(lifted)
         try await waitUntilSettled("the photos laid out", polls: 15) { [editor.contentOffset.y, belowView.frame.height, liftedView.frame.minY] }
-        XCTAssertTrue(moving.beginMove(at: CGPoint(x: liftedView.bounds.midX, y: min(liftedView.bounds.midY, 120)), in: liftedView))
+        XCTAssertTrue(moving.beginMove(at: CGPoint(x: liftedView.bounds.midX, y: min(liftedView.bounds.midY, 120)), in: liftedView),
+                      "The photo at \(liftedView.frame) of the text on screen \(editor.bounds), still in the editor: \(liftedView.superview === editor)")
         moving.updateTarget(atWindowPoint: belowView.convert(CGPoint(x: 60, y: 12), to: window))
         let mark = try XCTUnwrap(moving.move?.markFrame)
         let parts = try XCTUnwrap(moving.dropGap.shownParts(of: belowView), "The photo under the line moves down")
@@ -662,9 +690,7 @@ final class EmbedMovingHostedTests: XCTestCase {
         let text = "# Photos\n\nIntro text.\n\n\(stack.map { name in "![[\(name)]]" }.joined(separator: "\n"))\n\nLast text.\n\n\(Self.fillerLines)\n"
         let (editor, _, _) = try await openNote(text, embedViewsShown: 1, photos: stack)
         let coordinator = try XCTUnwrap(editor.delegate as? NativeMarkdownEditor.Coordinator)
-        editor.contentOffset.y = try lineTop(of: "![[IMG_4300", in: editor) - editor.adjustedContentInset.top - 60
-        editor.layoutIfNeeded()
-        try await waitUntilSettled("the photos laid out", polls: 15) { [editor.contentOffset.y, editor.contentSize.height] }
+        try await scroll(editor, untilAtTheTop: "![[IMG_4300")
         let layoutManager = try XCTUnwrap(editor.textLayoutManager)
         let content = try XCTUnwrap(layoutManager.textContentManager)
         let source = editor.text as NSString
@@ -675,6 +701,11 @@ final class EmbedMovingHostedTests: XCTestCase {
         let photoHeight = try fragmentFrame(of: "![[IMG_4297").height
         XCTAssertGreaterThan(photoHeight, 200, "A photo line reserves its picture's height")
         let visibleTop = try fragmentFrame(of: "![[IMG_4300").minY
+        // Only lines above the ones UIKit lays out for the screen are laid out by the restyle.
+        let viewportStart = try XCTUnwrap(layoutManager.textViewportLayoutController.viewportRange).location
+        let frameOfLastPhotoAbove = try fragmentFrame(of: "![[IMG_4298")
+        XCTAssertGreaterThan(content.offset(from: content.documentRange.location, to: viewportStart), source.range(of: "![[IMG_4298").location,
+                             "IMG_4298 is above the screen: offset \(editor.contentOffset.y), IMG_4298 at \(frameOfLastPhotoAbove)")
         let stackStart = source.range(of: "![[IMG_4296").location
         coordinator.styling.restyle(NSRange(location: stackStart, length: source.range(of: "![[IMG_4300").location - stackStart), in: editor)
         // The photo lines wholly above the screen; the one the screen's top crosses is laid out by UIKit with the screen.

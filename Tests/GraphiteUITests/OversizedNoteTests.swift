@@ -370,6 +370,32 @@ final class OversizedNoteTests: XCTestCase {
         // Pages read near it, in whatever order the rows come: not those at the top of the note.
         try await waitUntil("the page left at the top to be read") { note.lastPageRead.map { page in (95..<140).contains(page) } ?? false }
     }
+
+    /// Each page kept the height it had in a narrow window, which left empty room below it once the window was wider.
+    func testAPageTakesLessRoomInAWiderWindow() async throws {
+        let vault = try makeVault(files: ["Log.md": String(repeating: "word ", count: 2_000)])
+        let note = try await OversizedNoteDocument.open(try VaultPath("Log.md"), in: VaultStore(root: vault))
+        let hostingView = NSHostingView(rootView: OversizedNotePane(note: note, editAnyway: {}, reload: {}))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = hostingView
+        window.showInvisibly()
+        defer { window.orderOut(nil); window.contentView = nil }
+        func pagesHeight() -> CGFloat {
+            hostingView.layoutSubtreeIfNeeded()
+            var views: [NSView] = [hostingView]
+            while let view = views.popLast() {
+                if let scrollView = view as? NSScrollView { return scrollView.documentView?.frame.height ?? 0 }
+                views += view.subviews
+            }
+            return 0
+        }
+        try await waitUntil("the page to be laid out") { pagesHeight() > 1_000 }
+        let narrowHeight = pagesHeight()
+
+        window.setContentSize(NSSize(width: 1_500, height: 600))
+
+        try await waitUntil("the page to take less room") { pagesHeight() < narrowHeight / 2 }
+    }
     #endif
 
     // MARK: Helpers

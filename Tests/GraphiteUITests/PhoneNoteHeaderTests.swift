@@ -6,11 +6,12 @@
  *              note, the Properties rows calm until tapped, and the headings held back at the accessibility text sizes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import XCTest
+import os
 import SwiftUI
 import GraphiteCore
 @testable import GraphiteUI
@@ -93,6 +94,14 @@ final class PhoneNoteHeaderTests: XCTestCase {
                        "A pasted line break reads as a space.")
     }
 
+    func testATitleWithOnlyTheCursorInItTakesANameGivenElsewhere() {
+        XCTAssertTrue(InlineTitleEdit.showsNameGivenElsewhere(typed: "Trip", previousName: "Trip", isEditing: true),
+                      "The old name left in the field would rename the note back.")
+        XCTAssertFalse(InlineTitleEdit.showsNameGivenElsewhere(typed: "Trip to Bern", previousName: "Trip", isEditing: true),
+                       "A name being typed is not overwritten.")
+        XCTAssertTrue(InlineTitleEdit.showsNameGivenElsewhere(typed: "Trip to Bern", previousName: "Trip", isEditing: false))
+    }
+
     func testANameThatCannotBeUsedIsSaidInAFewWords() async throws {
         let (workspace, _) = try await opened(files: ["Note.md": "text", "Other.md": "text"])
         let path = try VaultPath("Note.md")
@@ -102,6 +111,7 @@ final class PhoneNoteHeaderTests: XCTestCase {
         XCTAssertNotNil(workspace.inlineTitleProblem("Week #2", renaming: path), "A # would break links to the note.")
         XCTAssertNil(workspace.inlineTitleProblem("Renamed", renaming: path))
         XCTAssertNil(workspace.inlineTitleProblem("note", renaming: path), "A change of capitals names the same note.")
+        XCTAssertEqual(workspace.inlineTitleProblem("Other.md", renaming: path), "A note named “Other” is already in this folder.")
     }
 
     func testRenamingFromTheTitleMovesTheFileAndTheLinksFollow() async throws {
@@ -110,9 +120,9 @@ final class PhoneNoteHeaderTests: XCTestCase {
         await workspace.open(try VaultPath("Note.md"))
         let session = try XCTUnwrap(workspace.markdownSession)
 
-        let nameAfterwards = await workspace.inlineTitleRenaming(of: session).rename("Renamed")
+        let nameAfterwards = await workspace.inlineTitleRenaming(of: session).rename("Renamed.md")
 
-        XCTAssertEqual(nameAfterwards, "Renamed")
+        XCTAssertEqual(nameAfterwards, "Renamed", "The extension the note keeps is not doubled.")
         XCTAssertEqual(session.path, try VaultPath("Renamed.md"), "The note goes on in its own session.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appending(path: "Renamed.md").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appending(path: "Note.md").path))
@@ -170,12 +180,37 @@ final class PhoneNoteHeaderTests: XCTestCase {
     }
 
     func testThePhoneShowsTheNameOnceWhenTheNoteOpensWithAHeadingThatIsItsName() {
-        XCTAssertTrue(InlineTitleVisibility.openingHeadingRepeats("Balcony Garden", in: "---\ncover: x.png\n---\n\n# balcony garden \n\nText"))
-        XCTAssertTrue(InlineTitleVisibility.openingHeadingRepeats("Recipes", in: "# Recipes"))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Start here", in: "# Welcome to the Graphite Guide\n"))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Recipes", in: "Intro\n# Recipes"))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Recipes", in: "## Recipes"))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Untitled", in: ""))
-        XCTAssertFalse(InlineTitleVisibility.openingHeadingRepeats("Notes", in: "---\ntags: [a]\n"))
+        func opens(_ text: String, withName name: String) -> Bool {
+            InlineTitleVisibility.isName(name, openingHeading: InlineTitleVisibility.openingHeading(of: text))
+        }
+        XCTAssertTrue(opens("---\ncover: x.png\n---\n\n# balcony garden \n\nText", withName: "Balcony Garden"))
+        XCTAssertTrue(opens("# Recipes", withName: "Recipes"))
+        XCTAssertFalse(opens("# Welcome to the Graphite Guide\n", withName: "Start here"))
+        XCTAssertFalse(opens("Intro\n# Recipes", withName: "Recipes"))
+        XCTAssertFalse(opens("## Recipes", withName: "Recipes"))
+        XCTAssertFalse(opens("", withName: "Untitled"))
+        XCTAssertFalse(opens("---\ntags: [a]\n", withName: "Notes"))
+        XCTAssertTrue(opens("---\r\ncover: x.png\r\n---\r\n\r\n# Recipes\r\nText", withName: "Recipes"), "A note written on Windows.")
+    }
+
+    /// The note's pane follows the opening heading, to leave out a title that repeats it. Following the text there rebuilt
+    /// the pane, its toolbar and its editor at every keystroke, a quarter of a keystroke's work.
+    func testTypingTellsNoOneThatFollowsTheOpeningHeadingUntilThatChanges() async throws {
+        let root = try TemporaryVault.make(prefix: "OpeningHeading", for: self).root
+        let path = try VaultPath("Recipes.md")
+        try Data("# Recipes\n\nBread".utf8).write(to: root.appendingPathComponent(path.rawValue))
+        let store = VaultStore(root: root)
+        let session = try MarkdownSession(path: path, snapshot: try await store.read(path), store: store, didSave: { _ in })
+        XCTAssertEqual(session.openingHeading, "Recipes")
+        let timesTold = OSAllocatedUnfairLock(initialState: 0)
+        withObservationTracking { _ = session.openingHeading } onChange: { timesTold.withLock { count in count += 1 } }
+        session.text += " and butter"
+        session.text += "\n\n# Another heading"
+        XCTAssertEqual(timesTold.withLock { count in count }, 0, "The text changed, its opening heading did not")
+        session.text = "# Recipe book\n\nBread"
+        XCTAssertEqual(timesTold.withLock { count in count }, 1)
+        XCTAssertEqual(session.openingHeading, "Recipe book")
+        session.text = "Bread"
+        XCTAssertNil(session.openingHeading)
     }
 }

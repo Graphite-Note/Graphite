@@ -126,7 +126,7 @@ public struct FurtherShortcutCommands: Commands {
         guard shortcuts.recordingCommandIdentifier == nil else { return [] }
         let table = shortcuts.table(pluginCommands: workspace.communityPlugins.commands)
         guard FurtherShortcut.isAnyAssigned(in: table) else { return [] }
-        let hasNoteInFront = workspace.markdownSession != nil
+        let hasNoteInFront = workspace.noteInFront != nil
         let commands = WorkspaceCommandList.commands(for: workspace, window: actions.window)
             + NotePDFPaletteCommands<EmptyView>.commands(hasNoteInFront: hasNoteInFront, export: notePDFExport, shortcuts: shortcuts)
             + NotePresentationPaletteCommand.commands(hasNoteInFront: hasNoteInFront, action: notePresentation, shortcuts: shortcuts)

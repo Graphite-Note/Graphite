@@ -5,8 +5,8 @@
  * Description: The reading view's build and drawing of a note: properties, links, embeds, tasks, math and the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -373,6 +373,16 @@ final class UiReadingViewTests: XCTestCase {
         XCTAssertEqual(HeadingScrollRequest.readingScrollTarget(forLinkAnchor: notes, in: build.blocks), notes)
         XCTAssertEqual(HeadingScrollRequest.readingScrollTarget(forLinkAnchor: RenderedFootnote.anchor(for: 1), in: build.blocks), RenderedFootnote.anchor(for: 1))
         XCTAssertEqual(HeadingScrollRequest(anchor: "1-overview").readingScrollTarget(in: build.blocks), overview)
+    }
+
+    /// `[[Note#Chapter 2#Exercises]]` scrolls to the exercises of the second chapter.
+    func testAHeadingPathScrollsToTheHeadingInsideItsParent() async throws {
+        let build = try await build("# Chapter 1\n## Exercises\none\n# Chapter 2\n## Exercises\ntwo\n", note: "Note.md")
+        let exercises = NotePreviewDocument.anchor(forHeading: "Exercises")
+
+        XCTAssertEqual(HeadingScrollRequest(anchor: NotePreviewDocument.anchor(forHeading: "Chapter 2#Exercises")).readingScrollTarget(in: build.blocks),
+                       HeadingScrollRequest.readingScrollTarget(anchor: exercises, occurrence: 1))
+        XCTAssertEqual(HeadingScrollRequest.readingScrollTarget(forLinkAnchor: NotePreviewDocument.anchor(forHeading: "Chapter 1#Exercises"), in: build.blocks), exercises)
     }
 
     /// The lazy stack scrolls to a heading not built yet only by its row, so each scroll
@@ -939,6 +949,54 @@ final class UiReadingViewTests: XCTestCase {
         XCTAssertEqual(shown.identifier, paragraph.blockIdentifier)
         XCTAssertEqual(shown.fractionDown, 0.5, accuracy: 0.001)
         XCTAssertEqual(position.block(containing: offset(of: "## Next"))?.identifier, readingBuild.blocks[3].id)
+    }
+
+    /// The room above a heading is part of its block. With that room under the top edge the heading shows whole: it is the
+    /// line read, and a switch to the editor keeps it, not the paragraph below it.
+    func testAHeadingWithOnlyItsRoomUnderTheTopEdgeIsKeptThroughASwitch() throws {
+        let position = ReadingPosition()
+        position.blockLocations = [ReadingBlockLocation(blockIdentifier: "heading", noteOffset: 100, lineNoteOffsets: [], isText: true),
+                                   ReadingBlockLocation(blockIdentifier: "paragraph", noteOffset: 110, lineNoteOffsets: [], isText: true)]
+        position.visibleTop = 50
+        position.visibleHeight = 600
+        position.verticalOffset = 900
+        // 24 points of room, then a line whose baseline is 21 points down it, drawn 1 point under the edge.
+        position.record(CGRect(x: 0, y: 27, width: 700, height: 50), roomAbove: 24, ofBlock: "heading")
+        position.recordFirstBaseline(45, ofBlock: "heading")
+        position.record(CGRect(x: 0, y: 94, width: 700, height: 60), ofBlock: "paragraph")
+        position.recordFirstBaseline(15, ofBlock: "paragraph")
+        let snapshot = try XCTUnwrap(position.switchSnapshot())
+        XCTAssertEqual(snapshot.spans.first, NoteViewSpan(location: 100, top: 1, bottom: 27, firstBaseline: 21))
+        // The editor's heading is 26 points tall with its baseline 20 down, its paragraph farther below than the reading view's.
+        let editorSpans = [NoteViewSpan(location: 100, top: 300, bottom: 326, firstBaseline: 20), NoteViewSpan(location: 110, top: 360, bottom: 420, firstBaseline: 15)]
+        let distance = try XCTUnwrap(NoteViewSwitchPlacement.scrollDistance(showing: snapshot, incomingSpans: editorSpans))
+        XCTAssertEqual(distance, 298, accuracy: 0.001, "The heading's baseline, 22 points under the edge, stays there")
+        // Its letters cut by the edge: the paragraph is the one read.
+        position.record(CGRect(x: 0, y: 14, width: 700, height: 50), roomAbove: 24, ofBlock: "heading")
+        position.record(CGRect(x: 0, y: 81, width: 700, height: 60), ofBlock: "paragraph")
+        let scrolled = try XCTUnwrap(position.switchSnapshot())
+        XCTAssertEqual(try XCTUnwrap(NoteViewSwitchPlacement.scrollDistance(showing: scrolled, incomingSpans: editorSpans)), 329, accuracy: 0.001)
+    }
+
+    /// A note that opens with a long paragraph, scrolled into it: the character at the top is the note's first, but the view
+    /// is not at the note's top, and the editor went back there.
+    func testANoteScrolledIntoItsFirstParagraphIsNotAtItsTop() throws {
+        let position = ReadingPosition()
+        position.blockLocations = [ReadingBlockLocation(blockIdentifier: "paragraph", noteOffset: 0, lineNoteOffsets: [0], isText: true)]
+        position.visibleHeight = 600
+        position.recordShownVerticalOffset(0, topInset: 0)
+        position.recordContentTop(0)
+        position.record(CGRect(x: 0, y: 0, width: 700, height: 2_000), ofBlock: "paragraph")
+        XCTAssertTrue(try XCTUnwrap(position.switchSnapshot()).isAtTop)
+        position.recordShownVerticalOffset(800, topInset: 0)
+        position.recordContentTop(-800)
+        XCTAssertEqual(position.visibleTop, 0)
+        position.record(CGRect(x: 0, y: -800, width: 700, height: 2_000), ofBlock: "paragraph")
+        let snapshot = try XCTUnwrap(position.switchSnapshot())
+        XCTAssertFalse(snapshot.isAtTop)
+        // The editor, at its top, draws the paragraph a little taller: the same part of it goes above the edge.
+        let editorSpans = [NoteViewSpan(location: 0, top: 10, bottom: 2_110)]
+        XCTAssertEqual(try XCTUnwrap(NoteViewSwitchPlacement.scrollDistance(showing: snapshot, incomingSpans: editorSpans)), 850, accuracy: 0.001)
     }
 }
 

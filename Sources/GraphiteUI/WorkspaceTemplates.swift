@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -14,7 +14,7 @@ import GraphiteCore
 
 /// A vault settings file that can fail to read, for `reportSettingsProblem`.
 enum SettingsProblem {
-    case templatesOrDailyNotes, obsidianAppSettings
+    case templatesOrDailyNotes, obsidianAppSettings, appearance, bookmarks
 }
 
 /// Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
@@ -41,16 +41,23 @@ extension WorkspaceModel {
         dailyNoteSettingsReading = .unreadable(reason: "Its Daily notes settings are still being read.")
         bookmarks = BookmarkList()
         keyboardShortcuts.show(.read(HotkeyFile()))
+        // A text size changed as the vault was left would be written into the next one.
+        pendingAppearanceSave?.cancel()
+        pendingAppearanceSave = nil
+        appearanceBeforeUnsavedChanges = nil
     }
 
     /// Tells the person that a settings file cannot be read, once: the same message is not
     /// shown again while the problem lasts, as the window comes to the front or the files
     /// are read again. A message of nil says the file reads fine, so a later failure is new.
+    /// The files are read again when the window next comes to the front: one iCloud could not download
+    /// keeps its date, so nothing else would tell that it can be read by now.
     func reportSettingsProblem(_ problem: SettingsProblem, message: String?) {
         guard let message else {
             reportedSettingsProblems[problem] = nil
             return
         }
+        settingsFilesRevisionAtLastReading = nil
         guard reportedSettingsProblems[problem] != message else { return }
         reportedSettingsProblems[problem] = message
         errorMessage = message
@@ -112,6 +119,8 @@ extension WorkspaceModel {
                 let edit = TemplateInsertion.edit(inserting: rendered, into: session.text, at: session.selection, declaredTypes: declaredTypes)
                 session.apply(placesCursorAtTextStart ? TemplateInsertion.placingCursorAtTextStart(edit, in: session.text) : edit)
             }
+            // Another note can have opened in the tab while the calendars were read: then nothing else saves this one.
+            try await saveChange(in: session)
             if !propertiesLeftOut.isEmpty { throw TemplateInsertionProblem.notePropertiesUnreadable(leftOut: propertiesLeftOut) }
         } catch { errorMessage.report(error) }
     }
@@ -127,11 +136,7 @@ extension WorkspaceModel {
     /// The daily note of `date`, made from its template when there is none, and whether it was made now. Nil, with the
     /// reason shown, when it can be neither found nor made.
     func dailyNoteMadeIfMissing(for date: Date) async -> (path: VaultPath, isNew: Bool)? {
-        guard let store else { return nil }
-        guard let settings = dailyNoteSettingsReading.settings else {
-            errorMessage = unreadableSettingsMessage
-            return nil
-        }
+        guard let store, let settings = await currentDailyNoteSettings(of: store) else { return nil }
         do {
             let existingPath = try await existingDailyNote(for: date, settings: settings, store: store)
             let path = try existingPath ?? settings.notePath(for: date, language: preferences.dateNames.language)
@@ -171,10 +176,7 @@ extension WorkspaceModel {
             errorMessage = "Turn on Daily Notes in Settings › Core Plugins to add to today's note."
             return false
         }
-        guard let settings = dailyNoteSettingsReading.settings else {
-            errorMessage = unreadableSettingsMessage
-            return false
-        }
+        guard let settings = await currentDailyNoteSettings(of: store) else { return false }
         let day = CalendarDay(date, in: personalCalendar)
         do {
             let existingPath = try await existingDailyNote(for: date, settings: settings, store: store)
@@ -215,16 +217,15 @@ extension WorkspaceModel {
         settings.folder.isEmpty ? .root : ((try? VaultPath(settings.folder)) ?? .root) // A folder no path can name: the whole vault.
     }
 
-    /// The note `date` already has under another name, when its name can be written in more than one way: in a language
-    /// chosen earlier, or with Obsidian's abbreviation where Foundation's differs. Nil in English, where the one name to
-    /// look for is the one about to be written, and when nothing is there.
+    /// The note `date` already has: where it would be made now, at the vault's top level, or under another name, when its
+    /// name can be written in more than one way: in a language chosen earlier, or with Obsidian's abbreviation where
+    /// Foundation's differs. Nil when nothing is there.
     private func existingDailyNote(for date: Date, settings: DailyNoteSettings, store: VaultStore) async throws -> VaultPath? {
         let languages = preferences.dateNames.readingLanguages
-        guard languages != [.english] else { return nil }
         for language in languages {
-            let path = try settings.notePath(for: date, language: language)
-            if try await store.fileExists(path) { return path }
+            for path in try settings.notePathsToLookFor(for: date, language: language) where try await store.fileExists(path) { return path }
         }
+        guard languages != [.english] else { return nil }
         guard let index, let reader = MomentDateReader(format: settings.format, languages: languages), reader.readsNames else { return nil }
         let candidates = try await index.paths(inside: dailyNotesFolder(of: settings))
         return await Task.detached(priority: .userInitiated) {
@@ -274,9 +275,35 @@ extension WorkspaceModel {
         templateSettingsReading = reading
     }
 
+    /// Reads the Daily notes settings again, as after the vault's folder for new notes changed, where the daily notes go
+    /// while they have no folder of their own.
+    func rereadDailyNoteSettings() async {
+        guard let store else { return }
+        let reading = await Self.settingsReading { try await store.dailyNoteSettings() }
+        guard store === self.store else { return } // Another vault opened meanwhile.
+        dailyNoteSettingsReading = reading
+    }
+
+    /// The Daily notes settings as the vault has them now. Obsidian, Siri or another window may have made the folder for new
+    /// notes since the vault opened, and today's note in it: with the settings read then, the day got a second note. Settings
+    /// that cannot be read again stay as they were read. Nil, with the reason shown, when they never were.
+    private func currentDailyNoteSettings(of store: VaultStore) async -> DailyNoteSettings? {
+        guard let settingsReadBefore = dailyNoteSettingsReading.settings else {
+            errorMessage = unreadableSettingsMessage
+            return nil
+        }
+        let reading = await Self.settingsReading { try await store.dailyNoteSettings() }
+        guard store === self.store else { return nil } // Another vault opened meanwhile.
+        guard let settings = reading.settings else { return settingsReadBefore }
+        if settings != settingsReadBefore { dailyNoteSettingsReading = reading }
+        return settings
+    }
+
     /// `vaultStore` is of the vault the settings were typed for, which may have been left since.
     func updateTemplateSettings(_ settings: TemplateSettings, in vaultStore: VaultStore) async {
         guard vaultStore !== store || settings != templateSettings else { return }
+        // Until the file is read the page shows Obsidian's defaults, which would be written over the vault's own settings.
+        guard vaultStore !== store || templateSettingsReading.settings != nil else { return errorMessage = unreadableSettingsMessage }
         do {
             try await vaultStore.saveTemplateSettings(settings)
             if vaultStore === store { templateSettingsReading = .read(settings) }
@@ -286,9 +313,12 @@ extension WorkspaceModel {
     /// `vaultStore` is of the vault the settings were typed for, which may have been left since.
     func updateDailyNoteSettings(_ settings: DailyNoteSettings, in vaultStore: VaultStore) async {
         guard vaultStore !== store || settings != dailyNoteSettings else { return }
+        // As for the Templates settings.
+        guard vaultStore !== store || dailyNoteSettingsReading.settings != nil else { return errorMessage = unreadableSettingsMessage }
         do {
             try await vaultStore.saveDailyNoteSettings(settings)
-            if vaultStore === store { dailyNoteSettingsReading = .read(settings) }
+            // Read again: the folder typed is spelled as the vault has it.
+            if vaultStore === store { await rereadDailyNoteSettings() }
         } catch { errorMessage.report(error) }
     }
 }
@@ -299,6 +329,6 @@ extension TemplateInsertion {
         let end = NSRange(location: (text as NSString).length, length: 0)
         let startsALine = text.isEmpty || NoteLineBreaks.endsWithLineBreak(text)
         return edit(inserting: renderedTemplate, into: text, at: end, declaredTypes: declaredTypes,
-                    bodyPrefix: startsALine ? "" : NoteLineBreaks.lineBreak(in: text))
+                    bodyPrefix: startsALine ? "" : NoteLineBreaks.lineBreak(in: text, adding: renderedTemplate))
     }
 }

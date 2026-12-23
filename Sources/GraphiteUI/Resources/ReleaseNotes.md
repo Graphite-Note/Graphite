@@ -2,6 +2,136 @@
 
 ## 1.0.3
 
+### 2026-12-23 06:20
+
+- Fixed [Mac]: Quitting right after you rename or move something, or rename a property in every note, no longer leaves broken links or old names behind, and what you type in one window while another is still being saved is kept.
+- Fixed [Mac, iPad]: Closing a window while the disk is full no longer loses your last text. It is saved as soon as there is room.
+- Fixed: Links, pictures and tags in footnotes count: they follow when you rename a note, and show in Backlinks and search.
+- Fixed: A new vault made where an older one of the same name used to be begins anew. It no longer takes over the old vault's tabs and File Recovery copies.
+- Fixed: File Recovery brings back a note that another app deleted while it was open.
+- Fixed: In lists and windows of community plugins, Return under "No results found." chooses nothing, Escape closes the suggestions and not the whole window, the arrow keys reach every plugin's suggestions, and choosing Japanese or Chinese characters no longer closes the window or sends its form.
+- Fixed: A community plugin that changes one property leaves the others as you wrote them, with their comments and numbers such as 1.10 or 0262.
+- Fixed: Commands of community plugins change only the lines you selected, and "Reset to default" in their settings is kept.
+- Fixed: Community plugins see pictures and notes with an extension in capitals, take no tags from code, read lists with empty lines whole, and find words without their accents.
+- Fixed: Adding a PDF with many links to another PDF no longer stops Graphite for a long time or fills the memory.
+- Fixed: Links in a PDF open the right pages after you add, duplicate, move or delete pages, also in imported Goodnotes and Notability notebooks.
+- Fixed: A picture that is a link is shown in the reading view, listed in Backlinks and renamed with its file, and its link opens.
+- Fixed: Drawings without paper and pictures with see-through parts are readable in dark notes and when you zoom them.
+- Changed [Mac]: When something cannot be saved, quitting a second time asks whether to quit anyway, and says what would be lost.
+- Changed: When you open another vault while typing a new name, the vault opens at once and the name is kept. Links to the item are updated without asking, and a notice says so.
+- Fixed [Mac]: A vault on an external disk that was away keeps up with changes from other apps in every window.
+- Fixed [iPad, iPhone]: Reveal in Sidebar scrolls to the file every time, and files you delete or rename leave the filtered file list at once.
+- Fixed: On iPad and iPhone, a note renamed elsewhere while the cursor stands in its title no longer gets its old name back, and a name typed as "Plan.md" does not get the extension twice.
+- Fixed: Colors below a code block stay right when you join or split lines beside its fences.
+- Fixed: A folded section stays folded, and in its place, when you paste something right before it.
+- Fixed: Links to colored headings and links with brackets in their text open, and links written over two lines follow a rename.
+- Fixed: Scribble to Erase and the lasso no longer touch parts of a line you have already rubbed out, or take the rest of it from there.
+- Fixed: A base in an embedded note shows the rows for that note, on screen and on paper.
+- Fixed: With Math Snippets, typing over a selection that begins before a formula replaces it, and brackets over several rows of a formula stay as you wrote them.
+- Fixed [Mac]: With the color panel open, a color goes to the text box you select on a PDF, and the other choices of a property keep theirs.
+- Fixed: Moving a tab to the other side of a split leaves one tab of its file there and keeps its pin.
+- Fixed [Mac]: A folder's picture removed in the Finder stays removed, and another one chosen on your iPad shows on the Mac.
+- Fixed: A renamed vault no longer stands twice in its PostgreSQL copy.
+- Fixed: When a file cannot be saved, the message names it and the disk or folder.
+- Fixed: The calendar in the sidebar shows the right hours after you travel to another time zone.
+
+### 2026-12-23 04:30
+
+- Changed [Mac, iPad]: Share… opens its menu at the pointer on the Mac and as a sheet from the iPad's library. What you share, copy or drag to another app has your last changes in it.
+- Changed [Mac]: After you delete or move a file in the file list nothing is highlighted, and holding ⌘⌫ deletes one file, so the open note cannot go with it. The arrow keys go on from the same place.
+- Changed: While the library covers a note, commands for that note are dimmed.
+- Fixed: After you type an accent, or a Japanese or Chinese word, changes to the note from another device or window show at once again.
+- Fixed: A text size, theme, snippet or other setting you change while iCloud still downloads the vault's settings no longer replaces the others. Until they are here, the Templates and Daily Notes pages are dimmed and say why.
+- Fixed: Settings, shortcuts and bookmarks that could not be read without a connection are read again when you come back to Graphite.
+- Fixed: Graphite no longer closes when you highlight a highlighted link, type \cfrac[ at the end of a formula, or open a note with an endlessly long number in a formula.
+- Fixed: A picture you paste right before you quit is saved, and what you paste or drop goes into the note you chose, also when you open another one meanwhile.
+- Fixed: A highlight or drawing on a PDF inside a note stays when you rename or move the PDF, close the window or quit right after.
+- Fixed: On a PDF open on two devices, what you are drawing or have selected stays when ink from the other device arrives, and is saved together with it.
+- Fixed [iPad, iPhone]: Handwriting you drag with the lasso is no longer missing from the file when it is saved in that moment.
+- Fixed: Deleting several files stops when you open another vault meanwhile, and never touches files of the same names there.
+- Fixed: The cursor stays where it is when a note is changed on another device while you write, also in a table's cell, where all of the text could be selected.
+- Fixed: The quick switcher and Link to Note find your notes also in a vault with thousands of pictures and PDFs, and notes such as "C# notes" open from the quick switcher.
+- Fixed: Bold, italic, strikethrough and Highlight leave no stray signs in a note, keep signs such as ** that belong to your text, and leave code, formulas, links and emoji in the selection as they are.
+- Fixed: Changing or moving a property keeps the comments and longer texts among a note's properties, and numbers and texts such as 007 stay what they are.
+- Fixed: Numbered lists keep their numbers right when you indent, delete or paste items of several lines, also in quotes.
+- Fixed: Tables written without lines at their edges stay tables, whatever their cells hold.
+- Fixed [iPad, iPhone]: While you edit a table's cell, formatting and links go into the cell, and pictures and drawings go below the table.
+- Fixed: Many formulas that were shown as their source or drawn wrongly look right, among them \rule, \llap, \TeX, stars, primes, accents and colors. Long formulas stay in their column, and their lines no longer overlap.
+- Fixed: Formulas copied in the reading view are pasted as you wrote them, copied tables keep their empty cells, and Arabic and Hebrew text can be selected.
+- Fixed: Switching from the reading view to Live Preview inside a long first paragraph no longer jumps to the top of the note.
+- Fixed: Links to a heading inside a chapter, and Markdown links to a heading with a space, go to that heading, and [[./Summary]] makes a new note beside the one it is in.
+- Fixed: Search results left open follow notes you rename, delete or edit, and renaming a property reaches notes you just typed in.
+- Fixed: Comments over several lines hide everything in them and nothing else, and headings below a comment in a list are back in the outline.
+- Fixed: Text and highlights colored with HTML take color names and other CSS colors, and highlights made with Highlightr have their own color.
+- Fixed: In a base with several views of one name, the view you see stays shown and takes your changes, and moving a calendar entry or a card twice in a row counts both moves.
+- Fixed: Bases understand durations such as "7d", dates written in digits and names in any capitals, as Obsidian does, and a date filter uses the day its calendar shows.
+- Fixed: A map with places on both sides of the date line shows them all together.
+- Fixed [Mac]: Find in PDF finds phrases that go on over several lines, and words cut by a hyphen.
+- Fixed: Entries of a PDF's outline open at the place they name, and a PDF another app saved again shows its new figures.
+- Fixed: On a PDF with several text boxes from another app, the one you click is the one that is changed, moved behind others or deleted.
+- Fixed [Mac]: On a PDF, ⌘Z while you erase takes back the erasing, and the eraser leaves a stroke alone when it passes through a gap in it.
+- Fixed: One missing, damaged or very large picture no longer stops the import of a Goodnotes or Notability notebook, light ink and text stay visible, and recordings with long names are copied.
+- Fixed: A large Notion export can be imported from its unzipped folder of parts, with its links and pictures, and the report says in plain words why a file was not copied.
+- Fixed: Importing a ZIP archive on an iPad or iPhone brings all of its files in, and everywhere they keep their dates and the accents in their names.
+- Fixed: Community plugins find files with the special spaces of the Mac's screenshots, and keep the line endings of notes from Windows.
+- Fixed: Canvases made by other tools show every card, as in Obsidian, and small cards can be dragged by their middle.
+- Fixed: The file list finds names with a hyphen, such as "2024 - Budget", and sorted by modified time it puts the note you saved last first.
+- Fixed: Pentagons and hexagons you draw and hold become shapes with straight sides, not circles.
+- Fixed: A drawing recovered after a crash goes back to its place in a note that has changed since, and ink on a long, thin picture can be saved.
+- Fixed [iPad, iPhone]: A photo taken with Take Photo is the right way up, and very long diagrams are shown in the reading view.
+- Fixed [iPad]: The screen stays on while a presentation shows, and can go dark again after it, also with several windows.
+- Fixed [Mac]: With VoiceOver you can open a picture or drawing in a note and choose an emoji for an icon.
+- Fixed [iPhone]: Held sideways, the formatting panels leave room for the note, and a letter typed after a command from the maths keys no longer runs into it.
+
+### 2026-12-23 02:46
+
+- Fixed: Typing on in a table cell after a short pause no longer replaces what you typed, and the cell stays open.
+- Changed: Search and the quick switcher are quicker in large vaults, most of all searches with a /pattern/.
+- Changed: Typing in a long note with accents, dashes or emoji is as quick as in plain English.
+- Changed: A settings file iCloud is still downloading no longer holds up opening a vault.
+- Fixed: Switching from the reading view to Live Preview keeps a heading at the top in place.
+
+### 2026-12-22 21:31
+
+- Changed: New daily notes go into the folder for new notes when no folder is set for them, as in Obsidian. Daily notes at the top of the vault are still found.
+- Changed: {{date}} in a daily note's template is a plain date, such as 2026-12-22, whatever your daily notes are called.
+- Changed: A file of another of your vaults, opened from the Finder or Files, opens in that vault instead of being copied into the open one.
+- Changed: Very tall pictures, such as a screenshot of a whole web page, are sharp enough to read.
+- Added: BMP, AVIF, TIF and HEIF pictures are shown in notes and in the library.
+- Added [Mac]: Text selected in several pieces with ⌘ or Option stays selected, and formatting, deleting and pasting reach every piece.
+- Fixed [Mac]: Dragging an item of a numbered list to another place no longer loses another item, and Undo puts the cursor back where you were.
+- Fixed: What you type while a plugin or a rename changes the same note stays, and Graphite asks only when both changed the same place.
+- Fixed: Another device's version of a note you just saved is announced at once.
+- Fixed: When a vault's folder is renamed or gone, you can go on with your unsaved text, and Graphite asks before it deletes such text with a vault.
+- Fixed: Numbers keep their zeros when a property becomes text, and an alias such as 2026-12-22 or 007 finds its note.
+- Fixed: Dates picked on a device set to the Japanese calendar are written in the right year.
+- Fixed: Bold and colors work on a selection that ends with a space or covers several lines of a list.
+- Fixed [Mac, iPad]: Shortcuts work on Russian, Greek, Hebrew, Arabic and similar keyboards.
+- Fixed [Mac]: Smart Dashes and Smart Quotes leave tables, code, links and properties alone.
+- Fixed: Search finds lines with ^ and $, compares dates and numbers in properties, and finds words written against Chinese or Japanese text.
+- Fixed: The quick switcher finds a note by its folder and name, and unlinked mentions are found in Chinese, Japanese, Korean and Thai.
+- Fixed [Mac]: A PDF on both sides of a split, or one whose pages change, no longer quits Graphite, and Find in PDF finds phrases that go on in the next line.
+- Fixed: Links in a PDF open other files of your vault, and never a file or an app outside it. The outline goes to the section you choose.
+- Fixed: Another app's highlight on a PDF keeps its opacity when you change its color or undo its removal.
+- Fixed: A note that embeds itself in a callout no longer slows Graphite down without end, and embedded notes show their own pictures.
+- Fixed [Mac]: Pictures and PDFs in a note no longer go blank after a picture is dropped on one of them.
+- Fixed: Slides show an upright photo whole, and small SVG icons in text keep their size in the reading view.
+- Fixed: A web page in a note appears once its text is there, its videos can fill the screen, and its questions and uploads are answered.
+- Fixed: A file of the vault dropped from the Finder or chosen with Insert › Files is linked, not copied.
+
+### 2026-12-22 21:02
+
+- Added [iPhone, iPad]: While you write on a PDF, pull up past the last page to add a page on the same paper.
+- Added [iPhone, iPad]: Zoom in a PDF's More menu saves the zoom you write at.
+- Changed: Bases that filter by a file's name, folder or dates open much sooner in large vaults.
+- Changed: A large vault opens sooner the first time, because its notes are read into the index faster.
+- Changed [Mac]: Opening or closing a split is quicker, and a long note stays at the line you are reading.
+- Changed [iPhone, iPad]: A picture being cropped has a handle on each side, and the crop is kept when you tap beside it.
+- Changed [iPad]: The fixed bar's fountain pen can be set much thinner.
+- Changed [iPad]: The welcome tour's pictures show Graphite as it looks now.
+- Fixed [iPad]: Choosing a pen or the pencil in the fixed bar's options no longer freezes Graphite.
+- Fixed [iPhone]: A note opened just as Graphite starts, from a link for example, no longer slides away to the file list.
+
 ### 2026-12-22 14:44
 
 - Added: Code blocks in the reading view have a Copy button.

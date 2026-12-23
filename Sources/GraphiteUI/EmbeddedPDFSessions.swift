@@ -7,8 +7,8 @@
  *              EmbeddedPDFViewer.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -19,6 +19,12 @@ import GraphiteApple
 extension EnvironmentValues {
     /// The window's registry of embedded PDFs, set by its root view; nil outside a window.
     @Entry var embeddedPDFSessions: EmbeddedPDFSessions? = nil
+}
+
+/// Annotations on a PDF shown in a note that its file did not take.
+struct PDFNotSaved: LocalizedError {
+    let name: String
+    var errorDescription: String? { "The annotations on “\(name)” could not be saved." }
 }
 
 /// The PDF sessions of the embeds in one window's notes, by file.
@@ -36,11 +42,13 @@ final class EmbeddedPDFSessions {
         weak var session: PDFSession?
     }
 
-    /// How sessions of one vault's PDFs save. The writer coordinates with the vault's
+    /// How sessions of one vault's PDFs save, and open the files their pages link to. The writer coordinates with the vault's
     /// file presenter, so the embeds' own saves do not come back as external changes;
     /// `didSave` tells the workspace instead, which refreshes the index and open tabs.
     struct VaultSaving {
         let writer: AtomicFileWriter
+        /// Opens a file that a page of the PDF at `pdf` links to by `address` (`PDFSectionLinkActions.openNeighbour`).
+        let openNeighbour: @MainActor (_ address: String, _ pdf: URL) -> Void
         let didSave: @MainActor (URL) -> Void
     }
 
@@ -66,6 +74,7 @@ final class EmbeddedPDFSessions {
         let saving = vaultSaving(containing: location)
         let session = try await PDFSession.open(location, writer: saving?.writer ?? AtomicFileWriter())
         session.didSave = saving?.didSave
+        if let saving { session.openNeighbour = { address in saving.openNeighbour(address, location) } }
         return session
     }
 
@@ -98,6 +107,37 @@ final class EmbeddedPDFSessions {
             others.append(shownSession)
         }
         return others
+    }
+
+    // MARK: Annotations not in their files yet
+
+    /// The sessions that hold annotations their files do not have, each once: those shown, and those kept after their
+    /// closing save failed.
+    /// - Parameter item: Only the sessions of this PDF, or of the PDFs inside this folder; nil for every one.
+    func sessionsWithUnsavedChanges(inside item: URL? = nil) -> [PDFSession] {
+        sessions(inside: item).filter(\.hasUnsavedChanges)
+    }
+
+    /// Saves the embeds' annotations now, before files move or Graphite quits: an embed itself waits up to 30 seconds after
+    /// a stroke or a highlight. One that cannot be saved says so in its embed and stays among
+    /// `sessionsWithUnsavedChanges(inside:)`.
+    func save(inside item: URL? = nil) async {
+        for session in sessions(inside: item) { do { try await session.save() } catch { session.errorMessage.report(error) } }
+    }
+
+    private func sessions(inside item: URL?) -> [PDFSession] {
+        let shownSessions = shownSessionsByLocation.values.flatMap { sessions in sessions.compactMap(\.session) }
+        let itemPath = item.map(WorkspaceModel.comparablePath(of:))
+        var sessions: [PDFSession] = []
+        for session in shownSessions + keptSessionsByLocation.values.flatMap({ keptSessions in keptSessions }) {
+            guard !sessions.contains(where: { other in other === session }) else { continue }
+            if let itemPath {
+                let sessionPath = WorkspaceModel.comparablePath(of: session.location)
+                guard sessionPath == itemPath || sessionPath.hasPrefix(itemPath + "/") else { continue }
+            }
+            sessions.append(session)
+        }
+        return sessions
     }
 
     func annotatingSession(at location: URL) -> ObjectIdentifier? {

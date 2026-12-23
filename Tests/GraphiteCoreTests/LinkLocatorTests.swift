@@ -47,4 +47,13 @@ final class LinkLocatorTests: XCTestCase {
                        "The address inside the Markdown link is not a second link, and the sentence's full stop is not part of the last.")
         XCTAssertTrue(LinkLocator.links(in: "plain words").isEmpty)
     }
+
+    /// Obsidian writes a heading of a Markdown link percent-encoded (`Note.md#Second%20law`). The heading is found by its own text;
+    /// the path stays encoded, so that an encoded “#” of a file's name starts no heading.
+    func testTheHeadingOfAMarkdownLinkIsDecodedAndItsPathIsNot() {
+        let expected = LinkInText.note(target: "C%23%20notes.md#Second law", isWiki: false)
+        XCTAssertEqual(LinkLocator.link(in: "See [law](C%23%20notes.md#Second%20law).", at: 6, includesEnd: false), expected)
+        XCTAssertEqual(LinkLocator.links(in: "See [law](C%23%20notes.md#Second%20law).").map(\.link), [expected])
+        XCTAssertEqual(LinkLocator.link(in: "[half](Note.md#50% done)", at: 2, includesEnd: false), .note(target: "Note.md#50% done", isWiki: false))
+    }
 }

@@ -5,8 +5,8 @@
  * Description: The Graphite Guide vault as an add-on pack: every file of Guide/Graphite Guide at a pinned commit.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -20,7 +20,7 @@ import GraphiteCore
 /// against the commit and `GuideVaultContentsTests` against the vault in the checkout, so a change to the vault is
 /// pinned again before it ships.
 enum GuideVaultPack {
-    static let revision = "41033c5d9f0c8eacdf34cdf120878e75fed566a2"
+    static let revision = "2cd3511cf1c5db8c0c22242a799be312ec1d9f86"
     /// The note the Guide vault opens at when no other is asked for.
     static let startNote = "Start here"
     private static let baseAddress = URL(string: "https://raw.githubusercontent.com/Graphite-Note/Graphite/\(revision)/Guide/Graphite%20Guide")
@@ -81,8 +81,8 @@ enum GuideVaultPack {
                   sha256: "7f11175e910d1ba4fa67dfa46f1417d85c62c9a7cfed44f070bfd876787b9d4e"),
         AddOnFile(name: "2 What Graphite can do/Ideas for research and writing.md", byteCount: 1493,
                   sha256: "96f81498ce914f7d03e050b2e0b48427967898180385b723f62d9250aff90a2a"),
-        AddOnFile(name: "2 What Graphite can do/Ideas for students.md", byteCount: 2214,
-                  sha256: "501e3b5d809cc5a87db5368e7ee508b9b8ec9cda184188c072c7a9d9ef68fd17"),
+        AddOnFile(name: "2 What Graphite can do/Ideas for students.md", byteCount: 2096,
+                  sha256: "0aa1a0afa4a1a23b94f0d6291d4c7244df8b0f372f865a352b388e929806f289"),
         AddOnFile(name: "2 What Graphite can do/Ideas for teaching.md", byteCount: 1477,
                   sha256: "994ee70160dfc191d54a3c3ac6c818e417efce06ad537834b1e99e1444aa2969"),
         AddOnFile(name: "2 What Graphite can do/Ideas for travel.md", byteCount: 1695,
@@ -93,20 +93,18 @@ enum GuideVaultPack {
                   sha256: "236a81808bad70d662afd0b0eda94b8ec3a1b453bbb479e1cd0a410a459fff56"),
         AddOnFile(name: "2 What Graphite can do/Ideas for your money.md", byteCount: 1324,
                   sha256: "86ab07a270d44838279795112d3407cdba0772e30fdcebeffafd9ecc5b811563"),
-        AddOnFile(name: "2 What Graphite can do/What Graphite can do.md", byteCount: 8688,
-                  sha256: "3994dd1aa1f5a09fe28cc13a57f03a7f6770c8b0efd29a8fabd4c3db0b31d4e9"),
+        AddOnFile(name: "2 What Graphite can do/What Graphite can do.md", byteCount: 8553,
+                  sha256: "5dca3d15b84e8727ae24e098bcfed5b36c6b1a26f9a266c189b6e6f4de9ed94b"),
         AddOnFile(name: "3 Handwriting and PDFs/Drawings in notes.md", byteCount: 2105,
                   sha256: "67f1a1596f362cbf1eae870ef17e7bd08a3dc18a6b745aac1ecac984125c8324"),
-        AddOnFile(name: "3 Handwriting and PDFs/Handwriting and PDFs.md", byteCount: 1369,
-                  sha256: "b551dacd68486b277420c25c11362bdf9a45b6a23d2acaab1f4554d77c15499e"),
+        AddOnFile(name: "3 Handwriting and PDFs/Handwriting and PDFs.md", byteCount: 1298,
+                  sha256: "d8598222ab188abea52e718d3e984c35adb83c460b53d33bc316c5352c59da59"),
         AddOnFile(name: "3 Handwriting and PDFs/Notebooks and paper.md", byteCount: 2813,
                   sha256: "dfc2abe540713a03338cb870e04b5ea04a16edba7322a459107298a95d2f5832"),
         AddOnFile(name: "3 Handwriting and PDFs/PDF markup on the Mac.md", byteCount: 2387,
                   sha256: "12828db5eff9948f31b84b75f81d62eb23607a32c8baefaf08c21fea63665598"),
         AddOnFile(name: "3 Handwriting and PDFs/Pencil tools.md", byteCount: 3248,
                   sha256: "c2dba605524a0bd9957082fd141e65821355a4bd3a36f66e56903b4eab59c160"),
-        AddOnFile(name: "3 Handwriting and PDFs/Read aloud.md", byteCount: 1748,
-                  sha256: "0d03fb757f921ecaf654853cb632d29e4f3883335fea8d626f09ee16c762186f"),
         AddOnFile(name: "3 Handwriting and PDFs/Recording a lecture.md", byteCount: 1257,
                   sha256: "8e7a468fbcdca90c34ea7e4e54d78a8fd4915f405dd6ac912377337b91e50c96"),
         AddOnFile(name: "3 Handwriting and PDFs/Writing on slides.md", byteCount: 3896,
@@ -371,8 +369,8 @@ enum GuideVaultPack {
                   sha256: "6518a536238d19c902165be8394180a5c60fd90c416ecf7e010ebfe9ce9b838e"),
         AddOnFile(name: "7 Making it yours/Making it yours.md", byteCount: 706,
                   sha256: "3d5669205f71557db63a2ae9ef049a5abb0f5c4301a97b378cd987c4e8e43db1"),
-        AddOnFile(name: "7 Making it yours/Plugins.md", byteCount: 1562,
-                  sha256: "0a598d227ac53e7e96d9053e9a3f47c0b7c8e6b520382991ce2925c42f0e3499"),
+        AddOnFile(name: "7 Making it yours/Plugins.md", byteCount: 1550,
+                  sha256: "7b8a77b393237983c573879c9b4130394f65db78faf8c45706f5deda17b4207b"),
         AddOnFile(name: "7 Making it yours/Themes and snippets.md", byteCount: 1657,
                   sha256: "a7911869ec666fe84a83a199a014d3d27bcffa7c08fc799792b5bb8adb138526"),
         AddOnFile(name: "8 Files and other apps/Backups.md", byteCount: 1909,
@@ -385,8 +383,8 @@ enum GuideVaultPack {
                   sha256: "d82b4df3f49a838a0d1b59c9aabe9008943deb00b535f5fdb2fb1d61f4299fef"),
         AddOnFile(name: "8 Files and other apps/Using both apps.md", byteCount: 1601,
                   sha256: "16bd4aedf53df94521a6dbead7e543f4921894c9022b3c893e89ce9ee8e558f4"),
-        AddOnFile(name: "8 Files and other apps/What Graphite adds.md", byteCount: 2547,
-                  sha256: "9ce955aedbd41b32ecb62ad84f8f81764f972624ef8b0b30e44287a9b4cf42d7"),
+        AddOnFile(name: "8 Files and other apps/What Graphite adds.md", byteCount: 2472,
+                  sha256: "0c82c7909c68f9079da840f976fb7d35ada5cccaa602c0208e1fb0133464c643"),
         AddOnFile(name: "8 Files and other apps/What Graphite opens.md", byteCount: 2140,
                   sha256: "a4069e5491ec709fb91cb6234d7a513936a09fc1b2714a6546a189bab9dfe41a"),
         AddOnFile(name: "8 Files and other apps/What a vault is.md", byteCount: 2905,
@@ -493,8 +491,8 @@ enum GuideVaultPack {
                   sha256: "9960d5720b7a74b015636fec2193884db7abf263cfb929ffdb9c2c71a368f04a"),
         AddOnFile(name: "Attachments/Travels - Salt Bay, lighthouse.png", byteCount: 4753,
                   sha256: "bdfccb260694bb1ac66df683750fafcbb815cd0bad1504a25d7926ade285d2c6"),
-        AddOnFile(name: "Everything you can learn.md", byteCount: 7860,
-                  sha256: "20826093b309965e6c84c3543fb8b0740e050aab729463dd35907703cff05a25"),
+        AddOnFile(name: "Everything you can learn.md", byteCount: 7797,
+                  sha256: "bf70ca59a76b400db0b6d8bbbbd779677eae9edf3d77919a1a8b7c9b8778d024"),
         AddOnFile(name: "Start here.md", byteCount: 4799,
                   sha256: "66e6732ef6fc57007f525122d1f4278067b5f4017aa623aa113d893b3ff92566"),
         AddOnFile(name: "Templates/Daily note.md", byteCount: 65,
@@ -595,6 +593,8 @@ enum GuideVaultPack {
                   sha256: "8a26a9202669ff3a837a76a7ca71f92a6b1b0dffe7214ab7acf1c1795032c776"),
         AddOnFile(name: "2 What Graphite can do/Ideas for students.md", byteCount: 2491,
                   sha256: "0f910c19648e446ed42aa1227749723b0c9189b56ee30a6db7eb118b76a9e5ec"),
+        AddOnFile(name: "2 What Graphite can do/Ideas for students.md", byteCount: 2214,
+                  sha256: "501e3b5d809cc5a87db5368e7ee508b9b8ec9cda184188c072c7a9d9ef68fd17"),
         AddOnFile(name: "2 What Graphite can do/Ideas for teaching.md", byteCount: 1537,
                   sha256: "621edebd70c8d909e9eed9a6a530c8ef19d17420fc0acd526a61aded9df2d393"),
         AddOnFile(name: "2 What Graphite can do/Ideas for travel.md", byteCount: 1828,
@@ -607,6 +607,8 @@ enum GuideVaultPack {
                   sha256: "20ae0b7ec2b76dae15cff1291843424353458c4fd9de555d3117707b6ff34b7d"),
         AddOnFile(name: "2 What Graphite can do/What Graphite can do.md", byteCount: 8893,
                   sha256: "e0df0d04c28488f12e3d43f90800b91a72662772dc4b35f9c57cc3e8a9a04e19"),
+        AddOnFile(name: "2 What Graphite can do/What Graphite can do.md", byteCount: 8688,
+                  sha256: "3994dd1aa1f5a09fe28cc13a57f03a7f6770c8b0efd29a8fabd4c3db0b31d4e9"),
         AddOnFile(name: "3 Handwriting and PDFs/Drawings in notes.md", byteCount: 2133,
                   sha256: "6f159c0b7ed25f021ea4b9e71ab38972ebe29157b16fd817648e9d2dc2124ed3"),
         AddOnFile(name: "3 Handwriting and PDFs/Drawings in notes.md", byteCount: 2169,
@@ -617,8 +619,8 @@ enum GuideVaultPack {
                   sha256: "73efd26f21119b9e3796f1a6ef65b7f1970634a140f9947fd0f07f4855e7b4af"),
         AddOnFile(name: "3 Handwriting and PDFs/Handwriting and PDFs.md", byteCount: 1269,
                   sha256: "a231a636eb25f97aa7d799ef29c006092e82ba840cdbc2ba25dec49214d48ef2"),
-        AddOnFile(name: "3 Handwriting and PDFs/Handwriting and PDFs.md", byteCount: 1298,
-                  sha256: "d8598222ab188abea52e718d3e984c35adb83c460b53d33bc316c5352c59da59"),
+        AddOnFile(name: "3 Handwriting and PDFs/Handwriting and PDFs.md", byteCount: 1369,
+                  sha256: "b551dacd68486b277420c25c11362bdf9a45b6a23d2acaab1f4554d77c15499e"),
         AddOnFile(name: "3 Handwriting and PDFs/Notebooks and paper.md", byteCount: 2819,
                   sha256: "1769e4beaa4d11a1df0196aaf70aaae7de2ac4c8ba2b7934a3480a46b69d47da"),
         AddOnFile(name: "3 Handwriting and PDFs/Notebooks and paper.md", byteCount: 1633,
@@ -637,6 +639,8 @@ enum GuideVaultPack {
                   sha256: "8afc74210712bd36948178f83eaa96ce5b28f6c3a1453a6e429c74813404ace3"),
         AddOnFile(name: "3 Handwriting and PDFs/Pencil tools.md", byteCount: 2657,
                   sha256: "28241888bdcf2cb155e49f28163e0603dabdd799f9c9766d125f0deac4aaeb8f"),
+        AddOnFile(name: "3 Handwriting and PDFs/Read aloud.md", byteCount: 1748,
+                  sha256: "0d03fb757f921ecaf654853cb632d29e4f3883335fea8d626f09ee16c762186f"),
         AddOnFile(name: "3 Handwriting and PDFs/Read aloud.md", byteCount: 1759,
                   sha256: "a87d154132c3bd63889d11330a70284ecd1577d376c63578478344487dfae2c6"),
         AddOnFile(name: "3 Handwriting and PDFs/Recording a lecture.md", byteCount: 1277,
@@ -803,6 +807,8 @@ enum GuideVaultPack {
                   sha256: "cac45d4d8d498bc8d716ed451f456c25dd2fd976d0f1bfb7bc9cd399d7deebbb"),
         AddOnFile(name: "7 Making it yours/Making it yours.md", byteCount: 679,
                   sha256: "f29fe1e89642791f44d37ba2b7961982a60c02014eb6c0d269e7da6bac138c9d"),
+        AddOnFile(name: "7 Making it yours/Plugins.md", byteCount: 1562,
+                  sha256: "0a598d227ac53e7e96d9053e9a3f47c0b7c8e6b520382991ce2925c42f0e3499"),
         AddOnFile(name: "7 Making it yours/Plugins.md", byteCount: 1569,
                   sha256: "79004eda1b0fb835ec4b9bfe27509fe42841b00ce8a1a009e6dc97ec509f718e"),
         AddOnFile(name: "7 Making it yours/Plugins.md", byteCount: 1543,
@@ -819,6 +825,8 @@ enum GuideVaultPack {
                   sha256: "0be660a795d88f6ab90118683adbe68d4eb5622d55f5dc300dcb6b67e1d6c0cf"),
         AddOnFile(name: "8 Files and other apps/Sharing a folder.md", byteCount: 1796,
                   sha256: "1198a26eda581d5dc2106693ca66c27ce9852a243344d8347434079c63250e73"),
+        AddOnFile(name: "8 Files and other apps/What Graphite adds.md", byteCount: 2547,
+                  sha256: "9ce955aedbd41b32ecb62ad84f8f81764f972624ef8b0b30e44287a9b4cf42d7"),
         AddOnFile(name: "8 Files and other apps/What a vault is.md", byteCount: 3028,
                   sha256: "1f7b209e1238620dc112dac1551a8742ea5af7f476c465bdee30e3367d71047f"),
         AddOnFile(name: "8 Files and other apps/What differs.md", byteCount: 1446,
@@ -937,6 +945,8 @@ enum GuideVaultPack {
                   sha256: "2bc98f018e10fe12ed794d20714b799346c30a742cea127a1d0aecb7733bbda6"),
         AddOnFile(name: "Attachments/Screenshots/iPhone - Start here.jpg", byteCount: 138157,
                   sha256: "3a842ec283d1cf86f611bb4f4857ac7129c4b4fce09c1857cc9a0e0b8f7ed2ef"),
+        AddOnFile(name: "Everything you can learn.md", byteCount: 7860,
+                  sha256: "20826093b309965e6c84c3543fb8b0740e050aab729463dd35907703cff05a25"),
         AddOnFile(name: "Everything you can learn.md", byteCount: 7887,
                   sha256: "fdf221404a922f7e780d9cd98fefd845c318fca44e9c77049d68462431d4a447"),
         AddOnFile(name: "Start here.md", byteCount: 5211,

@@ -5,8 +5,8 @@
  * Description: Finds web addresses written bare in a line of note text, where the editor shows and follows them as links.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -24,6 +24,7 @@ public struct BareWebAddress: Equatable, Sendable {
 /// addresses and ends each where GFM does.
 public enum WebAddressSyntax {
     private static let candidatePattern = WebAddressSyntaxPattern.candidate.compiled()
+    private static let highlightMarkerPattern = WebAddressSyntaxPattern.highlightMarker.compiled()
     private static let closingParenthesis = UInt16(UInt8(ascii: ")"))
     private static let openingParenthesis = UInt16(UInt8(ascii: "("))
     /// Punctuation that ends a sentence rather than the address: `See https://example.com.`
@@ -35,8 +36,21 @@ public enum WebAddressSyntax {
         guard range.length > 0,
               line.range(of: "://", options: .literal, range: range).location != NSNotFound
                 || line.range(of: "www.", options: [.literal, .caseInsensitive], range: range).location != NSNotFound else { return [] }
+        let hasHighlightMarkers = line.range(of: "==", options: .literal, range: range).location != NSNotFound
+        var isInHighlight = false, readEnd = range.location
         return candidatePattern.matches(in: line as String, range: range).compactMap { match in
-            let addressRange = trimmed(match.range, in: line)
+            var candidate = match.range
+            // The candidate up to the `==` that ends the highlight it stands in, as in `==see https://example.com==`. An address
+            // with a `==` of its own, `https://example.com/?key=aGk==`, is whole where no highlight is open.
+            if hasHighlightMarkers {
+                let textBefore = NSRange(location: readEnd, length: candidate.location - readEnd)
+                let markerCount = highlightMarkerPattern.numberOfMatches(in: line as String, options: .withTransparentBounds, range: textBefore)
+                if !markerCount.isMultiple(of: 2) { isInHighlight.toggle() }
+                let closing = line.range(of: "==", options: .literal, range: candidate)
+                if isInHighlight, closing.location != NSNotFound { candidate.length = closing.location - candidate.location }
+                readEnd = NSMaxRange(candidate)
+            }
+            let addressRange = trimmed(candidate, in: line)
             guard addressRange.length > 0 else { return nil }
             let written = line.substring(with: addressRange)
             let hasScheme = written.range(of: "://") != nil
@@ -92,4 +106,6 @@ enum WebAddressSyntaxPattern: String, StaticPatternSet {
     /// Where GFM starts an address: at the line's start or after a space, `*`, `_`, `~` or `(`;
     /// also after `<`, `[` or a quote. It runs to the next space or angle bracket.
     case candidate = #"(?:^|(?<=[\s*_~(<\["']))(?i:https?://(?=[^\s<>])|www\.(?=[A-Za-z0-9]))[^\s<>]+"#
+    /// A `==` that opens or closes a highlight: at a word's edge, unlike the one in `a==b`.
+    case highlightMarker = #"(?<![^\s(*_~\["'])==(?=[^\s=])|(?<=[^\s=])==(?![^\s)*_~\]"'.,:;!?])"#
 }

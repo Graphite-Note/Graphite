@@ -22,6 +22,8 @@ extension CanvasSession {
     /// Sizes of touch targets, in view points, so they stay the same at every magnification.
     enum TouchMetrics {
         static let handleReach: CGFloat = 22
+        /// A handle reaches at most this share of the card's side into the card, so a small card keeps a middle to move it by.
+        static let handleReachShareOfSide: CGFloat = 0.25
         /// How far outside a card's side its connection dot sits.
         static let connectionDotDistance: CGFloat = 24
         static let edgeReach: CGFloat = 14
@@ -66,9 +68,9 @@ extension CanvasSession {
     func target(atViewPoint viewPoint: CGPoint, includesEdges: Bool = true) -> CanvasHitTarget? {
         let edgeRoutes: [(identifier: String, route: CanvasEdgeRoute)] = includesEdges
             ? file.edges.compactMap { edge in route(of: edge).map { route in (edge.id, route) } } : []
-        return CanvasGeometry.target(at: viewport.boardPoint(forViewPoint: viewPoint), nodes: shownNodes, edgeRoutes: edgeRoutes,
-                                     edgeTolerance: TouchMetrics.edgeReach / viewport.scale, groupLabelFrames: groupLabelFrames,
-                                     borderTolerance: TouchMetrics.groupBorderReach / viewport.scale)
+        return CanvasGeometry.target(at: viewport.boardPoint(forViewPoint: viewPoint), nodes: shownNodes,
+                                     edgeRoutes: edgeRoutes, edgeTolerance: TouchMetrics.edgeReach / viewport.scale, edgeLabelFrames: edgeLabelFrames,
+                                     groupLabelFrames: groupLabelFrames, borderTolerance: TouchMetrics.groupBorderReach / viewport.scale)
     }
 
     /// The card a connection dropped at `boardPoint` would end at: the topmost card
@@ -97,7 +99,9 @@ extension CanvasSession {
                 guard distance <= TouchMetrics.handleReach, nearest.map({ nearest in distance < nearest.distance }) ?? true else { return }
                 nearest = (drag, distance, connectionSide)
             }
-            for handle in CanvasResizeHandle.allCases {
+            let middle = viewFrame.insetBy(dx: min(TouchMetrics.handleReach, viewFrame.width * TouchMetrics.handleReachShareOfSide),
+                                           dy: min(TouchMetrics.handleReach, viewFrame.height * TouchMetrics.handleReachShareOfSide))
+            for handle in CanvasResizeHandle.allCases where !middle.contains(viewPoint) {
                 consider(.resizing(nodeIdentifier: node.id, handle: handle, originalFrame: frame(of: node)), at: handle.position(on: viewFrame))
             }
             // A card that shares its `id` with another cannot be named by a connection.
@@ -190,10 +194,10 @@ extension CanvasSession {
             break
         case .moving:
             guard !previewFrames.isEmpty else { return }
-            perform([.setFrames(previewFrames)], named: previewFrames.count == 1 ? "Move Card" : "Move Cards")
+            perform([.setFrames(previewFrames.mapValues(CanvasGeometry.onWholePixels))], named: previewFrames.count == 1 ? "Move Card" : "Move Cards")
         case .resizing:
             guard !previewFrames.isEmpty else { return }
-            perform([.setFrames(previewFrames)], named: "Resize Card")
+            perform([.setFrames(previewFrames.mapValues(CanvasGeometry.onWholePixels))], named: "Resize Card")
         case .connecting:
             guard let connection = pendingConnection, let targetIdentifier = connection.targetNodeIdentifier,
                   let sourceNode = file.node(withIdentifier: connection.fromNodeIdentifier), let targetNode = file.node(withIdentifier: targetIdentifier) else { return }
@@ -333,9 +337,11 @@ extension CanvasSession {
     func deleteSelection() {
         guard isWriting, hasSelection else { return }
         textEdit = nil
+        nameRequest = nil
         let cardCount = selectedNodeIdentifiers.count, connectionCount = selectedEdgeIdentifiers.count
         let actionName = cardCount == 0 ? (connectionCount == 1 ? "Delete Connection" : "Delete Connections") : (cardCount == 1 ? "Delete Card" : "Delete Cards")
-        perform([.remove(nodeIdentifiers: selectedNodeIdentifiers, edgeIdentifiers: selectedEdgeIdentifiers)], named: actionName)
+        // The next card of a file whose cards have no `id` would take the place, and the selection, of the one deleted.
+        if perform([.remove(nodeIdentifiers: selectedNodeIdentifiers, edgeIdentifiers: selectedEdgeIdentifiers)], named: actionName) { clearSelection() }
     }
 
     /// Copies the selected cards beside themselves, with the connections among them, and
@@ -381,15 +387,8 @@ extension CanvasSession {
         perform(changes, named: "Change Color")
     }
 
-    func bringSelectionToFront() {
-        guard isWriting, !selectedNodeIdentifiers.isEmpty else { return }
-        perform([.moveToFront(nodeIdentifiers: selectedNodeIdentifiers)], named: "Bring to Front")
-    }
-
-    func sendSelectionToBack() {
-        guard isWriting, !selectedNodeIdentifiers.isEmpty else { return }
-        perform([.moveToBack(nodeIdentifiers: selectedNodeIdentifiers)], named: "Send to Back")
-    }
+    func bringSelectionToFront() { reorderSelection(toFront: true) }
+    func sendSelectionToBack() { reorderSelection(toFront: false) }
 
     func setEndsOfSelectedEdges(fromEnd: CanvasEdgeEnd, toEnd: CanvasEdgeEnd) {
         guard isWriting, !selectedEdgeIdentifiers.isEmpty else { return }

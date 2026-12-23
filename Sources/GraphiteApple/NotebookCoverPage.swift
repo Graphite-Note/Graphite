@@ -6,8 +6,8 @@
  *              PDF page with the title as text, or a cover of the Templates folder drawn to fill the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -100,10 +100,11 @@ public enum NotebookCoverPage {
         return output as Data
     }
 
-    /// `notebookData` with a cover as its first page, the size of the page it had first.
+    /// `notebookData` with a cover as its first page, the size the page it had first is shown at: a paper template can be a
+    /// page turned a quarter, and its cover stood upright before pages lying on their side.
     public static func prepending(coverTitled title: String, color: NotebookCoverColor, to notebookData: Data) throws -> Data {
         guard let notebook = PDFDocument(data: notebookData), let firstPage = notebook.page(at: 0) else { throw MyPaperTemplateError.notAPDF }
-        let pageSize = firstPage.bounds(for: .mediaBox).size
+        let pageSize = LibraryPreviewLoader.displayedSize(of: firstPage)
         guard let cover = PDFDocument(data: try pageData(title: title, color: color, pageSize: pageSize)), let coverPage = cover.page(at: 0) else {
             throw MyPaperTemplateError.notDrawn
         }
@@ -117,7 +118,7 @@ public enum NotebookCoverPage {
     /// into a bitmap). The notebook's name is not written on it: the cover is used as it is designed.
     public static func prepending(coverPageData: Data, to notebookData: Data) throws -> Data {
         guard let notebook = PDFDocument(data: notebookData), let firstPage = notebook.page(at: 0) else { throw MyPaperTemplateError.notAPDF }
-        let filledData = try pageData(filling: firstPage.bounds(for: .mediaBox).size, withPageOf: coverPageData)
+        let filledData = try pageData(filling: LibraryPreviewLoader.displayedSize(of: firstPage), withPageOf: coverPageData)
         guard let cover = PDFDocument(data: filledData), let coverPage = cover.page(at: 0) else { throw MyPaperTemplateError.notDrawn }
         notebook.insert(coverPage, at: 0)
         guard let coveredData = notebook.dataRepresentation() else { throw MyPaperTemplateError.notDrawn }

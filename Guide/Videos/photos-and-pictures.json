@@ -1,0 +1,48 @@
+{
+ "topic": "photos-and-pictures",
+ "title": "Photos and pictures",
+ "notes": ["1 Learn Graphite/Lesson 8 - Photos and pictures.md"],
+ "sources": ["Sources/GraphiteUI/EditorKeyboardToolbar.swift", "Sources/GraphiteUI/PhoneKeyboardBar.swift", "Sources/GraphiteUI/EmbeddedImageResizeHandle.swift"],
+ "ipad": {
+  "opens": "Breakfast.md",
+  "notes": {"Breakfast.md": "# Breakfast\n\nSunday, for two:\n\n![[Pancakes.png|300]]\n\nWith blueberries on top.\n"},
+  "steps": [
+   {"wait": 1},
+   {"tap": {"text": "on top.", "edge": "end"}},
+   {"wait": 1},
+   {"tap": {"label": "Attach"}},
+   {"wait": 2.4},
+   {"tap": {"point": [0.6, 0.12]}},
+   {"wait": 0.8},
+   {"tap": {"label": "Hide keyboard"}},
+   {"wait": 1},
+   {"drag": [{"label": "Resize Image"}, {"label": "Resize Image", "offset": [-110, -80]}], "seconds": 1},
+   {"wait": 1.4},
+   {"tap": {"label": "Source"}},
+   {"wait": 2},
+   {"tap": {"label": "Live Preview"}},
+   {"wait": 1.8}
+  ]
+ },
+ "iphone": {
+  "opens": "Breakfast.md",
+  "notes": {"Breakfast.md": "# Breakfast\n\nSunday, for two:\n\n![[Pancakes.png|300]]\n\nWith blueberries on top.\n"},
+  "steps": [
+   {"wait": 1},
+   {"tap": {"text": "Sunday, for two:", "edge": "end"}},
+   {"wait": 1},
+   {"tap": {"label": "Attach"}},
+   {"wait": 2.4},
+   {"tap": {"point": [0.5, 0.12]}},
+   {"wait": 0.8},
+   {"tap": {"label": "Hide Keyboard"}},
+   {"wait": 1},
+   {"drag": [{"label": "Resize Image"}, {"label": "Resize Image", "offset": [-110, -80]}], "seconds": 1},
+   {"wait": 1.4},
+   {"tap": {"label": "Source"}},
+   {"wait": 2},
+   {"tap": {"label": "Live Preview"}},
+   {"wait": 1.8}
+  ]
+ }
+}

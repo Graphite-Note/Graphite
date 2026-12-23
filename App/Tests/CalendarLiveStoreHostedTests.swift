@@ -7,8 +7,8 @@
  *              a task sent to a Reminders list and completed there, and open reminders brought into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -254,11 +254,8 @@ final class CalendarLiveStoreHostedTests: XCTestCase {
 
     /// Graphite started on the device with the vault open, over the simulator's own Calendar and Reminders.
     private func launch(on device: (defaults: UserDefaults, folders: URL), opening vault: URL) async throws -> WorkspaceModel {
-        let defaults = device.defaults
-        let services = ProcessServices(defaults: defaults, applicationFolders: .temporary(below: device.folders), calendarStore: LiveCalendarStore(),
-                                       photoLibrary: nil) { startRefusal in
-            ReadAloudController(session: ReadAloudSession(speech: PenTestSpeech(), preferences: defaults), preferences: defaults, startRefusal: startRefusal)
-        }
+        let services = ProcessServices(defaults: device.defaults, applicationFolders: .temporary(below: device.folders), calendarStore: LiveCalendarStore(),
+                                       photoLibrary: nil)
         let workspace = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
         return workspace

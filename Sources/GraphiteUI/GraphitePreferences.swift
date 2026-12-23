@@ -6,8 +6,8 @@
  *              stores it hands out (the library, new notebooks, Export to PDF).
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.36
- * Date: 18/12/2026
+ * Version: 0.37
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -301,7 +301,9 @@ final class GraphitePreferences {
     /// file tree on the Mac each time a note opened (measured 2026-10-16).
     private static var accentColorsByHex: [String: Color] = [:]
 
-    private static func accentColor(forHex hex: String) -> Color {
+    /// Every view that is given an accent takes it from here: the texts of Live Preview's rendered blocks are identified by it,
+    /// and with one made anew at each update a table was built again under the cell being edited.
+    static func accentColor(forHex hex: String) -> Color {
         if let accentColor = accentColorsByHex[hex] { return accentColor }
         let accentColor = Color.graphiteAccent(hex: hex) ?? Color.graphiteAccent(hex: GraphiteTheme.defaultAccentHex) ?? .blue
         accentColorsByHex[hex] = accentColor

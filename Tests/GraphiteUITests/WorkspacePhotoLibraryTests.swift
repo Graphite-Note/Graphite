@@ -7,8 +7,8 @@
  *              a second save refused while one runs, and which menus offer the saves.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -118,11 +118,8 @@ final class WorkspacePhotoLibraryTests: XCTestCase {
         XCTAssertNil(ProcessServices.livePhotoLibrary(), "The Mac's live services have no photo library.")
         #endif
         XCTAssertTrue(device.makeWorkspace().savesImagesToPhotoLibrary, "A device with a photo library offers the save.")
-        let defaults = device.defaults
-        let servicesWithoutLibrary = ProcessServices(defaults: defaults, applicationFolders: device.applicationFolders, calendarStore: device.calendarStore,
-                                                     photoLibrary: nil) { startRefusal in
-            ReadAloudController(session: ReadAloudSession(speech: PenTestSpeech(), preferences: defaults), preferences: defaults, startRefusal: startRefusal)
-        }
+        let servicesWithoutLibrary = ProcessServices(defaults: device.defaults, applicationFolders: device.applicationFolders, calendarStore: device.calendarStore,
+                                                     photoLibrary: nil)
         XCTAssertFalse(WorkspaceModel(processServices: servicesWithoutLibrary, clock: LiveApplicationClock()).savesImagesToPhotoLibrary)
     }
 

@@ -5,8 +5,8 @@
  * Description: Template and Daily notes settings, and template variables written with Moment date formats.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -57,6 +57,9 @@ public struct DailyNoteSettings: Equatable, Sendable {
     public var template: String
     /// "Open daily note on startup".
     public var opensOnStartup: Bool
+    /// The vault's folder for new notes, where Obsidian makes the daily notes while `folder` is empty; empty when the vault
+    /// names none. It is a setting of its own (`newFileFolderPath` in `.obsidian/app.json`), so it is not written with these.
+    public var folderForNewNotes = ""
 
     public init(format: String = MomentDateFormat.defaultDateFormat, folder: String = "", template: String = "", opensOnStartup: Bool = false) {
         self.format = format
@@ -73,6 +76,15 @@ public struct DailyNoteSettings: Equatable, Sendable {
                   opensOnStartup: configuration["autorun"] as? Bool ?? false)
     }
 
+    /// Whether these settings, as typed, say what `stored` says: the folder may be written in other capitals or with a slash
+    /// at its end, and the folder for new notes is not chosen here.
+    public func isSameChoice(as stored: DailyNoteSettings) -> Bool {
+        let folderEnds = CharacterSet(charactersIn: "/ ")
+        return format == stored.format && opensOnStartup == stored.opensOnStartup
+            && template.trimmingCharacters(in: folderEnds) == stored.template
+            && folder.trimmingCharacters(in: folderEnds).caseInsensitiveCompare(stored.folder) == .orderedSame
+    }
+
     public func mergedConfigurationData(existingData: Data?) throws -> Data {
         try PluginConfiguration.merged(existingData: existingData, values: [
             "format": format == MomentDateFormat.defaultDateFormat ? "" : format, "folder": folder, "template": template, "autorun": opensOnStartup,
@@ -85,11 +97,22 @@ public struct DailyNoteSettings: Equatable, Sendable {
     public func notePath(for date: Date, timeZone: TimeZone = .current, language: MomentDateLanguage = .english) throws -> VaultPath {
         let name = MomentDateFormat.string(from: date, format: format, timeZone: timeZone, language: language)
         guard !name.isEmpty else { throw GraphiteError.invalidPath(format) }
-        let relativePath = (folder.isEmpty ? "" : folder + "/") + name + ".md"
-        return try VaultPath(relativePath)
+        let containingFolder = folder.isEmpty ? folderForNewNotes : folder
+        return try VaultPath((containingFolder.isEmpty ? "" : containingFolder + "/") + name + ".md")
     }
 
-    /// The day a note in the daily notes folder is for, from its path.
+    /// Where the daily note of `date` may be already: `notePath`, then, while the folder for new notes stands in for a
+    /// folder of their own, the vault's top level, where they were before the vault had a folder for new notes.
+    public func notePathsToLookFor(for date: Date, timeZone: TimeZone = .current, language: MomentDateLanguage = .english) throws -> [VaultPath] {
+        let path = try notePath(for: date, timeZone: timeZone, language: language)
+        guard folder.isEmpty, !folderForNewNotes.isEmpty else { return [path] }
+        var settingsAtTopLevel = self
+        settingsAtTopLevel.folderForNewNotes = ""
+        return try [path, settingsAtTopLevel.notePath(for: date, timeZone: timeZone, language: language)]
+    }
+
+    /// The day a note in the daily notes folder is for, from its path. While no folder is chosen, the vault's top level
+    /// counts beside its folder for new notes.
     public func date(ofNoteAt path: VaultPath, timeZone: TimeZone = .current, languages: [MomentDateLanguage] = [.english]) -> Date? {
         MomentDateReader(format: format, languages: languages).flatMap { reader in date(ofNoteAt: path, using: reader, timeZone: timeZone) }
     }
@@ -101,6 +124,9 @@ public struct DailyNoteSettings: Equatable, Sendable {
         if !folder.isEmpty {
             guard relativePath.hasPrefix(folder + "/") else { return nil }
             relativePath = String(relativePath.dropFirst(folder.count + 1))
+        } else if !folderForNewNotes.isEmpty, relativePath.hasPrefix(folderForNewNotes + "/"),
+                  let date = reader.date(from: String(relativePath.dropFirst(folderForNewNotes.count + 1)), timeZone: timeZone) {
+            return date
         }
         return reader.date(from: relativePath, timeZone: timeZone)
     }
@@ -143,8 +169,11 @@ enum PluginConfiguration {
 public enum TemplateRenderer {
     private static let variablePattern = TemplateRendererPattern.variablePattern.compiled()
 
+    /// - Parameter otherDayFormat: The format of a day other than the note's (`{{yesterday}}`, `{{date+1d}}`) that names
+    ///   none; nil for `dateFormat`. A daily note's template links to other daily notes with them, so there it is the
+    ///   format of their names.
     public static func render(_ template: String, title: String, date: Date, dateFormat: String, timeFormat: String, timeZone: TimeZone = .current,
-                              language: MomentDateLanguage = .english) -> String {
+                              language: MomentDateLanguage = .english, otherDayFormat: String? = nil) -> String {
         guard date.timeIntervalSinceReferenceDate.isFinite else { return template }
         let source = template as NSString
         var result = ""
@@ -175,7 +204,8 @@ public enum TemplateRenderer {
                 }
                 day = shiftedDay
             }
-            let defaultFormat = name == "time" ? timeFormat : dateFormat
+            let isOtherDay = relativeDayOffset != 0 || match.range(at: 2).location != NSNotFound
+            let defaultFormat = name == "time" ? timeFormat : (isOtherDay ? otherDayFormat ?? dateFormat : dateFormat)
             result += MomentDateFormat.string(from: day, format: format.flatMap { format in format.isEmpty ? nil : format } ?? defaultFormat, timeZone: timeZone, language: language)
         }
         return result + source.substring(from: location)
@@ -189,13 +219,14 @@ public enum TemplateRenderer {
         let component: Calendar.Component
         var multiplier = 1
         let secondsPerComponent: Double
+        // Only months and minutes differ by their capital.
         switch unit {
-        case "y": component = .year; secondsPerComponent = 366 * 86_400
-        case "Q": component = .month; multiplier = 3; secondsPerComponent = 31 * 86_400
+        case "y", "Y": component = .year; secondsPerComponent = 366 * 86_400
+        case "Q", "q": component = .month; multiplier = 3; secondsPerComponent = 31 * 86_400
         case "M": component = .month; secondsPerComponent = 31 * 86_400
-        case "w": component = .day; multiplier = 7; secondsPerComponent = 86_400
-        case "d": component = .day; secondsPerComponent = 86_400
-        case "h": component = .hour; secondsPerComponent = 3_600
+        case "w", "W": component = .day; multiplier = 7; secondsPerComponent = 86_400
+        case "d", "D": component = .day; secondsPerComponent = 86_400
+        case "h", "H": component = .hour; secondsPerComponent = 3_600
         case "m": component = .minute; secondsPerComponent = 60
         default: component = .second; secondsPerComponent = 1
         }
@@ -275,6 +306,8 @@ public enum TemplateInsertion {
     public static func edit(inserting renderedTemplate: String, into text: String, at selection: NSRange,
                             declaredTypes: [String: PropertyType] = [:], bodyPrefix: String = "") -> MarkdownTextEdit {
         let source = text as NSString
+        // A template with Windows line breaks takes the note's, and the other way round.
+        let renderedTemplate = NoteLineBreaks.rewritingEveryLineBreak(of: renderedTemplate, asIn: text)
         let frontmatterLength = FrontmatterLocator.length(in: source)
         // The body never goes inside the note's frontmatter.
         let location = min(max(selection.location, frontmatterLength), source.length)
@@ -294,7 +327,7 @@ public enum TemplateInsertion {
         }
         // One edit from the start of the note to the cursor, so it can be undone at once.
         let merged = mergedProperties(note: noteProperties, template: templateProperties)
-        let lineEnding = text.contains("\r\n") ? "\r\n" : "\n"
+        let lineEnding = NoteLineBreaks.lineBreak(in: text, adding: renderedTemplate) == "\r\n" ? "\r\n" : "\n"
         let newFrontmatter: String
         if frontmatterLength > 0 {
             // The note's own properties keep their YAML: comments, quotes, the spelling of numbers.

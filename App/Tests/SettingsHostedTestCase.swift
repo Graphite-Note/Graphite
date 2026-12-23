@@ -6,8 +6,8 @@
  *              technology reads, tapped as a finger taps and scrolled to the row wanted.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/11/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -130,6 +130,12 @@ class SettingsHostedTestCase: XCTestCase {
     /// center groups are left out: they are the "…" menu from the start.
     func barItem(titled title: String, in controller: UIViewController) -> NSObject? {
         if let shown = find(in: controller, matching: { $0.accessibilityLabel == title }) { return shown }
+        return barButtonItem(titled: title, in: controller)
+    }
+
+    /// The bar's own item with this title, whose action can be sent where the button drawn for it answers neither an
+    /// activation nor a synthesized touch.
+    func barButtonItem(titled title: String, in controller: UIViewController) -> UIBarButtonItem? {
         let items = navigationBars(in: controller.view).compactMap(\.topItem).flatMap { item in
             (item.leadingItemGroups + item.trailingItemGroups).flatMap(\.barButtonItems)
         }

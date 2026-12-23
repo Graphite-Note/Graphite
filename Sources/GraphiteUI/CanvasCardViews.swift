@@ -5,8 +5,8 @@
  * Description: The cards of a canvas: text, notes, images, PDFs and bases.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 09/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -242,7 +242,7 @@ struct CanvasMarkdownContent: View {
                                   openPDF: environment.openPDF, updateProperties: nil)
             }
         }
-        .environment(\.baseEmbedContext, environment.baseContext)
+        .environment(\.baseEmbedContext, environment.baseContext?.context(ofNoteEmbeddedAt: sourcePath))
         .environment(\.communityPluginCodeBlocks, environment.pluginHost)
         .environment(\.communityPluginsTurnOnOffer, environment.pluginsTurnOnOffer)
         .environment(\.readingImageActions, environment.imageActions)
@@ -423,6 +423,7 @@ private struct CanvasImageCardContent: View {
     let cardWidth: CGFloat
     let version: Int
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
     @State private var thumbnail: ReadingThumbnail?
     @State private var didFail = false
 
@@ -432,6 +433,9 @@ private struct CanvasImageCardContent: View {
         Group {
             if let thumbnail = thumbnail ?? ReadingImageCache.shared.lastThumbnail(for: location, kind: .block, displayPixelWidth: displayPixelWidth) {
                 Image(thumbnail.image, scale: 1, label: Text(path.stem)).resizable().scaledToFit()
+                    .background {
+                        if PicturePage.isWhiteInWindow(isDrawing: thumbnail.isEditableDrawing, isWindowDark: colorScheme == .dark) { Color.white }
+                    }
             } else if didFail {
                 CanvasCardNotice(systemImage: "photo", title: "“\(path.name)” can't be shown", message: nil)
             } else {

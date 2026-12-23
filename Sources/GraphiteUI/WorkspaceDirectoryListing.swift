@@ -3,11 +3,12 @@
  * -------------------------------------
  * Layer: UI
  * Description: Keeping the file lists up to date: a change touches the folder it names and no other,
- *              what another app's reported changes refresh, and what coming back to the front lists.
+ *              what another app's reported changes refresh, where a save of Graphite's own goes in a list
+ *              sorted by modified time, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -28,6 +29,7 @@ extension WorkspaceModel {
     /// Lists the root, and has every expanded folder list itself: for a change of Graphite's
     /// own that may have moved anything.
     func refreshDirectory() async {
+        folderListingsAfterSaves.forgetAll()
         await listRoot()
         directoryVersion += 1
     }
@@ -83,9 +85,11 @@ extension WorkspaceModel {
 
     /// Brings the listings up to date with changes to these items and leaves everything else
     /// alone: each top-level item they are in is read and placed in the root's sorted listing,
-    /// and only `foldersToListAgain` list themselves.
-    func refreshListings(changedItems: [VaultPath], foldersToListAgain: Set<VaultPath>) async {
+    /// and only `foldersToListAgain` list themselves; for `isAfterSaves` they place the files saved instead
+    /// (`FolderListingsAfterSaves`).
+    func refreshListings(changedItems: [VaultPath], foldersToListAgain: Set<VaultPath>, isAfterSaves: Bool = false) async {
         guard let store else { return }
+        if !isAfterSaves { folderListingsAfterSaves.forget(foldersToListAgain) }
         // Read after a listing under way, so it cannot bring back what changed since it read.
         await rootListingInFlight?.value
         guard store === self.store else { return }
@@ -126,8 +130,23 @@ extension WorkspaceModel {
         }
     }
 
+    /// Graphite wrote these files: in a vault sorted by modified time they change places, as in Obsidian. The next saves of
+    /// the file saved last in its folder, one every few seconds of writing, move nothing and list nothing.
+    func placeSavedFiles(_ paths: [VaultPath]) {
+        guard vaultSettings.fileSortOrder == .byModifiedTime || vaultSettings.fileSortOrder == .byModifiedTimeReverse else {
+            folderListingsAfterSaves.forgetAll()
+            return
+        }
+        let movedPaths = paths.filter { path in !path.isHidden && folderListingsAfterSaves.lastSavedFiles[path.parent] != path }
+        guard !movedPaths.isEmpty else { return }
+        for path in movedPaths { folderListingsAfterSaves.recordSave(of: path) }
+        Task { await refreshListings(changedItems: movedPaths, foldersToListAgain: Set(movedPaths.map(\.parent)), isAfterSaves: true) }
+    }
+
     /// Refreshes what other apps' reported changes touch.
     func applyExternalChanges(_ refresh: ExternalChangeRefresh) async {
+        // A file another app wrote may be the newest of its folder now.
+        if refresh != .nothingShown { folderListingsAfterSaves.forgetAll() }
         switch refresh {
         case .nothingShown:
             break
@@ -181,7 +200,7 @@ extension WorkspaceModel {
     /// A scan found the vault different from the index, so what is keyed on the index runs again.
     func indexScanFoundChanges() async {
         recordIndexChange(paths: nil)
-        if !searchQuery.isEmpty { await search() }
+        if !searchQuery.isEmpty { await search(followsChanges: true) }
         guard isRefreshWaitingForScan else { return }
         isRefreshWaitingForScan = false
         await listRoot()
@@ -191,7 +210,15 @@ extension WorkspaceModel {
     /// Whether a scan of this launch has finished, after waiting for the one under way when the
     /// index is complete from an earlier launch, for as long as a person would wait on a tap.
     func isIndexCompleteAfterRunningScan() async -> Bool {
-        guard isIndexUsable, !hasCompletedIndexScan, isIndexing else { return hasCompletedIndexScan }
+        // A vault being left waits for nothing (`moveOnceVaultIsRead`).
+        guard isIndexUsable, !vaultLeaving.isUnderWay else { return hasCompletedIndexScan }
+        await waitForRunningScan()
+        return hasCompletedIndexScan
+    }
+
+    /// Waits for the first scan under way, for as long as a person would wait on a tap.
+    func waitForRunningScan() async {
+        guard !hasCompletedIndexScan, isIndexing else { return }
         let (scanEnd, ended) = AsyncStream.makeStream(of: Void.self)
         runningScanWaits.append(ended)
         let timeLimit = Task { [clock] in
@@ -200,7 +227,6 @@ extension WorkspaceModel {
         }
         for await _ in scanEnd {}
         timeLimit.cancel()
-        return hasCompletedIndexScan
     }
 
     private static let longestWaitForRunningScan = Duration.seconds(10)
@@ -237,7 +263,7 @@ extension WorkspaceModel {
     /// again by each embed of it alone (`EmbeddedFileChanges`): every picture of an open note was drawn again whenever
     /// iCloud reported a change anywhere in the vault (HUNT-426). The open documents are rebuilt whole only for what
     /// cannot be told by name (`changeShowsInWholeOpenDocuments`).
-    private func redrawWhatTheChangesShow(files: [VaultPath], folders: [VaultPath]) async {
+    func redrawWhatTheChangesShow(files: [VaultPath], folders: [VaultPath]) async {
         let changedContent = files.filter(Self.isShownAsContent)
         embeddedFileChanges.recordChanges(of: changedContent)
         if await changeShowsInWholeOpenDocuments(changedNotes: files.filter { path in DocumentKind(path: path) == .markdown },

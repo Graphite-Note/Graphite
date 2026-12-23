@@ -6,8 +6,8 @@
  *              the row, the problem with a typed name in a small popover under it, Return to keep, Escape to cancel.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -174,7 +174,8 @@ extension FileTreeController: FileTreeNaming {
     /// together with the folders above it. False when the tree is not on screen, is filtered, or does not list the item.
     func beginNaming(_ request: FileTreeNamingRequest) -> Bool {
         guard let outlineView, isOnScreen(outlineView), !isFiltering else { return false }
-        if case .editing(let editor) = namingPhase { editor.end(.escapeKey) }
+        // A name typed for another item is kept, as when its field is left by a click elsewhere.
+        if case .editing(let editor) = namingPhase { editor.end(.focusLeft) }
         namingPhase = .idle
         switch request {
         case .rename(let path):
@@ -245,9 +246,20 @@ extension FileTreeController: FileTreeNaming {
         if let newItemRow = editor.newItemRow {
             outlineView.removeItems(at: IndexSet(integer: newItemRow.index), inParent: newItemRow.folder, withAnimation: [])
         }
-        if returningKeyboard { outlineView.window?.makeFirstResponder(outlineView) }
+        if returningKeyboard {
+            // What was picked before the name was typed stays so, also when that is nothing.
+            let pickedPathsBeforeNaming = pickedPaths
+            outlineView.window?.makeFirstResponder(outlineView)
+            pickedPaths = pickedPathsBeforeNaming
+        }
         applyChangesHeldWhileNaming()
-        Task { await workspace.finishNaming(outcome, opensCreatedItem: returningKeyboard) }
+        workOfLatestNaming = Task { await workspace.finishNaming(outcome, opensCreatedItem: returningKeyboard) }
+    }
+
+    func keepNameBeingTyped() async {
+        if case .editing(let editor) = namingPhase { editor.end(.focusLeft) }
+        namingPhase = .idle
+        await workOfLatestNaming?.value
     }
 
     /// A folder's contents arrived: a new item waiting for them gets its row.

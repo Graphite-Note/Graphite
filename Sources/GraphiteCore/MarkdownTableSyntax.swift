@@ -25,6 +25,31 @@ enum MarkdownTableSyntax {
         return trimmedHeaderUnits.contains(pipe) && trimmedDelimiterUnits.contains(pipe)
     }
 
+    /// Whether a table's line without a leading pipe reads as another block, which ends the table: a list item, a
+    /// heading, a quote, a code fence or a block of HTML. `<b>`, `<span>` or `<br>` start none before other text.
+    static func startsAnotherBlock(_ line: String) -> Bool {
+        let trimmedLine = line.trimmingCharacters(in: .whitespaces)
+        if trimmedLine.hasPrefix(">") || MarkdownListSyntax.isListItem(line) || MarkdownHeadingSyntax.level(of: line) != nil
+            || MarkdownFenceSyntax.opening(trimmedLine) != nil { return true }
+        guard trimmedLine.hasPrefix("<") else { return false }
+        let afterBracket = trimmedLine.dropFirst()
+        if afterBracket.hasPrefix("!") || afterBracket.hasPrefix("?") { return true }
+        let afterSlash = afterBracket.hasPrefix("/") ? afterBracket.dropFirst() : afterBracket
+        let name = afterSlash.prefix { character in character.isASCII && (character.isLetter || character.isNumber) }
+        guard blockTagNames.contains(name.lowercased()) else { return false }
+        let afterName = afterSlash.dropFirst(name.count)
+        return afterName.first.map { next in next == " " || next == "\t" || next == ">" } ?? true || afterName.hasPrefix("/>")
+    }
+
+    /// The tags that start a block of HTML also right under other text, as CommonMark lists them.
+    private static let blockTagNames: Set<String> = [
+        "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center", "col", "colgroup", "dd", "details",
+        "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset", "h1", "h2", "h3",
+        "h4", "h5", "h6", "head", "header", "hr", "html", "iframe", "legend", "li", "link", "main", "menu", "menuitem", "nav", "noframes",
+        "ol", "optgroup", "option", "p", "param", "pre", "script", "section", "source", "style", "summary", "table", "tbody", "td",
+        "textarea", "tfoot", "th", "thead", "title", "tr", "track", "ul"
+    ]
+
     /// A delimiter row has only pipes, dashes, colons and spaces, with a dash among them.
     static func isDelimiterRow(_ line: String) -> Bool {
         isDelimiterRow(trimmedUnits: line.trimmingCharacters(in: .whitespaces).utf16)

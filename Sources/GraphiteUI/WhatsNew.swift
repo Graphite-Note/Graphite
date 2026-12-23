@@ -6,7 +6,7 @@
  *              came since the last update marked; and its opening once after an update.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -227,11 +227,16 @@ private struct WhatsNewGroupView: View {
 
     /// The day, with the time for a group that has one: several uploads a day otherwise read as the same heading.
     private var dayText: String {
-        if let dayAndTime = group.dayAndTime, let date = calendar.date(from: dayAndTime) {
-            return date.formatted(date: .long, time: .shortened)
-        }
-        guard let date = calendar.date(from: group.day) else { return group.heading }
-        return date.formatted(date: .long, time: .omitted)
+        guard let date = group.date(following: calendar) else { return group.heading }
+        return date.formatted(date: .long, time: group.dayAndTime == nil ? .omitted : .shortened)
+    }
+}
+
+extension ReleaseNoteGroup {
+    /// When the group was written, in the time zone of the person's calendar. Its heading is a Gregorian date, whatever
+    /// calendar the device is set to: read in the Buddhist one, 2026 was five centuries ago.
+    func date(following personalCalendar: Calendar) -> Date? {
+        Calendar.vaultDays(following: personalCalendar).date(from: dayAndTime ?? day)
     }
 }
 

@@ -2,12 +2,12 @@
  * File: NativeMarkdownEditorMacTextView.swift
  * -------------------------------------------
  * Layer: UI
- * Description: What the Mac's note editor hands its text view at each update besides the text: reading, keys, link
+ * Description: What the Mac's note editor hands its text view at each update besides the text: keys, link
  *              previews, plugins, the inline title, and the cover, icon and Add Property row around the title.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -16,16 +16,14 @@ import SwiftUI
 import GraphiteCore
 
 extension NativeMarkdownEditor {
-    /// What the Mac's text view reads from this editor besides the text: reading, keys, previews, plugins, the title and
+    /// What the Mac's text view reads from this editor besides the text: keys, previews, plugins, the title and
     /// what stands above and under it.
     func pass(to textView: MarkdownMacTextView, coordinator: Coordinator) {
-        textView.readAloudRange = readAloudRange
         textView.keyCommandTable = keyCommandTable
         textView.keyCommandOwner = coordinator
         if coordinator.linkPreviews.use(linkPreviews, sourceNote: session.path) { textView.updateTrackingAreas() }
         textView.readableColumnWidth = configuration.usesReadableLineLength
             ? configuration.readableColumnWidth : nil
-        textView.suspendReadingFollow = suspendReadingFollow
         // Plugins that start, or start listening, after the editor was made reach it here.
         textView.pluginContextMenuItems = coordinator.actions.pluginContextMenuItems == nil ? nil : { [weak coordinator] in
             await coordinator?.actions.pluginContextMenuItems?() ?? []

@@ -2,7 +2,16 @@
 
 Created: 2026-10-10.
 
-**Not planned for now, decided 2026-12-22.** No further work on Read Aloud is planned, and issues #1 to #12 are closed as not planned. What is built stays in the app as a core plugin that is off by default. The unchecked items below are kept as the record of what was not built, and an issue can be reopened if the work is taken up again.
+**Not planned for now, decided 2026-12-22.** No further work on Read Aloud is planned, and issues #1 to #12 are closed as not planned.
+
+**Removed from the app, 2026-12-22.** Its code, voices, packages, menus, settings and tests are gone; `7a521bec` is the last commit with them, so it can be brought back from there (`git show 7a521bec:<path>`). The items below are kept as the record of what was built and what was not.
+
+What it left behind is not deleted:
+
+- On a device: the downloaded voices in `Application Support/Voices` (236 MB for Pocket TTS alba, more for others), the rendered audio in `Caches/ReadAloudAudio`, which the system may clear, and the preferences. Nothing in the app shows or deletes the voices any more; deleting the app does.
+- In a vault: `.graphite/pronunciations.json`, a file the person wrote. Graphite no longer reads or writes it.
+
+What changed beside it: `graphite://read` links open nothing and say so, and a theme's blue highlight shows in the theme's own blue, which used to be replaced so that it was not taken for the word being read.
 
 Status before that decision: implementation in progress, 2026-10-12 (native-voice polish on branch `alpha-readaloud`). Checked items below identify implemented portions; unchecked items remain open, including partially implemented tasks whose complete acceptance criteria are not met. See `Coverage.md` for actual test/build evidence and outstanding device validation. Voice improvements are deferred so functional work can proceed. Human-sounding voice acceptance remains future work, rather than a blocker for this increment. This document retains the complete request and does not redefine the product scope in `OBJECTIVE.md`.
 

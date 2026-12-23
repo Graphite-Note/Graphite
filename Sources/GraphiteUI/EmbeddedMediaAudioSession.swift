@@ -7,8 +7,8 @@
  *              from iCloud first when the vault there holds it only.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 08/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import AVFoundation
@@ -18,7 +18,7 @@ import GraphiteCore
 /// The app's audio session while an embedded recording or video plays. With nothing set, iOS gives an app the
 /// solo ambient session, which is silent while an iPhone is in silent mode: a player embedded in a note showed
 /// its time running and made no sound. Pressing Play makes it a playback session first, as in Obsidian, Music
-/// and Safari's players, unless a session that plays already is in use, as a recording's or Read Aloud's.
+/// and Safari's players, unless a session that plays already is in use, as a recording's.
 /// The Mac has no audio session.
 enum EmbeddedMediaAudioSession {
     private static let log = Logger(subsystem: "com.graphite.study", category: "EmbeddedMedia")
@@ -30,7 +30,7 @@ enum EmbeddedMediaAudioSession {
         guard AudioOutputRoute.thisProcess == .speakers else { return }
         let session = AVAudioSession.sharedInstance()
         do {
-            // A playback session, Read Aloud's included, and a recording's play-and-record session are kept.
+            // A playback session and a recording's play-and-record session are kept.
             if session.category != .playback && session.category != .playAndRecord { try session.setCategory(.playback, mode: .default) }
             try session.setActive(true)
             log.info("Embedded media plays in the \(session.category.rawValue, privacy: .public) session")

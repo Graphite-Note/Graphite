@@ -6,8 +6,8 @@
  *              it also lists the headings and the commands behind ">" and ends a typed list with a search inside the notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -47,16 +47,14 @@ struct QuickSwitcher: View {
                 let delay = typingPause.delayAfterChange(at: workspace.clock.now)
                 do { try await workspace.clock.sleep(for: delay) } catch { return } // A newer query replaced this one.
                 let searchedQuery = query
-                let noteQuery = SwitcherQuery(searchedQuery).noteQuery
-                let index = workspace.index
                 // Both are looked up at once.
-                async let noteLookup = index?.quickSwitcherMatches(for: noteQuery)
+                async let noteLookup = files(matching: SwitcherQuery(searchedQuery))
                 async let headingLookup = headings(matching: SwitcherQuery(searchedQuery))
-                let foundMatches = try? await noteLookup // A failed lookup lists nothing.
+                let foundMatches = await noteLookup
                 // A lookup cancelled because the query changed found nothing; storing that
                 // would flash "No files match." for the old query.
                 guard !Task.isCancelled else { return }
-                matches = foundMatches ?? []
+                matches = foundMatches
                 matchedQuery = searchedQuery
                 // The phone lists the headings that hold the words too, so none needs a "#" typed. They follow the files:
                 // every heading of the vault is compared, which takes a while in a large one.
@@ -90,15 +88,20 @@ struct QuickSwitcher: View {
         let recentPaths = Set(workspace.recentFiles.paths.prefix(10))
         let rankedMatches = PaletteRanking.rankedFileMatches(Self.uniqueMatches(matches), path: \.path, tier: \.tier, score: \.score,
                                                              recentPaths: recentPaths, frecency: workspace.fileFrecency, at: .now)
-        var ranked = rankedMatches.map { match in
+        // Files whose own name holds the “#” or “^” typed come before the notes a place is looked for in.
+        let namedWhole = rankedMatches.filter { match in switcher.isNamedWhole(match) }
+        let namedInPart = rankedMatches.filter { match in !switcher.isNamedWhole(match) }
+        var ranked = (namedWhole + namedInPart).map { match in
             fileItem(match.path, title: Self.title(of: match, foundFor: matchedQuery), highlights: match.matchedRanges, alias: match.alias, switcher: switcher)
         }
         if phone != nil { ranked += headingItems(switcher: switcher) }
-        let typedPath = switcher.noteQuery.hasPrefix("/") ? String(switcher.noteQuery.dropFirst()) : switcher.noteQuery
         let isExistingNote = matches.contains { match in
             guard match.alias == nil else { return false }
-            let isNameOnly = switcher.folder == nil && !typedPath.contains("/")
-            let existingText = isNameOnly ? VaultIndex.switcherName(match.path) : VaultIndex.switcherPathText(match.path.rawValue)
+            let writtenName = switcher.reading(for: match.path, alias: nil).nameText
+            // "Plan.md" names the note Plan, as the note it would create.
+            let nameText = DocumentKind(path: match.path) == .markdown ? RenamedFileName.withoutTypedExtension(writtenName, fileExtension: "md") : writtenName
+            let typedPath = nameText.hasPrefix("/") ? String(nameText.dropFirst()) : nameText
+            let existingText = typedPath.contains("/") ? VaultIndex.switcherPathText(match.path.rawValue) : VaultIndex.switcherName(match.path)
             return existingText.caseInsensitiveCompare(typedPath) == .orderedSame
         }
         if !isExistingNote { ranked.append(creationItem(for: switcher)) }
@@ -110,7 +113,18 @@ struct QuickSwitcher: View {
     /// the one being typed, since the match's highlighted ranges are offsets into that text.
     static func title(of match: QuickSwitcherMatch, foundFor matchedQuery: String) -> String {
         if let alias = match.alias { return alias }
-        return SwitcherQuery(matchedQuery).noteQuery.contains("/") ? match.path.rawValue : VaultIndex.switcherName(match.path)
+        let nameText = SwitcherQuery(matchedQuery).reading(for: match.path, alias: nil).nameText
+        return nameText.contains("/") ? match.path.rawValue : VaultIndex.switcherName(match.path)
+    }
+
+    /// The files `switcher` names, by each way to read it, the longest name first: `C# notes` finds the note of that name,
+    /// and the notes that hold a C, where `notes` would be a heading. A failed lookup lists nothing.
+    func files(matching switcher: SwitcherQuery) async -> [QuickSwitcherMatch] {
+        var found: [QuickSwitcherMatch] = []
+        for reading in switcher.readings {
+            found += (try? await workspace.index?.quickSwitcherMatches(for: reading.nameText)) ?? [] // A failed lookup lists nothing.
+        }
+        return Self.uniqueMatches(found)
     }
 
     /// The matches without repeats, since each row's identifier must be unique. A note can
@@ -128,16 +142,16 @@ struct QuickSwitcher: View {
         var item = PaletteItem(id: path.rawValue + "|" + (alias ?? ""), title: title, titleHighlights: highlights, subtitle: subtitle,
                                systemImage: systemImage ?? (alias != nil ? "arrow.turn.down.right" : DocumentKind(path: path).systemImage)) { [workspace] in
             // `Note#Heading` goes to the heading, `Note#^block` to the block.
-            if let target = switcher.linkTarget(to: path) {
-                Task { await workspace.follow(target, from: path, isWiki: true); workspace.returnKeyboardToActiveNote() }
+            if let target = switcher.linkTarget(to: path, alias: alias) {
+                Task { await workspace.follow(target, from: path, isWiki: false); workspace.returnKeyboardToActiveNote() }
             } else {
                 Task { await workspace.open(path); workspace.returnKeyboardToActiveNote() }
             }
         }
         if alias == nil, systemImage == nil { item.noteIcon = noteIcons?.icon(of: path) }
         item.openElsewhere = { [workspace] placement in
-            if let target = switcher.linkTarget(to: path) {
-                Task { await workspace.follow(target, from: path, isWiki: true, placement: placement); workspace.returnKeyboardToActiveNote() }
+            if let target = switcher.linkTarget(to: path, alias: alias) {
+                Task { await workspace.follow(target, from: path, isWiki: false, placement: placement); workspace.returnKeyboardToActiveNote() }
             } else {
                 Task { await workspace.open(path, placement: placement); workspace.returnKeyboardToActiveNote() }
             }
@@ -157,5 +171,40 @@ extension DocumentKind {
         case .canvas: "rectangle.3.group"
         case .other: "doc"
         }
+    }
+}
+
+/// The field read for the files found by it.
+extension SwitcherQuery {
+    /// How the field is read for a file found by it: the longest text that finds the file, or the alias it is listed under.
+    /// The “#” of `C# notes` belongs to the name of the note `C# notes`, and goes to a heading in the note `C`.
+    func reading(for path: VaultPath, alias: String?) -> Reading {
+        let shortestName = Reading(nameText: noteQuery, place: fragment)
+        guard readings.count > 1 else { return shortestName }
+        return readings.first { reading in Self.finds(path, alias: alias, by: reading.nameText) } ?? shortestName
+    }
+
+    /// Whether `nameText` finds the file, as the index looks it up: a text with a “/” in the path, any other in the name, or, when
+    /// it has several words, each word in one piece in the path. A folder's name alone (`C#`) does not make a “#” typed after
+    /// another note's name a part of the name.
+    private static func finds(_ path: VaultPath, alias: String?, by nameText: String) -> Bool {
+        if let alias { return FuzzyMatcher.match(nameText, in: alias) != nil }
+        let pathText = VaultIndex.switcherPathText(path.rawValue)
+        if nameText.contains("/") { return FuzzyMatcher.match(nameText, in: pathText) != nil }
+        if FuzzyMatcher.match(nameText, in: VaultIndex.switcherName(path)) != nil { return true }
+        let wordCount = nameText.split(whereSeparator: \.isWhitespace).count
+        guard wordCount > 1, let match = FuzzyMatcher.match(nameText, in: pathText) else { return false }
+        return match.matchedRanges.count <= wordCount
+    }
+
+    /// Whether the file is found by the whole field, with every “#” and “^” in its name or its folders.
+    func isNamedWhole(_ match: QuickSwitcherMatch) -> Bool {
+        readings.count == 1 || reading(for: match.path, alias: match.alias) == readings[0]
+    }
+
+    /// The target a match is followed to for the place in the note, written as a Markdown link is, so that a “#” or a “%” of the
+    /// path stays a part of the path; nil when the field names only the file.
+    func linkTarget(to path: VaultPath, alias: String? = nil) -> String? {
+        reading(for: path, alias: alias).place.map { place in WikiLinkResolver.markdownTarget(for: path, fragment: place) }
     }
 }

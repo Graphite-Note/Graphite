@@ -5,7 +5,7 @@
  * Description: The welcome tour's words, page by page.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 22/12/2026
  */
 
@@ -195,9 +195,6 @@ enum WelcomeTourCopy {
                              detail: "Keep several files open in tabs, and two side by side with Split Right, or one above the other with Split Down."),
             WelcomeTourPoint(systemImage: "calendar", title: .words("Templates and daily notes"),
                              detail: "Insert a template into a note, or open today's daily note from New."),
-            WelcomeTourPoint(systemImage: "speaker.wave.2", title: .words("Read Aloud"),
-                             detail: "Natural voices read notes and PDFs, highlighting each word, entirely on this device. " +
-                                     "Turn it on in Settings › Core Plugins."),
             WelcomeTourPoint(systemImage: "puzzlepiece.extension", title: .words("Community plugins"),
                              detail: "Install Obsidian community plugins from Settings › Community Plugins. Early work: not every plugin runs yet.")
         ],
@@ -210,7 +207,7 @@ enum WelcomeTourCopy {
         summary: settingsSummary,
         points: [
             WelcomeTourPoint(systemImage: "puzzlepiece", title: .words("Core Plugins"),
-                             detail: "Turn features such as Backlinks, Bases, Canvas or Read Aloud on or off. " +
+                             detail: "Turn features such as Backlinks, Bases, Canvas or Daily Notes on or off. " +
                                      "Turning one off never changes your notes."),
             WelcomeTourPoint(systemImage: "paintpalette", title: .words("Appearance"),
                              detail: "Light or dark, the accent color, fonts, the app icon, and your vault's Obsidian theme and snippets."),

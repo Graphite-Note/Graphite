@@ -6,13 +6,12 @@
  *              system rely on.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
 import UniformTypeIdentifiers
-import GraphiteVoices
 @testable import GraphiteUI
 
 /// The identifiers and platform declarations in `App/Info.plist` that the code and the
@@ -56,11 +55,6 @@ final class InfoPropertyListDeclarationsTests: XCTestCase {
         XCTAssertEqual(UTType.graphitePDFPage.identifier, "com.graphite.study.pdf-page")
         XCTAssertEqual(UTType.graphiteSectionLink.identifier, "com.graphite.study.section-link")
         XCTAssertEqual(UTType.graphitePropertyRow.identifier, "com.graphite.study.property-row")
-    }
-
-    func testTheVoiceDownloadSessionHasItsIdentifier() {
-        XCTAssertEqual(NeuralVoiceDownloader.sessionIdentifier, "com.graphite.study.voice-downloads")
-        XCTAssertEqual(GraphiteVoiceDownloads.sessionIdentifier, NeuralVoiceDownloader.sessionIdentifier)
     }
 
     // MARK: Platform declarations

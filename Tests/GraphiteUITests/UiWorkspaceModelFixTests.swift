@@ -5,8 +5,8 @@
  * Description: Vault switching, link following, external changes, and attachment saving in the
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 27/11/2026
+ * Version: 0.16
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -144,6 +144,21 @@ final class UiWorkspaceModelFixTests: XCTestCase {
             XCTAssertEqual(error as? GraphiteError, .conflict)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: parentFolder.appendingPathComponent("Fresh").path))
+    }
+
+    /// A vault created while another opens is skipped once a third is picked: its empty folder stayed, and held its name.
+    func testAVaultCreatedButSkippedForAnotherPickedRightAfterLeavesNoFolder() async throws {
+        let parentFolder = try makeVault()
+        let slowVault = try makeVault(), pickedVault = try makeVault()
+        let workspace = try await openedWorkspace(try makeVault())
+
+        let opening = Task { @MainActor in try await workspace.openFolderAsVault(slowVault) }
+        let creating = Task { @MainActor in try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder)) }
+        let picking = Task { @MainActor in try await workspace.openFolderAsVault(pickedVault) }
+        for switching in [opening, creating, picking] { try await switching.value }
+
+        XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, pickedVault.lastPathComponent)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: parentFolder.path), [])
     }
 
     /// Text typed while the next vault is read is saved before the note closes.
@@ -284,6 +299,139 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertEqual(knownVault.location.relativePath, "Renamed", "The next launch finds the vault under its new name.")
     }
 
+    /// A new vault took over the recovery copies, drafts and tabs of an older one whose folder had been there: old text of
+    /// another vault was offered for its notes.
+    func testAVaultMadeWhereAnOlderOneWasBeginsAnew() async throws {
+        let parentFolder = try makeVault(), elsewhere = try makeVault(), away = try makeVault()
+        let note = try VaultPath("Note.md")
+        let workspace = try await openedWorkspace(away)
+        try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder))
+        let olderIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        let folder = parentFolder.appendingPathComponent("Fresh", isDirectory: true), movedFolder = elsewhere.appendingPathComponent("Fresh", isDirectory: true)
+        try Data("older".utf8).write(to: folder.appendingPathComponent("Note.md"))
+        await workspace.open(note)
+        let applicationSupportFolder = device.applicationFolders.applicationSupportFolder
+        let copiesOfTheOlder = try FileRecoveryStore.forVault(identifier: olderIdentifier, in: applicationSupportFolder)
+        _ = try copiesOfTheOlder.takeSnapshot(of: "older still", for: note, minimumInterval: 0)
+        try await workspace.openFolderAsVault(away)
+        try FileManager.default.moveItem(at: folder, to: movedFolder)
+
+        try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder))
+
+        let newerIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        XCTAssertNotEqual(newerIdentifier, olderIdentifier)
+        XCTAssertNil(workspace.selection)
+        XCTAssertEqual(try FileRecoveryStore.forVault(identifier: newerIdentifier, in: applicationSupportFolder).snapshots(for: note).count, 0)
+        XCTAssertNil(workspace.vaultLibrary.vault(withIdentifier: olderIdentifier), "Its folder cannot be found by its name in the folder it was made in.")
+
+        try await workspace.openFolderAsVault(movedFolder)
+        XCTAssertEqual(workspace.currentVaultIdentifier, olderIdentifier, "The moved folder is the same vault.")
+        XCTAssertEqual(workspace.selection, note)
+        XCTAssertTrue(try copiesOfTheOlder.snapshots(for: note).contains { copy in try copiesOfTheOlder.text(of: copy) == "older still" })
+        XCTAssertNotNil(workspace.vaultLibrary.vault(withIdentifier: newerIdentifier))
+    }
+
+    func testAnOlderVaultIsListedWhereItsFolderWentOnceANewOneTakesItsPlace() async throws {
+        let parentFolder = try makeVault(files: ["Fresh/Note.md": "older"]), elsewhere = try makeVault()
+        let folder = parentFolder.appendingPathComponent("Fresh", isDirectory: true)
+        let workspace = try await openedWorkspace(folder)
+        let olderIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        try await workspace.openFolderAsVault(try makeVault())
+        try FileManager.default.moveItem(at: folder, to: elsewhere.appendingPathComponent("Older", isDirectory: true))
+
+        try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder))
+
+        XCTAssertNotEqual(workspace.currentVaultIdentifier, olderIdentifier)
+        let olderVault = try XCTUnwrap(workspace.vaultLibrary.vault(withIdentifier: olderIdentifier))
+        XCTAssertEqual(olderVault.name, "Older")
+        try await workspace.openVault(olderVault)
+        XCTAssertEqual(workspace.currentVaultIdentifier, olderIdentifier)
+        XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, "Older")
+    }
+
+    /// The new vault thrown away and the older one's folder renamed back: the list's entry of the new one leads to that folder.
+    func testAnOlderVaultRenamedBackToTheNewOnesPlaceOpensAsItself() async throws {
+        let parentFolder = try makeVault(files: ["Fresh/Note.md": "older"])
+        let folder = parentFolder.appendingPathComponent("Fresh", isDirectory: true), movedFolder = parentFolder.appendingPathComponent("Older", isDirectory: true)
+        let away = try makeVault()
+        let workspace = try await openedWorkspace(folder)
+        let olderIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        await workspace.open(try VaultPath("Note.md"))
+        try await workspace.openFolderAsVault(away)
+        try FileManager.default.moveItem(at: folder, to: movedFolder)
+        try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder))
+        let newerIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        try await workspace.openFolderAsVault(away)
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.moveItem(at: movedFolder, to: folder)
+
+        try await workspace.openVault(try XCTUnwrap(workspace.vaultLibrary.vault(withIdentifier: newerIdentifier)))
+
+        XCTAssertEqual(workspace.currentVaultIdentifier, olderIdentifier)
+        XCTAssertEqual(workspace.selection, try VaultPath("Note.md"))
+        XCTAssertNil(workspace.vaultLibrary.vault(withIdentifier: newerIdentifier), "One place never has two vaults.")
+    }
+
+    /// A folder put back from a backup, or by a sync, keeps what Graphite has for the vault: only a new vault begins anew.
+    func testAFolderPutAtAVaultsPlaceByHandIsStillThatVault() async throws {
+        let parentFolder = try makeVault(files: ["Fresh/Note.md": "older"])
+        let folder = parentFolder.appendingPathComponent("Fresh", isDirectory: true)
+        let workspace = try await openedWorkspace(folder)
+        let identifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        try await workspace.openFolderAsVault(try makeVault())
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+
+        try await workspace.openFolderAsVault(folder)
+
+        XCTAssertEqual(workspace.currentVaultIdentifier, identifier)
+    }
+
+    /// Text typed just before the vault's folder was renamed had no file to be saved in: the vault was not opened at
+    /// its new place, and Open Folder as Vault was refused too for as long as that text was there.
+    func testTextTypedAsTheVaultsFolderIsRenamedGoesOnAtTheNewPlace() async throws {
+        let parentFolder = try makeVault()
+        let workspace = try await openedWorkspace(try makeVault())
+        try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder))
+        let folder = parentFolder.appendingPathComponent("Fresh", isDirectory: true)
+        try Data("original".utf8).write(to: folder.appendingPathComponent("Note.md"))
+        await workspace.open(try VaultPath("Note.md"))
+        try XCTUnwrap(workspace.markdownSession).text = "original and typed"
+        let renamedFolder = parentFolder.appendingPathComponent("Renamed", isDirectory: true)
+        try FileManager.default.moveItem(at: folder, to: renamedFolder)
+
+        await workspace.vaultFolderDidMove(to: renamedFolder)
+
+        XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, "Renamed")
+        // macOS may report the rename as well, meanwhile, which opens the vault once more: the note is looked for anew each time.
+        try await waitUntil("the typed text is in the file at the new place") {
+            if workspace.markdownSession == nil { await workspace.open(try VaultPath("Note.md")) }
+            try? await workspace.markdownSession?.save() // Refused as the vault opens once more: tried again.
+            return fileText("Note.md", in: renamedFolder) == "original and typed"
+        }
+        XCTAssertEqual(workspace.markdownSession?.hasExternalConflict ?? false, false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "Nothing is made at the old place.")
+    }
+
+    /// A vault on a disk that was pulled out keeps no window: what could not be saved waits in a draft for its return.
+    func testAVaultWhoseFolderIsGoneCanBeLeftWithTextNotSaved() async throws {
+        let firstVault = try makeVault(files: ["Note.md": "original"])
+        let secondVault = try makeVault()
+        let workspace = try await openedWorkspace(firstVault)
+        await workspace.open(try VaultPath("Note.md"))
+        try XCTUnwrap(workspace.markdownSession).text = "original and typed"
+        try FileManager.default.removeItem(at: firstVault)
+
+        try await workspace.openFolderAsVault(secondVault)
+        XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, secondVault.lastPathComponent)
+
+        try FileManager.default.createDirectory(at: firstVault, withIntermediateDirectories: true)
+        try Data("original".utf8).write(to: firstVault.appendingPathComponent("Note.md"))
+        try await workspace.openFolderAsVault(firstVault)
+        await workspace.open(try VaultPath("Note.md"))
+        XCTAssertEqual(workspace.markdownSession?.text, "original and typed")
+    }
+
     /// BUG-ARCH-04: Text typed while the vault being left unloads its plugins, whose last save then fails,
     /// is never let go with its session: the switch is refused and the text stays open.
     func testFailedLastSaveOfAVaultSwitchKeepsTheVaultAndTheTypedText() async throws {
@@ -339,39 +487,13 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertTrue(written.contains("#ff0000"), "The other app's change stays: \(written)")
     }
 
-    /// BUG-ARCH-V01: The listening queue names files of the vault it was filled in; the next vault starts
-    /// with none, so reading to the end there opens no note of the same path.
-    func testVaultSwitchEmptiesTheListeningQueueAndThePenMarks() async throws {
-        let firstVault = try makeVault(files: ["Reading.md": "Words read aloud.", "Week 3.md": "Queued in the first vault."])
-        let secondVault = try makeVault(files: ["Week 3.md": "Another note at the same path."])
-        let workspace = try await openedWorkspace(firstVault)
-        workspace.setCorePluginEnabled(.readAloud, true)
-        let reader = try XCTUnwrap(workspace.readAloud)
-        let navigator = try XCTUnwrap(workspace.readAloudNavigator)
-        // While something is read, a queued file waits for it to end.
-        reader.readMarkdown("Words read aloud.", path: try VaultPath("Reading.md"), startsPlaying: false)
-        XCTAssertTrue(reader.isActive)
-        navigator.addToQueue(try VaultPath("Week 3.md"))
-        _ = navigator.penTapped(ReadAloudNavigator.PenMark(sourceIdentifier: "Reading.md", pageIndex: 0,
-                                                            range: NSRange(location: 0, length: 5), bounds: .zero))
-        XCTAssertEqual(navigator.queue.map(\.path.rawValue), ["Week 3.md"])
-        XCTAssertNotNil(navigator.penStart)
-
-        try await workspace.openFolderAsVault(secondVault)
-
-        XCTAssertTrue(navigator.queue.isEmpty)
-        XCTAssertFalse(navigator.canGoToPreviousItem)
-        XCTAssertNil(navigator.penStart)
-        XCTAssertNil(navigator.penEnd)
-    }
-
     /// BUG-ARCH-V02: Callout folds are kept per note path for the session; a note at the same path in the
     /// next vault starts from its own markers.
     func testVaultSwitchForgetsCalloutFolds() async throws {
         let firstVault = try makeVault(files: ["Lecture.md": "> [!NOTE]- Title\n> body\n"])
         let secondVault = try makeVault(files: ["Lecture.md": "> [!NOTE]- Title\n> another body\n"])
         let workspace = try await openedWorkspace(firstVault)
-        let key = ReadAloudFolding.calloutKey(type: "note", title: "Title")
+        let key = CalloutFoldKeys.calloutKey(type: "note", title: "Title")
         workspace.calloutFolds.setExpanded(true, notePath: "Lecture.md", key: key)
 
         try await workspace.openFolderAsVault(secondVault)
@@ -515,6 +637,23 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(workspace.selection, try VaultPath("Homework 2.1.md"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Homework 2.1.md").path))
+    }
+
+    /// `[[./New]]` and `[[../Other/New]]` are read from the note's own folder, so the note is made where the link then finds it.
+    func testFollowingAMissingLinkWrittenFromTheNotesFolderMakesTheNoteWhereTheLinkFindsIt() async throws {
+        let vault = try makeVault(files: ["Course/Source.md": "[[./Summary]] [[../Labs/Lab 1]]"])
+        let workspace = try await openedWorkspace(vault)
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        let source = try VaultPath("Course/Source.md")
+
+        for (link, note) in [("./Summary", "Course/Summary.md"), ("../Labs/Lab 1", "Labs/Lab 1.md")] {
+            await workspace.follow(link, from: source)
+            XCTAssertNil(workspace.errorMessage, link)
+            XCTAssertEqual(workspace.selection, try VaultPath(note))
+            let found = await workspace.resolveLink(link, from: source)
+            XCTAssertEqual(found, try VaultPath(note), "The link finds the note it made.")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Summary.md").path))
     }
 
     /// HUNT-159: a link to a name several files share opens the closest one, as in Obsidian, with no search left in a

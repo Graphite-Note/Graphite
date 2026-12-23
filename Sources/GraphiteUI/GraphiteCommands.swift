@@ -5,7 +5,7 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.29
+ * Version: 0.30
  * Date: 22/12/2026
  */
 
@@ -90,10 +90,10 @@ public struct GraphiteCommands: Commands {
         CommandGroup(replacing: .printItem) {
             Button("Export as PDF…") { notePDFExport?.start(nil, .save) }
                 .keyboardShortcut(shortcut(.exportToPDF))
-                .disabled(notePDFExport == nil || workspace?.markdownSession == nil)
+                .disabled(notePDFExport == nil || workspace?.noteInFront == nil)
             Button("Print…") { notePDFExport?.start(nil, .print) }
                 .keyboardShortcut(shortcut(.printNote))
-                .disabled(notePDFExport == nil || workspace?.markdownSession == nil)
+                .disabled(notePDFExport == nil || workspace?.noteInFront == nil)
         }
         #if canImport(UIKit)
         // The Mac's Settings scene puts "Settings…" and ⌘, in the app menu itself.
@@ -139,15 +139,11 @@ public struct GraphiteCommands: Commands {
     }
 
     #if os(macOS)
-    /// Preview's Annotate and Arrange for the PDF in front, then Read Aloud's player as commands while Read Aloud is on.
+    /// Preview's Annotate and Arrange for the PDF in front, then recording.
     @ViewBuilder private var toolsMenuItems: some View {
         PDFAnnotateMenu(actions: pdfMarkupActions, shortcut: shortcut)
         PDFArrangeCommandsMenu(actions: pdfArrangeActions, shortcut: shortcut)
         RecordingMenuItems(isOffered: offers(.audioRecorder), actions: workspace?.recordingMenuActions)
-        if let reader = workspace?.readAloud {
-            Divider()
-            ReadAloudMenuItems(reader: reader, navigator: workspace?.readAloudNavigator)
-        }
     }
 
     private func requestFindInNote(_ request: MarkdownSession.FindRequest) {
@@ -194,7 +190,7 @@ public struct GraphiteCommands: Commands {
     /// The Edit menu's own items: finding and searching, then the Table submenu of the table cell being edited.
     @ViewBuilder private var textEditingItems: some View {
         findAndSearchItems
-        TableCellCommandsMenu(target: workspace?.markdownSession?.blockViews.tableCellCommandTarget, shortcut: shortcut)
+        TableCellCommandsMenu(target: workspace?.noteInFront?.blockViews.tableCellCommandTarget, shortcut: shortcut)
     }
 
     @ViewBuilder private var findAndSearchItems: some View {
@@ -204,7 +200,7 @@ public struct GraphiteCommands: Commands {
             PDFFindMenuItems(finder: pdfTextFinder, shortcut: shortcut, uncoverDocuments: actions?.window.uncoverDocuments)
                 .disabled(hasSheetInFront)
         } else {
-            let hasNoteToFindIn = workspace?.markdownSession != nil && !hasSheetInFront
+            let hasNoteToFindIn = workspace?.noteInFront != nil && !hasSheetInFront
             // The text view finds, but only a menu item makes Find part of the Edit menu.
             Button("Find in Note…") { requestFindInNote(.find) }
                 .keyboardShortcut(shortcut(.findInNote))
@@ -224,7 +220,7 @@ public struct GraphiteCommands: Commands {
         if offers(.templates) {
             Button("Insert Template…") { actions?.window.showTemplatePicker() }
                 .keyboardShortcut(shortcut(.insertTemplate))
-                .disabled(workspace?.markdownSession == nil)
+                .disabled(workspace?.noteInFront == nil)
         }
     }
 
@@ -275,7 +271,7 @@ public struct GraphiteCommands: Commands {
     }
 
     @ViewBuilder private var viewCommands: some View {
-        let note = workspace?.markdownSession
+        let note = workspace?.noteInFront
         // The three modes the window's view control shows, the current one checked.
         NoteViewModeMenuItems(currentMode: note?.viewMode, shortcut: shortcut) { chosenMode in
             guard let workspace, let note else { return }
@@ -291,7 +287,8 @@ public struct GraphiteCommands: Commands {
                 .disabled(notePresentation == nil || note == nil)
         }
         Divider()
-        PanelVisibilityMenuItems(window: actions?.window, hasNote: note != nil,
+        // The inspector stays beside the library with its note's links, so it can be hidden there.
+        PanelVisibilityMenuItems(window: actions?.window, hasNote: workspace?.markdownSession != nil,
                                  sidebarShortcut: shortcut(.toggleLeftSidebar), inspectorShortcut: shortcut(.toggleRightSidebar))
         ViewMenuPanelItems(actions: workspace?.viewMenuPanelActions(window: actions?.window) ?? ViewMenuPanelActions(), offers: offers, shortcut: shortcut)
         Divider()

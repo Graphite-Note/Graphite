@@ -4,8 +4,8 @@ import GraphiteIndex
 @testable import GraphiteUI
 import GraphiteTestSupport
 
-/// The reading view folds headings and remembers callouts under the keys the editor, Live
-/// Preview and Read Aloud use, whatever the reading view makes of the heading or the title.
+/// The reading view folds headings and remembers callouts under the keys the editor and Live
+/// Preview use, whatever the reading view makes of the heading or the title.
 @MainActor
 final class ReadingViewBuilderFoldKeyTests: XCTestCase {
     private var vault: URL!

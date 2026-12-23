@@ -234,8 +234,9 @@ public enum DocumentKind: String, Codable, Sendable {
     /// Together they are exactly the files of kind `media`.
     public static let audioFileExtensions: Set<String> = ["m4a", "mp3", "wav", "aac", "ogg", "flac", "3gp"]
     public static let videoFileExtensions: Set<String> = ["mp4", "mov", "m4v", "webm"]
-    /// Lowercase extensions of the files that are pictures: exactly the files of kind `image`.
-    public static let imageFileExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "gif", "tiff", "webp", "svg"]
+    /// Lowercase extensions of the files that are pictures: exactly the files of kind `image`. Every format Obsidian shows,
+    /// and HEIC and TIFF under both of their extensions.
+    public static let imageFileExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "gif", "tiff", "tif", "webp", "svg", "bmp", "avif"]
     public init(path: VaultPath) {
         self.init(fileExtension: path.fileExtension)
     }

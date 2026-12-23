@@ -6,12 +6,17 @@
  *              eraser touches, the Draw tool's stored style, and the Text Box tool's press and drag decisions.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
 import PencilKit
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 import GraphiteCore
 import GraphiteApple
 @testable import GraphiteUI
@@ -76,6 +81,29 @@ final class PDFPointerInkTests: XCTestCase {
         let fastPass = PDFPointerInk.indicesOfStrokes(in: drawing, alongSegmentFrom: coordinates.overlayPoint(fromPDF: CGPoint(x: 340, y: 50)),
                                                       to: coordinates.overlayPoint(fromPDF: CGPoint(x: 340, y: 150)))
         XCTAssertEqual(fastPass, [2], "A stroke between two far places of the pointer is passed all the same.")
+    }
+
+    /// What the iPad's pixel eraser took of a stroke is only masked: its path still runs through the gap.
+    func testTheEraserPassesTheGapThePixelEraserLeftInAStroke() {
+        let points = (0...30).map { index in
+            PKStrokePoint(location: CGPoint(x: Double(index) * 10, y: 100), timeOffset: Double(index) / 60, size: CGSize(width: 6, height: 6), opacity: 1,
+                          force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let leftOver = CGMutablePath()
+        leftOver.addRect(CGRect(x: -10, y: 80, width: 110, height: 40))
+        leftOver.addRect(CGRect(x: 200, y: 80, width: 110, height: 40))
+        #if canImport(UIKit)
+        let mask = UIBezierPath(cgPath: leftOver)
+        #else
+        let mask = NSBezierPath(cgPath: leftOver)
+        #endif
+        let stroke = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSince1970: 1)),
+                              transform: .identity, mask: mask)
+        let drawing = PKDrawing(strokes: [stroke])
+        XCTAssertEqual(PDFPointerInk.indicesOfStrokes(in: drawing, touching: CGPoint(x: 150, y: 100)), [], "No ink is there.")
+        XCTAssertEqual(PDFPointerInk.indicesOfStrokes(in: drawing, touching: CGPoint(x: 50, y: 100)), [0])
+        XCTAssertEqual(PDFPointerInk.indicesOfStrokes(in: drawing, touching: CGPoint(x: 102, y: 100)), [0], "Within reach of what is left.")
+        XCTAssertEqual(PDFPointerInk.indicesOfStrokes(in: drawing, touching: CGPoint(x: 50, y: 118)), [], "Beside the line.")
     }
 
     func testTheInkStyleIsKeptByItsNameAndAnUnknownNameIsRefused() throws {

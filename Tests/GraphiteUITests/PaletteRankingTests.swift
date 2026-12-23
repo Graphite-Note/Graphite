@@ -151,6 +151,24 @@ final class PaletteRankingTests: XCTestCase {
 
     // MARK: Where the use is kept
 
+    /// A renamed folder keeps its place under Move to…'s Recent, and a renamed note keeps its place among the link suggestions.
+    func testARenamedFolderStaysAmongTheRecentMoveDestinationsAndANoteAmongTheSuggestions() throws {
+        let store = VaultUsageStore(defaults: try IsolatedWorkspaceDevice.make(for: self).defaults)
+        let vault = UUID(), now = Date.now
+        store.record("Courses/Signals", in: .moveDestinations, forVault: vault, at: now)
+        store.record(SuggestionRanking.linkKey("Courses/Signals/Week 1.md"), in: .suggestions, forVault: vault, at: now)
+        store.record(SuggestionRanking.tagKey("Courses"), in: .suggestions, forVault: vault, at: now)
+
+        store.renameFile("Courses", to: "Lectures", forVault: vault)
+        XCTAssertGreaterThan(store.frecency(.moveDestinations, forVault: vault).score(of: "Lectures/Signals", at: now), 0)
+        XCTAssertEqual(store.frecency(.moveDestinations, forVault: vault).score(of: "Courses/Signals", at: now), 0)
+        XCTAssertGreaterThan(store.frecency(.suggestions, forVault: vault).score(of: SuggestionRanking.linkKey("Lectures/Signals/Week 1.md"), at: now), 0)
+        XCTAssertGreaterThan(store.frecency(.suggestions, forVault: vault).score(of: SuggestionRanking.tagKey("Courses"), at: now), 0, "A tag of the folder's name is no folder.")
+
+        store.removeFile("Lectures", forVault: vault)
+        XCTAssertEqual(store.frecency(.moveDestinations, forVault: vault).score(of: "Lectures/Signals", at: now), 0)
+    }
+
     func testEachVaultKeepsItsOwnUseAndSearchesOnTheDeviceAndForgetsThemWithTheVault() throws {
         let suite = "VaultUsageStoreTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

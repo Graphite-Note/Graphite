@@ -7,8 +7,8 @@
  *              printed as their names, bases inside callouts and embedded notes, and the pictures of a base's cells.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -157,6 +157,19 @@ final class NotePDFFormulasAndEmbedsTests: XCTestCase {
         let notePixels = try XCTUnwrap(PrintedPagePixels(try XCTUnwrap(embeddedNote.page(at: 0)), pixelsPerPoint: 1))
         XCTAssertGreaterThan(notePixels.blueFraction, 0.1, "The embedded note's blue picture is drawn whole.")
         attachPages(of: callout, named: "Embeds in a callout")
+    }
+
+    /// PDFKit gives a locked PDF a page like any other, empty: it printed as a blank sheet, with nothing to say why.
+    func testAPDFWithAPasswordPrintsAsItsNameNotAsABlankPage() async throws {
+        let locked = PDFDocument()
+        locked.insert(PDFPage(), at: 0)
+        try vault.writeFile("Contract.pdf", data: try XCTUnwrap(locked.dataRepresentation(options: [
+            PDFDocumentWriteOption.userPasswordOption: "user", PDFDocumentWriteOption.ownerPasswordOption: "owner"])))
+        for note in ["Signed.\n\n![[Contract.pdf]]\n\nAfter it.\n", "> [!note] Signed\n> The contract.\n>\n> ![[Contract.pdf]]\n\nAfter it.\n"] {
+            let document = try await render(note)
+            let text = pageTexts(document).joined(separator: "\n")
+            XCTAssertTrue(text.contains("Contract.pdf"), "Its name stands for it: \(text)")
+        }
     }
 
     func testImageValuesInABaseTablePrintTheirPictures() async throws {

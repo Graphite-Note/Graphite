@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
- * Date: 21/12/2026
+ * Version: 0.26
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
@@ -61,6 +61,8 @@ public enum PDFEdit: Sendable {
     /// application's, with that box's own keys kept (`PDFTextBox.preservedEntries`), at its
     /// place in the page's stacking order.
     case replaceTextBox(PDFAnnotationReference, with: PDFTextBox)
+    /// Gives another application's text box without a name one, and changes nothing else of it (`PDFSession.arrangeSelectedTextBox`).
+    case nameTextBox(PDFAnnotationReference, String)
     /// Removes a text box with the links over its text.
     case removeTextBox(PDFAnnotationReference)
     /// Places a rectangle, oval, line or arrow on a page, over its other annotations.
@@ -106,7 +108,7 @@ public enum PDFEdit: Sendable {
     public var changesPageObjects: Bool {
         switch self {
         case .addPicture, .movePicture, .replacePicture, .arrange, .arrangeInk, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox,
-             .removeTextBox, .addShape, .replaceShape, .removeAnnotation: true
+             .nameTextBox, .removeTextBox, .addShape, .replaceShape, .removeAnnotation: true
         case .insert, .duplicate, .delete, .move, .replacePages, .rotate, .updateInk, .addMarkup, .recolorMarkup, .restoreMarkupColor, .bookmark,
              .removeOutlineItem, .restoreDestinations, .addNote, .replaceNote: false
         }
@@ -121,7 +123,8 @@ public enum PDFEdit: Sendable {
         case .updateInk(let update): update.pageIndex
         case .recolorMarkup(let reference, _), .restoreMarkupColor(let reference, _), .removeAnnotation(let reference),
              .movePicture(let reference, _), .replacePicture(let reference, _), .replaceTextBox(let reference, _),
-             .removeTextBox(let reference), .replaceShape(let reference, _), .arrange(let reference, _), .replaceNote(let reference, _): reference.pageIndex
+             .nameTextBox(let reference, _), .removeTextBox(let reference), .replaceShape(let reference, _), .arrange(let reference, _),
+             .replaceNote(let reference, _): reference.pageIndex
         default: nil
         }
     }
@@ -200,9 +203,7 @@ public enum PDFPageManager {
         switch edit {
         case .insert(let data, let insertionIndex):
             guard insertionIndex >= 0, insertionIndex <= document.pageCount else { throw unreadablePages }
-            for (offset, importedPage) in try importedPages(from: data, isForWrittenDocument: drawsInkOutlines).enumerated() {
-                document.insert(importedPage, at: insertionIndex + offset)
-            }
+            try insertPages(from: data, at: insertionIndex, into: document, isForWrittenDocument: drawsInkOutlines)
         case .duplicate(let pageIndex):
             try duplicate(try page(at: pageIndex), at: pageIndex, in: document)
         case .delete(let indices):
@@ -215,9 +216,11 @@ public enum PDFPageManager {
         case .move(let sourceIndex, let destinationIndex):
             let movedPage = try page(at: sourceIndex)
             _ = try page(at: destinationIndex)
-            let outlineDestinations = ResolvedDestinations(in: document, includesOutline: true, includesLinks: false)
+            var destinations = ResolvedDestinations(in: document, includesOutline: true, includesLinks: false)
+            // Links nobody looked at yet lose a page taken out; a document that will be written has read them all (`replay`).
+            if !drawsInkOutlines { destinations.readLinks(on: (0..<document.pageCount).compactMap(document.page(at:)).filter(holdsLinks)) }
             document.removePage(at: sourceIndex); document.insert(movedPage, at: destinationIndex)
-            outlineDestinations.restore(in: document)
+            destinations.restore(in: document)
         case .replacePages(let pagesData): try replacePages(data: pagesData, in: document, isForWrittenDocument: drawsInkOutlines)
         case .rotate(let pageIndex, let clockwise):
             let targetPage = try page(at: pageIndex)
@@ -230,7 +233,7 @@ public enum PDFPageManager {
         case .recolorMarkup(let reference, let color):
             let targetPage = try page(at: reference.pageIndex)
             guard let annotation = referencedAnnotation(reference, on: targetPage) else { throw GraphiteError.invalidFile("This markup no longer exists.") }
-            annotation.color = color.platformColor
+            PDFMarkup.recolor(annotation, to: color)
         case .restoreMarkupColor(let reference, let markup):
             let targetPage = try page(at: reference.pageIndex)
             guard let annotation = referencedAnnotation(reference, on: targetPage) else { throw GraphiteError.invalidFile("This markup no longer exists.") }
@@ -268,6 +271,7 @@ public enum PDFPageManager {
             try addTextBox(textBox, to: page(at: pageIndex), isForWrittenDocument: drawsInkOutlines, authorName: author.name)
         case .replaceTextBox(let reference, let textBox):
             try replaceTextBox(reference, with: textBox, in: document, isForWrittenDocument: drawsInkOutlines)
+        case .nameTextBox(let reference, let name): try nameTextBox(reference, name, in: document)
         case .removeTextBox(let reference):
             try removeTextBox(reference, from: document)
         case .addShape(let pageIndex, let shape):
@@ -331,7 +335,7 @@ public enum PDFPageManager {
     /// annotation of the same subtype and rectangle.
     static func referencedAnnotation(_ reference: PDFAnnotationReference, on page: PDFPage) -> PDFAnnotation? {
         let annotations = page.annotations
-        return annotations.first(where: reference.matches) ?? annotations.first(where: reference.matchesAfterNameWasLost)
+        return reference.annotation(among: annotations) ?? annotations.first(where: reference.matchesAfterNameWasLost)
     }
 
     private static func removeInkAnnotations(from page: PDFPage, group: String, removal: PDFInkUpdate.Removal) {
@@ -472,13 +476,21 @@ public enum PDFPageManager {
         var rewritesPageTree = edits.contains(where: \.changesPageTree)
         let changesOutline = edits.contains(where: \.changesOutline)
         // Resolving every page's links reads all annotations, so only documents that will
-        // be written do it; the displayed document's links are not saved. Outline entries
-        // are resolved by each page removal, as in the displayed document, so both keep
-        // the same outline and later outline paths name the same entries.
+        // be written do it; the displayed document reads those of pages with links when a page
+        // moves. Outline entries are resolved by each page removal, as in the displayed document,
+        // so both keep the same outline and later outline paths name the same entries.
         var linkDestinations = rewritesPageTree ? ResolvedDestinations(in: document, includesOutline: false, includesLinks: true) : nil
+        // Nothing has moved yet: this only empties outline entries of pages the file does not hold, which PDFKit writes as ones of the first page.
+        if rewritesPageTree { ResolvedDestinations(in: document, includesOutline: true, includesLinks: false).restore(in: document) }
         for edit in edits {
             guard edit.givesLinksOtherPages else {
+                let pageCountBefore = document.pageCount
                 try apply(edit, to: document, drawsInkOutlines: true)
+                // The links of new pages too must keep their pages when those are moved or deleted by a later edit.
+                if let firstNewIndex = edit.firstNewPageIndex, document.pageCount > pageCountBefore {
+                    let newPageIndices = firstNewIndex..<(firstNewIndex + document.pageCount - pageCountBefore)
+                    linkDestinations?.readLinks(on: newPageIndices.compactMap(document.page(at:)))
+                }
                 continue
             }
             // Links get other pages, which the destinations read before do not know: restored last, those would empty

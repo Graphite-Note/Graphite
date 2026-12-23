@@ -316,15 +316,25 @@ extension Math {
     var atoms: [Atom]
 
     var finalized: AtomList {
+      finalized(after: nil, endsFormula: true)
+    }
+
+    /// Graphite patch 27: a colored list is finalized with the atoms around it: its operators are those of the formula,
+    /// signs only where they would be without the color. `precedingAtom` is the last atom with a class before the list.
+    private func finalized(after precedingAtom: Atom?, endsFormula: Bool) -> AtomList {
       let finalizedList = AtomList()
 
       var previousAtom: Atom?
       // Graphite patch: the last atom with a class. Spaces and style changes have none, as in
       // TeX: the minus of `= \quad -x` and at the start of a matrix's cell is a sign.
-      var previousAtomWithClass: Atom?
+      var previousAtomWithClass = precedingAtom
 
       for atom in atoms {
-        let finalizedAtom = atom.finalized
+        let coloredList = (atom as? TextColor)?.innerList
+        let finalizedAtom = coloredList == nil ? atom.finalized : atom.copy()
+        if let coloredList, let color = finalizedAtom as? TextColor {
+          color.innerList = coloredList.finalized(after: previousAtomWithClass, endsFormula: false)
+        }
 
         if atom.indexRange == NSRange() {
           let location = (previousAtom?.indexRange).map {
@@ -355,14 +365,17 @@ extension Math {
 
         finalizedList.append(finalizedAtom)
         previousAtom = finalizedAtom
-        if finalizedAtom.type != .space, finalizedAtom.type != .style {
+        if let color = finalizedAtom as? TextColor {
+          previousAtomWithClass = color.innerList?.lastAtomWithClass ?? previousAtomWithClass
+        } else if finalizedAtom.type != .space, finalizedAtom.type != .style {
           previousAtomWithClass = finalizedAtom
         }
       }
 
       // A space after the last operator keeps it one: Textual ends a piece of inline math so.
-      if let previousAtom, case .binaryOperator = previousAtom.type {
-        previousAtom.type = .unaryOperator
+      if endsFormula, let lastAtom = finalizedList.atoms.last {
+        let lastAtom = (lastAtom as? TextColor)?.innerList?.lastAtomWithClass ?? lastAtom
+        if lastAtom.type == .binaryOperator { lastAtom.type = .unaryOperator }
       }
 
       return finalizedList
@@ -404,6 +417,12 @@ extension Math {
     func append(contentsOf list: AtomList) {
       atoms.append(contentsOf: list.atoms)
     }
+
+    /// Graphite patch 27: puts the list in a style, which is also the one the groups in it go back to.
+    func begin(in level: Style.Level) {
+      for case let style as Style in atoms where style.level == nil { style.level = level }
+      atoms.insert(Style(level: level), at: 0)
+    }
   }
 }
 
@@ -414,6 +433,22 @@ extension Math.AtomList: CustomStringConvertible {
 }
 
 extension Math.AtomList {
+  /// Graphite patch 27: the atom at the start of the list, for the space before it: no space, no change of style, and
+  /// for a color the first of its own atoms.
+  var firstAtomWithClass: Math.Atom? { Self.firstAtomWithClass(in: atoms) }
+  /// Graphite patch 27: as `firstAtomWithClass`, at the end of the list.
+  var lastAtomWithClass: Math.Atom? { Self.firstAtomWithClass(in: atoms.reversed(), isReversed: true) }
+
+  private static func firstAtomWithClass(in atoms: some Sequence<Math.Atom>, isReversed: Bool = false) -> Math.Atom? {
+    for atom in atoms where atom.type != .space && atom.type != .style {
+      guard let color = atom as? Math.TextColor else { return atom }
+      if let coloredAtom = isReversed ? color.innerList?.lastAtomWithClass : color.innerList?.firstAtomWithClass {
+        return coloredAtom
+      }
+    }
+    return nil
+  }
+
   private func canAdd(_ atom: Math.Atom) -> Bool {
     atom.type != .boundary
   }

@@ -43,6 +43,47 @@ final class NotePropertiesTests: XCTestCase {
         XCTAssertEqual(properties[1].value, .list(["one"]))
     }
 
+    /// `types.json` names `rating`, the note writes `Rating`: one property to Obsidian.
+    func testDeclaredTypesAndTypesByNameDoNotMindCapitals() throws {
+        let properties = try XCTUnwrap(NoteProperties.parse("Rating: 007\nTopics: one\nTags: a, b\nALIASES: Book", declaredTypes: ["rating": .text, "topics": .multitext]))
+        XCTAssertEqual(properties.map(\.value), [.text("007"), .list(["one"]), .list(["a", "b"]), .list(["Book"])])
+    }
+
+    /// Changing the type of `0791234567` to Text wrote "791234567".
+    func testANumberTurnedIntoTextKeepsItsDigits() {
+        let note = "---\nphone: 0791234567 # home\nversion: 1.10\nid: 9783161484100123456\ncount: 7\n---\nBody\n"
+        func changed(_ key: String, to value: PropertyValue) -> String {
+            let properties = (NoteProperties.parse(BasePropertyEditing.frontmatterYAML(in: note) ?? "") ?? []).map { property in
+                property.key == key ? NoteProperty(key: key, value: value) : property
+            }
+            return NoteProperties.replacingFrontmatter(in: note, with: NoteProperties.keepingNumberSpellings(of: note, in: properties))
+        }
+        XCTAssertEqual(changed("phone", to: .text("791234567")), note.replacingOccurrences(of: "0791234567", with: "\"0791234567\""))
+        XCTAssertEqual(changed("version", to: .list(["1.1"])), note.replacingOccurrences(of: " 1.10", with: "\n  - \"1.10\""))
+        // The digits a Double holds, as the panel shows them.
+        XCTAssertEqual(changed("id", to: .text("9783161484100122624")),
+                       note.replacingOccurrences(of: "9783161484100123456", with: "\"9783161484100123456\""))
+        XCTAssertEqual(changed("count", to: .text("8")), note.replacingOccurrences(of: "count: 7", with: "count: \"8\""), "Another number is the person's.")
+    }
+
+    /// From Text back to Number wrote 791234567.
+    func testATextTurnedBackIntoANumberKeepsItsDigits() {
+        let note = "---\nphone: \"0791234567\" # home\nversion:\n  - \"1.10\"\nplain: 007\n---\nBody\n"
+        for declaredTypes: [String: PropertyType] in [[:], ["phone": .text, "version": .multitext, "plain": .text]] {
+            func changed(_ key: String, to number: Double) -> String {
+                let yaml = BasePropertyEditing.frontmatterYAML(in: note) ?? ""
+                let properties = (NoteProperties.parse(yaml, declaredTypes: declaredTypes) ?? []).map { property in
+                    property.key == key ? NoteProperty(key: key, value: .number(number)) : property
+                }
+                return NoteProperties.replacingFrontmatter(in: note, with: properties, declaredTypes: declaredTypes)
+            }
+            XCTAssertEqual(changed("phone", to: 791_234_567), note.replacingOccurrences(of: "\"0791234567\"", with: "0791234567"))
+            XCTAssertEqual(changed("version", to: 1.1), note.replacingOccurrences(of: "\n  - \"1.10\"", with: " 1.10"))
+            XCTAssertEqual(changed("plain", to: 7), note)
+            XCTAssertEqual(changed("phone", to: 5), note.replacingOccurrences(of: "\"0791234567\"", with: "5"), "Another number is the person's.")
+        }
+    }
+
     func testInvalidYAMLIsReportedNotGuessed() {
         XCTAssertNil(NoteProperties.parse("- just\n- a list"))
         XCTAssertNil(NoteProperties.parse("key: [unclosed"))
@@ -134,7 +175,6 @@ final class NotePropertiesTests: XCTestCase {
     func testAListThatCannotBeEditedInPlaceLeavesTheOtherPropertiesAsWritten() {
         XCTAssertEqual(changed("list:\n  -\n    -5\n", to: ["-5", "-6"]), "list:\n  - -5\n  - -6\n")
         XCTAssertEqual(changed("list: [a\n\n  b, c]\n", to: ["a\nb", "c", "d"]), "list:\n  - \"a\\nb\"\n  - c\n  - d\n")
-        XCTAssertEqual(changed("list:\n  - &first one\n  - *first\n", to: ["one", "one", "two"]), "list:\n  - one\n  - one\n  - two\n")
         XCTAssertEqual(changed("list:\n  - [a, b]\n  - c\n", to: ["d"]), "list:\n  - d\n")
     }
 

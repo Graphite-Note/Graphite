@@ -21,6 +21,8 @@ final class PDFTextBoxInteraction {
     /// True while a text view comes or goes: the document's change it makes is told back to
     /// this object, whose activity is not settled until it returns (`withEditorChanging`).
     private var isChangingEditor = false
+    /// Another application's box, or one without a name, while it is typed in: PDFKit does not draw it then.
+    private var hiddenBoxOfAnotherApplication: PDFAnnotation?
     private lazy var selectionFrame = PDFTextBoxSelectionFrame(session: session, pdfView: pdfView) { [weak self] viewPoint in
         self?.beginEditingSelectedBox(caretAt: viewPoint)
     }
@@ -87,6 +89,7 @@ final class PDFTextBoxInteraction {
 
     func pageDidDisappear(_ page: PDFPage) {
         overlays[ObjectIdentifier(page)] = nil
+        if hiddenBoxOfAnotherApplication?.page === page { showBoxOfAnotherApplication() }
         // Thumbnails and other views show the boxes' annotations while no overlay draws them.
         setBoxAnnotationsHidden(false, on: page)
     }
@@ -109,17 +112,38 @@ final class PDFTextBoxInteraction {
     private func refresh(_ page: PDFPage) {
         guard let overlay = overlays[ObjectIdentifier(page)]?.overlay else { return }
         let objects = PDFPageObjectsOverInkView.objectsOverInk(on: page)
-        let editedName = editor.flatMap { editor in editor.step.page.page === page ? editor.box.name : nil }
+        // As the page has it: a box without a name is given one for typing.
+        let editedName = editor.flatMap { editor in editor.step.page.page === page ? (editor.step.after ?? editor.box).name : nil }
         overlay.objectsOverInkView.show(objects, cropBox: page.bounds(for: .cropBox), hiding: editedName)
         let objectsView = overlay.objectsOverInkView
         for annotation in page.annotations where PDFPageObjectsOverInkView.drawsKind(of: annotation) {
             let name = annotation.persistentName
             // Hidden: what the view draws over the ink, the box the text editor shows, and what
-            // the lasso's frame carries; PDFKit draws the rest, under the ink.
-            let isHidden = objectsView.draws(annotation) || PDFTextBox.hasRecord(annotation) && (name == editedName || objectsView.drawsBox(named: name))
-                || name.map(objectsView.isCarried) == true
+            // the lasso's frame carries; PDFKit draws the rest, under the ink. Undo can give back a box without a name.
+            let isHiddenBox = PDFTextBox.hasRecord(annotation) && (name != nil && name == editedName || objectsView.drawsBox(named: name ?? ""))
+            let isHidden = objectsView.draws(annotation) || isHiddenBox || name.map(objectsView.isCarried) == true
             if annotation.shouldDisplay == isHidden { annotation.shouldDisplay = !isHidden }
         }
+        hideBoxOfAnotherApplicationTypedIn(on: page)
+    }
+
+    /// Hides the box typed in when another application made it, or it has no name: PDFKit draws such a box, and its former
+    /// text would show under the text view. Only the shown document hides it, as saving writes the edits on the file's own
+    /// copy. Once the document has taken what was typed, the box is Graphite's, and hidden by its name.
+    private func hideBoxOfAnotherApplicationTypedIn(on page: PDFPage) {
+        guard let editor, editor.step.page.page === page else { return }
+        let annotation = editor.step.after?.reference(onPageAt: 0).annotation(among: page.annotations)
+        if annotation !== hiddenBoxOfAnotherApplication {
+            showBoxOfAnotherApplication()
+            guard let annotation, annotation.shouldDisplay else { return }
+            hiddenBoxOfAnotherApplication = annotation
+        }
+        hiddenBoxOfAnotherApplication?.setHiddenWhileTypedIn(true)
+    }
+
+    private func showBoxOfAnotherApplication() {
+        hiddenBoxOfAnotherApplication?.setHiddenWhileTypedIn(false)
+        hiddenBoxOfAnotherApplication = nil
     }
 
     /// Shows again, through PDFKit, the objects the page's overlay drew over the ink.
@@ -160,7 +184,7 @@ final class PDFTextBoxInteraction {
             }
             return false
         }
-        let selection = PDFTextBoxSelection(boxName: box.name, page: session.historyPage(for: page))
+        let selection = PDFTextBoxSelection(box: box, page: session.historyPage(for: page))
         if session.textBoxActivity == .selected(selection) {
             beginEditing(box, on: page, caretAt: viewPoint)
         } else {
@@ -181,7 +205,8 @@ final class PDFTextBoxInteraction {
         guard let pdfView else { return }
         let viewPoint = pdfView.convert(windowPoint, from: nil)
         if let (page, box) = textBox(at: viewPoint) {
-            if editor?.box.name == box.name { return }
+            // As the document has it, the box typed in may have no name yet.
+            if let editor, editor.box.name == box.name || editor.step.after == box { return }
             endEditing()
             beginEditing(box, on: page, caretAt: viewPoint)
             return
@@ -250,6 +275,7 @@ final class PDFTextBoxInteraction {
         guard let editor else { return }
         self.editor = nil
         withEditorChanging { editor.end(keepingText: keepingText) }
+        showBoxOfAnotherApplication()
         if let page = editor.step.page.page { refresh(page) }
     }
 

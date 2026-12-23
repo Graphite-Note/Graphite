@@ -5,8 +5,8 @@
  * Description: Import and drops from other apps: copies into a folder, never moves the source.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 27/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -168,6 +168,31 @@ final class WorkspaceImportFilesTests: XCTestCase {
         for name in ["Handout.pdf", "Picture.png", "Schedule.csv"] {
             XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent(name).path), name)
         }
+    }
+
+    /// SwiftUI hands over a file the Finder drags by its type alone; the drag's pasteboard tells which files they are. One
+    /// that is in the vault was copied beside itself.
+    func testAFileOfTheVaultDroppedOnTheReadingViewIsLinkedNotCopied() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["Note.md": "First line\n", "Figures/Board.png": "png"])
+        await workspace.open(try VaultPath("Note.md"))
+        let session = try XCTUnwrap(workspace.markdownSession)
+        let files = [vault.appendingPathComponent("Figures/Board.png"), try outsideFile(named: "Schedule.csv", contents: "day,room\n")]
+        let providers = files.map { file in
+            let provider = NSItemProvider()
+            let type = file.pathExtension == "png" ? UTType.png : UTType.commaSeparatedText
+            provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { completion in
+                completion(file, false, nil)
+                return nil
+            }
+            return provider
+        }
+
+        XCTAssertTrue(workspace.receiveDrop(providers, intoNote: session, draggedFileAddresses: files))
+        try await waitUntil("both files are in the note") { session.text.contains("Schedule.csv") }
+
+        XCTAssertTrue(session.text.hasPrefix("First line\n![[Board.png]]\n"), session.text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Board.png").path), "No second copy.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Schedule.csv").path), "A file from outside is copied in.")
     }
 
     func testADropOfAWebAddressOnANoteIsRefused() async throws {

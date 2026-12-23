@@ -6,8 +6,8 @@
  *              vault and the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -214,6 +214,29 @@ extension SettingsPagesTests {
         XCTAssertEqual(draft.folder, "Obsidian's", "A change made in Obsidian shows, and is not written over.")
     }
 
+    /// `daily/` typed for the folder `Daily` is saved and read back as `Daily`. The draft stayed a change to save, and was
+    /// written over what Obsidian changed later.
+    func testAFolderTypedInOtherCapitalsIsNoChangeLeftToSave() async throws {
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(try makeVault(files: ["Daily/2026-11-01.md": "x"]))
+        let vaultStore = try XCTUnwrap(workspace.store)
+        var source = SettingsDraftSource<DailyNoteSettings>()
+        var draft = DailyNoteSettings()
+        func refresh(from settings: DailyNoteSettings) {
+            source.refresh(&draft, from: settings, of: vaultStore) { draft, vaultsSettings in draft.isSameChoice(as: vaultsSettings) }
+        }
+        refresh(from: workspace.dailyNoteSettings)
+        draft.folder = "daily/"
+        XCTAssertNotNil(source.vaultStore(ofChangeIn: draft))
+        await workspace.updateDailyNoteSettings(DailyNoteSettings(folder: "daily"), in: vaultStore)
+
+        refresh(from: workspace.dailyNoteSettings)
+        XCTAssertEqual(draft.folder, "Daily")
+        XCTAssertNil(source.vaultStore(ofChangeIn: draft))
+        refresh(from: DailyNoteSettings(folder: "Obsidian's"))
+        XCTAssertEqual(draft.folder, "Obsidian's", "A change made in Obsidian shows, and is not written over.")
+    }
+
     #if os(macOS)
     /// The Settings window shows the vault of the window in front: the Templates page kept the first vault's folder and
     /// wrote it into the second vault as the page closed.
@@ -357,8 +380,9 @@ extension SettingsPagesTests {
         let actionsOfFirstVault = workspace.calendarSettingsActions()
 
         try await workspace.openFolderAsVault(secondVault)
-        await actionsOfFirstVault.saveSettings(CalendarSettings(defaultEventNoteFolder: "Lectures"))
+        let isSaved = await actionsOfFirstVault.saveSettings(CalendarSettings(defaultEventNoteFolder: "Lectures"), CalendarSettings())
 
+        XCTAssertTrue(isSaved)
         XCTAssertNotEqual(shownSettings(), settingsOfFirstVault, "The page starts afresh for the second vault.")
         let writtenPath = CalendarSettings.configurationPath
         XCTAssertFalse(FileManager.default.fileExists(atPath: secondVault.appendingPathComponent(writtenPath).path))
@@ -424,3 +448,33 @@ extension SettingsPagesTests {
         XCTAssertEqual(installedThemes, ["Minimal"])
     }
 }
+
+// MARK: HUNT-1081: the example of a template's date and time
+
+#if os(macOS)
+extension SettingsPagesTests {
+    /// Arabic writes `{{time}}` in digits of its own, so the example under Time Format does too.
+    func testTheExampleOfTemplateDatesAndTimesIsInTheLanguageOfDateNames() async throws {
+        HostedAccessibility.turnOn(for: self)
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(try makeVault(files: ["Note.md": "x"]))
+        workspace.preferences.dateNames.language = .named("ar")
+        let hostingView = NSHostingView(rootView: TemplatesSettingsPage(workspace: workspace).formStyle(.grouped).frame(width: 700, height: 700))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = hostingView
+        window.showInvisibly()
+
+        var example = ""
+        try await waitUntil("the example shows", timeoutSeconds: 10) {
+            example = HostedAccessibility.elements(in: hostingView).map(\.value).first { text in text.contains("{{time}} as") } ?? ""
+            return !example.isEmpty
+        }
+        let written = example.components(separatedBy: "Formats use").first ?? "" // What follows names Moment.js, not a date.
+        let digits = written.filter(\.isNumber)
+        XCTAssertGreaterThan(digits.count, 8, "A date and a time: \(example)")
+        XCTAssertTrue(digits.allSatisfy { digit in !digit.isASCII }, example)
+    }
+}
+#endif

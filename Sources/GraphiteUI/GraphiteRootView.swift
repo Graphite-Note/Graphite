@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.90
- * Date: 22/12/2026
+ * Version: 0.94
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -30,8 +30,6 @@ struct GraphiteRootView: View {
     private let presentsWelcomeTour: Bool
     /// The Mac shows Settings in its own window (`GraphiteMacScenes`).
     @State private var showsSettings = false
-    /// Settings › Read Aloud › Floating Player; off keeps the controls in the toolbar.
-    @AppStorage("GraphiteReadAloudFloatingPlayer") private var usesFloatingPlayer = true
     /// `graphite://` links wait until the last vault has reopened.
     @State private var isVaultRestored = false
     @State private var pendingLinks: [URL] = []
@@ -44,8 +42,6 @@ struct GraphiteRootView: View {
     @State private var tabOverview = TabOverviewModel(clock: LiveApplicationClock())
     /// The person's own paper templates, which the New Notebook sheets of the window read from the environment.
     @State private var templateLibrary = TemplateLibraryModel()
-    /// The note in front on its way to the Templates folder (File › Save as Template…).
-    @State private var noteTemplateSaveRequest: NoteTemplateSaveRequest?
     @State private var showsInspector = false
     @State private var activePalette: ActivePalette?
     @State private var windowCover = WindowCover()
@@ -55,6 +51,9 @@ struct GraphiteRootView: View {
     @State private var preferredCompactColumn = NavigationSplitViewColumn.detail
     /// Counts the requests to bring a phone's file list to the front (`CompactFileListReveal`).
     @State private var compactFileListRequest = 0
+    #if os(iOS)
+    @State private var compactColumnStack = CompactColumnStack()
+    #endif
     #if canImport(UIKit)
     /// The file list's picture under the phone's swipe Home (`PhoneBackSwipe`).
     @State private var phoneFileListSnapshot = PhoneFileListSnapshot()
@@ -157,14 +156,6 @@ struct GraphiteRootView: View {
                 }
                 .background { compactFileListReveal }
                 #endif
-                .overlay {
-                    // Both exist only while the Read Aloud core plugin is on.
-                    if usesFloatingPlayer, let reader = workspace.readAloud, let navigator = workspace.readAloudNavigator,
-                       reader.isActive && !workspace.recording.state.isActive {
-                        ReadAloudFloatingPlayer(reader: reader, navigator: navigator)
-                            .placedBesideDisplayFold(alignment: .center)
-                    }
-                }
         }
         #if os(iOS)
         // The window's own shape: the root view gives the software keyboard its room (HUNT-353).
@@ -188,7 +179,7 @@ struct GraphiteRootView: View {
         #if os(iOS)
         // A tap on Back records the file list as the compact column without moving the collapsed stack (iOS 27), so the first tap
         // did nothing and only a second one went back; the stack is taken back as the tap asked (`CompactFileListReveal`).
-        .onChange(of: preferredCompactColumn) { _, column in if column == .sidebar && isCompactWidth { compactFileListRequest += 1 } }
+        .onChange(of: preferredCompactColumn) { _, column in if column == .sidebar && isCompactWidth { compactColumnBecameFileList() } }
         #endif
         .onChange(of: columnVisibility) { _, requestedVisibility in
             if focusMode.isActive, requestedVisibility != .detailOnly {
@@ -249,19 +240,6 @@ struct GraphiteRootView: View {
                 .tint(workspace.preferences.accentColor)
                 .sheetMinimumSize(width: 480, height: 360)
                 .closesSheetWithCommandW()
-        }
-        // Closes by itself when Read Aloud is turned off: there is no reader to show.
-        .sheet(isPresented: Binding(get: { workspace.readAloud?.showsReader ?? false },
-                                    set: { showsReader in workspace.readAloud?.showsReader = showsReader })) {
-            if let reader = workspace.readAloud {
-                ReadAloudReader(reader: reader)
-                    .tint(workspace.preferences.accentColor)
-                    .closesSheetWithCommandW()
-            }
-        }
-        .onChange(of: workspace.recording.state) { _, state in
-            // Narration does not reconfigure an active lecture recording's audio session.
-            if state.isActive { workspace.readAloud?.stop(); workspace.readAloud?.showsReader = false }
         }
         .sheet(item: $creation) { request in creationSheet(for: request) }
         .modifier(FileManagementPresentation(workspace: workspace))
@@ -341,7 +319,11 @@ struct GraphiteRootView: View {
         // So does a file a link opened that was already the selection, as with the list in front (iPhone review, 2026-12-02).
         .onChange(of: workspace.linkedFileShowRequest) { showDocumentColumn() }
         // A vault opened with nothing to show, as a new one, shows its files on a phone.
-        .onChange(of: workspace.currentVaultIdentifier) { if !isRestoringVault { showFileListWhenNothingIsOpen() } }
+        .onChange(of: workspace.currentVaultIdentifier) {
+            // Left open, New Note in a folder of the vault left would make that folder and the note in the next vault.
+            creation = nil
+            if !isRestoringVault { showFileListWhenNothingIsOpen() }
+        }
         // So does the graph, opened from the file list's button or the palette.
         .onChange(of: workspace.activeCoreView) { _, coreView in if coreView != nil { showDocumentColumn() } }
         #if canImport(UIKit)
@@ -395,13 +377,12 @@ struct GraphiteRootView: View {
     /// used last; from then on the window's content follows the vault it shows.
     private func openVaultOfWindow() async {
         if let windowContent, let vaultIdentifier = windowContent.vaultIdentifier {
-            let tabs: WindowTabsToRestore = windowContent.opensFreshTabs ? .none
-                : WindowTabs.layout(in: keptWindowTabs, forVault: vaultIdentifier).map(WindowTabsToRestore.window) ?? .vaultsLast
-            await workspace.openVaultOfWindow(vaultIdentifier, tabs: tabs, showing: windowContent.file, atFragment: windowContent.fragment)
+            await workspace.openVaultOfWindow(vaultIdentifier, tabs: windowContent.tabsToRestore(keptTabs: keptWindowTabs),
+                                              showing: windowContent.file, atFragment: windowContent.fragment)
         } else {
             await workspace.restoreVault()
         }
-        windowContent = GraphiteWindowContent(vaultIdentifier: workspace.currentVaultIdentifier)
+        windowContent = .kept(afterOpening: windowContent, shownVault: workspace.currentVaultIdentifier)
         #if canImport(UIKit)
         InteractionHints.shared.watchHardwareKeyboard()
         #endif
@@ -417,7 +398,7 @@ struct GraphiteRootView: View {
 
     /// Save as Template… in a note's menu, and New Note from Template in a New menu.
     private var noteTemplatePresentation: NoteTemplatePresentation {
-        NoteTemplatePresentation(model: templateLibrary, saveRequest: $noteTemplateSaveRequest, accentColor: workspace.preferences.accentColor,
+        NoteTemplatePresentation(model: templateLibrary, saveRequest: $workspace.noteTemplateSaveRequest, accentColor: workspace.preferences.accentColor,
                                  newNoteFromTemplateRequestCount: { [workspace] in workspace.newNoteFromTemplateRequestCount },
                                  templateSaved: { [workspace] in Task { await workspace.rereadTemplateSettings() } },
                                  showNewNoteTemplatePicker: showNewNoteTemplatePicker)
@@ -491,11 +472,11 @@ struct GraphiteRootView: View {
     }
 
     /// Whether the library, as the window's home on the iPad, draws Back, Forward and the recording control in its own row:
-    /// the navigation bar over it would be a band with only that small capsule in it. Focus and Read Aloud keep their
-    /// controls in the bar, so they keep the bar.
+    /// the navigation bar over it would be a band with only that small capsule in it. Focus keeps its controls
+    /// in the bar, so it keeps the bar.
     private var libraryHomeDrawsNavigationControls: Bool {
         #if canImport(UIKit)
-        isLibraryHomeShown && workspace.store != nil && !focusMode.isActive && workspace.readAloud?.isActive != true
+        isLibraryHomeShown && workspace.store != nil && !focusMode.isActive
         #else
         false
         #endif
@@ -555,13 +536,6 @@ struct GraphiteRootView: View {
         if workspace.store != nil && showsRecordingControl {
             ToolbarItem(placement: .primaryAction) {
                 RecordingControl(workspace: workspace)
-                    .tint(.primary)
-            }
-        }
-        if !usesFloatingPlayer, let reader = workspace.readAloud, reader.isActive {
-            ToolbarItemGroup(placement: .primaryAction) {
-                ReadAloudToolbarControls(reader: reader, isDisabled: workspace.isRecordingInAnyWindow,
-                                         accentColor: workspace.preferences.accentColor)
                     .tint(.primary)
             }
         }
@@ -683,7 +657,7 @@ struct GraphiteRootView: View {
                 case .newNoteTemplatePicker:
                     TemplatePicker(workspace: workspace, createsNewNote: true) { self.activePalette = nil }
                 case .commandPalette:
-                    NotePDFPaletteCommands(hasNoteInFront: workspace.markdownSession != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
+                    NotePDFPaletteCommands(hasNoteInFront: workspace.noteInFront != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
                         CommandPalette(commands: WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: !isCompactWidth) + noteCommands,
                                        recentCommandIdentifiers: recentCommandIdentifiers, frecency: workspace.commandFrecency,
                                        didRunCommand: workspace.recordCommandUse,
@@ -713,7 +687,7 @@ struct GraphiteRootView: View {
     /// The quick switcher; on a phone also the command palette, behind a first ">" in its field, as the phone has no ⌘ button.
     @ViewBuilder private var quickSwitcher: some View {
         if isCompactWidth {
-            NotePDFPaletteCommands(hasNoteInFront: workspace.markdownSession != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
+            NotePDFPaletteCommands(hasNoteInFront: workspace.noteInFront != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
                 // Opening the quick switcher from inside it would only close it.
                 let allCommands = WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: false) + noteCommands
                 let commands = SettingsDevice.current == .phone ? WorkspaceCommandList.phoneCommands(allCommands)
@@ -827,15 +801,12 @@ struct GraphiteRootView: View {
 
     private var saveNoteAsTemplateAction: SaveNoteAsTemplateAction? {
         guard workspace.preferences.isEnabled(.templates) else { return nil }
-        return SaveNoteAsTemplateAction {
-            guard let session = workspace.markdownSession else { return }
-            noteTemplateSaveRequest = NoteTemplateSaveRequest(text: session.text, suggestedName: session.path.stem)
-        }
+        return SaveNoteAsTemplateAction { [workspace] in workspace.startSavingNoteAsTemplate() }
     }
 
     /// Opens the template list, in place of the command palette when that chose it.
     private func showTemplatePicker() {
-        guard workspace.markdownSession != nil else { return }
+        guard workspace.noteInFront != nil else { return }
         activePalette = .templatePicker
     }
 
@@ -901,6 +872,7 @@ struct GraphiteRootView: View {
             await save()
             // What was typed in Settings without Return is saved as its page closes, which is too late once iPadOS ends the app.
             await workspace.typedSettings.save()
+            await workspace.saveVaultAppearanceNow()
             // Plugins' views of files (an Excalidraw drawing) save what they hold too, as when
             // Obsidian closes; their writes go through the vault like any plugin write.
             await workspace.communityPlugins.saveOpenFileViews()
@@ -1046,6 +1018,9 @@ struct GraphiteRootView: View {
 
     private func showSidebar() {
         if isCompactWidth {
+            #if os(iOS)
+            compactColumnStack.fileListAsked(isColumnChanging: preferredCompactColumn != .sidebar)
+            #endif
             preferredCompactColumn = .sidebar
             #if os(iOS)
             compactFileListRequest += 1
@@ -1065,10 +1040,18 @@ struct GraphiteRootView: View {
     }
 
     #if os(iOS)
+    /// The window asked for the list or a tap on Back did, and the stack goes back to it; reported by SwiftUI while a note
+    /// asked for since is still on its way in, the note stays asked for (HUNT-1190).
+    private func compactColumnBecameFileList() {
+        if compactColumnStack.isFileListWanted() { compactFileListRequest += 1 } else { preferredCompactColumn = .detail }
+    }
+
     /// Takes a phone's stack back to the file list when asked; once the list is in front, the file Home left there
     /// closes (HUNT-401).
     private var compactFileListReveal: CompactFileListReveal {
-        CompactFileListReveal(request: compactFileListRequest, fileListInFront: { workspace.phoneFileListCameToRestInFront() })
+        CompactFileListReveal(request: compactFileListRequest, columnStack: compactColumnStack,
+                              isFileListAsked: { preferredCompactColumn == .sidebar },
+                              fileListInFront: { workspace.phoneFileListCameToRestInFront() })
     }
     #endif
 
@@ -1077,7 +1060,12 @@ struct GraphiteRootView: View {
     private func showDocumentColumn() {
         // A file Home was taking to the list, shown again before it closed, stays open (HUNT-401).
         workspace.keepDocumentLeftForFileList()
-        if isCompactWidth { preferredCompactColumn = .detail }
+        if isCompactWidth {
+            #if os(iOS)
+            compactColumnStack.documentAsked()
+            #endif
+            preferredCompactColumn = .detail
+        }
     }
 
     private func toggleFocusMode() {

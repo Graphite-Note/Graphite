@@ -6,8 +6,8 @@
  *              Lasso panel and kept on the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -58,13 +58,16 @@ struct LassoSelectionKinds: OptionSet, Hashable {
 
     func includes(_ kind: Kind) -> Bool { contains(kind.option) }
 
-    /// Whether a kind's switch can be turned off: not when it is the last one on.
-    func canExclude(_ kind: Kind) -> Bool { includes(kind) && !subtracting(kind.option).isEmpty }
+    /// Whether a kind's switch can be turned off: not when it is the last one on of the switches shown. A drawing shows none
+    /// for text boxes, and there the lasso would then take nothing.
+    func canExclude(_ kind: Kind, shownKinds: [Kind] = Kind.allCases) -> Bool {
+        includes(kind) && shownKinds.contains { shownKind in shownKind != kind && includes(shownKind) }
+    }
 
     /// The kinds with one switched on or off; switching off the last one on changes nothing.
-    func setting(_ kind: Kind, included: Bool) -> LassoSelectionKinds {
+    func setting(_ kind: Kind, included: Bool, shownKinds: [Kind] = Kind.allCases) -> LassoSelectionKinds {
         if included { return union(kind.option) }
-        return canExclude(kind) ? subtracting(kind.option) : self
+        return canExclude(kind, shownKinds: shownKinds) ? subtracting(kind.option) : self
     }
 
     /// Whether the lasso takes the picture with this identifier: a text box when text boxes
@@ -83,6 +86,12 @@ struct LassoSelectionKinds: OptionSet, Hashable {
 
     func store(in defaults: UserDefaults) {
         defaults.set(rawValue, forKey: Self.preferenceKey)
+    }
+
+    /// The kinds that count where only `shownKinds` have a switch: with Text Boxes alone on, chosen on a PDF page, a drawing
+    /// has no switch for what is on and the lasso took nothing there, so every kind counts until one it shows is on.
+    func effective(among shownKinds: [Kind]) -> LassoSelectionKinds {
+        shownKinds.contains { kind in includes(kind) } ? self : .all
     }
 
     /// The kinds kept on this device.

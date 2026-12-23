@@ -7,8 +7,8 @@
  *              the vault or over an earlier import.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -30,7 +30,7 @@ struct NotionImportProgress: Equatable, Sendable {
 
 /// How an import of Notion's export ended.
 struct NotionImportSummary: Equatable, Sendable {
-    /// The folder the import made, nil when it failed before making one.
+    /// The folder the import made, nil when it failed or was stopped before making one.
     var folder: GraphiteCore.VaultPath?
     /// The import's report note, nil when it failed before writing one.
     var reportPath: GraphiteCore.VaultPath?
@@ -46,6 +46,32 @@ struct NotionImportSummary: Equatable, Sendable {
     var stoppedBecause: String?
     /// Whether the import updated an earlier import of the same workspace instead of making a new folder.
     var updatedEarlierImport = false
+    /// How many files the import wrote or replaced, also one that failed or was stopped.
+    var writtenFileCount = 0
+}
+
+/// Where the zips compressed inside an export are inflated, which takes minutes for gigabytes: Cancel ends it at the next
+/// piece, as it ends the rest of the import.
+private struct NotionImportTemporaryStorage: TemporaryStorage {
+    let storage: FolderTemporaryStorage
+
+    func makeFile() async throws -> any TemporaryFileWriting {
+        try Task.checkCancellation()
+        return NotionImportTemporaryFile(file: try await storage.makeFile())
+    }
+
+    func removeAll() async { await storage.removeAll() }
+}
+
+private struct NotionImportTemporaryFile: TemporaryFileWriting {
+    let file: any TemporaryFileWriting
+
+    func append(_ bytes: [UInt8]) async throws {
+        try Task.checkCancellation()
+        try await file.append(bytes)
+    }
+
+    func finish() async throws -> any RandomAccessSource { try await file.finish() }
 }
 
 /// The work of one import of Notion's HTML export. The chosen files are Notion's zip (or the `Part-N` zips of a large
@@ -55,6 +81,8 @@ struct NotionImportSummary: Equatable, Sendable {
 struct NotionImportRun: Sendable {
     /// The name of the folder an import makes.
     static let folderName = "Notion"
+    /// The name of an import's report note, before the number of a second one.
+    static let reportName = "Notion import report"
 
     let store: VaultStore
     let pause: NotionImportPause
@@ -75,12 +103,14 @@ struct NotionImportRun: Sendable {
         let writtenFiles = NotionImportWrittenFiles(deliver: filesDidChange)
         do {
             let tree = try await exportFileTree(of: sources, temporaryFolder: temporaryFolder)
+            try Task.checkCancellation() // Stopped while the export was read: nothing is made in the vault.
             let folder = try await store.uniquePath(directory: directory, stem: Self.folderName, extension: "")
             summary.folder = folder
-            let destination = NotionImportDestination(store: store, pause: pause, filesWritten: writtenFiles)
+            let destination = NotionImportWordedDestination(destination: NotionImportDestination(store: store, pause: pause, filesWritten: writtenFiles))
             let options = NotionHTMLImportOptions(destinationFolder: try Self.importerPath(of: folder), exportName: Self.exportName(of: sources),
                                                   importDate: Self.dayText(of: importDate, in: calendar),
-                                                  exportYear: calendar.component(.year, from: importDate)) { finishedPageCount, pageCount in
+                                                  exportYear: calendar.component(.year, from: importDate),
+                                                  reportName: Self.reportName) { finishedPageCount, pageCount in
                 progress.yield(NotionImportProgress(finishedPageCount: finishedPageCount, pageCount: pageCount))
             }
             let result = try await NotionHTMLImporter.importExport(tree, into: destination, options: options)
@@ -92,23 +122,127 @@ struct NotionImportRun: Sendable {
             summary.wasCancelled = result.wasCancelled
         } catch let refusal as NotionImportError {
             summary.failureMessage = refusal.description
+        } catch is CancellationError {
+            summary.wasCancelled = true
         } catch {
             summary.failureMessage = Self.failureMessage(for: error)
         }
+        return await finished(summary, writtenFiles: writtenFiles)
+    }
+
+    /// The end of every import: the files written since the last batch are handed over, and the summary names the folder
+    /// only when there is one.
+    private func finished(_ summary: NotionImportSummary, writtenFiles: NotionImportWrittenFiles) async -> NotionImportSummary {
+        var summary = summary
         await writtenFiles.deliverPending()
-        if let folder = summary.folder, (try? await store.fileExists(folder)) == true { await filesDidChange([folder]) } // Nothing to show when none was made.
+        summary.writtenFileCount = await writtenFiles.fileCount
+        if let folder = summary.folder, (try? await store.fileExists(folder)) == true { // An error reads as no folder: nothing to show.
+            await filesDidChange([folder])
+        } else {
+            summary.folder = nil
+        }
         return summary
     }
 
-    /// The files of the chosen export: one folder as it is on disk, or the zips, each read by range so that an export of
-    /// gigabytes is never held whole.
+    /// The files of the chosen export: folders as they are on disk, and zips, each read by range so that an export of
+    /// gigabytes is never held whole. Unzipping a large export gives a folder of its `Part-N` zips, or one folder for
+    /// each part, so the parts in a folder without pages are read too, and all of it adds up to one export.
     private func exportFileTree(of sources: [URL], temporaryFolder: URL) async throws -> ExportFileTree {
-        if sources.count == 1, let folder = sources.first, folder.hasDirectoryPath {
-            return try ExportFileTree.reading(folder: folder)
+        var files: [ExportFile] = []
+        var skippedEntries: [SkippedExportEntry] = []
+        var zipLocations: [URL] = []
+        for source in sources {
+            try Task.checkCancellation()
+            guard source.hasDirectoryPath else {
+                zipLocations.append(source)
+                continue
+            }
+            let folderTree = try ExportFileTree.reading(folder: source)
+            let parts = folderTree.files.filter(Self.isPartOfALargeExport)
+            files += folderTree.files.filter { file in !Self.isPartOfALargeExport(file) }
+            skippedEntries += folderTree.skippedEntries
+            if folderTree.files.contains(where: Self.isPage) {
+                // A folder with pages is an unzipped export, and a part beside them the zip they came from: neither read
+                // again nor copied into the vault, and named in the report in case it was never unzipped.
+                skippedEntries += parts.map { part in SkippedExportEntry(origin: part.origin, reason: Self.partBesidePagesReason) }
+            } else {
+                zipLocations += parts.map { part in source.appendingPathComponent(part.name) }
+            }
         }
-        let zips = try sources.map { source in try FileRandomAccessSource(url: source) }
-        return try await ExportFileTree.reading(zipArchives: zips, named: sources.map(\.lastPathComponent),
-                                                temporaryStorage: try FolderTemporaryStorage(folder: temporaryFolder))
+        zipLocations = Self.withoutSecondDownloads(zipLocations)
+        if !zipLocations.isEmpty {
+            let zips = try zipLocations.map { location in try FileRandomAccessSource(url: location) }
+            let storage = NotionImportTemporaryStorage(storage: try FolderTemporaryStorage(folder: temporaryFolder))
+            let zipTree = try await ExportFileTree.reading(zipArchives: zips, named: zipLocations.map(\.lastPathComponent), temporaryStorage: storage)
+            files += zipTree.files
+            skippedEntries += zipTree.skippedEntries
+        }
+        let (filesReadOnce, secondCopyCount) = Self.withoutSecondCopies(Self.withoutExportFolder(files))
+        if secondCopyCount > 0 {
+            skippedEntries.append(SkippedExportEntry(origin: "a second copy of \(secondCopyCount == 1 ? "1 file" : "\(secondCopyCount) files")",
+                                                     reason: "what was chosen holds it twice, at the same place in the export and of the same size"))
+        }
+        return ExportFileTree(files: NotionImportWordedErrors.worded(filesReadOnce), skippedEntries: skippedEntries)
+    }
+
+    /// The files without those an earlier one has the place and the size of, and how many those are: of a zip chosen
+    /// together with the folder it was unzipped to, the Importer takes each page once, but names each picture as a second
+    /// one ("diagram 2.png") and lists it as failed too.
+    private static func withoutSecondCopies(_ files: [ExportFile]) -> (files: [ExportFile], secondCopyCount: Int) {
+        struct PlaceAndSize: Hashable {
+            let pathComponents: [String]
+            let size: UInt64
+        }
+        var seen: Set<PlaceAndSize> = []
+        let filesReadOnce = files.filter { file in seen.insert(PlaceAndSize(pathComponents: file.pathComponents, size: file.size)).inserted }
+        return (filesReadOnce, files.count - filesReadOnce.count)
+    }
+
+    private static let partBesidePagesReason = "the folder also holds unzipped pages, which it is taken for the source of; to import a part that "
+        + "was not unzipped, choose its zip as well"
+
+    /// Whether a file's name is that of a page in Notion's HTML export, which ends with the page's identifier.
+    private static func isPage(_ file: ExportFile) -> Bool {
+        NotionExportEntryName(file.name)?.pathExtension == "html"
+    }
+
+    /// The files without the folder "Export-…" Notion puts a whole export in. The parts have it, and a chosen folder can
+    /// be that folder, or hold it twice ("Export-… 2", as Finder unzips a second part), so without this the pages of one
+    /// part would not be beside those of another and the links between them would lead nowhere. The Importer leaves it
+    /// out itself only when every file is in the same one. Files of two different exports stay apart.
+    private static func withoutExportFolder(_ files: [ExportFile]) -> [ExportFile] {
+        func exportFolderName(_ file: ExportFile) -> String? {
+            guard file.pathComponents.count > 1, let folderName = file.pathComponents.first,
+                  folderName.range(of: "^Export-[0-9a-f-]{8,}( [0-9]+)?$", options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
+            return folderName.split(separator: " ").first.map(String.init)
+        }
+        let folderNames = files.map(exportFolderName)
+        guard Set(folderNames.compactMap(\.self)).count == 1 else { return files }
+        return zip(files, folderNames).map { file, folderName in
+            folderName == nil ? file : file.relocated(to: Array(file.pathComponents.dropFirst()))
+        }
+    }
+
+    /// Whether a file of a chosen folder is one of the zips Notion divides a large export into, "Export-…-Part-1.zip" at
+    /// the folder's top, also under the name a browser or Finder gives a second one: "…-Part-1 (1).zip", "…-Part-1 2.zip",
+    /// "…-Part-1-2.zip", "…-Part-1 copy.zip". Any other zip is a file of the export.
+    private static func isPartOfALargeExport(_ file: ExportFile) -> Bool {
+        let secondNameEnding = "( ?\\([0-9]+\\)|[ -][0-9]+| copy( [0-9]+)?)?"
+        return file.pathComponents.count == 1
+            && file.name.range(of: "-Part-[0-9]+" + secondNameEnding + "\\.zip$", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// The zips without those whose bytes an earlier one has: a part downloaded twice is the same file under two names.
+    /// Files of different sizes are told apart without being read.
+    private static func withoutSecondDownloads(_ zipLocations: [URL]) -> [URL] {
+        var differentZips: [URL] = []
+        for location in zipLocations {
+            let isSecondDownload = differentZips.contains { earlierLocation in
+                FileManager.default.contentsEqual(atPath: earlierLocation.path, andPath: location.path)
+            }
+            if !isSecondDownload { differentZips.append(location) }
+        }
+        return differentZips
     }
 
     static func importerPath(of path: GraphiteCore.VaultPath) throws -> ImporterCore.VaultPath {
@@ -148,9 +282,9 @@ struct NotionImportRun: Sendable {
                 folder = try await store.uniquePath(directory: directory, stem: Self.folderName, extension: "")
             }
             summary.folder = folder
-            let destination = NotionImportDestination(store: store, pause: pause, filesWritten: writtenFiles)
-            let options = NotionAPIImportOptions(destinationFolder: try Self.importerPath(of: folder), importDate: Self.dayText(of: importDate, in: calendar)) {
-                finishedPageCount, pageCount in
+            let destination = NotionImportWordedDestination(destination: NotionImportDestination(store: store, pause: pause, filesWritten: writtenFiles))
+            let options = NotionAPIImportOptions(destinationFolder: try Self.importerPath(of: folder), importDate: Self.dayText(of: importDate, in: calendar),
+                                                 reportName: Self.reportName) { finishedPageCount, pageCount in
                 progress.yield(NotionImportProgress(finishedPageCount: finishedPageCount, pageCount: pageCount))
             }
             let result = earlierImport == nil
@@ -165,12 +299,13 @@ struct NotionImportRun: Sendable {
             summary.stoppedBecause = result.stoppedBecause
         } catch let refusal as NotionAPIError {
             summary.failureMessage = "Notion could not be read: \(refusal.description)"
+        } catch is CancellationError {
+            // Stopped while the pages were still being looked for, before anything was written.
+            summary.wasCancelled = true
         } catch {
             summary.failureMessage = Self.failureMessage(for: error)
         }
-        await writtenFiles.deliverPending()
-        if let folder = summary.folder, (try? await store.fileExists(folder)) == true { await filesDidChange([folder]) } // Nothing to show when none was made.
-        return summary
+        return await finished(summary, writtenFiles: writtenFiles)
     }
 
     /// The folders in `directory` holding an earlier import through Notion's API, which a new import can update: each
@@ -185,13 +320,22 @@ struct NotionImportRun: Sendable {
         }
     }
 
-    /// An error that stopped the import before its first page, as the person reads it.
+    /// An error that ended the import, as the person reads it.
     static func failureMessage(for error: Error) -> String {
         switch error {
         case let failure as ZipArchiveError:
             "The export could not be read as a zip file (\(failure)). Choose the .zip file Notion's export gave, or the folder it unzips to."
         default:
-            "The export could not be imported (\(error))."
+            "The import could not be finished (\(reason(of: error)))."
+        }
+    }
+
+    /// The Importer's own errors describe themselves; Graphite's and the system's have a description made to be read.
+    private static func reason(of error: any Error) -> String {
+        switch error {
+        case is ReportedError, is InflaterError, is RandomAccessSourceError, is ImportDestinationError, is FileDescriptorIOError:
+            ImportReport.text(describing: error)
+        default: error.reasonInsideASentence
         }
     }
 }

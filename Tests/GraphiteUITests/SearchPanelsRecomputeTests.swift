@@ -6,8 +6,8 @@
  *              inputs changed, a web address in Outgoing Links never creates a note, and the quick switcher's rows.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -241,6 +241,12 @@ final class SwitcherQueryTests: XCTestCase {
         XCTAssertNil(query.creationProblem)
     }
 
+    /// A new note gets `.md` anyway: typed after its name it made "Plan.md.md".
+    func testAnExtensionTypedAfterANewNotesNameIsNoPartOfIt() {
+        XCTAssertEqual(SwitcherQuery("Plan.md").newName, "Plan")
+        XCTAssertEqual(SwitcherQuery("Course/Homework 2.1.md").newName, "Homework 2.1")
+    }
+
     func testAPlainNameHasNoFolder() {
         let query = SwitcherQuery("  Ideas ")
 
@@ -253,12 +259,32 @@ final class SwitcherQueryTests: XCTestCase {
         let heading = SwitcherQuery("Lecture 3#Sampling theorem")
         XCTAssertEqual(heading.noteQuery, "Lecture 3")
         XCTAssertEqual(heading.fragment, "Sampling theorem")
-        XCTAssertEqual(heading.linkTarget(to: try VaultPath("Course/Lecture 3.md")), "Course/Lecture 3.md#Sampling theorem")
+        XCTAssertEqual(heading.linkTarget(to: try VaultPath("Course/Lecture 3.md")), "/Course/Lecture 3.md#Sampling theorem")
 
         let block = SwitcherQuery("Lecture 3#^abc")
         XCTAssertEqual(block.fragment, "^abc")
         XCTAssertEqual(SwitcherQuery("Lecture 3^abc").fragment, "^abc")
-        XCTAssertEqual(block.linkTarget(to: try VaultPath("Lecture 3.md")), "Lecture 3.md#^abc")
+        XCTAssertEqual(block.linkTarget(to: try VaultPath("Lecture 3.md")), "/Lecture 3.md#^abc")
+    }
+
+    /// A “#” that the file's own name or folder holds belongs to the name; the “#” after it goes to the place.
+    func testAHashOfTheFilesOwnNameIsNoPlaceInIt() throws {
+        let sharpNotes = try VaultPath("C# notes.md"), letterNote = try VaultPath("C.md"), topic = try VaultPath("C#/Topic.md")
+
+        XCTAssertNil(SwitcherQuery("C# notes").linkTarget(to: sharpNotes))
+        XCTAssertEqual(SwitcherQuery("C# notes").linkTarget(to: letterNote), "/C.md# notes")
+        XCTAssertEqual(SwitcherQuery("C# notes#Loops").linkTarget(to: sharpNotes), "/C%23 notes.md#Loops")
+        XCTAssertEqual(SwitcherQuery("C#/Topic#Loops#While").linkTarget(to: topic), "/C%23/Topic.md#Loops#While")
+        XCTAssertEqual(SwitcherQuery("C#/Topic").reading(for: topic, alias: nil).nameText, "C#/Topic")
+        XCTAssertNil(SwitcherQuery("F# major").linkTarget(to: try VaultPath("Keys/Six sharps.md"), alias: "F# major"), "An alias is a name too.")
+    }
+
+    /// Only the folder of such a note holds the “#”, with the letters typed scattered over the folders above it: the “#” still goes to a heading.
+    func testAHashInAFolderDoesNotTakeInTheHeadingTyped() throws {
+        let scattered = try VaultPath("Nonfiction tales/C#/Heading notes.md")
+
+        XCTAssertEqual(SwitcherQuery("Note#Heading").linkTarget(to: scattered), "/Nonfiction tales/C%23/Heading notes.md#Heading")
+        XCTAssertNil(SwitcherQuery("C# topic").linkTarget(to: try VaultPath("C#/Topic.md")), "Words typed find a note by its folder too.")
     }
 
     func testNoNoteIsCreatedFromAPlaceAndTheReasonIsGiven() {
@@ -337,5 +363,24 @@ final class QuickSwitcherRowsTests: XCTestCase {
         let tabID = try XCTUnwrap(workspace.activeTabID)
         try await waitUntil("the note is asked to show the heading") { workspace.document(for: tabID).headingScrollRequest != nil }
         XCTAssertEqual(workspace.document(for: tabID).headingScrollRequest?.anchor, NotePreviewDocument.anchor(forHeading: "Sampling theorem"))
+    }
+
+    /// A “#” of the note's own name, or of its folder's, is part of the name: the note opens, and no note is made from the text before the “#”.
+    func testANoteWithAHashInItsNameOrItsFolderOpensAndNoOtherNoteIsMade() async throws {
+        let (workspace, vault) = try await openWorkspace(files: ["C# notes.md": "# Loops\n", "C#/Topic.md": "text\n\n## Classes\n\nmore\n", "Other.md": ""])
+        let switcher = QuickSwitcher(workspace: workspace, close: {})
+        let sharpNotes = try VaultPath("C# notes.md"), topic = try VaultPath("C#/Topic.md")
+
+        let found = await switcher.files(matching: SwitcherQuery("C# notes")).map(\.path)
+        XCTAssertEqual(found.first, sharpNotes, "The note is found by its whole name, before the notes that only hold a C.")
+        XCTAssertEqual(Set(found).count, found.count)
+        switcher.fileItem(sharpNotes, title: "C# notes", highlights: [], alias: nil, switcher: SwitcherQuery("C# notes")).run()
+        try await waitUntil("the note opens") { workspace.selection == sharpNotes }
+
+        switcher.fileItem(topic, title: "Topic", highlights: [], alias: nil, switcher: SwitcherQuery("Topic#Classes")).run()
+        try await waitUntil("the note in the folder opens") { workspace.selection == topic }
+        let tabID = try XCTUnwrap(workspace.activeTabID)
+        try await waitUntil("the note is asked to show the heading") { workspace.document(for: tabID).headingScrollRequest?.anchor == "classes" }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { name in name.hasSuffix(".md") }.sorted(), ["C# notes.md", "Other.md"])
     }
 }

@@ -7,8 +7,8 @@
  *              swatch of the Pencil bar in dark appearance with the size of its buttons.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 16/11/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -159,7 +159,9 @@ final class PhoneAndLibraryLayoutHostedTests: SettingsHostedTestCase {
             .map { bar in (bar: bar, height: bar.convert(bar.bounds, to: window).intersection(window.bounds).height) }
     }
 
+    /// The library's row as an iPad lays it out; a phone's narrower screen puts the title on a line of its own.
     func testLibraryModeHasNoBandAboveItsRowAndKeepsBackAndForwardThere() async throws {
+        guard !isPhone else { return }
         let workspace = try await libraryWorkspace()
         let bounds = try libraryWindowBounds()
         let controller = try host(GraphiteRootView(workspace: workspace), size: bounds.size, horizontalSizeClass: .regular)
@@ -198,11 +200,12 @@ final class PhoneAndLibraryLayoutHostedTests: SettingsHostedTestCase {
         XCTAssertEqual(backFrame.midY, titleFrame.midY, accuracy: 12, "Back shares the library's row with its title.")
     }
 
-    /// The library's grid: the largest view that scrolls up and down.
-    private func libraryGrid() -> UIScrollView? {
+    /// The library's grid: the largest view that scrolls up and down. The grid of the folder left can stay in the window
+    /// beside the new one, as large, so a test that opens a folder leaves out the one it knows.
+    private func libraryGrid(otherThan gridLeft: UIScrollView? = nil) -> UIScrollView? {
         guard let window else { return nil }
         return descendants(of: window, matching: UIScrollView.self)
-            .filter { scrollView in scrollView.window === window && scrollView.contentSize.height > scrollView.bounds.height + 1 }
+            .filter { scrollView in scrollView !== gridLeft && scrollView.window === window && scrollView.contentSize.height > scrollView.bounds.height + 1 }
             .max { first, second in first.bounds.width * first.bounds.height < second.bounds.width * second.bounds.height }
     }
 
@@ -243,8 +246,8 @@ final class PhoneAndLibraryLayoutHostedTests: SettingsHostedTestCase {
         let firstWeek = try await element(in: controller, "the folder's first tile") { object in (object.accessibilityLabel ?? "").hasPrefix("Week 01") }
         var folderGrid: UIScrollView?
         try await waitUntil("the folder's grid") {
-            folderGrid = self.libraryGrid()
-            return folderGrid != nil && folderGrid !== rootGrid
+            folderGrid = self.libraryGrid(otherThan: rootGrid)
+            return folderGrid != nil
         }
         let grid = try XCTUnwrap(folderGrid)
         attachScreenshot(named: "Library folder opened after scrolling the vault")
@@ -261,20 +264,21 @@ final class PhoneAndLibraryLayoutHostedTests: SettingsHostedTestCase {
         try await workspace.openFolderAsVault(try makeVault(files: ["Note.md": "x"]))
         let controller = try host(GraphiteRootView(workspace: workspace), size: CGSize(width: 1194, height: 834), horizontalSizeClass: .regular)
         workspace.fileSheet = .move(try VaultPath("Note.md"))
-        _ = try await presentedElement(in: controller, "No Other Folders") { object in
-            self.texts(of: object).contains { text in text.contains("No Other Folders") }
+        // The vault itself, marked as where the note is; the sheet drawn since 2026-12-11 has no other message.
+        _ = try await presentedElement(in: controller, "the vault itself, Current") { object in
+            self.texts(of: object).contains { text in text.contains("Current") }
         }
         attachScreenshot(named: "Move to… with no other folder")
         let presented = try XCTUnwrap(controller.presentedViewController)
         XCTAssertFalse(accessibilityElements(in: presented.view).contains { object in self.texts(of: object).contains { text in text.contains("No Results") } },
                        "Not “No Results for” an empty search.")
-        let newFolder = try await presentedElement(in: controller, "the New Folder button") { object in
-            object.accessibilityLabel == "New Folder" && object.accessibilityTraits.contains(.button)
-        }
-        await follow(newFolder)
-        try await waitUntil("the New Folder sheet, at the vault's root") {
-            if case .newFolder(let directory) = workspace.fileSheet { return directory == .root }
-            return false
+        // The sheet's bar button does not answer an activation: its item's action is sent.
+        try await requireBarItem(titled: "New Folder", in: presented, "the New Folder button")
+        let newFolder = try XCTUnwrap(barButtonItem(titled: "New Folder", in: presented))
+        UIApplication.shared.sendAction(try XCTUnwrap(newFolder.action), to: newFolder.target, from: newFolder, for: nil)
+        // The new folder is named in the sheet, under the vault itself.
+        try await waitUntil("the new folder's name field, with the keyboard", timeoutSeconds: 10) {
+            controller.presentedViewController.map { sheet in self.textFields(in: sheet.view).contains { field in field.isFirstResponder } } ?? false
         }
     }
 
@@ -302,14 +306,14 @@ final class PhoneAndLibraryLayoutHostedTests: SettingsHostedTestCase {
     func testTheBlackSwatchShowsOnTheDarkBar() async throws {
         let toolbox = PencilToolbox(defaults: try XCTUnwrap(UserDefaults(suiteName: "DarkSwatch-\(UUID().uuidString)")))
         let contents = PencilToolRowLayout.contents(of: toolbox, favorites: PaletteColor.defaultPalette, highlighterColors: PaletteColor.defaultHighlighterPalette,
-                                                    offersTextMarking: true, offersTextBoxes: true, offersReadAloudPen: true, offersImages: true)
+                                                    offersTextMarking: true, offersTextBoxes: true, offersImages: true)
         let closerWidths = [PencilToolRowLayout.Density.tight, .tightest].compactMap { density in
             PencilToolRowLayout.width(of: .whole(density), holding: contents).map { width in CGFloat(width.rounded(.up)) + 1 }
         }
         var densitiesChecked: Set<Double> = []
         for width in [1_100] + closerWidths {
             PencilToolRowForm.lastShown = nil
-            let row = PencilToolRow(toolbox: toolbox, drawsShapes: .constant(false), addImage: {}, offersReadAloudPen: true, offersTextBoxes: true, offersTextMarking: true)
+            let row = PencilToolRow(toolbox: toolbox, drawsShapes: .constant(false), addImage: {}, offersTextBoxes: true, offersTextMarking: true)
                 .frame(width: width, height: PencilToolbarMetrics.height)
                 .background(Color(uiColor: .systemBackground))
             let controller = try host(row, size: CGSize(width: width, height: 120))

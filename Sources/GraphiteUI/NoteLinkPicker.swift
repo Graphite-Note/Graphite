@@ -6,8 +6,8 @@
  *              written as a link into the note being edited.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -104,7 +104,7 @@ extension WorkspaceModel {
     /// The sheet that picks a note to link from the note at `notePath`; `insert` gets the finished link, in the vault's link style.
     func noteLinkPicker(for notePath: VaultPath, insert: @escaping (String) -> Void) -> NoteLinkPicker {
         NoteLinkPicker(search: { [weak self] query in
-            try await self?.index?.search(query).results.map(\.path).filter { path in DocumentKind(path: path) == .markdown } ?? []
+            try await self?.notesToLink(matching: query, from: notePath) ?? []
         }, displayName: { [preferences] path in preferences.displayName(for: path) }, choose: { [weak self] path in
             // Wikilink or Markdown link, and the path format, as the vault's settings ask.
             Task { if let link = await self?.linkText(for: path, in: notePath) { insert(link) } }

@@ -213,6 +213,9 @@ public enum ShapeRecognizer {
     /// A rectangle's corners are within this many degrees of a right angle.
     static let rightAngleToleranceDegrees = 20.0
     static let maximumPolygonCornerCount = 6
+    /// A stroke that is near both an ellipse and a polygon is the polygon when its points are, on average, less than this
+    /// fraction as far from the sides as from the ellipse.
+    static let maximumPolygonDeviationOfEllipse = 0.65
     /// An arc spans at least this many points between its ends; shorter curves are letters
     /// and brackets.
     static let minimumArcChord = 32.0
@@ -244,8 +247,11 @@ public enum ShapeRecognizer {
         if closingGap > max(maximumClosingGapFraction * length, 6) {
             return recognizeArrow(points, size: size) ?? recognizeLine(points, length: length) ?? recognizeArc(points)
         }
-        if let ellipse = recognizeEllipse(points, size: size) { return ellipse }
-        return recognizePolygon(points, size: size)
+        let polygon = recognizePolygon(points, size: size)
+        guard let ellipse = recognizeEllipse(points, size: size) else { return polygon?.shape }
+        // A pentagon or a hexagon is near an ellipse all the way around; straight sides are much nearer to it still.
+        if let polygon, polygon.meanDeviation < maximumPolygonDeviationOfEllipse * ellipse.meanDeviation { return polygon.shape }
+        return ellipse.shape
     }
 
     // MARK: Open strokes
@@ -343,7 +349,10 @@ public enum ShapeRecognizer {
 
     // MARK: Ellipses
 
-    private static func recognizeEllipse(_ points: [CGPoint], size: Double) -> RecognizedShape? {
+    /// A closed shape and how far the stroke's points are from it on average, in points.
+    private typealias FittedShape = (shape: RecognizedShape, meanDeviation: Double)
+
+    private static func recognizeEllipse(_ points: [CGPoint], size: Double) -> FittedShape? {
         let centroid = CGPoint(x: points.map(\.x).reduce(0, +) / Double(points.count), y: points.map(\.y).reduce(0, +) / Double(points.count))
         var covarianceXX = 0.0, covarianceYY = 0.0, covarianceXY = 0.0
         for point in points {
@@ -373,9 +382,10 @@ public enum ShapeRecognizer {
             return abs(((along / horizontalRadius) * (along / horizontalRadius) + (across / verticalRadius) * (across / verticalRadius)).squareRoot() - 1)
         }.reduce(0, +) / Double(points.count)
         guard residual <= maximumEllipseResidual, coversFullTurn(points, around: center) else { return nil }
+        let meanDeviation = residual * (horizontalRadius + verticalRadius) / 2
         if min(horizontalRadius, verticalRadius) / max(horizontalRadius, verticalRadius) >= minimumCircleRadiusRatio {
             let radius = (horizontalRadius + verticalRadius) / 2
-            return .ellipse(center: center, horizontalRadius: radius, verticalRadius: radius, rotation: 0)
+            return (.ellipse(center: center, horizontalRadius: radius, verticalRadius: radius, rotation: 0), meanDeviation)
         }
         // Straighten an ellipse that is nearly upright or level.
         let rotationDegrees = rotation * 180 / .pi
@@ -384,7 +394,7 @@ public enum ShapeRecognizer {
             if Int(nearestQuarterTurn / 90) % 2 != 0 { swap(&horizontalRadius, &verticalRadius) }
             rotation = 0
         }
-        return .ellipse(center: center, horizontalRadius: horizontalRadius, verticalRadius: verticalRadius, rotation: rotation)
+        return (.ellipse(center: center, horizontalRadius: horizontalRadius, verticalRadius: verticalRadius, rotation: rotation), meanDeviation)
     }
 
     /// Whether the stroke goes all the way around `center`, rather than doubling back.
@@ -401,18 +411,21 @@ public enum ShapeRecognizer {
 
     // MARK: Polygons
 
-    private static func recognizePolygon(_ points: [CGPoint], size: Double) -> RecognizedShape? {
+    private static func recognizePolygon(_ points: [CGPoint], size: Double) -> FittedShape? {
         var corners = simplify(points + [points[0]], tolerance: max(0.045 * size, 2.5))
         // The closing point repeats the first.
         if corners.count > 1, let firstCorner = corners.first, let lastCorner = corners.last, distance(firstCorner, lastCorner) < 0.12 * size {
             corners.removeLast()
         }
+        corners = removingStraightCorners(corners, minimumTurnDegrees: 15)
         corners = mergingNearbyCorners(corners, minimumSpacing: 0.12 * size)
         corners = removingStraightCorners(corners, minimumTurnDegrees: 25)
+        corners = movingCornersToTheirTips(corners, points: points, reach: 0.12 * size)
         guard corners.count >= 3, corners.count <= maximumPolygonCornerCount, coversFullTurn(points, around: centroid(of: corners)) else { return nil }
-        guard pointsStayNearOutline(points, corners: corners, tolerance: max(0.07 * size, 3)) else { return nil }
-        if corners.count == 4, let rectangle = rectangle(fitting: corners) { return .polygon(corners: rectangle) }
-        return .polygon(corners: corners)
+        let meanDeviation = meanDistance(from: points, toOutlineThrough: corners)
+        guard meanDeviation <= max(0.07 * size, 3) else { return nil }
+        if corners.count == 4, let rectangle = rectangle(fitting: corners) { return (.polygon(corners: rectangle), meanDeviation) }
+        return (.polygon(corners: corners), meanDeviation)
     }
 
     /// A rectangle through four corners that are each near a right angle; nil otherwise.
@@ -458,13 +471,12 @@ public enum ShapeRecognizer {
         return fitted
     }
 
-    private static func pointsStayNearOutline(_ points: [CGPoint], corners: [CGPoint], tolerance: Double) -> Bool {
-        let meanDistance = points.map { point in
+    private static func meanDistance(from points: [CGPoint], toOutlineThrough corners: [CGPoint]) -> Double {
+        points.map { point in
             corners.indices.map { cornerIndex in
                 distance(point, toSegmentFrom: corners[cornerIndex], to: corners[(cornerIndex + 1) % corners.count])
             }.min() ?? .infinity
         }.reduce(0, +) / Double(points.count)
-        return meanDistance <= tolerance
     }
 
     // MARK: Geometry
@@ -537,6 +549,21 @@ public enum ShapeRecognizer {
             }
         }
         return kept
+    }
+
+    /// Moves each corner to the stroke's point within `reach` of it that stands out farthest from the line between the
+    /// corners beside it: a stroke with parallel sides is first divided anywhere along the side opposite its start.
+    private static func movingCornersToTheirTips(_ corners: [CGPoint], points: [CGPoint], reach: Double) -> [CGPoint] {
+        guard corners.count >= 3 else { return corners }
+        return corners.indices.map { cornerIndex in
+            let previous = corners[(cornerIndex + corners.count - 1) % corners.count], next = corners[(cornerIndex + 1) % corners.count]
+            func signedReach(of point: CGPoint) -> Double {
+                (next.x - previous.x) * (point.y - previous.y) - (next.y - previous.y) * (point.x - previous.x)
+            }
+            let corner = corners[cornerIndex], side: Double = signedReach(of: corner) < 0 ? -1 : 1
+            let nearbyPoints = points.filter { point in distance(point, corner) <= reach }
+            return nearbyPoints.max { firstPoint, secondPoint in side * signedReach(of: firstPoint) < side * signedReach(of: secondPoint) } ?? corner
+        }
     }
 
     private static func interiorAngleDegrees(at corner: CGPoint, previous: CGPoint, next: CGPoint) -> Double {

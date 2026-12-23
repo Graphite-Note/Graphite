@@ -20,11 +20,10 @@ Sources/GraphiteApple/ResponsivenessRecorder.swift     ResponsivenessRecorder   
 Sources/GraphiteApple/PDFAnnotationDrawingDelegate.swift PDFAnnotationDrawingDelegate # no state
 Sources/GraphiteApple/PDFAnnotationDrawingDelegate.swift PDFWrittenDocumentDelegate # no state
 Sources/GraphiteApple/PDFTextBoxLayout.swift            PDFTextBoxLayout # immutable Core Foundation objects and values
-Sources/GraphiteApple/ReadAloudSpeech.swift            SpeechCallbackIdentity   # retains only; never reads the wrapped object off the main actor
 Sources/GraphiteApple/RecordingController.swift        StartedRecorder          # handed once to the main actor
 Sources/GraphiteApple/VideoRecording.swift             VideoRecording           # confined to one serial queue
 Sources/GraphiteApple/VideoRecording.swift             UncheckedRenderer        # handed to the queue and used there only
-Sources/GraphiteIndex/VaultSearch.swift                RegularExpressionCache   # NSCache is thread-safe, values are immutable
+Sources/GraphiteIndex/SearchPatternFunctions.swift                RegularExpressionCache   # NSCache is thread-safe, values are immutable
 Sources/GraphiteUI/BaseTiledMapView.swift              TileResultHandler        # called once
 Sources/GraphiteUI/CanvasCardViews.swift               CanvasPDFPageImage       # holds an immutable CGImage
 Sources/GraphiteUI/MarkdownPreview.swift               ReadingThumbnail         # holds an immutable CGImage
@@ -36,9 +35,6 @@ Sources/GraphiteUI/ReadingPictureShapes.swift          ReadingPictureShapes     
 Sources/GraphiteUI/PDFSession.swift                    LoadedPDF                # sole consumer takes it once
 Sources/GraphiteUI/PDFThumbnailRenderer.swift          PDFPageContentSource     # immutable data
 Sources/GraphiteUI/PDFThumbnailRenderer.swift          PDFPageContent           # immutable CGPDFPage
-Sources/GraphiteVoices/NeuralSpeechEngine.swift        LoadedSpeechModel        # only NeuralSpeechEngine holds the box; its actor runs one load or render at a time
-Sources/GraphiteVoices/NeuralVoiceDownloader.swift     NeuralVoiceDownloader    # serial delegate queue
-Sources/GraphiteVoices/ProcessResources.swift          PeakFootprintSampler     # lock around the peak
 
 # --- nonisolated(unsafe) ---
 Sources/GraphiteApple/MoviePartWriter.swift            handedOverBuffer         # a sample buffer nothing else holds
@@ -63,16 +59,12 @@ Sources/GraphiteUI/MarkdownEditorStyling.swift         assumeIsolated x1  # seed
 Sources/GraphiteUI/EditorKeyboardReturn.swift          assumeIsolated x1  # an observer added to the main run loop, called on the main thread (CC 28)
 Sources/GraphiteUI/MarkdownPreview.swift               assumeIsolated x2  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/NativeMarkdownEditor.swift          assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
+Sources/GraphiteUI/PaletteFrameObserver.swift          assumeIsolated x2  # PencilKit calls the tool picker observer on the main thread; the code moved out of ReadAloudPen.swift unchanged (CC 28)
 Sources/GraphiteUI/PDFPaneHealth.swift                 assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/PDFPictureControls.swift            assumeIsolated x4  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/PDFTextBoxInteraction.swift         assumeIsolated x4  # observers on the main queue and the main-thread scroll view's offset, as for pictures (CC 28)
 Sources/GraphiteUI/PDFShapeSelection.swift             assumeIsolated x3  # observers on the main queue and the main-thread scroll view's offset, as for pictures and text boxes (CC 28)
 Sources/GraphiteUI/PresentedScreenObserver.swift       assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
-Sources/GraphiteUI/ReadAloudNowPlaying.swift           assumeIsolated x1  # one of the two uses with no documented thread (CC-ARCH-06): replace by an explicit hop
-Sources/GraphiteUI/ReadAloudPen.swift                  assumeIsolated x2  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
-Sources/GraphiteUI/ReadAloudVoices.swift               assumeIsolated x2  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/SelectionFrameView.swift            assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/StrokeHold.swift                    assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/UndoAvailability.swift              assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
-Sources/GraphiteVoices/NeuralReadAloudSpeech.swift     assumeIsolated x3  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
-Sources/GraphiteVoices/RenderedPassagePlayer.swift     assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)

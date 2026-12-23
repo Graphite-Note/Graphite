@@ -6,8 +6,8 @@
  *              keeps every frequent action one tap away.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -21,7 +21,6 @@ enum PhoneNoteMenuEntry: Hashable, CaseIterable {
     case writing
     /// View ›: Fold All, Unfold All and Graph, which a phone changes rarely.
     case view
-    case readAloud
     /// Rename, Move and File › side by side; File › holds the file's rarer commands (Make a Copy, Export, Print, Present,
     /// File Recovery, Save Now, plugins).
     case fileActions
@@ -36,7 +35,7 @@ enum PhoneNoteMenuEntry: Hashable, CaseIterable {
     var heightInRows: Double {
         switch self {
         case .sharing, .writing, .fileActions: 1.8
-        case .view, .readAloud, .settings, .delete: 1
+        case .view, .settings, .delete: 1
         }
     }
 }
@@ -64,7 +63,6 @@ struct PhoneNoteMenuRowTitle: Equatable {
 
 /// What the phone's note menu can offer, from the core plugins that are on.
 struct PhoneNoteMenuOffer: Equatable {
-    var offersReadAloud: Bool
     /// Add Property, beside Format and Insert (the Properties core plugin).
     var offersNoteAdditions: Bool
     var offersSettings: Bool
@@ -73,7 +71,7 @@ struct PhoneNoteMenuOffer: Equatable {
 extension WorkspaceModel {
     /// What the phone's note menu offers now; the menu adds Settings when the window can open it from a note.
     var phoneNoteMenuOffer: PhoneNoteMenuOffer {
-        PhoneNoteMenuOffer(offersReadAloud: readAloud != nil, offersNoteAdditions: preferences.isEnabled(.properties), offersSettings: false)
+        PhoneNoteMenuOffer(offersNoteAdditions: preferences.isEnabled(.properties), offersSettings: false)
     }
 }
 
@@ -89,11 +87,9 @@ enum PhoneNoteMenuLayout {
     static let sectionGapInRows = 0.25
 
     static func sections(for offer: PhoneNoteMenuOffer) -> [[PhoneNoteMenuEntry]] {
-        var writing: [PhoneNoteMenuEntry] = [.writing, .view]
-        if offer.offersReadAloud { writing.append(.readAloud) }
         var file: [PhoneNoteMenuEntry] = [.fileActions]
         if offer.offersSettings { file.append(.settings) }
-        return [[.sharing], writing, file, [.delete]]
+        return [[.sharing], [.writing, .view], file, [.delete]]
     }
 
     /// The height the menu takes on screen, in plain rows, the gaps between sections included.

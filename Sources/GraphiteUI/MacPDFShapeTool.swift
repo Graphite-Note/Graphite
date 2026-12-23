@@ -6,8 +6,8 @@
  *              selects a shape, which a drag moves, a handle reshapes, the row restyles, Arrange stacks and Delete removes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -97,15 +97,19 @@ final class MacPDFShapeTool: NSObject {
         guard let pdfView, let drag else { return }
         let isDrag = pressMovement.isDrag(at: viewPoint)
         switch drag {
-        case .drawing(let page, let start):
+        // A click that slips by a point or two draws, moves and resizes nothing.
+        case .drawing where !isDrag, .moving where !isDrag, .reshaping where !isDrag: return
+        case .drawing(let pressedPage, let start):
+            let page = pageNow(for: pressedPage)
             let style = toolbar?.shapeStyle ?? .default
             shapeUnderWay = (page, style.shape(from: start, to: pdfView.convert(viewPoint, to: page)))
-        case .moving where !isDrag, .reshaping where !isDrag: return
-        case .moving(_, let page, let shape, let start):
+        case .moving(_, let pressedPage, let shape, let start):
+            let page = pageNow(for: pressedPage)
             let pagePoint = pdfView.convert(viewPoint, to: page)
             shapeUnderWay = (page, shape.moved(by: CGVector(dx: pagePoint.x - start.x, dy: pagePoint.y - start.y),
                                                  keepingMiddleIn: page.bounds(for: .cropBox)))
-        case .reshaping(_, let page, let shape, let handle):
+        case .reshaping(_, let pressedPage, let shape, let handle):
+            let page = pageNow(for: pressedPage)
             shapeUnderWay = (page, shape.moving(handle, to: pdfView.convert(viewPoint, to: page)))
         }
         surface?.needsDisplay = true
@@ -200,6 +204,8 @@ final class MacPDFShapeTool: NSObject {
     private func change(_ annotation: PDFAnnotation, on page: PDFPage, to shape: PDFShape, actionName: String) {
         perform {
             try session?.changeShape(annotation, on: page, to: shape, actionName: actionName)
+            // A shape without a name that had this look already stays as it is, and selected as it was.
+            guard session?.shapeAnnotation(named: shape.name, on: pageNow(for: page)) != nil else { return }
             selection = (page, shape.name, nil)
         }
         surface?.needsDisplay = true
@@ -222,14 +228,20 @@ final class MacPDFShapeTool: NSObject {
         return (annotation, page, pagePoint)
     }
 
+    /// The selected shape where its page has it now, also once another device's version of the page has the page's place.
     private func selectedAnnotation() -> (annotation: PDFAnnotation, page: PDFPage)? {
         guard let session, let selection else { return nil }
         if let name = selection.name {
-            return session.shapeAnnotation(named: name, on: selection.page).map { annotation in (annotation, selection.page) }
+            guard let page = session.pageNow(for: selection.page) else { return nil }
+            return session.shapeAnnotation(named: name, on: page).map { annotation in (annotation, page) }
         }
-        guard let annotation = selection.annotation, selection.page.annotations.contains(where: { kept in kept === annotation }) else { return nil }
-        return (annotation, selection.page)
+        guard let formerAnnotation = selection.annotation, let (annotation, page) = session.annotationNow(formerAnnotation, on: selection.page),
+              page.annotations.contains(where: { kept in kept === annotation }) else { return nil }
+        return (annotation, page)
     }
+
+    /// The page a press began on as the document has it now: another device's version of it may have its place.
+    private func pageNow(for page: PDFPage) -> PDFPage { session?.pageNow(for: page) ?? page }
 
     private func handle(at viewPoint: CGPoint) -> PDFShapeHandle? {
         guard let pdfView, let selected = selectedAnnotation(), let shape = PDFShape(annotation: selected.annotation) else { return nil }

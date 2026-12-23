@@ -7,8 +7,8 @@
  *              drawings.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 03/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 import Foundation
 import PencilKit
@@ -106,6 +106,20 @@ public struct PencilDrawingChange {
     /// not that drawing.
     public func reapplying(to drawing: PKDrawing) -> PKDrawing? {
         Self.replacing(removedStrokes, with: addedStrokes, in: drawing, expectedStrokeCount: strokeCountBefore)
+    }
+
+    /// The change made to a drawing that may have changed since: the strokes it removed go where they still are, and those it
+    /// added come after the others. For ink drawn while another device's version of the page was on its way.
+    public func joining(_ drawing: PKDrawing) -> PKDrawing {
+        if let changedDrawing = reapplying(to: drawing) { return changedDrawing }
+        var strokes = drawing.strokes
+        for placed in removedStrokes {
+            guard let position = strokes.firstIndex(where: { stroke in
+                PDFStrokeFingerprint(stroke: stroke).isSameStroke(asRecorded: placed.fingerprint)
+            }) else { continue }
+            strokes.remove(at: position)
+        }
+        return PKDrawing(strokes: strokes + addedStrokes.map { placed in Self.redrawn(placed.stroke) })
     }
 
     private static func replacing(_ outgoingStrokes: [PlacedStroke], with incomingStrokes: [PlacedStroke], in drawing: PKDrawing,

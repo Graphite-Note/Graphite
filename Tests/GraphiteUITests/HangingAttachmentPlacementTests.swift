@@ -3,11 +3,11 @@
  * -------------------------------------------
  * Layer: Tests
  * Description: Textual patch 22: a line grows only by what an attachment hanging below its baseline
- *              needs, and the attachment is drawn, selected and highlighted where it really is.
+ *              needs, and the attachment is drawn and selected where it really is.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -145,30 +145,6 @@ final class HangingAttachmentPlacementTests: XCTestCase {
         XCTAssertEqual(selectable.slices.first?.typographicBounds, run.contentBounds)
     }
 
-    func testTheReadingHighlightCoversTheFormula() async throws {
-        let frames = HighlightFrames()
-        let formula = #"\dfrac{a}{b}"#
-        let view = StructuredText("Some words", parser: FormulaWithSourceRangeParser(latex: formula))
-            .font(Self.bodyFont)
-            .textual.readingHighlight(FormulaWithSourceRangeParser.sourceRange, coordinateSpace: "Probe")
-            .coordinateSpace(.named("Probe"))
-            .environment(\.readingHighlightReceiver, ReadingHighlightReceiver { geometries in frames.geometries = geometries })
-            .frame(width: 400, height: 200, alignment: .topLeading)
-        let hostingView = NSHostingView(rootView: view)
-        let window = shownInvisibly(hostingView, size: CGSize(width: 400, height: 200))
-        defer { window.contentView = nil; window.orderOut(nil) }
-        let deadline = ContinuousClock.now + .seconds(10)
-        while frames.geometries.isEmpty, ContinuousClock.now < deadline {
-            hostingView.layoutSubtreeIfNeeded()
-            hostingView.displayIfNeeded()
-            await Task.yield()
-        }
-        let frame = try XCTUnwrap(frames.geometries.first).frame
-        let environment = TextEnvironmentValues(font: Self.bodyFont)
-        let size = MathAttachment(latex: formula, style: .inline).sizeThatFits(.unspecified, in: environment)
-        XCTAssertEqual(frame.height, size.height, accuracy: Self.tolerance)
-    }
-
     /// The formula is really drawn on the baseline of the words around it, with a descent the
     /// line has to grow for and with none: the letter's feet are as low as a word's.
     func testAFormulaIsDrawnOnTheBaselineOfTheWordsAroundIt() throws {
@@ -276,26 +252,5 @@ private final class LayoutCapture {
 
     func record(_ layouts: Text.LayoutKey.Value) {
         if let anchoredLayout = layouts.first { layout = anchoredLayout.layout }
-    }
-}
-
-@MainActor
-private final class HighlightFrames {
-    var geometries: [ReadingHighlightGeometry] = []
-}
-
-/// Words around one formula, which carries a source range as the reading view's formulas do.
-private struct FormulaWithSourceRangeParser: MarkupParser {
-    static let sourceRange = NSRange(location: 0, length: 1)
-
-    let latex: String
-
-    func attributedString(for input: String) throws -> AttributedString {
-        var formula = AttributedString(
-            "\u{FFFC}",
-            attributes: AttributeContainer().attachment(AnyAttachment(MathAttachment(latex: latex, style: .inline)))
-        )
-        formula[ReadingSourceRangeAttribute.self] = Self.sourceRange
-        return AttributedString("\(input) ") + formula
     }
 }

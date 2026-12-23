@@ -7,8 +7,8 @@
  *              and every new name written in Unicode's composed form (NFC).
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 19/12/2026
+ * Version: 0.14
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -218,7 +218,7 @@ public struct AtomicFileWriter: Sendable {
         }
         if let coordinationError { throw coordinationError }
         guard let appendResult else { throw Self.writeAccessRefused }
-        try appendResult.get()
+        try WriteFailure.naming(url) { try appendResult.get() }
     }
 
     /// - Parameter flushesDriveCache: False when the caller flushes the drive's cache itself
@@ -235,8 +235,10 @@ public struct AtomicFileWriter: Sendable {
         let stagingDirectory = Self.stagingDirectory(for: url)
         let staging = (stagingDirectory ?? url.deletingLastPathComponent()).appendingPathComponent(".\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: stagingDirectory ?? staging) }
-        try produce(staging)
-        try Self.flushBeforeLaterWrites(staging)
+        try WriteFailure.naming(url) {
+            try produce(staging)
+            try Self.flushBeforeLaterWrites(staging)
+        }
         let revision = try FileRevision.read(staging)
         var coordinationError: NSError?
         var replacementResult: Result<Void, Error>?
@@ -259,7 +261,7 @@ public struct AtomicFileWriter: Sendable {
         }
         if let coordinationError { throw coordinationError }
         guard let replacementResult else { throw Self.writeAccessRefused }
-        try replacementResult.get()
+        try WriteFailure.naming(url) { try replacementResult.get() }
         return revision
     }
 
@@ -363,7 +365,7 @@ public extension AtomicFileWriter {
         }
         if let coordinationError { throw coordinationError }
         guard let creationResult else { throw GraphiteError.unavailable("The file provider did not allow creating the folder.") }
-        try creationResult.get()
+        try WriteFailure.naming(url) { try creationResult.get() }
     }
 }
 
@@ -400,13 +402,32 @@ public enum ComposedFileNames {
     /// the same item. Across volumes, or where the volume has no exclusive rename, Foundation
     /// moves it and the name is composed after.
     public static func moveItem(at source: URL, to destination: URL) throws {
-        if renamex_np(source.path, composedPath(of: destination), UInt32(RENAME_EXCL)) == 0 { return }
-        let renameFailure = errno
+        try moveItem(at: source, to: destination) { sourcePath, destinationPath in
+            renamex_np(sourcePath, destinationPath, UInt32(RENAME_EXCL)) == 0 ? nil : errno
+        }
+    }
+
+    /// `moveItem(at:to:)` with the volume's exclusive rename, which gives its error, or nil when it renamed. A test answers
+    /// for a volume in another format.
+    static func moveItem(at source: URL, to destination: URL, renamingExclusively: (_ sourcePath: String, _ destinationPath: String) -> Int32?) throws {
+        guard let renameFailure = renamingExclusively(source.path, composedPath(of: destination)) else { return }
+        // A volume in Mac OS Extended format says the name is taken when only its capitals change: by the item itself.
+        if renameFailure == EEXIST, isSameName(source, destination), rename(source.path, composedPath(of: destination)) == 0 { return }
         guard renameFailure == EXDEV || renameFailure == ENOTSUP || renameFailure == EINVAL else {
             throw POSIXError(POSIXErrorCode(rawValue: renameFailure) ?? .EIO)
         }
         try FileManager.default.moveItem(at: source, to: destination)
         composeName(at: destination)
+    }
+
+    /// Whether `destination` is `source` itself under a name that differs in capitals or accents alone. A symbolic link is
+    /// looked at itself: a link named "note" that leads to "Note" beside it is another item, which a rename would replace.
+    private static func isSameName(_ source: URL, _ destination: URL) -> Bool {
+        guard source.deletingLastPathComponent().path == destination.deletingLastPathComponent().path,
+              source.lastPathComponent.compare(destination.lastPathComponent, options: .caseInsensitive) == .orderedSame else { return false }
+        var sourceStatus = stat(), destinationStatus = stat()
+        guard lstat(source.path, &sourceStatus) == 0, lstat(destination.path, &destinationStatus) == 0 else { return false }
+        return sourceStatus.st_dev == destinationStatus.st_dev && sourceStatus.st_ino == destinationStatus.st_ino
     }
 
     /// Copies `source` to `destination` with Foundation, then composes the copy's name.

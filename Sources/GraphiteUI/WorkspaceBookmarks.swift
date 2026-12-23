@@ -5,8 +5,8 @@
  * Description: Bookmarks of the workspace: reading, changing and opening them.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -20,8 +20,14 @@ extension WorkspaceModel {
         guard let store else { bookmarks = BookmarkList(); return }
         do {
             let storedBookmarks = try await store.bookmarks()
-            if store === self.store { bookmarks = storedBookmarks } // Else another vault opened meanwhile.
-        } catch { errorMessage.report(error) }
+            guard store === self.store else { return } // Another vault opened meanwhile.
+            bookmarks = storedBookmarks
+            reportSettingsProblem(.bookmarks, message: nil)
+        } catch {
+            var message: String?
+            message.report(error)
+            if store === self.store, let message { reportSettingsProblem(.bookmarks, message: message) }
+        }
     }
 
     /// Changes the bookmarks as they are in the file now, then shows the result.
@@ -51,7 +57,10 @@ extension WorkspaceModel {
             await updateBookmarks { bookmarks in bookmarks.remove(id: id) }
         } else {
             let bookmark = isFolder ? Bookmark.folder(path) : Bookmark.file(path)
-            await updateBookmarks { bookmarks in bookmarks.add(bookmark) }
+            // The file may have it already, when it has not been read yet or changed since.
+            await updateBookmarks { bookmarks in
+                if (isFolder ? bookmarks.folderBookmark(for: path) : bookmarks.fileBookmark(for: path)) == nil { bookmarks.add(bookmark) }
+            }
         }
     }
 
@@ -59,7 +68,9 @@ extension WorkspaceModel {
     func bookmarkSearch(_ query: String) async {
         let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
         guard !trimmedQuery.isEmpty, bookmarks.searchBookmark(for: trimmedQuery) == nil else { return }
-        await updateBookmarks { bookmarks in bookmarks.add(.search(trimmedQuery)) }
+        await updateBookmarks { bookmarks in
+            if bookmarks.searchBookmark(for: trimmedQuery) == nil { bookmarks.add(.search(trimmedQuery)) }
+        }
     }
 
     func removeBookmark(_ bookmark: Bookmark) async {
@@ -85,12 +96,9 @@ extension WorkspaceModel {
         case "file":
             guard let path = bookmark.vaultPath else { return }
             guard isInVault(path) else { errorMessage = "“\(bookmark.displayTitle)” is no longer in this vault."; return }
-            // A link dragged into Obsidian's Bookmarks keeps its `#page=3` or its base's view, neither of which is a heading.
-            let fragment: String? = switch DocumentKind(path: path) {
-            case .pdf, .base: bookmark.subpath.map { subpath in String(subpath.drop { character in character == "#" }) }
-            // `#Chapter#Section` names the section.
-            case .markdown, .image, .media, .canvas, .other: bookmark.subpath?.split(separator: "#").last.map(String.init)
-            }
+            // The subpath as Obsidian writes it: `#^block`, `#Section`, `#Chapter#Section` (the section inside that chapter), or for
+            // a link dragged into Obsidian's Bookmarks a PDF's `#page=3` or the view of a base.
+            let fragment = bookmark.subpath.map { subpath in String(subpath.drop { character in character == "#" }) }
             await open(path, atFragment: fragment, placement: placement)
         case "folder":
             guard let path = bookmark.vaultPath else { return }

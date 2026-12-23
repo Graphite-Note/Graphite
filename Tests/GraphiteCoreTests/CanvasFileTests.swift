@@ -127,17 +127,45 @@ final class CanvasFileTests: XCTestCase {
             ],"metadata":{"frontmatter":{}}}
             """
         let file = try CanvasFixtures.file(text)
-        XCTAssertEqual(file.nodes.map(\.id), ["known", "future", "untyped"])
+        XCTAssertEqual(file.nodes.map(\.identifierInFile), ["known", "future", "no-geometry", "", "text-size", "untyped"])
         XCTAssertNil(file.nodes[0].color, "A color Graphite cannot read shows as no color.")
         XCTAssertEqual(file.nodes[1].content, .unknown(type: "mindmap"))
-        XCTAssertEqual(file.nodes[2].content, .unknown(type: ""))
-        XCTAssertEqual(file.nodes[2].frame, CGRect(x: 5.5, y: -6.25, width: 10, height: 10), "Positions with fractions are read as written.")
-        XCTAssertEqual(file.unreadableNodeCount, 8)
-        XCTAssertEqual(file.edges.map(\.id), ["ok", "dangling"])
+        XCTAssertEqual(file.nodes[5].content, .unknown(type: ""))
+        XCTAssertEqual(file.nodes[5].frame, CGRect(x: 5.5, y: -6.25, width: 10, height: 10), "Positions with fractions are read as written.")
+        XCTAssertEqual(file.unreadableNodeCount, 5)
+        XCTAssertEqual(file.edges.prefix(2).map(\.id), ["ok", "dangling"])
+        XCTAssertEqual(file.edges.count, 3, "A connection without an identifier is shown.")
         XCTAssertNil(file.edges[0].fromSide, "An unknown side lets the app choose.")
         XCTAssertEqual(file.edges[0].toEnd, .arrow, "An unknown end reads as the default.")
-        XCTAssertEqual(file.unreadableEdgeCount, 2)
+        XCTAssertEqual(file.unreadableEdgeCount, 1)
         XCTAssertNil(file.node(named: "nowhere"))
+    }
+
+    /// Obsidian shows these cards, with the same places and sizes; scripts and other canvas tools write them.
+    func testCardsWithoutAPlaceOrSizeAndWithNumbersWrittenAsTextAreShownAsObsidianShowsThem() throws {
+        let file = try CanvasFixtures.file(#"{"nodes":[{"id":"a","type":"text","text":"none"},{"id":"b","type":"file","file":"N.md","x":40,"y":null,"width":300},{"id":"c","type":"link","url":"https://example.org","x":"12","y":"-7.5","width":"250","height":"wide"},{"id":"d","type":"group"},{"id":"e","type":"mindmap","x":1,"y":1}],"edges":[{"id":"ab","fromNode":"a","toNode":"b"}]}"#)
+        XCTAssertEqual(file.nodes.map(\.frame), [
+            CGRect(x: 0, y: 0, width: 100, height: 100), CGRect(x: 40, y: 0, width: 300, height: 100),
+            CGRect(x: 12, y: -7.5, width: 250, height: 100), CGRect(x: 0, y: 0, width: 100, height: 100),
+        ])
+        XCTAssertEqual(file.unreadableNodeCount, 1, "A card of an unknown type without a size is not guessed at.")
+        XCTAssertEqual(file.edges.count, 1)
+    }
+
+    func testCardsNamedByNumbersAreShownWithTheirConnections() throws {
+        let file = try CanvasFixtures.file(#"{"nodes":[{"id":1,"type":"text","text":"One","x":0,"y":0,"width":10,"height":10},{"id":2,"type":"text","text":"Two","x":50,"y":0,"width":10,"height":10}],"edges":[{"id":3,"fromNode":1,"toNode":2}]}"#)
+        XCTAssertEqual(file.nodes.map(\.id), ["1", "2"])
+        XCTAssertEqual(file.edges.map(\.id), ["3"])
+        XCTAssertEqual(file.node(named: file.edges[0].toNode)?.content, .text("Two"))
+        XCTAssertEqual(file.unreadableNodeCount + file.unreadableEdgeCount, 0)
+    }
+
+    func testCardsAndConnectionsWithoutAnIdentifierAreShownEachWithAKeyOfItsOwn() throws {
+        let file = try CanvasFixtures.file(#"{"nodes":[{"type":"text","text":"1","x":0,"y":0,"width":10,"height":10},{"type":"text","text":"2","x":50,"y":0,"width":10,"height":10},{"id":"a","type":"text","text":"3","x":90,"y":0,"width":10,"height":10}],"edges":[{"fromNode":"a","toNode":"a"},{"fromNode":"a","toNode":"a"}]}"#)
+        XCTAssertEqual(file.nodes.map(\.identifierInFile), ["", "", "a"])
+        XCTAssertEqual(Set(file.nodes.map(\.id)).count, 3)
+        XCTAssertEqual(Set(file.edges.map(\.id)).count, 2)
+        XCTAssertNil(file.node(named: ""), "No connection can name a card without an identifier.")
     }
 
     func testFilesWithWindowsLineEndingsByteOrderMarkAndUnusualWhitespaceAreRead() throws {

@@ -22,6 +22,8 @@ class PDFTextBoxAnnotation: PDFAnnotation {
     /// once, under `fileReadingLock`, since PDFKit draws pages on several threads.
     private var layoutReadFromFile: PDFTextBoxReadFromFile?
     private static let fileReadingLock = NSLock()
+    /// See `PDFAnnotation.isHiddenWhileTypedIn`.
+    fileprivate var isTypedIn = false
 
     /// Whether an annotation PDFKit read from a file draws an appearance for the file
     /// being written rather than itself on a shown page.
@@ -125,5 +127,17 @@ extension CGRect {
     func isNearlyEqual(to other: CGRect, tolerance: CGFloat = 0.01) -> Bool {
         abs(minX - other.minX) < tolerance && abs(minY - other.minY) < tolerance
             && abs(width - other.width) < tolerance && abs(height - other.height) < tolerance
+    }
+}
+
+public extension PDFAnnotation {
+    /// Whether this text box is hidden on the shown page because a text view over it shows its text while it is typed in.
+    /// Unlike a box its application hid, it still shows in a thumbnail and in a duplicate of its page.
+    var isHiddenWhileTypedIn: Bool { (self as? PDFTextBoxAnnotation)?.isTypedIn == true }
+
+    /// Hides or shows this text box as typing in it begins and ends.
+    func setHiddenWhileTypedIn(_ isHidden: Bool) {
+        (self as? PDFTextBoxAnnotation)?.isTypedIn = isHidden
+        if shouldDisplay == isHidden { shouldDisplay = !isHidden }
     }
 }

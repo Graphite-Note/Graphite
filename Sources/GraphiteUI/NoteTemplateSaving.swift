@@ -32,6 +32,16 @@ struct NoteTemplateSaveRequest: Identifiable {
     let suggestedName: String
 }
 
+extension WorkspaceModel {
+    /// Asks for the name and the group of the note in front as a template, with what is still being typed in a table's cell
+    /// or a property's field.
+    func startSavingNoteAsTemplate() {
+        guard let session = markdownSession else { return }
+        session.takeInEverythingTyped()
+        noteTemplateSaveRequest = NoteTemplateSaveRequest(text: session.text, suggestedName: session.path.stem)
+    }
+}
+
 /// File › Save as Template… in a note's More menu; nothing where Templates is off.
 struct NoteSaveAsTemplateButton: View {
     @Environment(\.saveNoteAsTemplate) private var saveNoteAsTemplate

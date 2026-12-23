@@ -6,8 +6,8 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -18,6 +18,7 @@ import UIKit
 #else
 import AppKit
 #endif
+import GraphiteApple
 import GraphiteCore
 
 /// What one view of a PDF shows: its page, the place it was left at, and the PDFKit view and, on the iPad, the Pencil
@@ -162,6 +163,26 @@ extension PDFSession {
     func go(to pageIndex: Int, in viewer: PDFSessionViewer) {
         use(viewer)
         go(to: pageIndex)
+    }
+
+    /// Shows what an outline entry points to in `viewer`'s view: its page, scrolled to the place on it the entry names,
+    /// as a chapter's second section can start low on the page. A bookmark is of its page as a whole.
+    func go(to entry: PDFOutlineEntry, in viewer: PDFSessionViewer) {
+        guard let pageIndex = entry.pageIndex else { return }
+        go(to: pageIndex, in: viewer)
+        guard !entry.isBookmark, let page = document.page(at: pageIndex),
+              let item = PDFPageManager.outlineItem(at: entry.path, in: document), var place = item.destination?.point else { return }
+        // PDFKit gives this value for the parts a destination leaves out, and for all of one that is not `/XYZ`. Without the
+        // part that runs down the view, the entry names the page alone.
+        if place.x == kPDFDestinationUnspecifiedValue, place.y == kPDFDestinationUnspecifiedValue,
+           let placeInFile = PDFOutlineFilePlace.point(ofEntryAt: entry.path, labelled: item.label, on: page, in: document) {
+            place = placeInFile
+        }
+        let isTurnedSideways = page.rotation % 180 != 0
+        guard (isTurnedSideways ? place.x : place.y) != kPDFDestinationUnspecifiedValue,
+              let shownPoint = PDFLinkedPlace.point(CGPoint(x: place.x == kPDFDestinationUnspecifiedValue ? 0 : place.x,
+                                                            y: place.y == kPDFDestinationUnspecifiedValue ? 0 : place.y), on: page) else { return }
+        viewer.show(PDFLinkedPlace(page: page, target: .topOfView(shownPoint)), of: self)
     }
 }
 

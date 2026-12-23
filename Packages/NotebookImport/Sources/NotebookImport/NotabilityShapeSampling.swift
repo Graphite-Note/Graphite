@@ -6,7 +6,8 @@ import Foundation
 /// a curve is (`NotabilityCurveSampling`). Graphite has no editable shapes yet, so a shape arrives as ink drawn just
 /// before the curve it precedes.
 enum NotabilityShapeSampling {
-    /// Nil when the shape is not a line or stores no width; no stroke when none of it is on the page.
+    /// Nil when the shape is not a line or stores no width; no stroke when none of it is on the page. Points of a damaged
+    /// note far outside the page are still in them (`ImportReportTally.usableStrokes`).
     static func strokes(for shape: NotabilityShape, transform: (CGPoint) -> CGPoint, pointsPerUnit: Double,
                         pageHeightInPoints: Double) -> [ImportedStroke]? {
         guard shape.kind == .line, let unitWidth = shape.width, unitWidth.isFinite, unitWidth > 0 else { return nil }
@@ -24,8 +25,8 @@ enum NotabilityShapeSampling {
         let samples = points.map { point in
             ImportedStrokeSample(location: point, width: width, force: nil, azimuthRadians: nil, altitudeRadians: nil)
         }
-        return NotabilityCurveSampling.pieces(of: samples, pageHeightInPoints: pageHeightInPoints).compactMap { piece in
-            ImportedStroke(ink: .monoline, color: shape.color, samples: piece, outline: nil).keepingFiniteSamples()
+        return NotabilityCurveSampling.pieces(of: samples, pageHeightInPoints: pageHeightInPoints).map { piece in
+            ImportedStroke(ink: .monoline, color: shape.color, samples: piece, outline: nil)
         }
     }
 }

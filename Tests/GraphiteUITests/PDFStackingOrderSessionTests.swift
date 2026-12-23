@@ -7,8 +7,8 @@
  *              saved file keeps the order.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import XCTest
 import PDFKit
@@ -117,6 +117,62 @@ final class PDFStackingOrderSessionTests: XCTestCase {
         session.undoAvailability.undo()
         XCTAssertEqual(names(on: page), [pictureName, box.name, shape.name], "One undo takes back the one move.")
         XCTAssertEqual(session.undoAvailability.undoActionName, "Add Oval")
+    }
+
+    /// Boxes of another application without names, told apart only by lying topmost: the other box was the selected one once this
+    /// one was sent back, and Undo moved nothing.
+    func testSendingBackOneOfTwoBoxesWithoutNamesInOnePlaceKeepsItSelectedAndIsUndone() async throws {
+        let (emptySession, location) = try await openSession()
+        let emptyPage = try XCTUnwrap(emptySession.document.page(at: 0))
+        for text in ["Under", "Over"] {
+            let annotation = PDFAnnotation(bounds: CGRect(x: 100, y: 400, width: 150, height: 30), forType: .freeText, withProperties: nil)
+            annotation.contents = text
+            emptyPage.addAnnotation(annotation)
+        }
+        XCTAssertTrue(emptySession.document.write(to: location))
+        let session = try await PDFSession.open(location)
+        session.undoManager.groupsByEvent = false
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        let over = try XCTUnwrap(session.textBox(at: CGPoint(x: 175, y: 415), on: page))
+        XCTAssertEqual([over.plainText, over.name], ["Over", ""])
+        let texts = { session.textBoxes(on: page).map(\.plainText) }
+        let selectedText = { session.textBoxActivity.selection.flatMap(session.textBox)?.plainText }
+
+        session.textBoxActivity = .selected(PDFTextBoxSelection(box: over, page: session.historyPage(for: page)))
+        try await step(in: session) { try session.arrangeSelectedTextBox(.sendBackward) }
+        XCTAssertEqual(texts(), ["Over", "Under"])
+        XCTAssertEqual(selectedText(), "Over", "The box sent back stays selected.")
+        try await session.save()
+        let saved = try await PDFSession.open(location)
+        XCTAssertEqual(saved.textBoxes(on: try XCTUnwrap(saved.document.page(at: 0))).map(\.plainText), ["Over", "Under"])
+
+        session.undoAvailability.undo()
+        XCTAssertEqual(texts(), ["Under", "Over"])
+        XCTAssertEqual(selectedText(), "Over")
+        session.undoAvailability.redo()
+        XCTAssertEqual(texts(), ["Over", "Under"])
+        try await step(in: session) { try session.deleteSelectedTextBox() }
+        XCTAssertEqual(texts(), ["Under"], "The box deleted is the one selected.")
+        // Put back by Undo, it is a box Graphite made, and not one read from the file.
+        session.undoAvailability.undo()
+        XCTAssertEqual(texts(), ["Over", "Under"])
+
+        // The other one, moved and put back, has no name again, and shares its place with a third.
+        let last = PDFAnnotation(bounds: CGRect(x: 100, y: 400, width: 150, height: 30), forType: .freeText, withProperties: nil)
+        last.contents = "Last"
+        page.addAnnotation(last)
+        let topmost = try XCTUnwrap(session.textBox(at: CGPoint(x: 175, y: 415), on: page))
+        XCTAssertEqual(topmost.plainText, "Last")
+        session.textBoxActivity = .selected(PDFTextBoxSelection(box: topmost, page: session.historyPage(for: page)))
+        try await step(in: session) { try session.changeSelectedTextBox(actionName: "Move") { box in box.origin.x += 40 } }
+        session.undoAvailability.undo()
+        let putBack = try XCTUnwrap(session.textBox(at: CGPoint(x: 175, y: 415), on: page))
+        XCTAssertEqual([putBack.plainText, putBack.name], ["Last", ""])
+        session.textBoxActivity = .selected(PDFTextBoxSelection(box: putBack, page: session.historyPage(for: page)))
+        try await step(in: session) { try session.arrangeSelectedTextBox(.sendToBack) }
+        XCTAssertEqual(texts(), ["Last", "Over", "Under"])
+        try await step(in: session) { try session.deleteSelectedTextBox() }
+        XCTAssertEqual(texts(), ["Over", "Under"])
     }
 
     func testADeletedObjectComesBackAtItsPlaceWhenUndone() async throws {

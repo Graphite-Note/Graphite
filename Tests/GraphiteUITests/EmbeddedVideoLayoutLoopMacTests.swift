@@ -175,7 +175,7 @@ final class EmbeddedVideoLayoutLoopMacTests: XCTestCase {
     private static func firstPlayerView(in view: NSView?) -> NSView? {
         guard let view, let playerViewClass = NSClassFromString("AVPlayerView") else { return nil }
         if view.isKind(of: playerViewClass) { return view }
-        return view.subviews.lazy.compactMap { subview in firstPlayerView(in: subview) }.first
+        return view.subviews.lazy.map { subview in firstPlayerView(in: subview) }.first { found in found != nil } ?? nil
     }
 
     private static func playerViewCount(in view: NSView?) -> Int {

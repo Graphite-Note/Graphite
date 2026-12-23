@@ -6,8 +6,8 @@
  *              and what every entry does when tapped, dragged, held or read by VoiceOver.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -17,8 +17,8 @@ import GraphiteCore
 struct BaseCalendarMoves {
     /// Whether the entry of this file can move: its dates are note properties the base may write.
     let canMove: (VaultPath) -> Bool
-    /// Shifts the entry's start and end by a number of days.
-    let move: (VaultPath, Int) -> Void
+    /// Shifts the entry's start and end by a number of days, counted from the day shown or from its latest move.
+    let move: (VaultPath, Int, BaseCalendarMoveOrigin) -> Void
 }
 
 /// Whether the calendar shows a month or a week.
@@ -28,22 +28,57 @@ enum BaseCalendarScope: String, CaseIterable {
     var title: String { self == .month ? "Month" : "Week" }
 }
 
+/// Where a calendar view is: the month or week it shows, and the day whose entries the compact month lists.
+struct BaseCalendarPlace: Equatable {
+    /// A day of the shown month or week; nil is today, and stays today past midnight.
+    var shownDay: CalendarDay?
+    /// The compact month's day the person chose; nil is the month's own (`listedDay(today:)`).
+    var chosenDay: CalendarDay?
+
+    /// The day whose entries the compact month lists: the chosen one while its month is shown, else today or the month's first.
+    func listedDay(today: CalendarDay) -> CalendarDay {
+        let day = shownDay ?? today
+        let month = CalendarMonth(containing: day)
+        if let chosenDay, month.contains(chosenDay) { return chosenDay }
+        return month.contains(today) ? today : CalendarDay(year: day.year, month: day.month, day: 1)
+    }
+
+    /// Back to today, the chosen day included: in the month shown already, the list under it is what Today changes.
+    mutating func showToday() {
+        self = BaseCalendarPlace()
+    }
+
+    mutating func move(by step: Int, scope: BaseCalendarScope, today: CalendarDay, calendar: Calendar) {
+        let day = shownDay ?? today
+        switch scope {
+        case .month:
+            let month = CalendarMonth(containing: day).adding(months: step)
+            shownDay = CalendarDay(year: month.year, month: month.month, day: 1)
+        case .week:
+            shownDay = day.adding(days: 7 * step, in: calendar)
+        }
+        chosenDay = nil
+    }
+}
+
 /// The text a dragged entry carries: the day of the entry under the finger or pointer and the note's path, so a drop
-/// moves the entry by the days between them, from whichever day of a long entry it was picked up.
+/// moves the entry by the days between them, from whichever day of a long entry it was picked up. The day the entry
+/// started on goes along: one that moved while it was under the finger is still dropped where the finger is.
 enum BaseCalendarDragPayload {
     private static let prefix = "graphite-calendar-entry:"
 
-    static func text(path: VaultPath, grabbedDay: CalendarDay) -> String {
-        prefix + grabbedDay.isoText + ":" + path.rawValue
+    static func text(path: VaultPath, grabbedDay: CalendarDay, startDay: CalendarDay? = nil) -> String {
+        prefix + grabbedDay.isoText + (startDay.map { day in "/" + day.isoText } ?? "") + ":" + path.rawValue
     }
 
     /// Nil for any other text, such as text dragged in from another app.
-    static func entry(from text: String) -> (path: VaultPath, grabbedDay: CalendarDay)? {
+    static func entry(from text: String) -> (path: VaultPath, grabbedDay: CalendarDay, startDay: CalendarDay?)? {
         guard text.hasPrefix(prefix) else { return nil }
-        let rest = text.dropFirst(prefix.count)
-        guard rest.count > 11, let day = CalendarDay(isoText: String(rest.prefix(10))), rest.dropFirst(10).first == ":",
-              let path = try? VaultPath(String(rest.dropFirst(11))) else { return nil } // A path no vault can hold: not an entry.
-        return (path, day)
+        let parts = text.dropFirst(prefix.count).split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        let days = parts[0].split(separator: "/", omittingEmptySubsequences: false).map { dayText in CalendarDay(isoText: String(dayText)) }
+        guard parts.count == 2, days.count <= 2, let grabbedDay = days[0], !days.contains(nil),
+              let path = try? VaultPath(String(parts[1])) else { return nil } // A path no vault can hold: not an entry.
+        return (path, grabbedDay, days.count == 2 ? days[1] : nil)
     }
 }
 
@@ -65,10 +100,8 @@ struct BaseCalendarView: View {
     @Environment(\.basesScrollVertically) private var scrollsVertically
     /// The Month or Week choice of each calendar view shown in this window, as JSON (`BaseCalendarScopeMemory`).
     @SceneStorage("GraphiteBaseCalendarScopes") private var storedScopes = ""
-    /// The day the shown month or week holds; today until the person moves.
-    @State private var shownDay: CalendarDay?
-    /// The compact month's chosen day, whose entries are listed under it.
-    @State private var chosenDay: CalendarDay?
+    /// The month or week shown, and the compact month's chosen day.
+    @State private var place = BaseCalendarPlace()
     @State private var targetedDay: CalendarDay?
     @State private var availableWidth: CGFloat?
     /// How many times the day changed while the view was shown.
@@ -112,7 +145,7 @@ struct BaseCalendarView: View {
                                           drop: { [moves] payloads, day in
                                               BaseCalendarDrop.move(payloads, onto: day, entries: entries, moves: moves, calendar: calendar)
                                           })
-        let day = shownDay ?? today
+        let day = place.shownDay ?? today
         VStack(spacing: 0) {
             header(shownDay: day)
             Divider()
@@ -129,13 +162,12 @@ struct BaseCalendarView: View {
         case (.month, false):
             BaseCalendarMonthGrid(month: CalendarMonth(containing: day), entries: entries, context: context) { moreDay in
                 setScope(.week)
-                shownDay = moreDay
+                place.shownDay = moreDay
             }
         case (.month, true):
-            let chosen = chosenDay.flatMap { chosen in CalendarMonth(containing: day).contains(chosen) ? chosen : nil }
-                ?? (CalendarMonth(containing: day).contains(today) ? today : CalendarDay(year: day.year, month: day.month, day: 1))
-            BaseCalendarCompactMonth(month: CalendarMonth(containing: day), entries: entries, chosenDay: chosen, context: context) { tappedDay in
-                chosenDay = tappedDay
+            BaseCalendarCompactMonth(month: CalendarMonth(containing: day), entries: entries, chosenDay: place.listedDay(today: context.today),
+                                     context: context) { tappedDay in
+                place.chosenDay = tappedDay
             }
         case (.week, false):
             BaseCalendarWeekColumns(week: BaseCalendarLayout.week(containing: day, entries: entries, calendar: context.calendar), context: context)
@@ -162,11 +194,11 @@ struct BaseCalendarView: View {
             .labelsHidden()
             .fixedSize()
             ControlGroup {
-                Button("Previous", systemImage: "chevron.left") { move(by: -1) }
+                Button("Previous", systemImage: "chevron.left") { place.move(by: -1, scope: scope, today: today, calendar: calendar) }
                     .help(scope == .month ? "Previous month" : "Previous week")
-                Button("Today") { shownDay = today }
+                Button("Today") { place.showToday() }
                     .help("Show today")
-                Button("Next", systemImage: "chevron.right") { move(by: 1) }
+                Button("Next", systemImage: "chevron.right") { place.move(by: 1, scope: scope, today: today, calendar: calendar) }
                     .help(scope == .month ? "Next month" : "Next week")
             }
             .fixedSize()
@@ -184,7 +216,7 @@ struct BaseCalendarView: View {
                 return CalendarMonth(containing: day).title(in: calendar)
             }
             // A phone's row has room for "Nov 2026" beside the switch and the arrows, not for "November 2026".
-            return first.formatted(.dateTime.month(.abbreviated).year())
+            return first.formatted(.dateTime.month(.abbreviated).year(), in: calendar)
         case .week:
             let days = BaseCalendarLayout.days(ofWeekContaining: day, calendar: calendar)
             guard let first = days.first?.startDate(in: calendar), let last = days.last?.startDate(in: calendar) else { return "" }
@@ -194,18 +226,6 @@ struct BaseCalendarView: View {
             formatter.dateTemplate = isCompact ? "MMMd" : "MMMdyyyy"
             return formatter.string(from: first, to: last)
         }
-    }
-
-    private func move(by step: Int) {
-        let day = shownDay ?? today
-        switch scope {
-        case .month:
-            let month = CalendarMonth(containing: day).adding(months: step)
-            shownDay = CalendarDay(year: month.year, month: month.month, day: 1)
-        case .week:
-            shownDay = day.adding(days: 7 * step, in: calendar)
-        }
-        chosenDay = nil
     }
 
     private func setScope(_ newScope: BaseCalendarScope) {
@@ -228,11 +248,15 @@ enum BaseCalendarDrop {
     static func move(_ payloads: [String], onto day: CalendarDay, entries: [BaseCalendarEntry], moves: BaseCalendarMoves, calendar: Calendar) -> Bool {
         var isMoved = false
         for payload in payloads {
-            guard let dragged = BaseCalendarDragPayload.entry(from: payload), entries.contains(where: { entry in entry.path == dragged.path }),
+            guard let dragged = BaseCalendarDragPayload.entry(from: payload), let entry = entries.first(where: { entry in entry.path == dragged.path }),
                   moves.canMove(dragged.path) else { continue }
-            let dayOffset = BaseCalendarRescheduling.dayOffset(from: dragged.grabbedDay, to: day, calendar: calendar)
+            // An entry that moved since it was picked up, as an earlier move came to be shown, has fewer or more days to go.
+            let movedSincePickUp = dragged.startDay.map { startDay in
+                BaseCalendarRescheduling.dayOffset(from: startDay, to: entry.firstDay, calendar: calendar)
+            } ?? 0
+            let dayOffset = BaseCalendarRescheduling.dayOffset(from: dragged.grabbedDay, to: day, calendar: calendar) - movedSincePickUp
             guard dayOffset != 0 else { continue }
-            moves.move(dragged.path, dayOffset)
+            moves.move(dragged.path, dayOffset, .shownDay)
             isMoved = true
         }
         return isMoved
@@ -262,7 +286,7 @@ struct BaseCalendarContext {
             formatter.dateTemplate = "MMMd"
             return formatter.string(from: first, to: last)
         }
-        let dayText = first.formatted(.dateTime.month(.abbreviated).day())
+        let dayText = first.formatted(.dateTime.month(.abbreviated).day(), in: calendar)
         guard let time = entry.startTime else { return dayText }
         return dayText + ", " + time.formatted(.dateTime.hour().minute())
     }
@@ -315,14 +339,15 @@ struct BaseCalendarEntryInteraction: ViewModifier {
             // A bar's later parts are the same entry: Tab stops at it once, as VoiceOver does.
             .opensFromKeyboard(isOffered: isAccessibilityElement) { context.actions.openPath(entry.path) }
             .modifier(BaseCalendarDraggable(item: BaseNoteDragItem(path: entry.path, vaultRoot: context.actions.vaultRoot,
-                                                                  text: BaseCalendarDragPayload.text(path: entry.path, grabbedDay: day)),
+                                                                  text: BaseCalendarDragPayload.text(path: entry.path, grabbedDay: day,
+                                                                                                     startDay: entry.firstDay)),
                                             title: title, isDraggable: isMovable))
             .contextMenu {
                 Button("Open", systemImage: "arrow.up.forward.square") { context.actions.openPath(entry.path) }
                 if isMovable {
                     Section {
                         ForEach(Self.moveChoices, id: \.title) { choice in
-                            Button(choice.title, systemImage: choice.systemImage) { context.moves.move(entry.path, choice.dayOffset) }
+                            Button(choice.title, systemImage: choice.systemImage) { context.moves.move(entry.path, choice.dayOffset, .latestMove) }
                         }
                     }
                 }
@@ -335,7 +360,7 @@ struct BaseCalendarEntryInteraction: ViewModifier {
             .accessibilityActions {
                 if isMovable {
                     ForEach(Self.moveChoices, id: \.title) { choice in
-                        Button(choice.title) { context.moves.move(entry.path, choice.dayOffset) }
+                        Button(choice.title) { context.moves.move(entry.path, choice.dayOffset, .latestMove) }
                     }
                 }
             }

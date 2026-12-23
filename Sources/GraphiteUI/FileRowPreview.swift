@@ -6,8 +6,8 @@
  *              one: the note as the reading view draws it, a picture, or the file's name and kind for any other file.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -24,8 +24,9 @@ enum FileRowPreviewContent {
     /// The preview of `path`: the card a link to it shows, without a card's header and buttons.
     static func load(path: VaultPath, reading: LinkPreviewReading?) async -> FileRowPreviewContent {
         guard let reading else { return .nameOnly }
-        // A wikilink by its whole path, from the vault's root: no folder is searched from, whichever folder the file is in.
-        let request = LinkPreviewRequest(target: path.rawValue, isWiki: true, sourceNote: .root, anchor: .zero, trigger: .press, source: .reading)
+        // A link by its whole path, from the vault's root: no folder is searched from, whichever folder the file is in.
+        let request = LinkPreviewRequest(target: WikiLinkResolver.markdownTarget(for: path), isWiki: false, sourceNote: .root,
+                                         anchor: .zero, trigger: .press, source: .reading)
         guard let content = await reading.content(for: request), content.path == path else { return .nameOnly }
         return .page(content, root: reading.vault.root, textSize: reading.configuration.textSize)
     }

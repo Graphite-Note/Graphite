@@ -402,6 +402,8 @@ struct PDFMarkupToolMenu: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .accessibilityLabel("Markup Tools")
+        // A pane that opens narrow never shows the Sign menu, which reads the signatures kept otherwise.
+        .onAppear { signatureStore?.loadIfNeeded() }
     }
 
     /// The marks in the saved colours, which recolour the selected mark while one is, and its Remove.

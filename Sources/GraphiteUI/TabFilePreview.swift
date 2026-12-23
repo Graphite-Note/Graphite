@@ -6,8 +6,8 @@
  *              Page Preview's card shows it, or the file's name and kind, so the person sees what the menu acts on.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -35,11 +35,6 @@ struct TabFilePreview: View {
         case .markdown, .image: return true
         case .pdf, .media, .base, .canvas, .other: return false
         }
-    }
-
-    /// The link that names the file, as an absolute Wikilink names it: the vault path, without `.md` for a note.
-    static func linkTarget(for path: VaultPath) -> String {
-        DocumentKind(path: path) == .markdown ? (path.rawValue as NSString).deletingPathExtension : path.rawValue
     }
 
     var body: some View {
@@ -90,7 +85,8 @@ struct TabFilePreview: View {
     /// The file as an embed of it reads, built off the main actor; nil when no vault is open or the file reads as none.
     static func content(of path: VaultPath, reading: LinkPreviewReading?) async -> TabFilePreviewContent? {
         guard let reading else { return nil }
-        let block = try? await reading.vault.embedPreview(of: linkTarget(for: path), isWiki: true, from: path, // Unreadable: no content.
+        let target = WikiLinkResolver.markdownTarget(for: path)
+        let block = try? await reading.vault.embedPreview(of: target, isWiki: false, from: path, // Unreadable: no content.
                                                           configuration: reading.configuration)
         guard let content = block.flatMap(LinkPreviewContent.init(embedPreview:)) else { return nil }
         return TabFilePreviewContent(blocks: content.blocks, root: reading.vault.root, textSize: reading.configuration.textSize)

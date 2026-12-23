@@ -104,6 +104,48 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertEqual(zipArchive.entry(named: "same.bin")?.uncompressedByteCount, 3)
     }
 
+    func testANameWindowsWroteInTheIBMCharacterSetIsReadWithItsAccents() throws {
+        // `é` is 0x82, `ö` 0x94 and `ß` 0xE1 there; none of these names is valid UTF-8.
+        var archiveBytes = archiveWith(entries: [(name: "R?sum?.md", contents: [1], compression: .stored), (name: "Gr?!e.md", contents: [2], compression: .stored)])
+        for index in archiveBytes.indices {
+            if archiveBytes[index] == UInt8(ascii: "?") { archiveBytes[index] = archiveBytes[index - 1] == UInt8(ascii: "r") ? 0x94 : 0x82 }
+            if archiveBytes[index] == UInt8(ascii: "!") { archiveBytes[index] = 0xE1 }
+        }
+        let zipArchive = try archive(archiveBytes)
+        XCTAssertEqual(zipArchive.entries.map(\.name), ["Résumé.md", "Größe.md"])
+        XCTAssertEqual(try zipArchive.contents(ofEntryNamed: "Größe.md"), [2])
+    }
+
+    func testASymbolicLinkIsToldFromAFileByItsMode() throws {
+        var archiveBytes = singleEntryArchive(contents: Array("../Other.md".utf8), compression: .stored)
+        let entryOffset = firstDirectoryEntryOffset(of: archiveBytes)
+        write(0o120755 << 16, byteCount: 4, into: &archiveBytes, at: entryOffset + 38)
+        XCTAssertFalse(try archive(archiveBytes).entries[0].isSymbolicLink, "Windows keeps no file mode there.")
+        write(3 << 8 | 20, byteCount: 2, into: &archiveBytes, at: entryOffset + 4)
+        XCTAssertTrue(try archive(archiveBytes).entries[0].isSymbolicLink)
+        write(0o100644 << 16, byteCount: 4, into: &archiveBytes, at: entryOffset + 38)
+        XCTAssertFalse(try archive(archiveBytes).entries[0].isSymbolicLink)
+    }
+
+    func testAnEntrysTimeIsReadFromTheFormatsFieldsAndFromTheExtraOnes() throws {
+        func date(time: UInt16, day: UInt16, extraFields: [UInt8] = []) throws -> Date? {
+            extraFields.withUnsafeBytes { fields in ZipEntryTime(time: time, day: day, extraFields: fields) }
+                .date(in: try XCTUnwrap(TimeZone(identifier: "UTC")))
+        }
+        // 4 March 2021, 10:20:30.
+        let day = UInt16(41 << 9 | 3 << 5 | 4), time = UInt16(10 << 11 | 20 << 5 | 15)
+        XCTAssertEqual(try date(time: time, day: day), Date(timeIntervalSince1970: 1_614_853_230))
+        // 1,600,000,001 seconds, after another field; then the Finder's own field.
+        let seconds: [UInt8] = [0x01, 0x10, 0x5E, 0x5F]
+        XCTAssertEqual(try date(time: time, day: day, extraFields: [0x75, 0x78, 1, 0, 9, 0x55, 0x54, 5, 0, 1] + seconds),
+                       Date(timeIntervalSince1970: 1_600_000_001))
+        XCTAssertEqual(try date(time: time, day: day, extraFields: [0x55, 0x58, 8, 0, 0, 0, 0, 0] + seconds), Date(timeIntervalSince1970: 1_600_000_001))
+        XCTAssertEqual(try date(time: time, day: day, extraFields: [0x55, 0x54, 200, 0, 1]), Date(timeIntervalSince1970: 1_614_853_230),
+                       "A field cut off is left out.")
+        XCTAssertNil(try date(time: 0, day: 0), "No month and no day.")
+        XCTAssertNil(try date(time: 0, day: 0x21), "The format's first moment stands for no time.")
+    }
+
     func testAMissingEntryIsReportedByName() throws {
         let zipArchive = try archive(singleEntryArchive(contents: [1], compression: .stored))
         XCTAssertNil(zipArchive.entry(named: "absent.bin"))

@@ -20,7 +20,7 @@ final class VaultURIParameterPrecedenceTests: XCTestCase {
 
     func testAnEmptyFirstOccurrenceStillWinsAndReadsAsMissing() throws {
         XCTAssertEqual(try uri("graphite://open?file=&file=Later"), VaultURI(vault: nil, action: .open(file: nil, path: nil)))
-        XCTAssertNil(try uri("graphite://read?file=&file=Later"), "Reading needs a file, and the empty first one is the file.")
+        XCTAssertEqual(try uri("graphite://search?query=&query=later"), VaultURI(vault: nil, action: .search(query: "")))
     }
 
     func testAPluginActionKeepsEachSpellingOfARepeatedNameAsItsOwnParameterAndTheFirstOfEachExactSpelling() throws {

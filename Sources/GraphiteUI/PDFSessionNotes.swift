@@ -6,8 +6,8 @@
  *              ordinary edit that saving replays and one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -37,6 +37,7 @@ extension PDFSession {
     /// Puts `next` in the place of a note on the page, or deletes it (with another application's popup) when `next` is nil, as one step named
     /// `actionName` ("Edit Note", "Move Note", "Recolor Note", "Delete Note").
     func changeNote(_ annotation: PDFAnnotation, on page: PDFPage, to next: PDFNote?, actionName: String) throws {
+        guard let (annotation, page) = annotationNow(annotation, on: page) else { return }
         let pageIndex = document.index(for: page)
         guard pageIndex != NSNotFound, let previous = PDFNote(annotation: annotation) else { return }
         // Read again, an unnamed note of another application gets a new name each time: compared without it.

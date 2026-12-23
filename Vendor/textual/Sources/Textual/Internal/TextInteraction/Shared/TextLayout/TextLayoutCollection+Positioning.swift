@@ -210,7 +210,8 @@
         guard
           let position = self.position(
             at: position.indexPath.layout - 1,
-            localCharacterIndex: previousLayout.attributedString.length - 1
+            // Graphite patch 53: from its end, or a last word of one letter is passed over.
+            localCharacterIndex: previousLayout.attributedString.length
           )
         else {
           return nil

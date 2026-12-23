@@ -5,8 +5,8 @@
  * Description: Settings > Appearance > Font: Obsidian's font settings, stored in the vault's appearance.json, and the pages that choose a font family.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 21/12/2026
+ * Version: 0.9
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -195,7 +195,7 @@ struct FontFamilyPickerPage: View {
     private var shownFamilies: [String] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return families }
-        return families.filter { family in family.localizedCaseInsensitiveContains(query) }
+        return families.filter { family in family.containsSearchText(query) }
     }
 
     var body: some View {

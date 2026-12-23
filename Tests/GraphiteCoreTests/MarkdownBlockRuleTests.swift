@@ -5,8 +5,8 @@
  * Description: The reading-view and Live Preview rules Core decides: footnotes, heading links, callouts, embeds, block identifiers, reference links, raw HTML.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -267,7 +267,7 @@ final class MarkdownBlockRuleTests: XCTestCase {
             ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: false, paletteHexByName: [:])
         }
         XCTAssertEqual(prepared("a <!-- hidden --> b"), "a  b")
-        XCTAssertEqual(prepared("x\n<!--\nmany\nlines\n-->\ny"), "x\n\ny")
+        XCTAssertEqual(NotePreviewDocument.blocks(from: "x\n<!--\nmany\nlines\n-->\ny"), [.markdown("x\n\ny")], "Over several lines it goes with the blocks in it.")
         XCTAssertEqual(prepared("line one<br>line two<br/>three<BR />four"),
                        "line one\(ReadingMarkers.lineBreakMarker)line two\(ReadingMarkers.lineBreakMarker)three\(ReadingMarkers.lineBreakMarker)four")
         XCTAssertEqual(prepared("H<sub>2</sub>O and E=mc<sup>2</sup>"), "H\u{2082}O and E=mc\u{00B2}")
@@ -314,22 +314,23 @@ final class MarkdownBlockRuleTests: XCTestCase {
 
     func testCalloutsWithTheSameTypeAndTitleAreCountedInOrder() {
         let text = "> [!question]- Answer\n> one\n\n> [!question]- Answer\n> two\n\n> [!tip]- Answer\n> x\n\n> [!question]- Answer\n> three\n"
-        let occurrences = ReadAloudFolding.calloutOccurrences(in: text)
+        let occurrences = CalloutFoldKeys.calloutOccurrences(in: text)
         let starts = text.components(separatedBy: "\n").reduce(into: (offsets: [Int](), location: 0)) { result, line in
             if line.hasPrefix("> [!") { result.offsets.append(result.location) }
             result.location += line.utf16.count + 1
         }.offsets
         XCTAssertEqual(starts.map { occurrences[$0] }, [0, 1, 0, 2])
-        XCTAssertEqual(ReadAloudFolding.calloutKey(type: "question", title: "Answer"), "question|Answer")
-        XCTAssertEqual(ReadAloudFolding.calloutKey(type: "question", title: "Answer", occurrence: 2), "question|Answer|2")
+        XCTAssertEqual(CalloutFoldKeys.calloutKey(type: "question", title: "Answer"), "question|Answer")
+        XCTAssertEqual(CalloutFoldKeys.calloutKey(type: "question", title: "Answer", occurrence: 2), "question|Answer|2")
     }
 
     func testOpeningOneOfSeveralEqualCalloutsHidesTheOthersOnly() {
         let text = "> [!question]- Answer\n> one\n\n> [!question]- Answer\n> two\n"
-        let expansion = [ReadAloudFolding.calloutKey(type: "question", title: "Answer", occurrence: 1): true]
-        let hidden = ReadAloudFolding.hiddenRanges(in: text, foldedKeys: [], calloutExpansion: expansion, device: .ipad)
-        XCTAssertEqual(hidden.count, 1)
-        XCTAssertTrue((text as NSString).substring(with: hidden[0]).contains("one"), "The first is still folded.")
-        XCTAssertFalse((text as NSString).substring(with: hidden[0]).contains("two"), "The second was opened.")
+        let expansion = [CalloutFoldKeys.calloutKey(type: "question", title: "Answer", occurrence: 1): true]
+        let source = text as NSString
+        XCTAssertEqual(CalloutFoldKeys.collapsedCalloutKeys(hiding: source.range(of: "one").location, in: text, calloutExpansion: expansion, device: .ipad),
+                       ["question|Answer"], "The first is still folded.")
+        XCTAssertEqual(CalloutFoldKeys.collapsedCalloutKeys(hiding: source.range(of: "two").location, in: text, calloutExpansion: expansion, device: .ipad),
+                       [], "The second was opened.")
     }
 }

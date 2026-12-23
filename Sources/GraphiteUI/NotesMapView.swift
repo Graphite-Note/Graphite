@@ -306,12 +306,32 @@ struct NotesMapView {
         } else if noteAnnotations.count == 1, let onlyNote = noteAnnotations.first {
             mapView.setRegion(MKCoordinateRegion(center: onlyNote.coordinate, latitudinalMeters: Self.singleNoteSpan, longitudinalMeters: Self.singleNoteSpan), animated: false)
         } else {
-            let notesRectangle = noteAnnotations.reduce(MKMapRect.null) { rectangle, annotation in
-                rectangle.union(MKMapRect(origin: MKMapPoint(annotation.coordinate), size: MKMapSize(width: 0, height: 0)))
-            }
+            let notesRectangle = MKMapRect(framing: noteAnnotations.map(\.coordinate), smallestSpan: Self.singleNoteSpan)
             mapView.setVisibleMapRect(notesRectangle, edgePadding: Self.framingInsets, animated: false)
         }
         coordinator.placedFitRequest = fitRequest
+    }
+}
+
+extension MKMapRect {
+    /// The narrowest rectangle around every place, null without one: it leaves out the widest stretch of the globe without a
+    /// place, so places on both sides of the 180th meridian (Fiji and Samoa) are framed across it.
+    /// - Parameter smallestSpan: The least width and height, in meters: MapKit zooms in as far as it goes on a rectangle
+    ///   without a size, such as one of several notes at one place.
+    init(framing coordinates: [CLLocationCoordinate2D], smallestSpan: CLLocationDistance = 0) {
+        let points = coordinates.map(MKMapPoint.init)
+        let horizontals = points.map(\.x).sorted(), verticals = points.map(\.y)
+        guard var west = horizontals.first, var east = horizontals.last, let north = verticals.min(), let south = verticals.max() else {
+            self = .null
+            return
+        }
+        let worldWidth = MKMapSize.world.width
+        for (gapStart, gapEnd) in zip(horizontals, horizontals.dropFirst()) where gapStart + worldWidth - gapEnd < east - west {
+            (west, east) = (gapEnd, gapStart + worldWidth)
+        }
+        let framed = MKMapRect(x: west, y: north, width: east - west, height: south - north)
+        let smallest = MKMapPointsPerMeterAtLatitude(coordinates[0].latitude) * smallestSpan
+        self = framed.insetBy(dx: -max(0, smallest - framed.width) / 2, dy: -max(0, smallest - framed.height) / 2)
     }
 }
 

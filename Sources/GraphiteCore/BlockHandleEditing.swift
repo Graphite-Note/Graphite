@@ -7,7 +7,7 @@
  *              delete or turn one into another kind, as Markdown only.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 22/12/2026
  */
 
@@ -114,11 +114,11 @@ public enum BlockHandleEditing {
         var remaining = fencingCode(leftUnderAListAt: unit.range.location + leftSeparator.utf16.count, in: withoutBlock, takingOut: unit.range, of: text)
         // A place below the block moves by what was taken out above it.
         let shiftedDestination = destination > unit.range.location ? destination - text.length + remaining.length : destination
-        if block.kind == .listItem { remaining = fencingCode(at: shiftedDestination, in: remaining) }
         let lineBreak = lineBreak(of: text)
+        if block.kind == .listItem { remaining = fencingCode(at: shiftedDestination, in: remaining, lineBreak: lineBreak) }
         let moved = codeInAListItem(block, text: unit.blockText, in: text) ?? (block, unit.blockText)
         let blockText = block.kind == .listItem ? reindented(unit.blockText, at: shiftedDestination, in: remaining)
-            : indentedForItsPlace(moved.block, text: moved.blockText, at: shiftedDestination, in: remaining)
+            : indentedForItsPlace(moved.block, text: moved.blockText, at: shiftedDestination, in: remaining, lineBreak: lineBreak)
         let firstLine = line(at: 0, in: blockText as NSString)
         if shiftedDestination >= remaining.length {
             // At the end: the note's text up to its last block, the separation, the block, then
@@ -128,7 +128,8 @@ public enum BlockHandleEditing {
                 : lineBreak + separator(unit.separator, between: line(at: core.length, in: remaining), and: firstLine, lineBreak: lineBreak)
             let ending = text.substring(from: NSMaxRange(trimmed(NSRange(location: 0, length: text.length), in: text)))
             let result = remaining.substring(to: core.length) + lead + blockText + ending
-            return smallestEdit(from: text, to: result as NSString, selectionAfter: NSRange(location: core.length + lead.utf16.count, length: 0))
+            return edit(from: text, to: result as NSString, moving: block, from: unit.range.location + leftSeparator.utf16.count,
+                        to: NSRange(location: core.length + lead.utf16.count, length: blockText.utf16.count))
         }
         // Dropped right under a line of text, as between two list items, a paragraph would go on with that line.
         let leadingSeparator = touchesText(aboveLineAt: shiftedDestination, in: remaining)
@@ -137,7 +138,9 @@ public enum BlockHandleEditing {
         let movedText = leadingSeparator + blockText + lineBreak
             + separator(unit.separator, between: lastLine, and: line(at: shiftedDestination, in: remaining), lineBreak: lineBreak)
         let result = remaining.replacingCharacters(in: NSRange(location: shiftedDestination, length: 0), with: movedText) as NSString
-        return smallestEdit(from: text, to: result, selectionAfter: NSRange(location: shiftedDestination + leadingSeparator.utf16.count, length: 0))
+        let oldPlace = unit.range.location + leftSeparator.utf16.count + (destination > unit.range.location ? 0 : movedText.utf16.count)
+        return edit(from: text, to: result, moving: block, from: oldPlace,
+                    to: NSRange(location: shiftedDestination + leadingSeparator.utf16.count, length: blockText.utf16.count))
     }
 
     /// The blank lines between two lines a move brings together: those the block had, or one where the lower line would
@@ -274,7 +277,9 @@ public enum BlockHandleEditing {
         let withCodeFenced = fencingCode(leftUnderAListAt: unit.range.location + leftSeparator.utf16.count, in: withoutBlock, takingOut: unit.range, of: text)
         if withCodeFenced != withoutBlock,
            let edit = smallestEdit(from: text, to: withCodeFenced, selectionAfter: NSRange(location: cursor, length: 0)) { return edit }
-        return MarkdownTextEdit(range: unit.range, replacement: leftSeparator, selectionAfter: NSRange(location: cursor, length: 0))
+        let edit = MarkdownTextEdit(range: unit.range, replacement: leftSeparator, selectionAfter: NSRange(location: cursor, length: 0))
+        // The items after a deleted one move up a number, as when it is deleted with the keyboard.
+        return block.kind == .listItem ? MarkdownEditing.renumberingListsBeside(edit, in: text, tabSize: 4) : edit
     }
 
     /// Makes the block's lines a note callout, as Obsidian writes one: `> [!note]` above them,
@@ -282,8 +287,9 @@ public enum BlockHandleEditing {
     public static func turningIntoCallout(_ block: HandleBlock, in text: NSString) -> MarkdownTextEdit {
         let lineBreak = lineBreak(of: text)
         let range = rangeBeforeIdentifier(of: block, in: text)
-        let lines = text.substring(with: range).components(separatedBy: lineBreak)
-        let callout = (["> [!note]"] + lines.map { line in line.isEmpty ? ">" : "> " + line }).joined(separator: lineBreak)
+        // Split at the line feed alone, so every line keeps the break it has: a Windows note can hold lines that end in one.
+        let lines = text.substring(with: range).components(separatedBy: "\n")
+        let callout = "> [!note]" + lineBreak + lines.map { line in (line.isEmpty || line == "\r" ? ">" : "> ") + line }.joined(separator: "\n")
         let end = NSMaxRange(block.range), nextLine = NSMaxRange(text.lineRange(for: block.range))
         if nextLine < text.length, line(at: nextLine, in: text).hasPrefix(">") {
             let identifier = text.substring(with: NSRange(location: NSMaxRange(range), length: end - NSMaxRange(range)))

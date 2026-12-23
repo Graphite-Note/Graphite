@@ -5,8 +5,8 @@
  * Description: Tests of a row above the header, moving any row or column by any number of places, and clearing, deleting, copying and pasting a table's cells.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -57,7 +57,7 @@ final class MarkdownTableRangeEditingTests: XCTestCase {
     func testARowAboveTheHeaderOfATableWithoutOuterPipesKeepsTheTable() throws {
         let source = "a | b\n--|--\n1 | 2\n"
         let edited = try XCTUnwrap(MarkdownTableEditing.insertingRowAboveHeader(in: source))
-        XCTAssertEqual(edited, "|  |  |\n--|--\n| a | b\n| 1 | 2\n")
+        XCTAssertEqual(edited, "|  |  |\n| --|-- |\n| a | b\n| 1 | 2\n")
         XCTAssertEqual(MarkdownTable.parse(edited)?.rows.map { row in row.map(\.source) }, [["", ""], ["a", "b"], ["1", "2"]])
         let block = try XCTUnwrap(LivePreviewBlockScanner.blocks(in: edited as NSString).first)
         XCTAssertEqual(block.markdown + "\n", edited, "Every row is still part of the table drawn.")

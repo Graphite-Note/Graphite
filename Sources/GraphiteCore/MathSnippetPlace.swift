@@ -96,6 +96,10 @@ public struct MathSnippetPlace: Equatable, Sendable {
         return false
     }
 
+    /// Whether `selection`, which ends at the cursor, begins where it ends: from the text before a formula into it, a
+    /// command around the selection would take the formula's `$` with it.
+    func holdsAll(of selection: NSRange) -> Bool { formulaRange.map { formula in formula.location <= selection.location } ?? true }
+
     /// Whether the innermost macro around the cursor is one a snippet asks to be in.
     func isDirectlyInside(macros: [LaTeXMacroScope]) -> Bool {
         for enclosure in enclosures {

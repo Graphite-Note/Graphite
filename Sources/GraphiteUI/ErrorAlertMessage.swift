@@ -5,8 +5,8 @@
  * Description: The message an alert shows for an error, and none for a task that was only cancelled (HUNT-332).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -20,6 +20,14 @@ extension Error {
         if let cocoaError = self as? CocoaError, cocoaError.code == .userCancelled { return true }
         return false
     }
+
+    /// The words an alert shows for the error, without their full stop, to stand in brackets inside a longer sentence.
+    var reasonInsideASentence: String {
+        var message: String?
+        message.report(self)
+        guard let message else { return "the work was stopped" }
+        return message.hasSuffix(".") ? String(message.dropLast()) : message
+    }
 }
 
 extension Optional where Wrapped == String {
@@ -30,5 +38,26 @@ extension Optional where Wrapped == String {
     mutating func report(_ error: any Error) {
         guard !error.isCancellation else { return }
         self = error.localizedDescription
+    }
+}
+
+/// The message left by a look at an open document's file that failed, as while the file is deleted. Once the file is found
+/// again as the document has it (Undo, a branch switched back), nothing else would take the message away: there is
+/// nothing to read again and nothing to save.
+struct FailedFileCheck {
+    private var message: String?
+
+    mutating func report(_ error: any Error, in shownMessage: inout String?) {
+        guard !error.isCancellation else { return }
+        shownMessage.report(error)
+        message = shownMessage
+    }
+
+    /// The file was found as the document has it.
+    /// - Returns: Whether `shownMessage` is the check's and goes; one about anything else stays. The caller takes it away:
+    ///   handed over to be changed, it would count as changed at every check and draw the document's view again.
+    mutating func end(whileShowing shownMessage: String?) -> Bool {
+        defer { message = nil }
+        return message != nil && shownMessage == message
     }
 }

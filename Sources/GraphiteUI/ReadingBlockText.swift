@@ -7,8 +7,8 @@
  *              breaks, links to notes, footnote numbers, reference links, tasks and callout fold keys.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/11/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -59,7 +59,7 @@ enum ReadingBlockText {
             let linkRange = NSRange(location: link.location - paddingLength, length: link.length)
             guard NSMaxRange(linkRange) <= earliestReplacedLocation, linkRange.location >= 0, NSMaxRange(linkRange) <= projected.length,
                   let destinationRange = notePathDestinationRange(of: link, in: projected, linkRange: linkRange) else { continue }
-            let target = GraphiteOpenLink.markdownLinkTarget(destination: link.target)
+            let target = LinkLocator.markdownLinkTarget(destination: link.target)
             projected.replaceCharacters(in: destinationRange, with: GraphiteOpenLink.markdownDestination(target: target, isWiki: false))
             earliestReplacedLocation = linkRange.location
         }
@@ -85,7 +85,7 @@ struct RenderedBlockNoteReading: Equatable {
     let lineOffsets: RenderedBlockLineOffsets
     let footnoteReferences: [FootnoteReference]
     let referenceDefinitions: [ReferenceLinkDefinitions.Definition]
-    /// The position among callouts of the same type and title (`ReadAloudFolding.calloutOccurrences`)
+    /// The position among callouts of the same type and title (`CalloutFoldKeys.calloutOccurrences`)
     /// of the callout whose header line starts at an offset of `sourceMarkdown`.
     let calloutOccurrencesByLineStart: [Int: Int]
 
@@ -242,7 +242,7 @@ struct NoteReadingSnapshot {
     init(noteText: String) {
         footnoteReferences = noteText.contains("[^") || noteText.contains("^[") ? Footnotes.referenceNumbers(in: noteText) : []
         referenceDefinitions = ReferenceLinkDefinitions.definitions(in: noteText)
-        calloutOccurrencesByLineStart = noteText.contains("[!") ? ReadAloudFolding.calloutOccurrences(in: noteText) : [:]
+        calloutOccurrencesByLineStart = noteText.contains("[!") ? CalloutFoldKeys.calloutOccurrences(in: noteText) : [:]
     }
 }
 
@@ -252,7 +252,7 @@ final class NoteReadingSnapshots {
     private var recent: [(text: String, snapshot: NoteReadingSnapshot)] = []
 
     func snapshot(for noteText: String) -> NoteReadingSnapshot {
-        if let known = recent.first(where: { entry in entry.text == noteText }) { return known.snapshot }
+        if let known = recent.first(where: { entry in entry.text.isExactly(noteText) }) { return known.snapshot }
         let snapshot = NoteReadingSnapshot(noteText: noteText)
         recent.insert((noteText, snapshot), at: 0)
         if recent.count > 2 { recent.removeLast() }
@@ -269,21 +269,6 @@ final class NoteReadingSnapshots {
         guard range.location >= 0, linesRange.length <= range.length, NSMaxRange(linesRange) <= text.length,
               text.substring(with: linesRange) == lines else { return nil }
         return latest.snapshot
-    }
-}
-
-extension LivePreviewBlock {
-    /// The part of a Read Aloud highlight, a range of the note, that lies in this block, as a range of
-    /// its `markdown`; nil when none does. Offsets are counted from where the block starts in the note
-    /// now, `blockStart` (its view stays while typing above moves it), and through the block's lines as
-    /// the note has them, so a Windows note's "\r\n" breaks, which `markdown` writes as one, do not shift it.
-    func readingRange(ofNoteRange highlight: NSRange, blockStart: Int) -> NSRange? {
-        let overlap = NSIntersectionRange(highlight, NSRange(location: blockStart, length: range.length))
-        guard overlap.length > 0 else { return nil }
-        let lineOffsets = RenderedBlockLineOffsets(markdown: markdown, sourceLines: sourceLines)
-        let start = lineOffsets.markdownOffset(ofSourceOffset: overlap.location - blockStart)
-        let end = lineOffsets.markdownOffset(ofSourceOffset: NSMaxRange(overlap) - blockStart)
-        return end > start ? NSRange(location: start, length: end - start) : nil
     }
 }
 

@@ -6,8 +6,8 @@
  *              base's rows.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -130,6 +130,44 @@ final class BaseDocumentModelRollupsTests: XCTestCase {
             try await index.refresh(paths: [coursePath], root: vault)
             await model.followVaultChange(to: 2, change: BaseContentChange(version: 2, paths: [coursePath]))
             XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("B27"))], formula)
+        }
+    }
+
+    /// HUNT-1482: names count whatever their capitals, so a base that writes `File.size` or `Today()` is worked out again
+    /// when a note is saved or the day changes, as one that writes them Obsidian's way.
+    func testABaseThatWritesNamesWithOtherCapitalsRunsAgainToo() async throws {
+        let coursePath = try VaultPath("Courses/VLSI 3.md"), notePath = try VaultPath("Notes/Mention.md")
+        func model(showing formula: String) -> BaseDocumentModel {
+            let yaml = "filters: type == \"course\"\nformulas:\n  shown: '\(formula)'\nviews:\n  - type: table\n    order:\n      - formula.shown\n"
+            return BaseDocumentModel(source: .inline(yaml), contextPath: notePath, store: store, index: index)
+        }
+        func saveCourse(_ text: String) async throws {
+            try text.write(to: vault.appendingPathComponent(coursePath.rawValue), atomically: true, encoding: .utf8)
+            try await index.refresh(paths: [coursePath], root: vault)
+        }
+        let courseText = "---\ntype: course\n---\n", longerText = courseText + "A line more.\n"
+        for formula in ["file.size", "File.size", "file.Size"] {
+            try await saveCourse(courseText)
+            let model = model(showing: formula)
+            await model.followVaultChange(to: 1, change: nil)
+            XCTAssertEqual(model.result?.rows.first?.cells, [.value(.number(Double(courseText.utf8.count)))], formula)
+
+            try await saveCourse(longerText)
+            await model.followVaultChange(to: 2, change: BaseContentChange(version: 2, paths: [coursePath]))
+            XCTAssertEqual(model.result?.rows.first?.cells, [.value(.number(Double(longerText.utf8.count)))], formula)
+        }
+
+        let calendar = BaseDateFormatting.displayCalendar
+        let evening = try XCTUnwrap(CalendarDay(year: 2026, month: 12, day: 21).startDate(in: calendar))
+        let nextMorning = try XCTUnwrap(CalendarDay(year: 2026, month: 12, day: 22).startDate(in: calendar))
+        for formula in ["Today().format(\"YYYY-MM-DD\")", "NOW().format(\"YYYY-MM-DD\")"] {
+            let model = model(showing: formula)
+            model.currentDate = { evening }
+            await model.reload()
+            XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("2026-12-21"))], formula)
+            model.currentDate = { nextMorning }
+            await model.followDay()
+            XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("2026-12-22"))], formula)
         }
     }
 

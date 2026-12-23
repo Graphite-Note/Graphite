@@ -6,8 +6,8 @@
  *              stop a zip bomb, and never writing outside that folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -79,6 +79,8 @@ public struct UnpackedArchive: Sendable, Equatable {
             case damaged
             /// Another entry already took its name, or a folder of it (names differ only in capitals on most Macs).
             case nameTaken
+            /// It is a symbolic link, whose bytes are only the path of another file.
+            case symbolicLink
             /// The device refused to write it, such as when it is full.
             case notWritten
         }
@@ -113,6 +115,8 @@ public enum ZipArchiveUnpacking {
         // Of two entries with one name the later is read, as `ZipArchive` and Python's `zipfile` read them.
         for entry in reader.entries.reversed() where plannedNames.insert(entry.name).inserted {
             switch ArchiveEntryPath.placement(ofEntryNamed: entry.name) {
+            // Written as a file, a link would be a note that holds a path.
+            case .file where entry.isSymbolicLink: leftOutEntries.append(UnpackedArchive.LeftOutEntry(name: entry.name, reason: .symbolicLink))
             case .file(let components): plannedFiles.append((entry, components))
             case .refused: leftOutEntries.append(UnpackedArchive.LeftOutEntry(name: entry.name, reason: .pathOutsideArchive))
             case .folder, .skipped: continue
@@ -186,8 +190,15 @@ public enum ZipArchiveUnpacking {
             }
         }
         try? handle.close() // Every piece was handed over already; a close that fails loses nothing written.
-        if reason != nil { try? fileManager.removeItem(at: location) } // A leftover piece is in a temporary folder the caller removes.
-        return reason
+        guard reason == nil else {
+            try? fileManager.removeItem(at: location) // A leftover piece is in a temporary folder the caller removes.
+            return reason
+        }
+        // The copy into the vault keeps it: a note would otherwise seem to have been changed on the day of the import.
+        if let modificationDate = entry.modificationDate {
+            try? fileManager.setAttributes([.modificationDate: modificationDate], ofItemAtPath: location.path) // The contents are there without it.
+        }
+        return nil
     }
 
     private static func reason(for error: ZipArchiveError) -> UnpackedArchive.LeftOutEntry.Reason {

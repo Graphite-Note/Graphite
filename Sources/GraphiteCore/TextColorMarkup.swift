@@ -5,8 +5,8 @@
  * Description: Reads and removes text colour written with the Colors plugin's syntax, `~={#e93147}text=~`.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -31,6 +31,7 @@ public struct TextColorSection: Equatable, Sendable {
 /// for notes written with a name.
 public enum TextColorMarkup {
     private static let openingMarkerPattern = TextColorMarkupPattern.openingMarkerPattern.compiled()
+    private static let openingMarkerInLinkPattern = TextColorMarkupPattern.openingMarkerInLinkPattern.compiled()
     private static let hexPattern = "^#?(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
 
     /// Canonical hex for a hex literal, or nil for anything else.
@@ -102,10 +103,16 @@ public enum TextColorMarkup {
     }
 
     /// `text` with each `~={token}` turned into a space, which heading links compare without (the colour's hex is no
-    /// part of a heading's name).
+    /// part of a heading's name). A link to such a heading holds a space for the `#`, `~={ D9730D}`, as a link cannot hold it.
     public static func openingMarkersAsSpaces(in text: String) -> String {
         guard text.contains("~={") else { return text }
-        return openingMarkerPattern.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: " ")
+        return openingMarkerInLinkPattern.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: " ")
+    }
+
+    /// A heading's or link's text without its colours' marks, for a list that shows plain text.
+    static func withoutMarkers(in text: String) -> String {
+        guard text.contains("~={") else { return text }
+        return openingMarkersAsSpaces(in: text).replacingOccurrences(of: "=~", with: "")
     }
 
     // MARK: Removing color
@@ -437,6 +444,7 @@ public enum TextColorMarkup {
 /// The constant patterns of `TextColorMarkup`; `StaticPatternTests` compiles every case.
 enum TextColorMarkupPattern: String, StaticPatternSet {
     case openingMarkerPattern = #"~=\{([^}\s]+)\}"#
+    case openingMarkerInLinkPattern = #"~=\{\s?[^}\s]+\}"#
     case tableRowLinePattern = #"^\s*\|"#
     case cellBorderPattern = #"(?<!\\)\|"#
 }

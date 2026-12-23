@@ -6,8 +6,8 @@
  *              entries the slash commands list, drawn from the same entries.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 14/12/2026
+ * Version: 0.11
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -255,7 +255,10 @@ enum EditorContextMenuContent {
         guard checksHighlight else { return .submenu(highlightColorTitle, "highlighter", colorEntries) }
         let noteState = actions.noteState()
         let isInHighlight = HighlightColorEditing.highlight(around: noteState.selection, in: noteState.text) != nil
-        let removeEntry = EditorContextMenuEntry.action("Remove Highlight", "xmark.circle", isEnabled: isInHighlight) { actions.run(.highlight) }
+        let removeEntry = EditorContextMenuEntry.action("Remove Highlight", "xmark.circle", isEnabled: isInHighlight) {
+            // Not the Highlight command, which would highlight the other pieces of a selection of several.
+            applying(actions) { text, selection in MarkdownEditing.togglingWrap("==", in: text, selection: selection) }
+        }
         return .submenu(highlightColorTitle, "highlighter", [.group(colorEntries), .group([removeEntry])])
     }
 

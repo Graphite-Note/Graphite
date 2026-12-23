@@ -6,8 +6,8 @@
  *              it knows under another name, and declarations that last to the end of a group.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -19,7 +19,7 @@ final class LaTeXCompatibilityTests: XCTestCase {
     }
 
     func testCommandsKnownUnderAnotherNameAreRenamed() {
-        assertRewrites(#"\boldsymbol{x} + \pmb{y}"#, to: #"\bm{x} + \bm{y}"#)
+        assertRewrites(#"\boldsymbol{x} + \pmb{y}"#, to: #"\boldsymbol{x} + \pmb{y}"#)
         assertRewrites(#"\lvert x \rvert \lVert y \rVert"#, to: #"\vert x \vert \Vert y \Vert"#)
         assertRewrites(#"\left\lvert x \right\rvert"#, to: #"\left\vert x \right\vert"#)
         assertRewrites(#"\mathscr{L}"#, to: #"\mathcal{L}"#)
@@ -33,7 +33,7 @@ final class LaTeXCompatibilityTests: XCTestCase {
 
     func testMathInsideTextIsMath() {
         assertRewrites(#"\text{if $x_1 > 0$, else}"#, to: #"{\text{if }{x_1 > 0}\text{, else}}"#)
-        assertRewrites(#"\mbox{$\boldsymbol{x}$ is {big}}"#, to: #"{{\bm{x}}\text{ is {big}}}"#)
+        assertRewrites(#"\mbox{$\boldsymbol{x}$ is {big}}"#, to: #"{{\boldsymbol{x}}\text{ is {big}}}"#)
         assertRewrites(#"\text{costs \$5}"#, to: #"\text{costs \$5}"#)
         // Without a second `$`, or with braces across one, it stays as written.
         assertRewrites(#"\text{a $ b}"#, to: #"\text{a $ b}"#)
@@ -64,7 +64,7 @@ final class LaTeXCompatibilityTests: XCTestCase {
 
     func testCommandsWithLettersAfterThemAreNotJoined() {
         assertRewrites(#"\leqslant x"#, to: #"\leqslant x"#)
-        assertRewrites(#"\boldsymbol x"#, to: #"\bm x"#)
+        assertRewrites(#"\boldsymbol x"#, to: #"\boldsymbol x"#)
     }
 
     func testDotsAreLowOrCenteredByWhatComesNext() {
@@ -336,8 +336,8 @@ final class LaTeXCompatibilityTests: XCTestCase {
         assertRewrites(#"\smash[b]{x_1}+\smash{y}+\smash[c]{z}"#, to: #"{x_1}+{y}+[c]{z}"#)
     }
 
-    func testStarredOperatorNamesAreLeftForTheTypesetter() {
+    func testOperatorNamesAreLeftForTheTypesetter() {
         assertRewrites(#"\operatorname*{max}_x"#, to: #"\operatorname*{max}_x"#)
-        assertRewrites(#"\operatorname{tr}"#, to: #"\mathrm{tr}"#)
+        assertRewrites(#"\operatorname{tr}"#, to: #"\operatorname{tr}"#)
     }
 }

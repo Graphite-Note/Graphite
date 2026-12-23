@@ -5,8 +5,8 @@
  * Description: The Keyboard Shortcuts page's sections and rows, built from the vault's table when the page shows them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -64,10 +64,10 @@ struct KeyboardShortcutsPageContent {
     }
 
     static func row(_ row: KeyboardShortcutRow, matches query: String) -> Bool {
-        if row.title.localizedStandardContains(query) { return true }
+        if row.title.containsSearchText(query) { return true }
         let compactQuery = query.replacingOccurrences(of: " ", with: "")
         return row.combinations.contains { combination in
-            combination.symbols.localizedCaseInsensitiveContains(compactQuery) || combination.spokenName.localizedStandardContains(query)
+            combination.symbols.containsSearchText(compactQuery) || combination.spokenName.containsSearchText(query)
         }
     }
 

@@ -47,24 +47,49 @@ struct BasePropertyChoice: Identifiable, Hashable {
     }
 }
 
+extension BasePropertyIdentifier {
+    /// Equal for two spellings of one note property: a base finds a note's property whatever its capitals (`BaseFileRecord`).
+    var ignoringCapitals: BasePropertyIdentifier {
+        guard case .note(let name) = self else { return self }
+        return .note(name.folding(options: .caseInsensitive, locale: nil))
+    }
+}
+
+extension [BasePropertyChoice] {
+    /// The choice of a property a base names, which it may write with other capitals than the notes.
+    func choice(of property: BasePropertyIdentifier) -> BasePropertyChoice? {
+        if let sameSpelling = first(where: { choice in choice.property == property }) { return sameSpelling }
+        let sought = property.ignoringCapitals
+        return first { choice in choice.property.ignoringCapitals == sought }
+    }
+}
+
 /// Builds the choices of a base's pickers from what the base and the vault know.
 enum BasePropertyCatalog {
     /// The file's properties a person filters, sorts or shows by, in Obsidian's order.
     static let fileProperties: [String] = ["name", "folder", "tags", "ctime", "mtime", "ext", "size", "path", "links", "backlinks"]
+
+    /// `properties` with each note property once, whatever its capitals: spelled as in `ownSpellings`, the first there
+    /// first, or as it comes first in the list.
+    static func onePerProperty(_ properties: [BasePropertyIdentifier], spelledAs ownSpellings: [BasePropertyIdentifier]) -> [BasePropertyIdentifier] {
+        let spellings = Dictionary(ownSpellings.map { property in (property.ignoringCapitals, property) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<BasePropertyIdentifier>()
+        return properties.compactMap { property in
+            let key = property.ignoringCapitals
+            return seen.insert(key).inserted ? spellings[key] ?? property : nil
+        }
+    }
 
     /// - Parameters:
     ///   - noteNames: Note property names, from the vault and from the base's notes.
     ///   - declaredTypes: The vault's property types.
     ///   - definition: The base, for its formulas, its column names and the properties its views already show.
     static func choices(noteNames: [String], declaredTypes: [String: PropertyType], definition: BaseDefinition?) -> [BasePropertyChoice] {
-        var seen = Set<BasePropertyIdentifier>()
-        var properties: [BasePropertyIdentifier] = []
-        func add(_ property: BasePropertyIdentifier) { if seen.insert(property).inserted { properties.append(property) } }
         let sortedNames = noteNames.sorted { leftName, rightName in leftName.localizedStandardCompare(rightName) == .orderedAscending }
-        sortedNames.map(BasePropertyIdentifier.note).forEach(add)
-        definition?.views.flatMap(\.order).filter { property in if case .note = property { true } else { false } }.forEach(add)
-        fileProperties.map(BasePropertyIdentifier.file).forEach(add)
-        definition?.formulas.map { formula in BasePropertyIdentifier.formula(formula.name) }.forEach(add)
+        let shownNoteProperties = definition?.views.flatMap(\.order).filter { property in if case .note = property { true } else { false } } ?? []
+        let properties = onePerProperty(sortedNames.map(BasePropertyIdentifier.note) + shownNoteProperties
+            + fileProperties.map(BasePropertyIdentifier.file)
+            + (definition?.formulas.map { formula in BasePropertyIdentifier.formula(formula.name) } ?? []), spelledAs: shownNoteProperties)
         let foldedTypes = Dictionary(declaredTypes.map { name, type in (name.lowercased(), type) }, uniquingKeysWith: { firstType, _ in firstType })
         return properties.map { property in
             choice(for: property, declaredType: declaredTypes[property.name] ?? foldedTypes[property.name.lowercased()], definition: definition)
@@ -103,13 +128,14 @@ enum BasePropertyCatalog {
     /// the recent ones first, then each section in order.
     static func listed(_ choices: [BasePropertyChoice], searchText: String, recent: [BasePropertyIdentifier],
                        excluding excluded: Set<BasePropertyIdentifier> = []) -> BasePropertyListing {
-        let available = choices.filter { choice in !excluded.contains(choice.property) }
+        let excluded = Set(excluded.map(\.ignoringCapitals))
+        let available = choices.filter { choice in !excluded.contains(choice.property.ignoringCapitals) }
         let query = searchText.trimmingCharacters(in: .whitespaces)
         let matching = query.isEmpty ? available : available.filter { choice in
             choice.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
                 || choice.property.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }
-        let recentChoices = query.isEmpty ? recent.compactMap { property in available.first { choice in choice.property == property } } : []
+        let recentChoices = query.isEmpty ? recent.compactMap { property in available.choice(of: property) } : []
         let sections = BasePropertyChoice.Section.allCases.compactMap { section -> (BasePropertyChoice.Section, [BasePropertyChoice])? in
             let sectionChoices = matching.filter { choice in choice.section == section }
             return sectionChoices.isEmpty ? nil : (section, sectionChoices)

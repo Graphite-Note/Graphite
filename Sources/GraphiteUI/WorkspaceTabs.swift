@@ -5,8 +5,8 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.39
- * Date: 22/12/2026
+ * Version: 0.40
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -207,10 +207,14 @@ extension WorkspaceModel {
 
     var activeDocument: TabDocument { document(for: activeTabID ?? layout.activeTab.id) }
 
-    /// What opening a file on the other side is called: that side is on the left while
-    /// the right side is focused.
+    /// What opening a file on the other side is called: that side is on the left while the right side is focused, and above
+    /// or below in a split one above the other. A second side opened again goes where the last one was.
     var openOnOtherSideTitle: String {
-        layout.isSplit && layout.groups.last?.id == layout.focusedGroupID ? "Open to the Left" : "Open to the Right"
+        let opensInFirstSide = layout.isSplit && layout.groups.last?.id == layout.focusedGroupID
+        return switch layout.splitDirection {
+        case .sideBySide: opensInFirstSide ? "Open to the Left" : "Open to the Right"
+        case .aboveAndBelow: opensInFirstSide ? "Open Above" : "Open Below"
+        }
     }
 
     /// Whether files offer to open on the other side of a split: not on a phone, which never shows one (the file would
@@ -269,6 +273,12 @@ extension WorkspaceModel {
     func saveChange(in session: MarkdownSession) async throws {
         guard !session.isEditorAttached || openMarkdownSession(at: session.path) !== session else { return }
         try await session.save()
+    }
+
+    /// Saves what was read for a while and then put into a note: another note can have opened in its tab meanwhile, and
+    /// nothing else saves the one it was read for.
+    func saveInsertion(in session: MarkdownSession) async {
+        do { try await saveChange(in: session) } catch { errorMessage.report(error) }
     }
 
     // MARK: Switching
@@ -343,6 +353,17 @@ extension WorkspaceModel {
     func moveTab(_ tabID: UUID, toGroup groupID: UUID, at position: Int) {
         layout.moveTab(tabID, toGroup: groupID, at: position)
         closeOtherTabsOfItsSide(showingTheFileOf: tabID)
+    }
+
+    /// Moves a tab to the place of another, as a card dropped on another in the tab overview. The tab in use, and the tab
+    /// each side shows, stay so.
+    func moveTab(_ tabID: UUID, toPlaceOf targetTabID: UUID) {
+        let focusedTabID = layout.activeTab.id
+        layout.moveTab(tabID, toPlaceOf: targetTabID)
+        let shownTabIDs = layout.groups.map(\.activeTabID)
+        closeOtherTabsOfItsSide(showingTheFileOf: tabID)
+        for shownTabID in shownTabIDs { layout.activateWithoutFocus(tabID: shownTabID) }
+        layout.focus(tabID: focusedTabID)
     }
 
     // MARK: Closing

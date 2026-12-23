@@ -135,5 +135,16 @@ final class LivePreviewHTMLColorSpanTests: XCTestCase {
         let dates = try XCTUnwrap(drawn.range(of: "dates"))
         XCTAssertNotNil(drawn[dates][RoundedRunBackgroundAttribute.self])
     }
+
+    func testAMarkWithABackgroundIsDrawnInItWithItsTagsHidden() {
+        let highlighted = "Some <mark style=\"background: #ff5582;\">pink words</mark> here\n"
+        let source = highlighted as NSString
+        let textStorage = styled(highlighted)
+        XCTAssertEqual(textStorage.attribute(.backgroundColor, at: source.range(of: "pink").location, effectiveRange: nil) as? NSColor,
+                       NSColor.noteBackground(hex: "#ff5582"))
+        XCTAssertEqual(textStorage.attribute(.foregroundColor, at: source.range(of: "<mark").location, effectiveRange: nil) as? NSColor, .clear)
+        XCTAssertEqual(textStorage.attribute(.foregroundColor, at: source.range(of: "</mark>").location, effectiveRange: nil) as? NSColor, .clear)
+        XCTAssertTrue(MarkdownBlockContextCheckpoints().mayContainColorMarker(in: textStorage, source: source))
+    }
 }
 #endif

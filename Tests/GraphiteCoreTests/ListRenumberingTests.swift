@@ -5,8 +5,8 @@
  * Description: Numbered lists counted again after Tab, Shift-Tab, moved lines, deleted items and pasted lines, in the same edit, as Obsidian's smart lists do.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -106,6 +106,48 @@ final class ListRenumberingTests: XCTestCase {
         let edit = MarkdownEditing.renumberingLists(replacing: range, with: "1. new\n", in: list(names) as NSString, tabSize: 4)
         XCTAssertEqual(applying(edit, to: list(names)), list([names[0], "new"] + names[1...]), "9 becomes 10.")
         XCTAssertEqual(renumbered(replacing: "2. item 2\n", with: "", in: list(names)), list([names[0]] + names[2...]), "10 becomes 9.")
+    }
+
+    /// The rest of a nested list stood with its old number, `2.`, below the text of the item moved out: read as Markdown,
+    /// it was no list any more but part of that text.
+    func testShiftTabOnAnItemOfSeveralLinesStartsTheListLeftBelowItAtOne() {
+        for quote in ["", "> "] {
+            let list = "- s\n\t1. a\n\t\tmore\n\t2. b\n\t3. c".components(separatedBy: "\n").map { line in quote + line }.joined(separator: "\n")
+            XCTAssertEqual(applying(MarkdownEditing.outdenting(in: list as NSString, selection: location(of: "a", in: list), indentUnit: "\t"), to: list),
+                           ["- s", "1. a", "\tmore", "\t1. b", "\t2. c"].map { line in quote + line }.joined(separator: "\n"))
+        }
+    }
+
+    /// Homework numbered from 5 on purpose was counted from 1 when the item above it, or its text, was moved.
+    func testANestedListKeepsTheNumberItStartsWith() {
+        func moved(_ fragment: String, out: Bool, in list: String) -> String? {
+            let selection = location(of: fragment, in: list)
+            return applying(out ? MarkdownEditing.outdenting(in: list as NSString, selection: selection, indentUnit: "\t")
+                : MarkdownEditing.indenting(in: list as NSString, selection: selection, indentUnit: "\t"), to: list)
+        }
+        XCTAssertEqual(moved("text", out: false, in: "- a\ntext\n\t5. b\n\t6. c"), "- a\n\ttext\n\t5. b\n\t6. c")
+        XCTAssertEqual(moved("a", out: false, in: "1. x\n2. a\n\tmore\n\t5. b\n\t6. c\n3. d"), "1. x\n\t1. a\n\t\tmore\n\t\t5. b\n\t\t6. c\n2. d")
+        XCTAssertEqual(moved("a", out: false, in: "- x\r\n- a\r\n\t0. b\r\n\t1. c"), "- x\r\n\t- a\r\n\t\t0. b\r\n\t\t1. c")
+        XCTAssertEqual(moved("a", out: true, in: "- s\n\t5. a\n\t\tmore\n\t6. b\n\t7. c"), "- s\n5. a\n\tmore\n\t5. b\n\t6. c", "What is left still starts at 5.")
+        XCTAssertEqual(moved("a", out: true, in: "- s\n\t1. a\n\t1. b\n\t1. c"), "- s\n1. a\n\t1. b\n\t1. c", "Numbered alike.")
+        XCTAssertEqual(moved("b", out: false, in: "5. a\n6. b\n7. c"), "5. a\n\t1. b\n6. c")
+    }
+
+    func testAnItemsFurtherLinesDoNotEndItsList() {
+        let alike = "1. a\n   more\n1. b\n   more\n1. c\n   more\n1. d"
+        XCTAssertNil(renumbered(replacing: "1. b\n   more\n", with: "", in: alike), "A list numbered all alike stays as written.")
+        XCTAssertEqual(renumbered(replacing: "\n2. b", with: "", in: "1. a\n2. b\n   more\n3. c\n4. d"), "1. a\n   more\n2. c\n3. d")
+        XCTAssertNil(renumbered(replacing: "text", with: "te\n    xt", in: "1. a\n\n    text\n    2. b"), "A list written after a paragraph keeps its number.")
+    }
+
+    /// A `>` between two items of a callout's list ended the list, so the items below it kept their numbers.
+    func testAListInAQuotePartedByBlankLinesIsOneList() {
+        for newline in ["\n", "\r\n"] {
+            let list = ["> 1. a", ">    more", ">", "> 2. b", "> ", "> 3. c", ">", "> 4. d"].joined(separator: newline)
+            XCTAssertEqual(renumbered(replacing: "> 2. b" + newline + "> " + newline, with: "", in: list),
+                           ["> 1. a", ">    more", ">", "> 2. c", ">", "> 3. d"].joined(separator: newline))
+        }
+        XCTAssertNil(renumbered(replacing: "> > 2. b\n", with: "", in: "> > 1. a\n> > 2. b\n>\n> > 3. c"), "The line between ends the inner quote.")
     }
 
     func testNumbersInCodeAndPropertiesAreText() {

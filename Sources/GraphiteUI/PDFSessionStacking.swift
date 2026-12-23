@@ -7,8 +7,8 @@
  *              a point.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -202,9 +202,7 @@ extension PDFSession {
     /// The annotation of the selected text box, for Arrange.
     func annotation(of selection: PDFTextBoxSelection) -> (PDFAnnotation, PDFPage)? {
         guard let page = selection.page.page, page.document === document,
-              let annotation = page.annotations.first(where: { annotation in
-                  annotation.type == PDFTextBox.annotationTypeName && annotation.persistentName == selection.boxName
-              }) else { return nil }
+              let annotation = selection.annotation(on: page) else { return nil }
         return (annotation, page)
     }
 

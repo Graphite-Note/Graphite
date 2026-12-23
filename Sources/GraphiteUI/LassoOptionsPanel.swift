@@ -6,8 +6,8 @@
  *              the kinds it takes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -41,7 +41,7 @@ struct LassoOptionsPanel: View {
             VStack(spacing: 0) {
                 let shown = Self.shownKinds(offersTextBoxes: offersTextBoxes)
                 ForEach(shown) { kind in
-                    kindToggle(kind)
+                    kindToggle(kind, shownKinds: shown)
                     if kind != shown.last { Divider() }
                 }
             }
@@ -71,14 +71,14 @@ struct LassoOptionsPanel: View {
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
-    private func kindToggle(_ kind: LassoSelectionKinds.Kind) -> some View {
-        let kinds = kinds
+    private func kindToggle(_ kind: LassoSelectionKinds.Kind, shownKinds: [LassoSelectionKinds.Kind]) -> some View {
+        let kinds = kinds.effective(among: shownKinds)
         return Toggle(isOn: Binding(get: { kinds.includes(kind) },
-                                    set: { included in storedKinds = kinds.setting(kind, included: included).rawValue })) {
+                                    set: { included in storedKinds = kinds.setting(kind, included: included, shownKinds: shownKinds).rawValue })) {
             Label(kind.title, systemImage: kind.symbolName)
         }
         // The last kind on stays on: the lasso always takes something.
-        .disabled(kinds.includes(kind) && !kinds.canExclude(kind))
+        .disabled(kinds.includes(kind) && !kinds.canExclude(kind, shownKinds: shownKinds))
         .padding(.vertical, 8)
     }
 }

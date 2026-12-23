@@ -30,6 +30,14 @@ final class LinkGraphTests: XCTestCase {
         XCTAssertNil(graph.linkCounts["Orphan.md"])
     }
 
+    func testANoteStillToBeMadeIsOneNodeHoweverItsLinksAreWritten() {
+        let graph = LinkGraph.build(files: [path("Lecture.md"), path("Sampling.md")], links: [],
+                                    unresolvedLinks: [(path("Lecture.md"), "New idea.md"), (path("Sampling.md"), "New idea"),
+                                                      (path("Sampling.md"), "new idea.MD"), (path("Sampling.md"), "Figure.png")], tags: [])
+        XCTAssertEqual(graph.nodes.map(\.id), ["Lecture.md", "Sampling.md", "New idea", "Figure.png"])
+        XCTAssertEqual(graph.linkCounts["New idea"], 2, "A Markdown link writes the ending and a wikilink does not.")
+    }
+
     func testFiltersAsObsidiansGraphDoes() {
         let graph = sampleGraph()
         XCTAssertEqual(graph.filtered(by: GraphFilterOptions()).nodes.map(\.id), ["Lecture.md", "Sampling.md", "Orphan.md", "Deep/Far.md"],

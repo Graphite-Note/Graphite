@@ -5,8 +5,8 @@
  * Description: Reads PencilKit strokes as geometry that other formats can store.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 13/11/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 import CoreGraphics
 import PencilKit
@@ -102,6 +102,40 @@ public enum PencilStrokeSampler {
         #endif
         let maskPath = usesEvenOddRule ? mask.cgPath.normalized(using: .evenOdd) : mask.cgPath
         return maskPath.copy(using: &transform)
+    }
+
+    /// Whether a stroke shows ink within `reach` of a point of the drawing: as wide as it is drawn, and not where the
+    /// pixel eraser took it.
+    public static func showsInk(of stroke: PKStroke, within reach: CGFloat, of drawingPoint: CGPoint) -> Bool {
+        let isNearStroke = centerLineSamples(of: stroke).contains { sample in
+            hypot(sample.point.x - drawingPoint.x, sample.point.y - drawingPoint.y) <= CGFloat(sample.width) / 2 + reach
+        }
+        return isNearStroke && isVisible(stroke, within: reach, of: drawingPoint)
+    }
+
+    /// Whether the pixel eraser left any of the paper within `reach` of a point of the drawing to the stroke.
+    public static func isVisible(_ stroke: PKStroke, within reach: CGFloat, of drawingPoint: CGPoint) -> Bool {
+        guard let visibleArea = visibleArea(of: stroke) else { return true }
+        let reachedArea = CGPath(ellipseIn: CGRect(x: drawingPoint.x - reach, y: drawingPoint.y - reach, width: reach * 2, height: reach * 2), transform: nil)
+        return visibleArea.contains(drawingPoint, using: .winding) || visibleArea.intersects(reachedArea, using: .winding)
+    }
+
+    /// Those of a stroke's `points`, in drawing coordinates, where it still shows. The pixel eraser leaves each piece of a
+    /// stroke the whole path, so without this a scribble or a loop over the empty paper of an erased part takes what is left
+    /// elsewhere, and one over the rest does not. When none of them shows, because the piece is shorter than the points are
+    /// apart or lies beside the center line, the points of the center line whose ink reaches into it; none for a stroke that
+    /// shows no ink at all.
+    public static func visiblePoints(among points: [CGPoint], of stroke: PKStroke) -> [CGPoint] {
+        guard let visibleArea = visibleArea(of: stroke) else { return points }
+        let visiblePoints = points.filter { point in visibleArea.contains(point, using: .winding) }
+        guard visiblePoints.isEmpty else { return visiblePoints }
+        let areaBounds = visibleArea.boundingBoxOfPath
+        return centerLineSamples(of: stroke).filter { sample in
+            // At least as wide as the samples are apart, so that none lies between two of them.
+            let reach = max(CGFloat(sample.width), sampleSpacing) / 2
+            let inkBounds = CGRect(origin: sample.point, size: .zero).insetBy(dx: -reach, dy: -reach)
+            return areaBounds.intersects(inkBounds) && visibleArea.intersects(CGPath(ellipseIn: inkBounds, transform: nil), using: .winding)
+        }.map(\.point)
     }
 
     /// The whole center line in drawing coordinates, erased parts included, each sample as wide as PencilKit draws

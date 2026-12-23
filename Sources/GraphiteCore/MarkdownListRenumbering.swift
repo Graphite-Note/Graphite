@@ -5,8 +5,8 @@
  * Description: Numbered list items counted again after Tab, Shift-Tab, a moved line, a deleted item or pasted lines, as Obsidian's smart lists count them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -16,14 +16,18 @@ extension MarkdownEditing {
     /// both back together: Tab on `2.` of `1. 2. 3.` gives a nested `1.` and turns `3.` into
     /// `2.`, Shift-Tab gives it back, and a line moved to the top of a list takes its first
     /// number. Each numbered item touched, and the one after them, takes the number after the
-    /// item above it at its level; an item that starts a nested list counts from 1; the first
-    /// item of a list takes the list's smallest number. The siblings after a renumbered item
+    /// item above it at its level; an item that starts a nested list counts from 1, and one that
+    /// started its list before the move keeps its number; the first item of a list takes the
+    /// list's smallest number. The siblings after a renumbered item
     /// follow. A list numbered all alike, such as every item `1.`, is left as written, and so
     /// are a list right after the edit that no item precedes, and lines of code and properties,
     /// whose numbers are part of their text.
-    static func renumberingLists(after edit: MarkdownTextEdit, in text: NSString, tabSize: Int) -> MarkdownTextEdit {
+    /// - Parameter movesItemsWithTheirText: Whether the edited lines are items with the lines of text that belong to them, as
+    ///   Tab moves them: a list right below such a line is then nested in the item, not one written after a paragraph.
+    static func renumberingLists(after edit: MarkdownTextEdit, in text: NSString, tabSize: Int, movesItemsWithTheirText: Bool = false) -> MarkdownTextEdit {
         guard NSMaxRange(edit.range) <= text.length else { return edit }
         var renumbering = ListRenumbering(text: text, edit: edit, tabSize: tabSize)
+        if movesItemsWithTheirText { renumbering.textBeforeMove = text }
         renumbering.run()
         return renumbering.combinedEdit(of: edit, in: text)
     }
@@ -48,6 +52,65 @@ extension MarkdownEditing {
     }
 }
 
+extension MarkdownEditing {
+    /// `renumberingLists(after:in:tabSize:)` for an edit that puts lines beside a list or takes them from it; an edit with
+    /// no list around it keeps the numbers of its own lines.
+    static func renumberingListsBeside(_ edit: MarkdownTextEdit, in text: NSString, tabSize: Int) -> MarkdownTextEdit {
+        var renumbering = ListRenumbering(text: text, edit: edit, tabSize: tabSize)
+        guard renumbering.touchesAList else { return edit }
+        renumbering.run()
+        return renumbering.combinedEdit(of: edit, in: text)
+    }
+
+    /// `text`, which was already changed at `places`, with the numbered lists there counted again, and `selection` where it
+    /// then is. Lists elsewhere, also between two places, keep their numbers.
+    static func countingLists(at places: [ListCountingPlace], in text: NSString, selection: NSRange, tabSize: Int) -> (text: NSString, selection: NSRange) {
+        var countedText = text, selection = selection
+        var ranges = places.map(\.range)
+        for (index, place) in places.enumerated() {
+            let unchanged = MarkdownTextEdit(range: ranges[index], replacement: countedText.substring(with: ranges[index]), selectionAfter: selection)
+            var renumbering = ListRenumbering(text: countedText, edit: unchanged, tabSize: tabSize)
+            guard renumbering.touchesAList else { continue }
+            if place.countsItemBelow { renumbering.takeInItemBelow() }
+            renumbering.otherPlaces = ranges
+            renumbering.run()
+            countedText = renumbering.working
+            selection = NSRange(location: renumbering.selectionStart, length: max(0, renumbering.selectionEnd - renumbering.selectionStart))
+            ranges = renumbering.otherPlaces
+        }
+        return (countedText, selection)
+    }
+
+    /// One edit that turns `text` into `editedText`: the part between what they share at the start, up to `prefixLimit`, and
+    /// at the end. It never cuts an emoji in two.
+    static func edit(turning text: NSString, into editedText: NSString, prefixLimit: Int, selectionAfter: NSRange) -> MarkdownTextEdit {
+        let sharedLength = min(text.length, editedText.length)
+        var prefix = 0
+        while prefix < min(sharedLength, prefixLimit), text.character(at: prefix) == editedText.character(at: prefix) { prefix += 1 }
+        if prefix > 0, UTF16.isLeadSurrogate(text.character(at: prefix - 1)) { prefix -= 1 }
+        var suffix = 0
+        while suffix < sharedLength - prefix,
+              text.character(at: text.length - 1 - suffix) == editedText.character(at: editedText.length - 1 - suffix) { suffix += 1 }
+        if suffix > 0, UTF16.isTrailSurrogate(text.character(at: text.length - suffix)) { suffix -= 1 }
+        return MarkdownTextEdit(range: NSRange(location: prefix, length: text.length - prefix - suffix),
+                                replacement: editedText.substring(with: NSRange(location: prefix, length: editedText.length - prefix - suffix)),
+                                selectionAfter: selectionAfter)
+    }
+}
+
+/// A place of a changed text whose numbered list is to be counted again.
+struct ListCountingPlace {
+    /// What was written there; empty where text was taken out.
+    var range: NSRange
+    /// Whether the item below may start its list and then take the list's smallest number: where an item was moved from,
+    /// so a list whose first item went further down still starts with that item's number.
+    var countsItemBelow = false
+}
+
+private extension MarkdownListSyntax.ListLine {
+    var quoteDepth: Int { quotePrefix.filter { character in character == ">" }.count }
+}
+
 /// One pass of `MarkdownEditing.renumberingLists(after:in:tabSize:)` over the edited text.
 private struct ListRenumbering {
     let working: NSMutableString
@@ -58,6 +121,13 @@ private struct ListRenumbering {
     var selectionStart: Int
     var selectionEnd: Int
     var hasChanged = false
+    /// Other places in the text, which move with it.
+    var otherPlaces: [NSRange] = []
+    /// The text before items moved in or out with their text, which has the same lines; nil for any other edit. Text among
+    /// the moved lines belongs to the item above it, also where it is no more indented than a list below it.
+    var textBeforeMove: NSString?
+    /// Where the line being counted starts in `textBeforeMove`.
+    private var lineStartBeforeMove = 0
     /// Items whose number is known to stay, each by its distance from the text's end, which a change above it leaves as
     /// it is: without them every item of a pasted list read the whole list again.
     private var settledItems: Set<Int> = []
@@ -80,9 +150,9 @@ private struct ListRenumbering {
     var touchesAList: Bool {
         func isInAList(_ lineRange: NSRange) -> Bool? {
             guard let line = MarkdownEditing.lineContents(in: working, range: lineRange).first?.content,
-                  !line.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+                  !MarkdownEditing.isBlankLine(line, inQuoteOfDepth: nil) else { return nil }
             // An indented line may continue an item.
-            return MarkdownListSyntax.listLine(line)?.isListItem == true || line.first == " " || line.first == "\t"
+            return MarkdownListSyntax.listLine(line)?.isListItem == true || isIndentedText(line)
         }
         var above = regionStart
         while above > 0 {
@@ -106,20 +176,57 @@ private struct ListRenumbering {
         return false
     }
 
+    /// Counts the first line with text after the edited ones as one of them.
+    mutating func takeInItemBelow() {
+        var location = regionEnd
+        if location > regionStart, location < working.length {
+            let lastLine = working.lineRange(for: NSRange(location: location, length: 0))
+            // The edit ends inside of a line, which is one of the edited lines.
+            if lastLine.location < location { location = NSMaxRange(lastLine) }
+        }
+        while location < working.length {
+            let lineRange = working.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(lineRange)
+            let line = MarkdownEditing.lineContents(in: working, range: lineRange).first?.content ?? ""
+            guard MarkdownEditing.isBlankLine(line, inQuoteOfDepth: nil) else {
+                regionEnd = location
+                return
+            }
+        }
+    }
+
+    /// The most lines of text looked through for the item below them, so Return in long indented code stays quick.
+    private static let maximumFurtherLines = 100
+
     /// Renumbers the items of the edited lines and the first item after them.
     mutating func run() {
         var location = regionStart
+        lineStartBeforeMove = regionStart
+        var furtherLineCount = 0
         while location < working.length {
             let line = MarkdownEditing.lineContents(in: working, range: working.lineRange(for: NSRange(location: location, length: 0))).first?.content ?? ""
             let isNumberedItem = numberedItem(atLineStart: location) != nil
             if codeTracker == nil, isNumberedItem { startTrackingCode(before: location) }
             let isCode = location < propertiesEnd || codeTracker?.isCodeLine(quotedLine: line) == true
-            // The first line with text after the edit may have lost or gained an item above; it is the last one read.
-            let isAfterEdit = location >= regionEnd && !line.trimmingCharacters(in: .whitespaces).isEmpty
+            // The first line with text after the edit may have lost or gained an item above; it is the last one read, but for
+            // more lines of an item, below which the next item stands.
+            let isAfterEdit = location >= regionEnd && !MarkdownEditing.isBlankLine(line, inQuoteOfDepth: nil)
             if isNumberedItem, !isCode, !settledItems.contains(working.length - location) { renumberItem(atLineStart: location, isAfterEdit: isAfterEdit) }
-            if isAfterEdit { break }
+            if isAfterEdit {
+                furtherLineCount += 1
+                if furtherLineCount > Self.maximumFurtherLines || !isIndentedText(line) { break }
+            }
             location = NSMaxRange(working.lineRange(for: NSRange(location: location, length: 0)))
+            if let textBeforeMove, lineStartBeforeMove < textBeforeMove.length {
+                lineStartBeforeMove = NSMaxRange(textBeforeMove.lineRange(for: NSRange(location: lineStartBeforeMove, length: 0)))
+            }
         }
+    }
+
+    /// Whether the line is indented text, no list item: another line of the item above it, or code.
+    private func isIndentedText(_ line: String) -> Bool {
+        let parsed = MarkdownListSyntax.listLine(line)
+        return parsed?.isListItem != true && leadingWidth(of: line, after: parsed?.quotePrefix ?? "") > 0
     }
 
     /// Reads the lines from the properties' end to `lineStart` for the fences they open.
@@ -144,12 +251,12 @@ private struct ListRenumbering {
         defer { settledItems.formUnion(countedItems.map { countedItem in working.length - countedItem }) }
         var previousNumber = expected
         var location = NSMaxRange(working.lineRange(for: NSRange(location: lineStart, length: 0)))
-        let width = MarkdownEditing.indentationWidth(item.indentation, tabSize: tabSize)
+        let width = MarkdownEditing.indentationWidth(item.indentation, tabSize: tabSize), quoteDepth = item.quoteDepth
         while location < working.length {
             let lineRange = working.lineRange(for: NSRange(location: location, length: 0))
             guard let line = MarkdownEditing.lineContents(in: working, range: lineRange).first?.content else { break }
             location = NSMaxRange(lineRange)
-            if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+            if MarkdownEditing.isBlankLine(line, inQuoteOfDepth: quoteDepth) { continue }
             let parsed = MarkdownListSyntax.listLine(line)
             guard (parsed?.quotePrefix ?? "") == item.quotePrefix else { break }
             guard let parsed, parsed.isListItem else {
@@ -175,13 +282,13 @@ private struct ListRenumbering {
                                                      in: working, tabSize: tabSize) {
             // `1. 1. 1.` is numbered alike on purpose; `1. 1. 2.`, after Shift-Tab, is not.
             let following = followingSiblings(after: lineStart, item: item, width: width)
-            let levelNumbers = precedingSiblingNumbers(before: lineStart, item: item, width: width) + [current] + following.map(\.number)
+            let levelNumbers = precedingSiblingNumbers(before: lineStart, item: item, width: width, in: working) + [current] + following.map(\.number)
             let isNumberedAlike = levelNumbers.count >= 3 && Set(levelNumbers).count == 1
             guard isNumberedAlike else { return above + 1 }
             settledItems.formUnion(following.map { sibling in working.length - sibling.lineStart })
             return nil
         }
-        if hasParentItem(above: lineStart, item: item, width: width) { return 1 }
+        if hasParentItem(above: lineStart, item: item, width: width) { return firstNumberOfNestedList(from: current, isAfterEdit: isAfterEdit) }
         // The list below the edited lines starts here, as it did before or because the items above it went.
         if isAfterEdit { return nil }
         let numbers = [current] + followingSiblings(after: lineStart, item: item, width: width).map(\.number)
@@ -189,17 +296,34 @@ private struct ListRenumbering {
         return numbers.min()
     }
 
+    /// The number for the item that starts a nested list, now `current`; nil to leave it and the items after it. A list
+    /// that starts at 5 still does when it moves whole, or when its first item moved out from above the others.
+    private func firstNumberOfNestedList(from current: Int, isAfterEdit: Bool) -> Int? {
+        var first = 1
+        if let textBeforeMove, let itemBefore = numberedItem(atLineStart: lineStartBeforeMove, in: textBeforeMove) {
+            let width = MarkdownEditing.indentationWidth(itemBefore.indentation, tabSize: tabSize)
+            let numbersAbove = precedingSiblingNumbers(before: lineStartBeforeMove, item: itemBefore, width: width, in: textBeforeMove)
+            guard let firstBefore = numbersAbove.last else { return nil }
+            if isAfterEdit { first = firstBefore }
+        }
+        return isAfterEdit && first == current ? nil : first
+    }
+
     /// Whether a list item less indented than `width` holds the item: it then starts a nested list.
     private func hasParentItem(above lineStart: Int, item: MarkdownListSyntax.ListLine, width: Int) -> Bool {
+        let quoteDepth = item.quoteDepth
         var location = lineStart
         while location > 0 {
             let lineRange = working.lineRange(for: NSRange(location: location - 1, length: 0))
             location = lineRange.location
             guard let line = MarkdownEditing.lineContents(in: working, range: lineRange).first?.content else { return false }
-            if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
-            guard let parsed = MarkdownListSyntax.listLine(line), parsed.quotePrefix == item.quotePrefix else { return false }
-            guard parsed.isListItem else {
-                if leadingWidth(of: line, after: item.quotePrefix) > width { continue }
+            if MarkdownEditing.isBlankLine(line, inQuoteOfDepth: quoteDepth) { continue }
+            let parsed = MarkdownListSyntax.listLine(line)
+            guard (parsed?.quotePrefix ?? "") == item.quotePrefix else { return false }
+            guard let parsed, parsed.isListItem else {
+                let textWidth = leadingWidth(of: line, after: item.quotePrefix)
+                let isMovedText = textBeforeMove != nil && textWidth > 0 && location >= regionStart && location < regionEnd
+                if textWidth > width || isMovedText { continue }
                 return false
             }
             let parentWidth = MarkdownEditing.indentationWidth(parsed.indentation, tabSize: tabSize)
@@ -209,18 +333,20 @@ private struct ListRenumbering {
         return false
     }
 
-    /// The numbers of the items before the one at `lineStart` at its level, the nearest first, up
+    /// The numbers of the items before the one at `lineStart` of `text` at its level, the nearest first, up
     /// to the list's start or the item holding them.
-    private func precedingSiblingNumbers(before lineStart: Int, item: MarkdownListSyntax.ListLine, width: Int) -> [Int] {
+    private func precedingSiblingNumbers(before lineStart: Int, item: MarkdownListSyntax.ListLine, width: Int, in text: NSString) -> [Int] {
         var numbers: [Int] = []
+        let quoteDepth = item.quoteDepth
         var location = lineStart
         while location > 0 {
-            let lineRange = working.lineRange(for: NSRange(location: location - 1, length: 0))
+            let lineRange = text.lineRange(for: NSRange(location: location - 1, length: 0))
             location = lineRange.location
-            guard let line = MarkdownEditing.lineContents(in: working, range: lineRange).first?.content else { break }
-            if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
-            guard let parsed = MarkdownListSyntax.listLine(line), parsed.quotePrefix == item.quotePrefix else { break }
-            guard parsed.isListItem else {
+            guard let line = MarkdownEditing.lineContents(in: text, range: lineRange).first?.content else { break }
+            if MarkdownEditing.isBlankLine(line, inQuoteOfDepth: quoteDepth) { continue }
+            let parsed = MarkdownListSyntax.listLine(line)
+            guard (parsed?.quotePrefix ?? "") == item.quotePrefix else { break }
+            guard let parsed, parsed.isListItem else {
                 if leadingWidth(of: line, after: item.quotePrefix) > width { continue }
                 break
             }
@@ -235,14 +361,16 @@ private struct ListRenumbering {
     /// The items after the one at `lineStart` at its level, up to the list's end.
     private func followingSiblings(after lineStart: Int, item: MarkdownListSyntax.ListLine, width: Int) -> [(number: Int, lineStart: Int)] {
         var siblings: [(number: Int, lineStart: Int)] = []
+        let quoteDepth = item.quoteDepth
         var location = NSMaxRange(working.lineRange(for: NSRange(location: lineStart, length: 0)))
         while location < working.length {
             let lineRange = working.lineRange(for: NSRange(location: location, length: 0))
             guard let line = MarkdownEditing.lineContents(in: working, range: lineRange).first?.content else { break }
             location = NSMaxRange(lineRange)
-            if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
-            guard let parsed = MarkdownListSyntax.listLine(line), parsed.quotePrefix == item.quotePrefix else { break }
-            guard parsed.isListItem else {
+            if MarkdownEditing.isBlankLine(line, inQuoteOfDepth: quoteDepth) { continue }
+            let parsed = MarkdownListSyntax.listLine(line)
+            guard (parsed?.quotePrefix ?? "") == item.quotePrefix else { break }
+            guard let parsed, parsed.isListItem else {
                 if leadingWidth(of: line, after: item.quotePrefix) > width { continue }
                 break
             }
@@ -254,9 +382,11 @@ private struct ListRenumbering {
         return siblings
     }
 
-    private func numberedItem(atLineStart lineStart: Int) -> MarkdownListSyntax.ListLine? {
-        let lineRange = working.lineRange(for: NSRange(location: lineStart, length: 0))
-        guard let line = MarkdownEditing.lineContents(in: working, range: lineRange).first?.content,
+    private func numberedItem(atLineStart lineStart: Int) -> MarkdownListSyntax.ListLine? { numberedItem(atLineStart: lineStart, in: working) }
+
+    private func numberedItem(atLineStart lineStart: Int, in text: NSString) -> MarkdownListSyntax.ListLine? {
+        let lineRange = text.lineRange(for: NSRange(location: lineStart, length: 0))
+        guard let line = MarkdownEditing.lineContents(in: text, range: lineRange).first?.content,
               let parsed = MarkdownListSyntax.listLine(line), parsed.isListItem, parsed.orderedNumber != nil else { return nil }
         return parsed
     }
@@ -275,9 +405,18 @@ private struct ListRenumbering {
         let marker = String(number) + String(delimiter)
         working.replaceCharacters(in: markerRange, with: marker)
         let lengthChange = marker.utf16.count - markerRange.length
-        if markerRange.location < selectionStart { selectionStart += lengthChange }
-        if markerRange.location < selectionEnd { selectionEnd += lengthChange }
-        if markerRange.location < regionEnd { regionEnd += lengthChange }
+        /// A place inside the old number stays inside the new one: moved by the whole change it left the text of a note
+        /// that starts with the item.
+        func moved(_ place: Int) -> Int {
+            place >= NSMaxRange(markerRange) ? place + lengthChange : min(place, markerRange.location + marker.utf16.count)
+        }
+        selectionStart = moved(selectionStart)
+        selectionEnd = moved(selectionEnd)
+        regionEnd = moved(regionEnd)
+        otherPlaces = otherPlaces.map { place in
+            let start = moved(place.location)
+            return NSRange(location: start, length: max(0, moved(NSMaxRange(place)) - start))
+        }
         hasChanged = true
     }
 
@@ -285,16 +424,7 @@ private struct ListRenumbering {
     /// share at the start and at the end.
     func combinedEdit(of edit: MarkdownTextEdit, in text: NSString) -> MarkdownTextEdit {
         guard hasChanged else { return edit }
-        let oldLength = text.length, newLength = working.length
-        var prefix = 0
-        let prefixLimit = min(oldLength, newLength, regionStart)
-        while prefix < prefixLimit, text.character(at: prefix) == working.character(at: prefix) { prefix += 1 }
-        var suffix = 0
-        while suffix < min(oldLength, newLength) - prefix,
-              text.character(at: oldLength - 1 - suffix) == working.character(at: newLength - 1 - suffix) { suffix += 1 }
-        let selection = NSRange(location: selectionStart, length: max(0, selectionEnd - selectionStart))
-        return MarkdownTextEdit(range: NSRange(location: prefix, length: oldLength - prefix - suffix),
-                                replacement: working.substring(with: NSRange(location: prefix, length: newLength - prefix - suffix)),
-                                selectionAfter: selection)
+        return MarkdownEditing.edit(turning: text, into: working, prefixLimit: regionStart,
+                                    selectionAfter: NSRange(location: selectionStart, length: max(0, selectionEnd - selectionStart)))
     }
 }

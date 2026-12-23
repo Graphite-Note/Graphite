@@ -6,8 +6,8 @@
  *              the note going on at the new place, and a session whose path another note's move took.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -25,14 +25,24 @@ extension MarkdownSession {
         }
     }
 
+    /// Where the note is, once a move of its file that is running is over: an attachment saved meanwhile for the old place
+    /// made the folder that had just moved again. After `longestWaitForMove` it is the old place all the same, as what was
+    /// pasted must not be lost.
+    func pathOnceMoved() async -> VaultPath {
+        _ = await moveHold?.waitForRelease(within: longestWaitForMove)
+        return filePathAfterMove ?? path
+    }
+
     // MARK: A move of the note's file
 
     static let stillMovingMessage = "This note is still being moved, so it cannot be saved yet. "
         + "What you typed is kept, and is saved once the move ends."
 
-    /// The session goes away as the move ends, with its text already in a copy (`EditDuringMove`).
-    func letGoAfterMove() {
+    /// The session goes away as the move ends, with its text already in a copy (`EditDuringMove`); the note's file is at
+    /// `newPath`, nil when it cannot be named there.
+    func letGoAfterMove(ofFileTo newPath: VaultPath?) {
         wasLeftBehindByMove = true
+        filePathAfterMove = newPath
     }
 
     /// Makes every save of this note wait for `moveHold`, which a move of its file holds until

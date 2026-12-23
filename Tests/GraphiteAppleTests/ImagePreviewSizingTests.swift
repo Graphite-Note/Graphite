@@ -51,6 +51,15 @@ final class ImagePreviewSizingTests: XCTestCase {
         XCTAssertEqual(image.height, 100)
     }
 
+    /// The formats Obsidian shows that Graphite once listed as plain files.
+    func testBitmapAVIFAndTIFFPicturesAreShown() async throws {
+        for (fileExtension, type) in [("bmp", UTType.bmp), ("avif", try XCTUnwrap(UTType("public.avif"))), ("tif", UTType.tiff)] {
+            let location = try writeImage(width: 200, height: 100, named: "Picture.\(fileExtension)", type: type)
+            let image = try await ImageFileService().displayImage(at: location, limit: PreviewPixelLimit(maximumPixelDimension: 100))
+            XCTAssertEqual(CGSize(width: image.width, height: image.height), CGSize(width: 100, height: 50), fileExtension)
+        }
+    }
+
     func testATallImageKeepsItsDisplayWidth() async throws {
         let location = try writeImage(width: 400, height: 800, named: "Tall.png", type: .png)
         let image = try await ImageFileService().displayImage(at: location, limit: PreviewPixelLimit(maximumPixelDimension: 2400, displayPixelWidth: 200))
@@ -58,11 +67,27 @@ final class ImagePreviewSizingTests: XCTestCase {
         XCTAssertEqual(image.height, 400)
     }
 
-    func testTheLongestSideStillBoundsAVeryTallImage() async throws {
+    /// A screenshot of a whole web page or chat was decoded with its long side at the limit of a photo's, which left its
+    /// width a fifth of the pixels it was shown with, and its text unreadable.
+    func testAVeryTallImageKeepsTheWidthItIsShownAt() async throws {
         let location = try writeImage(width: 200, height: 2000, named: "Strip.png", type: .png)
         let image = try await ImageFileService().displayImage(at: location, limit: PreviewPixelLimit(maximumPixelDimension: 1000, displayPixelWidth: 150))
-        XCTAssertEqual(image.height, 1000)
-        XCTAssertEqual(image.width, 100)
+        XCTAssertEqual(image.width, 150)
+        XCTAssertEqual(image.height, 1500)
+    }
+
+    func testAVeryTallImageTakesNoMorePixelsThanASquareOne() async throws {
+        let location = try writeImage(width: 200, height: 2000, named: "Long strip.png", type: .png)
+        let image = try await ImageFileService().displayImage(at: location, limit: PreviewPixelLimit(maximumPixelDimension: 100, displayPixelWidth: 150))
+        XCTAssertEqual(image.height, 316)
+        XCTAssertLessThanOrEqual(image.width * image.height, 100 * 102)
+        let limit = PreviewPixelLimit(maximumPixelDimension: 2400)
+        for (width, height) in [(1170.0, 12_000.0), (12_000, 1170), (1000, 2000), (1000, 3000), (1, 1_000_000)] {
+            let longestSide = Double(limit.longestPixelSide(forWidth: width, height: height))
+            XCTAssertLessThanOrEqual(longestSide * longestSide * min(width, height) / max(width, height), 2400 * 2400, "\(width) by \(height)")
+            XCTAssertLessThanOrEqual(Int(longestSide), PreviewPixelLimit.largestElongatedPixelDimension)
+        }
+        XCTAssertEqual(limit.longestPixelSide(forWidth: 1170, height: 12_000), 7686)
     }
 
     func testAnImageNarrowerThanItsDisplayWidthIsNotEnlarged() async throws {
@@ -99,7 +124,7 @@ final class ImagePreviewSizingTests: XCTestCase {
         let limit = PreviewPixelLimit(maximumPixelDimension: 2400, displayPixelWidth: 1520)
         XCTAssertEqual(limit.longestPixelSide(forWidth: 4032, height: 3024), 1520)
         XCTAssertEqual(limit.longestPixelSide(forWidth: 3024, height: 4032), 2027)
-        XCTAssertEqual(limit.longestPixelSide(forWidth: 1480, height: 6000), 2400)
+        XCTAssertEqual(limit.longestPixelSide(forWidth: 1480, height: 6000), 4832)
         XCTAssertEqual(limit.longestPixelSide(forWidth: 0, height: 100), 2400)
         XCTAssertEqual(limit.longestPixelSide(forWidth: .nan, height: 100), 2400)
         XCTAssertEqual(PreviewPixelLimit(maximumPixelDimension: 2400).longestPixelSide(forWidth: 4032, height: 3024), 2400)

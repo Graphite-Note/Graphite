@@ -124,27 +124,28 @@
             this.keymapEventHandlers = [];
         }
         register(modifiers, key, callback) {
-            const handler = { scope: this, modifiers: modifiers ? Keymap.normalizedModifiers(modifiers) : null, key: key ? key.toLowerCase() : null, func: callback };
+            const handler = { scope: this, modifiers: modifiers ? Keymap.normalizedModifiers(modifiers) : null, key: key || null, func: callback };
             this.keymapEventHandlers.push(handler);
             return handler;
         }
         unregister(handler) { this.keymapEventHandlers.remove(handler); }
         /// Obsidian's name for the scope's handlers (undocumented); Excalidraw puts its own first.
         get keys() { return this.keymapEventHandlers; }
+        /// Whether a handler used the key up, by returning false.
         handleKeyEvent(event) {
-            const modifiers = Keymap.modifiersOf(event);
-            for (const handler of this.keymapEventHandlers.slice().reverse()) {
-                const isKeyMatch = handler.key === null || handler.key === event.key.toLowerCase();
-                const isModifierMatch = handler.modifiers === null || handler.modifiers === modifiers;
-                if (isKeyMatch && isModifierMatch) {
-                    const outcome = handler.func(event, { modifiers, key: event.key, vkey: event.key });
-                    if (outcome === false) {
-                        event.preventDefault();
-                        return true;
-                    }
-                }
+            if (this.handleKey(event, Keymap.pressed(event)) !== false) return false;
+            event.preventDefault();
+            return true;
+        }
+        /// The first handler registered for the key answers it and no other does, as in Obsidian; only one for every key
+        /// lets the next see it, by returning nothing. A plugin that wants a key of a window's own puts its handler first.
+        handleKey(event, pressed) {
+            for (const handler of this.keymapEventHandlers) {
+                if (!Keymap.isMatch(handler, pressed)) continue;
+                const outcome = handler.func(event, pressed);
+                if (outcome !== undefined || handler.key !== null || handler.modifiers !== null) return outcome;
             }
-            return this.parent ? this.parent.handleKeyEvent(event) : false;
+            return this.parent ? this.parent.handleKey(event, pressed) : undefined;
         }
     }
 
@@ -152,8 +153,23 @@
         constructor() {
             this.scopes = [];
             this.rootScope = new Scope();
+            // The scope pushed last hears every key first: a field's suggestions before the window the field is in. With none
+            // pushed, a plugin's view hears the keys pressed in it (`View.scope`), and then the scope of the whole app.
+            // A key that chooses among Japanese or Chinese characters, or gives such typing up, belongs to the keyboard's own
+            // list. WebKit gives the Return that ends such typing after the typing ended, by the key code 229 alone.
+            globalScope.document.addEventListener('keydown', (event) => {
+                if (event.isComposing || event.keyCode === 229 || ['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
+                const scope = this.scopes.last() || this.scopeOfView(event.target) || this.rootScope;
+                if (scope.handleKeyEvent(event)) event.stopPropagation();
+            }, true);
         }
-        pushScope(scope) { this.scopes.push(scope); }
+        scopeOfView(element) {
+            const leaves = runtime.app && runtime.app.workspace ? runtime.app.workspace.pluginLeaves : [];
+            const leaf = leaves.find((candidate) => candidate.view.scope && candidate.view.containerEl.contains(element));
+            return leaf ? leaf.view.scope : null;
+        }
+        /// Many plugins push the scope of their suggestions again at every letter; it stays once.
+        pushScope(scope) { if (this.scopes.last() !== scope) this.scopes.push(scope); }
         popScope(scope) { this.scopes.remove(scope); }
         getRootScope() { return this.rootScope; }
         handleKeyEvent(event) {
@@ -173,19 +189,38 @@
         static normalizedModifiers(modifiers) {
             return modifiers.map((modifier) => (modifier === 'Mod' ? 'Meta' : modifier)).sort().join(',');
         }
+        /// What a key event says to a handler. `vkey` is the key itself where Option makes another character of it ("K", not "˚").
+        static pressed(event) {
+            const isLetterOrDigit = (event.keyCode >= 65 && event.keyCode <= 90) || (event.keyCode >= 48 && event.keyCode <= 57);
+            return { modifiers: Keymap.modifiersOf(event), key: event.key, vkey: isLetterOrDigit ? String.fromCharCode(event.keyCode) : event.key };
+        }
+        static isMatch(handler, pressed) {
+            if (handler.modifiers !== null && handler.modifiers !== pressed.modifiers) return false;
+            if (handler.key === null) return true;
+            const key = handler.key.toLowerCase();
+            return [pressed.key, pressed.vkey].some((name) => Boolean(name) && name.toLowerCase() === key);
+        }
         static isModifier(event, modifier) {
             if (modifier === 'Mod') return Boolean(event.metaKey);
             return Boolean(event[modifier.toLowerCase() + 'Key']);
         }
         static isModEvent(event) {
             if (!event) return false;
-            if (event.metaKey || event.ctrlKey) return event.shiftKey ? 'window' : 'tab';
             if (event.button === 1) return 'tab';
-            return false;
+            if (!event.metaKey) return false;
+            if (!event.altKey) return 'tab';
+            return event.shiftKey ? 'window' : 'split';
         }
     }
 
     // MARK: The plugin panel
+
+    /// Lets go of the field in use in `container` before it is taken away: WebKit does not tell a field removed with the
+    /// keyboard in it, and its suggestions would stay on the page and keep the keys.
+    function leaveField(container) {
+        const field = globalScope.document.activeElement;
+        if (field && field !== globalScope.document.body && container.contains(field)) field.blur();
+    }
 
     /// What the runtime's page shows, and asking Graphite to show or hide it.
     const pluginSurface = {
@@ -229,6 +264,7 @@
         closeSettingPage() {
             const page = this.settingPages.pop();
             if (!page) return;
+            leaveField(page.rootEl);
             try { page.hide(); } catch (error) { console.error(error); }
             page.rootEl.detach();
             const below = this.settingPages.last() ? this.settingPages.last().rootEl : (this.shownSettingTab ? this.shownSettingTab.containerEl : null);
@@ -238,8 +274,11 @@
             while (this.settingPages.length > 0) this.closeSettingPage();
             if (this.shownSettingTab) {
                 const settingTab = this.shownSettingTab;
+                leaveField(settingTab.containerEl);
                 this.shownSettingTab = null;
-                settingTab.hide();
+                try { settingTab.hide(); } catch (error) { console.error(error); }
+                // A tab's own `hide()` often leaves out Obsidian's, which does this too.
+                if (runtime.declarativeSettings) runtime.declarativeSettings.cleanUp(settingTab);
                 settingTab.containerEl.detach();
             }
             if (this.settingsWindowElement) this.settingsWindowElement.detach();
@@ -262,8 +301,8 @@
             this.shownSettingTab = settingTab;
             this.addSettingsHeader();
             this.settingsContentElement().appendChild(settingTab.containerEl);
-            this.drawSettingTab(settingTab);
-            this.present(title);
+            // One that fails half way shows the options it drew until then, as in Obsidian.
+            try { this.drawSettingTab(settingTab); } finally { this.present(title); }
         },
         /// Obsidian mobile's settings header, with its back button and title, which some plugins
         /// look up (Commander gives the back button its own pages). Graphite's settings have
@@ -332,6 +371,8 @@
             // Told once the plugin's code returns, so buttons it adds to the notice right away
             // (Smart Connections' "Load Smart Environment") are on Graphite's toast too.
             Promise.resolve().then(() => {
+                // Hidden by then ("Loading…" around work that waits for nothing): shown now, it would never go.
+                if (!shownNotices.has(this.noticeIdentifier)) return;
                 hostBridge.notify('notice.show', {
                     noticeIdentifier: this.noticeIdentifier,
                     message: this.messageEl.getText(),
@@ -371,7 +412,8 @@
         constructor(app) {
             this.app = app || runtime.app;
             this.scope = new Scope(this.app.scope);
-            this.shouldRestoreSelection = false;
+            this.shouldRestoreSelection = true;
+            this.fieldToReturnTo = null;
             this.containerEl = createDiv({ cls: 'modal-container mod-dim' });
             this.bgEl = this.containerEl.createDiv({ cls: 'modal-bg' });
             this.modalEl = this.containerEl.createDiv({ cls: 'modal' });
@@ -384,13 +426,15 @@
             this.closeButtonEl.addEventListener('click', () => this.close());
             this.bgEl.addEventListener('click', () => this.close());
             this.scope.register([], 'Escape', () => { this.close(); return false; });
-            this.keydownListener = (event) => { if (this.isOpen && pluginSurface.openModals.last() === this) this.scope.handleKeyEvent(event); };
         }
         open() {
             if (this.isOpen) return;
             this.isOpen = true;
+            // The field below is let go of, so letters do not go into it unseen, and has the keyboard again after.
+            const { body, activeElement } = globalScope.document;
+            this.fieldToReturnTo = this.shouldRestoreSelection && activeElement !== body ? activeElement : null;
+            leaveField(body);
             pluginSurface.hostElement().ownerDocument.body.appendChild(this.containerEl);
-            globalScope.document.addEventListener('keydown', this.keydownListener, true);
             this.app.keymap.pushScope(this.scope);
             pluginSurface.modalOpened(this);
             try {
@@ -403,7 +447,7 @@
         close() {
             if (!this.isOpen) return;
             this.isOpen = false;
-            globalScope.document.removeEventListener('keydown', this.keydownListener, true);
+            leaveField(this.containerEl);
             this.app.keymap.popScope(this.scope);
             try { this.onClose(); } catch (error) { console.error(error); }
             this.containerEl.detach();
@@ -411,6 +455,15 @@
                 try { this.closeCallback(); } catch (error) { console.error(error); }
             }
             pluginSurface.modalClosed(this);
+            this.returnToField();
+        }
+        /// Unless the plugin went on to another field or window as this one closed.
+        returnToField() {
+            const field = this.fieldToReturnTo;
+            this.fieldToReturnTo = null;
+            const windowOnTop = pluginSurface.openModals.last();
+            if (!field || !field.isConnected || globalScope.document.activeElement !== globalScope.document.body) return;
+            if (!windowOnTop || windowOnTop.containerEl.contains(field)) field.focus({ preventScroll: true });
         }
         onOpen() {}
         onClose() {}
@@ -583,6 +636,9 @@
         }
     }
 
+    /// A toggle, a slider and a colour given another value by the plugin tell it as when the person changes them, as
+    /// Obsidian's do: a button that puts a setting back calls only `setValue`, and the change callback saves. Text fields
+    /// and dropdowns tell nothing.
     class ToggleComponent extends ValueComponent {
         constructor(containerElement) {
             super();
@@ -598,16 +654,16 @@
         setDisabled(isDisabled) { super.setDisabled(isDisabled); this.toggleEl.toggleClass('is-disabled', this.disabled); return this; }
         getValue() { return this.isOn; }
         setValue(isOn) {
+            if (this.isOn === Boolean(isOn)) return this;
             this.isOn = Boolean(isOn);
             this.toggleEl.toggleClass('is-enabled', this.isOn);
             this.inputEl.checked = this.isOn;
+            if (this.changeCallback) this.changeCallback(this.isOn);
             return this;
         }
         setTooltip(tooltip, options) { setTooltip(this.toggleEl, tooltip, options); return this; }
         onClick() {
-            if (this.disabled) return;
-            this.setValue(!this.isOn);
-            if (this.changeCallback) this.changeCallback(this.isOn);
+            if (!this.disabled) this.setValue(!this.isOn);
         }
         onChange(callback) { this.changeCallback = callback; return this; }
     }
@@ -650,7 +706,13 @@
             return this;
         }
         getValue() { return Number(this.sliderEl.value); }
-        setValue(value) { this.sliderEl.value = String(value); if (this.valueLabel) this.valueLabel.setText(this.getValuePretty()); return this; }
+        setValue(value) {
+            const previousValue = this.getValue();
+            this.sliderEl.value = String(value);
+            if (this.valueLabel) this.valueLabel.setText(this.getValuePretty());
+            if (this.getValue() !== previousValue && this.changeCallback) this.changeCallback(this.getValue());
+            return this;
+        }
         getValuePretty() { return this.displayFormat ? this.displayFormat(this.getValue()) : String(this.getValue()); }
         setDisplayFormat(format) { this.displayFormat = format; if (this.valueLabel) this.valueLabel.setText(this.getValuePretty()); return this; }
         setDynamicTooltip() {
@@ -704,22 +766,23 @@
     function rgbToHex(color) {
         return '#' + [color.r, color.g, color.b].map((channel) => Math.round(Math.min(Math.max(channel, 0), 255)).toString(16).padStart(2, '0')).join('');
     }
+    /// Whole degrees and percents, as Obsidian gives and takes them.
     function rgbToHsl(color) {
         const red = color.r / 255; const green = color.g / 255; const blue = color.b / 255;
         const maximum = Math.max(red, green, blue); const minimum = Math.min(red, green, blue);
         const lightness = (maximum + minimum) / 2;
-        if (maximum === minimum) return { h: 0, s: 0, l: lightness };
+        if (maximum === minimum) return { h: 0, s: 0, l: Math.round(lightness * 100) };
         const difference = maximum - minimum;
         const saturation = lightness > 0.5 ? difference / (2 - maximum - minimum) : difference / (maximum + minimum);
         let hue;
         if (maximum === red) hue = (green - blue) / difference + (green < blue ? 6 : 0);
         else if (maximum === green) hue = (blue - red) / difference + 2;
         else hue = (red - green) / difference + 4;
-        return { h: hue * 60, s: saturation, l: lightness };
+        return { h: Math.round(hue * 60), s: Math.round(saturation * 100), l: Math.round(lightness * 100) };
     }
     function hslToRgb(color) {
         const hue = (((color.h % 360) + 360) % 360) / 360;
-        const { s: saturation, l: lightness } = color;
+        const saturation = color.s / 100; const lightness = color.l / 100;
         if (saturation === 0) return { r: lightness * 255, g: lightness * 255, b: lightness * 255 };
         const channel = (offset) => {
             let position = hue + offset;
@@ -746,7 +809,12 @@
         getValue() { return this.colorPickerEl.value; }
         getValueRgb() { return hexToRgb(this.getValue()); }
         getValueHsl() { return rgbToHsl(this.getValueRgb()); }
-        setValue(value) { this.colorPickerEl.value = value; return this; }
+        setValue(value) {
+            const previousValue = this.getValue();
+            this.colorPickerEl.value = value;
+            if (this.getValue() !== previousValue && this.changeCallback) this.changeCallback(this.getValue());
+            return this;
+        }
         setValueRgb(color) { return this.setValue(rgbToHex(color)); }
         setValueHsl(color) { return this.setValue(rgbToHex(hslToRgb(color))); }
         onChange(callback) { this.changeCallback = callback; return this; }
@@ -928,8 +996,8 @@
         }
         onClick(handler) {
             this.clickCallback = async (event) => {
-                const outcome = await handler(event);
-                if (outcome !== false) this.modal.close();
+                // A handler that answers true keeps the window open, as in Obsidian.
+                if (!(await handler(event))) this.modal.close();
             };
             return this;
         }
@@ -974,50 +1042,68 @@
 
     // MARK: Suggestions
 
+    /// The rows of suggestions under a field. Its names are those of Obsidian's (undocumented), which plugins read:
+    /// QuickAdd takes the row chosen from `chooser.values[chooser.selectedItem]`.
     class SuggestionList {
         constructor(owner, containerElement, scope) {
             this.owner = owner;
             this.containerEl = containerElement;
             this.values = [];
-            this.suggestionElements = [];
-            this.selectedPosition = 0;
+            this.suggestions = [];
+            this.selectedItem = 0;
             containerElement.on('click', '.suggestion-item', (event, element) => {
+                if (event.defaultPrevented) return; // A button of the plugin's own in the row.
                 event.preventDefault();
-                const position = this.suggestionElements.indexOf(element);
-                this.setSelectedItem(position);
+                this.setSelectedItem(this.suggestions.indexOf(element), event);
                 this.useSelectedItem(event);
             });
             containerElement.on('mousemove', '.suggestion-item', (event, element) => {
-                this.setSelectedItem(this.suggestionElements.indexOf(element));
+                this.setSelectedItem(this.suggestions.indexOf(element), event);
             });
-            scope.register([], 'ArrowUp', (event) => { this.setSelectedItem(this.selectedPosition - 1); event.preventDefault(); return false; });
-            scope.register([], 'ArrowDown', (event) => { this.setSelectedItem(this.selectedPosition + 1); event.preventDefault(); return false; });
-            scope.register([], 'Enter', (event) => { this.useSelectedItem(event); return false; });
+            const registerKey = (modifiers, key, action) => scope.register(modifiers, key, (event) => {
+                action(event);
+                return false;
+            });
+            for (const [modifiers, key] of [[[], 'ArrowUp'], [['Ctrl'], 'P']]) registerKey(modifiers, key, () => this.setSelectedItem(this.selectedItem - 1));
+            for (const [modifiers, key] of [[[], 'ArrowDown'], [['Ctrl'], 'N']]) registerKey(modifiers, key, () => this.setSelectedItem(this.selectedItem + 1));
+            registerKey([], 'Home', () => this.setSelectedItem(0));
+            registerKey([], 'End', () => this.setSelectedItem(this.suggestions.length - 1));
+            registerKey([], 'Enter', (event) => this.useSelectedItem(event));
         }
+        /// No values empty the list, so Return under "No results found." chooses nothing.
         setSuggestions(values) {
             this.containerEl.empty();
             this.values = values || [];
-            this.suggestionElements = this.values.map((value) => {
+            this.suggestions = this.values.map((value) => {
                 const element = this.containerEl.createDiv({ cls: 'suggestion-item' });
                 this.owner.renderSuggestion(value, element);
                 return element;
             });
             this.setSelectedItem(0);
         }
-        setSelectedItem(position) {
-            if (this.suggestionElements.length === 0) return;
-            const wrapped = ((position % this.suggestionElements.length) + this.suggestionElements.length) % this.suggestionElements.length;
-            const previous = this.suggestionElements[this.selectedPosition];
+        addMessage(text) { return this.containerEl.createDiv({ cls: 'suggestion-empty', text }); }
+        /// `event` is the pointer's, over or on the row, which is in sight already: only a key scrolls the list.
+        setSelectedItem(position, event) {
+            if (this.suggestions.length === 0) return;
+            const wrapped = ((position % this.suggestions.length) + this.suggestions.length) % this.suggestions.length;
+            const previous = this.suggestions[this.selectedItem];
             if (previous) previous.removeClass('is-selected');
-            this.selectedPosition = wrapped;
-            const selected = this.suggestionElements[wrapped];
+            this.selectedItem = wrapped;
+            const selected = this.suggestions[wrapped];
             selected.addClass('is-selected');
-            if (selected.scrollIntoView) selected.scrollIntoView({ block: 'nearest' });
+            if (!event && selected.scrollIntoView) selected.scrollIntoView({ block: 'nearest' });
         }
         useSelectedItem(event) {
-            const value = this.values[this.selectedPosition];
+            const value = this.values[this.selectedItem];
             if (value !== undefined) this.owner.selectSuggestion(value, event);
         }
+    }
+
+    /// Suggestions at hand are shown at once: shown later, those a field asks for as the plugin writes the chosen one into
+    /// it came after the plugin's `close()` and stayed.
+    function whenKnown(suggestions, show) {
+        if (!suggestions || typeof suggestions.then !== 'function') { show(suggestions); return; }
+        suggestions.then(show).catch((error) => console.error(error));
     }
 
     class SuggestModal extends Modal {
@@ -1033,7 +1119,7 @@
             this.resultContainerEl = this.contentEl;
             this.resultContainerEl.addClass('prompt-results');
             this.instructionsEl = this.modalEl.createDiv({ cls: 'prompt-instructions' });
-            this.suggestionList = new SuggestionList(this, this.resultContainerEl, this.scope);
+            this.chooser = new SuggestionList(this, this.resultContainerEl, this.scope);
             this.inputEl.addEventListener('input', () => this.updateSuggestions());
         }
         setPlaceholder(placeholder) { this.inputEl.placeholder = placeholder; }
@@ -1046,29 +1132,28 @@
             }
         }
         onOpen() {
-            this.updateSuggestions();
+            this.inputEl.value = '';
             this.inputEl.focus();
+            this.updateSuggestions();
         }
-        async updateSuggestions() {
+        updateSuggestions() {
             const query = this.inputEl.value;
-            const suggestions = await this.getSuggestions(query);
-            if (query !== this.inputEl.value) return;
-            const limited = (suggestions || []).slice(0, this.limit);
-            if (limited.length === 0) {
-                this.resultContainerEl.empty();
-                this.onNoSuggestion();
-                return;
-            }
-            this.suggestionList.setSuggestions(limited);
+            whenKnown(this.getSuggestions(query), (suggestions) => {
+                if (query !== this.inputEl.value) return;
+                const limited = (suggestions || []).slice(0, this.limit > 0 ? this.limit : undefined);
+                if (limited.length === 0) this.onNoSuggestion();
+                else this.chooser.setSuggestions(limited);
+            });
         }
         onNoSuggestion() {
-            this.resultContainerEl.createDiv({ cls: 'suggestion-empty', text: this.emptyStateText });
+            this.chooser.setSuggestions([]);
+            this.chooser.addMessage(this.emptyStateText);
         }
         selectSuggestion(value, event) {
             this.close();
             this.onChooseSuggestion(value, event);
         }
-        selectActiveSuggestion(event) { this.suggestionList.useSelectedItem(event); }
+        selectActiveSuggestion(event) { this.chooser.useSelectedItem(event); }
         getSuggestions() { return []; }
         renderSuggestion(value, element) { element.setText(String(value)); }
         onChooseSuggestion() {}
@@ -1128,18 +1213,35 @@
             this.textInputEl = textInputElement;
             this.limit = 100;
             this.selectCallback = null;
-            this.keydownListener = (event) => { if (this.isOpen) this.scope.handleKeyEvent(event); };
             textInputElement.addEventListener('input', () => this.onInputChanged());
             textInputElement.addEventListener('focus', () => this.onInputChanged());
-            textInputElement.addEventListener('blur', () => globalScope.setTimeout(() => this.close(), 150));
-            textInputElement.addEventListener('keydown', this.keydownListener);
+            textInputElement.addEventListener('blur', () => this.close());
+            // A click on a row leaves the keyboard in the field, so the list is still there when the click arrives.
+            this.suggestEl.on('mousedown', '.suggestion-item', (event) => event.preventDefault());
         }
-        async onInputChanged() {
+        open() {
+            if (this.isOpen) return;
+            super.open();
+            // WebKit does not tell a field a plugin removes with the keyboard in it, as options drawn again do: its list would
+            // stay on the page and keep the keys.
+            this.fieldCheck = globalScope.setInterval(() => { if (!this.textInputEl.isConnected) this.close(); }, 500);
+        }
+        close() {
+            globalScope.clearInterval(this.fieldCheck);
+            super.close();
+        }
+        isFieldInUse() { return this.textInputEl.ownerDocument.activeElement === this.textInputEl; }
+        /// Only for the field in use: a value the plugin writes into another shows nothing, nor do suggestions that come late.
+        onInputChanged() {
+            if (!this.isFieldInUse()) return;
             const query = this.getValue();
-            const suggestions = await this.getSuggestions(query);
-            if (query !== this.getValue()) return;
+            whenKnown(this.getSuggestions(query), (suggestions) => {
+                if (query === this.getValue() && this.isFieldInUse()) this.showSuggestions(suggestions);
+            });
+        }
+        showSuggestions(suggestions) {
             if (!suggestions || suggestions.length === 0) { this.close(); return; }
-            this.suggestions.setSuggestions(suggestions.slice(0, this.limit));
+            this.suggestions.setSuggestions(suggestions.slice(0, this.limit > 0 ? this.limit : undefined));
             this.open();
             const bounds = this.textInputEl.getBoundingClientRect();
             this.suggestEl.style.left = bounds.left + 'px';
@@ -1204,7 +1306,7 @@
         setIsLabel(isLabel) { this.isDisabled = Boolean(isLabel) || this.isDisabled; return this; }
         setSection(section) { this.section = section; return this; }
         setSubmenu() {
-            this.submenu = new Menu();
+            if (!this.submenu) this.submenu = new Menu();
             return this.submenu;
         }
         onClick(callback) { this.clickCallback = callback; return this; }

@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -44,34 +44,13 @@ final class MarkdownMacTextView: NSTextView {
         return scrollView
     }
 
-    var readAloudRange: NSRange? { didSet { if readAloudRange != oldValue { needsDisplay = true } } }
-    var suspendReadingFollow: (() -> Void)?
-
-    func followReadingRange() {
-        guard window != nil, let range = readAloudRange, range.location >= 0, range.length > 0,
-              let textStorage, range.location <= textStorage.length, range.length <= textStorage.length - range.location else { return }
-        scrollRangeToVisible(range)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard let range = readAloudRange, range.location >= 0, range.length > 0,
-              let textStorage, range.location <= textStorage.length, range.length <= textStorage.length - range.location,
-              let textLayoutManager, let contentManager = textLayoutManager.textContentManager,
-              let start = contentManager.location(contentManager.documentRange.location, offsetBy: range.location),
-              let end = contentManager.location(start, offsetBy: range.length), let textRange = NSTextRange(location: start, end: end) else { return }
-        ReadAloudHighlightStyle.fill.setFill()
-        textLayoutManager.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, _, _ in
-            let positionedFrame = frame.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y)
-            if positionedFrame.intersects(dirtyRect) { NSBezierPath(roundedRect: positionedFrame, xRadius: 3, yRadius: 3).fill() }
-            return true
-        }
-    }
     /// Saves pasted or dropped files and images, and links vault items; set by the coordinator.
     var insertAttachment: ((_ data: Data, _ stem: String, _ fileExtension: String, _ range: NSRange) -> Void)?
     /// What saves a file as the note's attachment without this editor, for a file that arrives after the editor has gone;
     /// set by the coordinator.
     var noteAttachmentSaver: (() -> ((_ data: Data, _ stem: String, _ fileExtension: String, _ range: NSRange) -> Void)?)?
+    /// The note a paste or drop goes into when the editor leaves the screen before it is read; set by the coordinator.
+    var pasteDestination: (() -> PasteDestination?)?
     /// Follows a place in the note past the edits made from now on: the closure returned tells where it is. Set by the
     /// coordinator.
     var followPlace: ((_ range: NSRange) -> @MainActor () -> NSRange)?
@@ -194,7 +173,7 @@ final class MarkdownMacTextView: NSTextView {
     /// shortcut, by the character it types with ⇧, as the menu bar reads it: on the Swiss French
     /// layout ⌘/ is typed ⇧⌘7.
     private func editorCommand(for event: NSEvent) -> EditorCommand? {
-        let combinations = [KeyCombination(event: event), KeyCombination(characterTypedWithShift: event)].compactMap { combination in combination }
+        let combinations = KeyCombination.readings(of: event)
         return combinations.lazy.compactMap({ combination in self.keyCommandTable.command(matching: combination)?.editorCommand }).first
     }
 
@@ -203,11 +182,10 @@ final class MarkdownMacTextView: NSTextView {
     /// trackpad gesture and its momentum waited for the main thread and nothing was drawn
     /// ahead of the visible text, so scrolling a note never felt like the rest of the Mac.
     /// The override only needs the first event of a gesture: what it does (release the held
-    /// line, close a link's card, stop following Read Aloud) happens once per gesture.
+    /// line, close a link's card) happens once per gesture.
     override class var isCompatibleWithResponsiveScrolling: Bool { true }
 
     override func scrollWheel(with event: NSEvent) {
-        suspendReadingFollow?()
         didScrollByWheel?()
         // A link's card stays where the link was; the note moves away from it.
         pointerMoveThrottle?.dropWaitingPlace()
@@ -239,8 +217,20 @@ final class MarkdownMacTextView: NSTextView {
 
     override func textViewportLayoutControllerDidLayout(_ textViewportLayoutController: NSTextViewportLayoutController) {
         super.textViewportLayoutControllerDidLayout(textViewportLayoutController)
+        // Asked to show the cursor after an edit, AppKit moves the viewport to it at the end of the layout, before it scrolls.
+        // When the cursor is on screen already nothing scrolls, and the viewport stayed there without text: every drawn block
+        // lost its view until the next scroll (HUNT-450). Laid out again, it is back where the note is.
+        if textViewportLayoutController.viewportRange?.isEmpty == true, textStorage?.length ?? 0 > 0, !isLayingOutEmptiedViewport {
+            isLayingOutEmptiedViewport = true
+            defer { isLayingOutEmptiedViewport = false }
+            textViewportLayoutController.layoutViewport()
+            return
+        }
         didLayOutViewport?()
     }
+
+    /// Set while a viewport AppKit left empty is laid out again, which is tried once.
+    private var isLayingOutEmptiedViewport = false
 
     private var canInsertAttachments: Bool { insertAttachment != nil || insertLinkToVaultFile != nil }
 
@@ -421,14 +411,16 @@ final class MarkdownMacTextView: NSTextView {
     func moveCursorForMenu(of event: NSEvent) {
         let clickedPoint = convert(event.locationInWindow, from: nil)
         let characterIndex = characterIndexForInsertion(at: clickedPoint)
-        guard !NSLocationInRange(characterIndex, selectedRange()), !isOnLastSelectedCharacter(clickedPoint, insertionIndex: characterIndex) else { return }
+        let isOnSelection = selectedRanges.contains { piece in
+            NSLocationInRange(characterIndex, piece.rangeValue) || isOnLastCharacter(of: piece.rangeValue, clickedPoint, insertionIndex: characterIndex)
+        }
+        guard !isOnSelection else { return }
         setSelectedRange(NSRange(location: characterIndex, length: 0))
     }
 
-    /// Whether a click is on the right half of the selection's last character, whose nearest place to insert at is just
-    /// past the selection.
-    private func isOnLastSelectedCharacter(_ point: CGPoint, insertionIndex: Int) -> Bool {
-        let selection = selectedRange()
+    /// Whether a click is on the right half of the last character of `selection`, whose nearest place to insert at is just
+    /// past it.
+    private func isOnLastCharacter(of selection: NSRange, _ point: CGPoint, insertionIndex: Int) -> Bool {
         guard selection.length > 0, insertionIndex == NSMaxRange(selection), let window else { return false }
         let lastCharacter = (string as NSString).rangeOfComposedCharacterSequence(at: insertionIndex - 1)
         let screenRect = firstRect(forCharacterRange: lastCharacter, actualRange: nil)
@@ -461,7 +453,8 @@ final class MarkdownMacTextView: NSTextView {
         // Text plugins may take over (Link or Card makes a card of an address); the text is
         // pasted as usual when none does.
         // A web address pasted over selected text links the text to it, as in Obsidian.
-        if selectedRange().length > 0, let pastedText = pasteboard.string(forType: .string),
+        if let pastedText = pasteboard.string(forType: .string), let keyCommandOwner, keyCommandOwner.linkSelectedPieces(to: pastedText, in: self) { return }
+        if selectedRanges.count == 1, selectedRange().length > 0, let pastedText = pasteboard.string(forType: .string),
            let edit = MarkdownEditing.linkingSelection(to: pastedText, in: string as NSString, selection: selectedRange()) {
             if shouldChangeText(in: edit.range, replacementString: edit.replacement) {
                 replaceCharacters(in: edit.range, with: edit.replacement)
@@ -475,17 +468,19 @@ final class MarkdownMacTextView: NSTextView {
             let htmlData = convertsPastedHTML(from: pasteboard) ? pasteboard.data(forType: .html) : nil
             let pastedRange = selectedRange()
             let textWhenPasted = string
+            let destination = pasteDestination?()
             Task { @MainActor [weak self] in
-                let isTakenOver = await offerPasteToPlugins(text, html)
-                guard let self, !isTakenOver else { return }
+                guard !(await offerPasteToPlugins(text, html)) else { return }
+                if let destination, destination.isLeft(by: self) { return await destination.insertPage(htmlData, plainText: text, at: pastedRange) }
+                guard let self else { return }
                 if let htmlData, htmlData.count <= HTMLToMarkdown.maximumConvertedLength {
-                    self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange, textBeforePaste: textWhenPasted)
-                    return
+                    return self.insertConvertedHTML(htmlData, plainText: text, at: pastedRange, textBeforePaste: textWhenPasted, destination: destination)
                 }
                 // The range was the selection's before the plugins answered: a note changed
                 // meanwhile takes the text at its selection now. A note made shorter raised
                 // an exception, and a longer one received the text at the wrong place.
-                let pastedRange = self.string == textWhenPasted ? pastedRange : self.selectedRange()
+                let pastedRange = self.string.isExactly(textWhenPasted) ? pastedRange : self.selectedRange()
+                if self.replaceSelectedPieces(with: text, pastedAt: pastedRange) { return }
                 if self.insertingFinishedText({ self.shouldChangeText(in: pastedRange, replacementString: text) }) {
                     self.replaceCharacters(in: pastedRange, with: text)
                     self.didChangeText()
@@ -495,6 +490,7 @@ final class MarkdownMacTextView: NSTextView {
             return
         }
         if pasteConvertedHTML(from: pasteboard) { return }
+        if let pastedText = pasteboard.string(forType: .string), replaceSelectedPieces(with: pastedText) { return }
         super.paste(sender)
     }
 
@@ -531,7 +527,8 @@ final class MarkdownMacTextView: NSTextView {
         }
         if canInsertAttachments, insertAttachments(from: pasteboard, at: dropRange) { return true }
         if insertTextDropped(onDrawnBlockWith: draggingInfo, at: dropLocation) { return true }
-        return super.performDragOperation(draggingInfo)
+        if moveLinesDraggedWithinNote(with: draggingInfo, to: dropLocation) { return true }
+        return performingDrop(draggingInfo) { super.performDragOperation(draggingInfo) }
     }
 
     /// Inserts what the pasteboard carries besides text; false when it carries only text.

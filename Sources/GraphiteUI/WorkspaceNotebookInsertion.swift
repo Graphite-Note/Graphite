@@ -5,8 +5,8 @@
  * Description: Notebooks created from inside a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -40,7 +40,7 @@ extension WorkspaceModel {
             let settings = try await store.settings()
             let directory: VaultPath
             switch placement {
-            case .embeddedInNote: directory = try resolver.directory(for: settings.attachmentLocation, note: session.path)
+            case .embeddedInNote: directory = try resolver.directory(for: settings.attachmentLocation, note: await session.pathOnceMoved())
             case .inFolder(let folder, _): directory = folder
             }
             try await store.createDirectory(directory)

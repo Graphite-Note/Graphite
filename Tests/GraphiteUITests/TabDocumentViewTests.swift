@@ -67,6 +67,41 @@ final class TabDocumentViewTests: XCTestCase {
         try await waitUntil("the library steps back from the graph already open") { !library.isShownAsHome }
     }
 
+    /// With the library in front and none of its tiles highlighted, File › Move to Trash deleted the note hidden under it at
+    /// once, though the window's title names no document then.
+    func testTheFileCommandsLeaveADocumentUnderTheLibraryAlone() async throws {
+        let bed = try await TabTestBed.make(notes: ["First", "Second"], for: self)
+        let workspace = bed.workspace
+        workspace.preferences.library.presentation = .library
+        let library = LibraryModel()
+        let window = TabTestBed.window(width: 1_100, showing: NavigationStack {
+            WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
+        }.environment(library))
+        windows.append(window)
+        if !library.isShownAsHome { await library.showHome() }
+        try await waitUntil("the library covers the note") { TabTestBed.shownNoteTitles(in: window).isEmpty && workspace.isLibraryOverFirstSide }
+        XCTAssertEqual(workspace.selection?.name, "Second.md", "The note stays open under the library.")
+        XCTAssertNil(workspace.fileMenuTarget)
+        // Tiles highlighted in the library, as its grid tells while it has the keyboard, are acted on as before.
+        workspace.fileTreeKeyboardSelection = try ["First.md", "Second.md"].map { name in
+            VaultEntry(path: try VaultPath(name), isDirectory: false, size: 1, modified: .now)
+        }
+        XCTAssertEqual(workspace.fileMenuTarget?.paths.map(\.name), ["First.md", "Second.md"])
+        workspace.fileTreeKeyboardSelection = []
+
+        library.leaveHome()
+        try await waitUntil("the note is in front again") { TabTestBed.shownNoteTitles(in: window) == ["Second"] }
+        XCTAssertEqual(workspace.fileMenuTarget?.path?.name, "Second.md")
+
+        // The library covers the first side only: a note on the other side stays the file in front.
+        await workspace.open(try VaultPath("First.md"), placement: .otherGroup)
+        try await waitUntil("both sides show their note") { TabTestBed.shownNoteTitles(in: window) == ["Second", "First"] }
+        await library.showHome()
+        try await waitUntil("the library covers the first side") { workspace.isLibraryOverFirstSide }
+        XCTAssertEqual(workspace.layout.focusedGroup.id, workspace.layout.groups.last?.id)
+        XCTAssertEqual(workspace.fileMenuTarget?.path?.name, "First.md")
+    }
+
     private func toolbarItems(of window: NSWindow) -> [ObjectIdentifier] {
         TabTestBed.layOut(window)
         return (window.toolbar?.items ?? []).filter { item in item.view != nil || item.menuFormRepresentation != nil || !item.label.isEmpty }

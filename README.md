@@ -35,6 +35,17 @@ Graphite is a note-taking app for Markdown notes and PDFs. It opens an ordinary 
 
 It is a native app written in Swift on every device, small, fast and light on memory and battery. On the iPad it adds Apple Pencil: drawings inside notes and handwriting on PDFs, the notebook tools of Goodnotes without locking anything away. On the iPhone and the Mac, which have no Pencil, it is the same fast Markdown app, and the Mac marks up PDFs as Preview does.
 
+## Install
+
+- **iPad, iPhone and Mac:** [join the TestFlight beta](https://testflight.apple.com/join/bgttrdnQ).
+- **Mac, with [Homebrew](https://brew.sh):** the first release is being prepared, and this command works once it is out. It needs Apple silicon and macOS 26 or later.
+
+```bash
+brew install --cask graphite-note/tap/graphite
+```
+
+Both give the same Mac app, and a Mac has one of them at a time. [Graphite's Homebrew tap](https://github.com/Graphite-Note/homebrew-tap) explains updating, removing and changing between them.
+
 ## Features
 
 ### Markdown notes
@@ -76,7 +87,7 @@ Highlight, underline and strike through text, draw with the mouse or trackpad, a
 
 ### Built to be trusted
 
-- **A small core.** The welcome tour's pictures come with the iPad and iPhone app and can be removed in Settings; larger extras such as voices are downloaded on first use.
+- **A small core.** The welcome tour's pictures come with the iPad and iPhone app and can be removed in Settings; larger extras such as the Guide vault are downloaded on first use.
 - **Tested on every feature.** `Tests/ReleaseVault` holds a note or file for every feature, and a release pass opens each one in every view on the Mac and the iPad before an upload.
 
 ## Apple Pencil drawings inside notes
@@ -129,7 +140,7 @@ On the Mac, Graphite is a Mac app through and through: SwiftUI and AppKit, real 
 
 | Measured on the Mac | Result |
 | --- | --- |
-| App size | 60 MB |
+| App size | 63 MB |
 | Launch to first window | 0.7 to 1.0 s |
 | Memory at rest, vault and note open | 137 MB (58 MB with no vault) |
 | Processor time at rest | 0.00 to 0.01 s over 30 s |
@@ -175,6 +186,7 @@ The 2026-10-18 audit read source and tests at `b13dec3` without running builds, 
 - [SOLID and clean-code standard](Docs/solid/README.md): findings, defects, invariants, rules for new code, and the cleanup plan.
 - [Community plugins](Docs/Community-plugins.md): how Graphite runs Obsidian community plugins, what works, what does not yet, and how it was checked.
 - [Releasing to TestFlight](Docs/TestFlight.md): the App Store Connect record, uploading a build, and what the upload declares.
+- [Releasing through Homebrew](Docs/Homebrew.md): signing with Developer ID, notarizing, the GitHub release and the tap. Not published yet.
 
 After each cleanup wave, update [Docs/solid/progress.md](Docs/solid/progress.md), [status.md](Docs/solid/status.md) and [rule-status.md](Docs/solid/rule-status.md) from the current code. Feature completeness and test counts alone do not establish SOLID compliance.
 

@@ -5,8 +5,8 @@
  * Description: The graphite:// and obsidian:// links Graphite reads and writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -23,6 +23,10 @@ final class VaultURITests: XCTestCase {
                        "A link copied from Obsidian works as it is.")
         XCTAssertEqual(uri("graphite://open?vault=Physics"), VaultURI(vault: "Physics", action: .open(file: nil, path: nil)))
         XCTAssertEqual(uri("graphite://open?path=%2FUsers%2Fme%2FPhysics%2FLecture.md"), VaultURI(vault: nil, action: .open(file: nil, path: "/Users/me/Physics/Lecture.md")))
+        for link in ["obsidian:///Users/me/My%20Physics/Lecture%201", "graphite:///Users/me/My%20Physics/Lecture%201"] {
+            XCTAssertEqual(uri(link), VaultURI(vault: nil, action: .open(file: nil, path: "/Users/me/My Physics/Lecture 1")), "The full path alone opens it.")
+        }
+        XCTAssertEqual(uri("graphite:///open?vault=Physics"), VaultURI(vault: "Physics", action: .open(file: nil, path: nil)))
         XCTAssertEqual(uri("graphite://search?vault=Physics&query=tag%3A%23exam"), VaultURI(vault: "Physics", action: .search(query: "tag:#exam")))
         XCTAssertEqual(uri("graphite://daily?vault=Physics"), VaultURI(vault: "Physics", action: .daily))
         XCTAssertEqual(uri("obsidian://daily?content=Call%20Ana&prepend&heading=Tasks&silent&overwrite"),
@@ -30,9 +34,6 @@ final class VaultURITests: XCTestCase {
                        "Overwriting is no option for the daily note, as in Obsidian.")
         XCTAssertEqual(uri("obsidian://daily?paneType=split"),
                        VaultURI(vault: nil, action: .dailyText(content: "", opensNote: true, isAtStart: false, options: .init(pane: .split))))
-        XCTAssertEqual(uri("graphite://read?vault=Physics&file=Course%2FLecture%201"), VaultURI(vault: "Physics", action: .read(file: "Course/Lecture 1")),
-                       "Graphite's own action: open the note and read it aloud.")
-        XCTAssertNil(uri("graphite://read?vault=Physics"), "Reading needs a note.")
         XCTAssertEqual(uri("GRAPHITE://OPEN?Vault=Physics&FILE=Note"), VaultURI(vault: "Physics", action: .open(file: "Note", path: nil)), "Ignoring capitals.")
         XCTAssertEqual(uri("obsidian:open?vault=Physics&file=Note"), VaultURI(vault: "Physics", action: .open(file: "Note", path: nil)))
         XCTAssertEqual(uri("obsidian://vault/Physics/Course/Lecture%201"), VaultURI(vault: "Physics", action: .open(file: "Course/Lecture 1", path: nil)))
@@ -105,6 +106,8 @@ final class VaultURITests: XCTestCase {
     func testWritesLinksAsObsidianDoes() throws {
         XCTAssertEqual(VaultURI.openingLink(to: try VaultPath("Course/Lecture 1.md"), inVaultNamed: "My Physics"),
                        "graphite://open?vault=My%20Physics&file=Course/Lecture%201")
+        XCTAssertEqual(VaultURI.openingLink(to: try VaultPath("Plan.markdown"), inVaultNamed: "V"), "graphite://open?vault=V&file=Plan.markdown",
+                       "Without its ending the link names Plan.md.")
         XCTAssertEqual(VaultURI.openingLink(to: try VaultPath("Media/Figure #2.png"), inVaultNamed: "V"), "graphite://open?vault=V&file=Media/Figure%20%232.png")
         let link = VaultURI.openingLink(to: try VaultPath("Études/Zoë & co?.md"), inVaultNamed: "Café")
         XCTAssertEqual(uri(link), VaultURI(vault: "Café", action: .open(file: "Études/Zoë & co?", path: nil)), "What is written reads back.")

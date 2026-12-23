@@ -6,8 +6,8 @@
  *              rename starts with, and that Return on a name the folder has keeps the field.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -85,6 +85,27 @@ final class FileTreeRowNamingTests: XCTestCase {
         XCTAssertEqual(workspace.expandedFolders, [try VaultPath("Signals"), labs])
         XCTAssertEqual(naming.field?.text, "")
         XCTAssertFalse(naming.beginNaming(.create(.note, in: try VaultPath("Signals/Missing"))), "A folder not there yet has no row.")
+    }
+
+    /// The field stayed over a change of vault, and leaving it then made the item in the vault that had opened.
+    func testANameBeingTypedIsKeptInItsVaultWhenAnotherOpens() async throws {
+        let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
+        let vault = try TemporaryVault.make(prefix: "TreeRowNaming", files: ["Root.md": "Text."], for: self).root
+        let otherVault = try TemporaryVault.make(prefix: "TreeRowNamingOther", files: ["Root.md": "Text."], for: self).root
+        try await workspace.openFolderAsVault(vault)
+        let naming = workspace.fileTreeContents.rowNaming
+        naming.attach(to: workspace.fileTreeRowNamingVault)
+        naming.isTreeOnScreen = { true }
+        workspace.registerFileTreeNaming(naming)
+        XCTAssertTrue(naming.beginNaming(.create(.canvas, in: .root)))
+        naming.setText("Plan")
+
+        try await workspace.openFolderAsVault(otherVault)
+        XCTAssertNil(naming.field)
+        await naming.keepNameBeingTyped()
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Plan.canvas").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: otherVault.appendingPathComponent("Plan.canvas").path))
     }
 
     private func makeNaming(rows: [FileTreeRow]) throws -> (WorkspaceModel, FileTreeRowNaming) {

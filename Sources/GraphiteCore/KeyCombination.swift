@@ -71,6 +71,32 @@ public enum ShortcutKey: Hashable, Sendable {
         if character == " " { self = .named(.space) } else { self = .character(Self.capital(of: character)) }
     }
 
+    /// The key of a shortcut pressed on a hardware keyboard, by the character it types alone and its place (the USB usage of
+    /// the key). A layout of another script, such as Russian, Greek or Thai, types the U.S. layout's character with ⌘, and
+    /// menus and `hotkeys.json` know the shortcut by that one: the key that types "и" is B's. A key that types a Latin letter
+    /// or a sign is that character, as a French or a German layout moves those.
+    public init?(typedCharacter character: String, keyboardUsage: Int) {
+        if let scalar = character.unicodeScalars.first, Self.isOfAnotherScript(scalar), let latinCharacter = Self.charactersByKeyboardUsage[keyboardUsage] {
+            self.init(typedCharacter: latinCharacter)
+        } else {
+            self.init(typedCharacter: character)
+        }
+    }
+
+    /// A letter or a digit that is not Latin; the Latin letters end at U+02FF, with a later block for Vietnamese.
+    private static func isOfAnotherScript(_ scalar: Unicode.Scalar) -> Bool {
+        guard scalar.value > 0x02FF, !(0x1E00...0x1EFF).contains(scalar.value) else { return false }
+        return scalar.properties.isAlphabetic || scalar.properties.generalCategory == .decimalNumber
+    }
+
+    /// What the U.S. layout types on each key, by the key's usage (USB HID Usage Tables, page 0x07).
+    private static let charactersByKeyboardUsage: [Int: String] = {
+        let charactersFromUsage: [(firstUsage: Int, characters: String)] = [(0x04, "abcdefghijklmnopqrstuvwxyz1234567890"), (0x2D, "-=[]\\"), (0x33, ";'`,./")]
+        return Dictionary(uniqueKeysWithValues: charactersFromUsage.flatMap { firstUsage, characters in
+            characters.enumerated().map { position, character in (firstUsage + position, String(character)) }
+        })
+    }()
+
     /// The character in capitals, or as it is when its capital is more than one character: a German keyboard's `ß`
     /// written as `SS` names no key.
     static func capital(of character: String) -> String {

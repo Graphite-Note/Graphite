@@ -5,8 +5,8 @@
  * Description: Undo and redo across tab switches, tab moves, renames and reading view, in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 15/12/2026
+ * Version: 0.15
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -249,7 +249,7 @@ final class EditingContinuityTests: XCTestCase {
     /// The note's text view is made with its own initial values and on TextKit 2. Made by
     /// UIKit's `UITextView(usingTextLayoutManager:)`, its properties were left zero: Live
     /// Preview's column started full width, and the first array among them crashed the
-    /// view's first layout (Read Aloud's highlights, 2026-10-11).
+    /// view's first layout (2026-10-11).
     func testNotesTextViewStartsWithItsInitialValuesOnTextKit2() {
         let textView = MarkdownTextView()
         XCTAssertTrue(textView.usesReadableLineLength)
@@ -790,6 +790,46 @@ final class EditingContinuityTests: XCTestCase {
         add(attachment)
         XCTAssertLessThan(median(themedTimes), 16.7, "A keystroke in a long themed note fits in one frame.")
         XCTAssertLessThan(median(themedTimes), median(plainTimes) * 1.5 + 2, "The theme adds little to a keystroke.")
+    }
+
+    /// A key in a long note with an accent in every line takes no longer than in the same note in plain English, until the main
+    /// thread is free again. Texts compared by Swift's `==` cost several times 5 to 14 ms there (`ExactText`).
+    func testAKeyInALongNoteWithAccentsCostsWhatItDoesInEnglish() async throws {
+        func note(_ line: String) -> String {
+            (0..<1_500).map { number in "## Part \(number)\n\(line)\n" }.joined(separator: "\n") + "\nLast line"
+        }
+        let workspace = try await makeWorkspace(notes: ["English.md": note("The elan of a naive reader, with some **words** and a [[Link]]."),
+                                                        "French.md": note("L'\u{E9}lan d'un lecteur na\u{EF}f \u{2014} avec des **mots** et un [[Lien]].")])
+        var medians: [String: Double] = [:]
+        for name in ["English.md", "French.md"] {
+            _ = try await openTab(name, in: workspace, placement: .currentTab)
+            let controller = try hostWithTypography(workspace)
+            let session = try XCTUnwrap(workspace.markdownSession)
+            session.viewMode = .livePreview
+            let editor = try await visibleEditor(in: controller, showing: session)
+            editor.beginEditing()
+            editor.selectedRange = NSRange(location: (editor.text as NSString).length, length: 0)
+            editor.scrollRangeToVisible(editor.selectedRange)
+            var times: [Double] = []
+            for _ in 0..<30 {
+                times.append(millisecondsUntilMainThreadIsFree { editor.insertText("a"); editor.layoutIfNeeded() })
+                // What the key left for the main queue runs between two keys, as it does for a person.
+                await Task.yield()
+            }
+            XCTAssertTrue(session.text.hasSuffix("Last line" + String(repeating: "a", count: 30)))
+            medians[name] = times.sorted()[times.count / 2]
+        }
+        let english = try XCTUnwrap(medians["English.md"]), french = try XCTUnwrap(medians["French.md"])
+        print(String(format: "ACCENT-TYPING-COST English %.2f ms, French %.2f ms", english, french))
+        XCTAssertLessThan(french, english * 1.5 + 4, "Accents add little to a key.")
+    }
+
+    /// How long `action` keeps the main thread, with what SwiftUI does for it before the run loop waits, 2 ms of waiting included.
+    private func millisecondsUntilMainThreadIsFree(after action: () -> Void) -> Double {
+        ContinuousClock().measure {
+            action()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.002))
+        } / .milliseconds(1)
     }
 
     private func writeAppearance(_ text: String) throws {

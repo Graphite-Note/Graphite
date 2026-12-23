@@ -5,8 +5,8 @@
  * Description: The shape of the index database: the migrations it records, its full-text tokenizer, the
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -34,7 +34,8 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "finished-scan-fact-11", "natural-file-name-order-12", "pdf-section-links-13", "code-in-link-aliases-14",
         "capitalized-tags-and-aliases-15", "empty-frontmatter-16", "property-links-to-escaped-names-17",
         "trimmed-link-targets-18", "properties-by-note-and-name-19", "links-above-tables-20",
-        "links-above-tables-21",
+        "links-above-tables-21", "aliases-and-tags-as-written-22", "words-of-two-scripts-23",
+        "links-in-footnotes-24", "pictures-in-links-25",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {
@@ -253,6 +254,77 @@ final class VaultIndexMigrationsTests: XCTestCase {
             try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
         }
         XCTAssertEqual(pathsToRead, ["Above.md", "Aligned.md", "Lazy.md", "Quoted.md", "Reference.md"])
+    }
+
+    /// An index made while YAML 1.1 read the aliases reads the notes whose alias or tag it changed again, and no others.
+    func testNotesWithAnAliasLikeANumberOrADateAreReadAgainOnce() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        try await index.update([
+            ("Date.md", "---\naliases:\n  - Exam\n  - 2026-12-22\n---\n"), ("Bond.md", "---\nAlias: 007\n---\n"),
+            ("Norway.md", "---\naliases: [Norge, No]\n---\n"), ("Usual.md", "---\naliases: [Norge, Week 3]\ntags: [course]\nyear: 2026\n---\n"),
+            ("Spaced.md", "---\naliases: [\" Book \"]\n---\n"), ("Year.md", "---\ntags: [2026, 0]\naliases: [1st draft, 3D]\n---\n"),
+        ].map { path, text in
+            IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
+        }, generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'aliases-and-tags-as-written-22'")
+        }
+
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+
+        let pathsToRead = try await migratedIndex.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(pathsToRead, ["Bond.md", "Date.md", "Norway.md", "Spaced.md"])
+    }
+
+    /// An index made before the links of every footnote were read reads the notes with a footnote again, the canvases, whose
+    /// cards may hold one, and no others.
+    func testNotesWithAFootnoteAreReadAgainOnce() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        try await index.update([
+            ("Link.md", "Text[^1]\n\n[^1]: [Paper](Paper.pdf)\n"), ("Paragraphs.md", "Text[^a]\n\n[^a]: First.\n\n    See [[Plan]].\n"),
+            ("Inline.md", "Text^[See [[Plan]].]\n"), ("Reference.md", "[Plan][p]\n\n[p]: Plan.md\n"),
+            ("Board.canvas", "{\"nodes\":[],\"edges\":[]}"),
+        ].map { path, text in
+            IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
+        }, generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'links-in-footnotes-24'")
+        }
+
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+
+        let pathsToRead = try await migratedIndex.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(pathsToRead, ["Board.canvas", "Link.md", "Paragraphs.md"])
+    }
+
+    /// An index made before a link's picture was an embed, and `[[Smith]](p.12)` a Wikilink, reads the notes that may hold one
+    /// again, and no others.
+    func testNotesWithAPictureInALinkAreReadAgainOnce() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        try await index.update([
+            ("Badge.md", "[![[Plate.png]]](https://example.com)\n"), ("Words.md", "[See ![[Plate.png|200]] here](Plates.md)\n"),
+            ("Reference.md", "[See ![[Plate.png]]][site]\n\n[site]: https://example.com\n"),
+            ("Cited.md", "[[Smith 2020]](p.12)\n"), ("Usual.md", "[The plates](Plates.md) and ![[Plate.png]]\n"), ("Task.md", "- [ ] ![[Plate.png]]\n"),
+        ].map { path, text in
+            IndexedFile(path: try VaultPath(path), size: text.utf8.count, modified: .distantPast, markdown: text)
+        }, generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'pictures-in-links-25'")
+        }
+
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+
+        let pathsToRead = try await migratedIndex.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(pathsToRead, ["Badge.md", "Cited.md", "Reference.md", "Words.md"])
     }
 
     /// A database as the first release of the index made it: only the first migration applied.

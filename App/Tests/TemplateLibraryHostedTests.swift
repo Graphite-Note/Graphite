@@ -35,7 +35,10 @@ final class TemplateLibraryHostedTests: SettingsHostedTestCase {
 
     private func listedModel(in root: URL) async throws -> TemplateLibraryModel {
         let model = TemplateLibraryModel()
-        model.use(TemplateLibraryModel.Source(vaultIdentifier: UUID(), store: VaultStore(root: root)) { .permanent })
+        // Nothing here changes a template's file.
+        let fileChanges = TemplateFileChanges(move: { _, _, _ in nil }, answer: { _, _, _ in nil }, delete: { _ in nil },
+                                              askInWindow: { _ in }, tellInWindow: { _ in })
+        model.use(TemplateLibraryModel.Source(vaultIdentifier: UUID(), store: VaultStore(root: root), fileChanges: fileChanges))
         await model.waitForChanges()
         XCTAssertTrue(model.isListed)
         return model

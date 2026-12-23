@@ -5,7 +5,7 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.30
+ * Version: 0.31
  * Date: 22/12/2026
  */
 
@@ -101,13 +101,13 @@ enum WorkspaceCommandList {
             commands.append(PaletteCommand(id: "file-recovery-all", command: .browseSnapshots, systemImage: "clock.arrow.circlepath") {
                 workspace.fileRecoveryRequest = FileRecoveryRequest(path: nil)
             })
-            if let path = workspace.selection, DocumentKind(path: path) == .markdown {
+            if let path = workspace.fileInFront, DocumentKind(path: path) == .markdown {
                 commands.append(PaletteCommand(id: "file-recovery-note", command: .openLocalHistory, systemImage: "clock.arrow.circlepath") {
                     workspace.fileRecoveryRequest = FileRecoveryRequest(path: path)
                 })
             }
         }
-        if let path = workspace.selection {
+        if let path = workspace.fileInFront {
             commands.append(PaletteCommand(id: "copy-url", command: .copyURL, systemImage: "link") { Pasteboard.copy(workspace.openingLink(to: path)) })
         }
         if let toggleFocusMode = window.toggleFocusMode {
@@ -117,7 +117,7 @@ enum WorkspaceCommandList {
             commands.append(PaletteCommand(id: "graph-open", command: .openGraph, systemImage: "point.3.connected.trianglepath.dotted") {
                 workspace.showGraph()
             })
-            if workspace.markdownSession != nil {
+            if workspace.noteInFront != nil {
                 commands.append(PaletteCommand(id: "graph-local", command: .openLocalGraph, systemImage: "point.3.filled.connected.trianglepath.dotted") {
                     window.showLinksInspector(.graph, in: workspace.sidePanels)
                 })
@@ -127,7 +127,7 @@ enum WorkspaceCommandList {
             commands.append(PaletteCommand(id: "map-open", command: .openMap, systemImage: "map") {
                 workspace.isMapPresented = true
             })
-            if workspace.markdownSession != nil {
+            if workspace.noteInFront != nil {
                 commands.append(PaletteCommand(id: "map-local", command: .openLocalMap, systemImage: "mappin.and.ellipse") {
                     window.showLinksInspector(.map, in: workspace.sidePanels)
                 })
@@ -138,7 +138,7 @@ enum WorkspaceCommandList {
                 workspace.showSidebarPanel(.bookmarks)
                 window.showSidebar()
             })
-            if let path = workspace.selection {
+            if let path = workspace.fileInFront {
                 let isBookmarked = workspace.isBookmarked(path)
                 commands.append(PaletteCommand(id: "bookmarks-file", command: .bookmarkCurrentFile, title: isBookmarked ? "Bookmarks: Remove bookmark" : "Bookmarks: Bookmark current file",
                                                systemImage: isBookmarked ? "bookmark.slash" : "bookmark") { Task { await workspace.toggleBookmark(path) } })
@@ -172,7 +172,7 @@ enum WorkspaceCommandList {
                 })
             }
         }
-        if let path = workspace.selection {
+        if let path = workspace.fileInFront {
             commands += [
                 PaletteCommand(id: "rename", command: .renameFile, systemImage: "pencil") { workspace.requestRename(path) },
                 PaletteCommand(id: "move", command: .moveFile, systemImage: "folder") { workspace.fileSheet = .move(path) },
@@ -186,9 +186,12 @@ enum WorkspaceCommandList {
                 })
             }
         }
-        if let session = workspace.markdownSession {
+        if let session = workspace.noteInFront {
             commands += noteCommands(session: session, workspace: workspace, window: window) + workspace.calendarNoteCommands(session: session)
                 + workspace.photoLibraryNoteCommands(session: session)
+        } else if workspace.markdownSession != nil {
+            // Under the library the note's inspector stays beside it, so it can be hidden there, as in the View menu.
+            commands.append(rightSidebarCommand(window: window))
         }
         if workspace.preferences.isEnabled(.audioRecorder) {
             if workspace.recording.canStartRecording {
@@ -209,7 +212,7 @@ enum WorkspaceCommandList {
     private static func communityPluginCommands(for workspace: WorkspaceModel) -> [PaletteCommand] {
         let host = workspace.communityPlugins
         guard host.isRuntimeRunning || host.isWaitingForFirstUse else { return [] }
-        let isEditingNote = workspace.markdownSession.map { session in session.viewMode != .reading } ?? false
+        let isEditingNote = workspace.noteInFront.map { session in session.viewMode != .reading } ?? false
         var commands = host.commands.filter { command in !command.needsEditor || isEditingNote }.map { command in
             PaletteCommand(id: "community-plugin:" + command.id, shortcutCommandIdentifier: command.id, title: command.name, systemImage: "puzzlepiece.extension") {
                 Task { await workspace.pluginsActingHere().run(command) }
@@ -311,6 +314,10 @@ enum WorkspaceCommandList {
         return commands
     }
 
+    private static func rightSidebarCommand(window: WindowActions) -> PaletteCommand {
+        PaletteCommand(id: "toggle-right-sidebar", command: .toggleRightSidebar, systemImage: "sidebar.right", run: window.toggleLinksInspector)
+    }
+
     private static func noteCommands(session: MarkdownSession, workspace: WorkspaceModel, window: WindowActions) -> [PaletteCommand] {
         let editingMode = workspace.defaultEditingMode
         var commands = [
@@ -318,7 +325,7 @@ enum WorkspaceCommandList {
             PaletteCommand(id: "toggle-source", command: .toggleSourceMode, systemImage: "chevron.left.forwardslash.chevron.right") {
                 session.viewMode = session.viewMode == .source ? .livePreview : .source
             },
-            PaletteCommand(id: "toggle-right-sidebar", command: .toggleRightSidebar, systemImage: "sidebar.right", run: window.toggleLinksInspector),
+            rightSidebarCommand(window: window),
             PaletteCommand(id: "find-in-note", command: .findInNote, systemImage: "text.magnifyingglass") {
                 session.requestFind(.find, editingMode: editingMode)
             },
@@ -336,6 +343,7 @@ enum WorkspaceCommandList {
         let text = { session.text as NSString }
         commands += (1...6).map { level in
             PaletteCommand(id: "heading-\(level)", command: GraphiteCommand.heading(level), title: "Set as heading \(level)", systemImage: "number") {
+                if session.runsOnEachSelection(.heading(level)) { return }
                 session.apply(MarkdownEditing.settingHeading(level: level, in: text(), selection: session.selection))
             }
         }

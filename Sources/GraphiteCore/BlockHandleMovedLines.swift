@@ -7,13 +7,27 @@
  *              them went, and the empty line that keeps a rule on the first line from opening the note's properties.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 22/12/2026
  */
 
 import Foundation
 
 extension BlockHandleEditing {
+    /// The edit to `result`, in which `block` moved from `oldPlace` to `movedRange`, the cursor at its start. The numbered
+    /// lists a list item leaves and joins are counted again, as when it is dragged as text.
+    static func edit(from text: NSString, to result: NSString, moving block: HandleBlock, from oldPlace: Int,
+                     to movedRange: NSRange) -> MarkdownTextEdit? {
+        var result = result, cursor = movedRange.location
+        if block.kind == .listItem {
+            let places = [ListCountingPlace(range: NSRange(location: min(oldPlace, result.length), length: 0), countsItemBelow: true),
+                          ListCountingPlace(range: movedRange)]
+            let counted = MarkdownEditing.countingLists(at: places, in: result, selection: NSRange(location: cursor, length: 0), tabSize: 4)
+            (result, cursor) = (counted.text, counted.selection.location)
+        }
+        return smallestEdit(from: text, to: result, selectionAfter: NSRange(location: cursor, length: 0))
+    }
+
     /// The columns that make a line code where no list item holds it.
     private static let codeColumns = 4
 
@@ -21,13 +35,14 @@ extension BlockHandleEditing {
     /// `location`, a line's start: that of the line below when it is text of a list item, which the block would end
     /// otherwise, and none where the block's own would make code of it. Code written by its indentation keeps it, except
     /// under a list item, whose text it would become: there it gets fences.
-    static func indentedForItsPlace(_ block: HandleBlock, text blockText: String, at location: Int, in text: NSString) -> String {
+    /// - Parameter lineBreak: The note's, as `text`, without the block, can have none left.
+    static func indentedForItsPlace(_ block: HandleBlock, text blockText: String, at location: Int, in text: NSString, lineBreak: String) -> String {
         var blockText = blockText
         var columns = ListItemContainers.leadingColumns(of: blockText)
         if block.kind == .code, columns >= codeColumns,
            MarkdownFenceSyntax.opening(line(at: 0, in: blockText as NSString).trimmingCharacters(in: .whitespaces)) == nil {
             guard isTextOfListItem(columns: codeColumns, above: location, in: text) else { return blockText }
-            blockText = fenced(blockText, lineBreak: lineBreak(of: text))
+            blockText = fenced(blockText, lineBreak: lineBreak)
             columns = 0
         }
         if location < text.length {
@@ -116,10 +131,10 @@ extension BlockHandleEditing {
 
     /// `text` with fences for the code written by its indentation that comes first at or after `location`, for a list item
     /// that comes to stand above it and would take it as its text.
-    static func fencingCode(at location: Int, in text: NSString) -> NSString {
+    static func fencingCode(at location: Int, in text: NSString, lineBreak: String) -> NSString {
         guard let codeRange = indentedCode(at: location, in: text),
               !isTextOfListItem(columns: codeColumns, above: codeRange.location, in: text) else { return text }
-        return text.replacingCharacters(in: codeRange, with: fenced(text.substring(with: codeRange), lineBreak: lineBreak(of: text))) as NSString
+        return text.replacingCharacters(in: codeRange, with: fenced(text.substring(with: codeRange), lineBreak: lineBreak)) as NSString
     }
 
     /// The code below `location`, where lines of `block` were taken out of `text`, which leaves `remaining`, with fences if

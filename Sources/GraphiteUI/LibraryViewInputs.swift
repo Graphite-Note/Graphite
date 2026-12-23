@@ -6,8 +6,8 @@
  *              items, and how each item is named and offered.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -74,10 +74,12 @@ struct LibraryActions {
     let deleteItems: ([VaultPath]) -> Void
     /// Makes a copy of each item beside it.
     let duplicateItems: ([VaultPath]) -> Void
+    /// Shows the system's share sheet with the files.
+    let shareFiles: ([VaultPath]) -> Void
     /// Asks which folder the items move to.
     let requestMove: ([VaultPath]) -> Void
     /// Renames an item to a name its tile's field checked.
-    let renameItem: (VaultPath, String) -> Void
+    let renameItem: (VaultPath, String) async -> Void
     /// On the Mac, the items the grid highlights while it has the keyboard, so the File menu's Move to Trash (⌘⌫),
     /// Duplicate (⌘D), Rename… and the rest act on them as Finder's do; empty once the grid lets the keyboard go.
     let showKeyboardSelection: ([VaultEntry]) -> Void
@@ -93,8 +95,10 @@ struct LibraryEntryPresentation {
     let menu: (VaultEntry) -> VaultEntryMenu
     /// The menu's actions as VoiceOver's custom actions.
     let accessibilityActions: (VaultEntry) -> [LibraryEntryAction]
-    /// Where a file is on disk, for sharing; nil outside the vault.
+    /// Where a file is on disk, for a drag; nil outside the vault.
     let fileLocation: (VaultPath) -> URL?
+    /// Saves an item's edits before a drag takes its file out of Graphite.
+    var saveEdits: @MainActor @Sendable (VaultPath) async -> Void = { _ in }
 }
 
 /// One action of an item's menu, as VoiceOver offers it.

@@ -448,6 +448,20 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
         XCTAssertFalse(try texts(.string, in: code, "html").contains { text in text.hasPrefix("'t") }, "An apostrophe in text opens no string.")
     }
 
+    func testABracketedLinkInMarkdownEndsAtItsBracket() throws {
+        XCTAssertEqual(try texts(.property, in: "[[Plan]] and [[Trip]😀", "markdown"), ["[[Plan]]", "[[Trip]"], "No half of the emoji is colored.")
+        XCTAssertEqual(try texts(.string, in: "[[open [a `code`", "markdown"), ["`code`"])
+    }
+
+    func testAScriptInHTMLHoldsNoTags() throws {
+        let code = "<script type='module'>\nfor (let i = 0; i<n; i++) { label = 'x' }\n</SCRIPT>\n<p class=\"y\">text</p>"
+        XCTAssertEqual(try texts(.keyword, in: code, "html"), ["script", "SCRIPT", "p", "p"], "i<n opens no tag.")
+        XCTAssertEqual(try texts(.attribute, in: code, "html"), ["type", "class"])
+        XCTAssertEqual(try texts(.string, in: code, "html"), ["'module'", "\"y\""])
+        XCTAssertEqual(try texts(.keyword, in: "<style>a<b</style><b>", "html"), ["style", "style", "b"])
+        XCTAssertEqual(try texts(.keyword, in: "<svg><script href=\"a.js\"/><path/></svg>", "svg"), ["svg", "script", "path", "svg"])
+    }
+
     func testCSS() throws {
         let code = ".theme-dark a:hover {\n  --accent: #1e1e2e;\n  margin: -4px 0 var(--accent);\n}\n@media print { body { color: red; } }"
         try assertKind(.typeName, of: [".theme-dark"], in: code, "css")
@@ -491,7 +505,7 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
     // MARK: Line states
 
     func testLineStatesRoundTripThroughStoredValues() {
-        let states: [CodeLineState] = [.normal, .markupTag, .string(ruleIndex: 0), .string(ruleIndex: 3), .string(ruleIndex: 255), .blockComment(ruleIndex: 0, depth: 1), .blockComment(ruleIndex: 2, depth: 5)]
+        let states: [CodeLineState] = [.normal, .markupTag, .rawTextTag(.script), .rawTextTag(.style), .rawText(.script), .rawText(.style), .string(ruleIndex: 0), .string(ruleIndex: 3), .string(ruleIndex: 255), .blockComment(ruleIndex: 0, depth: 1), .blockComment(ruleIndex: 2, depth: 5)]
         for state in states { XCTAssertEqual(CodeLineState(storedValue: state.storedValue), state) }
     }
 

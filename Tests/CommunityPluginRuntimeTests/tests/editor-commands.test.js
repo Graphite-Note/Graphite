@@ -223,3 +223,90 @@ test('a command that edits after the person switched notes changes the note it s
         harness.close();
     }
 });
+
+test('a note with Windows line endings is edited with plain ones, and keeps its own', async () => {
+    const harness = await startRuntime({ files: { 'Windows.md': 'one\r\ntwo\r\nthree\r\n' } });
+    try {
+        await installAndLoadPlugin(harness, { manifest, mainSource: editingPlugin(`
+        this.addCommand({ id: 'sort', name: 'Sort lines', editorCallback: (editor) => {
+            this.report = { value: editor.getValue(), selection: editor.getSelection(), cursor: editor.getCursor() };
+            const lines = editor.getValue().trimEnd().split('\\n');
+            editor.replaceSelection(lines.slice().reverse().join('\\n') + '\\r\\nfrom a template\\r\\n');
+        } });`) });
+        // The selection starts at “two” and ends behind “three”, in the note's own characters.
+        assert.deepEqual(await runCommand(harness, 'editing:sort', 'Windows.md', 5, 15), { outcome: 'ran' });
+        await settle();
+        assert.deepEqual(plain(harness.app.plugins.getPlugin('editing').report), {
+            value: 'one\ntwo\nthree\n', selection: 'two\nthree', cursor: { line: 2, ch: 5 },
+        });
+        const session = harness.host.editorSessions.get('Windows.md');
+        const before = 'one\r\nthree\r\ntwo\r\none\r\nfrom a template\r\n';
+        assert.equal(session.text, before + '\r\n', 'every line of the note still ends as before');
+        assert.equal(session.appliedChanges[0].selectionHead, before.length, 'the cursor is counted in the note\'s own characters');
+        const editor = harness.app.workspace.activeEditor.editor;
+        assert.deepEqual(plain(editor.getCursor()), { line: 5, ch: 0 });
+        assert.equal(editor.getValue(), before.replace(/\r/g, '') + '\n');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a note that mixes line endings keeps each of them when a plugin changes one line', async () => {
+    const harness = await startRuntime({ files: { 'Mixed.md': 'one\r\ntwo\nthree' } });
+    try {
+        await installAndLoadPlugin(harness, { manifest, mainSource: editingPlugin(`
+        this.addCommand({ id: 'mark', name: 'Mark', editorCallback: (editor) => editor.replaceRange('- ', { line: 1, ch: 0 }) });`) });
+        await runCommand(harness, 'editing:mark', 'Mixed.md', 0);
+        await settle();
+        assert.equal(harness.host.editorSessions.get('Mixed.md').text, 'one\r\n- two\nthree');
+    } finally {
+        harness.close();
+    }
+});
+
+test('processLines asks for the lines the selection covers and gives each line and its value', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const editorOf = (text, selectionAnchor, selectionHead) => new harness.runtime.SnapshotEditor({ path: 'Note.md', snapshotIdentifier: 's', text, selectionAnchor, selectionHead });
+        const addDash = (editor, ...rest) => {
+            const heard = [];
+            editor.processLines((line, text) => (text === 'skip' ? null : text.length), (line, text, value) => {
+                heard.push([line, text, value]);
+                return { from: { line, ch: 0 }, text: '- ' };
+            }, ...rest);
+            return heard;
+        };
+        const several = editorOf('one\ntwo\n\nskip\nfive\nsix', 5, 15);
+        assert.deepEqual(addDash(several), [[1, 'two', 3], [4, 'five', 4]]);
+        assert.equal(several.getValue(), 'one\n- two\n\nskip\n- five\nsix');
+        const empty = editorOf('one\n\nthree', 4, 4);
+        addDash(empty);
+        assert.equal(empty.getValue(), 'one\n- \nthree', 'an empty line alone is meant');
+        assert.deepEqual(plain(empty.getCursor()), { line: 1, ch: 2 }, 'the cursor goes after the dash');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a place after the last line is the end of the note, and changes at one place keep their order', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const editorOf = (text) => new harness.runtime.SnapshotEditor({ path: 'Note.md', snapshotIdentifier: 's', text, selectionAnchor: 0, selectionHead: 0 });
+        const added = editorOf('one\ntwo');
+        added.replaceRange('\nthree', { line: added.lineCount(), ch: 0 });
+        assert.equal(added.getValue(), 'one\ntwo\nthree');
+        const shortened = editorOf('one\ntwo');
+        shortened.replaceRange('', { line: 1, ch: 0 }, { line: 2, ch: 0 });
+        assert.equal(shortened.getValue(), 'one\n');
+        shortened.setCursor({ line: 0 });
+        assert.deepEqual(plain(shortened.getCursor()), { line: 0, ch: 3 });
+        assert.equal(shortened.posToOffset({ line: 0, ch: -1 }), 2);
+
+        const ordered = editorOf('word');
+        const start = { line: 0, ch: 0 };
+        ordered.transaction({ changes: [{ from: start, text: 'a' }, { from: start, text: 'b' }, { from: start, to: { line: 0, ch: 4 }, text: 'c' }] });
+        assert.equal(ordered.getValue(), 'abc');
+    } finally {
+        harness.close();
+    }
+});

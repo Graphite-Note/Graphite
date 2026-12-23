@@ -8,8 +8,8 @@
  *              a folder, the pictures are also written there to look at.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -78,12 +78,12 @@ final class NoteSlideViewRenderingTests: XCTestCase {
     }
 
     /// A blue picture, as a drawing or a figure would be.
-    private func writePicture() throws {
-        let context = try XCTUnwrap(CGContext(data: nil, width: 480, height: 240, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+    private func writePicture(named name: String = "Spectrum.png", width: Int = 480, height: Int = 240) throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(CGColor(red: 0.05, green: 0.1, blue: 0.9, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 480, height: 240))
-        _ = try vault.writeFile("Spectrum.png", data: try ImageEncoding.pngData(from: try XCTUnwrap(context.makeImage())))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        _ = try vault.writeFile(name, data: try ImageEncoding.pngData(from: try XCTUnwrap(context.makeImage())))
     }
 
     /// The slide drawn at the canvas's size until its drawing stops changing (Textual and the fit settle over
@@ -160,6 +160,23 @@ final class NoteSlideViewRenderingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ink.minY, NoteSlideCanvas.verticalMargin - 2, "The first line is on the slide: \(ink)")
         XCTAssertLessThanOrEqual(ink.maxY, NotePresentation.canvasSize.height - NoteSlideCanvas.verticalMargin + 2, "The last line is too: \(ink)")
         XCTAssertGreaterThan(ink.height, NoteSlideCanvas.columnHeight * 0.85, "Shrunk to fill the column, not further: \(ink)")
+    }
+
+    /// A photo held upright, as wide as the slide, was more than twice as high as it and was shown in three pieces.
+    func testAnUprightPictureUnderATitleIsShownWholeOnItsSlide() async throws {
+        try writePicture(named: "Tower.png", width: 300, height: 400)
+        // Decoded beforehand, so every drawing of the slide has it.
+        _ = try await ReadingImageCache.shared.thumbnail(for: vault.root.appendingPathComponent("Tower.png"), kind: .block,
+                                                         displayPixelWidth: Int(NotePresentation.canvasSize.width - 2 * NoteSlideCanvas.horizontalMargin))
+        let presentation = try await builtSlides(of: "# The tower\n\n![[Tower.png]]\n")
+        var recorded: SlideParts?
+        let picture = try await picture(of: try XCTUnwrap(presentation.currentSlide), root: vault.root, colorScheme: .light,
+                                        recordParts: { parts in recorded = parts })
+        try keep(picture, named: "Upright picture")
+        XCTAssertEqual(try XCTUnwrap(recorded).count, 1, "One part: \(String(describing: recorded))")
+        XCTAssertGreaterThan(picture.blueFraction, 0.1, "The picture is drawn.")
+        let ink = try XCTUnwrap(picture.inkBounds)
+        XCTAssertLessThanOrEqual(ink.maxY, NotePresentation.canvasSize.height - NoteSlideCanvas.verticalMargin + 2, "Its foot is on the slide: \(ink)")
     }
 
     /// A note with no separator, one long slide, as a recipe or a lecture written without slides in mind: it is

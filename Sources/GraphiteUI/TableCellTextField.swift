@@ -5,8 +5,8 @@
  * Description: The native text field of a Live Preview table's cell editor and the keys it gives the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 19/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -68,6 +68,8 @@ struct TableCellTextField {
     let focusRequest: Int
     /// Where the caret goes for the latest focus request or move to another cell.
     let caret: () -> TableCellCaret
+    /// What is selected in the cell, kept by the table for a field made again while its cell is edited.
+    var keptSelection = TableCellKeptSelection()
     /// Whether the table took the key; one it did not take is typed as usual.
     let handleKey: (TableCellKey) -> Bool
     var actions = TableCellFieldActions()
@@ -104,6 +106,11 @@ extension TableCellTextField: UIViewRepresentable {
             field.text = textView.text
         }
 
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            // Not that of a field still being filled, which has no keyboard yet.
+            if textView.isFirstResponder { field.keptSelection.range = textView.selectedRange }
+        }
+
         func textViewDidBeginEditing(_ textView: UITextView) {
             TableCellTextField.focusedField = textView as? TableCellTextView
             field.focusDidChange(true)
@@ -138,20 +145,29 @@ extension TableCellTextField: UIViewRepresentable {
         textView.handleKey = handleKey
         textView.actions = actions
         textView.caret = caret
+        textView.keptSelection = keptSelection
         textView.currentText = { [text = _text] in text.wrappedValue }
         if textView.font != font { textView.font = font }
         if textView.textAlignment != alignment { textView.textAlignment = alignment }
         textView.tintColor = hidesCaret ? .clear : nil
         if textView.text != text, textView.markedTextRange == nil {
+            let formerText = textView.text ?? "", selectionInCell = keptSelection.range
             textView.showCellText(text)
+            // The cell being typed in changed in the note, as by a sync or an undo: opened with Tab, all of it was selected.
+            if let selectionInCell { textView.selectedRange = TableCellCaretRange.range(ofKept: selectionInCell, from: formerText, to: text) }
         }
         guard context.coordinator.appliedFocusRequest != focusRequest else { return }
+        let selectionToRestore = context.coordinator.appliedFocusRequest == 0 ? keptSelection.range : nil
         context.coordinator.appliedFocusRequest = focusRequest
         // Not during the view update, which a change of first responder would re-enter.
-        DispatchQueue.main.async { [weak textView] in
+        DispatchQueue.main.async { [weak textView, keptSelection] in
             guard let textView else { return }
             if !textView.isFirstResponder { textView.becomeFirstResponder() }
-            textView.placeCaret()
+            if let selectionToRestore {
+                textView.selectedRange = TableCellCaretRange.range(ofKept: selectionToRestore, in: textView.text)
+            } else if !keptSelection.hasMovedSinceKey {
+                textView.placeCaret()
+            }
         }
     }
 
@@ -167,6 +183,7 @@ final class TableCellTextView: UITextView {
     var handleKey: ((TableCellKey) -> Bool)?
     var actions = TableCellFieldActions()
     var caret: (() -> TableCellCaret)?
+    var keptSelection: TableCellKeptSelection?
     /// The draft as the table has it now, read at once after a key moved the editor.
     var currentText: (() -> String)?
     /// Typing in the cell being edited is undone by the note's history. UIKit's keyboard answers
@@ -222,7 +239,20 @@ final class TableCellTextView: UITextView {
     /// text and be written into the new cell.
     func perform(_ key: TableCellKey) -> Bool {
         guard handleKey?(key) == true else { return false }
-        if let newText = currentText?(), newText != text { showCellText(newText) } else { placeCaretAfterMove() }
+        let newText = currentText?() ?? text ?? ""
+        if key == .undo || key == .redo {
+            // Undo goes to no cell: in one opened with Tab all the text was selected, and the next letter replaced it.
+            guard let formerText = text, newText != formerText else { return true }
+            let formerSelection = selectedRange
+            text = newText
+            selectedRange = TableCellCaretRange.range(ofKept: formerSelection, from: formerText, to: newText)
+            return true
+        }
+        func showCell() -> NSRange {
+            if newText != text { showCellText(newText) } else { placeCaretAfterMove() }
+            return selectedRange
+        }
+        if let keptSelection { keptSelection.placingCaretForKey(showCell) } else { _ = showCell() }
         return true
     }
 
@@ -346,7 +376,10 @@ extension TableCellTextField: NSViewRepresentable {
                 (control as? TableCellMacTextField)?.cellUndoManager.removeAllActions()
                 textView.string = field.text
             }
-            Self.placeCaret(field.caret(), in: textView)
+            field.keptSelection.placingCaretForKey {
+                Self.placeCaret(field.caret(), in: textView)
+                return textView.selectedRange()
+            }
             return true
         }
 
@@ -416,6 +449,10 @@ extension TableCellTextField: NSViewRepresentable {
                let textField = notification.object as? NSTextField, field.text != textField.stringValue {
                 field.text = textField.stringValue
             }
+            // The table's view was made again with a field of its own for this cell, as when the table outgrows its column and
+            // moves into its scroll view. SwiftUI makes and updates the new field before it takes this one away, and AppKit
+            // ends the editing at the start of that, while this field is still in its window: the cell stays open.
+            if let fieldOfCell = field.keptSelection.field, fieldOfCell !== notification.object as AnyObject { return }
             field.focusDidChange(false)
         }
     }
@@ -441,18 +478,31 @@ extension TableCellTextField: NSViewRepresentable {
         context.coordinator.field = self
         textField.handleKey = handleKey
         textField.actions = actions
+        textField.keptSelection = keptSelection
         if textField.font != font { textField.font = font }
         if textField.alignment != alignment { textField.alignment = alignment }
         (textField.currentEditor() as? NSTextView)?.insertionPointColor = hidesCaret ? .clear : .textInsertionPointColor
         if textField.stringValue != text, (textField.currentEditor() as? NSTextView)?.hasMarkedText() != true {
+            let formerText = textField.stringValue, selectionInCell = keptSelection.range
             textField.cellUndoManager.removeAllActions()
             textField.stringValue = text
-            if let fieldEditor = textField.currentEditor() as? NSTextView { Coordinator.placeCaret(caret(), in: fieldEditor) }
+            if let fieldEditor = textField.currentEditor() as? NSTextView {
+                if let selectionInCell {
+                    // The cell being typed in changed in the note, as by a sync or an undo: opened with Tab, all of it was selected.
+                    fieldEditor.setSelectedRange(TableCellCaretRange.range(ofKept: selectionInCell, from: formerText, to: text))
+                } else {
+                    Coordinator.placeCaret(caret(), in: fieldEditor)
+                }
+            }
         }
         guard context.coordinator.appliedFocusRequest != focusRequest else { return }
+        let isNewField = context.coordinator.appliedFocusRequest == 0
+        // Only a new field: SwiftUI can update the former one once more after it.
+        if isNewField { keptSelection.field = textField }
+        let selectionToRestore = isNewField ? keptSelection.range : nil
         context.coordinator.appliedFocusRequest = focusRequest
         let caret = caret
-        DispatchQueue.main.async { [weak textField] in
+        DispatchQueue.main.async { [weak textField, keptSelection] in
             guard let textField, let window = textField.window else { return }
             if textField.currentEditor() == nil { window.makeFirstResponder(textField) }
             // AppKit reports the beginning of editing only at the first change.
@@ -461,7 +511,11 @@ extension TableCellTextField: NSViewRepresentable {
             // The field editor is shared by the window's fields; a cell's `--` stays as typed.
             fieldEditor.turnOffSubstitutionsForMarkdown()
             fieldEditor.layoutManager?.ensureLayout(for: fieldEditor.textContainer!)
-            Coordinator.placeCaret(caret(), in: fieldEditor)
+            if let selectionToRestore {
+                fieldEditor.setSelectedRange(TableCellCaretRange.range(ofKept: selectionToRestore, in: fieldEditor.string))
+            } else if !keptSelection.hasMovedSinceKey {
+                Coordinator.placeCaret(caret(), in: fieldEditor)
+            }
         }
     }
 
@@ -491,6 +545,14 @@ final class TableCellMacTextField: NSTextField {
     lazy var cellUndoManager = TableCellUndoManager { [weak self] isRedo in _ = self?.handleKey?(isRedo ? .redo : .undo) }
     var handleKey: ((TableCellKey) -> Bool)?
     var actions = TableCellFieldActions()
+    var keptSelection: TableCellKeptSelection?
+
+    /// Told by the field editor, whose delegate the field is while it edits.
+    @objc(textViewDidChangeSelection:)
+    func fieldEditorDidChangeSelection(_ notification: Notification) {
+        guard let fieldEditor = notification.object as? NSTextView, fieldEditor === currentEditor() else { return }
+        keptSelection?.range = fieldEditor.selectedRange()
+    }
 
     /// Asked by the field editor, whose delegate the field is while it edits.
     @objc(undoManagerForTextView:)
@@ -504,7 +566,8 @@ final class TableCellMacTextField: NSTextField {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard currentEditor() != nil, let characters = event.charactersIgnoringModifiers?.lowercased() else { return super.performKeyEquivalent(with: event) }
+        // As typed with ⌘: a Russian or Greek layout types its Latin letter only then.
+        guard currentEditor() != nil, let characters = event.characters?.lowercased() else { return super.performKeyEquivalent(with: event) }
         let modifiers = event.heldModifierKeys
         switch (characters, modifiers) {
         case ("z", [.command]): if handleKey?(.undo) == true { return true }

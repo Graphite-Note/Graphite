@@ -6,8 +6,8 @@
  *              edges, Select Block, the bin for a block and for a selection, and Footnote.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -93,6 +93,22 @@ final class MarkdownSelectionEditingTests: XCTestCase {
         let itemEdit = try XCTUnwrap(MarkdownEditing.deletingSelection(item.range(of: "one"), in: item))
         XCTAssertEqual(applying(itemEdit, to: item), "- two", "Selected from after its marker, the item goes whole.")
         XCTAssertNil(MarkdownEditing.deletingSelection(NSRange(location: 1, length: 0), in: lines), "Nothing selected: nothing to delete.")
+    }
+
+    /// The bins left the numbers as they were, so a list read 1, 3, 4 with its second item gone.
+    func testTheBinsCountANumberedListAgain() throws {
+        let list = "1. one\n2. two\n\t1. sub\n3. three\n4. four\n\nEnd" as NSString
+        let two = NSRange(location: list.range(of: "two").location, length: 0)
+        let blockEdit = MarkdownEditing.deletingBlock(at: two, in: list)
+        XCTAssertEqual(applying(blockEdit, to: list), "1. one\n2. three\n3. four\n\nEnd")
+        XCTAssertEqual(blockEdit.selectionAfter, NSRange(location: 7, length: 0))
+        let selectionEdit = try XCTUnwrap(MarkdownEditing.deletingSelection(list.range(of: "three"), in: list))
+        XCTAssertEqual(applying(selectionEdit, to: list), "1. one\n2. two\n\t1. sub\n3. four\n\nEnd")
+        let partOfTwoItems = try XCTUnwrap(MarkdownEditing.deletingSelection(list.range(of: "ree\n4. fo"), in: list))
+        XCTAssertEqual(applying(partOfTwoItems, to: list), "1. one\n2. two\n\t1. sub\n3. thur\n\nEnd")
+        let paragraphs = "Words\n\n5. a\n7. b" as NSString
+        XCTAssertEqual(applying(MarkdownEditing.deletingBlock(at: NSRange(location: 1, length: 0), in: paragraphs), to: paragraphs), "\n5. a\n7. b",
+                       "A list that lost no item keeps its numbers.")
     }
 
     // MARK: Footnotes

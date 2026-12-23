@@ -7,8 +7,8 @@
  *              and explains the date format in words.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -32,8 +32,11 @@ struct SettingsDraftSource<VaultSettings: Equatable> {
 
     /// Takes the vault's settings into `draft`, unless the person changed the draft of this same vault. A change made for
     /// the vault shown before is saved first, into `vaultStore(ofChangeIn:)`.
-    mutating func refresh(_ draft: inout VaultSettings, from vaultsSettings: VaultSettings, of vaultStore: VaultStore?, folderAccess: FolderAccess? = nil) {
-        if stored == nil || draft == stored || vaultStore !== self.vaultStore { draft = vaultsSettings }
+    /// - Parameter isSameChoice: Whether a draft written differently says what the vault's settings say, so nothing is left
+    ///   to save in it.
+    mutating func refresh(_ draft: inout VaultSettings, from vaultsSettings: VaultSettings, of vaultStore: VaultStore?, folderAccess: FolderAccess? = nil,
+                          isSameChoice: (VaultSettings, VaultSettings) -> Bool = { draft, vaultsSettings in draft == vaultsSettings }) {
+        if stored == nil || draft == stored || vaultStore !== self.vaultStore || isSameChoice(draft, vaultsSettings) { draft = vaultsSettings }
         stored = vaultsSettings
         self.vaultStore = vaultStore
         self.folderAccess = folderAccess
@@ -43,6 +46,18 @@ struct SettingsDraftSource<VaultSettings: Equatable> {
     /// nothing was changed.
     func vaultStore(ofChangeIn draft: VaultSettings) -> VaultStore? {
         stored == nil || draft == stored ? nil : vaultStore
+    }
+}
+
+/// Why a page's settings cannot be changed: its file is still being read, as while iCloud downloads it, or cannot be. What
+/// the page shows until then are Obsidian's defaults, and a change would write them over the vault's own settings.
+private struct SettingsFileProblem: View {
+    let reason: String?
+
+    var body: some View {
+        if let reason {
+            Section { Text(reason).foregroundStyle(.secondary) }
+        }
     }
 }
 
@@ -58,6 +73,7 @@ struct TemplatesSettingsPage: View {
     var body: some View {
         Form {
             if workspace.store == nil { SettingsNeedAVault(what: "template settings") }
+            SettingsFileProblem(reason: workspace.templateSettingsReading.unreadableReason)
             Section {
                 if isPhone {
                     SettingsFolderRow(title: "Template Folder", folder: draft.folder, vaultRoot: workspace.folderAccess?.root) { folder in
@@ -79,9 +95,11 @@ struct TemplatesSettingsPage: View {
                     .formFooterAlignment()
             }
         }
-        .disabled(workspace.store == nil)
+        .disabled(workspace.store == nil || workspace.templateSettingsReading.settings == nil)
         .navigationTitle("Templates")
         .onAppear(perform: refreshDraft)
+        // A file that could not be read is tried again as the page opens, not only as the window comes to the front.
+        .task { if workspace.templateSettingsReading.settings == nil { await workspace.rereadTemplateSettings() } }
         .onChange(of: workspace.currentVaultIdentifier, refreshDraft)
         .onChange(of: workspace.templateSettings, refreshDraft)
         .savesWhatWasTyped(in: workspace.typedSettings, with: save)
@@ -90,7 +108,8 @@ struct TemplatesSettingsPage: View {
     private var formatFooter: String {
         let dateExample = MomentDateFormat.string(from: .now, format: draft.dateFormat.isEmpty ? MomentDateFormat.defaultDateFormat : draft.dateFormat,
                                                   language: workspace.preferences.dateNames.language)
-        let timeExample = MomentDateFormat.string(from: .now, format: draft.timeFormat.isEmpty ? MomentDateFormat.defaultTimeFormat : draft.timeFormat)
+        let timeExample = MomentDateFormat.string(from: .now, format: draft.timeFormat.isEmpty ? MomentDateFormat.defaultTimeFormat : draft.timeFormat,
+                                                  language: workspace.preferences.dateNames.language)
         let examples = "{{date}} is written as “\(dateExample)” and {{time}} as “\(timeExample)”."
         if isPhone { return examples + " " + DateFormatExplanation.phoneLine }
         return examples + " A variable can take its own format, as in {{date:dddd, MMMM Do}}. Formats use Moment.js tokens, as in Obsidian."
@@ -140,6 +159,7 @@ struct DailyNotesSettingsPage: View {
     var body: some View {
         Form {
             if workspace.store == nil { SettingsNeedAVault(what: "daily notes settings") }
+            SettingsFileProblem(reason: workspace.dailyNoteSettingsReading.unreadableReason)
             Section {
                 SettingsTextField(title: "Date Format", prompt: MomentDateFormat.defaultDateFormat, text: $draft.format, submit: save)
                 if isPhone {
@@ -170,9 +190,10 @@ struct DailyNotesSettingsPage: View {
                     .formFooterAlignment()
             }
         }
-        .disabled(workspace.store == nil)
+        .disabled(workspace.store == nil || workspace.dailyNoteSettingsReading.settings == nil)
         .navigationTitle("Daily Notes")
         .onAppear(perform: refreshDraft)
+        .task { if workspace.dailyNoteSettingsReading.settings == nil { await workspace.rereadDailyNoteSettings() } }
         .onChange(of: workspace.currentVaultIdentifier, refreshDraft)
         .onChange(of: workspace.dailyNoteSettings, refreshDraft)
         .savesWhatWasTyped(in: workspace.typedSettings, with: save)
@@ -195,7 +216,9 @@ struct DailyNotesSettingsPage: View {
 
     private func refreshDraft() {
         if workspace.store !== source.vaultStore { save() }
-        source.refresh(&draft, from: workspace.dailyNoteSettings, of: workspace.store, folderAccess: workspace.folderAccess)
+        source.refresh(&draft, from: workspace.dailyNoteSettings, of: workspace.store, folderAccess: workspace.folderAccess) { draft, vaultsSettings in
+            draft.isSameChoice(as: vaultsSettings)
+        }
     }
 
     private func save() {
@@ -206,6 +229,8 @@ struct DailyNotesSettingsPage: View {
         settings.template = settings.template.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         let write = Task { [folderAccess = source.folderAccess] in
             await workspace.updateDailyNoteSettings(settings, in: vaultStore)
+            // `daily` typed for the vault's `Daily` changes nothing the page would hear of, and would stay a change to save.
+            if vaultStore === workspace.store { refreshDraft() }
             withExtendedLifetime(folderAccess) {}
         }
         workspace.typedSettings.isBeingWritten(by: write)

@@ -7,8 +7,8 @@
  *              file list is brought back to the front when asked for.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 02/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -96,6 +96,58 @@ struct SidebarOverDocumentUpright: UIViewControllerRepresentable {
     }
 }
 
+/// What the window knows about the stack a phone's collapsed split view shows, to tell a tap on Back from SwiftUI's own
+/// report of the column in front.
+@MainActor
+final class CompactColumnStack {
+    fileprivate weak var revealController: CompactFileListReveal.RevealController?
+    /// Whether the window itself asked for the file list, whose change of the compact column is on its way.
+    private var isFileListAskedByWindow = false
+    /// Whether the window asked for the file list and the stack has not taken the documents' column away yet.
+    private var isFileListOnItsWay = false
+    /// Whether the window asked for the document while the stack showed the list or was still to go to it.
+    private var isDocumentOnItsWay = false
+
+    func fileListAsked(isColumnChanging: Bool) {
+        if isColumnChanging {
+            isFileListAskedByWindow = true
+            isFileListOnItsWay = true
+        }
+        isDocumentOnItsWay = false
+    }
+
+    func documentAsked() {
+        isDocumentOnItsWay = isFileListOnItsWay || !isDocumentAtRestInFront
+        isFileListAskedByWindow = false
+        isFileListOnItsWay = false
+    }
+
+    fileprivate func documentAppeared() {
+        isDocumentOnItsWay = false
+    }
+
+    fileprivate func documentDisappeared() {
+        isFileListOnItsWay = false
+    }
+
+    /// The compact column became the file list. False for a report nobody asked for while the document is still on its
+    /// way in: SwiftUI, asked for the list and then for a note within the same moment, goes to the list first and reports
+    /// that. A tap on Back and a swipe need the document in front.
+    func isFileListWanted() -> Bool {
+        defer {
+            isFileListAskedByWindow = false
+            isDocumentOnItsWay = false
+        }
+        return isFileListAskedByWindow || !isDocumentOnItsWay || isDocumentAtRestInFront
+    }
+
+    /// The documents' column is in no stack while the list covers it.
+    private var isDocumentAtRestInFront: Bool {
+        guard let stack = revealController?.collapsedStack else { return false }
+        return stack.viewControllers.count > 1 && stack.transitionCoordinator == nil
+    }
+}
+
 /// Brings a phone's file list to the front when asked: a search, a tag or "Reveal current file" asked for while a note
 /// is in front. On a phone the split view is collapsed into one navigation stack, the note pushed over the file list.
 /// Setting the split view's compact column to the sidebar is taken by SwiftUI but moved nothing on iOS 27, and neither did
@@ -103,6 +155,11 @@ struct SidebarOverDocumentUpright: UIViewControllerRepresentable {
 /// so the stack is taken back to its first screen, as the back button takes it.
 struct CompactFileListReveal: UIViewControllerRepresentable {
     let request: Int
+    let columnStack: CompactColumnStack
+    /// Whether the list is still what the phone is to show. SwiftUI updates the documents' column late while the list
+    /// covers it, so a request can wait: one made at launch, with nothing open, was met after the first note had begun to
+    /// slide in, and took that note away again (HUNT-1190).
+    let isFileListAsked: () -> Bool
     /// Called once the stack is back at the file list after a request: after the pop's animation, or at once when the
     /// list was already in front.
     var fileListInFront: () -> Void = {}
@@ -110,18 +167,23 @@ struct CompactFileListReveal: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> RevealController {
         let controller = RevealController()
         controller.handledRequest = request
+        controller.columnStack = columnStack
+        columnStack.revealController = controller
         return controller
     }
 
     func updateUIViewController(_ controller: RevealController, context: Context) {
+        controller.columnStack = columnStack
+        columnStack.revealController = controller
         guard request != controller.handledRequest else { return }
         controller.handledRequest = request
-        controller.showFileList(then: fileListInFront)
+        controller.showFileList(whileAsked: isFileListAsked, then: fileListInFront)
     }
 
     /// An empty controller inside the documents' column, which reaches the stack around it.
     final class RevealController: UIViewController {
         var handledRequest = 0
+        fileprivate weak var columnStack: CompactColumnStack?
 
         override func loadView() {
             view = UIView()
@@ -129,24 +191,42 @@ struct CompactFileListReveal: UIViewControllerRepresentable {
             view.isAccessibilityElement = false
         }
 
-        /// The navigation stack that a collapsed split view holds, around this controller, goes back to its first
-        /// screen, on the next turn of the main queue, after SwiftUI's update that asked for it. `fileListInFront` runs
-        /// once the stack is there: after the pop's animation (not when a swipe cancels it), at once when it already
-        /// was. A controller no longer in a stack (its column popped by an earlier request) leaves it to that one.
-        func showFileList(then fileListInFront: @escaping () -> Void = {}) {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            columnStack?.documentAppeared()
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            columnStack?.documentDisappeared()
+        }
+
+        /// The navigation stack that a collapsed split view holds, around this controller.
+        fileprivate var collapsedStack: UINavigationController? {
+            var ancestor = parent
+            while let controller = ancestor {
+                if let stack = controller as? UINavigationController, let split = stack.parent as? UISplitViewController, split.isCollapsed {
+                    return stack
+                }
+                ancestor = controller.parent
+            }
+            return nil
+        }
+
+        /// The stack goes back to its first screen, on the next turn of the main queue, after SwiftUI's update that asked
+        /// for it. `fileListInFront` runs once the stack is there: after the pop's animation (not when a swipe cancels
+        /// it), at once when it already was. A controller no longer in a stack (its column popped by an earlier request)
+        /// leaves it to that one, and a request the list is no longer asked for by then, a note having been opened since,
+        /// is dropped.
+        func showFileList(whileAsked isFileListAsked: @escaping () -> Bool, then fileListInFront: @escaping () -> Void = {}) {
             DispatchQueue.main.async { [weak self] in
-                var ancestor = self?.parent
-                while let controller = ancestor {
-                    if let stack = controller as? UINavigationController, let split = stack.parent as? UISplitViewController, split.isCollapsed {
-                        if stack.viewControllers.count > 1 { stack.popToRootViewController(animated: true) }
-                        if let transition = stack.transitionCoordinator {
-                            transition.animate(alongsideTransition: nil) { context in if !context.isCancelled { fileListInFront() } }
-                        } else if stack.viewControllers.count == 1 {
-                            fileListInFront()
-                        }
-                        return
-                    }
-                    ancestor = controller.parent
+                guard isFileListAsked() else { return }
+                guard let stack = self?.collapsedStack else { return }
+                if stack.viewControllers.count > 1 { stack.popToRootViewController(animated: true) }
+                if let transition = stack.transitionCoordinator {
+                    transition.animate(alongsideTransition: nil) { context in if !context.isCancelled { fileListInFront() } }
+                } else if stack.viewControllers.count == 1 {
+                    fileListInFront()
                 }
             }
         }

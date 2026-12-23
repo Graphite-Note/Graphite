@@ -43,7 +43,6 @@ Sources/GraphiteUI/MarkdownTextStyler.swift         MarkdownTextStyler.inlineMat
 Sources/GraphiteUI/NoteTypography.swift             InstalledFontFamilies.familiesByLowercasedName # installed-font lookup memo
 Sources/GraphiteUI/PropertyValueText.swift          PropertyDateText.cachedFormatters   # DateFormatter memo (main actor)
 Sources/GraphiteUI/LaserPointerGlyph.swift          LaserPointerGlyph.cachedTemplateImage # template image memo
-Sources/GraphiteUI/ReadAloudPen.swift               ReadAloudPenGlyph.cachedTemplateImage # template image memo
 Sources/GraphiteUI/LivePreviewWidgets.swift         LivePreviewEmbedImageLocations.foundImages # image location memo
 # Per-device and per-process facts that become environment-owned objects with one owner in Phase 2.
 Sources/GraphiteUI/HistoryCanvasView.swift          HistoryCanvasView.footprintsByTool  # stroke footprints per tool
@@ -57,10 +56,10 @@ Sources/GraphiteUI/PalmRejection.swift              PencilActivity.hoveringRecog
 Sources/GraphiteUI/PalmRejection.swift              PencilActivity.lastHoverRecognizerNumber # hover recognizer counter
 Sources/GraphiteUI/PalmRejection.swift              PencilActivity.lastSighting         # where a page last saw the one Pencil, its window held weakly: the squeeze palette's place when iPadOS gives none (HUNT-403)
 Sources/GraphiteUI/PencilToolbar.swift              PencilToolRowForm.shownRows         # the Pencil rows on screen, for hosted tests (lastShown reads it)
-Sources/GraphiteUI/ReadAloudNowPlaying.swift        ReadAloudNowPlaying.queueCommands   # set by whichever navigator was built last (DIP-ARCH-02)
 Sources/GraphiteUI/GettingStartedTour.swift         GettingStartedTip.currentStep       # TipKit's @Parameter, which TipKit requires to be a static and keeps in its own store; the one step of the getting-started tour
 Sources/GraphiteUI/TableCellTextField.swift         TableCellTextField.focusedField     # weak: the focused table cell
 Sources/GraphiteUI/GraphiteMacScenes.swift          GraphiteApplicationDelegate.openWindows # weak: every window's saves for quitting (platform edge; BUG-SHELL-03, decision 12)
+Sources/GraphiteUI/PDFDrawingSettingsGuard.swift    PDFDrawingSettingsGuard.settingsLock # one lock for PDFKit's own two methods, exchanged once per process
 # An association key whose address only is used.
 Sources/GraphiteUI/LivePreviewRenderedBlocks.swift  RenderedBlockEditSourceMenu.associationKey # nonisolated(unsafe): the address is the key, never mutated
 Sources/GraphiteUI/PencilToolPalette.swift          PaletteInkSelection.windowSceneAssociationKey # nonisolated(unsafe): the address is the key, never mutated

@@ -7,8 +7,8 @@
  *              removes it, each one step undone and redone; a note's icon clicked with Text Selection opens it too.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -96,6 +96,30 @@ final class MacPDFNoteToolTests: XCTestCase {
         assertPlace(of: try XCTUnwrap(notes(harness).first), is: CGPoint(x: 100, y: 476))
         harness.session.undoManager.undo()
         XCTAssertEqual(notes(harness).map(\.contents), ["First thought"])
+    }
+
+    /// The note was looked for on the page as it was before another device wrote there: it stayed where it was, without a word.
+    func testANoteBeingDraggedWhenAnotherDevicesInkArrivesIsMoved() async throws {
+        let harness = try await MacPDFPageToolHarness.open(for: self, prefix: "MacPDFNoteTool")
+        harness.choose(.note)
+        try harness.drag(through: [CGPoint(x: 100, y: 500)])
+        try type("Moved meanwhile", andCloseIn: harness)
+        let press = try harness.event(.leftMouseDown, at: CGPoint(x: 110, y: 490))
+        let move = try harness.event(.leftMouseDragged, at: CGPoint(x: 210, y: 390))
+        let release = try harness.event(.leftMouseUp, at: CGPoint(x: 210, y: 390))
+        harness.tools?.mouseDown(press)
+        try await harness.session.takeVersionOfAnotherDevice { otherDevice in
+            try otherDevice.addNote(PDFNote(contents: "Elsewhere", iconBounds: CGRect(x: 300, y: 100, width: 24, height: 24)),
+                                    on: try XCTUnwrap(otherDevice.document.page(at: 0)))
+        }
+        harness.tools?.mouseDragged(move)
+        harness.tools?.mouseUp(release)
+        let page = try XCTUnwrap(harness.session.document.page(at: 0))
+        let notesNow = page.annotations.compactMap(PDFNote.init(annotation:))
+        let moved = try XCTUnwrap(notesNow.first { note in note.contents == "Moved meanwhile" })
+        XCTAssertEqual(moved.iconBounds.minX, 200, accuracy: 0.5)
+        XCTAssertEqual(moved.iconBounds.minY, 376, accuracy: 0.5)
+        XCTAssertEqual(notesNow.count, 2, "The other device's note stays.")
     }
 
     func testTheMenuRecoloursAndDeletesANoteAndDeleteRemovesTheSelectedOne() async throws {
@@ -216,6 +240,21 @@ final class MacPDFNoteToolTests: XCTestCase {
         try await harness.session.save()
         let saved = try XCTUnwrap(PDFDocument(url: harness.location)?.page(at: 0))
         XCTAssertEqual(Set(saved.annotations.compactMap(PDFNote.init(annotation:)).map(\.contents)), ["Elsewhere", "First and second"])
+    }
+
+    /// A new note whose text was typed after the page was replaced was placed, but not selected as a new note is.
+    func testANewNoteTypedAfterAnotherDeviceWroteOnThePageIsSelectedOncePlaced() async throws {
+        let harness = try await MacPDFPageToolHarness.open(for: self, prefix: "MacPDFNoteTool")
+        harness.choose(.note)
+        try harness.drag(through: [CGPoint(x: 100, y: 500)])
+        try await harness.session.takeVersionOfAnotherDevice { otherDevice in
+            try otherDevice.addNote(PDFNote(contents: "Elsewhere", iconBounds: CGRect(x: 300, y: 100, width: 24, height: 24)),
+                                    on: try XCTUnwrap(otherDevice.document.page(at: 0)))
+        }
+        try type("Here", andCloseIn: harness)
+        XCTAssertEqual(try notesOnThePageNow(harness), ["Elsewhere", "Here"])
+        XCTAssertTrue(try harness.pressDelete(), "The note just placed is the selected one.")
+        XCTAssertEqual(try notesOnThePageNow(harness), ["Elsewhere"])
     }
 
     private func notesOnThePageNow(_ harness: MacPDFPageToolHarness) throws -> [String] {

@@ -120,18 +120,18 @@ final class VaultStoreTemplateLibraryTests: XCTestCase {
     func testRenamingAndMovingKeepTheFile() async throws {
         let (store, vault) = try makeStore(files: ["Templates/Paper/Grid.pdf": "pdf", "Templates/Paper/Planners/Grid.pdf": "other"])
         let template = TemplateLibraryEntry(path: try VaultPath("Templates/Paper/Grid.pdf"), kind: .paper, group: "")
-        let renamed = try await store.renameTemplate(template, to: "Fine grid")
+        let renamed = try store.destination(ofRenaming: template, to: " Fine grid ")
+        try await store.move(template.path, to: renamed)
         XCTAssertEqual(renamed.rawValue, "Templates/Paper/Fine grid.pdf")
-        let moved = try await store.moveTemplate(TemplateLibraryEntry(path: renamed, kind: .paper, group: ""), toGroup: "Planners",
-                                                 in: try VaultPath("Templates"))
+        let folder = try VaultPath("Templates")
+        let moved = try await store.destination(ofMoving: TemplateLibraryEntry(path: renamed, kind: .paper, group: ""), toGroup: "Planners", in: folder)
+        try await store.move(renamed, to: moved)
         XCTAssertEqual(moved.rawValue, "Templates/Paper/Planners/Fine grid.pdf")
         XCTAssertEqual(try String(contentsOf: vault.location(of: moved.rawValue), encoding: .utf8), "pdf")
-        do {
-            _ = try await store.renameTemplate(TemplateLibraryEntry(path: moved, kind: .paper, group: "Planners"), to: "Grid")
-            XCTFail("A rename never replaces another template.")
-        } catch {
-            XCTAssertEqual(try String(contentsOf: vault.location(of: "Templates/Paper/Planners/Grid.pdf"), encoding: .utf8), "other")
-        }
+        let secondGrid = try await store.destination(ofMoving: TemplateLibraryEntry(path: try VaultPath("Templates/Paper/Grid.pdf"), kind: .paper, group: ""),
+                                                     toGroup: "Planners", in: folder)
+        XCTAssertEqual(secondGrid.rawValue, "Templates/Paper/Planners/Grid 1.pdf", "A move never replaces another template.")
+        XCTAssertThrowsError(try store.destination(ofRenaming: template, to: "a/b"))
     }
 
     // MARK: My Templates

@@ -6,8 +6,8 @@
  *              each is, found once for the note however many blocks of the reading view ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -30,7 +30,7 @@ final class NoteTextIndex {
         }
         return starts
     }()
-    private lazy var calloutOccurrencesByLineStart: [Int: Int] = text.contains("[!") ? ReadAloudFolding.calloutOccurrences(in: text) : [:]
+    private lazy var calloutOccurrencesByLineStart: [Int: Int] = text.contains("[!") ? CalloutFoldKeys.calloutOccurrences(in: text) : [:]
 
     init(text: String) { self.text = text }
 

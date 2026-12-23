@@ -6,8 +6,8 @@
  *              connections.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -105,6 +105,21 @@ final class CanvasGeometryTests: XCTestCase {
         XCTAssertNil(target(CGPoint(x: 900, y: 900)))
     }
 
+    /// A label is taller than the reach of its line: a click on its lower part went to the board beneath.
+    func testAConnectionIsHitByItsLabelUnlessACardLiesOverIt() {
+        let nodes = [card("left", CGRect(x: 0, y: 0, width: 200, height: 100)), card("right", CGRect(x: 600, y: 0, width: 200, height: 100)),
+                     card("over", CGRect(x: 440, y: 20, width: 40, height: 60))]
+        let routes = [(identifier: "edge", route: CanvasGeometry.route(from: nodes[0].frame, to: nodes[1].frame, fromSide: .right, toSide: .left))]
+        func target(_ point: CGPoint, edgeLabelFrames: [String: CGRect]) -> CanvasHitTarget? {
+            CanvasGeometry.target(at: point, nodes: nodes, edgeRoutes: routes, edgeTolerance: 10, edgeLabelFrames: edgeLabelFrames, borderTolerance: 8)
+        }
+        let labelFrames = ["edge": CGRect(x: 330, y: 25, width: 140, height: 50), "gone": CGRect(x: 0, y: 500, width: 100, height: 50)]
+        XCTAssertNil(target(CGPoint(x: 400, y: 70), edgeLabelFrames: [:]), "Without its label, that point is empty board.")
+        XCTAssertEqual(target(CGPoint(x: 400, y: 70), edgeLabelFrames: labelFrames), .edge("edge"))
+        XCTAssertEqual(target(CGPoint(x: 450, y: 70), edgeLabelFrames: labelFrames), .node("over"), "Cards are drawn over labels.")
+        XCTAssertNil(target(CGPoint(x: 50, y: 520), edgeLabelFrames: labelFrames), "The label of a connection no longer there is nothing.")
+    }
+
     func testASelectionRectangleTakesTouchedCardsAndOnlyWhollyEnclosedGroups() {
         let nodes = [group("group", CGRect(x: 0, y: 0, width: 500, height: 500)), card("inside", CGRect(x: 50, y: 50, width: 100, height: 100)),
                      card("partly", CGRect(x: 180, y: 50, width: 100, height: 100)), card("outside", CGRect(x: 300, y: 300, width: 50, height: 50))]
@@ -159,6 +174,14 @@ final class CanvasGeometryTests: XCTestCase {
         XCTAssertEqual(CanvasResizeHandle.right.position(on: frame), CGPoint(x: 300, y: 150))
     }
 
+    /// Rounded away from zero, a card left of the board's origin and one right of it went opposite ways.
+    func testHalfPixelsGoTheSameWayOnBothSidesOfTheOrigin() {
+        XCTAssertEqual(CanvasGeometry.onWholePixels(CGRect(x: -100.5, y: -0.5, width: 100, height: 60)), CGRect(x: -100, y: 0, width: 100, height: 60))
+        XCTAssertEqual(CanvasGeometry.onWholePixels(CGRect(x: 0.5, y: 40.5, width: 100, height: 60)), CGRect(x: 1, y: 41, width: 100, height: 60))
+        XCTAssertEqual(CanvasGeometry.onWholePixels(CGRect(x: 100.5, y: 0, width: 199.5, height: 60)).maxX, 300, "The side a resize leaves alone stays.")
+        XCTAssertEqual(CanvasGeometry.onWholePixels(CGRect(x: -40, y: 20, width: 250, height: 60)), CGRect(x: -40, y: 20, width: 250, height: 60))
+    }
+
     // MARK: Viewport
 
     func testViewportMapsBoardPointsToTheViewAndBack() {
@@ -210,6 +233,17 @@ final class CanvasGeometryTests: XCTestCase {
         XCTAssertEqual(empty.viewPoint(forBoardPoint: .zero), CGPoint(x: 400, y: 300), "An empty board shows its origin in the middle.")
         let huge = CanvasViewport.fitting(CGRect(x: 0, y: 0, width: 10_000_000, height: 10), in: viewSize, padding: 40)
         XCTAssertEqual(huge.scale, CanvasViewport.minimumScale)
+    }
+
+    /// The frame of a connection drawn straight across has no height: it was taken for an empty board.
+    func testAFrameWithoutHeightOrWidthIsShownInTheMiddle() {
+        let viewSize = CGSize(width: 800, height: 600), middle = CGPoint(x: 400, y: 300)
+        let across = CanvasViewport.fitting(CGRect(x: 2_000, y: 900, width: 1_440, height: 0), in: viewSize, padding: 40)
+        XCTAssertEqual(across.scale, 0.5, "Its length is fitted.")
+        XCTAssertEqual(across.viewPoint(forBoardPoint: CGPoint(x: 2_720, y: 900)), middle)
+        let down = CanvasViewport.fitting(CGRect(x: -3_000, y: 500, width: 0, height: 100), in: viewSize, padding: 40)
+        XCTAssertEqual(down.scale, 1)
+        XCTAssertEqual(down.viewPoint(forBoardPoint: CGPoint(x: -3_000, y: 550)), middle)
     }
 
     /// Persona review, 2026-12-04: fitted to a phone, the Guide's course map showed its cards as blank boxes.

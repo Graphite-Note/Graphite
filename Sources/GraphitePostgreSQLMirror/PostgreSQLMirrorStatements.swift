@@ -120,6 +120,11 @@ struct PostgreSQLMirrorStatements: Sendable {
 
     // MARK: Copying
 
+    /// Begins a copy's transaction, which the server ends itself, its lock with it, once it has heard nothing for two
+    /// minutes: an iPad put to sleep in the middle of a copy keeps its connection, and until it woke the same vault's copy
+    /// from another device waited for the lock, saying "Copying…". The time is for the transaction only.
+    static let transactionStart = ["BEGIN", "SET LOCAL idle_in_transaction_session_timeout = '120s'"]
+
     var vaultRegistration: String {
         "INSERT INTO \(schema).vaults (vault) VALUES ($1) ON CONFLICT (vault) DO NOTHING"
     }
@@ -133,8 +138,23 @@ struct PostgreSQLMirrorStatements: Sendable {
         "SELECT copy_number FROM \(schema).vaults WHERE vault = $1 FOR UPDATE"
     }
 
+    /// The smallest copy number taken from the time. Smaller ones were counted from zero for each vault, by Graphite before
+    /// 23 December 2026, and can come again in a database that was emptied.
+    static let firstTimedCopyNumber: Int64 = 1_000_000_000_000
+
+    /// Sets the number of a copy that changed something: the time in microseconds, so that no two copies have the same one,
+    /// not even after the vault's row was deleted or the database emptied; one more than the last where a clock runs behind.
     var copyNumberIncrement: String {
-        "UPDATE \(schema).vaults SET copy_number = copy_number + 1, copied_at = now() WHERE vault = $1 RETURNING copy_number"
+        """
+        UPDATE \(schema).vaults SET copy_number = GREATEST(copy_number + 1, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint),
+          copied_at = now() WHERE vault = $1 RETURNING copy_number
+        """
+    }
+
+    /// Deletes a renamed vault's rows under its old name, notes, links and properties with them, unless anyone has copied
+    /// there since the copy whose number is `$2`. Run it under the old name's `vaultLock`.
+    var renamedVaultDeletion: String {
+        "DELETE FROM \(schema).vaults WHERE vault = $1 AND copy_number = $2 RETURNING vault"
     }
 
     var copiedNoteSelection: String {
@@ -248,7 +268,8 @@ struct PostgreSQLMirrorStatements: Sendable {
 
     /// The property columns: merged by lowercased name (the spelling used by most notes wins),
     /// the most used first, renamed when a fixed column has the name, left out when the name
-    /// is too long for an identifier. A nil type means the vaults disagree, read as text.
+    /// is too long for an identifier or empty (`"": text` in a note's properties), which
+    /// PostgreSQL refuses with the whole copy. A nil type means the vaults disagree, read as text.
     static func viewColumns(from columns: [MirroredPropertyColumn]) -> [ViewColumn] {
         struct Merged { var spellings: [(name: String, noteCount: Int)]; var types: Set<PropertyType>; var noteCount: Int }
         var mergedByKey: [String: Merged] = [:]
@@ -276,7 +297,7 @@ struct PostgreSQLMirrorStatements: Sendable {
             }.map(\.name)
             var columnName = spellings[0]
             if usedNames.contains(columnName) { columnName += " (property)" }
-            guard columnName.utf8.count <= maximumIdentifierBytes, !usedNames.contains(columnName) else { continue }
+            guard !columnName.isEmpty, columnName.utf8.count <= maximumIdentifierBytes, !usedNames.contains(columnName) else { continue }
             usedNames.insert(columnName)
             viewColumns.append(ViewColumn(columnName: columnName, spellings: spellings, type: merged.types.count == 1 ? merged.types.first : nil))
             if viewColumns.count == maximumPropertyColumns { break }

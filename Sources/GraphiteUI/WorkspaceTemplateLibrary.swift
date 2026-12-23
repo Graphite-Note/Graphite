@@ -5,8 +5,8 @@
  * Description: The open vault's Templates folder for the window's library model, and notebooks made of its covers and paper.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -19,9 +19,49 @@ extension WorkspaceModel {
     /// Where the open vault's templates are kept; nil with no vault open.
     var templateLibrarySource: TemplateLibraryModel.Source? {
         guard let vaultIdentifier = currentVaultIdentifier, let store else { return nil }
-        return TemplateLibraryModel.Source(vaultIdentifier: vaultIdentifier, store: store) { [weak self] in
-            self?.vaultSettings.deletionMethod ?? .systemTrash
+        return TemplateLibraryModel.Source(vaultIdentifier: vaultIdentifier, store: store, fileChanges: TemplateFileChanges(
+            move: { [weak self] path, destination, ask in
+                await self?.problem(ofChangingTemplatesIn: store) { window in
+                    if case .refused(let refusal) = await window.move(path, to: destination, asking: ask) { return refusal.message }
+                    return nil
+                }
+            },
+            answer: { [weak self] question, answer, ask in
+                await self?.problem(ofChangingTemplatesIn: store) { window in
+                    await window.resolve(question, updatesLinks: answer != .leavesLinks, alwaysUpdates: answer == .alwaysUpdatesLinks, asking: ask)
+                    return nil
+                }
+            },
+            delete: { [weak self] path in
+                await self?.problem(ofChangingTemplatesIn: store) { window in
+                    await window.delete(path)
+                    return nil
+                }
+            },
+            askInWindow: { [weak self] question in
+                if self?.store === store { self?.askInTurn(question) }
+            },
+            tellInWindow: { [weak self] problem in self?.errorMessage = problem }))
+    }
+
+    /// Asks a question the library's sheet left. One already asked goes first, and this move is planned again after it.
+    private func askInTurn(_ question: PendingMove) {
+        guard let pendingMove else { return pendingMove = question }
+        for request in [(question.path, question.destination)] + question.queuedMoves.removeAll() {
+            pendingMove.queuedMoves.append(request.0, to: request.1)
         }
+    }
+
+    /// Makes a change the library asked for, in the vault it was asked in, and gives what the window would say of it: the
+    /// library's sheet covers the window, and says it itself.
+    private func problem(ofChangingTemplatesIn store: VaultStore, _ change: (WorkspaceModel) async -> String?) async -> String? {
+        guard self.store === store else { return nil } // Another vault is open, where the path can be another file's.
+        let earlierProblem = errorMessage
+        errorMessage = nil
+        let refusal = await change(self)
+        let problem = errorMessage ?? refusal
+        errorMessage = earlierProblem
+        return problem
     }
 
     /// Writes a new notebook of the sheet's options at `path`: `options.pageCount` pages of the chosen paper or paper

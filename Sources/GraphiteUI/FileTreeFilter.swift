@@ -6,8 +6,8 @@
  *              expanded, and the folder chosen while filtering that stays in sight once the filter is cleared.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -63,14 +63,37 @@ import GraphiteCore
     /// Reads the vault's names while the filter needs them, and lets them go otherwise. The index's file table and
     /// what the workspace has listed are all it reads: no file is opened. The names are put in order off the main
     /// thread; a newer load (the vault or its files changed) cancels this one, whose names are then not used.
+    /// - Parameter vaultRoot: The vault's folder, where what was listed and the index does not hold is looked for.
     func loadNameIndex(fileEntries: @escaping @Sendable () async throws -> [VaultEntry], listedEntries: [VaultEntry],
-                       sortOrder: FileSortOrder) async {
+                       vaultRoot: URL?, sortOrder: FileSortOrder) async {
         guard needsNameIndex else { return setNameIndex(nil) }
         let indexedEntries = (try? await fileEntries()) ?? [] // An unreadable index leaves the names listed, which still filter.
-        let entries = indexedEntries + listedEntries
-        let nameIndex = await Task.detached(priority: .userInitiated) { FileTreeNameIndex(entries: entries, sortOrder: sortOrder) }.value
+        let nameIndex = await Task.detached(priority: .userInitiated) {
+            let entries = indexedEntries + Self.entries(listedEntries, missingFrom: indexedEntries, stillIn: vaultRoot)
+            return FileTreeNameIndex(entries: entries, sortOrder: sortOrder)
+        }.value
         guard !Task.isCancelled else { return }
         setNameIndex(nameIndex)
+    }
+
+    /// What was listed and the index does not hold, such as an empty folder or a file just made, and is still there. A folder
+    /// closed since, or any folder while the tree is filtered, is not listed again when its files change: a file deleted,
+    /// moved or renamed stayed among the matches under its old name.
+    private nonisolated static func entries(_ listedEntries: [VaultEntry], missingFrom indexedEntries: [VaultEntry],
+                                            stillIn vaultRoot: URL?) -> [VaultEntry] {
+        guard let vaultRoot else { return [] }
+        // The files indexed and the folders above them, without their capitals: a listing may hold the spelling before a rename.
+        var indexedPaths: Set<String> = []
+        for entry in indexedEntries {
+            var path = entry.path
+            while !path.rawValue.isEmpty, indexedPaths.insert(path.rawValue.lowercased()).inserted { path = path.parent }
+        }
+        // What is listed is no symbolic link, so the path is looked at as it stands: resolving 20,000 of them, listed before the
+        // index has read the vault, took seconds.
+        let rootPath = vaultRoot.path + "/"
+        return listedEntries.filter { entry in
+            !indexedPaths.contains(entry.path.rawValue.lowercased()) && FileManager.default.fileExists(atPath: rootPath + entry.path.rawValue)
+        }
     }
 
     /// The person opened or closed a folder while filtering. Opening one chooses it.

@@ -7,8 +7,8 @@
  *              PDF's history, through the session's text box model the iPad uses.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -30,11 +30,13 @@ final class MacPDFTextBoxTool: NSObject {
     /// The press under way that moves or resizes the selected box: what it changes, the
     /// pointer's place on the page when it began, and the box as the drag makes it so far.
     private var drag: (box: PDFTextBox, page: PDFPage, edge: PDFTextBoxEdge?, startPagePoint: CGPoint, changed: PDFTextBox)?
+    /// Whether the press under way has gone far enough to move or resize the box.
+    private var pressMovement = MacPDFPressMovement(start: .zero)
 
     /// A handle is this far, in points of the screen, from the middle of the side it is on.
     private static let handleReachPoints: CGFloat = 6
     private static let handleSidePoints: CGFloat = 7
-    /// A drag shorter than this, in points of the page, is a click, not a move.
+    /// A drag that ends less than this from where it began, in points of the page, put the box back.
     private static let shortestMovePoints: CGFloat = 1
     /// A move shorter than this is a rounding of the numbers, not a move.
     private static let smallestMovePoints: CGFloat = 0.001
@@ -108,15 +110,18 @@ final class MacPDFTextBoxTool: NSObject {
             guard let selected = selectedBox() else { return }
             beginDrag(of: selected.box, on: selected.page, edge: edge, at: viewPoint)
         case .deselect: deselect()
-        case .endTyping(let selectingBoxName):
+        case .endTyping:
+            // Pressed beside its shorter text, the box typed in is selected as the end of typing leaves it: with its first
+            // name, or not at all when it was emptied.
+            let pressedStep = editor.flatMap { editor in editor.box.name == pressed?.box.name || editor.step.after == pressed?.box ? editor.step : nil }
             endEditing()
-            if selectingBoxName != nil, let pressed { select(pressed.box, on: pressed.page) } else { deselect() }
+            if let pressed, let box = pressedStep == nil ? pressed.box : pressedStep?.after { select(box, on: pressed.page) } else { deselect() }
         }
         surface?.needsDisplay = true
     }
 
     func mouseDragged(to viewPoint: CGPoint) {
-        guard let pdfView, var drag else { return }
+        guard let pdfView, var drag, pressMovement.isDrag(at: viewPoint) else { return }
         let pagePoint = pdfView.convert(viewPoint, to: drag.page)
         let delta = CGVector(dx: pagePoint.x - drag.startPagePoint.x, dy: pagePoint.y - drag.startPagePoint.y)
         drag.changed = drag.edge.map { edge in PDFTextBoxPointerDrag.resized(drag.box, from: edge, by: delta) }
@@ -141,6 +146,7 @@ final class MacPDFTextBoxTool: NSObject {
 
     private func beginDrag(of box: PDFTextBox, on page: PDFPage, edge: PDFTextBoxEdge?, at viewPoint: CGPoint) {
         guard let pdfView else { return }
+        pressMovement = MacPDFPressMovement(start: viewPoint)
         drag = (box, page, edge, pdfView.convert(viewPoint, to: page), box)
     }
 
@@ -149,9 +155,10 @@ final class MacPDFTextBoxTool: NSObject {
     /// Delete removes the selected box, Return types in it, Escape lets it go, ⌘D duplicates
     /// it and the arrow keys move it, a point at a time or ten with Shift.
     func handleKeyDown(_ event: NSEvent) -> Bool {
-        guard editor == nil, session.textBoxActivity.selection != nil,
-              let key = event.charactersIgnoringModifiers?.lowercased().unicodeScalars.first else { return false }
         let modifiers = event.heldModifierKeys
+        // A Russian or Greek layout types the Latin D only with ⌘.
+        let typedCharacters = modifiers == .command ? event.characters : event.charactersIgnoringModifiers
+        guard editor == nil, session.textBoxActivity.selection != nil, let key = typedCharacters?.lowercased().unicodeScalars.first else { return false }
         switch Int(key.value) {
         case NSBackspaceCharacter, NSDeleteCharacter, NSDeleteFunctionKey:
             perform { try session.deleteSelectedTextBox() }
@@ -255,7 +262,7 @@ final class MacPDFTextBoxTool: NSObject {
 
     private func select(_ box: PDFTextBox, on page: PDFPage) {
         takeFormatting()
-        session.textBoxActivity = .selected(PDFTextBoxSelection(boxName: box.name, page: session.historyPage(for: page)))
+        session.textBoxActivity = .selected(PDFTextBoxSelection(box: box, page: session.historyPage(for: page)))
         showFormat(PDFTextBoxDefaults(box: box))
     }
 
@@ -304,9 +311,9 @@ final class MacPDFTextBoxTool: NSObject {
     /// Ends typing: the document takes the box, which stays selected unless it was emptied.
     func endEditingLeavingBoxSelected() {
         guard let editor else { return }
-        let page = editor.step.page.page
         endEditing()
-        if let page, let box = session.textBoxes(on: page).first(where: { box in box.name == editor.box.name }) { select(box, on: page) } else { deselect() }
+        // As the document has it: a box without a name, given one for typing, has none when nothing was typed.
+        if let page = editor.step.page.page, let box = editor.step.after { select(box, on: page) } else { deselect() }
         surface?.needsDisplay = true
     }
 

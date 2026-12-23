@@ -175,10 +175,8 @@ struct NoteThemeStyle: Equatable {
         self.codeTokenColors = codeTokenColors
         blockquoteBorderColor = color(\.blockquoteBorderColor, .decoration, fallback: graphiteAccent)
         blockquoteColor = color(\.blockquoteColor, .text, fallback: Self.systemLabel)
-        // A highlight that could be taken for Read Aloud's blue word highlight is not used.
-        let lightHighlight = light.highlightBackground.flatMap { highlight in ThemeContrastGuard.resemblesReadAloudHighlight(highlight) ? nil : highlight }
-        let darkHighlight = dark.highlightBackground.flatMap { highlight in ThemeContrastGuard.resemblesReadAloudHighlight(highlight) ? nil : highlight }
-        highlightBackground = Self.dynamicColor(light: lightHighlight, dark: darkHighlight, role: .decoration, lightPage: lightPage, darkPage: darkPage,
+        highlightBackground = Self.dynamicColor(light: light.highlightBackground, dark: dark.highlightBackground, role: .decoration,
+                                                lightPage: lightPage, darkPage: darkPage,
                                                 fallback: MarkdownTextStyler.highlightBackgroundColor)
         horizontalRuleColor = color(\.horizontalRuleColor, .decoration, fallback: Self.systemSeparator)
         tableBorderColor = color(\.tableBorderColor, .decoration, fallback: Self.systemSeparator)
@@ -230,11 +228,9 @@ struct NoteThemeStyle: Equatable {
             themeTokenColors: codeTokenColors, codeColor: codeColor, codeBackground: codeBackground, codeBlockBackground: codeBlockBackground,
             quietText: textMuted, borderWidth: codeBlockBorderWidth, borderColor: codeBlockBorderColor)
         highlightRadius = either(\.highlightRadius)
-        // The text of a highlight that is not used was chosen for that highlight, not for Graphite's yellow.
-        highlightTextColor = Self.dynamicColor(light: light.highlightBackground != nil && lightHighlight == nil ? nil : light.highlightTextColor,
-                                               dark: dark.highlightBackground != nil && darkHighlight == nil ? nil : dark.highlightTextColor, role: .text,
-                                               lightPage: lightHighlight?.composited(over: lightPage) ?? lightPage,
-                                               darkPage: darkHighlight?.composited(over: darkPage) ?? darkPage, fallback: Self.systemLabel)
+        highlightTextColor = Self.dynamicColor(light: light.highlightTextColor, dark: dark.highlightTextColor, role: .text,
+                                               lightPage: light.highlightBackground?.composited(over: lightPage) ?? lightPage,
+                                               darkPage: dark.highlightBackground?.composited(over: darkPage) ?? darkPage, fallback: Self.systemLabel)
         inlineTitleColor = Self.dynamicColor(light: light.inlineTitle.color, dark: dark.inlineTitle.color, role: .largeText,
                                              lightPage: lightPage, darkPage: darkPage, fallback: Self.systemLabel)
         inlineTitleScale = (light.inlineTitle.sizeScale ?? dark.inlineTitle.sizeScale).flatMap { scale in (1.0...4.0).contains(scale) ? scale : nil }

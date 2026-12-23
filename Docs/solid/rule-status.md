@@ -1,5 +1,7 @@
 # Rule status
 
+Read Aloud left the app on 2026-12-22 (`7a521bec` is the last commit with it): every row about its files, the `VOICE` findings among them, describes code that is gone and asks for nothing.
+
 Snapshot: b13dec3 (main, 2026-10-18).
 
 This document assesses each of the 110 rules `FR-01` to `FR-110` of [rewrite-foundations.md](rewrite-foundations.md) section 11 against the code of the snapshot; group J (`FR-109`, `FR-110`), added on 2026-10-20, is assessed on `fad4496`. It does not count closed findings. A rule is judged by what the code does today, checked with the mechanical search named in the row where the rule has one, and with the finding IDs of its source principle rules plus a place that already meets it where the rule is structural.

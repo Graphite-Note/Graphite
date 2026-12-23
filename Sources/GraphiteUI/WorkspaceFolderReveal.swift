@@ -7,12 +7,21 @@
  *              for the Files panel's filter field.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
 import GraphiteCore
+
+/// A request to show a file in the sidebar's file list, drained by the sidebar. Each request
+/// is new, so revealing the same file twice scrolls to it twice.
+struct FileRevealRequest: Equatable {
+    let path: VaultPath
+    /// False as a vault opens, when nobody asked: a sidebar that is hidden stays hidden, and scrolls to the file once it shows.
+    var showsHiddenSidebar = true
+    let token = UUID()
+}
 
 extension WorkspaceModel {
     /// Shows a folder in the sidebar's file tree, wherever this is asked from: the Files panel in place of a search, a
@@ -78,9 +87,12 @@ extension WorkspaceModel {
             foldersAbove.insert(folder, at: 0)
             folder = folder.parent
         }
+        // A file of the root that is gone gets no row, and would be waited for until one of its name is made.
+        if foldersAbove.isEmpty, (try? await store.fileExists(path)) == false { return false } // Not to be told: its row is waited for.
         for (position, folder) in foldersAbove.enumerated() {
             let listing = try? await store.children(of: folder, sortedBy: vaultSettings.fileSortOrder) // Its own row reports the error once on screen.
-            guard let children = listing, !Task.isCancelled else { return false }
+            // Another vault opened meanwhile may have a folder of this name.
+            guard let children = listing, !Task.isCancelled, store === self.store else { return false }
             fileTreeContents.setChildren(children, of: folder)
             let next = position + 1 < foldersAbove.count ? foldersAbove[position + 1] : path
             guard children.contains(where: { child in child.path == next }) else { return false }

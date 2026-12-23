@@ -20,7 +20,7 @@ struct PropertySuggestions {
     /// The vault's tags containing a query, at most a count, with how many notes use each (`VaultIndex.tags`).
     let vaultTags: @MainActor (_ query: String, _ limit: Int) async -> [(tag: String, fileCount: Int)]
     /// A property's values containing a query, at most a count (`VaultIndex.propertyValues`).
-    let vaultValues: @MainActor (_ name: String, _ query: String, _ limit: Int) async -> [(value: String, fileCount: Int)]
+    let vaultValues: @MainActor (_ name: String, _ query: String, _ limit: Int) async -> [(value: String, fileCount: Int, isText: Bool)]
     /// The vault's property names with their types, kept until the index changes (`WorkspaceModel.propertySuggestions`).
     let vaultNames: @MainActor () async -> [PropertySummary]
     /// The vault's notes matching a query, as the quick switcher finds them, each with the link target that names it.
@@ -40,6 +40,8 @@ struct PropertySuggestions {
         var title: String? = nil
         /// The link written for a note offered for one, brackets included.
         var link: String? = nil
+        /// Whether the vault writes the value in quotes, as text, though it can read as a number, a date or a checkbox.
+        var isText = false
         /// The file of a picture offered for a link, whose thumbnail the row shows instead of `systemImage`.
         var pictureLocation: URL? = nil
         var id: String { text }
@@ -92,7 +94,7 @@ struct PropertySuggestions {
         }
         let values = await vaultValues(name, query, Self.maximumCount + written.count)
         return values.filter { value in !written.contains(value.value.lowercased()) }.prefix(Self.maximumCount).map { value in
-            Suggestion(text: value.value, fileCount: value.fileCount, systemImage: "text.alignleft")
+            Suggestion(text: value.value, fileCount: value.fileCount, systemImage: "text.alignleft", isText: value.isText)
         }
     }
 }
@@ -112,7 +114,7 @@ extension CompletionProvider {
                            titleHighlights: FuzzyMatcher.match(query, in: name.text)?.matchedRanges ?? [],
                            subtitle: name.countText, systemImage: name.systemImage) { context in
                 guard case .propertyName(_, let range, _) = context else { return [] }
-                let replacement = Self.yamlKey(name.text) + ": "
+                let replacement = NoteProperties.quotedIfNeeded(name.text) + ": "
                 return [MarkdownTextEdit(range: range, replacement: replacement,
                                          selectionAfter: NSRange(location: range.location + replacement.utf16.count, length: 0))]
             }
@@ -127,7 +129,7 @@ extension CompletionProvider {
                            titleHighlights: FuzzyMatcher.match(query, in: value.text)?.matchedRanges ?? [],
                            subtitle: value.countText, systemImage: value.systemImage) { [weak session] context in
                 guard case .propertyValue(_, _, let range, _) = context, let session else { return [] }
-                let written = Self.writtenValue(value.text, replacing: range, in: session.text as NSString)
+                let written = Self.writtenValue(value.text, isText: value.isText, replacing: range, in: session.text as NSString)
                 return [MarkdownTextEdit(range: range, replacement: written,
                                          selectionAfter: NSRange(location: range.location + written.utf16.count, length: 0))]
             }
@@ -136,19 +138,13 @@ extension CompletionProvider {
 
     /// `value` as the YAML at `range` needs it: in quotes where plain text would be read as something else, without a
     /// second pair inside quotes already typed.
-    nonisolated static func writtenValue(_ value: String, replacing range: NSRange, in text: NSString) -> String {
+    nonisolated static func writtenValue(_ value: String, isText: Bool, replacing range: NSRange, in text: NSString) -> String {
         guard NSMaxRange(range) <= text.length else { return value }
         let lineStart = text.lineRange(for: NSRange(location: range.location, length: 0)).location
         let before = text.substring(with: NSRange(location: lineStart, length: range.location - lineStart))
         let openQuote = before.last.flatMap { character in character == "\"" || character == "'" ? character : nil }
         let writtenBefore = before.firstIndex(of: ":").map { colon in before[before.index(after: colon)...].trimmingCharacters(in: .whitespaces) } ?? ""
-        return NoteProperties.writtenValue(value, isInInlineList: writtenBefore.hasPrefix("["), openQuote: openQuote)
-    }
-
-    /// A name as a YAML key: quoted when it holds a character that would end or change the key.
-    nonisolated static func yamlKey(_ name: String) -> String {
-        let needsQuotes = name.contains { character in ":#[]{},\"'".contains(character) } || name.hasPrefix("-") || name.hasPrefix(" ")
-        return needsQuotes ? "\"" + name.replacingOccurrences(of: "\"", with: "\\\"") + "\"" : name
+        return NoteProperties.writtenValue(value, isText: isText, isInInlineList: writtenBefore.hasPrefix("["), openQuote: openQuote)
     }
 }
 

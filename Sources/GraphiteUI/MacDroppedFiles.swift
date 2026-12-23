@@ -5,13 +5,14 @@
  * Description: Reads the files a drop on the Mac carries: Finder's file addresses and the files Photos and Mail promise.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 09/11/2026
+ * Version: 0.9
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
 import AppKit
 import Synchronization
+import GraphiteCore
 import GraphiteApple
 
 /// The files a drag from another Mac app carries. The Finder puts file addresses on the
@@ -127,7 +128,7 @@ private final class PromisedFileCollector: Sendable {
     }
 }
 
-/// Files pasted or dropped into a note, saved as its attachments.
+/// Files pasted or dropped into a note, saved as its attachments, or linked when they are in its vault.
 extension MarkdownMacTextView {
     /// Inserts the files whose addresses the pasteboard carries; false when it carries none, or an item of the vault,
     /// which is linked instead. They are read away from the main thread: one that only iCloud holds, or on a slow disk,
@@ -140,34 +141,58 @@ extension MarkdownMacTextView {
         return true
     }
 
+    /// What a received file adds to the note.
+    private enum ReceivedFile {
+        /// A file of the vault, linked where it is (`WorkspaceModel.vaultFile(at:inVaultAt:)`).
+        case vaultFile(VaultPath)
+        case attachment(data: Data, stem: String, fileExtension: String)
+    }
+
     /// Saves the files `receive` brings as attachments at `dropRange`. The app that promised them can take seconds to
     /// write them, a photo still in iCloud longer: they go where the drop was, past what was typed meanwhile.
     func insertReceivedFiles(at dropRange: NSRange, receive: @escaping @MainActor () async -> [DroppedFile]) {
         let currentPlace = followPlace?(dropRange) ?? { dropRange }
+        let vaultRoot = currentVaultRoot
         // The note can be closed before the files come: they are then saved in the vault without its editor, and the
         // workspace says that no embed was inserted.
         let saveWithoutEditor = noteAttachmentSaver?()
+        let destination = pasteDestination?()
         Task { [weak self] in
             let files = await receive()
-            var attachments: [(data: Data, stem: String, fileExtension: String)] = []
+            @MainActor func reportUnreadableItem() {
+                if let destination, destination.isLeft(by: self) { destination.reportUnreadableItem() } else { self?.reportUnreadableItem?() }
+            }
+            var receivedFiles: [ReceivedFile] = []
             for file in files {
                 // Read away from the main thread: a promised film can be large.
                 let location = file.location
-                let reading = Task.detached(priority: .userInitiated) { try? Data(contentsOf: location, options: .mappedIfSafe) } // Unreadable: reported below.
-                guard let data = await reading.value else {
-                    self?.reportUnreadableItem?()
-                    continue
+                let reading = Task.detached(priority: .userInitiated) { () -> ReceivedFile? in
+                    if let vaultFile = vaultRoot.flatMap({ root in WorkspaceModel.vaultFile(at: location, inVaultAt: root) }) { return .vaultFile(vaultFile) }
+                    guard let data = try? Data(contentsOf: location, options: .mappedIfSafe) else { return nil } // Unreadable: reported below.
+                    return .attachment(data: data, stem: location.deletingPathExtension().lastPathComponent,
+                                       fileExtension: location.pathExtension.isEmpty ? "bin" : location.pathExtension)
                 }
-                let fileExtension = location.pathExtension.isEmpty ? "bin" : location.pathExtension
-                attachments.append((data, location.deletingPathExtension().lastPathComponent, fileExtension))
+                if let receivedFile = await reading.value { receivedFiles.append(receivedFile) } else { reportUnreadableItem() }
             }
             // The app that promised them wrote none, as for a photo it could not download.
-            if files.isEmpty { self?.reportUnreadableItem?() }
+            if files.isEmpty { reportUnreadableItem() }
             DroppedFileBatch(files: files).discard()
             // All at one place, asked for together: the editor puts each after the one before.
             let place = currentPlace()
             let save = self?.insertAttachment ?? saveWithoutEditor
-            for attachment in attachments { save?(attachment.data, attachment.stem, attachment.fileExtension, place) }
+            let destinationLeft = destination.flatMap { destination in destination.isLeft(by: self) ? destination : nil }
+            for receivedFile in receivedFiles {
+                switch receivedFile {
+                case .vaultFile(let path):
+                    if let destinationLeft { destinationLeft.insertLink(to: path, at: dropRange) } else { self?.insertLinkToVaultFile?(path, place) }
+                case .attachment(let data, let stem, let fileExtension):
+                    if let destinationLeft {
+                        destinationLeft.insertAttachment(data, stem: stem, fileExtension: fileExtension, at: dropRange)
+                    } else {
+                        save?(data, stem, fileExtension, place)
+                    }
+                }
+            }
         }
     }
 }

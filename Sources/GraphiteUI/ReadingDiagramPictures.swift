@@ -6,8 +6,8 @@
  *              the package's Core Graphics painter and kept, within a budget, while the reading view is open.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -176,8 +176,22 @@ final class ReadingDiagramPictures {
 
     private static func bytes(of picture: CGImage) -> Int { picture.bytesPerRow * picture.height }
 
-    /// `scene` painted over a clear page, `pixelsPerPoint` pixels a point, its first row at the top.
-    nonisolated static func picture(of scene: DiagramScene, in palette: DiagramPalette, pixelsPerPoint: CGFloat) -> CGImage? {
+    /// The longest side of a picture: the graphics hardware shows none longer than 16,384 pixels, and a flowchart of about
+    /// sixty steps under each other is longer than that at three pixels a point.
+    nonisolated static let longestPixelSide: CGFloat = 16_000
+    /// A picture holds at most this many pixels (64 MB), as one of a PDF page's ink does (`PDFCombinedInkPictures`).
+    nonisolated static let maximumPixelsPerPicture: CGFloat = 16 * 1_048_576
+
+    /// `pixelsPerPoint`, or as many as a picture of a scene this large can have.
+    nonisolated static func paintedPixelsPerPoint(forSceneSize size: CGSize, wanted pixelsPerPoint: CGFloat) -> CGFloat {
+        guard size.width > 0, size.height > 0 else { return pixelsPerPoint }
+        return min(pixelsPerPoint, longestPixelSide / max(size.width, size.height), (maximumPixelsPerPicture / size.width / size.height).squareRoot())
+    }
+
+    /// `scene` painted over a clear page, `wantedPixelsPerPoint` pixels a point unless that is more than a picture can have,
+    /// its first row at the top.
+    nonisolated static func picture(of scene: DiagramScene, in palette: DiagramPalette, pixelsPerPoint wantedPixelsPerPoint: CGFloat) -> CGImage? {
+        let pixelsPerPoint = paintedPixelsPerPoint(forSceneSize: scene.size, wanted: wantedPixelsPerPoint)
         let width = Int((scene.size.width * pixelsPerPoint).rounded(.up)), height = Int((scene.size.height * pixelsPerPoint).rounded(.up))
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,

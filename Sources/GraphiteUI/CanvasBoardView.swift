@@ -5,8 +5,8 @@
  * Description: The board of a canvas: its grid, groups, connections, cards in view and selection.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 11/12/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -139,7 +139,8 @@ private struct CanvasBackdropLayer: View {
                                              viewSize: size, drawsLabel: namedLabel != .groupLabel(nodeIdentifier: group.id))
             }
             session.groupLabelFrames = labelFrames
-            drawEdges(of: file, previewFrames: previewFrames, in: &context, viewport: viewport, visibleFrame: visibleFrame, namedLabel: namedLabel)
+            session.edgeLabelFrames = drawEdges(of: file, previewFrames: previewFrames, in: &context, viewport: viewport,
+                                                visibleFrame: visibleFrame, namedLabel: namedLabel)
             drawPlaceholders(for: nodes.filter { node in !node.isGroup && !detailedIdentifiers.contains(node.id) && node.frame.intersects(visibleFrame) },
                              in: &context, viewport: viewport)
         }
@@ -192,7 +193,7 @@ private struct CanvasBackdropLayer: View {
             context.fill(Path(roundedRect: labelFrame, cornerRadius: padding), with: .color((tint ?? .primary).opacity(tint == nil ? 0.08 : 0.22)))
             context.draw(text, in: labelFrame.insetBy(dx: padding, dy: padding))
         }
-        return CGRect(origin: viewport.boardPoint(forViewPoint: labelFrame.origin), size: CGSize(width: labelFrame.width / viewport.scale, height: labelFrame.height / viewport.scale))
+        return viewport.boardFrame(forViewFrame: labelFrame)
     }
 
     private func draw(_ image: CGImage, style: CanvasGroupBackgroundStyle, in viewFrame: CGRect, clippedTo shape: Path, context: inout GraphicsContext, scale: CGFloat,
@@ -218,12 +219,12 @@ private struct CanvasBackdropLayer: View {
     }
 
     /// Connections of one color are stroked together: a board zoomed far out can have
-    /// thousands in view.
+    /// thousands in view. Returns where their labels are, on the board, by connection.
     private func drawEdges(of file: CanvasFile, previewFrames: [String: CGRect], in context: inout GraphicsContext, viewport: CanvasViewport, visibleFrame: CGRect,
-                           namedLabel: CanvasNameRequest?) {
+                           namedLabel: CanvasNameRequest?) -> [String: CGRect] {
         var curvesByColor: [CanvasColor?: Path] = [:]
         var arrowheadsByColor: [CanvasColor?: Path] = [:]
-        var labels: [(text: String, position: CGPoint, color: CanvasColor?)] = []
+        var labels: [(edgeIdentifier: String, text: String, position: CGPoint, color: CanvasColor?)] = []
         // A curve stays within this distance of the frame around its two cards.
         let reach = CanvasGeometry.maximumControlDistance + 24 / viewport.scale
         // Far out, a connection is a few points long: it is drawn straight, without arrows.
@@ -250,7 +251,9 @@ private struct CanvasBackdropLayer: View {
                 arrowheads.closeSubpath()
                 arrowheadsByColor[edge.color] = arrowheads
             }
-            if let label = edge.label, !label.isEmpty, namedLabel != .edgeLabel(edgeIdentifier: edge.id) { labels.append((label, viewport.viewPoint(forBoardPoint: route.midpoint), edge.color)) }
+            if let label = edge.label, !label.isEmpty, namedLabel != .edgeLabel(edgeIdentifier: edge.id) {
+                labels.append((edge.id, label, viewport.viewPoint(forBoardPoint: route.midpoint), edge.color))
+            }
         }
         let lineWidth = max(2.5 * viewport.scale, 0.75)
         for (canvasColor, curve) in curvesByColor {
@@ -258,7 +261,8 @@ private struct CanvasBackdropLayer: View {
         }
         for (canvasColor, arrowheads) in arrowheadsByColor { context.fill(arrowheads, with: .color(lineColor(canvasColor))) }
         let textSize = edgeLabelSize * viewport.scale
-        guard textSize >= Self.smallestLegibleTextSize else { return }
+        guard textSize >= Self.smallestLegibleTextSize else { return [:] }
+        var labelFrames: [String: CGRect] = [:]
         for label in labels {
             let text = context.resolve(Text(label.text).font(.system(size: textSize)).foregroundStyle(.primary))
             let textFrameSize = text.measure(in: CGSize(width: 320 * viewport.scale, height: textSize * 6))
@@ -269,7 +273,9 @@ private struct CanvasBackdropLayer: View {
             context.fill(shape, with: .color(CanvasPalette.board))
             context.stroke(shape, with: .color(lineColor(label.color)), lineWidth: max(viewport.scale, 0.5))
             context.draw(text, in: labelFrame.insetBy(dx: padding, dy: padding))
+            labelFrames[label.edgeIdentifier] = viewport.boardFrame(forViewFrame: labelFrame)
         }
+        return labelFrames
     }
 
     private func lineColor(_ canvasColor: CanvasColor?) -> Color {

@@ -93,6 +93,27 @@ final class RenamingAnOpenNoteTests: XCTestCase {
         XCTAssertFalse(exists("Sub/Lecture Graphite edits.md", in: vault), "The file is still the version the text was made over, so no copy is needed.")
     }
 
+    /// Typing in another note whose link the move is updating: both stay. Graphite's own change was shown as another
+    /// app's, with the question which version to keep.
+    func testTypingInANoteThatLinksToTheMovedOneStaysWithTheUpdatedLink() async throws {
+        var files = ["Lecture.md": "saved", "Sub/Existing.md": ""]
+        for linkerNumber in 1...40 { files["Linker \(linkerNumber).md"] = "[lecture](Lecture.md)\nnotes\n[again](Lecture.md)" }
+        let (workspace, vault) = try await makeWindowAndVault(files: files)
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        let linker = try await open("Linker 1.md", in: workspace)
+        let move = Task { @MainActor in await workspace.move(try VaultPath("Lecture.md"), into: try VaultPath("Sub")) }
+        let oldLocation = vault.appendingPathComponent("Lecture.md")
+        try await waitUntil("the file left its old place", pollingIntervalSeconds: 0.001) { !FileManager.default.fileExists(atPath: oldLocation.path) }
+        // Into the text as it is: on a busy Mac the links may be updated already.
+        linker.text = linker.text.replacingOccurrences(of: "notes", with: "notes typed")
+        try await move.value
+
+        XCTAssertFalse(linker.hasExternalConflict)
+        XCTAssertEqual(linker.text, "[lecture](Sub/Lecture.md)\nnotes typed\n[again](Sub/Lecture.md)")
+        try await linker.save()
+        XCTAssertEqual(try text(of: "Linker 1.md", in: vault), linker.text)
+    }
+
     // MARK: Undo
 
     #if os(macOS)

@@ -145,6 +145,21 @@ final class MathSnippetStrokeTests: XCTestCase {
         ])
     }
 
+    /// The default ended at its first `}`, which left the last one in the note after the stop was typed over.
+    func testATabstopsDefaultCanHoldBraces() {
+        let snippets = #"""
+        [{trigger: "vv", replacement: "${0:\\mathbf{x}} + ${1:\\frac{a}{b}}$2", options: "mA"}, {trigger: "ww", replacement: "${0:\\{} x $1", options: "mA"},
+         {trigger: "zz", replacement: "${0:open", options: "mA"}, {trigger: "uu", replacement: "$0 + ${1:a $2 b}", options: "mA"}]
+        """#
+        check([
+            Strokes("$¦$", "vv", "$⟦\\mathbf{x}⟧ + \\frac{a}{b}$"),
+            Strokes("$¦$", "vvy⇥z", "$y + z¦$"),
+            Strokes("$¦$", "ww", "$⟦\\{⟧ x$"),
+            Strokes("$¦$", "zz", "$${0:open¦$"),
+            Strokes("$¦$", "uu⇥", "$ + ⟦a $2 b⟧$")
+        ], snippets: snippets)
+    }
+
     /// The same strokes with Windows line endings: what a snippet writes has the note's own.
     func testANoteWithWindowsLineEndingsKeepsThem() {
         let rows = [
@@ -319,6 +334,29 @@ final class MathSnippetStrokeTests: XCTestCase {
             Strokes("$f(¦)$", "sum↶", "$f(sum¦)$")
         ])
         check([Strokes("$(¦)$", "sum", "$(\\sum¦)$")]) { settings in settings[.enlargesBrackets] = false }
+    }
+
+    /// No `\left…\right` reaches from one cell or row to another: the formula was refused once a sum was typed in it.
+    func testBracketsOverTwoRowsOrCellsStayAsTheyAre() {
+        check([
+            Strokes("$$\\begin{align}\nf &= (a \\\\\n&\\quad + ¦ b)\n\\end{align}$$", "sum",
+                    "$$\\begin{align}\nf &= (a \\\\\n&\\quad + \\sum¦ b)\n\\end{align}$$"),
+            Strokes("$$\\begin{aligned}(a &= ¦)\\end{aligned}$$", "sum", "$$\\begin{aligned}(a &= \\sum¦)\\end{aligned}$$"),
+            // The cells and rows of a matrix between the brackets are its own.
+            Strokes("$$(¦ \\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix})$$", "sum",
+                    "$$\\left( \\sum¦ \\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix} \\right)$$")
+        ])
+    }
+
+    /// A selection that begins before the formula it ends in holds the formula's `$`: a command around it broke the formula.
+    func testASelectionThatBeginsBeforeTheFormulaIsReplacedByTheKey() {
+        check([
+            Strokes("⟦word $x⟧+y$", "U", "U¦+y$"),
+            Strokes("⟦word $x⟧+y$", "/", "/¦+y$"),
+            Strokes("$a$ and ⟦$b$ then $c⟧$", "B", "$a$ and B¦$"),
+            Strokes("a ⟦$$\nx⟧\n$$", "C", "a C¦\n$$"),
+            Strokes("$⟦x⟧+y$", "U", "$\\underbrace{ x }_{ ¦ }+y$")
+        ])
     }
 
     func testBackspaceInAnEmptyFormula() {

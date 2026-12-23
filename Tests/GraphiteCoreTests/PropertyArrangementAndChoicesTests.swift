@@ -6,8 +6,8 @@
  *              the plugins' own keys, and the Select and Status choices file read, written and kept for other builds.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -41,6 +41,20 @@ final class PropertyArrangementAndChoicesTests: XCTestCase {
         let note = "---\r\na: 1\r\nb: two\r\n---\r\nText\r\n"
         let edit = try XCTUnwrap(NoteFrontmatterArrangement.movingProperty("b", toPosition: 0, in: note, selection: NSRange()))
         XCTAssertEqual(applying(edit, to: note), "---\r\nb: two\r\na: 1\r\n---\r\nText\r\n")
+    }
+
+    /// The last property's text block was read without its last line break, so nothing with one there could be moved whole:
+    /// every property was written anew, without its comments.
+    func testATextBlockMovedFromOrToTheEndKeepsEveryLine() throws {
+        for (block, ending) in [("|", "\n"), (">", "\n"), ("|+", "\n"), (">", "\r\n")] {
+            let summary = "summary: \(block)\n  Two days\n  by train\n"
+            let last = ("---\n# the trip\ntitle: Lisbon # the city\nrating: 007\n" + summary + "---\nBody.\n").replacingOccurrences(of: "\n", with: ending)
+            let first = ("---\n# the trip\n" + summary + "title: Lisbon # the city\nrating: 007\n---\nBody.\n").replacingOccurrences(of: "\n", with: ending)
+            let movedUp = NoteFrontmatterArrangement.movingProperty("summary", toPosition: 0, in: last, selection: NSRange())
+            XCTAssertEqual(applying(movedUp, to: last), first, block)
+            let movedDown = NoteFrontmatterArrangement.movingProperty("summary", toPosition: 2, in: first, selection: NSRange())
+            XCTAssertEqual(applying(movedDown, to: first), last, block)
+        }
     }
 
     func testTheCoversPositionIsWrittenInTheKeyTheNoteAlreadyUses() {

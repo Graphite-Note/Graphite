@@ -7,8 +7,8 @@
  *              and the block button put the writing panels in the keyboard's place.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -72,8 +72,8 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     }
     /// The range Select Block selected last: while the selection is still that range, the next tap selects all.
     private var lastSelectedBlock: NSRange?
-    /// The height of the last keyboard frame seen without a panel, bar included.
-    private(set) var keyboardFrameHeight: CGFloat?
+    /// The size of the last keyboard frame seen without a panel, bar included.
+    private var keyboardFrame: CGSize?
     /// Plays the light commit haptic of a tap that changes the note; a test gives one that records.
     lazy var hapticPlayer = HapticPlayer(view: self, currentSeconds: { MarkdownTextView.currentUptime })
 
@@ -194,19 +194,20 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
 
     /// Reads the cursor's marks, block and context again, after the selection or the text changed.
     func noteDidChange() {
-        let note = readNote()
+        let note = readNote(), selection = currentSelection
         var newPanelState: KeyboardPanelState
         if let target = editedTableCell(), let cell = target.cell {
-            newPanelState = KeyboardPanelState(selection: KeyboardBarSelectionState(block: .table, tableCell: cell.position))
+            newPanelState = KeyboardPanelState(selection: KeyboardBarSelectionState(block: .table, tableCell: cell.position,
+                                                                                    hasSelection: selection.length > 0))
             newPanelState.isSelectionMode = isSelectionMode
+            newPanelState.selectsAllNext = lastSelectedBlock == selection && selection.length > 0
             newPanelState.availableTableCommands = Set(TableCellCommand.allCases.filter(target.isAvailable))
             newPanelState.chosenTableCommands = Set(TableCellCommand.allCases.filter { command in command.isChosen(at: cell.position, in: cell.table) })
         } else {
             newPanelState = notePanelState(note)
         }
-        let selection = newPanelState.selection
-        let selectionChanged = selection != state
-        state = selection
+        let selectionChanged = newPanelState.selection != state
+        state = newPanelState.selection
         panelState = newPanelState
         if selectionChanged { showState() }
         updateRedo()
@@ -266,7 +267,14 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     }
 
     var panelHeight: CGFloat {
-        KeyboardPanelHeight.height(keyboardFrameHeight: keyboardFrameHeight, barHeight: Self.height)
+        KeyboardPanelHeight.height(keyboardFrame: keyboardFrame, barHeight: Self.height, width: bounds.width,
+                                   isSideways: traitCollection.verticalSizeClass == .compact)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // The phone was turned with a panel up: the panel takes the height it has that way round.
+        if shownPanel != nil { panels?.setHeight(panelHeight) }
     }
 
     /// Remembers the keyboard's height while no panel stands in its place, counting only the part on the screen (a
@@ -276,10 +284,16 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
               let screen = (notification.object as? UIScreen) ?? window?.windowScene?.screen else { return }
         let visibleHeight = min(frame.height, max(0, screen.bounds.maxY - frame.minY))
         guard visibleHeight > Self.height else { return }
-        keyboardFrameHeight = visibleHeight
+        keyboardFrame = CGSize(width: frame.width, height: visibleHeight)
     }
 
     // MARK: Selection mode
+
+    /// The selection the panels' keys act on: that of the table cell being edited, else the note's.
+    private var currentSelection: NSRange {
+        guard editedTableCell() != nil, let cellText = TableCellTextField.focusedField else { return readNote().selection }
+        return cellText.selectedRange
+    }
 
     /// The block pad's A: its pads move the selection's start and end. Turned off, the selection collapses to its end.
     func toggleSelectionMode() {
@@ -296,18 +310,18 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
         guard isSelectionMode else { return }
         isSelectionMode = false
         lastSelectedBlock = nil
-        if readNote().selection.length > 0 { run(.key(.moveCursor(.right))) }
+        if currentSelection.length > 0 { run(.key(.moveCursor(.right))) }
         noteDidChange()
     }
 
     /// Selects the block at the cursor; tapped again while that block is still selected, the whole note.
     func selectBlockOrAll() {
-        if let lastSelectedBlock, lastSelectedBlock == readNote().selection {
+        if let lastSelectedBlock, lastSelectedBlock == currentSelection {
             self.lastSelectedBlock = nil
             perform(.key(.selectAll), changesText: false)
         } else {
             perform(.key(.selectBlock), changesText: false)
-            lastSelectedBlock = readNote().selection
+            lastSelectedBlock = currentSelection
             noteDidChange()
         }
     }

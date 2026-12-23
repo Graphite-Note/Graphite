@@ -7,8 +7,8 @@
  *              the touch lifts while the text highlighter is chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -94,7 +94,7 @@ final class PDFTextHighlighterInteraction {
     /// Selects `selection` and shows it as the touch covers it, in the style's colour, until the touch lifts. PDFKit draws
     /// no selection set while a touch is down, and its highlighted selections, set at each move, left a frame with no fill
     /// between two (a simulator recording of 2026-11-17: the yellow flickered as the finger moved), redrew the page each
-    /// time and are read aloud's word: so the text covered is drawn by Graphite, one layer over the PDF view, its lines'
+    /// time: so the text covered is drawn by Graphite, one layer over the PDF view, its lines'
     /// rectangles in one path, changed without animation.
     func showWhileSelecting(_ selection: PDFSelection?, style: PDFMarkupStyle) {
         guard let pdfView else { return }

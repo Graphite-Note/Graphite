@@ -6,8 +6,8 @@
  *              its top-level operators and relations, where the reading view and tables break it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -27,8 +27,7 @@ import GraphiteCore
 /// that is not the last ends after its operator and the one space written after it, so the line
 /// may break there as after any space; a formula written without that space (`a+b`) breaks
 /// between its pieces only when it is wider than the line. The note's text is unchanged, so
-/// the cursor shows the whole formula's source, copying gives `$…$` once, and Read Aloud reads
-/// the formula from the source as one equation.
+/// the cursor shows the whole formula's source and copying gives `$…$` once.
 enum LivePreviewInlineMathPieces {
     struct Piece: Equatable {
         /// The piece's part of the formula's source, the first with the opening `$`, the last with the closing one.

@@ -7,8 +7,8 @@
  *              space it is given.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -131,7 +131,7 @@ struct NoteSlideCanvas: View {
             SlideContinuationFade(fadesTop: isInParts && shownPart > 0, fadesBottom: isInParts && shownPart < parts.count - 1,
                                   fadeHeight: Self.continuationFadeHeight)
         }
-        .slideEnvironment(columnWidth: columnWidth)
+        .slideEnvironment(columnWidth: columnWidth, columnHeight: columnHeight)
         .onChange(of: LaidOutSlide(slideIndex: slideIndex, parts: parts), initial: true) { _, laidOutSlide in
             if contentHeight > 0 { recordParts?(laidOutSlide.parts) }
         }
@@ -162,11 +162,13 @@ private struct SlideContinuationFade: View {
 
 extension View {
     /// The environment a slide's blocks are drawn in: drawn rather than selectable, with nothing that scrolls
-    /// (code and wide tables wrap), diagrams as shapes that stay sharp at any scale, and web frames as boxes.
-    func slideEnvironment(columnWidth: CGFloat) -> some View {
+    /// (code and wide tables wrap), diagrams as shapes that stay sharp at any scale, web frames as boxes, and no picture
+    /// higher than the slide, which showed a photo held upright in pieces.
+    func slideEnvironment(columnWidth: CGFloat, columnHeight: CGFloat) -> some View {
         self
             .environment(\.readingIsPrinted, true)
             .environment(\.webFramePresentation, .printed)
             .environment(\.embeddedImageColumnWidth, columnWidth)
+            .environment(\.embeddedImageMaximumHeight, columnHeight)
     }
 }

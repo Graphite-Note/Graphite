@@ -5,8 +5,8 @@
  * Description: Editing commands that changed text they were not asked to change (the bug hunt of 2026-12-21).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -79,6 +79,26 @@ final class MarkdownEditingDamageTests: XCTestCase {
         }
     }
 
+    func testSpacesAtTheEndsOfASelectionStayOutsideTheMarkers() {
+        let text = "say hello there"
+        for marker in ["**", "*", "~~", "==", "`", "$"] {
+            let edit = MarkdownEditing.togglingWrap(marker, in: text as NSString, selection: NSRange(location: 4, length: 6))
+            XCTAssertEqual(applying(edit, to: text), "say \(marker)hello\(marker) there")
+            XCTAssertEqual(edit.selectionAfter, NSRange(location: 4 + marker.utf16.count, length: 5))
+        }
+        let bold = "say **hello** there"
+        XCTAssertEqual(applying(MarkdownEditing.togglingWrap("**", in: bold as NSString, selection: NSRange(location: 3, length: 11)), to: bold), text,
+                       "A bold word selected with its spaces has the markup.")
+        XCTAssertEqual(applying(MarkdownEditing.togglingWrap("%%", in: text as NSString, selection: NSRange(location: 4, length: 6)), to: text),
+                       "say %%hello %%there", "A comment may hold spaces.")
+    }
+
+    func testATypographicApostropheStaysInsideItsWord() {
+        let text = "I think it’s ‘fine’"
+        XCTAssertEqual(applying(MarkdownEditing.togglingWrap("**", in: text as NSString, selection: cursor(before: "t’s", in: text)), to: text), "I think **it’s** ‘fine’")
+        XCTAssertEqual(applying(MarkdownEditing.togglingWrap("**", in: text as NSString, selection: cursor(before: "ine", in: text)), to: text), "I think it’s ‘**fine**’")
+    }
+
     func testBoldOverSeveralLinesWrapsEachLinesText() {
         let list = "- a\n- b\n\nLast"
         let all = NSRange(location: 0, length: (list as NSString).length)
@@ -113,6 +133,19 @@ final class MarkdownEditingDamageTests: XCTestCase {
     }
 
     // MARK: Windows line breaks
+
+    func testATemplateTakesTheLineBreaksOfTheNoteItGoesInto() {
+        let windowsTemplate = "---\r\ntags: [x]\r\n---\r\n## Steps\r\n1. \r\n"
+        let end = NSRange(location: 6, length: 0)
+        XCTAssertEqual(applying(TemplateInsertion.edit(inserting: windowsTemplate, into: "Intro\n", at: end), to: "Intro\n"),
+                       "---\ntags:\n  - x\n---\nIntro\n## Steps\n1. \n")
+        XCTAssertEqual(applying(TemplateInsertion.edit(inserting: "## Steps\n1. \n", into: "Intro\r\n", at: NSRange(location: 7, length: 0)), to: "Intro\r\n"),
+                       "Intro\r\n## Steps\r\n1. \r\n")
+        XCTAssertEqual(applying(TemplateInsertion.edit(inserting: "a\r\nb\r\n", into: "", at: NSRange(location: 0, length: 0)), to: ""), "a\r\nb\r\n",
+                       "A note made from a template is written as the template is.")
+        XCTAssertEqual(applying(TemplateInsertion.edit(inserting: windowsTemplate, into: "", at: NSRange(location: 0, length: 0)), to: ""),
+                       "---\r\ntags:\r\n  - x\r\n---\r\n## Steps\r\n1. \r\n", "Its properties too.")
+    }
 
     func testTextAddedToAWindowsNoteKeepsItsLineBreaks() {
         XCTAssertEqual(DailyNoteCapture.text(appending: "- b\n  more", to: "# Day\r\n- a\r\n"), "# Day\r\n- a\r\n- b\r\n  more\r\n")

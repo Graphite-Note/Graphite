@@ -3,12 +3,12 @@
  * -------------------------------------
  * Layer: Core
  * Description: Reading and changing the vault's Templates folder: listing its covers, paper and note templates, saving
- *              one into a group, groups, renames and moves, and the one move of the paper templates Graphite kept in
- *              `.obsidian/graphite-templates`.
+ *              one into a group, groups, where a renamed or moved one goes, and the one move of the paper templates
+ *              Graphite kept in `.obsidian/graphite-templates`.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -21,7 +21,7 @@ extension VaultStore {
     /// The Templates folder: the one Obsidian's Templates settings name, or `Templates`. Throws when the settings file
     /// exists and cannot be read.
     public func templateLibraryFolder() throws -> VaultPath {
-        TemplateLibraryLayout.folder(for: try templateSettings())
+        TemplateLibraryLayout.folder(for: try templateSettingsInTurn())
     }
 
     /// Lists the library in `folder`, off the store's actor: every template sorted by kind, group and name, and the
@@ -75,7 +75,7 @@ extension VaultStore {
     /// The Templates folder, written to Obsidian's Templates settings when they name none, so that Obsidian lists the note
     /// templates Graphite saves there.
     func adoptTemplateLibraryFolder() throws -> VaultPath {
-        var settings = try templateSettings()
+        var settings = try templateSettingsInTurn()
         if let folder = settings.folderPath { return folder }
         settings.folder = TemplateLibraryLayout.defaultFolderName
         try saveTemplateSettings(settings)
@@ -101,24 +101,19 @@ extension VaultStore {
         return try createFolder(named: name, in: parent).name
     }
 
-    /// Moves a template into another group of its kind, under a free name there. Returns its new path.
-    public func moveTemplate(_ template: TemplateLibraryEntry, toGroup group: String, in folder: VaultPath) throws -> VaultPath {
+    /// Where a template goes in another group of its kind, under a free name there. It is moved as any other file of the
+    /// vault (`WorkspaceModel.move`), so tabs and links follow it.
+    public func destination(ofMoving template: TemplateLibraryEntry, toGroup group: String, in folder: VaultPath) throws -> VaultPath {
         let directory = try TemplateLibraryLayout.directory(for: template.kind, group: group, in: folder)
         guard directory != template.path.parent else { return template.path }
-        try createDirectory(directory)
-        let destination = try uniquePath(directory: directory, stem: template.name, extension: template.path.fileExtension)
-        try moveOnActor(template.path, to: destination)
-        return destination
+        return try uniquePath(directory: directory, stem: template.name, extension: template.path.fileExtension)
     }
 
-    /// Renames a template in its group, keeping its extension. Never replaces another file.
-    public func renameTemplate(_ template: TemplateLibraryEntry, to name: String) throws -> VaultPath {
+    /// Where a template goes with another name in its group, keeping its extension.
+    public nonisolated func destination(ofRenaming template: TemplateLibraryEntry, to name: String) throws -> VaultPath {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let problem = FileNameRules.problem(with: trimmedName, isNote: template.kind == .note) { throw GraphiteError.unavailable(problem) }
-        let destination = try template.path.parent.appending(trimmedName + "." + template.path.fileExtension)
-        guard destination != template.path else { return template.path }
-        try moveOnActor(template.path, to: destination)
-        return destination
+        return try template.path.parent.appending(trimmedName + "." + template.path.fileExtension)
     }
 
     /// Moves the paper templates Graphite kept in `.obsidian/graphite-templates/` (My Templates, until 2026-12-11) into the

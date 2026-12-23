@@ -6,8 +6,8 @@
  *              pictures of the ones on screen, and saving, renaming, moving and deleting them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -25,6 +25,22 @@ enum TemplateLibraryFailure: Error, Equatable {
     case couldNotKeep(templateName: String)
     case couldNotChange(templateName: String)
     case couldNotMakeGroup(groupName: String)
+    /// What the window says of a rename, move or deletion that was refused or left something undone.
+    case fileChange(message: String)
+}
+
+/// Renames, moves and deletes a template's file as the file list does: open tabs and links follow it, what the windows
+/// have not saved of it is saved first, and it can be undone. Each gives the problem to tell, if there was one.
+struct TemplateFileChanges {
+    /// Moves the file, or asks first when notes link to it; the answer goes to `answer`.
+    let move: @MainActor (_ path: VaultPath, _ destination: VaultPath, _ ask: @escaping (PendingMove) -> Void) async -> String?
+    /// Carries out the answer, then the moves asked for while the question was open, which can ask one of their own.
+    let answer: @MainActor (_ question: PendingMove, _ answer: LinkUpdateQuestion.Answer, _ ask: @escaping (PendingMove) -> Void) async -> String?
+    /// Deletes the file as the vault's "Deleted files" setting says.
+    let delete: @MainActor (_ path: VaultPath) async -> String?
+    /// Asks and tells in the window, once no sheet of the library covers it.
+    let askInWindow: @MainActor (_ question: PendingMove) -> Void
+    let tellInWindow: @MainActor (_ problem: String) -> Void
 }
 
 /// The open vault's Templates folder for a window (`TemplateLibraryLayout`): listed when the vault opens and again when
@@ -36,8 +52,7 @@ final class TemplateLibraryModel {
     struct Source {
         let vaultIdentifier: UUID
         let store: VaultStore
-        /// The vault's "Deleted files" setting, read when a template is deleted.
-        let deletionMethod: @MainActor () -> DeletionMethod
+        let fileChanges: TemplateFileChanges
 
         /// Which folder of which vault this is: a vault whose folder was moved or renamed is opened again at its new place
         /// under the same identifier.
@@ -58,6 +73,10 @@ final class TemplateLibraryModel {
     private(set) var contents: TemplateLibraryContents?
     private(set) var previews: [VaultPath: MyPaperTemplatePreview] = [:]
     private(set) var failure: TemplateLibraryFailure?
+    /// A rename or move that changes links, until the person says whether to update them.
+    var linkQuestion: PendingMove?
+    /// Whether a sheet with the library is open, which asks and tells; otherwise the window does.
+    @ObservationIgnored private var isShownInSheet = false
 
     @ObservationIgnored private var source: Source?
     @ObservationIgnored private var waitingPreviews: [VaultPath] = []
@@ -83,6 +102,7 @@ final class TemplateLibraryModel {
         forgetPreviews()
         contents = nil
         failure = nil
+        linkQuestion = nil
         hasMovedLegacyTemplates = false
         guard newSource != nil else { return }
         startChange { model in await model.list() }
@@ -94,6 +114,21 @@ final class TemplateLibraryModel {
     func refresh() {
         guard source != nil else { return }
         startChange { model in await model.list() }
+    }
+
+    /// The New Notebook or Change Template sheet opened.
+    func sheetOpened() {
+        isShownInSheet = true
+        refresh()
+    }
+
+    /// The sheet closed: its pictures go, and a question it leaves without an answer is asked by the window.
+    func sheetClosed() {
+        isShownInSheet = false
+        forgetPreviews()
+        guard let linkQuestion else { return }
+        self.linkQuestion = nil
+        source?.fileChanges.askInWindow(linkQuestion)
     }
 
     /// Where a template's file is on this device; nil with no vault or for a path outside it.
@@ -229,24 +264,24 @@ final class TemplateLibraryModel {
     // MARK: Changing
 
     func rename(_ template: TemplateLibraryEntry, to name: String) {
-        guard let source, name != template.name else { return }
-        startChange { model in
-            do {
-                let renamed = try await source.store.renameTemplate(template, to: name)
-                model.movePreview(from: template.path, to: renamed)
-                await model.list()
-            } catch {
-                model.failure = .couldNotChange(templateName: template.name)
-            }
-        }
+        guard name != template.name else { return }
+        moveFile(of: template) { source in try source.store.destination(ofRenaming: template, to: name) }
     }
 
     func move(_ template: TemplateLibraryEntry, toGroup group: String) {
-        guard let source, let folder = contents?.folder, group != template.group else { return }
+        guard let folder = contents?.folder, group != template.group else { return }
+        moveFile(of: template) { source in try await source.store.destination(ofMoving: template, toGroup: group, in: folder) }
+    }
+
+    private func moveFile(of template: TemplateLibraryEntry, to destination: @escaping @MainActor (Source) async throws -> VaultPath) {
+        guard let source else { return }
         startChange { model in
             do {
-                let moved = try await source.store.moveTemplate(template, toGroup: group, in: folder)
-                model.movePreview(from: template.path, to: moved)
+                let newPath = try await destination(source)
+                guard newPath != template.path else { return }
+                let problem = await source.fileChanges.move(template.path, newPath) { question in model.ask(question, from: source) }
+                model.report(problem, from: source)
+                if problem == nil, model.linkQuestion == nil { model.movePreview(from: template.path, to: newPath) }
                 await model.list()
             } catch {
                 model.failure = .couldNotChange(templateName: template.name)
@@ -254,17 +289,22 @@ final class TemplateLibraryModel {
         }
     }
 
-    /// Deletes the template's file as the vault's "Deleted files" setting says, as the file list deletes.
+    /// Moves the template the question was about, with the links to it updated or not.
+    func answer(_ question: PendingMove, _ answer: LinkUpdateQuestion.Answer) {
+        guard let source else { return }
+        startChange { model in
+            let problem = await source.fileChanges.answer(question, answer) { nextQuestion in model.ask(nextQuestion, from: source) }
+            model.report(problem, from: source)
+            await model.list()
+        }
+    }
+
+    /// Deletes the template's file as the vault's "Deleted files" setting says.
     func delete(_ template: TemplateLibraryEntry) {
         guard let source else { return }
-        let deletionMethod = source.deletionMethod()
         startChange { model in
-            do {
-                _ = try await source.store.delete(template.path, method: deletionMethod)
-                await model.list()
-            } catch {
-                model.failure = .couldNotChange(templateName: template.name)
-            }
+            model.report(await source.fileChanges.delete(template.path), from: source)
+            await model.list()
         }
     }
 
@@ -272,5 +312,17 @@ final class TemplateLibraryModel {
         guard let preview = previews.removeValue(forKey: oldPath) else { return }
         previews[newPath] = preview
         drawnPreviewOrder = drawnPreviewOrder.map { path in path == oldPath ? newPath : path }
+    }
+
+    /// Shows the question. One question is asked at a time: a move that needs another waits for the answer, as in the file list.
+    private func ask(_ question: PendingMove, from source: Source) {
+        guard source.place == self.source?.place else { return } // Another vault is open now, and the file keeps its name.
+        guard isShownInSheet else { return source.fileChanges.askInWindow(question) }
+        if let linkQuestion { linkQuestion.queuedMoves.append(question.path, to: question.destination) } else { linkQuestion = question }
+    }
+
+    private func report(_ problem: String?, from source: Source) {
+        guard let problem else { return }
+        if isShownInSheet { failure = .fileChange(message: problem) } else { source.fileChanges.tellInWindow(problem) }
     }
 }

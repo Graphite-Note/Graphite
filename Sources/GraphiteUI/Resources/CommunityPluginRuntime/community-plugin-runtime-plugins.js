@@ -5,7 +5,7 @@
  * Description: Plugins, their loading and API, and the messages Graphite sends the runtime.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.25
+ * Version: 0.26
  * Date: 22/12/2026
  */
 
@@ -411,7 +411,7 @@
         }
 
         pluginFolderPath() {
-            return normalizePath(this.manifest.dir || (this.app.vault.configDir + '/plugins/' + this.manifest.id));
+            return runtime.composedPath(this.manifest.dir || (this.app.vault.configDir + '/plugins/' + this.manifest.id));
         }
 
         async loadData() {
@@ -1421,7 +1421,7 @@
         /// made here and Graphite opens its tab; nothing happens for any other file.
         async 'file.openInView'(message) {
             const app = runtime.app;
-            const file = app ? app.vault.getAbstractFileByPath(message.path) : null;
+            const file = app ? app.vault.itemNamed(message.path) : null;
             if (!file || !(file instanceof exportedApi.TFile)) return { isOpened: false };
             const workspace = app.workspace;
             const extension = file.extension.toLowerCase();
@@ -1497,9 +1497,9 @@
         async 'vault.changes'(message) {
             const app = runtime.app;
             for (const move of message.moves || []) {
-                const [path, destinationPath] = [normalizePath(move.path), normalizePath(move.destinationPath)];
+                const [path, destinationPath] = [runtime.composedPath(move.path), runtime.composedPath(move.destinationPath)];
                 // A plugin's own rename is in the tree already, and a file moved over another is a change of that one.
-                if (!app.vault.getAbstractFileByPath(path) || app.vault.getAbstractFileByPath(destinationPath)) continue;
+                if (!app.vault.itemNamed(path) || app.vault.itemNamed(destinationPath)) continue;
                 app.vault.adapter.moveRevisions(path, destinationPath);
                 app.vault.reconcileMovedPath(path, destinationPath);
             }
@@ -1536,7 +1536,9 @@
                 runtime.pluginSurface.showSettingTab(tabs[0], manifest ? manifest.name : message.pluginIdentifier);
             } catch (error) {
                 console.error(error);
-                return { hasSettingTab: true, errorMessage: error && error.message ? error.message : String(error) };
+                const errorMessage = error && error.message ? error.message : String(error);
+                hostBridge.notify('plugin.failure', { pluginIdentifier: message.pluginIdentifier, message: 'Its options failed: ' + errorMessage });
+                return { hasSettingTab: true, errorMessage };
             }
             return { hasSettingTab: true };
         },
@@ -1610,7 +1612,7 @@
         /// A file or folder's context menu (`file-menu`), or several files' (`files-menu`).
         async 'menu.file'(message) {
             const app = runtime.app;
-            const files = (message.paths || []).map((path) => app.vault.getAbstractFileByPath(normalizePath(path))).filter(Boolean);
+            const files = (message.paths || []).map((path) => app.vault.itemNamed(path)).filter(Boolean);
             const menu = new exportedApi.Menu();
             const source = message.source || 'file-explorer-context-menu';
             if (files.length === 1) app.workspace.trigger('file-menu', menu, files[0], source, null);
@@ -1672,17 +1674,20 @@
     function textAfterTyping(editor, snapshot) {
         const change = snapshot.textChange;
         if (!editor || editor.path !== snapshot.path || editor.hasUnsentChanges) return null;
-        if (editor.snapshotIdentifier !== change.baseSnapshotIdentifier || editor.text.length !== change.originalLength) return null;
-        return editor.text.slice(0, change.location) + change.insertedText + editor.text.slice(change.location + change.removedLength);
+        if (editor.snapshotIdentifier !== change.baseSnapshotIdentifier) return null;
+        // Graphite counts in the note's own text, which the editor shows without its `\r`.
+        const noteText = editor.noteText();
+        if (noteText.length !== change.originalLength) return null;
+        return noteText.slice(0, change.location) + change.insertedText + noteText.slice(change.location + change.removedLength);
     }
 
     /// A plugin whose `data.json` another app or device changed hears of it, as in Obsidian.
     function notifyPluginsOfSettingsChanges(changes) {
         const app = runtime.app;
         for (const change of changes) {
-            const match = new RegExp('^' + app.vault.configDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/plugins/([^/]+)/data\\.json$').exec(normalizePath(change.path));
+            const match = new RegExp('^' + app.vault.configDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/plugins/([^/]+)/data\\.json$').exec(runtime.composedPath(change.path));
             if (!match) continue;
-            const plugin = Object.values(app.plugins.plugins).find((candidate) => candidate.pluginFolderPath() === normalizePath(app.vault.configDir + '/plugins/' + match[1]));
+            const plugin = Object.values(app.plugins.plugins).find((candidate) => candidate.pluginFolderPath() === runtime.composedPath(app.vault.configDir + '/plugins/' + match[1]));
             if (plugin) {
                 try { plugin.onExternalSettingsChange(); } catch (error) { console.error(error); }
             }

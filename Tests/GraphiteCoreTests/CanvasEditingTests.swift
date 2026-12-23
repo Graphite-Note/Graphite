@@ -47,6 +47,27 @@ final class CanvasEditingTests: XCTestCase {
         XCTAssertEqual(moved.utf8.count, CanvasFixtures.obsidianBoard.utf8.count)
     }
 
+    func testMovingACardWithoutASizeWritesItsPlaceAndTheSizeItIsShownAt() throws {
+        let text = #"{"nodes":[{"id":"a","type":"text","text":"t","x":"12"}],"edges":[]}"#
+        XCTAssertEqual(try edited(text, [.setFrames(["a": CGRect(x: 30, y: 40, width: 100, height: 100)])]),
+                       #"{"nodes":[{"id":"a","type":"text","text":"t","x":30,"y":40,"width":100,"height":100}],"edges":[]}"#)
+    }
+
+    func testMovingACardWithoutAnIdentifierChangesThatCard() throws {
+        let text = #"{"nodes":[{"type":"text","text":"1","x":0,"y":0,"width":10,"height":10},{"type":"text","text":"2","x":50,"y":0,"width":10,"height":10}],"edges":[]}"#
+        let secondIdentifier = try CanvasFixtures.file(text).nodes[1].id
+        XCTAssertEqual(try edited(text, [.setFrames([secondIdentifier: CGRect(x: 70, y: 0, width: 10, height: 10)])]),
+                       text.replacingOccurrences(of: "\"x\":50", with: "\"x\":70"))
+    }
+
+    /// Obsidian finds a connection's cards by their exact `id`: the text "1" names no card whose `id` is the number 1.
+    func testAConnectionBetweenCardsNamedByNumbersNamesThemAsNumbers() throws {
+        let text = #"{"nodes":[{"id":1,"type":"text","text":"","x":0,"y":0,"width":10,"height":10},{"id":"2","type":"text","text":"","x":50,"y":0,"width":10,"height":10}],"edges":[]}"#
+        let connected = try edited(text, [.add(nodes: [], edges: [CanvasEdge(id: "new", fromNode: "1", toNode: "2")])])
+        XCTAssertTrue(connected.contains(#""fromNode":1,"#), connected)
+        XCTAssertTrue(connected.contains(#""toNode":"2""#), connected)
+    }
+
     func testResizingWritesWholePixelsAndKeepsUnknownKeysAndLayout() throws {
         let text = "{\r\n  \"nodes\": [\r\n    {\r\n      \"id\": \"a\",\r\n      \"x\": 0,\r\n      \"y\": 0,\r\n      \"width\": 100,\r\n      \"plugin\": {\"keep\": [1, 2]},\r\n      \"height\": 50,\r\n      \"type\": \"text\",\r\n      \"text\": \"t\"\r\n    }\r\n  ]\r\n}\r\n"
         let resized = try edited(text, [.setFrames(["a": CGRect(x: 0.4, y: -0.6, width: 119.5, height: 50.2)])])

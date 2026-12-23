@@ -6,8 +6,8 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 19/12/2026
+ * Version: 0.18
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -74,6 +74,22 @@ public enum FileNameRules {
         return shortenedStem + separateCopySuffix
     }
 
+    /// The stem of a file that belongs to another and is named after it, as a notebook's recording is ("Lecture 3 - Recording
+    /// 1"). Names that together are longer than a file name may be are shortened at their ends, whole characters at a time:
+    /// the owned file's own name first, and the owner's only past half of the room.
+    public static func ownedFileStem(ownerStem: String, separator: String, name: String) -> String {
+        let roomInBytes = maximumFileNameBytes - reservedSuffixBytes - separator.utf8.count
+        guard ownerStem.utf8.count + name.utf8.count > roomInBytes else { return ownerStem + separator + name }
+        func shortened(_ text: String, toBytes byteCount: Int) -> String {
+            guard text.utf8.count > byteCount else { return text }
+            var shortenedText = text
+            while shortenedText.utf8.count > byteCount { shortenedText.removeLast() }
+            return shortenedText.trimmingCharacters(in: .whitespaces)
+        }
+        let shortenedName = shortened(name, toBytes: max(roomInBytes - ownerStem.utf8.count, roomInBytes / 2))
+        return shortened(ownerStem, toBytes: roomInBytes - shortenedName.utf8.count) + separator + shortenedName
+    }
+
     /// Why `name` cannot be used, or nil when it can.
     public static func problem(with name: String, isNote: Bool) -> String? {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
@@ -121,12 +137,9 @@ public actor VaultStore {
     public nonisolated let root: URL
     public nonisolated let writer: AtomicFileWriter
     nonisolated let directoryListings = Mutex(0)
-    /// The Obsidian settings Graphite last read or saved, which a save without an explicit
-    /// starting point compares against: only the keys that differ are written, so a key
-    /// Obsidian changed since then keeps its new value. Read and written by `VaultStoreObsidianSettings.swift` alone.
-    var settingsBaseline: ObsidianSettings?
-    /// The appearance settings Graphite last read or saved, as `settingsBaseline` is for `app.json`.
-    var appearanceBaseline: ObsidianAppearance?
+    /// What Graphite last read or saved of the settings files. Not the actor's, as they are read beside it
+    /// (`readSettingsFile`). Read and written by `VaultStoreObsidianSettings.swift` and `VaultStoreSettingsReading.swift` alone.
+    nonisolated let settingsFilesRecord = Mutex(SettingsFilesRecord())
 
     public init(root: URL, filePresenter: (any NSFilePresenter & Sendable)? = nil) {
         self.root = root
@@ -185,7 +198,10 @@ public actor VaultStore {
         try writer.append(data, to: path.url(in: root))
     }
 
-    public func fileExists(_ path: VaultPath) throws -> Bool {
+    public func fileExists(_ path: VaultPath) throws -> Bool { try isThere(path) }
+
+    /// The same without a turn on the actor.
+    nonisolated func isThere(_ path: VaultPath) throws -> Bool {
         FileManager.default.fileExists(atPath: try path.url(in: root).path)
     }
 

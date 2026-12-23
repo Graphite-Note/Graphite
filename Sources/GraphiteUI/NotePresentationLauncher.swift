@@ -7,8 +7,8 @@
  *              ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -135,8 +135,6 @@ struct NotePresentationLauncher: ViewModifier {
         let displays = PresentationExternalDisplays(presentation: started, appearance: appearance)
         displays.start(in: UIApplication.shared)
         externalDisplays = displays
-        // Nobody touches the screen while a slide is talked about: it went dark and locked.
-        UIApplication.shared.isIdleTimerDisabled = true
         #else
         let windows = MacPresentationWindows(presentation: started, appearance: appearance, end: endPresentation)
         windows.show(mainScreen: NSApp.keyWindow?.screen)
@@ -158,7 +156,6 @@ struct NotePresentationLauncher: ViewModifier {
 
     #if canImport(UIKit)
     private func stopExternalDisplays() {
-        UIApplication.shared.isIdleTimerDisabled = false
         externalDisplays?.stop()
         externalDisplays = nil
     }

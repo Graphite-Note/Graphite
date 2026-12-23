@@ -6,8 +6,8 @@
  *              palette.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 21/12/2026
+ * Version: 0.13
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -156,7 +156,6 @@ struct PencilToolGlyph: View {
         case eraser
         case lasso
         case laser
-        case readAloud
         case text
         case textHighlighter
 
@@ -166,7 +165,6 @@ struct PencilToolGlyph: View {
             case .eraser, .ink: self = .eraser
             case .lasso: self = .lasso
             case .laser: self = .laser
-            case .readAloud: self = .readAloud
             case .text: self = .text
             case .textHighlighter: self = .textHighlighter
             }
@@ -186,7 +184,6 @@ struct PencilToolGlyph: View {
         case .eraser: PencilToolKind.eraser.symbolName
         case .lasso: PencilToolKind.lasso.symbolName
         case .laser: PencilToolKind.laser.symbolName
-        case .readAloud: PencilToolKind.readAloud.symbolName
         case .text: PencilToolKind.text.symbolName
         case .textHighlighter: PencilToolKind.textHighlighter.symbolName
         }
@@ -203,8 +200,6 @@ struct PencilToolGlyph: View {
             Group {
                 if tool == .laser {
                     LaserPointerGlyph(isInUse: isInUse)
-                } else if tool == .readAloud {
-                    ReadAloudPenGlyph(isInUse: isInUse)
                 } else {
                     Image(systemName: symbolName)
                         .font(.system(size: 17, weight: isInUse ? .semibold : .regular))

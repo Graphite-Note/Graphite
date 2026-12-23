@@ -5,8 +5,8 @@
  * Description: Live Preview's edit tracking keeps blocks and styling in step with the text whichever path changed it.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -121,6 +121,40 @@ final class UiEditorEditTrackingTests: XCTestCase {
         XCTAssertEqual(textState.takeRestylePlan(revealedRange: nil), .everything)
     }
 
+    /// Whether the edit restyles the whole note, as one that changes the lines below it must.
+    private func restylesEverything(_ source: String, replacing fragment: String, with replacement: String) -> Bool {
+        let textState = textState(for: source)
+        let (newText, change) = edit(source, replacing: (source as NSString).range(of: fragment), with: replacement)
+        textState.recordCharacterEdit(change, revealedRange: nil)
+        textState.update(source: newText, findsBlocks: true, isRendered: { _ in true })
+        return textState.takeRestylePlan(revealedRange: nil) == .everything
+    }
+
+    /// Backspace at the start of a fence joins it to the line above, and Return in front of one gives it its own line: the
+    /// lines below kept their old styling, since only the line above was read.
+    func testALineBreakTakenOutOrPutInBesideAFenceRestylesEverything() {
+        XCTAssertTrue(restylesEverything("```c\nint a;\n}\n```\n\nEnd\n", replacing: "}\n", with: "}"))
+        XCTAssertTrue(restylesEverything("Text ```c\nint a;\n\nEnd\n", replacing: "Text ", with: "Text\n"))
+        XCTAssertFalse(restylesEverything("Text one\ntwo\n\nEnd\n", replacing: "one\n", with: "one"), "No fence is near.")
+    }
+
+    /// Code in a quote ends where the quote does: taking `> ` off one of its lines makes the closing fence open code.
+    func testTakingALineOutOfAQuoteWithCodeRestylesEverything() {
+        let source = "> ```c\n> int a;\n> int b;\n> ```\nAfter\n"
+        XCTAssertTrue(restylesEverything(source, replacing: "> int b;", with: "int b;"))
+        XCTAssertTrue(restylesEverything("> ```c\n> int a;\n\n> ```\nAfter\n", replacing: "\n\n>", with: "\n> \n>"))
+        XCTAssertFalse(restylesEverything(source, replacing: "int b;", with: "int c;"), "Typing in the code changes its line only.")
+        XCTAssertFalse(restylesEverything("> one\n> two\n> three\n", replacing: "> two", with: "two"), "The quote holds no code.")
+    }
+
+    /// A fence indented like code is one only in its list item: without the item's marker it is text.
+    func testTakingTheMarkerOffAnItemWithCodeRestylesEverything() {
+        let source = "1. one\n   - two\n\n     ```c\n     int a;\n     ```\nEnd\n"
+        XCTAssertTrue(restylesEverything(source, replacing: "   - two", with: "two"))
+        XCTAssertFalse(restylesEverything(source, replacing: "two", with: "twos"))
+        XCTAssertFalse(restylesEverything(source, replacing: "   - two\n", with: "   - two\n   - three\n"), "The code is in the same column.")
+    }
+
     /// Undo moves the cursor far from where it was; the lines revealed before the edit are
     /// restyled with it, so their markup does not stay showing.
     func testLinesRevealedBeforeAnEditAreRestyledWithIt() {
@@ -224,10 +258,36 @@ final class UiEditorEditTrackingTests: XCTestCase {
     func testABlockTypedAfterOtherTextIsFoundAtOnce() {
         assertBlocksMatchAScan(afterTyping: "![[A.png]]", over: NSRange(location: 5, length: 0), in: "Text \n\n---\n")
         assertBlocksMatchAScan(afterTyping: "%%", over: NSRange(location: 5, length: 0), in: "Text \n\n---\n\n%%\n")
+        // The last character of a marker opens or closes an HTML comment over the lines between.
+        assertBlocksMatchAScan(afterTyping: "-", over: NSRange(location: 3, length: 0), in: "<!-\n\n---\n\n-->\n")
+        assertBlocksMatchAScan(afterTyping: ">", over: NSRange(location: 23, length: 0), in: "<!--\n\n![[A.png]]\n\nend--\n")
         assertBlocksMatchAScan(afterTyping: "|", over: NSRange(location: 1, length: 0), in: "ab\n--|--\n")
         assertBlocksMatchAScan(afterTyping: ">", over: NSRange(location: 7, length: 0), in: "</table\n\n---\n")
         // The `---` under a line that comes to end in `$$` is a rule, not its underline.
         assertBlocksMatchAScan(afterTyping: "", over: NSRange(location: 13, length: 3), in: "Energy $$E$$ and\n---\n")
+    }
+
+    /// The formula or the `---` below was drawn, or left undrawn, until some other edit scanned the note.
+    func testAMarkThatChangesWhatTheLinesBelowAreInIsFoundAtOnce() {
+        // A backtick takes `$$` into code, or gives it back.
+        assertBlocksMatchAScan(afterTyping: "", over: NSRange(location: 5, length: 1), in: "> `$$``\ntext\n$$\n\n---\n")
+        assertBlocksMatchAScan(afterTyping: "`", over: NSRange(location: 0, length: 0), in: "`c$$`\ntext\n![[A.png]]\n$$\n")
+        // `$$x$$$` is text, which a callout above it takes in.
+        assertBlocksMatchAScan(afterTyping: "$", over: NSRange(location: 25, length: 0), in: "> [!note] Title\n> x\n$$x$$\n\n---\n")
+        assertBlocksMatchAScan(afterTyping: "a", over: NSRange(location: 0, length: 0), in: "~`~~\n---\n")
+        // A formula without an end keeps the comment in it.
+        assertBlocksMatchAScan(afterTyping: "x", over: NSRange(location: 15, length: 0), in: "$$\n```\n$$\n$$\ndeep\n%% c %%")
+    }
+
+    /// Each letter typed on a line that names `$$` as code scanned the whole note, 160 ms a key in a very long one.
+    func testTypingAWordBesideDollarsInCodeMovesBlocksWithoutFindingThemAgain() {
+        let source = "Write `$$` around it.\n\n$$\nx\n$$\n"
+        let (newText, typing) = edit(source, replacing: NSRange(location: 3, length: 0), with: "a")
+        XCTAssertNotNil(LivePreviewBlockShifting.entries(textState(for: source).blockEntries, across: typing, sourceBeforeEdit: source as NSString, source: newText))
+        assertBlocksMatchAScan(afterTyping: "a", over: NSRange(location: 3, length: 0), in: source)
+        // A letter between two dollars, or after a backslash, changes what they are.
+        assertBlocksMatchAScan(afterTyping: "a", over: NSRange(location: 5, length: 0), in: "a `b`$$\ntext\n$$\n\n---\n")
+        assertBlocksMatchAScan(afterTyping: "a", over: NSRange(location: 6, length: 0), in: "a `b`$$\ntext\n$$\n\n---\n")
     }
 
     /// Thousands of made-up edits of made-up notes: whenever the blocks are moved, they are where a scan finds them.
@@ -235,8 +295,8 @@ final class UiEditorEditTrackingTests: XCTestCase {
         let lines = ["", "", "Text here", "Energy is $$", "Energy $$E$$ and", "$$", "x = 1", "- item", "- $N = 4$ stages", "- `code` first", "  - nested $p$",
                      "- see [[Note|name]]", "1. one", "- [ ] task", "| a | b |", "| --- | --- |", "--|--", "a | b", "---", "```", "    ```", "> [!tip] Title",
                      "> body", "> with $C_L$", "> - `code` item", "> quote", "![[Picture.png]]", "text ![[A.png]] ![[B.png]]", "%% hidden %%", "%%", "# Heading", "**Bold.** text", "~~~",
-                     "<table>", "</table>", "    indented", "==="]
-        let insertions = ["a", " ", "$", "$$", "`", "```", "|", "-", "- ", "# ", ">", "> ", "%", "%%", "![[A.png]]", "]]", "1", ".", "~", "=", "<", "\t", "word", "the "]
+                     "<table>", "</table>", "    indented", "===", "<!--", "text -->", "a <!-- b --> c", "> <!-- quoted", "> --> on"]
+        let insertions = ["a", " ", "$", "$$", "`", "```", "|", "-", "- ", "# ", ">", "> ", "%", "%%", "![[A.png]]", "]]", "1", ".", "~", "=", "<", "\t", "word", "the ", "<!--", "-->", "<!-- x -->"]
         var generator = SeededRandomNumberGenerator(seed: 7)
         var movedCount = 0
         for _ in 0..<6_000 {
@@ -298,6 +358,9 @@ final class UiEditorEditTrackingTests: XCTestCase {
         assertBlocksMatchAScan(afterTyping: "$$", over: NSRange(location: 18, length: 0), in: source)
         // A line break typed in the callout.
         assertBlocksMatchAScan(afterTyping: "\n", over: NSRange(location: 20, length: 0), in: source)
+        // Code left open above it in the same quote, which makes its comment text: in the callout's lines alone it is one.
+        let belowOpenCode = "> ```\n> [!tip] Title\n> %% hidden %%\n> body"
+        assertBlocksMatchAScan(afterTyping: "y", over: NSRange(location: (belowOpenCode as NSString).length, length: 0), in: belowOpenCode)
     }
 
     // MARK: Taps (F185, F172)
@@ -425,6 +488,16 @@ final class UiEditorEditTrackingTests: XCTestCase {
         XCTAssertEqual(TextDifference.merging(edit: "Note\n", with: "Other\n", bothMadeFrom: "Note\n"), "Other\n")
         XCTAssertNil(TextDifference.merging(edit: "Note typed \n", with: "Note typed\n", bothMadeFrom: "Note\n"))
         XCTAssertNil(TextDifference.merging(edit: "Nothing\n", with: "Notary\n", bothMadeFrom: "Note\n"))
+    }
+
+    /// Typing that repeats what stands beside it (a double letter, a second empty line, another empty task) looked as
+    /// if the other text held it already, and was dropped.
+    func testTypingThatRepeatsTheTextBesideItIsMergedToo() {
+        XCTAssertEqual(TextDifference.merging(edit: "saved: 1\nhell", with: "saved: 2\nhel", bothMadeFrom: "saved: 1\nhel"), "saved: 2\nhell")
+        XCTAssertEqual(TextDifference.merging(edit: "saved: 1\ntext\n\n", with: "saved: 2\ntext\n", bothMadeFrom: "saved: 1\ntext\n"), "saved: 2\ntext\n\n")
+        XCTAssertEqual(TextDifference.merging(edit: "a\n- [ ] \n- [ ] ", with: "b\n- [ ] \n", bothMadeFrom: "a\n- [ ] \n"), "b\n- [ ] \n- [ ] ")
+        XCTAssertEqual(TextDifference.merging(edit: "saved: 1\nhell", with: "saved: 2\nhell", bothMadeFrom: "saved: 1\nhel"), "saved: 2\nhell",
+                       "Typing the writer had stays once.")
     }
 
     func testTextDifferenceReplacesOnlyTheChangedFrontmatter() throws {

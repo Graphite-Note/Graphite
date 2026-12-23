@@ -16,14 +16,18 @@ import NotebookImport
 enum ImportedPageInk {
     /// The narrowest `/InkList` width written, as for ink drawn in Graphite.
     static let minimumInkWidthPoints = 0.5
+    /// How far apart the strokes of a page are dated, as strokes drawn by hand are: strokes of one date are one placed
+    /// signature to the Mac's Sign tool, which took a page's whole imported handwriting for one.
+    static let secondsBetweenStrokes: TimeInterval = 0.01
 
     static func apply(_ strokes: [ImportedStroke], toPageAt pageIndex: Int, of document: PDFDocument, pageSize: CGSize,
                       strokeCreationDate: Date) throws {
         guard !strokes.isEmpty, let page = document.page(at: pageIndex) else { return }
         let coordinates = try PageCoordinates(cropBox: page.bounds(for: .cropBox), overlaySize: pageSize)
         // A stroke without a usable sample has no PencilKit stroke and so no annotation.
-        let builtStrokes = strokes.compactMap { importedStroke in
-            ImportedStrokeBuilder.stroke(for: importedStroke, creationDate: strokeCreationDate).map { pencilStroke in
+        let builtStrokes = strokes.enumerated().compactMap { strokeIndex, importedStroke in
+            let creationDate = strokeCreationDate.addingTimeInterval(Double(strokeIndex) * secondsBetweenStrokes)
+            return ImportedStrokeBuilder.stroke(for: importedStroke, creationDate: creationDate).map { pencilStroke in
                 (planned: importedStroke, pencil: pencilStroke)
             }
         }

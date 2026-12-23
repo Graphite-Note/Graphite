@@ -1,4 +1,6 @@
 # Read Aloud: document model, speech, neural voices, player UI (VOICE)
+
+Read Aloud left the app on 2026-12-22 (`7a521bec` is the last commit with it): every row about its files, the `VOICE` findings among them, describes code that is gone and asks for nothing.
 Snapshot: b13dec3 (main, 2026-10-18).
 Scope: `Sources/GraphiteCore/` (16 Read Aloud, math-speech and neural-voice files), `Sources/GraphiteApple/` (4 Read Aloud files and `Resources/MathSpeech/math-speech.js`), `Sources/GraphiteUI/` (20 Read Aloud, PDF reading and voice-settings files), `Sources/GraphiteVoices/` (12 files), 53 files, 10005 physical lines, 8116 code lines (method: blank and comment-only lines and string contents removed by the reconnaissance script).
 

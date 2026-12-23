@@ -5,8 +5,8 @@
  * Description: The iPad's note editor keeps its place through mode, width, fold and appearance changes, and its edits leave properties and folds whole.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 19/12/2026
+ * Version: 0.10
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -161,6 +161,27 @@ final class NoteEditorPlaceAndGuardHostedTests: XCTestCase {
         editor.updateTraitsIfNeeded()
         try await waitUntil("the note takes the new appearance") { editor.traitCollection.userInterfaceStyle != styleBefore }
         try await waitUntil("the line is back at the top") { editor.layoutIfNeeded(); return coordinator.topCharacter(of: editor) == top }
+    }
+
+    /// A tap on the status bar right after a jump, or after a note opened at its remembered place, while the line is still
+    /// kept at the top: the text view asks its delegate, then scrolls. The note stays at its top.
+    func testATapOnTheStatusBarWhileAJumpKeepsItsLineReachesTheNotesTop() async throws {
+        let (editor, _) = try await openNote(Self.longNote)
+        _ = try await scrollToSection(150, in: editor)
+        let topOffset = -editor.adjustedContentInset.top
+        XCTAssertGreaterThan(editor.contentOffset.y, topOffset + 1000, "The note is scrolled down.")
+        XCTAssertNotEqual(editor.delegate?.scrollViewShouldScrollToTop?(editor), false)
+        editor.setContentOffset(CGPoint(x: editor.contentOffset.x, y: topOffset), animated: false)
+        // Every layout pass of the time a jump keeps its line would put the line back.
+        let end = Date.now.addingTimeInterval(HeadingJumpPin.settleSeconds)
+        var furthestFromTop: CGFloat = 0
+        try await waitUntil("the time a jump keeps its line has passed") {
+            editor.setNeedsLayout()
+            editor.layoutIfNeeded()
+            furthestFromTop = max(furthestFromTop, editor.contentOffset.y + editor.adjustedContentInset.top)
+            return Date.now >= end
+        }
+        XCTAssertLessThan(furthestFromTop, 1, "The note stays at its top.")
     }
 
     // MARK: HUNT-062
@@ -336,6 +357,8 @@ final class NoteEditorPlaceAndGuardHostedTests: XCTestCase {
     // MARK: HUNT-075
 
     func testTheAttachMenuOffersNewNotebook() async throws {
+        // The strip is the iPad's; the iPhone's bar has a menu of its own.
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         let (editor, _) = try await openNote("Text\n")
         // The iPad shows its strip with the software keyboard only; the simulator's keyboard counts as a hardware one.
         editor.isHardwareKeyboardAttached = { false }

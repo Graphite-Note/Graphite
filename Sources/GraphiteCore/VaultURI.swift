@@ -5,8 +5,8 @@
  * Description: graphite:// and obsidian:// links that open Graphite, with Obsidian's actions and parameters.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -33,9 +33,6 @@ public struct VaultURI: Equatable, Sendable {
         /// Adds text to today's daily note, made first when today has none: at its end, or its start with `prepend`, and
         /// never in place of what it has.
         case dailyText(content: String, opensNote: Bool, isAtStart: Bool, options: NoteOptions)
-        /// Graphite's own: opens a note, as `open` does, and reads it aloud from the start,
-        /// so a Shortcut or another app can start listening to a lecture note.
-        case read(file: String)
         /// An action a community plugin registered (`registerObsidianProtocolHandler`), with
         /// the link's parameters as written, the vault's included, as Obsidian passes them.
         case plugin(action: String, parameters: [String: String])
@@ -76,6 +73,10 @@ public struct VaultURI: Equatable, Sendable {
         func nonEmpty(_ key: String) -> String? { Self.nonEmpty(key, in: parameters) }
         // `obsidian://open?…` puts the action in the host; `obsidian:open?…` in the path.
         let host = components.host?.lowercased() ?? ""
+        if host.isEmpty, components.query == nil, Self.isFullPath(components.path) {
+            self.init(vault: nil, action: .open(file: nil, path: components.path))
+            return
+        }
         let actionName = host.isEmpty ? components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() : host
         switch actionName {
         case "open":
@@ -88,9 +89,6 @@ public struct VaultURI: Equatable, Sendable {
             self.init(vault: nonEmpty("vault"), action: Self.newNoteAction(parameters))
         case "daily":
             self.init(vault: nonEmpty("vault"), action: Self.dailyNoteAction(parameters))
-        case "read":
-            guard let file = nonEmpty("file") else { return nil }
-            self.init(vault: nonEmpty("vault"), action: .read(file: file))
         case "guide":
             self.init(vault: nil, action: .guide(file: nonEmpty("file"), freshCopy: Self.isOn("fresh", in: parameters)))
         case "vault":
@@ -103,16 +101,25 @@ public struct VaultURI: Equatable, Sendable {
             // or path; a plugin may register one with a slash (`smart-plugins/callback`).
             guard !actionName.isEmpty, actionName.unicodeScalars.allSatisfy({ scalar in CharacterSet.alphanumerics.contains(scalar) || "-_/.".unicodeScalars.contains(scalar) }) else { return nil }
             let action = host.isEmpty ? actionName : (host + components.path).trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
-            var pluginParameters: [String: String] = [:]
-            for item in components.queryItems ?? [] where pluginParameters[item.name] == nil { pluginParameters[item.name] = item.value ?? "" }
-            self.init(vault: nonEmpty("vault"), action: .plugin(action: action, parameters: pluginParameters))
+            self.init(vault: nonEmpty("vault"), action: .plugin(action: action, parameters: Self.pluginParameters(of: components)))
         }
     }
 
+    /// A plugin gets its parameters under the names the link writes, the first of each name.
+    private static func pluginParameters(of components: URLComponents) -> [String: String] {
+        Dictionary((components.queryItems ?? []).map { item in (item.name, item.value ?? "") }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// `obsidian:///Users/me/Physics/Lecture 1` is the file's full path alone, short for `open?path=`. With
+    /// parameters, as in `obsidian:/open/?file=Lecture`, the path names an action.
+    private static func isFullPath(_ path: String) -> Bool {
+        path.hasPrefix("/") && !path.hasSuffix("/") && path.dropFirst().contains("/")
+    }
+
     /// A link that opens `path` in the vault named `vaultName`, written as Obsidian writes
-    /// them: spaces as `%20`, a note without `.md`.
+    /// them: spaces as `%20`, a note without `.md`. `Plan.markdown` keeps its ending, as the link would name `Plan.md`.
     public static func openingLink(to path: VaultPath, inVaultNamed vaultName: String) -> String {
-        let file = DocumentKind(path: path) == .markdown ? (path.rawValue as NSString).deletingPathExtension : path.rawValue
+        let file = path.rawValue.hasSuffix(".md") ? WikiLinkResolver.withoutNoteExtension(path.rawValue) : path.rawValue
         return "\(scheme)://open?vault=\(encoded(vaultName))&file=\(encoded(file))"
     }
 

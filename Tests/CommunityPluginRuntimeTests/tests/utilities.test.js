@@ -15,7 +15,9 @@ test('Obsidian\'s helper functions behave as plugins expect', async () => {
         assert.equal(obsidian.normalizePath('A\u00A0B'), 'A B');
         assert.deepEqual(plain(obsidian.parseLinktext('Note#Heading#Sub')), { path: 'Note', subpath: '#Heading#Sub' });
         assert.equal(obsidian.getLinkpath('Folder/Note#^block'), 'Folder/Note');
-        assert.deepEqual(plain(obsidian.parseFrontMatterAliases({ alias: 'One, Two' })), ['One', 'Two']);
+        assert.deepEqual(plain(obsidian.parseFrontMatterAliases({ alias: 'Dune, Part Two' })), ['Dune, Part Two'], 'a text is one alias, as for Graphite\'s own index');
+        assert.deepEqual(plain(obsidian.parseFrontMatterStringArray({ authors: 'Doe, Jane' }, 'authors')), ['Doe, Jane']);
+        assert.equal(obsidian.stripHeadingForLink('50% of: [a]%%[[b]]'), '50% of [a] b');
         assert.deepEqual(plain(obsidian.parseFrontMatterTags({ tags: 'a b,c' })), ['#a', '#b', '#c']);
         assert.equal(obsidian.parseFrontMatterEntry({ Title: 'x' }, /title/i), 'x');
         assert.deepEqual(plain(obsidian.getFrontMatterInfo('---\na: 1\n---\nBody')), { exists: true, frontmatter: 'a: 1\n', from: 4, to: 9, contentStart: 13 });
@@ -40,6 +42,10 @@ test('Obsidian\'s helper functions behave as plugins expect', async () => {
         assert.equal(obsidian.Platform.isDesktopApp, false);
         assert.equal(obsidian.requireApiVersion('1.4.0'), true);
         assert.equal(obsidian.requireApiVersion('99.0.0'), false);
+        for (const [deviceLanguage, language] of [['de-CH', 'de'], ['pt-BR', 'pt-BR'], ['pt-PT', 'pt'], ['zh-Hant-TW', 'zh-TW'], ['zh-HK', 'zh-TW'], ['zh-CN', 'zh']]) {
+            Object.defineProperty(harness.window.navigator, 'language', { value: deviceLanguage, configurable: true });
+            assert.equal(obsidian.getLanguage(), language);
+        }
         assert.equal(typeof obsidian.moment, 'function');
         assert.equal(obsidian.moment('2024-05-01').format('dddd'), 'Wednesday');
         let calls = 0;
@@ -176,6 +182,38 @@ module.exports = ExamplePlugin;`;
         countInput.dispatchEvent(new harness.window.Event('input'));
         await settle();
         assert.equal(JSON.parse(harness.readVaultFile('.obsidian/plugins/utility/data.json')).count, 5);
+    } finally {
+        harness.close();
+    }
+});
+
+test('searches of plugins ignore accents, find whole words before scattered letters, and give every place of a word', async () => {
+    const harness = await startRuntime({ files: {} });
+    try {
+        const obsidian = harness.obsidian;
+        const found = (search, text) => { const result = search(text); return result && Array.from(result.matches, ([start, end]) => text.slice(start, end)); };
+
+        assert.deepEqual(found(obsidian.prepareFuzzySearch('resume'), 'My R\u00e9sum\u00e9'), ['R\u00e9sum\u00e9']);
+        assert.deepEqual(found(obsidian.prepareFuzzySearch('resume'), 'My Re\u0301sume\u0301 2'), ['Re\u0301sume\u0301'], 'accents written on their own');
+        assert.deepEqual(found(obsidian.prepareFuzzySearch('\u00dcbung'), 'Ubung 1'), ['Ubung']);
+        const accented = obsidian.prepareFuzzySearch('\u00dcbung');
+        assert.ok(accented('\u00dcbung 1').score > accented('Ubung 1').score, 'the accents typed fit better');
+        assert.deepEqual(found(obsidian.prepareFuzzySearch('\u6f22\u5b57'), '\ud83d\ude00 \u6f22\u5b57'), ['\u6f22\u5b57']);
+
+        const dune = obsidian.prepareFuzzySearch('dune');
+        assert.deepEqual(found(dune, 'Old unread: Dune'), ['Dune']);
+        const names = ['Dolphins under ice', 'Old unread: Dune', 'Dune'].map((name) => ({ name, match: dune(name) }));
+        obsidian.sortSearchResults(names);
+        assert.deepEqual(names.map(({ name }) => name), ['Dune', 'Old unread: Dune', 'Dolphins under ice']);
+        assert.deepEqual(found(obsidian.prepareFuzzySearch('sig sys'), 'Signals and Systems'), ['Sig', 'Sys']);
+        assert.deepEqual(plain(obsidian.prepareFuzzySearch(' ')('Any')), { score: 0, matches: [] });
+
+        assert.deepEqual(found(obsidian.prepareSimpleSearch('to be'), 'To be or not to be'), ['To', 'be', 'to', 'be']);
+        assert.equal(obsidian.prepareSimpleSearch('to me')('To be'), null);
+
+        const row = harness.window.document.createElement('div');
+        obsidian.renderMatches(row, 'Dune.md', [[4, 8]], -6);
+        assert.equal(row.innerHTML, '<span class="suggestion-highlight">Du</span>ne.md');
     } finally {
         harness.close();
     }

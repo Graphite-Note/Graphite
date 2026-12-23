@@ -96,18 +96,4 @@ enum GuidePencilCopy {
             GuideStep("The recording is saved with the open note's attachments as an ordinary .m4a or .mp4 file, named after the note and the time."),
             GuideStep("To embed it in the note when you stop, turn on Settings › Audio Recorder › **Embed Recordings in the Current Note**.")
         ])
-
-    static let readAloud = GuideTopicContent(
-        systemImage: "speaker.wave.2",
-        title: "Read Aloud",
-        summary: "Have notes and PDFs read to you with a natural voice, each word highlighted as it is read, entirely on this device.",
-        steps: [
-            GuideStep("Turn it on: Settings › Core Plugins (Features on iPhone) › **Read Aloud**."),
-            GuideStep("In a note's **More** menu › **Read Aloud**: **Read Document**, **Choose Section…**, **Read Selection** or **Read From " +
-                      "Here**."),
-            GuideStep("In a PDF, the same menu has **Read This Page**, **Choose Page Range…** and more."),
-            GuideStep("The player has play and pause, the previous and next sentence, the speed, and a list of the sections."),
-            GuideStep("For the most natural voices, go to Settings › Read Aloud › **High Quality Voices**, **Download** one, then **Use This " +
-                      "Voice**.")
-        ])
 }

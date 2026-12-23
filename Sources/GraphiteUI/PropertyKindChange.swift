@@ -6,8 +6,8 @@
  *              vault's type, the Select or Status choices, and this note's value converted when it can be.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import GraphiteCore
@@ -30,7 +30,9 @@ struct PropertyKindChange {
             if let style = kind.choiceStyle {
                 Task {
                     let used = await vaultValues?(property.key, "", []).map(\.text) ?? []
-                    let current = property.value.displayText
+                    var current = property.value.displayText
+                    // The vault writes the number `007`, which stays in the note, and not the 7 it reads as.
+                    if case .number(let number) = property.value, used.contains(where: { value in Double(value) == number }) { current = "" }
                     // A set the vault has keeps its choices and colours; nil when it is already this style.
                     if let set = PropertyChoiceSet.becoming(style, existing: choices.choices(property.key),
                                                             withValues: (current.isEmpty ? [] : [current]) + used) {
@@ -41,7 +43,14 @@ struct PropertyKindChange {
                 Task { await choices.save(property.key, nil) }
             }
         }
-        if let convertedValue = PropertyValueKind.converted(property.value, to: kind.valueKind), convertedValue != property.value { commit(convertedValue) }
+        if let convertedValue = Self.converted(property.value, to: kind), convertedValue != property.value { commit(convertedValue) }
+    }
+
+    /// `value` as `kind` holds it. Text that becomes Tags is the tags it names: `fiction, classic` is two, as the vault
+    /// reads that text in its other notes, and no app reads one tag with a comma.
+    @MainActor private static func converted(_ value: PropertyValue, to kind: PropertyKind) -> PropertyValue? {
+        if kind == .tags, case .text(let text) = value { return NoteProperties.value(ofScalarText: text, isPlain: false, declaredType: .tags) }
+        return PropertyValueKind.converted(value, to: kind.valueKind)
     }
 
     /// The kinds the value can take without losing it, the current one included; Select and Status only where the

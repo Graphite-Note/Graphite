@@ -6,8 +6,8 @@
  *              and their connections.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -47,6 +47,10 @@ public struct CanvasViewport: Equatable, Sendable {
         CGRect(origin: viewPoint(forBoardPoint: boardFrame.origin), size: CGSize(width: boardFrame.width * scale, height: boardFrame.height * scale))
     }
 
+    public func boardFrame(forViewFrame viewFrame: CGRect) -> CGRect {
+        CGRect(origin: boardPoint(forViewPoint: viewFrame.origin), size: CGSize(width: viewFrame.width / scale, height: viewFrame.height / scale))
+    }
+
     /// The part of the board a view of this size shows.
     public func visibleBoardFrame(viewSize: CGSize) -> CGRect {
         CGRect(origin: origin, size: CGSize(width: viewSize.width / scale, height: viewSize.height / scale))
@@ -66,14 +70,15 @@ public struct CanvasViewport: Equatable, Sendable {
     }
 
     /// The viewport that shows all of `boardFrame` centered in the view, with `padding`
-    /// view points around it.
+    /// view points around it. A frame without height or width, as that of a connection drawn straight across or straight
+    /// down, is centered too.
     public static func fitting(_ boardFrame: CGRect, in viewSize: CGSize, padding: CGFloat, maximumScale: CGFloat = maximumFittingScale) -> CanvasViewport {
-        guard !boardFrame.isNull, boardFrame.width > 0, boardFrame.height > 0, viewSize.width > 0, viewSize.height > 0 else {
+        guard !boardFrame.isNull, boardFrame.width > 0 || boardFrame.height > 0, viewSize.width > 0, viewSize.height > 0 else {
             // Nothing to fit: the board's origin goes to the middle of the view.
             return CanvasViewport(scale: 1, origin: CGPoint(x: -viewSize.width / 2, y: -viewSize.height / 2))
         }
         let availableWidth = max(viewSize.width - 2 * padding, 1), availableHeight = max(viewSize.height - 2 * padding, 1)
-        let scale = clampedScale(min(availableWidth / boardFrame.width, availableHeight / boardFrame.height, maximumScale))
+        let scale = clampedScale(min(availableWidth / max(boardFrame.width, 1), availableHeight / max(boardFrame.height, 1), maximumScale))
         return CanvasViewport(scale: scale, origin: CGPoint(x: boardFrame.midX - viewSize.width / scale / 2, y: boardFrame.midY - viewSize.height / scale / 2))
     }
 
@@ -312,15 +317,20 @@ public enum CanvasGeometry {
 
     // MARK: Hit testing
 
-    /// What is at `point`: the topmost card, else a connection within `edgeTolerance`,
-    /// else a group by its label or its border. A group's inside is empty board, as in
+    /// What is at `point`: the topmost card, else a connection by its label or within `edgeTolerance`
+    /// of its line, else a group by its label or its border. A group's inside is empty board, as in
     /// Obsidian, so a selection can be drawn and cards added inside a group.
     /// - Parameters:
+    ///   - edgeLabelFrames: Where each connection's label is drawn, by the connection's identifier.
     ///   - groupLabelFrames: Where each group's label is drawn, by the group's identifier.
     ///   - borderTolerance: How close to a group's border counts as on it.
     public static func target(at point: CGPoint, nodes: [CanvasNode], edgeRoutes: [(identifier: String, route: CanvasEdgeRoute)], edgeTolerance: CGFloat,
-                              groupLabelFrames: [String: CGRect] = [:], borderTolerance: CGFloat) -> CanvasHitTarget? {
+                              edgeLabelFrames: [String: CGRect] = [:], groupLabelFrames: [String: CGRect] = [:], borderTolerance: CGFloat) -> CanvasHitTarget? {
         if let card = nodes.last(where: { node in !node.isGroup && node.frame.contains(point) }) { return .node(card.id) }
+        // Labels lie over every line, the later one over the earlier.
+        if let labeledEdge = edgeRoutes.last(where: { edge in edgeLabelFrames[edge.identifier]?.contains(point) == true }) {
+            return .edge(labeledEdge.identifier)
+        }
         var closestEdge: (identifier: String, distance: CGFloat)?
         for (identifier, route) in edgeRoutes where route.bounds.insetBy(dx: -edgeTolerance, dy: -edgeTolerance).contains(point) {
             let distance = route.distance(to: point)
@@ -409,6 +419,14 @@ public enum CanvasGeometry {
         }
         return SnapResult(frame: CGRect(x: minimumX, y: minimumY, width: maximumX - minimumX, height: maximumY - minimumY),
                           verticalGuide: verticalGuide, horizontalGuide: horizontalGuide)
+    }
+
+    /// `frame` with its edges on whole pixels, as the file writes them. A half goes the same way on both sides of the board's
+    /// origin, so cards moved together keep their places beside each other, and the edge a resize leaves alone stays.
+    public static func onWholePixels(_ frame: CGRect) -> CGRect {
+        func whole(_ position: CGFloat) -> CGFloat { (position + 0.5).rounded(.down) }
+        let left = whole(frame.minX), top = whole(frame.minY)
+        return CGRect(x: left, y: top, width: whole(frame.maxX) - left, height: whole(frame.maxY) - top)
     }
 
     /// The smallest move that puts one of `positions` on one of `lines`, when one is

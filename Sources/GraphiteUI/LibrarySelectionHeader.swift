@@ -4,13 +4,14 @@ import SwiftUI
 struct LibrarySelectionBarContent {
     let chosenCount: Int
     let hasChosenAll: Bool
-    /// The files to share; nil while a folder is chosen, which cannot be shared.
-    let shareLocations: [URL]?
+    /// Whether files are chosen, and no folder, which cannot be shared.
+    let canShare: Bool
 }
 
 /// What the selection bar does.
 struct LibrarySelectionBarActions {
     let toggleSelectAll: () -> Void
+    let share: () -> Void
     let duplicate: () -> Void
     let move: () -> Void
     let delete: () -> Void
@@ -132,8 +133,8 @@ struct LibrarySelectionHeader: View {
 
     /// Share needs files: with a folder chosen it says why it is off.
     @ViewBuilder private var shareControl: some View {
-        if let shareLocations = content.shareLocations, !shareLocations.isEmpty {
-            ShareLink(items: shareLocations) { Label("Share…", systemImage: "square.and.arrow.up") }
+        if content.canShare {
+            Button("Share…", systemImage: "square.and.arrow.up", action: actions.share)
         } else {
             Button("Share…", systemImage: "square.and.arrow.up") {}
                 .disabled(true)

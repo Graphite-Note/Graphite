@@ -7,7 +7,7 @@
  *              and Settings, and Delete alone at the end.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 22/12/2026
  */
 
@@ -83,8 +83,8 @@ struct PhoneNoteMenuEntries {
     }
 }
 
-/// The phone's note menu (•••). The pane draws only Read Aloud, whose commands are its own.
-struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
+/// The phone's note menu (•••).
+struct PhoneNoteMoreMenu: View {
     /// Format and Insert are greyed while the note is read, so the menu keeps its shape between the views.
     let isEditing: Bool
     let commands: PhoneNoteMenuCommands
@@ -93,7 +93,6 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
     let addProperty: () -> Void
     /// Made when the menu is drawn, and only while the note is written.
     let menuEntries: () -> PhoneNoteMenuEntries
-    @ViewBuilder let readAloud: () -> ReadAloudItems
     @Environment(\.openSettingsFromNote) private var openSettings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -116,7 +115,6 @@ struct PhoneNoteMoreMenu<ReadAloudItems: View>: View {
         case .sharing: sharingRow
         case .writing: writingMenus
         case .view: viewMenu
-        case .readAloud: readAloud()
         case .fileActions: fileActionsRow
         case .settings:
             if let openSettings { Button("Settings", menuSymbol: "gearshape", action: openSettings.open) }

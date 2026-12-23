@@ -5,8 +5,8 @@
  * Description: The sheet that lists the conflicting versions of a file that a sync service left, to keep or remove.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.7
- * Date: 04/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -336,26 +336,27 @@ struct ConflictVersionPreview: View {
 private struct ConflictVersionFilePreview: View {
     let location: URL
     let path: VaultPath
-    @State private var image: CGImage?
-    @State private var hasLoadedImage = false
+    @State private var picture: ImagePaneContent?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         switch DocumentKind(path: path) {
         case .image:
             Group {
-                if let image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFit().padding(16)
-                } else if hasLoadedImage {
+                if let picture, let image = picture.image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                        .background {
+                            if PicturePage.isWhiteInWindow(isDrawing: picture.hasEditableStrokes, isWindowDark: colorScheme == .dark) { Color.white }
+                        }
+                        .padding(16)
+                } else if picture != nil {
                     FilePreviewPane(location: location)
                 } else {
                     ProgressView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .task(id: location) {
-                image = await ImagePaneContent.load(from: location, fileExtension: path.fileExtension).image
-                hasLoadedImage = true
-            }
+            .task(id: location) { picture = await ImagePaneContent.load(from: location, fileExtension: path.fileExtension) }
         case .media:
             Group {
                 if DocumentKind.audioFileExtensions.contains(path.fileExtension) {

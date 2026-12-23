@@ -7,8 +7,8 @@
  *              item's bullet or number before them.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 15/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -60,7 +60,7 @@ struct LivePreviewImageLineView: View {
 
     /// A grid tile that looks its embed up in the vault, as the line's embeds do.
     private func gridSource(for embed: EmbedReference) -> PictureGridTileSource {
-        .embed(embed, key: "\(embed.target)-\(environment.fileVersion(ofEmbedTarget: embed.target))") { [environment] in
+        .embed(embed, key: "\(environment.notePath?.rawValue ?? "")-\(embed.target)-\(environment.fileVersion(ofEmbedTarget: embed.target))") { [environment] in
             guard let path = await environment.resolve(embed.target, embed.isWiki),
                   let location = try? path.url(in: environment.root) else { return nil } // Not in the vault: the tile shows a missing picture.
             return PictureGridPicture(path: path, location: location, version: environment.fileVersion(of: path))

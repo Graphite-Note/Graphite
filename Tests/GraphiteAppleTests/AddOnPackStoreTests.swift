@@ -6,7 +6,7 @@
  *              from the files that arrived, and a new revision fetches only what it changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 22/12/2026
  */
 
@@ -161,6 +161,7 @@ final class AddOnPackStoreTests: XCTestCase {
         XCTAssertTrue(AddOnPackStore.isWorthAskingAgain(AddOnPackStore.InstallError.unexpectedResponse(fileName: "a", statusCode: 503)))
         XCTAssertFalse(AddOnPackStore.isWorthAskingAgain(URLError(.notConnectedToInternet)))
         XCTAssertFalse(AddOnPackStore.isWorthAskingAgain(URLError(.cancelled)))
+        XCTAssertFalse(AddOnPackStore.isWorthAskingAgain(URLError(.cannotWriteToFile)), "A full disk stays full.")
         XCTAssertFalse(AddOnPackStore.isWorthAskingAgain(AddOnPackStore.InstallError.unexpectedResponse(fileName: "a", statusCode: 404)))
         XCTAssertFalse(AddOnPackStore.isWorthAskingAgain(AddOnPackStore.InstallError.fileDoesNotMatch(fileName: "a")))
     }

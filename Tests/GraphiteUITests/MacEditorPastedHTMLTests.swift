@@ -123,5 +123,22 @@ final class MacEditorPastedHTMLTests: XCTestCase {
 
         XCTAssertEqual(textView.string, "Short See this page")
     }
+
+    /// The page was lost without a word when another note opened in the tab before it was read.
+    func testHTMLReadAfterTheEditorIsGoneGoesIntoItsNote() async throws {
+        let textView = try await showEditor()
+        let session = try XCTUnwrap((textView.delegate as? NativeMarkdownEditor.Coordinator)?.session)
+        textView.pastingPasteboard = makePasteboard()
+        textView.convertsPastedHTML = true
+        var answer: CheckedContinuation<Bool, Never>?
+        textView.offerPasteToPlugins = { _, _ in await withCheckedContinuation { continuation in answer = continuation } }
+
+        textView.paste(nil)
+        try await waitUntil("the plugins are asked") { answer != nil }
+        window?.contentView = nil
+        try await waitUntil("the editor leaves the screen") { !session.isEditorAttached }
+        answer?.resume(returning: false)
+        try await waitUntil("the page is in its note", timeoutSeconds: 10) { session.text == "See **this** page" && !session.hasUnsavedChanges }
+    }
 }
 #endif

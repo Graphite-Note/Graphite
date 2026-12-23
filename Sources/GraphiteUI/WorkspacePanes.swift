@@ -7,7 +7,7 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.65
+ * Version: 0.66
  * Date: 22/12/2026
  */
 
@@ -189,6 +189,8 @@ private struct TabGroupPane: View {
             && workspace.store != nil && workspace.layout.groups.first?.id == group.id
     }
 
+    private var isLibraryOverDocuments: Bool { showsLibraryHome && library?.isShownAsHome == true }
+
     /// The first side's bar leads with the library's home button in Library mode (`TabBar.showsLibraryHome`).
     private var showsLibraryHomeButton: Bool {
         workspace.preferences.library.presentation == .library && workspace.layout.groups.first?.id == group.id
@@ -219,7 +221,7 @@ private struct TabGroupPane: View {
                        showsDocumentControls: showsDocumentControlsInTabBar)
                 Hairline()
             }
-            if let library, showsLibraryHome, library.isShownAsHome {
+            if let library, isLibraryOverDocuments {
                 libraryHome(library)
             } else {
                 ConflictVersionsBanner(workspace: workspace, path: tab.path)
@@ -231,6 +233,11 @@ private struct TabGroupPane: View {
                 }
                 .onChange(of: TabLoadKey(tabID: tab.id, path: tab.path), initial: true) { captureThumbnailOnceSettled(tab) }
             }
+        }
+        // The commands on the file in front leave a document under the library alone. The second side, which the library
+        // never covers, says nothing.
+        .onChange(of: isLibraryOverDocuments, initial: true) { _, isCovered in
+            if workspace.layout.groups.first?.id == group.id { workspace.isLibraryOverFirstSide = isCovered }
         }
         // Choosing a tab or opening a file on this side steps back from the library.
         .onChange(of: group.activeTabID) { library?.leaveHome() }
@@ -576,7 +583,6 @@ private struct TabBar: View {
             .disabled(group.tabs.count == 1)
         if let path = tab.path { OpenInNewWindowButton { Task { await workspace.open(path, placement: .newWindow) } } }
         Divider()
-        if let path = tab.path, let navigator = workspace.readAloudNavigator { ReadAloudQueueMenuItems(navigator: navigator, path: path) }
         Button(tab.isPinned ? "Unpin" : "Pin", systemImage: tab.isPinned ? "pin.slash" : "pin") { workspace.togglePin(tab.id) }
         Button(moveTitle, systemImage: moveSymbol) { workspace.moveTabToOtherGroup(tab.id) }
         .disabled(!layout.isSplit && group.tabs.count == 1 && tab.path == nil && tab.coreView == nil)
@@ -722,8 +728,7 @@ struct TabDocumentView: View {
                          showsLinksInspector: $showsLinksInspector)
         } else if let session = document.pdfSession {
             PDFPane(session: session, viewer: document.pdfViewer, isFocused: isFocused, focus: { workspace.activateTab(tab.id) },
-                    linkActions: pdfLinkActions(for: path), readAloud: workspace.readAloud, readAloudNavigator: workspace.readAloudNavigator,
-                    isRecording: workspace.recording.state.isActive) { location in
+                    linkActions: pdfLinkActions(for: path)) { location in
                 Task { await workspace.resolvePDFConflict(opening: location, inTab: tab.id) }
             }
             .environment(\.pdfSignatureStore, workspace.processServices.pdfSignatures)
@@ -808,7 +813,7 @@ extension TabDocumentView {
             addImageToNote: note.map { note in
                 { pngData, name in Task { await workspace.addLassoPicture(pngData, named: name, to: note) } }
             },
-            sectionLinks: sectionLinkActions())
+            sectionLinks: sectionLinkActions(besidePDF: pdf))
     }
 
     /// Keeps the PDF's pictures of notes' sections up to date (`PDFSectionPictureRefresh`).
@@ -817,13 +822,17 @@ extension TabDocumentView {
     }
 
     /// The workspace's part in the sections of notes a PDF's pages link to.
-    fileprivate func sectionLinkActions() -> PDFSectionLinkActions {
+    fileprivate func sectionLinkActions(besidePDF pdf: VaultPath? = nil) -> PDFSectionLinkActions {
         let workspace = workspace
         return PDFSectionLinkActions(vaultRoot: workspace.folderAccess?.root,
                                      prepare: { link in try await workspace.preparedSectionPicture(for: link) },
                                      currentDigest: { link in await workspace.currentSectionTextDigest(for: link) },
                                      open: { link in Task { await workspace.openSection(link) } },
-                                     openAddress: { url in Task { await workspace.openSectionAddress(url) } })
+                                     openAddress: { url in Task { await workspace.openSectionAddress(url) } },
+                                     openNeighbour: { address in
+                                         guard let pdf else { return }
+                                         Task { await workspace.openNeighbour(at: address, ofPDF: pdf) }
+                                     })
     }
 }
 

@@ -161,7 +161,7 @@ final class BasesViewsTests: XCTestCase {
 
     private static func firstMapView(in view: UIView) -> MKMapView? {
         if let mapView = view as? MKMapView { return mapView }
-        return view.subviews.lazy.compactMap(firstMapView(in:)).first
+        return view.subviews.lazy.map(firstMapView(in:)).first { found in found != nil } ?? nil
     }
 
     /// What the map asks for and shows of the base's tile layer, none of it drawn by MapKit's own compositing, which needs

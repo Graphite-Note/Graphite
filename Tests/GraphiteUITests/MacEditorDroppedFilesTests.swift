@@ -6,8 +6,8 @@
  *              workspace: every embed is whole, on a line of its own, in the order the files were dropped.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -49,6 +49,9 @@ final class MacEditorDroppedFilesTests: XCTestCase {
         // As the pane connects the editor.
         fixture.coordinator.actions.insertAttachment = { [workspace, session] data, stem, fileExtension, range in
             workspace.saveAttachmentInOrder(data, stem: stem, fileExtension: fileExtension, into: session, at: range)
+        }
+        fixture.coordinator.actions.insertLinkToVaultFile = { [workspace, session] path, range in
+            workspace.insertLinkInOrder(to: path, into: session, at: range)
         }
         return (workspace, fixture)
     }
@@ -110,9 +113,50 @@ final class MacEditorDroppedFilesTests: XCTestCase {
             XCTAssertEqual(textView.string, "# Note\n\n\(block)\n\nDropped text\n\nAfter.\n")
             textView.undoManager?.undo()
             XCTAssertEqual(textView.string, "# Note\n\n\(block)\n\nAfter.\n")
+
+            // The note's own text moves there. A text view offers it as `.copy` and `.generic`, not as `.move`, and it was copied.
+            fixture.coordinator.restyleEverything(in: textView, forcesBlockScan: true)
+            fixture.scrollView.layoutSubtreeIfNeeded()
+            textView.setSelectedRange(NSRange(location: 2, length: 4))
+            pasteboard.clearContents()
+            pasteboard.setString("Note", forType: .string)
+            XCTAssertTrue(textView.performDragOperation(PasteboardDraggingInfo(pasteboard: pasteboard, window: fixture.window, location: pointOnBlock,
+                                                                               sourceOperationMask: [.copy, .generic], source: textView)))
+            XCTAssertEqual(textView.string, "# \n\n\(block)\n\nNote\n\nAfter.\n")
             fixture.tearDown()
             self.fixture = nil
         }
+    }
+
+    /// A picture dropped on an embedded PDF went into the note above it, and neither was drawn until the note was scrolled:
+    /// showing the cursor, AppKit left the viewport empty (HUNT-450).
+    func testAPictureDroppedOnADrawnPDFLeavesBothDrawn() async throws {
+        let (_, fixture) = try await editorOfANote(text: "A line of text.\n\n![[Paper.pdf]]\n\nAnother line of text.\n")
+        let textView = fixture.textView
+        fixture.coordinator.environment = LivePreviewEnvironment(root: try XCTUnwrap(fixture.session.vaultRoot), textSize: 17, colorsEnabled: true, paletteHexByName: [:],
+                                                                 drawingVersion: 0, resolve: { _, _ in nil }, open: { _ in }, follow: { _, _ in }, updateProperties: nil)
+        fixture.window.makeFirstResponder(nil)
+        fixture.coordinator.restyleEverything(in: textView, forcesBlockScan: true)
+        func drawnBlockCount() -> Int { textView.subviews.count { subview in subview is RenderedBlockHostingView } }
+        try await waitUntil("the PDF is drawn") {
+            fixture.window.contentView?.layoutSubtreeIfNeeded()
+            return drawnBlockCount() == 1
+        }
+        let pdf = try XCTUnwrap(textView.subviews.first { subview in subview is RenderedBlockHostingView })
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("DroppedPicture-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(Data("Boat".utf8), forType: .png)
+        let pointOnPDF = pdf.convert(CGPoint(x: pdf.bounds.midX, y: 20), to: nil)
+
+        XCTAssertTrue(textView.performDragOperation(PasteboardDraggingInfo(pasteboard: pasteboard, window: fixture.window, location: pointOnPDF)))
+        try await applyInsertions(count: 1, in: fixture)
+
+        try await waitUntil("the picture and the PDF are drawn") {
+            fixture.window.contentView?.layoutSubtreeIfNeeded()
+            return drawnBlockCount() == 2
+        }
+        XCTAssertNotEqual(textView.textLayoutManager?.textViewportLayoutController.viewportRange?.isEmpty, true)
     }
 
     func testFilesDroppedInTheMiddleOfALineAreWholeEmbedsInTheirOrder() async throws {
@@ -150,6 +194,28 @@ final class MacEditorDroppedFilesTests: XCTestCase {
 
         XCTAssertEqual(fixture.textView.string.trimmingCharacters(in: .newlines),
                        "# Note\n\nTyped while the photo came.  line.\nSecond line.\n![[Handout.pdf]]\n![[Picture.png]]")
+    }
+
+    /// The note was switched to the reading view while the files came: with no editor to follow their places, each went
+    /// in before the one before it.
+    func testFilesThatArriveAfterTheEditorIsGoneAreInTheirOrder() async throws {
+        let (workspace, fixture) = try await editorOfANote(text: "# Note\n")
+        let sources = try TemporaryVault.make(prefix: "PromisedFiles", files: ["Handout.pdf": "pdf", "Picture.png": "png", "Schedule.csv": "csv"], for: self).root
+        let files = ["Handout.pdf", "Picture.png", "Schedule.csv"].map { name in DroppedFile(location: sources.appendingPathComponent(name), stagingFolder: nil) }
+        let (writtenFiles, promise) = AsyncStream.makeStream(of: [DroppedFile].self)
+        fixture.textView.insertReceivedFiles(at: NSRange(location: 7, length: 0)) {
+            for await files in writtenFiles { return files }
+            return []
+        }
+
+        fixture.coordinator.discardRetainedEditor()
+        fixture.session.isEditorAttached = false
+        promise.yield(files)
+        promise.finish()
+
+        try await waitUntil("the files are in the note") { fixture.session.text.components(separatedBy: "[[").count == 4 }
+        let embeds = fixture.session.text.components(separatedBy: "\n").filter { line in line.contains("[[") }
+        XCTAssertEqual(embeds, ["![[Handout.pdf]]", "![[Picture.png]]", "![[Schedule.csv]]"], workspace.errorMessage ?? fixture.session.text)
     }
 
     /// A photo can take longer to come than its note stays open: it was lost without a word.
@@ -246,6 +312,43 @@ final class MacEditorDroppedFilesTests: XCTestCase {
         XCTAssertEqual(savedFiles, [], "Nothing is read while the paste holds the main thread.")
         try await waitUntil("both files are saved") { savedFiles.count == 2 }
         XCTAssertEqual(savedFiles, ["Handout.pdf", "Picture.png"])
+    }
+
+    /// A file dragged from the Finder's window on the vault's own folder was copied beside itself, and the note got the copy.
+    func testAFileOfTheVaultPastedFromTheFinderIsLinkedNotCopied() async throws {
+        let text = "# Note\n\nSome text.\n"
+        let (workspace, fixture) = try await editorOfANote(text: text)
+        let vault = try XCTUnwrap(workspace.folderAccess?.root)
+        for name in ["Picture.png", "Other.md"] { try Data(name.utf8).write(to: vault.appendingPathComponent(name)) }
+        let outside = try TemporaryVault.make(prefix: "FinderFiles", files: ["Handout.pdf": "pdf"], for: self).root
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("DroppedFiles-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.writeObjects([vault.appendingPathComponent("Picture.png") as NSURL, outside.appendingPathComponent("Handout.pdf") as NSURL,
+                                 vault.appendingPathComponent("Other.md") as NSURL])
+        fixture.textView.pastingPasteboard = pasteboard
+        fixture.textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+
+        fixture.textView.paste(nil)
+        try await applyInsertions(count: 3, in: fixture)
+
+        XCTAssertEqual(fixture.textView.string, text + "![[Picture.png]]\n![[Handout.pdf]]\n[[Other]]\n")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).sorted(), ["Handout.pdf", "Note.md", "Other.md", "Picture.png"])
+    }
+
+    /// The same for Insert › Files, whose picker can show the vault's folder too.
+    func testAFileOfTheVaultChosenInTheFilePickerIsLinkedNotCopied() async throws {
+        let (workspace, fixture) = try await editorOfANote(text: "# Note\n")
+        let vault = try XCTUnwrap(workspace.folderAccess?.root)
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("Pictures"), withIntermediateDirectories: true)
+        try Data("png".utf8).write(to: vault.appendingPathComponent("Pictures/Photo.png"))
+        fixture.session.isEditorAttached = false
+
+        let isInserted = await workspace.importAttachment(from: vault.appendingPathComponent("Pictures/Photo.png"), into: fixture.session)
+
+        XCTAssertTrue(isInserted)
+        XCTAssertTrue(fixture.session.text.contains("Photo.png]]"), fixture.session.text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Photo.png").path))
     }
 
     /// A photo its app could not write, such as one it failed to download, left the note as it was without a word.

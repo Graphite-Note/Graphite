@@ -6,8 +6,8 @@
  *              the base's property names, then the values the vault's notes give the compared property, to complete it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -56,7 +56,7 @@ enum BaseFilterExpressionCompletion: Equatable {
             fits = { candidate in candidate.range(of: prefix, options: [.caseInsensitive, .anchored]) != nil }
         case .value(_, let prefix):
             typedPrefix = prefix
-            fits = { candidate in prefix.isEmpty || candidate.localizedCaseInsensitiveContains(prefix) }
+            fits = { candidate in prefix.isEmpty || candidate.containsSearchText(prefix) }
         }
         return Array(candidates.filter { candidate in candidate != typedPrefix && fits(candidate) }.prefix(Self.maximumSuggestionCount))
     }

@@ -12,6 +12,19 @@ final class MentionTests: XCTestCase {
         XCTAssertEqual(mentioned(["Café"], in: "Meet at the cafe, or the CAFÉ."), ["cafe", "CAFÉ"], "Accents are ignored, as in Obsidian.")
     }
 
+    /// Nothing was a mention in a text written without spaces between its words, where Obsidian finds them.
+    func testFindsNamesInScriptsWrittenWithoutSpaces() {
+        XCTAssertEqual(mentioned(["学习"], in: "我学习编程，学习。"), ["学习", "学习"])
+        XCTAssertEqual(mentioned(["東京"], in: "明日は東京に行く"), ["東京"])
+        XCTAssertEqual(mentioned(["Python"], in: "我用Python写程序, not Pythonic"), ["Python"])
+        // Another tone mark is another word: ไม้ is wood, ไม่ is not.
+        XCTAssertEqual(mentioned(["ไม้"], in: "ไม่มีต้นไม้"), ["ไม้"])
+    }
+
+    func testMoneyIsNoFormula() {
+        XCTAssertEqual(mentioned(["Zebra"], in: "It costs $5 for Zebra and $6 for food, but $Zebra$ is math and $x + Zebra$ too."), ["Zebra"])
+    }
+
     func testSkipsLinksCodeTagsAndOtherMarkup() {
         let text = """
             ---
@@ -40,8 +53,8 @@ final class MentionTests: XCTestCase {
     func testFindsLinksThatCouldNameTheNote() throws {
         let text = "[[Zebra note]], [[Folder/Zebra note#Head|shown]], [z](Folder/Zebra%20note.md), [[Zebra]], ![[Zebra note]], [[Other]], [x](https://zebra note)"
         let links = try Mentions.linkCandidates(in: text, names: ["Zebra note", "Zebra"])
-        XCTAssertEqual(links.map(\.target), ["Zebra note", "Folder/Zebra note#Head", "Folder/Zebra%20note.md", "Zebra"],
-                       "Embeds and web links are left out; aliases count.")
+        XCTAssertEqual(links.map(\.target), ["Zebra note", "Folder/Zebra note#Head", "Folder/Zebra%20note.md", "Zebra", "Zebra note"],
+                       "Web links are left out; aliases and embeds count.")
     }
 
     func testLinkingAMentionKeepsItsWords() {
