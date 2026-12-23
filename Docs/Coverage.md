@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-23.
 
+## A smaller PostgreSQL client of Graphite's own: 2026-12-23
+
+[App-size-todo.md](App-size-todo.md) section 3 ([#216](https://github.com/Graphite-Note/Graphite/issues/216)).
+
+- **Built:** the PostgreSQL Mirror talks to the server itself, over Network.framework and CryptoKit (`PostgreSQLConnection`, `PostgreSQLRequest`, `PostgreSQLAnswer`, `PostgreSQLPasswordProof`). PostgresNIO, SwiftNIO, BoringSSL and ten other packages are gone from the app. What is copied, when, and the settings page stay as they were. A server that refuses the connection is reported at once instead of after ten seconds.
+- **Automated tests:** 33 without a server (`PostgreSQLConnectionTests` against a scripted one, and the plan, the statements and the values), and `PostgreSQLMirrorServerTests` (12) against PostgreSQL 18.7 with PostGIS 3.7.0 (Homebrew), started for them on this Mac. They cover what earlier entries left open for want of a server: a renamed vault's old rows go with its next copy. `testLaterCopiesWriteOnlyWhatChanged` failed with PostgresNIO as well: it expected one written note where an edit makes a property a list across the vault, and so rewrites a second note, as it should. The test now covers both cases.
+- **Checked by hand:** signing in, as `App-size-todo.md` lists it.
+- **Not checked:** the app on an iPad or iPhone against a server, "verified" with a trusted certificate, PostgreSQL older than 18, a server that asks for Kerberos or a client certificate (neither was supported before), and QGIS reading the copied rows this time.
+
 ## A guide of its own for the iPhone, the iPad, the Mac and the iPhone Duo: 2026-12-23
 
 [Guide-vault-todo.md](Guide-vault-todo.md) section 13 ([#523](https://github.com/Graphite-Note/Graphite/issues/523)).

@@ -80,7 +80,7 @@ MODULE_ROWS = {
         # The PostgreSQL Mirror core plugin: a one-way copy of the index into a PostgreSQL database (section 3.2, added 2026-10-22).
         "folders": ["Sources/GraphitePostgreSQLMirror"],
         "modules": {"GraphiteCore", "GraphiteIndex"},
-        "frameworks": {"PostgresNIO"},
+        "frameworks": {"Network", "Security"},
         "allows_runtime": True,
     },
     "GraphiteUI": {
