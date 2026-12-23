@@ -5,8 +5,8 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.18
- * Date: 22/12/2026
+ * Version: 0.19
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -21,6 +21,8 @@ import GraphiteCore
 /// storage.
 @MainActor
 protocol MarkdownStyledTextView: AnyObject, Sendable {
+    /// TextKit 2's layout of the text.
+    var textLayoutManager: NSTextLayoutManager? { get }
     /// The characters being edited, with their attributes.
     var styledTextStorage: NSTextStorage { get }
     /// The selection, in the text storage's UTF-16 units.
@@ -125,6 +127,8 @@ final class MarkdownEditorStyling {
     /// nearest line before it instead of the note's start.
     let blockContextCheckpoints = MarkdownBlockContextCheckpoints()
     let renderedBlocks: LivePreviewRenderedBlocks
+    /// How far down the note TextKit laid out paragraphs, which each edit would move.
+    var paragraphsBelowTheScreen = ParagraphsBelowTheScreen()
     private var characterEditObserver: NSObjectProtocol?
     /// The text storage whose edits `characterEditObserver` hears, while it lives.
     private weak var observedTextStorage: NSTextStorage?
@@ -294,6 +298,7 @@ final class MarkdownEditorStyling {
     /// describe the text, and no input method compose.
     func restyleUnstyledEdit(in textView: any MarkdownStyledTextView) {
         guard textState.hasUnstyledEdit else { return }
+        paragraphsBelowTheScreen.forgetIfMany(in: textView)
         revealedMarkup = markupRevealedBySelection(in: textView)
         guard let plan = textState.takeRestylePlan(revealedRange: revealedMarkup?.shownLineRange) else { return }
         switch plan {
@@ -313,6 +318,7 @@ final class MarkdownEditorStyling {
     @discardableResult
     func restyleRevealedMarkup(in textView: any MarkdownStyledTextView) -> Bool {
         guard configuration.mode == .livePreview, canStyle(textView), !textState.hasUnstyledEdit else { return false }
+        paragraphsBelowTheScreen.forgetIfMany(in: textView)
         let previousMarkup = revealedMarkup
         let newMarkup = markupRevealedBySelection(in: textView)
         guard newMarkup != previousMarkup else { return false }

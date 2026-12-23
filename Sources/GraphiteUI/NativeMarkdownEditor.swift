@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.100
+ * Version: 0.101
  * Date: 23/12/2026
  */
 
@@ -1865,6 +1865,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func layOutViewportAgainIfShort(in textView: MarkdownTextView) {
             guard let textLayoutManager = textView.textLayoutManager,
                   let viewportRange = textLayoutManager.textViewportLayoutController.viewportRange else { return }
+            styling.paragraphsBelowTheScreen.viewportWasLaidOut(by: textLayoutManager)
             var laidOutTop = CGFloat.greatestFiniteMagnitude
             var laidOutBottom: CGFloat = 0
             textLayoutManager.enumerateTextLayoutFragments(from: viewportRange.location, options: []) { fragment in
