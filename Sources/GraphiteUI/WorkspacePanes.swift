@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.65
- * Date: 22/12/2026
+ * Version: 0.66
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -22,8 +22,8 @@ import GraphiteApple
 struct WorkspacePanes: View {
     @Bindable var workspace: WorkspaceModel
     @Binding var showsLinksInspector: Bool
-    let create: (CreationRequest) -> Void
-    let showQuickSwitcher: () -> Void
+    @UnchangingAction var create: (CreationRequest) -> Void
+    @UnchangingAction var showQuickSwitcher: () -> Void
     /// False while something covers the panes, such as the quick switcher, so a touch on
     /// it does not focus the side beneath.
     var acceptsFocusTouches = true
@@ -176,8 +176,8 @@ private struct TabGroupPane: View {
     let isFocused: Bool
     let showsBothGroups: Bool
     @Binding var showsLinksInspector: Bool
-    let create: (CreationRequest) -> Void
-    let showQuickSwitcher: () -> Void
+    @UnchangingAction var create: (CreationRequest) -> Void
+    @UnchangingAction var showQuickSwitcher: () -> Void
     let showsTabBar: Bool
     @Environment(\.usesDocumentControlRow) private var usesDocumentControlRowSetting
     @Environment(TabOverviewModel.self) private var tabOverview: TabOverviewModel?
@@ -641,8 +641,8 @@ struct TabDocumentView: View {
     @Bindable var document: TabDocument
     let isFocused: Bool
     @Binding var showsLinksInspector: Bool
-    let create: (CreationRequest) -> Void
-    let showQuickSwitcher: () -> Void
+    @UnchangingAction var create: (CreationRequest) -> Void
+    @UnchangingAction var showQuickSwitcher: () -> Void
 
     /// Drawing on a standalone image saves the drawing beside it; nil where drawings are off
     /// or the file is not a raster image Graphite can decode.
@@ -843,8 +843,8 @@ extension TabDocumentView {
 private struct EmptyTabView: View {
     @Bindable var workspace: WorkspaceModel
     let tabID: UUID
-    let create: (CreationRequest) -> Void
-    let showQuickSwitcher: () -> Void
+    @UnchangingAction var create: (CreationRequest) -> Void
+    @UnchangingAction var showQuickSwitcher: () -> Void
     @Environment(\.accent) private var accent
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private static let recentFileCount = 6

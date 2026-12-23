@@ -7,7 +7,7 @@
  *              sorted by modified time, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
+ * Version: 0.13
  * Date: 23/12/2026
  */
 
@@ -63,7 +63,7 @@ extension WorkspaceModel {
         if store === self.store, listingNumber == rootListingNumber, vaultSettings.fileSortOrder != sortOrder { await listRoot() }
     }
 
-    private func adoptRootListing(_ entries: [VaultEntry]) {
+    func adoptRootListing(_ entries: [VaultEntry]) {
         hasListedRoot = true
         // An unchanged listing asks the file provider about nothing again, and no row is drawn.
         guard entries != rootEntries else { return }
