@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.99
- * Date: 22/12/2026
+ * Version: 0.100
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -306,7 +306,7 @@ struct MarkdownPane: View {
     /// the note opens with a heading that is its name, which then names it once.
     private var inlineTitle: String? {
         guard workspace.showsInlineTitle else { return nil }
-        let isNameOnlyHeading = SettingsDevice.current != .pad && InlineTitleVisibility.openingHeadingRepeats(session.path.stem, in: session.text)
+        let isNameOnlyHeading = SettingsDevice.current != .pad && InlineTitleVisibility.isName(session.path.stem, openingHeading: session.openingHeading)
         return isNameOnlyHeading ? nil : session.path.stem
     }
 

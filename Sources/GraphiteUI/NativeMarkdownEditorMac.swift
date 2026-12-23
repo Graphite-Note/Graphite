@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.14
- * Date: 22/12/2026
+ * Version: 0.15
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -131,6 +131,12 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         let chosen = MacTextSubstitutions(rawValue: chosenSubstitutions)
         if MacTextSubstitutions(of: textView) != chosen { chosen.apply(to: textView) }
         textView.substitutionsWereChosen = { choice in chosenSubstitutions = choice.rawValue }
+    }
+
+    /// The room it is offered: the editor scrolls inside it. SwiftUI otherwise measured the text view with every block
+    /// drawn in the note through Auto Layout at each update.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView container: MarkdownEditorContainerView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
     }
 
     func updateNSView(_ container: MarkdownEditorContainerView, context: Context) {

@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.97
- * Date: 22/12/2026
+ * Version: 0.98
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -184,6 +184,12 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             coordinator?.appearanceDidChange(in: changedView)
         }
         return textView
+    }
+
+    /// The room it is offered: the editor scrolls inside it. SwiftUI otherwise measured the text view with every block
+    /// drawn in the note through Auto Layout at each update.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView container: MarkdownEditorContainerView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
     }
 
     func updateUIView(_ container: MarkdownEditorContainerView, context: Context) {

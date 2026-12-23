@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.34
- * Date: 22/12/2026
+ * Version: 0.35
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -36,11 +36,16 @@ final class MarkdownSession {
     private(set) var exactText: ExactText {
         didSet {
             guard exactText != oldValue else { return }
+            let newOpeningHeading = InlineTitleVisibility.openingHeading(of: text)
+            if newOpeningHeading != openingHeading { openingHeading = newOpeningHeading }
             editVersion += 1
             textDidChange?()
             if !isTakingSharedText { shareText() }
         }
     }
+    /// The heading the text opens with (`InlineTitleVisibility.openingHeading(of:)`), set only when it changes: the note's
+    /// pane reads it to leave out a title that repeats it, and reading the text there rebuilt the pane at every keystroke.
+    private(set) var openingHeading: String?
     /// The open notes of every window, where this note's other sessions are found; nil for a
     /// session alone, as in tests.
     @ObservationIgnored let openNotes: OpenNoteFiles?
@@ -225,6 +230,7 @@ final class MarkdownSession {
         guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw GraphiteError.invalidFile("This note is not UTF-8 encoded.") }
         self.path = path; self.store = store; self.didSave = didSave
         exactText = ExactText(decoded.text); exactSavedText = ExactText(decoded.text)
+        openingHeading = InlineTitleVisibility.openingHeading(of: decoded.text)
         hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
         self.openNotes = openNotes
         fileKey = OpenNoteFiles.key(for: try path.url(in: store.root))
