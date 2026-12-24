@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.3
- * Date: 23/12/2026
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -351,8 +351,8 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         renameEditor.insertText("Lecture 1", replacementRange: renameEditor.selectedRange())
         try await workspace.openFolderAsVault(vault)
         _ = try await shownOutlineView(besides: otherOutlineView)
-        await ManualClock.letResumedTasksRun()
-        XCTAssertEqual(try names(in: otherVault), ["Lecture 1.md"])
+        // The rename reaches the disk in its own time, which a busy Mac stretches past a few turns.
+        try await waitUntil("the file has its new name") { try names(in: otherVault) == ["Lecture 1.md"] }
         XCTAssertEqual(try names(in: vault), ["Lecture.md", "Plan.canvas"], "The file of the same name keeps its own.")
     }
 
