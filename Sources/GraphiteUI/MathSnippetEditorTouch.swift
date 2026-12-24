@@ -6,7 +6,7 @@
  *              types them.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -102,7 +102,7 @@ extension NativeMarkdownEditor.Coordinator {
                 self.keepSelectionVisible(in: textView)
             },
             blockCheckpoint: { [styling] lineStart in styling.blockCheckpoint(atLineStart: lineStart, in: textView, source: self.currentSource(of: textView)) },
-            behavior: configuration.editingBehavior, notePath: session.path.rawValue)
+            behavior: configuration.editingBehavior, notePath: session.path.rawValue, capitalizesSentences: textView.autocapitalizationType == .sentences)
     }
 }
 #endif
