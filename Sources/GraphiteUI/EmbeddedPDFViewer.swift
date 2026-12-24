@@ -5,7 +5,7 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.25
+ * Version: 0.26
  * Date: 23/12/2026
  */
 
@@ -200,7 +200,7 @@ struct EmbeddedPDFViewer: View {
         // before its first save replaces the file it was read from.
         .onChange(of: session.map { session in ObjectIdentifier(session) }) { _, _ in
             thumbnailRenderer.removeThumbnails()
-            if let session { thumbnailRenderer.prepare(for: session.document) }
+            if let session { thumbnailRenderer.prepare(for: session) }
         }
         // Another embed of this PDF started annotating; only one edits it at a time.
         .onChange(of: sessions.annotatingSession(at: location)) { _, annotatingSession in

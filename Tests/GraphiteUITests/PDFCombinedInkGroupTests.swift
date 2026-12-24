@@ -8,8 +8,8 @@
  *              of the file when idle.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 import XCTest
 import PDFKit
@@ -62,7 +62,7 @@ final class PDFCombinedInkGroupTests: XCTestCase {
         let page = try XCTUnwrap(session.document.page(at: 0))
         let combinedGroup = try XCTUnwrap(Self.inkAnnotations(on: page).first?.combinedInkGroup)
         let (width, height) = Self.pixelSize(of: page, width: 900)
-        let picture = await PDFPageInkRenderer.picture(of: combinedGroup, on: page, pixelSize: CGSize(width: width, height: height), with: PDFPageInkRenderer(clock: LiveApplicationClock()))
+        let picture = await PDFPageInkRenderer.picture(of: combinedGroup, on: page, pixelSize: CGSize(width: width, height: height), with: PDFPageInkRenderer(clock: LiveApplicationClock(), turns: nil))
         combinedGroup.show(try XCTUnwrap(picture))
 
         let shown = try Self.drawing(of: page, width: width, height: height)
@@ -87,7 +87,7 @@ final class PDFCombinedInkGroupTests: XCTestCase {
         let (width, height) = Self.pixelSize(of: page, width: 300)
         let pixelSize = CGSize(width: width, height: height)
         let clock = ManualClock()
-        let renderer = PDFPageInkRenderer(clock: clock)
+        let renderer = PDFPageInkRenderer(clock: clock, turns: nil)
 
         let firstPicture = await PDFPageInkRenderer.picture(of: combinedGroup, on: page, pixelSize: pixelSize, with: renderer)
         let first = try XCTUnwrap(firstPicture)
@@ -104,6 +104,28 @@ final class PDFCombinedInkGroupTests: XCTestCase {
         let second = try XCTUnwrap(secondPicture)
         XCTAssertEqual(Self.pixelBytes(of: second.image), Self.pixelBytes(of: first.image))
         XCTAssertGreaterThan(Self.pixelBytes(of: first.image).count { byte in byte != 0 }, 1_000, "The picture holds the group's ink.")
+    }
+
+    /// Two PDFs whose ink is drawn one after the other: only one copy is in memory at a time, and the pictures are the same.
+    func testARendererLetsGoOfItsCopyAsAnotherPDFsInkIsDrawn() async throws {
+        let turns = PDFInkCopyTurns()
+        var renderers: [PDFPageInkRenderer] = [], groups: [(PDFCombinedInkGroup, PDFPage)] = []
+        for index in 0..<2 {
+            let session = try await PDFSession.open(try await makeSavedPDF(strokeCount: 100 + index), combinesDenseInk: true)
+            let page = try XCTUnwrap(session.document.page(at: 0))
+            groups.append((try XCTUnwrap(Self.inkAnnotations(on: page).first?.combinedInkGroup), page))
+            renderers.append(PDFPageInkRenderer(clock: ManualClock(), turns: turns))
+        }
+        let (width, height) = Self.pixelSize(of: groups[0].1, width: 300)
+        var pictures: [CGImage] = []
+        for index in [0, 1, 0] {
+            let picture = await PDFPageInkRenderer.picture(of: groups[index].0, on: groups[index].1, pixelSize: CGSize(width: width, height: height),
+                                                           with: renderers[index])
+            pictures.append(try XCTUnwrap(picture).image)
+            let holds = (await renderers[0].holdsSeparateCopy, await renderers[1].holdsSeparateCopy)
+            XCTAssertTrue(holds == (index == 0, index == 1), "Only the PDF drawn last has a copy.")
+        }
+        XCTAssertEqual(Self.pixelBytes(of: pictures[2]), Self.pixelBytes(of: pictures[0]), "Read again, the ink looks the same.")
     }
 
     private static func pixelBytes(of image: CGImage) -> [UInt8] {

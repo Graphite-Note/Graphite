@@ -71,4 +71,4 @@ Issue: [#403](https://github.com/Graphite-Note/Graphite/issues/403)
 ## Later
 
 - [ ] Marks for `selection` links written by Obsidian and PDF++. This needs the text pieces of PDF.js, checked against PDF.js itself on many PDFs (decision 2).
-- [ ] The highlights of a PDF as a list, with the notes that link to each.
+- [x] The highlights of a PDF as a list, with the notes that link to each. Done 2026-12-22: Marks, the third choice of the page sidebar beside Pages and Outline. `PDFTextMarkListTests` (6) pass on macOS. Seen on an iPhone simulator (iOS 27.2) on 2026-12-24: the marks stand under their pages with their colours.

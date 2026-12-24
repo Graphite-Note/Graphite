@@ -6,7 +6,7 @@
  *              one to its page and its place on it, and opening a file a PDF's page links to.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -88,5 +88,31 @@ extension WorkspaceModel {
             document.pdfViewer.show(PDFLinkedPlace(page: page, target: .topOfView(point)), of: session)
         }
         return tabID
+    }
+
+    /// At most this many notes are read for the links to one PDF's marks, as for a note's backlinks.
+    private static var maximumNotesReadForPlaces: Int { 200 }
+
+    /// The links in the vault's notes to a rectangle of this PDF's pages, embeds included, in the notes' order.
+    func linksToPlaces(in pdf: VaultPath) async -> [PDFPlaceNoteLink] {
+        guard let index, let sources = try? await index.backlinks(to: pdf) else { return [] } // An index that cannot answer lists no notes.
+        let pdfLocation = folderAccess.flatMap { access in try? pdf.url(in: access.root) } // Only a damaged path has none.
+        var found: [PDFPlaceNoteLink] = []
+        for source in sources.prefix(Self.maximumNotesReadForPlaces) where !Task.isCancelled {
+            guard let text = await currentText(of: source) else { continue }
+            let written = await Task.detached(priority: .userInitiated) { PDFLinkPlace.links(in: text) }.value
+            for (link, place) in written {
+                guard await resolveLink(link.target, from: source, isWiki: link.isWiki) == pdf else { continue }
+                var region = place.region
+                if let annotation = place.annotation, let pdfLocation {
+                    let lookup = Task.detached(priority: .userInitiated) { PDFAnnotationObjectLookup.rectangle(of: annotation, inFileAt: pdfLocation) }
+                    region = await lookup.value ?? region
+                }
+                guard let region else { continue }
+                found.append(PDFPlaceNoteLink(note: source, noteName: preferences.displayName(for: source), pageIndex: place.pageNumber - 1, region: region,
+                                              match: SearchExcerpts.excerpt(around: link.range, in: text as NSString)))
+            }
+        }
+        return found
     }
 }

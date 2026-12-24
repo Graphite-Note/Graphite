@@ -6,8 +6,8 @@
  *              from the note as it is now, and opening the section from the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -71,9 +71,9 @@ extension WorkspaceModel {
         }
     }
 
-    /// Opens the section a page links to on the other side of the split, the PDF keeping its own.
+    /// Opens the section a page links to beside the PDF, which keeps its own tab.
     func openSection(_ link: SectionLink) async {
         guard let topLevelSource = try? VaultPath("Link.md") else { return } // A constant, valid path.
-        await follow(link.target.text, from: topLevelSource, isWiki: link.target.isWiki, placement: .otherGroup)
+        await follow(link.target.text, from: topLevelSource, isWiki: link.target.isWiki, placement: placementBeside)
     }
 }
