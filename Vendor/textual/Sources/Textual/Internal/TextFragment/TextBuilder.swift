@@ -177,7 +177,7 @@ extension Text {
 }
 
 extension SwiftUI.Image {
-  /// Graphite patch 59: a picture of `size` with nothing in it, the room an attachment takes in its line.
+  /// Graphite patch 62: a picture of `size` with nothing in it, the room an attachment takes in its line.
   ///
   /// `Image(size:renderer:)` is resolved through RenderBox, which starts a Metal device for the first one: about 200 MB
   /// for a second in a note with one formula. On the Mac a mask of one bit for each pixel, none of them painted, takes the

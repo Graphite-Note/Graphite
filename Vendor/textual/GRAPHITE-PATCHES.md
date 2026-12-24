@@ -312,14 +312,14 @@ Tests: `AppProjectTextualPatchTests.testInlineMathNeedsNoSpaceInsideTheDollarsAn
 
 Numbers: `Docs/Snappiness-iPhone-and-iPad-todo.md`. Tests: `KeptTextLayoutHostedTests`.
 
-## 59. Formulas and attachments start no graphics renderer
+## 61. A text's inline formulas are one shape
+
+`Sources/Textual/Internal/Attachment/PlainInlineFormulas.swift` (new), `AttachmentOverlay.swift`, `MathAttachment.swift` (`font(in:)`), `Internal/TextFragment/TextFragment.swift`: the formulas in a text's lines that set no color and have no link are drawn as one shape in the text's color, from the layout patch 58 keeps. As attachments each was a view with about six more in it, and SwiftUI placed all of them again in every frame the text moved in. Block formulas, which scale or wrap, colored formulas, formulas with links and other attachments stay views (patch 19). Each formula is in the middle of its room in the line, as its view was. Numbers 59 and 60 are changes on their way to `main`.
+
+Numbers: `Docs/Snappiness-iPhone-and-iPad-todo.md`. Tests: `KeptTextLayoutHostedTests.testPlainFormulasAreDrawnTogetherAsTheyWereAlone`, `AppProjectTextualPatchTests.testOnlyPlainFormulasInALineAreDrawnTogether`.
+
+## 62. Formulas and attachments start no graphics renderer
 
 `Sources/Textual/InlineMathRendering.swift`, `Internal/TextFragment/TextBuilder.swift`: SwiftUI resolves `ImageRenderer` and `Image(size:renderer:)` through RenderBox, which starts a Metal device for the first of them: on the Mac about 200 MB for a second when a note with one formula opened, and part of it stayed. `InlineMathRendering.image(for:fontSize:color:scale:)` draws with `Math.image` (patch 29 of SwiftUIMath) and takes a `CGColor`. The empty picture that keeps an attachment's room in its line is, on the Mac, a clear mask of one bit for each pixel (`Image.emptyPlaceholder(size:)`), of the same size to the half point.
 
 Tests: `AppProjectTextualPatchTests.testAFormulaDrawnOnTheProcessorIsThePictureSwiftUIMade`, `testTheRoomOfAnAttachmentIsTheSameWithoutTheRenderer`.
-
-## 61. A text's inline formulas are one shape
-
-`Sources/Textual/Internal/Attachment/PlainInlineFormulas.swift` (new), `AttachmentOverlay.swift`, `MathAttachment.swift` (`font(in:)`), `Internal/TextFragment/TextFragment.swift`: the formulas in a text's lines that set no color and have no link are drawn as one shape in the text's color, from the layout patch 58 keeps. As attachments each was a view with about six more in it, and SwiftUI placed all of them again in every frame the text moved in. Block formulas, which scale or wrap, colored formulas, formulas with links and other attachments stay views (patch 19). Each formula is in the middle of its room in the line, as its view was. Number 60 is a change on its way to `main`.
-
-Numbers: `Docs/Snappiness-iPhone-and-iPad-todo.md`. Tests: `KeptTextLayoutHostedTests.testPlainFormulasAreDrawnTogetherAsTheyWereAlone`, `AppProjectTextualPatchTests.testOnlyPlainFormulasInALineAreDrawnTogether`.

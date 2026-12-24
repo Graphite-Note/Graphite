@@ -24,7 +24,7 @@ public enum InlineMathRendering {
   }
 
   /// The formula drawn in `color`, `ascent + descent` points tall: the part of an `\href` too, as what follows a click on
-  /// this picture is the host's affair. Drawn on the processor, not through SwiftUI's `ImageRenderer` (patch 59).
+  /// this picture is the host's affair. Drawn on the processor, not through SwiftUI's `ImageRenderer` (patch 62).
   public static func image(for latex: String, fontSize: CGFloat, color: CGColor, scale: CGFloat) -> CGImage? {
     Math.image(for: latex, font: font(size: fontSize), style: .text, color: color, scale: scale)
   }

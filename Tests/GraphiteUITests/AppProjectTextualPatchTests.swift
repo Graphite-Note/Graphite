@@ -137,7 +137,7 @@ final class AppProjectTextualPatchTests: XCTestCase {
         XCTAssertNil(InlineMathRendering.metrics(for: "\\begin{notanenvironment}x\\end{notanenvironment}", fontSize: 17))
     }
 
-    // MARK: Patch 59, formulas and attachments start no graphics renderer
+    // MARK: Patch 62, formulas and attachments start no graphics renderer
 
     /// The picture is the one `ImageRenderer` made of the same formula: as many pixels, and as much ink in the same places.
     func testAFormulaDrawnOnTheProcessorIsThePictureSwiftUIMade() throws {
