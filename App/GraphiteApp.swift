@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import GraphiteApple
 import GraphiteCore
@@ -27,6 +28,9 @@ struct GraphiteApp: App {
     init() {
         launchMode = LaunchMode(arguments: ProcessInfo.processInfo.arguments, environment: ProcessInfo.processInfo.environment)
         processServices = ProcessServices.make(for: launchMode)
+        // What the recording shortcuts act on; an intent finds it here, also when it launches Graphite.
+        let recordingShortcuts = RecordingShortcuts(processServices: processServices)
+        AppDependencyManager.shared.add(dependency: recordingShortcuts)
         #if os(iOS)
         lastVaultReading = LastVaultReading.start(for: launchMode, processServices: processServices)
         #endif
