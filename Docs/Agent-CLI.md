@@ -2,6 +2,14 @@
 
 `graphite` checks and changes an Obsidian or Graphite vault from Terminal, scripts and AI agents, with the parsers the app uses. It needs macOS 26 and neither the app nor Obsidian. The plan and its state are in [Agent-CLI-todo.md](Agent-CLI-todo.md).
 
+## Installing it
+
+```bash
+brew install graphite-note/tap/graphite-cli
+```
+
+It needs a Mac with Apple silicon. `brew upgrade graphite-cli` updates it, after `brew update`. Without Homebrew, the zip is on [the releases page](https://github.com/Graphite-Note/Graphite/releases); it is signed and notarized.
+
 ## Building it
 
 ```bash
@@ -109,7 +117,7 @@ Every command that writes takes `--dry-run`, and `--expect-hash <SHA-256>` to re
 
 ## Claude Code
 
-The folder [`AgentSkills/graphite-vault`](../AgentSkills/graphite-vault) holds a skill and a hook. The skill goes to `~/.claude/skills/graphite-vault`, or to `.claude/skills/graphite-vault` in a vault. The hook reports to the agent, right after each edit of a note, base or canvas, what the edit broke. It is turned on in `settings.json`:
+The folder [`AgentSkills/graphite-vault`](../AgentSkills/graphite-vault) holds a skill and a hook. With Homebrew it is also at `$(brew --prefix)/share/graphite-cli/graphite-vault`. The skill goes to `~/.claude/skills/graphite-vault`, or to `.claude/skills/graphite-vault` in a vault. The hook reports to the agent, right after each edit of a note, base or canvas, what the edit broke. It is turned on in `settings.json`:
 
 ```json
 {

@@ -46,6 +46,12 @@ brew install --cask graphite-note/tap/graphite
 
 Both give the same Mac app, and a Mac has one of them at a time. [Graphite's Homebrew tap](https://github.com/Graphite-Note/homebrew-tap) explains updating, removing and changing between them.
 
+**The `graphite` command** checks and changes a vault from Terminal, scripts and AI agents: broken links, moves that keep links, attachments, PDF pages. It is a download of its own and works without the app, on a Mac with Apple silicon and macOS 26 or later. [How to use it](Docs/Agent-CLI.md).
+
+```bash
+brew install graphite-note/tap/graphite-cli
+```
+
 ## Features
 
 ### Markdown notes
@@ -202,7 +208,7 @@ The 2026-10-18 audit read source and tests at `b13dec3` without running builds, 
 - [SOLID and clean-code standard](Docs/solid/README.md): findings, defects, invariants, rules for new code, and the cleanup plan.
 - [Community plugins](Docs/Community-plugins.md): how Graphite runs Obsidian community plugins, what works, what does not yet, and how it was checked.
 - [Releasing to TestFlight](Docs/TestFlight.md): the App Store Connect record, uploading a build, and what the upload declares.
-- [Releasing through Homebrew](Docs/Homebrew.md): signing with Developer ID, notarizing, the GitHub release and the tap. Not published yet.
+- [Releasing through Homebrew](Docs/Homebrew.md): signing with Developer ID, notarizing, the GitHub releases and the tap. The `graphite` command is published, the app not yet.
 
 After each cleanup wave, update [Docs/solid/progress.md](Docs/solid/progress.md), [status.md](Docs/solid/status.md) and [rule-status.md](Docs/solid/rule-status.md) from the current code. Feature completeness and test counts alone do not establish SOLID compliance.
 
