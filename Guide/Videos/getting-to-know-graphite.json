@@ -2,7 +2,7 @@
  "topic": "getting-to-know-graphite",
  "title": "Getting to know Graphite",
  "notes": ["Start here.md", "1 Learn Graphite/Learn Graphite.md"],
- "sources": ["Sources/GraphiteUI/VaultSidebar.swift", "Sources/GraphiteUI/NoteViewModeControl.swift", "Sources/GraphiteUI/FileListPhone.swift"],
+ "sources": ["Sources/GraphiteUI/VaultSidebar.swift", "Sources/GraphiteUI/NoteViewModeControl.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/FileListPhoneNavigation.swift", "Sources/GraphiteUI/FileListPhoneBookmarks.swift"],
  "ipad": {
   "opens": "Start here.md",
   "view": "reading",

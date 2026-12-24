@@ -2,7 +2,7 @@
  "topic": "finding-anything",
  "title": "Finding anything",
  "notes": ["1 Learn Graphite/Lesson 9 - Finding anything.md"],
- "sources": ["Sources/GraphiteUI/SidebarSearchResultsField.swift", "Sources/GraphiteUI/QuickSwitcher.swift", "Sources/GraphiteUI/QuickSwitcherPhone.swift", "Sources/GraphiteUI/FileListPhoneSearch.swift"],
+ "sources": ["Sources/GraphiteUI/SidebarSearchResultsField.swift", "Sources/GraphiteUI/QuickSwitcher.swift", "Sources/GraphiteUI/QuickSwitcherPhone.swift", "Sources/GraphiteUI/FileListPhoneSearch.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/FileListPhoneNavigation.swift", "Sources/GraphiteUI/FileListPhoneBookmarks.swift"],
  "ipad": {
   "opens": "Start here.md",
   "steps": [

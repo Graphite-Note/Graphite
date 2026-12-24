@@ -2,7 +2,7 @@
  "topic": "your-own-vault",
  "title": "Your own vault",
  "notes": ["1 Learn Graphite/Lesson 11 - Your own vault.md"],
- "sources": ["Sources/GraphiteUI/VaultSwitcher.swift", "Sources/GraphiteUI/VaultSwitcherPhone.swift", "Sources/GraphiteUI/VaultSwitcherMenuItems.swift"],
+ "sources": ["Sources/GraphiteUI/VaultSwitcher.swift", "Sources/GraphiteUI/VaultSwitcherPhone.swift", "Sources/GraphiteUI/VaultSwitcherMenuItems.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/FileListPhoneNavigation.swift", "Sources/GraphiteUI/FileListPhoneBookmarks.swift"],
  "ipad": {
   "opens": "Start here.md",
   "steps": [
