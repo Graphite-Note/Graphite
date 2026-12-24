@@ -124,7 +124,7 @@ Tabs, and two files side by side when your iPhone is open. See your files as a l
 
 ## Your files, your choice
 
-Every note is a Markdown file, every notebook a PDF, every drawing a picture, in a folder you choose: on the device, in iCloud Drive or in another drive. Share one folder with a friend or a team. Open the same notes in Obsidian, the Files app or the Finder. Bring your notebooks in from Goodnotes and Notability, and your pages from Notion.
+Every note is a Markdown file, every notebook a PDF, every drawing a picture, in a folder you choose: on the device, in iCloud Drive or in another drive. Share one folder with a friend or a team. Open the same notes in Obsidian, the Files app or the Finder. Bring your notebooks in from Goodnotes and Notability, your pages from Notion, and your notes from [[Moving in from another app|Apple Notes, Evernote, OneNote and others]].
 
 **Learn how:** [[Lesson 11 - Your own vault]], [[Your files and other apps]]
 

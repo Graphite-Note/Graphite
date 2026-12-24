@@ -25,7 +25,8 @@ Hi! This is a notebook about Graphite, made in Graphite. Type in it, tick its bo
 > >
 > > **[[Moving in from Goodnotes and Notability|Goodnotes, Notability]]**  
 > > **[[Moving in from Notion|Notion]]**  
-> > **[[What Graphite opens|Obsidian]]**
+> > **[[What Graphite opens|Obsidian]]**  
+> > **[[Moving in from another app|Another app]]**
 
 ## What will you keep in it?
 

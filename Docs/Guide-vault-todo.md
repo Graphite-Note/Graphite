@@ -283,6 +283,8 @@ Decisions (2026-12-22):
   Looked at 2026-12-22 in an iPad Pro 11-inch simulator, iOS 27.2: Pencil tools, Writing on slides, PDF markup on the Mac, Lesson 7, the tour, Making notes look good, Library and list. Open: `GuideVaultTests`, the iPhone and the Mac.
 - [x] The guide pack pinned to the commit on main with these notes.
   Done 2026-12-23 with section 13's packs, at c0fffdcf on main.
+- [ ] The import named as the app names it, and a page for readers coming from other apps. Since a27ceb5d the menu says **Import from Another App**, its sheet has a **From** menu (**Notion (Export File)**, **Notion (API)** and eleven others), and the feature is called **Import from Other Apps**; three pages still said "Import from Notion".
+  Written 2026-12-24: *Moving in from Notion*, *Building a dashboard* and *Signals and Sound* changed, and *Moving in from another app* is new: what to do in each old app, taken from the sheet's own steps (`ImportableNoteApp.exportSteps`, `NoteAppImportWording`), and Apple Notes step by step, on the Mac and from a phone or an iPad. *Start here* of the four guides, *Everything you can learn*, *What Graphite can do* and *Your files and other apps* link to it. The build's check passes for the four guides. Open: the page seen in the app, and the packs pinned, after `iphone-duo-every-pose`, which pins them too.
 
 ## 13. A guide of its own for each device
 
