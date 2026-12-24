@@ -5,8 +5,8 @@
  * Description: Text boxes on a PDF page in the hosted app: placed with the palette's text tool, typed in, moved, turned, undone, saved and read back.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -158,6 +158,7 @@ final class PDFTextBoxesTests: XCTestCase {
         let location = try makeHostedBlankNotebook(named: "TextBoxes")
         locations.append(location)
         let session = try await PDFSession.open(location)
+        session.isWriting = true // An iPhone opens a PDF for reading, where its pages take no tool.
         let controller = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
         let page = try XCTUnwrap(session.document.page(at: 0))
         func coordinator() -> PDFAnnotationCoordinator? { (session.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator }
