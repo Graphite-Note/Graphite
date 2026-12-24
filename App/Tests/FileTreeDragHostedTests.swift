@@ -7,7 +7,7 @@
  *              window it opens at the screen's edge; the rows of a filtered list too, and a row being renamed nothing.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -98,7 +98,10 @@ final class FileTreeDragHostedTests: SettingsHostedTestCase {
         workspace.fileTreeContents.filter.text = ""
         try await waitUntil("the whole tree again") { self.dragItems(in: controller).count == 4 }
 
+        // Asked while the sidebar still slides in, the name is typed in a sheet instead.
+        try await waitUntil("the tree takes a name in its rows") { workspace.fileTreeNaming?.canNameInRows == true }
         workspace.requestRename(try VaultPath("Root.md"))
+        XCTAssertNil(workspace.fileSheet, "The row takes the name, not a sheet.")
         try await waitUntil("the name field takes the row's place, with nothing to drag") { self.dragItems(in: controller).count == 3 }
         let rowsBesideTheField = try await draggedRows(in: controller)
         XCTAssertEqual(rowsBesideTheField, [folder, firstWeek, secondWeek])
