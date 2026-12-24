@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.168
+ * Version: 0.169
  * Date: 24/12/2026
  */
 
@@ -1180,7 +1180,7 @@ final class WorkspaceModel {
         isIndexing = false
     }
 
-    /// The window closed: it stops reading aloud, hearing the vault and what it does again after a while, and lets go of
+    /// The window closed: it stops hearing the vault and what it does again after a while, and lets go of
     /// the vault's index, which closes unless another window has the vault open.
     func windowDidClose() {
         closedDuringVaultOpening = vaultSwitches.isBusy

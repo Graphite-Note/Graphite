@@ -5,15 +5,15 @@
  * Description: The windows of the process, for what only one may run at a time and for quitting.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
 /// One window's part in what the windows of the process share: its name, and whether it
-/// records or reads aloud. Its workspace makes it and keeps it; the registry holds it weakly,
+/// records. Its workspace makes it and keeps it; the registry holds it weakly,
 /// so a window let go of leaves the list by itself.
 @MainActor
 final class OpenWindow {
