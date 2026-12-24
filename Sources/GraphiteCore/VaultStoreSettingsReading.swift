@@ -6,8 +6,8 @@
  *              downloaded holds up neither a note nor the other settings.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -55,14 +55,6 @@ extension VaultStore {
     private nonisolated func configurationDataBesideActor(at relativePath: String) async throws -> Data? {
         let path = try VaultPath(relativePath)
         guard try isThere(path) else { return nil }
-        let location = try path.url(in: root)
-        let writer = writer
-        // The reading waits for the download on a thread of its own. `readTogether` would hold the queue on which
-        // Foundation coordinates every file of the app, and no other file could be read or closed until the download ended.
-        return try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try writer.read(location, maximumBytes: Self.maximumConfigurationBytes).data })
-            }
-        }
+        return try await read(path, maximumBytes: Self.maximumConfigurationBytes).data
     }
 }

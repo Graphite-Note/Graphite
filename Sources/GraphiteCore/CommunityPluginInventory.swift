@@ -6,7 +6,7 @@
  *              for.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 24/12/2026
  */
 
@@ -158,19 +158,19 @@ public extension VaultStore {
     /// large the plugins are. `CommunityPluginModuleScanner` reads it for the Settings page.
     /// A plugin that is in several folders (a copy kept beside it, or one iCloud made: "dataview 2") is listed once, from
     /// the folder named after its identifier, or else the last; the others are listed with that as the reason.
-    func installedCommunityPlugins() throws -> CommunityPluginInventory {
+    nonisolated func installedCommunityPlugins() async throws -> CommunityPluginInventory {
         let pluginsFolder = try VaultPath(CommunityPluginList.pluginsFolderPath)
-        guard try fileExists(pluginsFolder) else { return CommunityPluginInventory(plugins: [], unreadableFolders: []) }
+        guard try isThere(pluginsFolder) else { return CommunityPluginInventory(plugins: [], unreadableFolders: []) }
         var pluginsByIdentifier: [String: InstalledCommunityPlugin] = [:]
         var unreadableFolders: [UnreadableCommunityPlugin] = []
         for folder in try VaultFolderReader.foldersAsObsidianListsThem(in: pluginsFolder, root: root) {
             // Math Snippets keeps its settings in LaTeX Suite's folder in a vault without the plugin.
-            if folder.name == CommunityPluginList.laTeXSuiteIdentifier, try !fileExists(folder.appending("manifest.json")) { continue }
+            if folder.name == CommunityPluginList.laTeXSuiteIdentifier, try !isThere(folder.appending("manifest.json")) { continue }
             do {
-                let manifestSnapshot = try read(folder.appending("manifest.json"), maximumBytes: CommunityPluginManifest.maximumManifestBytes)
+                let manifestSnapshot = try await read(folder.appending("manifest.json"), maximumBytes: CommunityPluginManifest.maximumManifestBytes)
                 let manifest = try CommunityPluginManifest(manifestData: manifestSnapshot.data)
                 let mainScriptPath = try folder.appending("main.js")
-                let hasMainScript = try fileExists(mainScriptPath)
+                let hasMainScript = try isThere(mainScriptPath)
                 if hasMainScript { try Self.checkPluginScriptSize(at: mainScriptPath.url(in: root)) }
                 let plugin = InstalledCommunityPlugin(folder: folder, manifest: manifest,
                                                       compatibility: .assess(manifest: manifest, hasMainScript: hasMainScript))
@@ -199,10 +199,10 @@ public extension VaultStore {
     }
 
     /// The plugin's code and styles, read again so the runtime loads what is on disk now.
-    func communityPluginPackage(for plugin: InstalledCommunityPlugin) throws -> CommunityPluginPackage {
-        let mainScriptData = try read(plugin.folder.appending("main.js"), maximumBytes: Self.maximumPluginScriptBytes).data
+    nonisolated func communityPluginPackage(for plugin: InstalledCommunityPlugin) async throws -> CommunityPluginPackage {
+        let mainScriptData = try await read(plugin.folder.appending("main.js"), maximumBytes: Self.maximumPluginScriptBytes).data
         let stylesPath = try plugin.folder.appending("styles.css")
-        let styles = try fileExists(stylesPath) ? ObsidianStyleFiles.styleSheet(from: read(stylesPath, maximumBytes: Self.maximumPluginStylesBytes).data) : ""
+        let styles = try isThere(stylesPath) ? ObsidianStyleFiles.styleSheet(from: await read(stylesPath, maximumBytes: Self.maximumPluginStylesBytes).data) : ""
         return CommunityPluginPackage(plugin: plugin, mainScript: String(decoding: mainScriptData, as: UTF8.self), styles: styles)
     }
 }

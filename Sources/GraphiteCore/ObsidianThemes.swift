@@ -128,9 +128,10 @@ public enum ObsidianStyleFiles {
     }
 }
 
+/// Read beside the store's actor, as `VaultStore.read` is.
 extension VaultStore {
     /// The themes installed in the vault, by folder name, sorted: folders that hold a `theme.css`.
-    public func installedThemeNames() -> [String] {
+    public nonisolated func installedThemeNames() async -> [String] {
         guard let folder = try? VaultPath(ObsidianStyleFiles.themesFolderPath).url(in: root),
               let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
         return names.filter { name in
@@ -139,7 +140,7 @@ extension VaultStore {
     }
 
     /// The CSS snippets in the vault, by name without `.css`, sorted.
-    public func snippetNames() -> [String] {
+    public nonisolated func snippetNames() async -> [String] {
         guard let folder = try? VaultPath(ObsidianStyleFiles.snippetsFolderPath).url(in: root),
               let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
         return names.filter { name in name.lowercased().hasSuffix(".css") }
@@ -149,25 +150,28 @@ extension VaultStore {
     }
 
     /// The CSS snippets in the vault, sorted, each with what its opening comment says it does.
-    public func snippets() -> [ObsidianSnippet] {
-        snippetNames().map { name in
-            ObsidianSnippet(name: name, description: snippetStyleSheet(named: name).flatMap(ObsidianStyleFiles.snippetDescription(of:)))
+    public nonisolated func snippets() async -> [ObsidianSnippet] {
+        var snippets: [ObsidianSnippet] = []
+        for name in await snippetNames() {
+            let styleSheet = await snippetStyleSheet(named: name)
+            snippets.append(ObsidianSnippet(name: name, description: styleSheet.flatMap(ObsidianStyleFiles.snippetDescription(of:))))
         }
+        return snippets
     }
 
     /// A theme's `theme.css`, or nil when it is missing, unreadable or larger than Graphite reads.
-    public func themeStyleSheet(named name: String) -> String? {
+    public nonisolated func themeStyleSheet(named name: String) async -> String? {
         guard let path = try? ObsidianStyleFiles.themeStyleSheetPath(named: name),
-              (try? fileExists(path)) == true,
-              let snapshot = try? read(path, maximumBytes: ObsidianStyleFiles.maximumThemeBytes) else { return nil }
+              (try? isThere(path)) == true,
+              let snapshot = try? await read(path, maximumBytes: ObsidianStyleFiles.maximumThemeBytes) else { return nil }
         return ObsidianStyleFiles.styleSheet(from: snapshot.data)
     }
 
     /// A snippet's CSS, or nil when it is missing, unreadable or too large.
-    public func snippetStyleSheet(named name: String) -> String? {
+    public nonisolated func snippetStyleSheet(named name: String) async -> String? {
         guard let path = try? ObsidianStyleFiles.snippetPath(named: name),
-              (try? fileExists(path)) == true,
-              let snapshot = try? read(path, maximumBytes: ObsidianStyleFiles.maximumSnippetBytes) else { return nil }
+              (try? isThere(path)) == true,
+              let snapshot = try? await read(path, maximumBytes: ObsidianStyleFiles.maximumSnippetBytes) else { return nil }
         return ObsidianStyleFiles.styleSheet(from: snapshot.data)
     }
 }

@@ -6,8 +6,8 @@
  *              vault under `copiedBase` in `.obsidian/graphite-calendar.json`.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -54,8 +54,8 @@ public struct CalendarCopySettings: Equatable, Sendable {
 }
 
 extension VaultStore {
-    public func calendarCopySettings() throws -> CalendarCopySettings {
-        try CalendarCopySettings(configurationData: configurationData(at: CalendarSettings.configurationPath))
+    public nonisolated func calendarCopySettings() async throws -> CalendarCopySettings {
+        try await readSettingsFile(at: CalendarSettings.configurationPath, as: CalendarCopySettings.init(configurationData:))
     }
 
     public func saveCalendarCopySettings(_ settings: CalendarCopySettings) throws {

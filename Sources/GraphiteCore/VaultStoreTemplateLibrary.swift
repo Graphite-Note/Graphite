@@ -7,8 +7,8 @@
  *              Graphite kept in `.obsidian/graphite-templates`.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -155,8 +155,8 @@ extension VaultStore {
 
     /// Whether two templates hold the same bytes; a template is a page, read whole up to a bound.
     private func haveSameContents(_ firstPath: VaultPath, _ secondPath: VaultPath) -> Bool {
-        guard let first = try? read(firstPath, maximumBytes: Self.maximumLegacyTemplateBytes), // Unreadable or too large: kept apart.
-              let second = try? read(secondPath, maximumBytes: Self.maximumLegacyTemplateBytes) else { return false } // As above.
+        guard let first = try? readInTurn(firstPath, maximumBytes: Self.maximumLegacyTemplateBytes), // Unreadable or too large: kept apart.
+              let second = try? readInTurn(secondPath, maximumBytes: Self.maximumLegacyTemplateBytes) else { return false } // As above.
         return first.data == second.data
     }
 

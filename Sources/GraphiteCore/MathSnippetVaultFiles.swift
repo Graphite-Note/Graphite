@@ -6,8 +6,8 @@
  *              the settings back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -50,44 +50,47 @@ extension VaultStore {
     private static let maximumSnippetFileBytes = 1_048_576
 
     /// Reads the vault's data.json, and the snippet files it names.
-    public func mathSnippetFiles(defaults: MathSnippetDefaults) async throws -> MathSnippetVaultFiles {
+    public nonisolated func mathSnippetFiles(defaults: MathSnippetDefaults) async throws -> MathSnippetVaultFiles {
         var watchedPlaces = MathSnippetWatchedPlaces(), problems: [MathSnippetProblem] = []
         watchedPlaces.add(MathSnippetSettings.relativePath, in: self)
-        let data = try configurationData(at: MathSnippetSettings.relativePath)
-        let settings = try MathSnippetSettings(data: data, defaults: defaults)
-        func sources(isInFile: Bool, location: MathSnippetSettings.Field, text: MathSnippetSettings.Field, name: String) -> [MathSnippetSource] {
+        let (settings, hasSettingsFile) = try await readSettingsFile(at: MathSnippetSettings.relativePath, as: { data in
+            (try MathSnippetSettings(data: data, defaults: defaults), data != nil)
+        })
+        func sources(isInFile: Bool, location: MathSnippetSettings.Field, text: MathSnippetSettings.Field, name: String) async -> [MathSnippetSource] {
             guard isInFile else { return [MathSnippetSource(name: name, text: settings[text])] }
-            let files = snippetFiles(at: settings[location], watchedPlaces: &watchedPlaces)
+            let files = await snippetFiles(at: settings[location], watchedPlaces: &watchedPlaces)
             guard !files.isEmpty else {
                 problems.append(MathSnippetProblem(name: settings[location].isEmpty ? name : settings[location], line: nil, reason: .fileNotFound))
                 return []
             }
             return files
         }
-        let variableSources = sources(isInFile: settings[.loadsVariablesFromFile], location: .variablesFile, text: .snippetVariables, name: "Snippet variables")
-        let snippetSources = sources(isInFile: settings[.loadsSnippetsFromFile], location: .snippetsFile, text: .snippets, name: "Snippets")
-        return MathSnippetVaultFiles(settings: settings, hasSettingsFile: data != nil, snippetSources: snippetSources, variableSources: variableSources,
+        let variableSources = await sources(isInFile: settings[.loadsVariablesFromFile], location: .variablesFile, text: .snippetVariables, name: "Snippet variables")
+        let snippetSources = await sources(isInFile: settings[.loadsSnippetsFromFile], location: .snippetsFile, text: .snippets, name: "Snippets")
+        return MathSnippetVaultFiles(settings: settings, hasSettingsFile: hasSettingsFile, snippetSources: snippetSources, variableSources: variableSources,
                                      problems: problems, watchedPaths: watchedPlaces.paths, stamps: watchedPlaces.stamps)
     }
 
     /// A snippet file, or every file in a snippet folder and the folders in it, in the order
     /// of their names. A place outside the vault is out of Graphite's reach.
-    private func snippetFiles(at location: String, watchedPlaces: inout MathSnippetWatchedPlaces) -> [MathSnippetSource] {
+    private nonisolated func snippetFiles(at location: String, watchedPlaces: inout MathSnippetWatchedPlaces) async -> [MathSnippetSource] {
         guard let path = try? VaultPath(location), path != .root, let url = try? path.url(in: root) else { return [] } // Outside the vault.
         // A file is watched under the location's own spelling too, so its coming is noticed.
         watchedPlaces.add(location, in: self)
         let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true // Not there: no folder.
         let locations = isFolder ? filePaths(under: path, watchedPlaces: &watchedPlaces).map(\.rawValue) : [location]
-        return locations.sorted().compactMap { location -> MathSnippetSource? in
+        var sources: [MathSnippetSource] = []
+        for location in locations.sorted() {
             watchedPlaces.add(location, in: self)
-            guard let snapshot = try? read(VaultPath(location), maximumBytes: Self.maximumSnippetFileBytes), // Not read: no snippets.
-                  let text = String(data: snapshot.data, encoding: .utf8) else { return nil }
-            return MathSnippetSource(name: location, text: text)
+            guard let snapshot = try? await read(VaultPath(location), maximumBytes: Self.maximumSnippetFileBytes), // Not read: no snippets.
+                  let text = String(data: snapshot.data, encoding: .utf8) else { continue }
+            sources.append(MathSnippetSource(name: location, text: text))
         }
+        return sources
     }
 
     /// Every folder on the way is watched: its date changes with a file that is added, renamed or removed in it.
-    private func filePaths(under folder: VaultPath, watchedPlaces: inout MathSnippetWatchedPlaces) -> [VaultPath] {
+    private nonisolated func filePaths(under folder: VaultPath, watchedPlaces: inout MathSnippetWatchedPlaces) -> [VaultPath] {
         watchedPlaces.add(folder.rawValue, in: self)
         let entries = (try? listedChildren(of: folder)) ?? [] // Not listed: no snippets, reported as a missing file.
         var paths: [VaultPath] = []
@@ -120,8 +123,9 @@ extension VaultStore {
     }
 
     /// Whether Obsidian's own list of community plugins has LaTeX Suite on in this vault.
-    public func usesLaTeXSuiteInObsidian() throws -> Bool {
-        let data = try configurationData(at: CommunityPluginList.obsidianConfigurationPath)
-        return try CommunityPluginList(configurationData: data).enabledIdentifiers.contains(CommunityPluginList.laTeXSuiteIdentifier)
+    public nonisolated func usesLaTeXSuiteInObsidian() async throws -> Bool {
+        try await readSettingsFile(at: CommunityPluginList.obsidianConfigurationPath, as: { data in
+            try CommunityPluginList(configurationData: data).enabledIdentifiers.contains(CommunityPluginList.laTeXSuiteIdentifier)
+        })
     }
 }
