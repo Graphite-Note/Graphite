@@ -9,7 +9,7 @@
  *              on each tap that changes the note, and Attach's menu after Bases is turned on or off with the note open.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 24/12/2026
  */
 
@@ -203,6 +203,8 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
 
     /// The panel is the text view's input view while it shows; a tap on the text and Hide Keyboard both end it.
     func testTheTextViewTakesThePanelAsItsInputViewAndGivesItBack() throws {
+        // Only the iPhone's text view has this bar above its keyboard.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
         let window = try makeWindow(width: 402)
         let textView = MarkdownTextView()
         textView.text = "Some words"

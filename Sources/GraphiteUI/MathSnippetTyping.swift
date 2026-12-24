@@ -6,7 +6,7 @@
  *              being filled in. The same on the Mac and iOS.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 24/12/2026
  */
 
@@ -31,6 +31,8 @@ struct MathSnippetEditor {
     let blockCheckpoint: (Int) -> MarkdownBlockCheckpoint
     let behavior: EditingBehavior
     let notePath: String?
+    /// Whether the keyboard writes a sentence's first letter as a capital by itself.
+    let capitalizesSentences: Bool
 }
 
 /// What a shortcut or a key of the keyboard bar does with the math snippets.
@@ -173,7 +175,8 @@ final class MathSnippetTyping {
         let text = editor.text(), selection = editor.selection()
         followText(text, selection: selection)
         let press = MathSnippetKeyPress(key: key, text: text, selection: selection, tabstops: filling?.tabstops, notePath: editor.notePath,
-                                        indentUnit: editor.behavior.indentUnit, tabSize: editor.behavior.tabSize)
+                                        indentUnit: editor.behavior.indentUnit, tabSize: editor.behavior.tabSize,
+                                        capitalizesSentences: editor.capitalizesSentences)
         guard let response = engine.response(to: press, blockCheckpoint: editor.blockCheckpoint, runFunction: library.runFunction) else { return false }
         switch response {
         case .typeNormally: return false
