@@ -22,7 +22,7 @@ import GraphiteCore
 import GraphiteTestSupport
 
 /// Each switch of view keeps the first line read at the top of the pane where it was, within the reading of its
-/// pixels (`allowedMovePoints`), and shows no frame with it at another place.
+/// pixels (`lineRule`), and shows no frame with it at another place.
 @MainActor
 final class ViewModeSwitchPlaceMacTests: XCTestCase {
     /// Every direction: Live Preview to reading and back, to Source and back, reading to Source and back.
@@ -30,10 +30,9 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
     /// What reading the window's pixels moves a line by when nothing moved: up to 2.1 points between the editor's and
     /// the reading view's drawings of the same text on the same baseline, and 2.6 for a line of code that Live Preview
     /// and Source draw on the same row of pixels, the boxes the recognition gives differing.
-    static let allowedMovePoints: CGFloat = 3
     /// How far below the pane's top a line's middle must be for the test to take it alone as the line read: a line cut by
     /// the top edge is read from the letters that show, a few points off, and the line below it is checked with it.
-    static let cutLineMargin: CGFloat = 8
+    static let lineRule = ViewModeSwitchLineRule(allowedMovePoints: 3, cutLineMargin: 8)
 
     func testAParagraphPartlyUnderTheTopStaysThrough() async throws {
         try await checkSwitches(scrolledTo: "K140", distanceIntoLine: 7)
@@ -90,7 +89,7 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
             let drawnOtherwise = ViewModeSwitchDemoVault.markersOutsideParagraphs
                 .union(from == .reading || mode == .reading ? ViewModeSwitchDemoVault.markersInCode : [])
             let shownMarkers = before.filter { marker, y in y >= readTop && !drawnOtherwise.contains(marker) }
-            let linesRead = Self.markersOfLinesRead(shownMarkers, readTop: readTop)
+            let linesRead = Self.lineRule.linesRead(shownMarkers, readTop: readTop)
             guard !linesRead.isEmpty else {
                 XCTFail("No line read at the top in \(from)", file: file, line: line)
                 return
@@ -103,7 +102,7 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
                 samples.append((moment, try window.markerPositions()))
             }
             let failures = linesRead.compactMap { marker, yBefore in
-                moveFailure(of: marker, from: yBefore, in: samples, through: "\(from) → \(mode)")
+                Self.lineRule.moveFailure(of: marker, from: yBefore, in: samples, through: "\(from) → \(mode)")
             }
             if failures.count == linesRead.count {
                 XCTFail(failures.joined(separator: ", or "), file: file, line: line)
@@ -111,35 +110,17 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
         }
     }
 
-    /// A marker of each line the test takes as the line read at the top, `readTop`, from the markers shown below it by
-    /// the y of their line's middle: the first line, and with it the line below when the top edge cuts the first by a few
-    /// points. The views take a line cut that much as read or not (NoteViewSwitchPlacement.isRead) and keep it or the
-    /// next line still, the other moving by the views' different spacing; the test, whose place for the cut line is read
-    /// off the letters that show, checks that one of the two stays. A line holds several markers on one row (K148g and
-    /// K148z): the line below is the first marker on another row, not the second marker.
-    static func markersOfLinesRead(_ shownMarkers: [String: CGFloat], readTop: CGFloat) -> [(marker: String, y: CGFloat)] {
-        let markers: [(marker: String, y: CGFloat)] = shownMarkers.map { marker, y in (marker: marker, y: y) }
-        let sorted = markers.sorted { (first: (marker: String, y: CGFloat), second: (marker: String, y: CGFloat)) -> Bool in
-            first.y == second.y ? first.marker < second.marker : first.y < second.y
-        }
-        guard let first = sorted.first else { return [] }
-        guard first.y < readTop + cutLineMargin, let lineBelow = sorted.first(where: { marker in marker.y > first.y + allowedMovePoints }) else {
-            return [first]
-        }
-        return [first, lineBelow]
-    }
-
     func testTheLineBelowACutLineIsTheNextRowNotTheNextMarkerOnTheSameRow() {
         let readTop: CGFloat = 52
         let cutLine = readTop + 5
         let shown: [String: CGFloat] = ["K148g": cutLine, "K148z": cutLine, "K149": cutLine + 53, "K151": cutLine + 285]
-        XCTAssertEqual(Self.markersOfLinesRead(shown, readTop: readTop).map(\.marker), ["K148g", "K149"])
+        XCTAssertEqual(Self.lineRule.linesRead(shown, readTop: readTop).map(\.marker), ["K148g", "K149"])
         // A line well below the top edge is the line read alone.
-        let wellBelow = shown.mapValues { y in y + 2 * Self.cutLineMargin }
-        XCTAssertEqual(Self.markersOfLinesRead(wellBelow, readTop: readTop).map(\.marker), ["K148g"])
+        let wellBelow = shown.mapValues { y in y + 2 * Self.lineRule.cutLineMargin }
+        XCTAssertEqual(Self.lineRule.linesRead(wellBelow, readTop: readTop).map(\.marker), ["K148g"])
         // A cut line alone on screen is checked alone.
-        XCTAssertEqual(Self.markersOfLinesRead(["K148z": cutLine], readTop: readTop).map(\.marker), ["K148z"])
-        XCTAssertTrue(Self.markersOfLinesRead([:], readTop: readTop).isEmpty)
+        XCTAssertEqual(Self.lineRule.linesRead(["K148z": cutLine], readTop: readTop).map(\.marker), ["K148z"])
+        XCTAssertTrue(Self.lineRule.linesRead([:], readTop: readTop).isEmpty)
     }
 
     /// A code block's fences are markup, which Live Preview draws smaller than Source: never the text kept still.
@@ -148,21 +129,6 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
         for text in ["let samples = 1", "K151 After the code.", "> K150 Inside the callout", "Use `code` here", "``inline``"] {
             XCTAssertFalse(EditorSwitchSpans.isCodeFence(text), text)
         }
-    }
-
-    /// Why `marker`, at `yBefore` before the switch, did not stay through it, nil when it stayed: shown where it was once
-    /// the view settled, and in a frame before that where it was or not at all.
-    private func moveFailure(of marker: String, from yBefore: CGFloat, in samples: [(moment: String, positions: [String: CGFloat])],
-                             through switchName: String) -> String? {
-        let report = samples.map { sample in
-            "\(sample.moment): " + (sample.positions[marker].map { y in String(format: "%+.1f", y - yBefore) } ?? "not shown")
-        }.joined(separator: ", ")
-        guard let settled = samples.last?.positions[marker] else { return "\(marker) is shown after \(switchName) (\(report))" }
-        guard abs(settled - yBefore) <= Self.allowedMovePoints else { return "\(marker) stays through \(switchName) (\(report))" }
-        let seenElsewhere = samples.dropLast().contains { sample in
-            sample.positions[marker].map { y in abs(y - yBefore) > Self.allowedMovePoints } ?? false
-        }
-        return seenElsewhere ? "\(marker) is not seen elsewhere first through \(switchName) (\(report))" : nil
     }
 }
 
