@@ -4,7 +4,7 @@ Slides, papers, tickets, contracts: a PDF opens in Graphite beside your notes. T
 
 ## Mark it
 
-Touch and hold a word and drag to select more. Then **Highlight** it (pick a colour), **Underline** it, **Strikethrough** it, or choose **Copy as Quote** to paste it into a note with a link back to the page.
+Touch and hold a word and drag to select more. Then **Highlight** it (pick a colour), **Underline** it, **Strikethrough** it, or choose **Copy as Quote** to paste it into a note with a link back to the page. Changed your mind? Tap the mark to recolour or remove it.
 
 Want to scribble on it? Tap **Write**, the pencil tip in a circle in its bar, and draw with your finger. Tap it again to go back to scrolling.
 
