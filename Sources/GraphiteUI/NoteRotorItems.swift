@@ -18,7 +18,8 @@ import GraphiteCore
 enum NoteRotorItems {
     /// The lines of the note that are headings with text (`#` markers included, the line ending not), in order. A line written in
     /// a fenced code block or in the frontmatter is not a heading.
-    static func headingRanges(in source: NSString) -> [NSRange] {
+    static func headingRanges(in text: NSString) -> [NSRange] {
+        let source = FormulaFences.hidden(in: text as String) as NSString
         var ranges: [NSRange] = []
         var fences = CodeFenceTracker()
         var location = FrontmatterLocator.length(in: source)

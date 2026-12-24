@@ -14,7 +14,11 @@ extension StructuredText {
     @Environment(\.tableStyle) private var tableStyle
     @Environment(\.textEnvironment) private var textEnvironment
 
+    @Environment(\.makesTableRowsOnDemand) private var makesRowsOnDemand
+    @Environment(\.mostTableRowsMadeAtOnce) private var mostRowsMadeAtOnce
+
     @State private var spacing = TableCell.Spacing()
+    @State private var splitContent = SplitContent()
 
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
@@ -49,12 +53,49 @@ extension StructuredText {
       AnyView(resolvedStyle)
     }
 
+    /// Graphite patch 67: a big table makes its rows on demand where the host asks for it (`TableRowsOnDemand`).
     @ViewBuilder
     private var label: some View {
-      let cellContents = Self.cellContents(
-        in: content, tableIntent: intent, columnCount: columns.count
-      )
+      let cellContents = splitContent.cellContents(in: content, tableIntent: intent, columnCount: columns.count)
+      if makesRowsOnDemand, cellContents.count > mostRowsMadeAtOnce {
+        TableRowsOnDemand(
+          contents: cellContents,
+          contentMark: splitContent.count,
+          alignments: columns.indices.map(alignment(for:)),
+          direction: direction,
+          spacing: CGSize(
+            width: spacing.horizontal ?? TableColumnsLayout.defaultCellSpacing,
+            height: spacing.vertical ?? TableColumnsLayout.defaultCellSpacing
+          ),
+          wholeTable: AnyView(wholeTable(of: cellContents))
+        )
+      } else {
+        wholeTable(of: cellContents)
+      }
+    }
 
+    /// Graphite patch 67: the cells last split out of the table's text, split again only when that changes. Not
+    /// observed, as the text's styled copy is not (`WithInlineStyle.StyledText`).
+    @MainActor final class SplitContent {
+      private var content: AttributedSubstring?
+      private var columnCount = 0
+      private var cellContents: [[AttributedSubstring]] = []
+      /// Counts the texts split.
+      private(set) var count = 0
+
+      func cellContents(
+        in content: AttributedSubstring, tableIntent: PresentationIntent.IntentType?, columnCount: Int
+      ) -> [[AttributedSubstring]] {
+        if let split = self.content, columnCount == self.columnCount, split == content { return cellContents }
+        cellContents = Table.cellContents(in: content, tableIntent: tableIntent, columnCount: columnCount)
+        self.content = content
+        self.columnCount = columnCount
+        count += 1
+        return cellContents
+      }
+    }
+
+    private func wholeTable(of cellContents: [[AttributedSubstring]]) -> some View {
       // Graphite patch: `TableColumnsLayout` in place of `Grid`, so that a table offered less
       // width than its content wraps its text and shrinks its images to fit.
       TableColumnsLayout(

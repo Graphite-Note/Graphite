@@ -6,8 +6,8 @@
  *              the excerpts of matching lines.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -1115,8 +1115,8 @@ public enum SearchContentParts {
         var sections: [String] = []
         var current: [String] = []
         var fences = CodeFenceTracker()
-        for line in lines(of: content) {
-            let isCode = fences.isCodeLine(untrimmedLine: line)
+        for (line, lineForFences) in zip(lines(of: content), lines(of: FormulaFences.hidden(in: content))) {
+            let isCode = fences.isCodeLine(untrimmedLine: lineForFences)
             if !isCode, MarkdownHeadingSyntax.level(of: line) != nil, !current.isEmpty {
                 sections.append(current.joined(separator: "\n"))
                 current = []
@@ -1228,11 +1228,11 @@ public enum SearchExcerpts {
         ranges.sort { leftRange, rightRange in leftRange.location < rightRange.location }
         var matchesByLine: [(lineRange: NSRange, ranges: [NSRange])] = []
         for range in ranges {
-            let lineRange = text.lineRange(for: NSRange(location: range.location, length: 0))
-            if let last = matchesByLine.last, last.lineRange == lineRange {
+            // Each line is looked up once, not for every match in it: a transcript may be one line of a whole lecture.
+            if let last = matchesByLine.last, NSLocationInRange(range.location, last.lineRange) {
                 matchesByLine[matchesByLine.count - 1].ranges.append(range)
             } else {
-                matchesByLine.append((lineRange, [range]))
+                matchesByLine.append((text.lineRange(for: NSRange(location: range.location, length: 0)), [range]))
             }
         }
         let matches = matchesByLine.prefix(limit).map { line in excerpt(for: line.ranges, in: line.lineRange, of: text) }

@@ -5,8 +5,8 @@
  * Description: The reading view's build and drawing of a note: properties, links, embeds, tasks, math and the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -920,7 +920,7 @@ final class UiReadingViewTests: XCTestCase {
                 GeometryReader { geometry in
                     // Recorded as the overlay is built: in a window that is never shown,
                     // `onChange` drops all but the first change of a frame that never ends.
-                    let _ = MainActor.assumeIsolated { recorder.cellFrames = cellBounds.mapValues { bounds in geometry[bounds] } }
+                    let _ = MainActor.assumeIsolated { recorder.cellFrames = cellBounds.cells.mapValues { bounds in geometry[bounds] } }
                     Color.clear
                 }
             }

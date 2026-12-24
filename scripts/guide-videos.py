@@ -12,8 +12,9 @@ Usage:
       shows the same, frame by frame: only a clip that changed is replaced
   python3 scripts/guide-videos.py pages --site <folder>
       writes every clip's page again
-  python3 scripts/guide-videos.py stale --site <folder>
-      lists the clips recorded before the last change to the source files their scene shows: candidates for a new recording
+  python3 scripts/guide-videos.py stale [--site <folder>]
+      lists the clips recorded before the last change to the source files their scene shows: candidates for a new recording;
+      without a folder, of the published clips. scripts/make-guide-vault.py --pack-revision prints the same list
   python3 scripts/guide-videos.py check [--site <folder>]
       fails when a scene file is wrong, a video address in the guide names no clip or no page, or a clip breaks its limits;
       without a folder, only the scenes are checked, and the guide may hold no video address
@@ -29,6 +30,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.request
 
 REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENES_FOLDER = "Guide/Videos"
@@ -86,6 +88,12 @@ def read_manifest(site):
         return []
     with open(manifest_path(site), encoding="utf-8") as handle:
         return json.load(handle)["clips"]
+
+
+def published_manifest(address=PUBLISHED_ADDRESS):
+    """The clips as they are published now; raises OSError without a connection."""
+    with urllib.request.urlopen(address + "videos.json", timeout=20) as answer:
+        return json.load(answer)["clips"]
 
 
 def write_manifest(site, clips):
@@ -376,11 +384,11 @@ def environment_without_git():
     return {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
 
 
-def stale_clips(site, root=REPOSITORY_ROOT):
+def stale_clips(clips, root=REPOSITORY_ROOT):
     """(clip, changed files) for each clip whose scene, or a source file its scene shows, changed after its commit."""
     all_scenes = scenes(root)
     stale = []
-    for clip in read_manifest(site):
+    for clip in clips:
         paths = all_scenes.get(clip["topic"], {}).get("sources", []) + [f"{SCENES_FOLDER}/{clip['topic']}.json"]
         answer = subprocess.run(["git", "-C", root, "diff", "--name-only", clip["commit"], "HEAD", "--"] + paths, env=environment_without_git(),
                                 capture_output=True, text=True, check=False)
@@ -388,6 +396,24 @@ def stale_clips(site, root=REPOSITORY_ROOT):
         if changed:
             stale.append((clip, changed))
     return stale
+
+
+def print_stale_clips(clips):
+    stale = stale_clips(clips)
+    for clip, changed in stale:
+        print(f"{clip['topic']}/{clip['device']}: {', '.join(changed)}")
+    print(f"{len(stale)} of {len(clips)} clips are older than what they show")
+
+
+def print_clips_to_record_again():
+    """Printed as the guide's packs are pinned: which clips to record again with them. A clip that still shows the same is
+    kept by the recording itself, so a clip named here for a change that is not seen costs a recording and no new file."""
+    try:
+        print_stale_clips(published_manifest())
+    except OSError as error:
+        print(f"The guide's clips were not checked ({error}): python3 scripts/guide-videos.py stale")
+        return
+    print("Record those again on this commit: scripts/record-guide-videos.sh (Docs/Guide-videos-todo.md, section 5)")
 
 
 # The guide's lessons ----------------------------------------------------------------------------------------------------
@@ -410,9 +436,10 @@ def main():
     make.add_argument("--device", required=True, choices=sorted(DEVICE_NAMES))
     make.add_argument("--contact-sheet")
     make.add_argument("--times", help="when the scene's steps and touches were, written by the recorder: puts the words and zooms on the clip")
-    for name in ("pages", "stale", "list"):
+    for name in ("pages", "list"):
         commands.add_parser(name).add_argument("--site", required=True)
-    commands.add_parser("check").add_argument("--site")
+    for name in ("check", "stale"):
+        commands.add_parser(name).add_argument("--site")
     arguments = parser.parse_args()
 
     if arguments.command == "make-clip":
@@ -421,10 +448,7 @@ def main():
         for clip in read_manifest(arguments.site):
             write_page(arguments.site, clip)
     elif arguments.command == "stale":
-        stale = stale_clips(arguments.site)
-        for clip, changed in stale:
-            print(f"{clip['topic']}/{clip['device']}: {', '.join(changed)}")
-        print(f"{len(stale)} of {len(read_manifest(arguments.site))} clips are older than what they show")
+        print_stale_clips(read_manifest(arguments.site) if arguments.site else published_manifest())
     elif arguments.command == "check":
         problems = scene_problems() + address_problems(arguments.site) + (clip_problems(arguments.site) if arguments.site else [])
         print("\n".join(problems + [f"Guide videos: {len(scenes())} scenes, {len(problems)} problems"]))

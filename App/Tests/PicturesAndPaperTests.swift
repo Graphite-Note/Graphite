@@ -98,9 +98,9 @@ final class PicturesAndPaperTests: XCTestCase {
         let cropBox = page.bounds(for: .cropBox)
         try await session.addPicture(imageData: try imageData(size: CGSize(width: 400, height: 200), color: .systemRed))
         let selection = try XCTUnwrap(session.selectedPicture)
-        // Half the picture above the page's top edge, where the frame's center may still be.
+        // More than half the picture above the page's top edge, with room for two handles, one over the other, on an iPhone's page too.
         endEvent(of: session)
-        try session.movePicture(selection, to: CGRect(x: cropBox.midX - 150, y: cropBox.maxY - 60, width: 300, height: 150))
+        try session.movePicture(selection, to: CGRect(x: cropBox.midX - 150, y: cropBox.maxY - 100, width: 300, height: 250))
         let pdfView = try XCTUnwrap(session.pdfView)
         pdfView.go(to: page)
         try await waitUntil { !self.descendants(of: controller.view, matching: SelectionFrameView.self).isEmpty }
@@ -647,6 +647,22 @@ final class PicturesAndPaperTests: XCTestCase {
         XCTAssertEqual(SelectionFrameView.handleCenter(at: CGPoint(x: 200, y: 0), of: frameBounds, within: CGRect(x: -500, y: 10, width: 690, height: 1_000), handleHalfSide: 22),
                        CGPoint(x: 168, y: 32))
         XCTAssertEqual(SelectionFrameView.handleCenter(at: .zero, of: frameBounds, within: nil, handleHalfSide: 22), .zero)
+    }
+
+    private struct SelectionFrame: UIViewRepresentable {
+        func makeUIView(context: Context) -> SelectionFrameView { SelectionFrameView(frame: .zero) }
+        func updateUIView(_ frameView: SelectionFrameView, context: Context) {}
+    }
+
+    /// The frame, the lasso's loop and the area it marks had the accent chosen on the device, and Graphite's own without one.
+    func testTheFramesLineHasTheAccentOfTheWindowsVault() async throws {
+        let controller = try host(AnyView(SelectionFrame().environment(\.windowAccentHex, "#112233")))
+        try await waitUntil { !self.descendants(of: controller.view, matching: SelectionFrameView.self).isEmpty }
+        let frameView = try XCTUnwrap(descendants(of: controller.view, matching: SelectionFrameView.self).first)
+        let knob = try XCTUnwrap(frameView.resizeRecognizers.first?.view?.subviews.first)
+        let accent = try XCTUnwrap(UIColor.graphiteAccent(hex: "#112233")).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        try await waitUntil { knob.layer.borderColor.map(UIColor.init(cgColor:))?.sRGBComponents?.blue == accent.sRGBComponents?.blue }
+        XCTAssertEqual(LassoColors.line(for: frameView.traitCollection).sRGBComponents?.red, accent.sRGBComponents?.red)
     }
 
     /// The rotate handle stands above the frame unless a touch could not reach it there, as

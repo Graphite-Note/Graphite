@@ -306,7 +306,7 @@ struct BaseContainerView: View {
         .sheet(item: $editRequest) { request in
             BasePropertyEditorSheet(request: request, writtenNode: editedWrittenNode,
                                     relation: model.relationEditing(for: request, writtenNode: editedWrittenNode, services: noteServices)) { newValue in
-                guard await model.setProperty(request.property, of: request.path, to: newValue) else {
+                guard await model.setProperty(request.property, of: request.path, to: newValue, editedFrom: editedWrittenNode) else {
                     return takeActionErrorMessage(otherwise: "The note was not saved.")
                 }
                 return nil

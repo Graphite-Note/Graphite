@@ -5,7 +5,7 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.40
+ * Version: 0.41
  * Date: 24/12/2026
  */
 
@@ -243,7 +243,7 @@ extension WorkspaceModel {
                 return finishMoveInClosedVault(vaultIdentifier, report, from: path, to: destination, updatesLinks: updatesLinks)
             }
             // A note goes on at the new place in its own session, undo history and text typed meanwhile included.
-            let notesFollowing = followMoveInOpenNotes(from: path, to: destination, notesOfOtherWindows: openNotesOfVaultFolder(inside: path))
+            let notesFollowing = followMoveInOpenNotesOfEveryWindow(from: path, to: destination)
             // After those notes put aside the drafts that must not reach the new place.
             moveDrafts(from: path, to: destination)
             // Read before the tabs let go of their sessions, with no suspension in between,
@@ -265,7 +265,7 @@ extension WorkspaceModel {
             let relinked = updatesLinks ? await relinkPDFsAndDrawings(linkingFiles, after: movedFiles) : (written: [], problems: [])
             refreshIndexFollowingMove(Array(movedFiles.keys) + Array(movedFiles.values) + report.updatedNotes + keptEditPaths + keptPDFPaths + relinked.written)
             // A base or a link can have written a note just before its file moved, and looked for its tab at the old place.
-            await checkOpenNotes(changedByMove: Set(keptEditPaths + notesFollowing.map(\.path)), heldBy: plannedMove.heldNotes)
+            await checkOpenNotes(changedByMove: Set(keptEditPaths + notesFollowing.compactMap(path(ofOpenNote:))), heldBy: plannedMove.heldNotes)
             await takeInMove(of: path, to: destination, on: plannedMove.heldCanvases)
             await refreshDirectory()
             redrawEmbedsOfMovedFiles(Array(movedFiles.keys) + Array(movedFiles.values), in: fileOperations.store)
@@ -301,7 +301,7 @@ extension WorkspaceModel {
     private func tellAbout(_ report: MoveReport, problems: [String], movedItemName: String, updatesLinks: Bool) {
         var problems = problems
         if !report.failures.isEmpty { problems.append(Self.describeNotesNotUpdated(report.failures, movedItemName: movedItemName)) }
-        if !problems.isEmpty { errorMessage = problems.joined(separator: "\n\n") }
+        if !problems.isEmpty { messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true) }
         if !report.notesNotChecked.isEmpty, updatesLinks {
             notice = Self.describeNotesNotChecked(report.notesNotChecked, movedItemName: movedItemName)
         }

@@ -5,7 +5,7 @@
  * Description: The entries the menu of selected text gets in the reading view, and what each writes into the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -28,7 +28,7 @@ final class ReadingSelectionFormattingTests: XCTestCase {
                 if case .highlightColor(let color) = command { self.chosenColor = color }
                 guard let edit = MarkdownEditing.edit(for: command, in: self.text as NSString, selection: range, indentUnit: "\t") else { return }
                 self.text = (self.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
-            }), blockOffsets: offsets)
+            }), blockOffsets: offsets, shownNoteText: text)
             return formatting
         }
     }
@@ -88,7 +88,7 @@ final class ReadingSelectionFormattingTests: XCTestCase {
         let formatting = note.formatting(blocksAt: ["embed": 0, "words": 12])
         XCTAssertTrue(formatting.entries(for: .init(before: "", selected: "Other", after: ""), inBlock: "embed").isEmpty)
         XCTAssertTrue(formatting.entries(for: .init(before: "", selected: "Words", after: ""), inBlock: "of an embedded note").isEmpty)
-        formatting.update(editing: nil, blockOffsets: ["words": 12])
+        formatting.update(editing: nil, blockOffsets: ["words": 12], shownNoteText: note.text)
         XCTAssertTrue(formatting.entries(for: .init(before: "", selected: "Words", after: ""), inBlock: "words").isEmpty, "A note that is only shown")
     }
 
@@ -102,6 +102,18 @@ final class ReadingSelectionFormattingTests: XCTestCase {
         note.text = "Something else"
         choose("Bold", in: entries)
         XCTAssertEqual(note.text, "Something else", "Words that are gone are left alone")
+    }
+
+    /// Before the note is drawn again, its blocks are where they were in the older text.
+    func testWordsAreFoundWhereAnotherWindowMovedThem() {
+        let foxes = "A lazy fox runs.\n", shown = ReadingSelectionSource.ShownText(before: "A ", selected: "lazy", after: " fox runs.")
+        for (above, changed) in [("A dog.\n\n", "A lazy, very lazy dog that sleeps.\n\n"), ("A lazy dog that sleeps.\n\n", ""), ("A dog.\n\n", "A dog.\n\nA lazy cat.\n\n")] {
+            let note = Note(above + foxes)
+            let formatting = note.formatting(blocksAt: ["above": 0, "foxes": (above as NSString).length])
+            note.text = changed + foxes
+            choose("Bold", in: formatting.entries(for: shown, inBlock: "foxes"))
+            XCTAssertEqual(note.text, changed + "A **lazy** fox runs.\n")
+        }
     }
 
     /// Through the note's session, as the reading view does: saved with the note, and the cursor stays on its text.

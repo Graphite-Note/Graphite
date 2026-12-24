@@ -6,8 +6,8 @@
  *              and to the file that comes in front of the note typed in.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -59,7 +59,7 @@ extension WorkspaceModel {
     /// the note in it keeps the keyboard.
     private func isOpenHere(_ noteText: MarkdownMacTextView) -> Bool {
         guard let session = noteText.keyCommandOwner?.session else { return false }
-        return tabDocuments.values.contains { document in document.markdownSession === session }
+        return isOpenHere(session)
     }
 
     /// The text of this window's note that has the window's keyboard, itself or by a field in it such as a table's cell.

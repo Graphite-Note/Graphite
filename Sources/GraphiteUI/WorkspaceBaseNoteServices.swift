@@ -6,8 +6,8 @@
  *              link format, search, templates, property types and opening a new note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -39,12 +39,30 @@ extension WorkspaceModel {
                                 open: { [weak self] path in
                                     if let self { open(path, fromTab: tabID ?? layout.activeTab.id) }
                                 },
-                                filesChanged: { [weak self] paths in self?.filesSavedOutsideEditors(paths) },
+                                filesChanged: tellOpenNotesOfBaseChanges(),
                                 openBase: { [weak self] basePath, viewName in
                                     if let tabID { self?.activateTab(tabID) }
                                     Task { await self?.openBase(basePath, viewName: viewName) }
                                 },
                                 modelCache: embeddedBaseModelCache, noteServices: baseNoteServices)
+    }
+
+    /// What a base calls with the notes it saved. It holds this window weakly, as the base's model keeps it. A change that ends
+    /// after its window was closed is still told to the notes other windows show: they would ask which version to keep at
+    /// the next word typed.
+    func tellOpenNotesOfBaseChanges() -> ([VaultPath]) -> Void {
+        { [weak self, openNotes = processServices.openNotes, vaultRoot = store?.root] paths in
+            if let self {
+                filesSavedOutsideEditors(paths)
+            } else if let vaultRoot {
+                Task {
+                    for path in paths {
+                        guard let location = try? path.url(in: vaultRoot) else { continue } // Outside the vault: not open.
+                        for note in openNotes.sessions(ofFile: OpenNoteFiles.key(for: location)) { await note.takeInWriteMadeByGraphite() }
+                    }
+                }
+            }
+        }
     }
 
     /// Opens a `.base` file at the named view, as `[[Books.base#Gallery]]` and an embedded

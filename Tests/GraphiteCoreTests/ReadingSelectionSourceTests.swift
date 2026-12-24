@@ -5,7 +5,7 @@
  * Description: Text selected in the reading view is found where the note writes it, or not at all.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -61,6 +61,18 @@ final class ReadingSelectionSourceTests: XCTestCase {
 
     func testCellsOfATableAreFound() throws {
         XCTAssertEqual(try written("Name\nAge\nRex\n«7»\nBella\n9", in: "| Name | Age |\n| --- | --- |\n| Rex | 7 |\n| Bella | 9 |"), "7")
+    }
+
+    /// `==Rex | 7==` would show its marks in both cells, and over two rows nothing would be written.
+    func testTextOfSeveralCellsHasNoPlace() throws {
+        let table = "| Name | Age |\n| --- | --- |\n| Rex | 7 |\n| Bella \\| Bo | 9 |"
+        for shown in ["«Name\nAge»\nRex\n7\nBella | Bo\n9", "Name\nAge\n«Rex\n7»\nBella | Bo\n9", "Name\nAge\nRex\n«7\nBel»la | Bo\n9"] {
+            XCTAssertNil(try written(shown, in: table), shown)
+            XCTAssertNil(try written(shown, in: table.components(separatedBy: "\n").map { line in "> " + line }.joined(separator: "\n")), "in a callout: \(shown)")
+        }
+        XCTAssertNil(try written("Name\nAge\n«Rex\n7»", in: "Name | Age\n--- | ---\nRex | 7"), "Rows without outer bars")
+        XCTAssertEqual(try written("Name\nAge\nRex\n7\nBel«la | B»o\n9", in: table), "la \\| B", "A bar that is a cell's text")
+        XCTAssertEqual(try written("one «two | three» four", in: "one two | three four"), "two | three", "A bar in a paragraph is text")
     }
 
     func testEscapedCharactersAreRead() throws {

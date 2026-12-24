@@ -175,6 +175,27 @@ final class BaseDefinitionEditorTests: XCTestCase {
         XCTAssertTrue(yaml.hasPrefix("# My books\n"), yaml)
     }
 
+    func testTheCommentsStayWhenTheLastViewIsRemoved() throws {
+        var editor = try BaseDefinitionEditor(yaml: "# My books\nviews:\n  - type: table\n    name: One\n# Rules\nfilters: 'a' # beside\n")
+        try editor.removeView(at: 0)
+        XCTAssertEqual(try editor.yaml(), "# My books\nviews: []\n# Rules\nfilters: 'a' # beside\n")
+    }
+
+    /// Regression: the comments of a base went with its only entry, and with the next view added.
+    func testTheCommentsStayWhenTheOnlyEntryIsRemoved() throws {
+        for lineEnding in ["\n", "\r\n"] {
+            let source = "# My books 📚\nnewItemFolder: Books # كتب\n\n# End".replacingOccurrences(of: "\n", with: lineEnding)
+            var editor = try BaseDefinitionEditor(yaml: source)
+            editor.setText(nil, for: .newItemFolder)
+            let emptied = try editor.yaml()
+            XCTAssertEqual(emptied, "# My books 📚\n\n# End\n{}\n".replacingOccurrences(of: "\n", with: lineEnding), "Obsidian opens no base of comments alone.")
+
+            var nextEditor = try BaseDefinitionEditor(yaml: emptied)
+            nextEditor.setText("Shelf", for: .newItemFolder)
+            XCTAssertEqual(try nextEditor.yaml(), "# My books 📚\n\n# End\nnewItemFolder: Shelf\n".replacingOccurrences(of: "\n", with: lineEnding))
+        }
+    }
+
     func testWindowsLineEndingsAreKept() throws {
         var editor = try BaseDefinitionEditor(yaml: "views:\r\n  - type: table\r\n    name: Books\r\n")
         try editor.setName("Library", forViewAt: 0)

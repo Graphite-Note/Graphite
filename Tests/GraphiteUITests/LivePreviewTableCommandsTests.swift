@@ -23,6 +23,8 @@ final class LivePreviewTableCommandsTests: XCTestCase {
         var note: String
         let editor = LivePreviewTableEditor()
         var offeredTargets: [TableCellCommandTarget] = []
+        /// False while the note is not drawn again yet after a change.
+        var isDrawnAtOnce = true
 
         init(note: String) {
             self.note = note
@@ -41,7 +43,7 @@ final class LivePreviewTableCommandsTests: XCTestCase {
                 guard let replacement = transform(source.substring(with: block.range)) else { return }
                 self.note = source.replacingCharacters(in: block.range, with: replacement)
                 // The block's view is given its new source as the note is restyled.
-                self.viewUpdates()
+                if self.isDrawnAtOnce { self.viewUpdates() }
             }, setIsEditingInView: { _, _ in }, offerCellCommands: { [unowned self] target in self.offeredTargets.append(target) }))
         }
 
@@ -164,6 +166,69 @@ final class LivePreviewTableCommandsTests: XCTestCase {
         XCTAssertEqual(table.editor.draftText, "row 10 typed")
         table.editor.endEditing()
         XCTAssertEqual(table.note, Self.note.replacingOccurrences(of: "| row 10 |", with: "| row 1 | c |\n| row 10 typed |"))
+    }
+
+    /// The next word went into the cell that had the row and column number of the cell being typed in.
+    func testTypingInACellGoesWithItsColumnAndNeverIntoAnotherCell() async throws {
+        let table = EditedTable(note: Self.note)
+        table.editor.beginEditing(TableCellPosition(row: 1, column: 1))
+        table.note = "| New | Name | Value |\n| --- | ---- | :---: |\n|  | row 10 | b |\n|  | row 2 | a |\n"
+        table.viewUpdates()
+        try await waitUntil("the cell was followed") { table.editor.editingCell == TableCellPosition(row: 1, column: 2) }
+        XCTAssertEqual(table.editor.draftText, "b")
+        table.editor.draftText = "b typed"
+        table.editor.commitDraft()
+        XCTAssertEqual(table.note, "| New | Name | Value |\n| --- | ---- | :---: |\n|  | row 10 | b typed |\n|  | row 2 | a |\n")
+
+        let withoutTheRow = "| New | Name | Value |\n| --- | ---- | :---: |\n|  | row 2 | a |\n"
+        table.note = withoutTheRow
+        table.viewUpdates()
+        try await waitUntil("the editor of a row taken out closed") { table.editor.editingCell == nil }
+        XCTAssertEqual(table.note, withoutTheRow)
+    }
+
+    /// The first letters typed after a command, written before the table was drawn again, went into the cell beside the new
+    /// column, over its text, and were gone in a new row.
+    func testTypingRightAfterACommandReachesTheNewCell() {
+        for (command, expected) in [(TableCellCommand.addColumnToTheLeft, "| row 10 | typed | b |"), (.addRowAbove, "|  | typed |\n| row 10 | b |"),
+                                    (.addRowBelow, "| row 10 | b |\n|  | typed |"), (.sortAscending, "| row 2 | typed |")] {
+            let table = EditedTable(note: Self.note)
+            table.editor.beginEditing(TableCellPosition(row: 1, column: 1))
+            table.isDrawnAtOnce = false
+            table.editor.perform(command)
+            table.editor.draftText = "typed"
+            table.editor.commitDraft()
+            XCTAssertTrue(table.note.contains(expected), "\(command): \(table.note)")
+        }
+        let table = EditedTable(note: Self.note)
+        table.editor.beginEditing(TableCellPosition(row: 2, column: 1))
+        table.isDrawnAtOnce = false
+        XCTAssertTrue(table.editor.handle(.tab))
+        table.editor.draftText = "typed"
+        table.editor.commitDraft()
+        XCTAssertTrue(table.note.contains("| row 2 | a |\n| typed |  |"), table.note)
+    }
+
+    /// Undo of cells pasted over a whole row changes every cell of it, and is no other row.
+    func testUndoOfAWholeRowKeepsItsCellOpen() async throws {
+        let table = EditedTable(note: "| a | b | c |\n| - | - | - |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n")
+        table.editor.beginEditing(TableCellPosition(row: 1, column: 1))
+        XCTAssertTrue(table.editor.handle(.undo))
+        table.note = "| a | b | c |\n| - | - | - |\n| x | y | z |\n| 4 | 5 | 6 |\n"
+        table.viewUpdates()
+        try await waitUntil("the cell shows what the note has") { table.editor.draftText == "y" }
+        XCTAssertEqual(table.editor.editingCell, TableCellPosition(row: 1, column: 1))
+    }
+
+    /// Typing is written into the note as it is by then, which the table's view may not have been given yet.
+    func testTypingReachesItsRowInANoteTheViewHasNotShownYet() throws {
+        let table = EditedTable(note: Self.note)
+        table.editor.beginEditing(TableCellPosition(row: 1, column: 1))
+        table.editor.draftText = "b typed"
+        let withARowAbove = Self.note.replacingOccurrences(of: "| row 10 |", with: "| row 1 | c |\n| row 10 |")
+        table.note = withARowAbove
+        table.editor.commitDraft()
+        XCTAssertEqual(table.note, withARowAbove.replacingOccurrences(of: "| b |", with: "| b typed |"))
     }
 
     func testAnOpenMenuDoesNothingOnceItsRowIsGone() throws {

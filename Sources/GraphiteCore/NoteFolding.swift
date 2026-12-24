@@ -35,7 +35,8 @@ public struct FoldableRegion: Equatable, Sendable {
 public enum NoteFolding {
     /// The regions that fold in `text`. A heading or list item with nothing under it does
     /// not fold. Headings in code blocks and frontmatter are not headings, and neither is a formula's line above a `=`.
-    public static func regions(in text: String) -> [FoldableRegion] {
+    public static func regions(in writtenText: String) -> [FoldableRegion] {
+        let text = FormulaFences.hidden(in: writtenText)
         let source = text as NSString
         var lines: [(range: NSRange, contentsEnd: Int, content: String, isCode: Bool)] = []
         var tracker = CodeFenceTracker()

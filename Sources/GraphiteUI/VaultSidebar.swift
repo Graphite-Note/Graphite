@@ -292,12 +292,12 @@ struct VaultSidebar: View {
         // The iPad's bar keeps its background: under the soft edge, scrolled rows showed through the filter field (2026-12-15).
         .sidebarBar(edge: .top, fadesRowsUnderTheBar: isPhoneList) { topBar }
         .sidebarBar(edge: .bottom) {
-            bottomBar(showsStatusBars: showsFileStatusBars, vaultSwitcherPlace: vaultSwitcherPlace, openSettings: settingsBesideVaultName) {
-                showsVaultManager = true
-            }
             // The system's search field lies over the foot of the sidebar on iPhone Duo's open display, higher than the
             // room it keeps for it: the number of files stood half under it.
-            .padding(.bottom, isBesideDocumentsOnPhone ? Self.roomUnderVaultNameOnPhone : 0)
+            bottomBar(showsStatusBars: showsFileStatusBars, vaultSwitcherPlace: vaultSwitcherPlace,
+                      roomUnderVaultName: isBesideDocumentsOnPhone ? Self.roomUnderVaultNameOnPhone : nil, openSettings: settingsBesideVaultName) {
+                showsVaultManager = true
+            }
         }
         .modifier(FileUndoWindowHistory(model: workspace.fileUndo) { [weak workspace] in await workspace?.undoLastFileAction() })
     }

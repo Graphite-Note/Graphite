@@ -23,6 +23,18 @@ struct CharacterEdit: Equatable {
         NSRange(location: editedRange.location, length: max(0, editedRange.length - changeInLength))
     }
 
+    /// Whether the edit can have put another table where `table` was, or have moved it by more than its own change in length:
+    /// it reaches past one of the table's ends, or put a blank line in it, as a second table put above it does, which is
+    /// reported from the first character in which the two differ.
+    func canMoveOtherTables(to table: NSRange, in source: NSString) -> Bool {
+        let replacedRange = replacedRange
+        guard replacedRange.location < NSMaxRange(table),
+              NSMaxRange(replacedRange) > table.location || replacedRange.location == table.location else { return false }
+        if replacedRange.location < table.location || NSMaxRange(replacedRange) > NSMaxRange(table) { return true }
+        guard editedRange.length > 1, NSMaxRange(editedRange) <= source.length else { return false }
+        return source.range(of: "\\n[ \\t]*\\r?\\n", options: .regularExpression, range: editedRange).location != NSNotFound
+    }
+
     /// One edit covering this edit and a later one. Text outside the combined edited range
     /// is the same as the text outside its replaced range before both edits.
     /// The same edit without the characters it left as they were. The text storage can report

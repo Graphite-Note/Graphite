@@ -7,7 +7,7 @@
  *              Outline does not come over a note typed in, and Return in the command list runs a row once.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -21,6 +21,9 @@ import GraphiteCore
 /// test made, whose width class it changes; no display folds. Nothing plays sound.
 @MainActor
 final class DeviceOpenedWhileTypingHostedTests: SettingsHostedTestCase {
+    /// The move took longer than the app allows it on a Mac with other builds running, and the tests of what comes after it failed.
+    private static let longestMoveOnABusyMac: TimeInterval = 30
+
     private func openNote() async throws -> UIHostingController<AnyView> {
         let text = "# A note\n\n" + String(repeating: "A line of the note to type in.\n\n", count: 20)
         let vault = try TemporaryVault.make(prefix: "DeviceOpened", files: ["Note.md": text, "Matrices.md": "# Matrices\n"], for: self).root
@@ -39,6 +42,7 @@ final class DeviceOpenedWhileTypingHostedTests: SettingsHostedTestCase {
         let controller = try await openNote()
         try await waitUntil("the note's editor shows", timeoutSeconds: 10) { self.noteTextView(in: controller.view) != nil }
         let editor = try XCTUnwrap(noteTextView(in: controller.view))
+        editor.typingBeforeAMove.longestMove = Self.longestMoveOnABusyMac
         editor.selectedRange = NSRange(location: 14, length: 0)
         editor.beginEditing()
         XCTAssertTrue(editor.isFirstResponder)
@@ -73,6 +77,7 @@ final class DeviceOpenedWhileTypingHostedTests: SettingsHostedTestCase {
         controller.traitOverrides.horizontalSizeClass = .regular
         try await waitUntil("opened: the sheet is gone", timeoutSeconds: 10) { controller.presentedViewController == nil }
         let editor = try XCTUnwrap(noteTextView(in: controller.view))
+        editor.typingBeforeAMove.longestMove = Self.longestMoveOnABusyMac
         editor.beginEditing()
         try await waitUntil("opened: the note has the keyboard", timeoutSeconds: 5) { editor.isFirstResponder }
 
@@ -127,7 +132,7 @@ final class DeviceOpenedWhileTypingHostedTests: SettingsHostedTestCase {
         XCTAssertFalse(typing.goesOn(at: 100.4), "Out of the window and back is no change of width.")
         typing.widthIs(.compact, at: 100.3)
         XCTAssertTrue(typing.goesOn(at: 100.4), "The device was closed, and the typing ended before the change.")
-        XCTAssertFalse(typing.goesOn(at: 100 + TypingBeforeAMove.longestMove), "Long after the typing ended.")
+        XCTAssertFalse(typing.goesOn(at: 100 + typing.longestMove), "Long after the typing ended.")
         typing.widthIs(.regular, at: 200)
         typing.typingEnded(at: 200.1)
         XCTAssertTrue(typing.goesOn(at: 200.3), "The device was opened, and the typing ended after the change.")

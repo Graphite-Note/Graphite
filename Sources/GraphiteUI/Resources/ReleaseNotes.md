@@ -2,6 +2,62 @@
 
 ## 1.0.3
 
+### 2026-12-24 22:05
+
+- Added [iPad, iPhone]: Text selected while you read a PDF can be highlighted, underlined or struck through from its menu. Tap a mark to recolor or remove it.
+- Added [iPad, iPhone]: The Graphite Guide has short silent videos in its lessons.
+- Changed: Text selected over several cells of a table has no Highlight and Format in its menu while reading. It broke the table.
+- Changed: Graphite takes a little less space.
+- Fixed: A formula with a line that starts with ~~~ no longer hides the links, tags and headings below it.
+- Fixed: A link after two square brackets written as code works, shows in Backlinks and follows a rename.
+- Fixed: Comment on a code block no longer takes the links and tags below it out of the note.
+- Fixed: Lines under a numbered item stay in it when its number grows from 9 to 10.
+- Fixed: What you highlight in a PDF inside a note stays in that PDF when it is renamed meanwhile, instead of going to a copy.
+- Fixed: Links to notes with backquotes in their name are links.
+- Fixed: Removing the last entry of a base keeps the comments in its file.
+- Fixed: Code, formulas and comments no longer cut into a link's address when only part of it is selected.
+- Fixed: Backlinks no longer holds the app on a note with thousands of brackets or HTML comments that are never closed, and finds mentions below a formula.
+- Fixed [Mac, iPad]: With one window on a vault and another on a folder inside it, a note you type in while it moves goes on at its new place.
+- Fixed: What you type in a table's cell stays in that cell when the note changes in another window or on another device meanwhile.
+- Fixed: Replace All in one window no longer closes a table's cell you are typing in elsewhere.
+- Fixed: An embedded note follows when you type in that note on the other side of the split, in canvas cards too.
+- Fixed: A task in an embedded note can be ticked right after typing in that note.
+- Fixed: Deleting a card on a canvas no longer loses the words you were typing in a card.
+- Fixed: A field left open in the Properties panel no longer writes over properties you type in another window.
+- Fixed: A list edited in a base's sheet keeps items added to it elsewhere meanwhile.
+- Fixed: A note with a table of hundreds or thousands of rows opens quickly instead of stopping the app, and takes little memory.
+- Fixed: Highlight, Bold and Code chosen from the menu while reading change the words you selected, also when another window or device changes the note meanwhile.
+- Fixed: A message no longer replaces another before you have read it. The next one waits until you dismiss the first.
+- Fixed: Notes read in the reading view, notes with diagrams, and bases no longer stay in memory after you close them.
+- Fixed [Mac, iPad]: A picture pasted or dropped on one side of a split goes to that side's cursor, and can be made the note's cover or icon from either side.
+- Fixed [Mac]: The page you read stays where it is while the same note is written in another window, on the other side or on another device.
+- Fixed: What comes into a note that is not on screen, as a recording or a quote from a PDF, goes where you left the cursor, also when text was added above it.
+- Fixed: The End key and a quick drag of the scroll bar no longer end on an empty page in notes with big tables or long code.
+- Fixed: Links and the Outline open the folded section their heading is in, also when two headings have the same name.
+- Fixed: A second link clicked during a jump goes straight to its heading.
+- Fixed: In the reading view, bold written as HTML no longer shows asterisks, keys written side by side with kbd each show as a key, and a highlight may hold code.
+- Fixed: A note or PDF renamed twice in a row by another app stays open under its last name, with what you typed.
+- Fixed [Mac]: The file list's filter keeps up with your typing in vaults with very many notes.
+- Fixed: Notes with very long indented lists open quickly, and search is fast in notes without line breaks.
+- Fixed: A new sticker, cover, slide drawing or drawing over a picture no longer takes the place of another picture of the same name. The graphite command's attach does the same.
+- Fixed: A task typed into Add to Today's Note stays a task with its checkbox.
+- Fixed: Renaming or moving the stickers folder keeps your stickers in the list.
+- Fixed: Folded headings of a note stay folded when the note is changed in another window.
+- Fixed: Small note pages in the library and the tab overview follow Obsidian's "Right-to-left" setting.
+- Fixed [iPad, iPhone]: The line around selected ink has the accent color of your vault.
+- Fixed [iPad, iPhone]: Pictures in a callout that also has a big table can be lifted and moved.
+- Fixed [Mac, iPad]: A note open on both sides of a split opens again where you last read it.
+- Fixed [Mac]: A PDF stays exactly in place when its pages change in another window.
+- Fixed [iPhone]: Pulling up right after you start writing at the end of a PDF adds a page the first time.
+- Fixed [iPhone]: On the open display of iPhone Duo, commands keep the names they have when it is closed.
+- Fixed [iPhone]: On the open display of iPhone Duo, a note's ••• menu has Add Property.
+- Fixed: Some pages of the Graphite Guide stopped in the middle of their steps.
+- Fixed: A jump to a heading far away in the reading view glides there without a pause.
+- Fixed [iPad, iPhone]: A short note stays in place when you add a property or tap its last line with the cursor in sight.
+- Fixed [iPhone]: The file list you put away on the open iPhone Duo stays away when you close and open the device, and two notes side by side keep the whole display.
+- Fixed [iPhone]: A PDF fills the width again after iPhone Duo is closed or opened.
+- Fixed [iPhone]: The vault's name makes room for the files while you search on the open iPhone Duo.
+
 ### 2026-12-24 18:12
 
 - Added [iPad, iPhone]: Hold selected text or an area marked with the lasso in a PDF and drag it into a note, where it becomes a live view. The menu has Add Live View as well.

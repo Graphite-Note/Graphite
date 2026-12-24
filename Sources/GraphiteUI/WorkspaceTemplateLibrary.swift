@@ -5,8 +5,8 @@
  * Description: The open vault's Templates folder for the window's library model, and notebooks made of its covers and paper.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -54,11 +54,11 @@ extension WorkspaceModel {
     /// library's sheet covers the window, and says it itself.
     private func problem(ofChangingTemplatesIn store: VaultStore, _ change: (WorkspaceModel) async -> String?) async -> String? {
         guard self.store === store else { return nil } // Another vault is open, where the path can be another file's.
-        let earlierProblem = errorMessage
-        errorMessage = nil
+        let earlierMessages = messages
+        messages = WindowMessages()
         let refusal = await change(self)
-        let problem = errorMessage ?? refusal
-        errorMessage = earlierProblem
+        let problem = messages.joined ?? refusal
+        messages = earlierMessages
         return problem
     }
 

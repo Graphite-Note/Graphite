@@ -81,10 +81,11 @@ extension WorkspaceModel {
     }
 
     /// What the vault's settings folder names follows a renamed or moved folder or note: bookmarks, the looks given to
-    /// folders, and settings such as the daily notes' folder and template.
+    /// folders, the stickers folder, and settings such as the daily notes' folder and template.
     func followMoveInSettings(from oldPath: VaultPath, to newPath: VaultPath) {
         followMoveInBookmarks(from: oldPath, to: newPath)
         followMoveInFolderStyles(from: oldPath, to: newPath)
+        if let currentVaultIdentifier { preferences.stickers.followMove(from: oldPath, to: newPath, inVault: currentVaultIdentifier) }
         guard let store else { return }
         Task {
             do {

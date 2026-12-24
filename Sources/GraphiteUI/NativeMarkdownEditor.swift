@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.105
+ * Version: 0.106
  * Date: 24/12/2026
  */
 
@@ -831,7 +831,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 let length = textView.textStorage.length
                 let selection = CommunityPluginEditorChange.selection(anchor: range.location, head: NSMaxRange(range), inTextOfLength: length)
                 textView.selectedRange = selection
-                textView.scrollRangeToVisible(selection)
+                self.bringIntoSight(selection, in: textView)
             }
         }
 
@@ -1251,15 +1251,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             keepSelectionVisible(in: textView)
         }
 
-        /// Scrolls only when the cursor is outside the visible part of the note.
-        func keepSelectionVisible(in textView: UITextView) {
-            guard let end = textView.selectedTextRange?.end else { return }
-            let caret = textView.caretRect(for: end)
-            guard !caret.isNull, !caret.isInfinite else { return }
-            let visible = textView.bounds.inset(by: textView.adjustedContentInset)
-            if !visible.contains(caret) { textView.scrollRectToVisible(caret.insetBy(dx: 0, dy: -40), animated: false) }
-        }
-
         /// Moves the cursor's line to just above a keyboard that is on its way up, along with it: the view itself still
         /// has its full height then, so nothing says yet that the keyboard will cover the line.
         private func moveSelection(aboveRisingKeyboard keyboardFrame: CGRect, in textView: UITextView) {
@@ -1518,7 +1509,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     self.updateRevealedMarkup(in: textView)
                     textView.layoutIfNeeded()
                 }
-                textView.scrollRangeToVisible(range)
+                self.bringIntoSight(range, in: textView)
             }
         }
 

@@ -7,8 +7,8 @@
  *              tells what an ended app left, and what a vault taken off the list would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -27,14 +27,14 @@ extension WorkspaceModel {
         guard let keeper = draftKeeper(for: session.path) else { return }
         session.draftKeeper = keeper
         guard let draft = await keeper.storedDraft(), session.restore(draft) else { return }
-        errorMessage = Self.restoredDraftMessage(name: session.path.name, isConflict: session.hasExternalConflict)
+        messages.tell(Self.restoredDraftMessage(name: session.path.name, isConflict: session.hasExternalConflict), ofWrittenWork: true)
     }
 
     /// A note that opened read-only cannot show its draft, which waits for the editor.
     func tellAboutDraft(ofOversizedNote note: OversizedNoteDocument) async {
         guard await draftKeeper(for: note.path)?.storedDraft() != nil else { return }
-        errorMessage = "What you last typed in “\(note.path.name)” could not be saved, and is kept. "
-            + (note.canEditAnyway ? "Choose Edit Anyway to get it back." : "It comes back when the note is small enough to edit here.")
+        messages.tell("What you last typed in “\(note.path.name)” could not be saved, and is kept. "
+            + (note.canEditAnyway ? "Choose Edit Anyway to get it back." : "It comes back when the note is small enough to edit here."), ofWrittenWork: true)
     }
 
     /// Gives a canvas that just opened its draft, as for a note.
@@ -42,7 +42,7 @@ extension WorkspaceModel {
         guard let keeper = draftKeeper(for: session.path) else { return }
         session.draftKeeper = keeper
         guard let draft = await keeper.storedDraft(), session.restore(draft) else { return }
-        errorMessage = Self.restoredDraftMessage(name: session.path.name, isConflict: session.hasExternalConflict)
+        messages.tell(Self.restoredDraftMessage(name: session.path.name, isConflict: session.hasExternalConflict), ofWrittenWork: true)
     }
 
     /// An alert rather than a notice: a notice goes as soon as the document it came with shows.
@@ -88,20 +88,20 @@ extension WorkspaceModel {
         guard let root = folderAccess?.root, FileManager.default.fileExists(atPath: root.path) else { return }
         await embeddedPDFSessions.save(inside: root)
         let tabSessions = openPDFSessions
-        var messages: [String] = []
+        var problems: [String] = []
         for pdf in embeddedPDFSessions.sessionsWithUnsavedChanges(inside: root) where !tabSessions.contains(where: { tabSession in tabSession === pdf }) {
             let name = pdf.location.lastPathComponent
             do {
                 let copyLocation = try await pdf.copyWithEveryChange()
                 pdf.letGoOfChangesInLastCopy()
-                messages.append("What you wrote on “\(name)” in a note could not be saved in it, so it is in “\(copyLocation.lastPathComponent)” beside it.")
+                problems.append("What you wrote on “\(name)” in a note could not be saved in it, so it is in “\(copyLocation.lastPathComponent)” beside it.")
             } catch {
                 var reason: String?
                 reason.report(error)
-                messages.append(["What you wrote on “\(name)” in a note could not be saved.", reason].compactMap(\.self).joined(separator: " "))
+                problems.append(["What you wrote on “\(name)” in a note could not be saved.", reason].compactMap(\.self).joined(separator: " "))
             }
         }
-        if !messages.isEmpty { errorMessage = messages.joined(separator: "\n\n") }
+        if !problems.isEmpty { messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true) }
     }
 
     /// Tells, once per vault as it opens, about the drafts an ended app left. A draft whose
@@ -143,7 +143,7 @@ extension WorkspaceModel {
         if !waitingNames.isEmpty {
             sentences.append("Graphite is keeping text that could not be saved in " + Self.quotedList(waitingNames) + ". Open the file to get it back.")
         }
-        if !sentences.isEmpty { errorMessage = sentences.joined(separator: " ") }
+        if !sentences.isEmpty { messages.tell(sentences.joined(separator: " "), ofWrittenWork: true) }
     }
 
     /// What taking `vault` off the list would lose, to be asked about first; nil when it keeps no unsaved text. The vault's

@@ -81,6 +81,9 @@ package enum ReadingMarkers {
     /// A `$` the note writes as `\$`, which is no formula's: an escape like those above, whose stand-in is past theirs.
     static let escapedDollar = String(String.UnicodeScalarView([escapeLead, dollarStandIn]))
     private static let dollarStandIn: Unicode.Scalar = "\u{E03E}"
+    /// A `|` that must not end a table's cell: an escape like the dollar's.
+    private static let escapedPipe = String(String.UnicodeScalarView([escapeLead, pipeStandIn]))
+    private static let pipeStandIn: Unicode.Scalar = "\u{E03F}"
 
     /// `text` with each character in the marker range written as the escape lead followed
     /// by a stand-in; `original(ofStandIn:)` gives the character back.
@@ -98,10 +101,18 @@ package enum ReadingMarkers {
         return String(escaped)
     }
 
+    /// What stands in code for a character written by its name or number: `&#124;` is how a table's cell holds a `|`, a line
+    /// break is a space there, as in HTML, and a private-use character is no marker.
+    static func codeText(ofCharacterReference character: String) -> String {
+        if character == "|" { return escapedPipe }
+        return character.allSatisfy(\.isNewline) ? " " : escaping(character)
+    }
+
     /// The character an escape lead followed by `standIn` stands for, or nil when `standIn`
     /// is not a stand-in.
     package static func original(ofStandIn standIn: Unicode.Scalar) -> Unicode.Scalar? {
         if standIn == dollarStandIn { return "$" }
+        if standIn == pipeStandIn { return "|" }
         guard standIn.value >= standInOffset, escapedScalarValues.contains(standIn.value - standInOffset) else { return nil }
         return Unicode.Scalar(standIn.value - standInOffset)
     }

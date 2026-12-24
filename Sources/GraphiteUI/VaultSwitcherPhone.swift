@@ -4,10 +4,11 @@
  * Layer: UI
  * Description: What the iPhone says about vaults: the vault's name at the top of the file list as a button that switches
  *              vaults, the one line under a new vault's location saying where it will live and whether it syncs, and the
- *              welcome screen's words on where vaults live.
+ *              welcome screen's words on where vaults live. Also what makes the vault's bar on iPhone Duo's open display give
+ *              its room to the files while the keyboard is up.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 24/12/2026
  */
 
@@ -96,6 +97,28 @@ enum VaultSwitcherPlace: Equatable {
     /// Whether Settings is the gear at the end of the vault's bar on the iPhone and the iPad: where that bar is at the bottom
     /// of the sidebar. A phone's list has Settings before the vault's name in its bar; the Mac's is in the app menu.
     var holdsSettings: Bool { self == .bottomOfTheSidebar }
+}
+
+/// Gives up a bar's room while the keyboard is up, where it is enabled. On iPhone Duo's open display the vault's name rose with
+/// the keyboard to the middle of the file list: two or three files were left above it, and more showed through below it
+/// (seen in the simulator, iOS 27.2, 2026-12-24). The bar stays in place at no height, so what it presents stays too.
+struct StandingAsideForKeyboard: ViewModifier {
+    let isEnabled: Bool
+    @State private var isKeyboardUp = false
+
+    private var standsAside: Bool { isEnabled && isKeyboardUp }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(height: standsAside ? 0 : nil, alignment: .top)
+            .clipped()
+            .allowsHitTesting(!standsAside)
+            .accessibilityHidden(standsAside)
+            // What lies below the bar says whether the keyboard is up, also when the sidebar is opened after it.
+            .onGeometryChange(for: Bool.self) { geometry in geometry.safeAreaInsets.bottom >= PhoneDocumentUnderBars.leastKeyboardHeight } action: { isUp in
+                isKeyboardUp = isUp
+            }
+    }
 }
 
 #if canImport(UIKit)

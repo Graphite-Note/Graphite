@@ -2,12 +2,12 @@
  * File: WorkspaceReleaseTests.swift
  * ---------------------------------
  * Layer: Tests
- * Description: A note's session and editor are released when its tab closes, and a workspace when
+ * Description: A note's session and editor and a base are released when their tab closes, a workspace when
  *              nothing holds it or its window closed, so memory comes back as notes and windows are closed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 12/11/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -132,6 +132,104 @@ final class WorkspaceReleaseTests: XCTestCase {
         window.close()
         workspace.windowDidClose()
         return (WeakReference(workspace), session, WeakReference(textView))
+    }
+
+    /// The reading view's own object of link and heading actions held a closure of the view, with the view's whole state and
+    /// the object itself in it: each note read stayed in memory with its built text after its tab was closed.
+    func testClosingATabShownInReadingReleasesTheNote() async throws {
+        let workspace = try makeWorkspace(files: ["Note.md": PerformanceBenchmarkTests.longLectureNote(sectionCount: 4), "Other.md": "Other.\n"])
+        let (window, noteTab) = try await openBesideAnotherNote("Note.md", in: workspace)
+        defer { window.close() }
+        let session = WeakReference(try XCTUnwrap(workspace.markdownSession))
+        session.object?.viewMode = .reading
+        try await waitUntil("the reading view is laid out") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return session.object?.readingPosition.hasLaidOutBlocks == true
+        }
+        await workspace.closeTab(noteTab)
+        try await waitUntil("the closed tab's note is released while the window stays open", timeoutSeconds: 10) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return session.object == nil
+        }
+    }
+
+    /// The menu of a diagram's block held the diagram's view, and the view the menu's object by its environment: each note with
+    /// a diagram opened in Live Preview stayed in memory.
+    func testClosingATabWithADiagramInLivePreviewReleasesTheNote() async throws {
+        let workspace = try makeWorkspace(files: ["Note.md": "Text.\n\n```mermaid\ngraph TD\nA-->B\n```\n\nText.\n", "Other.md": "Other.\n"])
+        let (window, noteTab) = try await openBesideAnotherNote("Note.md", in: workspace)
+        defer { window.close() }
+        let session = WeakReference(try XCTUnwrap(workspace.markdownSession))
+        session.object?.viewMode = .livePreview
+        try await waitUntil("the diagram's block has its menu's commands") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return Self.hasBlockWithMenuCommands(in: window.contentView)
+        }
+        await workspace.closeTab(noteTab)
+        try await waitUntil("the closed tab's note is released while the window stays open", timeoutSeconds: 10) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return session.object == nil
+        }
+    }
+
+    private static func hasBlockWithMenuCommands(in view: NSView?) -> Bool {
+        guard let view else { return false }
+        return (view as? RenderedBlockHostingView)?.blockMenu?.context.itemsAtPoint != nil
+            || view.subviews.contains { subview in hasBlockWithMenuCommands(in: subview) }
+    }
+
+    /// A base's model is kept by its document's cache, and held the view that shows it, with the document and the workspace:
+    /// each base opened stayed in memory with its rows, and so did the workspace of a window closed with a base open.
+    func testClosingABasesTabReleasesTheBaseAndItsDocument() async throws {
+        let workspace = try makeWorkspace(files: ["Notes.base": "views:\n  - type: table\n    name: Table\n", "Other.md": "Other.\n"])
+        let (window, baseTab) = try await openBesideAnotherNote("Notes.base", in: workspace)
+        defer { window.close() }
+        let document = WeakReference(workspace.document(for: baseTab))
+        try await waitUntil("the base is shown") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return document.object?.baseModelCache.modelCount == 1
+        }
+        try await settle(for: .milliseconds(300))
+        await workspace.closeTab(baseTab)
+        try await waitUntil("the closed tab's base is released while the window stays open", timeoutSeconds: 10) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return document.object == nil
+        }
+    }
+
+    /// A base's change written after its window was gone: the note in another window kept its old text, and asked which
+    /// version to keep at the next word typed.
+    func testABasesChangeWrittenAfterItsWindowClosedIsToldToTheNoteOfAnotherWindow() async throws {
+        let workspace = try makeWorkspace(files: ["Note.md": "---\nrating: 4\n---\nText\n"])
+        await workspace.open(try VaultPath("Note.md"), placement: .currentTab)
+        let note = try XCTUnwrap(workspace.markdownSession), store = try XCTUnwrap(workspace.store)
+        var windowOfTheBase: WorkspaceModel? = WorkspaceModel(processServices: workspace.processServices, clock: LiveApplicationClock())
+        windowOfTheBase?.store = store
+        let closedWindow = WeakReference(try XCTUnwrap(windowOfTheBase))
+        let tellOpenNotes = try XCTUnwrap(windowOfTheBase).tellOpenNotesOfBaseChanges()
+        windowOfTheBase = nil
+        try await waitUntil("the base's window is released") { closedWindow.object == nil }
+
+        let snapshot = try await store.read(note.path, maximumBytes: MarkdownSession.maximumEditableBytes)
+        _ = try await store.save(Data("---\nrating: 5\n---\nText\n".utf8), at: note.path, expecting: .revision(snapshot.revision))
+        tellOpenNotes([note.path])
+
+        try await waitUntil("the note shows the change") { note.text == "---\nrating: 5\n---\nText\n" }
+        note.text += "Typed later.\n"
+        try await note.save()
+        XCTAssertFalse(note.hasExternalConflict)
+    }
+
+    /// A window that shows the file in a tab of its own, beside another note's.
+    private func openBesideAnotherNote(_ name: String, in workspace: WorkspaceModel) async throws -> (window: NSWindow, tab: UUID) {
+        await workspace.open(try VaultPath("Other.md"), placement: .currentTab)
+        let openedTab = await workspace.open(try VaultPath(name), placement: .newTab)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in },
+                                                                    showQuickSwitcher: {}))
+        window.showInvisibly()
+        return (window, try XCTUnwrap(openedTab))
     }
 
     private func waitForValue<Value>(_ description: String, _ value: () -> Value?) async throws -> Value {

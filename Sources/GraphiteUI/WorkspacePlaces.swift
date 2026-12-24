@@ -44,8 +44,12 @@ extension WorkspaceModel {
         var memory = placeMemory
         let now = Date()
         var hasChanged = false
-        // A PDF shown on both sides is remembered at the place of the side used last, written after the other's.
-        func isSideInUse(_ document: TabDocument) -> Bool { document.pdfSession?.viewerInUse === document.pdfViewer }
+        // A PDF or note shown on both sides is remembered at the place of the side used last, written after the other's.
+        let documentInFront = activeDocument
+        func isSideInUse(_ document: TabDocument) -> Bool {
+            guard let pdfSession = document.pdfSession else { return document === documentInFront }
+            return pdfSession.viewerInUse === document.pdfViewer
+        }
         for document in documents.filter({ document in !isSideInUse(document) }) + documents.filter(isSideInUse) {
             guard let path = document.loadedPath, let place = Self.placeToRemember(of: document) else { continue }
             memory.remember(place, of: path, at: now)

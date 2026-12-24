@@ -769,7 +769,7 @@ enum MarkdownStyleScannerPattern: String, StaticPatternSet {
     case calloutTitle = #"\[![^\[\]|]*[^\[\]|\s][^\[\]|]*(?:\|[^\]]*)?\](?!\()[+-]?"#
     case blockIdentifier = #"(?<=[ \t])\^[A-Za-z0-9-]+[ \t]*$|^\^[A-Za-z0-9-]+[ \t]*$"#
     case inlineDisplayMath = #"(?<![\\$])\$\$(?:[^$\n\\]|\\.)+?\$\$"#
-    case wikilink = #"(!?)\[\[[^\]\n]++\]\]"#
+    case wikilink = #"(!?)\[\[(?:(?!\[\[)[^\]\n])++\]\]"#
     case footnoteDefinition = #"^ {0,3}\[\^[^\]\s]+\]:"#
     /// The text's brackets pair up (`[text [inner] more](address)`), as in the renderer, and it may hold `![[a.png]]`.
     case markdownLink = #"(!?)\[((?:[^\[\]\\\n]|\\.|\[[^\[\]\n]*\]|(?<=!)\[\[[^\[\]\n]+\]\])*)\]\((?:[^()\n]|\([^()\n]*\))*\)"#

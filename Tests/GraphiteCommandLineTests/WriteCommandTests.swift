@@ -145,6 +145,19 @@ final class WriteCommandTests: XCTestCase {
         XCTAssertEqual(try text("Course/Note.md", in: vault), "Text\n![[Plot 1.png]]\n")
     }
 
+    /// `![[Photo.png]]` in a note moved away from its picture went over to a new file of the name beside the note.
+    func testAttachTakesNoNameAnotherFolderHas() async throws {
+        let vault = try makeVault([
+            ".obsidian/app.json": #"{"attachmentFolderPath": "./Pictures"}"#, "Archive/Lecture.md": "![[Photo.png]]\n",
+            "Course/Pictures/photo.PNG": "first", "Other/Photo 1.png": "another"
+        ])
+        let source = try TemporaryVault.make(files: ["Photo.png": "second"], for: self).location(of: "Photo.png").path
+        let result = await run(["attach", source, "--to", "Archive/Lecture.md"], in: vault)
+        XCTAssertEqual(result.exitCode, .success, result.errorOutput)
+        XCTAssertEqual(try text("Archive/Pictures/Photo 2.png", in: vault), "second")
+        XCTAssertEqual(try text("Archive/Lecture.md", in: vault), "![[Photo.png]]\n![[Photo 2.png]]\n")
+    }
+
     func testAttachWritesMarkdownLinksWhenTheVaultDoes() async throws {
         let vault = try makeVault([
             ".obsidian/app.json": #"{"useMarkdownLinks": true, "newLinkFormat": "absolute", "attachmentFolderPath": "My files"}"#, "Note.md": "a\nb\n"

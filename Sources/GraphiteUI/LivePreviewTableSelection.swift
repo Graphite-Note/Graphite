@@ -226,13 +226,12 @@ extension LivePreviewTableEditor {
 
     // MARK: Open menus
 
-    /// Runs a menu's command on the cell the menu opened for, wherever its row is by then: another device can add or take
-    /// rows while the menu is open. Nothing happens once the row is gone.
+    /// Runs a menu's command on the cell the menu opened for, wherever it is by then: another device can add or take rows
+    /// and columns while the menu is open. Nothing happens once its row or column is gone.
     func commandAction(at cell: TableCellPosition, in openedTable: MarkdownTable) -> (TableCellCommand) -> Void {
-        let changingColumn = cell.row == editingCell?.row ? editingCell?.column : nil
-        return { [weak self] command in
-            guard let self, let table = self.table, let row = openedTable.index(ofRow: cell.row, in: table, changingColumn: changingColumn) else { return }
-            self.perform(command, at: TableCellPosition(row: row, column: cell.column))
+        { [weak self] command in
+            guard let self, let table = self.table, let place = openedTable.place(of: cell, in: table) else { return }
+            self.perform(command, at: place)
         }
     }
 

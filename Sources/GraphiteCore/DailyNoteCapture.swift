@@ -7,8 +7,8 @@
  *              the day has none. Used by the Daily Notes tab's Capture field and by the Add to Today's Note shortcut.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -82,15 +82,26 @@ public enum DailyNoteCapture {
     static let maximumNoteBytes = 8 * 1_048_576
 
     /// The line for `text`: a bullet, the time of `date` in `timeFormat`, then the text. A text of several lines keeps them,
-    /// each after the first indented under the bullet. Nil for a text with nothing in it.
+    /// each after the first indented under the bullet. A task (`- [ ] Buy milk`) stays one, the time after its checkbox. Nil
+    /// for a text with nothing in it.
     public static func line(for text: String, at date: Date, timeFormat: String, timeZone: TimeZone = .current,
                             language: MomentDateLanguage = .english) -> String? {
         let lines = text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)
             .map { line in line.trimmingCharacters(in: .whitespaces) }
         guard let first = lines.first, !first.isEmpty else { return nil }
         let time = MomentDateFormat.string(from: date, format: timeFormat, timeZone: timeZone, language: language)
-        let heading = time.isEmpty ? "- " + first : "- " + time + " " + first
+        let (checkbox, words) = taskParts(of: first)
+        let heading = time.isEmpty ? "- " + checkbox + words : "- " + checkbox + time + " " + words
         return ([heading] + lines.dropFirst().map { line in line.isEmpty ? "" : "  " + line }).joined(separator: "\n")
+    }
+
+    /// The checkbox with a space after it and the words of a line typed as an open or ticked task, with its bullet or
+    /// without; no checkbox, and the line as it is, for any other.
+    private static func taskParts(of line: String) -> (checkbox: String, words: String) {
+        let withoutBullet = ["- ", "* ", "+ "].contains { bullet in line.hasPrefix(bullet) }
+            ? line.dropFirst(2).drop { character in character == " " } : line[...]
+        guard let checkbox = ["[ ] ", "[x] ", "[X] "].first(where: { checkbox in withoutBullet.hasPrefix(checkbox) }) else { return ("", line) }
+        return (checkbox, withoutBullet.dropFirst(checkbox.count).trimmingCharacters(in: .whitespaces))
     }
 
     /// `existing` with `line` after it: on a line of its own whether or not the note ended with a line break, and the note

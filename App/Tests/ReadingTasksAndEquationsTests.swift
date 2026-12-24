@@ -6,7 +6,7 @@
  *              and a callout's task and footnote in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -128,8 +128,9 @@ final class ReadingTasksAndEquationsTests: XCTestCase {
         // One selection in the whole note: the next one ends it.
         let first = try await selectionView(showing: "is a happy dog", in: controller), second = try await selectionView(showing: "Paragraph 2 of", in: controller)
         XCTAssertFalse(first === second)
-        XCTAssertNotNil(menu(forSelected: "happy", in: first))
-        XCTAssertNotNil(menu(forSelected: "lecture", in: second))
+        // A text changed both above and below, or in itself, has its menu once the note is drawn again.
+        try await waitUntil { self.menu(forSelected: "happy", in: first) != nil }
+        try await waitUntil { self.menu(forSelected: "lecture", in: second) != nil }
         XCTAssertNil(first.selectedTextRange)
         XCTAssertNotNil(second.selectedTextRange)
         second.selectedTextRange = nil

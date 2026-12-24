@@ -6,8 +6,8 @@
  *              it unfolds, and draws pictures and ink at the screen's resolution.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -145,7 +145,8 @@ final class GraphiteMacPDFView: PDFView {
         let pageIndex = document.index(for: page)
         let pageRect = convert(page.bounds(for: displayBox), from: page)
         guard pageIndex != NSNotFound, pageRect.height > 0 else { return nil }
-        let distanceFromTop = isFlipped ? topPoint.y - pageRect.minY : pageRect.maxY - topPoint.y
+        // From the edge itself, not the point just inside it, or each time the place is shown again the pages go up by a point.
+        let distanceFromTop = isFlipped ? bounds.minY - pageRect.minY : pageRect.maxY - bounds.maxY
         return PDFPagePlace(pageIndex: pageIndex, fractionFromTop: Double(min(max(distanceFromTop / pageRect.height, -0.2), 1)))
     }
 

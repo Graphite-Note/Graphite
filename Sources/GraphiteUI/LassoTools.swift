@@ -164,12 +164,12 @@ import UniformTypeIdentifiers
 
 /// The colors of what the lasso draws over a page. The pages and a drawing's paper keep
 /// their own colors in dark appearance, so these do not follow the appearance: the accent
-/// as it reads on white, over a white halo that keeps it visible on dark ink and pictures.
+/// of the window's vault as it reads on white, over a white halo that keeps it visible on dark ink and pictures.
 @MainActor
 enum LassoColors {
     static func line(for traitCollection: UITraitCollection) -> UIColor {
         let pageTraits = traitCollection.modifyingTraits { traits in traits.userInterfaceStyle = .light }
-        let accent = PlatformColor.graphiteAccent(hex: GraphitePreferences.storedAccentHex()) ?? .systemBlue
+        let accent = PlatformColor.graphiteAccent(hex: traitCollection[WindowAccentTrait.self] ?? GraphitePreferences.storedAccentHex()) ?? .systemBlue
         return accent.resolvedColor(with: pageTraits)
     }
 

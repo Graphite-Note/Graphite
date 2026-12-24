@@ -24,6 +24,8 @@ How to read the figures:
 | Scrolling a long note in the reading view, iPhone and iPad | 6.1 to 7.8 ms | 2.1 to 2.7 ms |
 | Scrolling text with links, tags and code, iPhone and iPad ([section 9](Snappiness-iPhone-and-iPad-todo.md)) | 13.8 to 19.7 ms | 3.4 to 4.4 ms |
 | Scrolling a note full of formulas, iPhone and iPad ([section 10](Snappiness-iPhone-and-iPad-todo.md)) | 9.4 to 15.6 ms | 3.0 to 5.7 ms |
+| A jump to a heading far off in the reading view, longest stop, iPhone ([section 11](Snappiness-iPhone-and-iPad-todo.md)) | 333 and 367 ms | 83 and 117 ms |
+| The same, iPad | 300 and 317 ms | 116 and 133 ms |
 | First letter in the Files filter over 30,000 files, longest wait, iPhone ([section 7](Snappiness-iPhone-and-iPad-todo.md)) | 1,522 ms | 200 ms |
 | The same, iPad | 1,801 ms | 304 ms |
 | Zooming a canvas of 60 text cards, longest stop, iPhone ([section 8](Snappiness-iPhone-and-iPad-todo.md)) | 267 and 283 ms | 50 and 50 ms |
@@ -49,6 +51,7 @@ The start is counted from the app's own first step. The loading of the system's 
 | The same: formulas without the graphics renderer ([section 6](Snappiness-Mac-todo.md)) | 92.8 MB | 79.5 MB |
 | Highest memory while starting with a note of formulas | 295.0 MB | 83.9 MB |
 | Installed size of the app ([App size](App-size-todo.md)) | 63 MB | 57.8 MB |
+| Program of the app, its interface code compiled for size ([section 3](App-size-todo.md)) | 53.2 MB | 49.6 MB |
 
 ## Every device: the index, search and typing
 
@@ -74,8 +77,26 @@ Measured on the Mac. The iPhone and the iPad run the same code.
 
 A sync that only marks files, without changing them, no longer has the sidebars, bases and search panels read again ([section 8](Vault-index-speed-todo.md)). The panels of a closed right sidebar no longer read the note at each letter ([section 6](Snappiness-iPhone-and-iPad-todo.md)).
 
+## Large notes and lists, measured in a debug build
+
+Found and repaired in the Mac bug hunt ([Bug hunt, sections 49 to 51](Bug-hunt-todo.md)). A debug build on a busy Mac: these rows compare before with after and are not the app's own times. The iPhone and the iPad run the same code, except for the two rows of the Mac's file list.
+
+| What | Before | Now |
+| --- | --- | --- |
+| Opening a note with a table of 1,000 rows in Live Preview | 3.5 to 8.5 s | 0.47 s |
+| The same, 3,000 rows | 32 s | 1.2 s |
+| Showing a changed cell of a table of 1,000 rows | 1.7 s | 0.38 s |
+| An indented list of 4,000 items above a line of dashes | 2 s | 0.02 s |
+| Searching a common word in a note that is one line of 8,000 words | 1 s | 0.03 s |
+| Unlinked mentions of a note with 8,000 brackets or comments never closed | 0.5 to 9.8 s | 0.003 s |
+| A letter in the Files filter, 30,000 notes in 1,000 folders, Mac | 208 to 569 ms | 52 to 155 ms |
+| Memory added by 60 changes of that filter, Mac | 18 MB | 3 MB |
+
+Notes, bases and diagrams leave memory when their tab is closed. Before, each note read took about 1.3 MB for 5,000 lines and each base 3.6 MB for 3,500 rows until the app quit.
+
 ## What got slower with it
 
+- Numbering a list anew when its numbers get a digit longer also moves the lines under each item: 739 ms for 16,000 lines under one item in a debug build, before 155.
 - The first frame of a start comes 0.1 to 0.3 seconds later on the iPhone and the iPad in five of six cases. It now holds the vault, where it was an empty window before.
 - Emptying the Files filter after a name that kept few files or none takes 0.08 to 0.17 seconds, before 0.05 to 0.10. How much of that is the Mac's load is not known.
 - On a canvas of text cards more frames come one or two sixtieths of a second late, in place of one long stop.

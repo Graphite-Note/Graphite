@@ -9,7 +9,7 @@
  * Date: 23/12/2026
  */
 
-import Foundation
+import SwiftUI
 import GraphiteCore
 import GraphiteApple
 
@@ -21,8 +21,11 @@ extension WorkspaceModel {
             folderListingVersions: folderListingVersions,
                      firstCreatedKind: preferences.library.firstCreatedKind, isPluginEnabled: preferences.isEnabled,
                      confirmsDeletion: vaultSettings.confirmsDeletion,
-                     deletionMethod: vaultSettings.deletionMethod, savedFiles: librarySavedFiles)
+                     deletionMethod: vaultSettings.deletionMethod, side: vaultSide, savedFiles: librarySavedFiles)
     }
+
+    /// The side the open vault's notes are laid out from: its "Right-to-left".
+    var vaultSide: LayoutDirection { vaultSettings.runsFromRightToLeft ? .rightToLeft : .leftToRight }
 
     /// The files of the index's latest change, when it was a refresh of named files: what a save reports.
     private var librarySavedFiles: LibrarySavedFiles {

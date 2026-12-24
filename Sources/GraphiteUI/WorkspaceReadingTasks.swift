@@ -9,7 +9,10 @@ extension WorkspaceModel {
     func toggleReadingTask(at location: ReadingTasks.Location, in note: VaultPath, shownBy session: MarkdownSession) async -> Bool {
         if note == session.path { return session.toggleTask(at: location) }
         if let embeddedSession = openNoteTakingChanges(at: note) {
-            guard embeddedSession.toggleTask(at: location) else { return false }
+            // The embed shows the note as it was last saved; what is typed in it since can have moved the task.
+            let savedText = embeddedSession.savedText, currentText = embeddedSession.text
+            guard let currentLocation = savedText.isExactly(currentText) ? location : ReadingTasks.location(location, movedFrom: savedText, to: currentText),
+                  embeddedSession.toggleTask(at: currentLocation) else { return false }
             // Reading view draws an embedded note from its file, so the change is saved
             // before the note that embeds it is drawn again.
             do { try await embeddedSession.save() } catch { errorMessage.report(error) }

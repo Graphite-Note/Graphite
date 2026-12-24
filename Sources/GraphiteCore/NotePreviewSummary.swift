@@ -59,12 +59,14 @@ public struct NotePreviewSummary: Equatable, Sendable {
             return NotePreviewSummary(blocks: [], firstPictureTarget: nil)
         }
         // A Windows line end is one, not two with an empty line between.
-        var sourceLines = text.substring(from: frontmatterLength).replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
+        let body = text.substring(from: frontmatterLength).replacingOccurrences(of: "\r\n", with: "\n")
+        var sourceLines = body.components(separatedBy: .newlines)
+        let linesForFences = FormulaFences.hidden(in: body).components(separatedBy: .newlines)
         // A line cut at the end of the prefix is not shown half.
         if !isWholeFile, sourceLines.count > 1 { sourceLines.removeLast() }
         var reader = BlockReader()
-        for sourceLine in sourceLines where reader.blocks.count < maximumBlockCount {
-            reader.read(sourceLine)
+        for (sourceLine, lineForFences) in zip(sourceLines, linesForFences) where reader.blocks.count < maximumBlockCount {
+            reader.read(sourceLine, lineForFences: lineForFences)
         }
         reader.finishCodeBlock()
         return NotePreviewSummary(blocks: Array(reader.blocks.prefix(maximumBlockCount)), firstPictureTarget: reader.firstPictureTarget)
@@ -77,9 +79,11 @@ public struct NotePreviewSummary: Equatable, Sendable {
         private var codeLines: [String]?
         private var isInMath = false
 
-        mutating func read(_ sourceLine: String) {
-            let trimmed = sourceLine.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") || codeLines == nil && MarkdownFenceSyntax.openingAfterListMarker(sourceLine) != nil {
+        /// `lineForFences` is the line as `FormulaFences` leaves it.
+        mutating func read(_ sourceLine: String, lineForFences: String) {
+            let trimmed = sourceLine.trimmingCharacters(in: .whitespaces), trimmedForFences = lineForFences.trimmingCharacters(in: .whitespaces)
+            if trimmedForFences.hasPrefix("```") || trimmedForFences.hasPrefix("~~~")
+                || codeLines == nil && MarkdownFenceSyntax.openingAfterListMarker(lineForFences) != nil {
                 if codeLines == nil { codeLines = [] } else { finishCodeBlock() }
                 return
             }

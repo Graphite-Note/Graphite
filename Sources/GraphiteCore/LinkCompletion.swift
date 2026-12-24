@@ -5,8 +5,8 @@
  * Description: Suggestions for what is being typed as a link or tag, and finding the link around a character.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.13
- * Date: 23/12/2026
+ * Version: 0.14
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -251,7 +251,7 @@ public enum LinkCompletion {
     /// read without its quote markers and ends with the quote.
     private static func isInFenceOrComment(_ text: NSString, lineRange: NSRange, cursor: Int) -> Bool {
         let linePrefix = text.substring(with: NSRange(location: lineRange.location, length: cursor - lineRange.location))
-        var previousLines = text.substring(to: lineRange.location)
+        var previousLines = FormulaFences.hidden(in: text.substring(to: lineRange.location))
         var openBlocks = OpenBlocks()
         previousLines.withUTF8 { bytes in openBlocks.read(bytes) }
         if openBlocks.fenceTracker.isInsideFence { return quoteMarkers(in: linePrefix, maximumDepth: Int.max).depth >= openBlocks.fenceQuoteDepth }
@@ -510,7 +510,9 @@ public struct LocatedLinkInText: Equatable, Sendable {
 
 /// The constant patterns of `LinkLocator`; `StaticPatternTests` compiles every case.
 enum LinkLocatorPattern: String, StaticPatternSet {
-    case wikilinkPattern = #"(!?)\[\[([^\]|\n]+)(?:\|[^\]\n]+)?\]\]"#
+    /// Neither part holds another `[[`. Only a lone `[` takes room on the pattern's stack: with a frame for each letter a very
+    /// long line filled it, which ends the search without a word.
+    case wikilinkPattern = #"(!?)\[\[((?=[^\]|\n])(?>[^\]|\n\[]*(?:\[(?!\[)[^\]|\n\[]*)*))(?:\|(?=[^\]\n])(?>[^\]\n\[]*(?:\[(?!\[)[^\]\n\[]*)*))?\]\]"#
     /// The destination may hold one level of balanced parentheses, as the style scanner reads it. The text may hold pictures
     /// (`[![](a.png)](b.md)`) and brackets (`[Smith [2020]](b.md)`), but no other link; `[[1]](b.md)` is a Wikilink.
     case markdownLinkPattern = #"(?<!!)\[(?!\[[^\]\n]+\]\])(?>!\[\[[^\]\n]+\]\]|!\[[^\[\]\n]*\]|\[[^\[\]\n]*\](?!\()|\\.|[^\[\]\\\n])*\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#

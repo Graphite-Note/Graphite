@@ -1,4 +1,5 @@
 import XCTest
+import GraphiteTestSupport
 @testable import GraphiteCore
 
 final class MentionTests: XCTestCase {
@@ -25,6 +26,14 @@ final class MentionTests: XCTestCase {
         XCTAssertEqual(mentioned(["Zebra"], in: "It costs $5 for Zebra and $6 for food, but $Zebra$ is math and $x + Zebra$ too."), ["Zebra"])
     }
 
+    /// Nothing below a formula that opens or closes beside other text was found.
+    func testAFormulaBesideOtherTextEndsWhereItIsClosed() {
+        for formula in ["Zebra $$\nx Zebra\n$$ y", "$$ Zebra\nx Zebra $$ Zebra", "Zebra `$$` b"] {
+            XCTAssertEqual(mentioned(["Zebra"], in: formula + "\n\nZebra"), ["Zebra", "Zebra"], formula)
+        }
+        XCTAssertEqual(mentioned(["Zebra"], in: "$$ Zebra $$\n\n```\n$$\n```\nZebra $$ x"), ["Zebra"])
+    }
+
     func testSkipsLinksCodeTagsAndOtherMarkup() {
         let text = """
             ---
@@ -44,6 +53,16 @@ final class MentionTests: XCTestCase {
         XCTAssertEqual(mentions.count, 2, "Only the text between the span tags and the last line.")
         XCTAssertEqual(mentions.map { range in (text as NSString).substring(with: range) }, ["Zebra", "Zebra"])
         XCTAssertEqual(mentions.last.map { range in (text as NSString).substring(to: range.location).hasSuffix("The ") }, true)
+    }
+
+    /// A line of thousands of `<!--` without a `-->` held the app: it was read again to its end from each of them.
+    func testLinksAndTagsNeverClosedAreReadOnce() {
+        for repeated in ["<!--", "[[", "[a](", "![[a|", "A"] {
+            ScalingChecks.assertScalesLinearly(smallSize: 2_000, largeSize: 8_000, "mentions beside \(repeated)") { count in
+                XCTAssertEqual(mentioned(["Zebra"], in: String(repeating: repeated, count: count) + "\nZebra <b>Zebra</b> [Zebra](a.md)"), ["Zebra", "Zebra"])
+            }
+        }
+        XCTAssertEqual(mentioned(["Zebra"], in: "Zebra [a [[Zebra]] ![Zebra](a.png) [Zebra](b 1http://Zebra"), ["Zebra", "Zebra"])
     }
 
     func testPrefersTheLongestNameWhereNamesOverlap() {

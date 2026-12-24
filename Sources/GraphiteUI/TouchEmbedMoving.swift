@@ -148,15 +148,20 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     /// it, else the embed's whole block; nil outside Live Preview and for a callout's text.
     func movedEmbed(at point: CGPoint, in view: UIView) -> MovedEmbed? {
         guard let (block, state) = block(under: view) else { return nil }
-        let isCallout = block.kind == .callout
-        let pictures = isCallout ? EmbedMoveEditing.pictureEmbeds(inLinesOf: block.range, in: state.source)
-                                 : EmbedMoveEditing.pictureEmbeds(onLineAt: block.range.location, in: state.source)
-        if pictures.count >= (isCallout ? 1 : PictureRows.minimumPictureCount),
+        if block.kind == .callout {
+            let pictures = EmbedMoveEditing.pictureEmbeds(inLinesOf: block.range, in: state.source)
+            let drawn = drawnPictures(in: view)
+            guard let index = drawn.firstIndex(where: { picture in picture.frame.contains(point) }),
+                  let picture = CalloutPictures.written(pictures, drawnAs: drawn.map(\.path.name))[index] else { return nil }
+            return EmbedMoveEditing.movedPicture(pictures[picture], in: block, text: state.source)
+        }
+        let pictures = EmbedMoveEditing.pictureEmbeds(onLineAt: block.range.location, in: state.source)
+        if pictures.count >= PictureRows.minimumPictureCount,
            let frames = pictureFrames(in: view, block: block, source: state.source, count: pictures.count),
            let index = frames.firstIndex(where: { frame in frame.contains(point) }) {
             return EmbedMoveEditing.movedPicture(pictures[index], in: block, text: state.source)
         }
-        return isCallout ? nil : .block(block)
+        return .block(block)
     }
 
     /// Starts moving what a press at `point` of `view` lifts; false when it lifts nothing.
@@ -174,8 +179,8 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
 
     private func liftedFrame(at point: CGPoint, in view: UIView, source: NSString) -> CGRect? {
         guard let (block, _) = block(under: view) else { return nil }
-        let count = block.kind == .callout ? EmbedMoveEditing.pictureEmbeds(inLinesOf: block.range, in: source).count
-                                           : EmbedMoveEditing.pictureEmbeds(onLineAt: block.range.location, in: source).count
+        if block.kind == .callout { return drawnPictures(in: view).first { picture in picture.frame.contains(point) }?.frame }
+        let count = EmbedMoveEditing.pictureEmbeds(onLineAt: block.range.location, in: source).count
         let frames = pictureFrames(in: view, block: block, source: source, count: count)
         return frames?.count == 1 ? frames?.first : frames?.first { frame in frame.contains(point) }
     }
@@ -209,12 +214,17 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     private func pictureFrames(in view: UIView, block: HandleBlock, source: NSString, count: Int) -> [CGRect]? {
         let lineRange = source.lineRange(for: NSRange(location: block.range.location, length: 0))
         let line = source.substring(with: lineRange).trimmingCharacters(in: .newlines)
-        if SettingsDevice.current == .phone, block.kind != .callout, PictureRows.pictures(onLine: line) != nil {
+        if SettingsDevice.current == .phone, PictureRows.pictures(onLine: line) != nil {
             let top = RenderedBlockTableRoom.aroundOtherBlocks + PictureGridView.verticalPadding
             return PictureGridLayout.frames(count: count, width: view.bounds.width).map { frame in frame.offsetBy(dx: 0, dy: top) }
         }
-        let frames = RenderedBlockEditSourceMenu.installed(on: view)?.context.drawnPictures?.frames.map(\.frame) ?? []
+        let frames = drawnPictures(in: view).map(\.frame)
         return frames.count == count ? frames : nil
+    }
+
+    /// The pictures the block's view has drawn, as they reported themselves to the block's menu.
+    private func drawnPictures(in view: UIView) -> [ZoomablePictureFrame] {
+        RenderedBlockEditSourceMenu.installed(on: view)?.context.drawnPictures?.frames ?? []
     }
 
     // MARK: Dragging
@@ -323,8 +333,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     /// made the view tall enough for them (421 points for three lines of photos 736 points tall on the iPad), and a
     /// finger over the lower photos meanwhile is still over the row.
     private func drawnFrame(of view: UIView) -> CGRect {
-        let pictures = RenderedBlockEditSourceMenu.installed(on: view)?.context.drawnPictures?.frames ?? []
-        return pictures.reduce(view.frame) { frame, picture in frame.union(picture.frame.offsetBy(dx: view.frame.minX, dy: view.frame.minY)) }
+        drawnPictures(in: view).reduce(view.frame) { frame, picture in frame.union(picture.frame.offsetBy(dx: view.frame.minX, dy: view.frame.minY)) }
     }
 
     private func distance(from point: CGPoint, to frame: CGRect) -> CGFloat {

@@ -5,8 +5,8 @@
  * Description: Saving a document scan: as a PDF attachment of a note, or as a new PDF notebook.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -18,8 +18,9 @@ extension WorkspaceModel {
     /// Saves the scan as "Scan 2026-10-21 14.05.pdf" in the note's attachment folder (the
     /// vault's attachment setting) and embeds it at the cursor, as a photo from the camera is.
     func insertScannedDocument(_ scan: ScannedDocumentPDF, scannedAt: Date, into session: MarkdownSession) async {
+        let earlierMessages = messages
         await saveAttachment(scan.data, stem: Self.scannedDocumentStem(scannedAt: scannedAt), fileExtension: "pdf", into: session)
-        reportPagesWithoutRecognizedText(in: scan)
+        if messages == earlierMessages { reportPagesWithoutRecognizedText(in: scan) }
     }
 
     /// Saves the scan as a new PDF notebook named from its date in `directory` (the vault's
@@ -65,7 +66,7 @@ extension WorkspaceModel {
 
     /// The scan is saved either way; a page without text still shows, but cannot be searched or selected.
     private func reportPagesWithoutRecognizedText(in scan: ScannedDocumentPDF) {
-        guard !scan.pageIndicesWithoutRecognizedText.isEmpty, errorMessage == nil else { return }
+        guard !scan.pageIndicesWithoutRecognizedText.isEmpty else { return }
         errorMessage = scan.pageIndicesWithoutRecognizedText.count == scan.pageCount
             ? "The scan was saved, but its text could not be recognized, so it cannot be searched."
             : "The scan was saved, but the text on some pages could not be recognized, so those pages cannot be searched."

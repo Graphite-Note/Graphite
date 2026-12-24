@@ -5,14 +5,16 @@
  * Description: The right-click menu of text selected in the Mac's reading view, in a window of the app.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
 #if os(macOS)
 import AppKit
 import GraphiteCore
+import GraphiteIndex
 import GraphiteTestSupport
+import SwiftUI
 @testable import GraphiteUI
 @testable import Textual
 import XCTest
@@ -42,8 +44,45 @@ final class ReadingSelectionMenuMacTests: XCTestCase {
         try await waitUntil("the file is written") { (try? String(contentsOf: vault.appendingPathComponent("Dogs.md"), encoding: .utf8)) == written }
     }
 
+    /// The reading view of a session's note, as its pane shows it.
+    private struct ShownNote: View {
+        let session: MarkdownSession, index: VaultIndex, folder: URL
+        var body: some View {
+            MarkdownPreview(source: session.text, path: session.path, root: folder, index: index, configuration: ReadingConfiguration(),
+                            headingScrollRequest: .constant(nil), handledScrollToken: .constant(nil), navigate: { _, _ in }, openPDF: { _, _ in },
+                            updateProperties: nil, savedPosition: session.readingPosition,
+                            selectionEditing: ReadingSelectionEditing(noteText: { session.text }, chosenHighlightColor: { nil },
+                                                                      format: { command, range in session.format(command, at: range) }))
+        }
+    }
+
+    /// The blocks are numbered anew when the note is drawn again, and the menu's words were then looked for in another block.
+    func testAMenuOpenWhileAnotherWindowWritesAboveFormatsItsOwnWords() async throws {
+        let note = "# Dogs\n\nA lazy dog sleeps.\n\n# Foxes\n\nA lazy fox runs.\n"
+        let folder = try TemporaryVault.make(prefix: "ReadingMenuMac", files: ["Animals.md": note], for: self).root
+        let store = VaultStore(root: folder), path = try VaultPath("Animals.md")
+        let session = try MarkdownSession(path: path, snapshot: try await store.read(path), store: store, didSave: { _ in })
+        let index = try VaultIndex(databaseURL: folder.appendingPathComponent("index.sqlite"))
+        let window = try ReleaseVaultWindow.show(ShownNote(session: session, index: index, folder: folder), for: self)
+        let bold = try await openItem(["Format", "Bold"], forWord: "lazy", ofTextWith: "A lazy fox", in: window)
+        let added = "# Cats\n\nA cat purrs.\n\n"
+        session.apply(MarkdownTextEdit(range: NSRange(location: 0, length: 0), replacement: added, selectionAfter: NSRange(location: 0, length: 0)))
+        try await waitUntil("the note is drawn again") {
+            window.layoutIfNeeded()
+            return self.texts(in: window).contains { text in self.wholeText(of: text).contains("A cat purrs") }
+        }
+        bold.menu.performActionForItem(at: bold.index)
+        XCTAssertEqual(session.text, added + note.replacingOccurrences(of: "lazy fox", with: "**lazy** fox"))
+    }
+
     /// Double-clicks the word, opens its menu with a right click and chooses the item under `titles`.
     private func choose(_ titles: [String], forWord word: String, ofTextWith surroundings: String, in window: NSWindow) async throws {
+        let item = try await openItem(titles, forWord: word, ofTextWith: surroundings, in: window)
+        item.menu.performActionForItem(at: item.index)
+    }
+
+    /// The item under `titles` in the menu a right click on the double-clicked word opens.
+    private func openItem(_ titles: [String], forWord word: String, ofTextWith surroundings: String, in window: NSWindow) async throws -> (menu: NSMenu, index: Int) {
         var opened: NSMenu?
         try await waitUntil("the menu of \(word) has \(titles[0])", timeoutSeconds: 20) {
             window.layoutIfNeeded()
@@ -56,8 +95,7 @@ final class ReadingSelectionMenuMacTests: XCTestCase {
         var menu = try XCTUnwrap(opened)
         for title in titles.dropLast() { menu = try XCTUnwrap(menu.items.first { item in item.title == title }?.submenu, title) }
         menu.update()
-        let itemIndex = try XCTUnwrap(menu.items.firstIndex { item in item.title == titles.last }, "\(menu.items.map(\.title))")
-        menu.performActionForItem(at: itemIndex)
+        return (menu, try XCTUnwrap(menu.items.firstIndex { item in item.title == titles.last }, "\(menu.items.map(\.title))"))
     }
 
     private func texts(in window: NSWindow) -> [NSTextInteractionView] {

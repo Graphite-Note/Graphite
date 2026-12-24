@@ -54,7 +54,8 @@ struct WithInlineStyle<Content: View>: View {
     }
   }
 
-  fileprivate static func styled(
+  /// Graphite patch 67: also for a text that is measured without a view (`TableCellMeasurer`).
+  static func styled(
     _ attributedString: AttributedString,
     style: InlineStyle,
     in environment: TextEnvironmentValues

@@ -36,8 +36,9 @@ enum ObsidianComments {
     /// lines and hide fences, headings and embeds. Outside a comment, `%%` in fenced code
     /// or a code span is text, such as a printf format or a Jupyter `# %%` cell marker. A
     /// comment that is never closed is left as written.
-    static func commentRanges(in markdown: String) -> [NSRange] {
-        guard containsCommentMarker(markdown) else { return [] }
+    static func commentRanges(in writtenMarkdown: String) -> [NSRange] {
+        guard containsCommentMarker(writtenMarkdown) else { return [] }
+        let markdown = FormulaFences.hidden(in: writtenMarkdown)
         var ranges: [NSRange] = []
         var fenceTracker = CodeFenceTracker()
         var commentStart: Int?

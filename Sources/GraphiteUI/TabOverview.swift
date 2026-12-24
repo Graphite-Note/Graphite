@@ -300,6 +300,7 @@ struct TabOverviewOverlay: View {
             TabOverview(model: model, actions: workspace.tabOverviewActions(dismiss: model.dismiss))
                 .tint(workspace.accentColor)
                 .environment(\.accent, workspace.accentColor)
+                .environment(\.vaultSide, workspace.vaultSide)
                 .transition(Self.transition)
         }
     }

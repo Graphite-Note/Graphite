@@ -336,7 +336,8 @@ extension CanvasSession {
 
     func deleteSelection() {
         guard isWriting, hasSelection else { return }
-        textEdit = nil
+        // What is typed since the last save goes into the card first, as Undo brings the card back with the text it has here.
+        endEditing()
         nameRequest = nil
         let cardCount = selectedNodeIdentifiers.count, connectionCount = selectedEdgeIdentifiers.count
         let actionName = cardCount == 0 ? (connectionCount == 1 ? "Delete Connection" : "Delete Connections") : (cardCount == 1 ? "Delete Card" : "Delete Cards")

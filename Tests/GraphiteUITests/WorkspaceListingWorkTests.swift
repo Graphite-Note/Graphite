@@ -580,6 +580,64 @@ final class WorkspaceListingWorkTests: XCTestCase {
         XCTAssertEqual(workspace.drawingVersion, version + 1, "Shown through the embedded note, which the open note's embeds do not name.")
     }
 
+    /// Graphite's own saves are not reported as another app's are: beside a note typed in, a note that embeds it went on
+    /// showing it as it was.
+    func testANoteSavedHereIsDrawnAgainWhereItIsEmbedded() async throws {
+        let (workspace, _, _) = try await opened(files: ["Open.md": "![[Embedded#Part]]", "Embedded.md": "# Part\nbefore", "Alone.md": "before"])
+        func type(_ text: String, in name: String) async throws {
+            await workspace.open(try VaultPath(name))
+            let session = try XCTUnwrap(workspace.markdownSession)
+            session.text += text
+            let indexVersion = workspace.indexVersion
+            try await session.save()
+            try await waitUntil { workspace.indexVersion > indexVersion }
+        }
+
+        try await type(" and after", in: "Alone.md")
+        try await type(" and after", in: "Embedded.md")
+        try await waitUntil { workspace.embeddedFileChanges.changeCount(ofEmbedTarget: "Embedded#Part") == 1 }
+        XCTAssertEqual(workspace.embeddedFileChanges.changeCount(ofEmbedTarget: "Alone"), 0, "Embedded nowhere: nothing is drawn again.")
+        XCTAssertEqual(workspace.drawingVersion, 0, "No document is rebuilt whole with every keystroke saved.")
+    }
+
+    #if os(macOS)
+    /// A canvas card that embeds a note builds again once the note changed, and only then.
+    func testACanvasCardFollowsTheNoteItEmbeds() async throws {
+        let (workspace, vault, store) = try await opened(files: ["Embedded.md": "before"])
+        let canvasPath = try VaultPath("Board.canvas"), index = try XCTUnwrap(workspace.index), source = "![[Embedded]]"
+        let cache = CanvasCardRenderCache()
+        func card(_ configuration: ReadingConfiguration) -> CanvasMarkdownContent {
+            let environment = CanvasCardEnvironment(canvasPath: canvasPath, root: vault, index: index, configuration: configuration, renderCache: cache,
+                                                    follow: { _, _, _ in }, open: { _ in }, openPDF: { _, _ in }, baseContext: nil, imageActions: nil)
+            return CanvasMarkdownContent(source: source, sourcePath: canvasPath, environment: environment)
+        }
+        func shownText(_ configuration: ReadingConfiguration) -> String? {
+            cache.build(of: source, sourcePath: canvasPath, root: vault, configuration: configuration).map { build in String(describing: build.blocks) }
+        }
+        var configuration = ReadingConfiguration(indexVersion: workspace.indexVersion)
+        let window = NSWindow(contentRect: CGRect(x: -30_000, y: -30_000, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hostingView = NSHostingView(rootView: card(configuration))
+        window.contentView = hostingView
+        window.showInvisibly()
+        defer { window.close() }
+        try await waitUntil { shownText(configuration)?.contains("before") == true }
+
+        let path = try VaultPath("Embedded.md"), revision = try await store.read(path).revision
+        _ = try await store.save(Data("after".utf8), at: path, expecting: .revision(revision))
+        let changes = EmbeddedFileChanges()
+        changes.recordChanges(of: [try VaultPath("Elsewhere.md")])
+        configuration.embeddedFileChangeCounts = changes.counts
+        XCTAssertNotNil(shownText(configuration), "Another note's change builds nothing again.")
+        changes.recordChanges(of: [path])
+        configuration.embeddedFileChangeCounts = changes.counts
+        XCTAssertNil(shownText(configuration))
+        XCTAssertNotNil(cache.lastBuild(of: source, sourcePath: canvasPath), "The card is not empty meanwhile.")
+        hostingView.rootView = card(configuration)
+        try await waitUntil { shownText(configuration)?.contains("after") == true }
+    }
+    #endif
+
     /// The reading view builds a note again for a change of a file it embeds, and not for any other file's.
     func testTheReadingViewsVersionFollowsOnlyTheFilesTheNoteEmbeds() throws {
         let changes = EmbeddedFileChanges()

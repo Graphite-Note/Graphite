@@ -30,6 +30,8 @@ struct LibraryGridInputs {
     let columnsBesideFold: [FoldedGridColumn]?
     /// Whether the first tile of a row is at its right, as in a language written from right to left.
     var isRightToLeft = false
+    /// The side the vault's notes are laid out from, and so the pages of their tiles.
+    var vaultSide = LayoutDirection.leftToRight
     let actions: LibraryGridActions
     var noteIcons: NoteIconCatalog?
     var menuSurroundings = VaultEntryMenuSurroundings()
@@ -61,6 +63,7 @@ struct LibraryCollectionGrid: UIViewRepresentable {
         var inputs = inputs
         inputs.noteIcons = environment.noteIcons
         inputs.isRightToLeft = environment.layoutDirection == .rightToLeft
+        inputs.vaultSide = environment.vaultSide
         inputs.menuSurroundings = VaultEntryMenuSurroundings(environment)
         let sizing = LibraryGridTileSizing(artworkHeight: inputs.artworkHeight, dynamicTypeSize: environment.dynamicTypeSize,
                                            legibilityWeight: environment.legibilityWeight, displayScale: environment.displayScale)

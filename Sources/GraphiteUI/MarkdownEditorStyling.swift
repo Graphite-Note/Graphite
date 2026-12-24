@@ -217,8 +217,9 @@ final class MarkdownEditorStyling {
             MainActor.assumeIsolated {
                 // While the observed storage lives, no other object has its identifier.
                 guard let observedTextStorage = self?.observedTextStorage, ObjectIdentifier(observedTextStorage) == editedTextStorage else { return }
-                self?.renderedBlocks.moveBlockEditedInItsView(through: edit)
-                guard let self, let textView,
+                guard let self else { return }
+                self.renderedBlocks.moveBlockEditedInItsView(through: edit, in: observedTextStorage.mutableString, blocksBefore: self.textState.blockEntries)
+                guard let textView,
                       self.textState.recordCharacterEdit(edit, revealedRange: self.revealedMarkup?.shownLineRange) else { return }
                 DispatchQueue.main.async { [weak self, weak textView] in
                     guard let self, let textView, self.textState.cachesDescribeOldText, !textView.isComposingText else { return }

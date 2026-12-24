@@ -87,7 +87,7 @@ extension WorkspaceModel {
         }
         try await store.createDirectory(directory)
         let stem = (imagePath.name as NSString).deletingPathExtension + " annotated"
-        let path = try await store.uniquePath(directory: directory, stem: stem, extension: format.fileExtension)
+        let path = try await freeAttachmentPath(in: directory, stem: stem, fileExtension: format.fileExtension, store: store)
         try await saveDrawingFile(content, format: format, to: path.url(in: root), replacing: nil, for: request, service: service)
         if let notePath {
             if let session = openMarkdownSession(at: notePath), !session.hasExternalConflict {
@@ -95,13 +95,15 @@ extension WorkspaceModel {
                 case .replaced:
                     break
                 case .noEmbed:
-                    errorMessage = "The drawing was saved as “\(path.rawValue)”, but the note no longer embeds “\(imagePath.name)”, so nothing in it changed."
+                    messages.tell("The drawing was saved as “\(path.rawValue)”, but the note no longer embeds “\(imagePath.name)”, "
+                        + "so nothing in it changed.", ofWrittenWork: true)
                 case .textChanged:
-                    errorMessage = "The drawing was saved as “\(path.rawValue)”, but the note kept changing while it was saved, "
-                        + "so it still shows the original image."
+                    messages.tell("The drawing was saved as “\(path.rawValue)”, but the note kept changing while it was saved, "
+                        + "so it still shows the original image.", ofWrittenWork: true)
                 }
             } else {
-                errorMessage = "The drawing was saved as “\(path.rawValue)”, but its note is not open or was changed in another app, so the note still shows the original image."
+                messages.tell("The drawing was saved as “\(path.rawValue)”, but its note is not open or was changed in another app, "
+                    + "so the note still shows the original image.", ofWrittenWork: true)
             }
         }
         refreshIndex(for: [path])

@@ -2,13 +2,16 @@
 """Tests of scripts/guide-videos.py on made-up recordings (coloured pictures drawn by ffmpeg, no sound) and a small made-up
 repository with scenes and lessons. Run: python3 scripts/test-guide-videos.py
 """
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 # The tests make commits in a repository of their own. A GIT_DIR or GIT_INDEX_FILE set by the caller would send those commits to another repository.
 for variable in [name for name in os.environ if name.startswith("GIT_")]:
@@ -162,14 +165,27 @@ class GuideVideosTests(unittest.TestCase):
         videos.write_manifest(self.site, [{"topic": "your-first-note", "device": "ipad", "commit": git("rev-parse", "HEAD")}])
         self.write("Guide/Built/iPad/Other.md", "# Something no scene shows\n")
         git("commit", "-qam", "Another note")
-        self.assertEqual(videos.stale_clips(self.site, self.root), [])
+        self.assertEqual(videos.stale_clips(videos.read_manifest(self.site), self.root), [])
         self.write("Sources/List.swift", "// two\n")
         git("commit", "-qam", "The list")
-        self.assertEqual([changed for _, changed in videos.stale_clips(self.site, self.root)], [["Sources/List.swift"]])
+        self.assertEqual([changed for _, changed in videos.stale_clips(videos.read_manifest(self.site), self.root)], [["Sources/List.swift"]])
         # Run from a Git hook, or by a session that works with an index of its own.
         os.environ["GIT_DIR"] = os.path.join(self.folder.name, "another repository")
         self.addCleanup(os.environ.pop, "GIT_DIR", None)
-        self.assertEqual([changed for _, changed in videos.stale_clips(self.site, self.root)], [["Sources/List.swift"]])
+        self.assertEqual([changed for _, changed in videos.stale_clips(videos.read_manifest(self.site), self.root)], [["Sources/List.swift"]])
+
+    def test_pinning_the_guide_names_the_published_clips_to_record_again(self):
+        clips = [{"topic": "your-first-note", "device": "ipad", "commit": "a" * 40}]
+        printed = io.StringIO()
+        with mock.patch.object(videos, "published_manifest", return_value=clips), contextlib.redirect_stdout(printed):
+            videos.print_clips_to_record_again()
+        self.assertIn("your-first-note/ipad: the commit aaaaaaaa is not in this repository", printed.getvalue())
+        self.assertIn("1 of 1 clips are older than what they show", printed.getvalue())
+
+        without_connection = io.StringIO()
+        with mock.patch.object(videos, "published_manifest", side_effect=OSError("no connection")), contextlib.redirect_stdout(without_connection):
+            videos.print_clips_to_record_again()
+        self.assertIn("were not checked (no connection)", without_connection.getvalue(), "The packs are pinned without a connection too.")
 
     def dark_share(self, second):
         """How much of the picture above the words is black at a second of the clip."""

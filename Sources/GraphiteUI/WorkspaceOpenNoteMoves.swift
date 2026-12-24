@@ -6,7 +6,7 @@
  *              and their live sessions go on at the new place with what they show and their undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.7
  * Date: 24/12/2026
  */
 
@@ -171,6 +171,26 @@ extension WorkspaceModel {
         return notesFollowing
     }
 
+    /// The open notes inside `oldPath` go on at their places under `newPath`, those of every window.
+    func followMoveInOpenNotesOfEveryWindow(from oldPath: VaultPath, to newPath: VaultPath) -> [MarkdownSession] {
+        followMoveInOpenNotes(from: oldPath, to: newPath, notesOfOtherWindows: openNotesOfVaultFolder(inside: oldPath))
+            + followMoveInNotesOfOtherVaultFolders(from: oldPath, to: newPath)
+    }
+
+    /// The notes that only a window on a folder of this vault, or on a folder around it, shows go on at the path the new place has
+    /// there. Left at the old one until their window heard of the move, their files had changed by then under what was typed. A note
+    /// that leaves the vault of its window stays as it is.
+    private func followMoveInNotesOfOtherVaultFolders(from oldPath: VaultPath, to newPath: VaultPath) -> [MarkdownSession] {
+        guard let root = store?.root else { return [] }
+        let folder = Self.comparablePath(of: root)
+        return openNotesOfEveryWindow(inside: oldPath).filter { session in
+            guard Self.comparablePath(of: session.vaultRoot) != folder,
+                  let newLocation = try? path(ofOpenNote: session)?.replacingPrefix(oldPath, with: newPath).url(in: root), // Cannot be named: left.
+                  let newNotePath = Self.vaultPath(for: newLocation, root: session.vaultRoot) else { return false }
+            return (try? session.followFile(to: newNotePath)) != nil // As above.
+        }
+    }
+
     /// Another note's move took the path of `session`. Its tab goes on with the note's text in the
     /// copy made for it. With nothing to keep it shows the moved note, or goes when a tab already does.
     func noteLostItsFile(_ session: MarkdownSession, keptIn copyPath: VaultPath?) {
@@ -189,7 +209,7 @@ extension WorkspaceModel {
         let lostName = document.loadedPath?.name ?? ""
         document.loadedPath = copyPath
         changingTabsForFileManagement { layout.show(copyPath, inTab: tabID, recordsHistory: true) }
-        errorMessage = "Another note was moved to “\(lostName)”, so the text not saved in the tab that showed it was kept as “\(copyPath.name)”."
+        messages.tell("Another note was moved to “\(lostName)”, so the text not saved in the tab that showed it was kept as “\(copyPath.name)”.", ofWrittenWork: true)
         Task { await refreshDirectory() }
     }
 

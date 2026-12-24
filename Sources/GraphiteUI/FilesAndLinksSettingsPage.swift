@@ -79,12 +79,12 @@ struct FilesAndLinksSettingsPage: View {
     }
 
     private var stickerSection: some View {
-        StickerSettingsSection(preferences: workspace.preferences.stickers, vaultRoot: workspace.folderAccess?.root, typedFolder: $stickerFolder,
-                               save: saveStickerFolder)
+        StickerSettingsSection(preferences: workspace.preferences.stickers, vaultRoot: workspace.folderAccess?.root,
+                               vaultIdentifier: workspace.currentVaultIdentifier, typedFolder: $stickerFolder, save: saveStickerFolder)
     }
 
     private func saveStickerFolder() {
-        if let refusal = stickerFolder.save(to: workspace.preferences.stickers) { workspace.errorMessage = refusal }
+        if let refusal = stickerFolder.save(to: workspace.preferences.stickers, inVault: workspace.currentVaultIdentifier) { workspace.errorMessage = refusal }
     }
 
     private var fileSection: some View {
@@ -226,7 +226,7 @@ struct FilesAndLinksSettingsPage: View {
     private func loadTypedFolders() {
         loadNewNoteFolder()
         loadAttachmentLocation()
-        stickerFolder.show(workspace.preferences.stickers)
+        stickerFolder.show(workspace.preferences.stickers, inVault: workspace.currentVaultIdentifier)
     }
 
     /// Only a field whose saved value changed is reloaded, so a folder name still being typed survives another setting's

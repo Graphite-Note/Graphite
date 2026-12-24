@@ -5,8 +5,8 @@
  * Description: Folding a note's headings and list items, which is kept on the device and not in the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -29,8 +29,7 @@ extension MarkdownSession {
         let source = text as NSString
         var location = request.textRange?.location
         if location == nil, !request.anchor.isEmpty {
-            // The heading's line: the first heading the outline lists with this anchor.
-            location = HeadingLocator.lineLocation(ofHeadingWithAnchor: request.anchor, in: source)
+            location = HeadingLocator.lineLocation(ofHeadingWithAnchor: request.anchor, occurrence: request.occurrence, in: source)
         }
         guard let location else { return }
         let folded = NoteFolding.foldedRegions(in: NoteFolding.regions(in: text), foldedKeys: foldedKeys)

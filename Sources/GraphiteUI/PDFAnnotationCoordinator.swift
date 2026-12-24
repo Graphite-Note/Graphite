@@ -503,8 +503,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             if !obscured.isNull, !obscured.isEmpty { coveredHeight = pdfView.bounds.intersection(obscured).height } else { awaitsPaletteFrame = true }
         }
         if abs(scrollView.contentInset.bottom - coveredHeight) > 0.5 {
-            scrollView.contentInset.bottom = coveredHeight
-            scrollView.verticalScrollIndicatorInsets.bottom = coveredHeight
+            // Pages that move under a finger that draws would bend its line.
+            let isDrawn = canvasesByPage.values.contains { canvas in [.began, .changed].contains(canvas.drawingGestureRecognizer.state) }
+            scrollView.setBottomInset(coveredHeight, keepsEndInView: !isDrawn)
         }
         return awaitsPaletteFrame
     }
@@ -1452,7 +1453,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// Whether a tap there while reading opens a mark's menu, as marks are made while reading too (`textMarkingItems`). A link
     /// or a note's icon under the mark keeps its tap, a protected PDF is not changed, and a PDF inside a note leaves its taps to the note.
     func offersMarkMenuWhileReading(at viewPoint: CGPoint) -> Bool {
-        guard !isEmbedded, !session.isProtected, noteReading?.note(at: viewPoint) == nil, let (_, page) = markup(at: viewPoint), let pdfView else { return false }
+        guard !isEmbedded, !session.isProtected, noteReading?.note(at: viewPoint) == nil,
+              let (_, page) = markup(at: viewPoint), let pdfView else { return false }
         let pagePoint = pdfView.convert(viewPoint, to: page)
         return !page.annotations.contains { annotation in annotation.type == "Link" && annotation.bounds.contains(pagePoint) }
     }

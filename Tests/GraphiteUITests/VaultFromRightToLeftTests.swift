@@ -93,6 +93,26 @@ final class VaultFromRightToLeftTests: XCTestCase {
         view.subviews.flatMap { subview in ((subview as? Kind).map { found in [found] } ?? []) + descendants(kind, of: subview) }
     }
 
+    /// The library's tiles and the tab overview's cards drew every note from the left.
+    func testANotesPageInTheLibraryStartsFromTheVaultsSide() async throws {
+        func extent(of block: NotePreviewSummary.Block, inVaultFrom side: LayoutDirection) async throws -> ClosedRange<CGFloat> {
+            let summary = NotePreviewSummary(blocks: [block], firstPictureTarget: nil)
+            return try await inkExtent(of: LibraryNotePage(summary: summary, picture: nil, displayScale: 1).environment(\.vaultSide, side))
+        }
+        let numbers: [NotePreviewSummary.Block] = [
+            .heading(level: 1, text: "12"), .paragraph("123"), .listItem(marker: "•", depth: 1, text: "4"), .task(isDone: false, depth: 0, text: "5"), .quote("6")
+        ]
+        for block in numbers {
+            assertAtTheLeft(try await extent(of: block, inVaultFrom: .leftToRight), "\(block)")
+            assertAtTheRight(try await extent(of: block, inVaultFrom: .rightToLeft), "\(block)")
+        }
+        for side in [LayoutDirection.leftToRight, .rightToLeft] {
+            assertAtTheLeft(try await extent(of: .paragraph("Text"), inVaultFrom: side), "A block starts from its first letter's side.")
+            assertAtTheRight(try await extent(of: .paragraph("مرحبا"), inVaultFrom: side), "A block starts from its first letter's side.")
+            assertAtTheLeft(try await extent(of: .code("1 + 2"), inVaultFrom: side), "Code runs from the left.")
+        }
+    }
+
     // MARK: The order of a text without letters
 
     private final class LayoutReceiver {

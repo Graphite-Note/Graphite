@@ -233,6 +233,21 @@ final class ReadingTaskTests: XCTestCase {
         XCTAssertNotNil(ReadingTasks.location(ofTaskStartingAt: 2, status: " ", in: "> - [ ] after the quote marker of a callout"))
     }
 
+    func testATaskIsFoundInTheTextTypedSinceItWasDrawn() throws {
+        let earlier = "- [ ] a\n- [ ] b\n- [ ] a\n"
+        let last = try XCTUnwrap(ReadingTasks.location(ofTaskStartingAt: 16, status: " ", in: earlier))
+        func offset(in later: String) -> Int? { ReadingTasks.location(last, movedFrom: earlier, to: later)?.statusOffset }
+        XCTAssertEqual(offset(in: "- [ ] new\n" + earlier), 29)
+        XCTAssertEqual(offset(in: earlier + "End"), 19)
+        XCTAssertEqual(offset(in: "- [ ] a\n- [ ] b\n- [ ] new\n- [ ] a\n"), 29, "The new task starts as this one does.")
+        XCTAssertEqual(offset(in: "- [ ] a\n- [ ] b\n- [ ] new\n- [ ] a\nEnd\n"), 29)
+        XCTAssertNil(offset(in: "- [ ] a\n- [ ] b\n- [ ] new\n- [ ] a, typed on\n"), "Which of the two it was cannot be told.")
+        XCTAssertEqual(offset(in: "- [ ] a\n- [ ] b\n- [ ] a, typed on\n"), 19)
+        XCTAssertNil(offset(in: "- [ ] a\n- [ ] b\n"), "The task is gone.")
+        XCTAssertNil(offset(in: "- [ ] a\n- [ ] b\n- a\n"))
+        XCTAssertNil(ReadingTasks.location(last, movedFrom: "Another text", to: earlier))
+    }
+
     // MARK: Parts of an embedded note
 
     func testEmbeddedPartsKnowWhereTheyStartInTheNote() {

@@ -147,18 +147,6 @@
       return nil
     }
 
-    func reconcileRange(_ range: TextRange, from other: any TextLayoutCollection) -> TextRange? {
-      guard
-        layouts.count == other.layouts.count,
-        let start = reconcilePosition(range.start, from: other),
-        let end = reconcilePosition(range.end, from: other)
-      else {
-        return nil
-      }
-
-      return TextRange(start: start, end: end)
-    }
-
     @available(macOS 10.0, *)
     @available(iOS, unavailable)
     @available(visionOS, unavailable)
@@ -294,18 +282,6 @@
       }
 
       return end
-    }
-  }
-
-  extension TextLayoutCollection {
-    fileprivate func reconcilePosition(
-      _ position: TextPosition,
-      from other: any TextLayoutCollection
-    ) -> TextPosition? {
-      self.position(
-        at: position.indexPath.layout,
-        localCharacterIndex: other.localCharacterIndex(at: position)
-      )
     }
   }
 #endif

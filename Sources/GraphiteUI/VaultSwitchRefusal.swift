@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.4
- * Date: 23/12/2026
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -71,6 +71,6 @@ extension WorkspaceModel {
             if let problem, settingsSheetWatch?.show(problem) == true { return }
             #endif
         }
-        errorMessage = problem
+        if let problem { errorMessage = problem } // Nil would dismiss the message shown.
     }
 }

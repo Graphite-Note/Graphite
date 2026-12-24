@@ -153,7 +153,8 @@ struct CanvasPane: View {
                              runsFromRightToLeft: workspace.vaultSettings.runsFromRightToLeft,
                              colorsEnabled: preferences.isEnabled(.colors),
                              paletteHexByName: Dictionary(preferences.colorPalette.map { color in (color.name, color.hex) }, uniquingKeysWith: { firstHex, _ in firstHex }),
-                             showsProperties: false, textSize: GraphitePreferences.noteTextSize(Double(workspace.noteBaseFontSize), for: dynamicTypeSize), drawingVersion: workspace.drawingVersion, indexVersion: workspace.indexVersion)
+                             showsProperties: false, textSize: GraphitePreferences.noteTextSize(Double(workspace.noteBaseFontSize), for: dynamicTypeSize), drawingVersion: workspace.drawingVersion,
+                             embeddedFileChangeCounts: workspace.embeddedFileChanges.counts, indexVersion: workspace.indexVersion)
     }
 
     /// Opens a file a card shows. This canvas's tab is focused first, so the file opens

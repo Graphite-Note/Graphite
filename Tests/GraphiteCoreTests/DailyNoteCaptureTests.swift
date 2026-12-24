@@ -6,8 +6,8 @@
  *              note made first from the template, the Daily Notes folder and name format, and a note that changed meanwhile.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -32,6 +32,15 @@ final class DailyNoteCaptureTests: XCTestCase {
         XCTAssertEqual(DailyNoteCapture.line(for: "Call the library", at: date, timeFormat: "HH:mm", timeZone: timeZone), "- 14:32 Call the library")
         XCTAssertEqual(DailyNoteCapture.line(for: "Call the library", at: date, timeFormat: "h:mm a", timeZone: timeZone), "- 2:32 pm Call the library")
         XCTAssertEqual(DailyNoteCapture.line(for: "  Trimmed \n", at: date, timeFormat: "HH:mm", timeZone: timeZone), "- 14:32 Trimmed")
+    }
+
+    func testATypedTaskStaysATaskWithTheTimeAfterItsCheckbox() {
+        func line(_ text: String) -> String? { DailyNoteCapture.line(for: text, at: date, timeFormat: "HH:mm", timeZone: timeZone) }
+        XCTAssertEqual(line("- [ ] Buy milk"), "- [ ] 14:32 Buy milk")
+        XCTAssertEqual(line("[ ] Buy milk\nand bread"), "- [ ] 14:32 Buy milk\n  and bread")
+        XCTAssertEqual(line("* [x] Paid"), "- [x] 14:32 Paid")
+        XCTAssertEqual(line("[x](Paid.md) again"), "- 14:32 [x](Paid.md) again", "A link is no checkbox.")
+        XCTAssertEqual(line("[1] as cited"), "- 14:32 [1] as cited")
     }
 
     func testAnEmptyTextMakesNoLine() {

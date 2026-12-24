@@ -6,8 +6,8 @@
  *              or another page of the same PDF, and shows a PDF whose file arrived or changed after it was opened.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -145,6 +145,34 @@ final class EmbeddedPDFViewerLocationChangeTests: XCTestCase {
 
         try await waitUntil("the second PDF is shown") { !sessions.otherSessions(showing: secondLocation, besides: probe).isEmpty }
         try await waitUntil("the first PDF is released") { sessions.otherSessions(showing: firstLocation, besides: probe).isEmpty }
+    }
+
+    /// The embed goes along with a PDF that another app moved, since the last highlight is saved there. The note still names
+    /// the old place: a PDF exported there later never showed, and annotating went into the moved one.
+    func testAPDFPutWhereAMovedOneWasIsShown() async throws {
+        let location = try makePDF(named: "Slides.pdf"), newLocation = directory.appendingPathComponent("Lecture.pdf")
+        let sessions = EmbeddedPDFSessions()
+        let place = EmbeddedPDFPlace(location: location)
+        let probe = try await PDFSession.open(location)
+        show(EmbeddedPDFPlaceHost(place: place, sessions: sessions))
+        try await waitUntil("the PDF is shown") { !sessions.otherSessions(showing: location, besides: probe).isEmpty }
+        let shownSession = try XCTUnwrap(sessions.otherSessions(showing: location, besides: probe).first)
+        try shownSession.apply(.rotate(page: 0, clockwise: true))
+        try FileManager.default.moveItem(at: location, to: newLocation)
+        let isSavedThere = await shownSession.saveChanges(inFileMovedTo: newLocation)
+        XCTAssertTrue(isSavedThere)
+
+        place.fileVersion += 1
+        try await waitUntil("the viewer was told of the move") { place.toldFileVersion == place.fileVersion }
+        XCTAssertTrue(sessions.otherSessions(showing: newLocation, besides: probe).first === shownSession, "Nothing is at the old place.")
+        try shownSession.apply(.rotate(page: 1, clockwise: true))
+        _ = try makePDF(named: "Slides.pdf", pageCount: 3)
+        place.fileVersion += 1
+
+        try await waitUntil("the PDF at the old place is shown") { sessions.otherSessions(showing: location, besides: probe).first?.pageCount == 3 }
+        try await waitUntil("the moved PDF is released") { sessions.otherSessions(showing: newLocation, besides: probe).isEmpty }
+        let movedPDF = try XCTUnwrap(PDFDocument(url: newLocation))
+        XCTAssertEqual((0..<movedPDF.pageCount).map { pageIndex in movedPDF.page(at: pageIndex)?.rotation }, [90, 90], "What was changed in it is saved.")
     }
 
     /// Two embeds of one PDF at different pages: with the first taken out of the note, the second takes its row. Its page

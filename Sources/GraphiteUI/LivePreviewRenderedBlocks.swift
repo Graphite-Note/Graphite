@@ -455,15 +455,34 @@ final class LivePreviewRenderedBlocks {
     }
 
     /// Moves the edited table's start through a character edit: an edit before it shifts it,
-    /// one at or after its start (the table's own cells) leaves it. An edit over its start
-    /// leaves it where that edit begins.
-    func moveBlockEditedInItsView(through edit: CharacterEdit) {
+    /// one at or after its start (the table's own cells) leaves it. An edit over one of its ends, as a replacement of a word
+    /// all over the note or a table taken out is, is looked at in `source`, the text after it, with `entries`, the blocks
+    /// before it. Once the table is gone, its editor finds no other table to write into, and its view leaves with the next blocks.
+    func moveBlockEditedInItsView(through edit: CharacterEdit, in source: NSString, blocksBefore entries: [LivePreviewBlockEntry]) {
         guard let edited = blockEditedInItsView else { return }
         let replacedRange = edit.replacedRange
-        guard replacedRange.location < edited.location else { return }
-        let location = NSMaxRange(replacedRange) <= edited.location ? edited.location + edit.changeInLength : replacedRange.location
-        blockEditedInItsView = (edited.key, location, edited.owner)
+        if let table = entries.first(where: { entry in entry.range.location == edited.location && entry.block.kind.editsTablesInItsView }),
+           edit.canMoveOtherTables(to: table.range, in: source) {
+            let location = Self.location(ofTable: table, among: entries, in: source) ?? Self.locationOfTableTakenOut
+            blockEditedInItsView = (edited.key, location, edited.owner)
+        } else if NSMaxRange(replacedRange) <= edited.location, replacedRange.location < edited.location {
+            blockEditedInItsView = (edited.key, edited.location + edit.changeInLength, edited.owner)
+        } else if replacedRange.location < edited.location {
+            blockEditedInItsView = (edited.key, replacedRange.location, edited.owner)
+        }
     }
+
+    /// Where `table`, one of `entries`, the blocks before an edit, is in `source`, the text after it. Nil once it is gone.
+    private static func location(ofTable table: LivePreviewBlockEntry, among entries: [LivePreviewBlockEntry], in source: NSString) -> Int? {
+        let tablesBefore = entries.filter { entry in entry.block.kind.editsTablesInItsView }
+        let tablesNow = LivePreviewBlockScanner.blocks(in: source).filter { block in block.kind.editsTablesInItsView }
+        return tablesBefore.firstIndex { entry in entry.range.location == table.range.location }
+            .flatMap { index in MarkdownTable.index(ofTable: index, in: tablesBefore.map(\.block.sourceLines), after: tablesNow.map(\.sourceLines)) }
+            .map { index in tablesNow[index].range.location }
+    }
+
+    /// The place kept for an edited table that is gone: no table is there, and no edit moves it.
+    private static let locationOfTableTakenOut = -1
 
     private var editingInViewGeneration = 0
     private static let editingInViewReleaseDelay: TimeInterval = 0.5
@@ -472,7 +491,7 @@ final class LivePreviewRenderedBlocks {
     /// edit gives it a new key and an identical table can then have the key it had; else by
     /// its key.
     func entryEditedInItsView(by owner: ObjectIdentifier, in entries: [LivePreviewBlockEntry]) -> LivePreviewBlockEntry? {
-        guard let edited = blockEditedInItsView, edited.owner == owner else { return nil }
+        guard let edited = blockEditedInItsView, edited.owner == owner, edited.location != Self.locationOfTableTakenOut else { return nil }
         return entries.first { entry in entry.range.location == edited.location && entry.block.kind.editsTablesInItsView }
             ?? entries.first { entry in entry.key == edited.key }
     }
@@ -573,6 +592,7 @@ final class LivePreviewRenderedBlocks {
             if placedView.superview !== textView { textView.addRenderedBlockView(placedView) }
             return true
         }
+        LivePreviewTableEditor.tablesMoved(in: textView)
         placement.isMissingBlock = !placement.keysAwaitingLayout.isEmpty
             || Self.hasBlock(of: concealedEntries, in: viewportRange, contentManager: contentManager, besides: placement.keysInUse)
         return placement

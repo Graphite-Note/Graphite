@@ -297,7 +297,8 @@ public enum BlockHandleEditing {
 
     /// Headings with their sections, as folding finds them, and thematic breaks, outside code. The `---` under a line of
     /// text is no rule: it makes that line a heading, and is no place to drop a block above.
-    private static func headingsAndRules(in source: NSString) -> [HandleBlock] {
+    private static func headingsAndRules(in text: NSString) -> [HandleBlock] {
+        let source = FormulaFences.hidden(in: text as String) as NSString
         var blocks: [HandleBlock] = []
         var fences = CodeFenceTracker()
         var headingStarts: [(location: Int, level: Int)] = []

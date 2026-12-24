@@ -31,6 +31,7 @@ final class LivePreviewCalloutTableEditors {
 
     /// The table's lines without their quote markers, read once per change of the callout.
     func tableSource(at tableIndex: Int, inCallout calloutSource: String) -> String? {
+        if let memo = tableSourcesMemo, memo.calloutSource != calloutSource { followEditedTable(from: memo.calloutSource, to: calloutSource) }
         if tableSourcesMemo?.calloutSource != calloutSource { tableSourcesMemo = (calloutSource, [:]) }
         if let known = tableSourcesMemo?.tableSources[tableIndex] { return known }
         let source = CalloutTables.tableSource(at: tableIndex, inCallout: calloutSource)
@@ -38,12 +39,33 @@ final class LivePreviewCalloutTableEditors {
         return source
     }
 
-    /// What the table at `tableIndex` edits the note with: the callout's own editing, each of the
+    /// The editor of the table being typed in goes with its table when another place put one in above it or took one out,
+    /// and closes when its own is gone: it would write into the table that has its number now.
+    private func followEditedTable(from earlierCallout: String, to callout: String) {
+        guard let index = editors.firstIndex(where: { editor in editor.editingCell != nil }) else { return }
+        let editor = editors[index]
+        // Its own edit can have been written since the callout was drawn: then its table is the one with the text it wrote,
+        // unless another is just like it.
+        let writtenIndices = CalloutTables.tableSources(inCallout: callout).enumerated()
+            .filter { table in editor.isWritten(as: table.element) }.map(\.offset)
+        let laterIndex = writtenIndices.count == 1 ? writtenIndices[0]
+            : CalloutTables.index(ofTable: index, inCallout: earlierCallout, after: callout) ?? writtenIndices.first
+        guard laterIndex != index else { return }
+        editors[index] = LivePreviewTableEditor()
+        guard let laterIndex else { return editor.tableWasTakenOut() }
+        _ = self.editor(at: laterIndex)
+        editors[laterIndex] = editor
+    }
+
+    /// What the table at `tableIndex` of `drawnCallout` edits the note with: the callout's own editing, each of the
     /// table's edits run on its lines with their quote markers taken off and put back.
-    static func sourceEditing(forTableAt tableIndex: Int, of calloutEditing: RenderedBlockSourceEditing) -> RenderedBlockSourceEditing {
+    static func sourceEditing(forTableAt tableIndex: Int, in drawnCallout: String,
+                              of calloutEditing: RenderedBlockSourceEditing) -> RenderedBlockSourceEditing {
         RenderedBlockSourceEditing(replaceSource: { editor, transform in
             calloutEditing.replaceSource(editor) { calloutSource in
-                CalloutTables.editingTable(at: tableIndex, inCallout: calloutSource, using: transform)
+                // The note can have a newer callout than the one drawn.
+                guard let tableIndex = CalloutTables.index(ofTable: tableIndex, inCallout: drawnCallout, after: calloutSource) else { return nil }
+                return CalloutTables.editingTable(at: tableIndex, inCallout: calloutSource, using: transform)
             }
         }, setIsEditingInView: calloutEditing.setIsEditingInView, setDraftCommit: calloutEditing.setDraftCommit,
            offerCellCommands: calloutEditing.offerCellCommands,
@@ -88,7 +110,7 @@ struct LivePreviewCalloutTableEditing {
               let tableSource = editors.tableSource(at: tableIndex, inCallout: calloutSource) else { return nil }
         let editor = editors.editor(at: tableIndex)
         editor.update(source: tableSource, textSize: textSize,
-                      sourceEditing: LivePreviewCalloutTableEditors.sourceEditing(forTableAt: tableIndex, of: sourceEditing))
+                      sourceEditing: LivePreviewCalloutTableEditors.sourceEditing(forTableAt: tableIndex, in: calloutSource, of: sourceEditing))
         return editor
     }
 }

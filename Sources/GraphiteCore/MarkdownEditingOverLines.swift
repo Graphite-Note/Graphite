@@ -6,7 +6,7 @@
  *              its own markers, after its list, quote or heading marker, since inline markup ends with its paragraph.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.7
  * Date: 24/12/2026
  */
 
@@ -86,6 +86,115 @@ extension MarkdownEditing {
 
     // MARK: Comments
 
+    /// Comment on a selection of several lines, with each code block and formula it cuts taken in whole: a `%%` in one is code,
+    /// and the other marker alone would hide the note from there on. It starts after the note's properties, which hold no
+    /// comment. Beside code the markers get lines of their own: "%%```" opens no code, and its last line would then make code
+    /// of the text below. Nil when `togglingWrap` can put the markers right around the selection, as inside one block.
+    static func commentAroundBlocks(of selection: NSRange, in text: NSString) -> MarkdownTextEdit? {
+        guard NSMaxRange(selection) <= text.length, text.substring(with: selection).contains(where: \.isNewline) else { return nil }
+        var start = selection.location, end = NSMaxRange(selection)
+        if let propertiesEnd = frontmatterEnd(in: text), start < propertiesEnd {
+            guard end > propertiesEnd else { return nil }
+            start = propertiesEnd
+        }
+        let blocks = codeBlocksAndFormulas(in: text)
+        for block in blocks {
+            if block.start < start, end < block.end { return nil }
+            if start == block.end, end > block.nextLineStart { start = block.nextLineStart }
+            if end == block.start, start < block.lineBeforeEnd { end = block.lineBeforeEnd }
+            if start > block.start, start < block.end { start = block.start }
+            if end > block.start, end < block.end { end = block.end }
+            // The line breaks beside it are the markers' own.
+            if start >= block.lineBeforeEnd, start < block.start, end > block.start { start = block.start }
+            if end > block.end, end <= block.nextLineStart, start < block.end { end = block.end }
+        }
+        guard start < end else { return nil }
+        let content = NSRange(location: start, length: end - start)
+        let code = blocks.filter(\.readsAsCode)
+        let startsWithCode = code.contains { block in block.start == start }, endsWithCode = code.contains { block in block.end == end }
+        guard content != selection || startsWithCode || endsWithCode else { return nil }
+        // Comments in it join the one made; a `%%` that is none, as in code, would end it.
+        let commented = textOf(content, in: text, without: markersOfPhrases("%%", in: content, of: text))
+        guard !commented.contains("%%") else {
+            return MarkdownTextEdit(range: NSRange(location: selection.location, length: 0), replacement: "", selectionAfter: selection)
+        }
+        let lineBreak = commented.contains("\r\n") ? "\r\n" : "\n"
+        let opening = "%%" + (startsWithCode ? lineBreak : ""), closing = (endsWithCode ? lineBreak : "") + "%%"
+        return MarkdownTextEdit(range: content, replacement: opening + commented + closing,
+                                selectionAfter: NSRange(location: start + opening.utf16.count, length: commented.utf16.count))
+    }
+
+    /// The text of `comment` without its markers, and without the line breaks that keep them off the first and last line of
+    /// code, as `commentAroundBlocks` writes them.
+    static func contentOfComment(_ comment: NSRange, in text: NSString) -> NSRange {
+        let markerLength = 2
+        var start = comment.location + markerLength
+        var end = max(NSMaxRange(comment) - markerLength, start)
+        func isFence(_ line: String) -> Bool {
+            MarkdownFenceSyntax.opening(MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: .max).content) != nil
+        }
+        func endsLine(_ location: Int) -> Bool { text.character(at: location) == 0x0A || text.character(at: location) == 0x0D }
+        // Read by itself: in the note the last line goes on with the closing marker.
+        let content = text.substring(with: NSRange(location: start, length: end - start)) as NSString
+        let lines = lineContents(in: content, range: NSRange(location: 0, length: content.length))
+        guard lines.count > 2 else { return NSRange(location: start, length: end - start) }
+        let isAfterLineBreak = comment.location == 0 || endsLine(comment.location - 1)
+        let isBeforeLineBreak = NSMaxRange(comment) == text.length || endsLine(NSMaxRange(comment))
+        // Code starts with a list marker too, and code that nothing closes ends with a line that is no fence.
+        let code = codeBlocksAndFormulas(in: content).filter(\.readsAsCode)
+        if isAfterLineBreak, lines[0].content.isEmpty, isFence(lines[1].content) || code.first?.start == lines[0].ending.utf16.count {
+            start += lines[0].ending.utf16.count
+        }
+        if isBeforeLineBreak, let last = lines.last, !last.ending.isEmpty,
+           isFence(last.content) || code.last?.end == content.length - last.ending.utf16.count { end -= last.ending.utf16.count }
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// Whole lines of code or of a formula: from the start of the first to the end of the last one's text.
+    private struct LineBlock {
+        let start: Int
+        let end: Int
+        /// Code, or a formula one of whose lines looks like a fence, which opens code once a marker stands before its `$$`.
+        let readsAsCode: Bool
+        /// Where the text of the line above ends, and where the line below starts; the block's own ends where there is none.
+        let lineBeforeEnd: Int
+        let nextLineStart: Int
+    }
+
+    /// The fenced code and the display formulas of a note, in order.
+    private static func codeBlocksAndFormulas(in text: NSString) -> [LineBlock] {
+        let lines = lineContents(in: text, range: NSRange(location: 0, length: text.length))
+        let formulas = DisplayMathLines(lines.map(\.content))
+        var fenceTracker = CodeFenceTracker()
+        var blockLines: [(lines: ClosedRange<Int>, readsAsCode: Bool)] = []
+        var lineIndex = 0
+        while lineIndex < lines.count {
+            let firstIndex = lineIndex
+            if fenceTracker.isCodeLine(quotedLine: lines[lineIndex].content) {
+                while fenceTracker.isInsideFence, lineIndex + 1 < lines.count, fenceTracker.isCodeLine(quotedLine: lines[lineIndex + 1].content) {
+                    lineIndex += 1
+                }
+                blockLines.append((firstIndex...lineIndex, true))
+            } else if let formula = formulas.opening(at: lineIndex) {
+                let formulaLines = lineIndex...formula.lastLineIndex
+                blockLines.append((formulaLines, lines[formulaLines].contains { line in
+                    MarkdownFenceSyntax.opening(MarkdownQuoteSyntax.markersAndTrimmedContent(of: line.content, maximumDepth: .max).content) != nil
+                }))
+                lineIndex = formula.lastLineIndex
+            }
+            lineIndex += 1
+        }
+        var lineStarts = [0]
+        for line in lines { lineStarts.append(lineStarts[lineStarts.count - 1] + (line.content + line.ending).utf16.count) }
+        func contentEnd(ofLineAt index: Int) -> Int { lineStarts[index] + lines[index].content.utf16.count }
+        return blockLines.map { block, readsAsCode in
+            let start = lineStarts[block.lowerBound], end = contentEnd(ofLineAt: block.upperBound)
+            return LineBlock(start: start, end: end, readsAsCode: readsAsCode,
+                             lineBeforeEnd: block.lowerBound > 0 ? contentEnd(ofLineAt: block.lowerBound - 1) : start,
+                             nextLineStart: block.upperBound + 1 < lines.count ? lineStarts[block.upperBound + 1] : end)
+        }
+    }
+
     /// Comment on a selection the note's comments touch: the markers of the comment it is, or is the text of, go, over several
     /// lines and with spaces at its ends too. Between two comments the selection becomes a third, as their markers beside it
     /// are not its own. Nil elsewhere.
@@ -94,8 +203,10 @@ extension MarkdownEditing {
         let marker = "%%", markerLength = marker.utf16.count
         let comments = ObsidianComments.commentRanges(inNoteText: text as String)
         let withMarkers = NSRange(location: selection.location - markerLength, length: selection.length + 2 * markerLength)
-        if let comment = comments.first(where: { comment in comment == selection || comment == withMarkers }) {
-            let content = NSRange(location: comment.location + markerLength, length: max(comment.length - 2 * markerLength, 0))
+        if let comment = comments.first(where: { comment in
+            comment == selection || comment == withMarkers || comment.location < selection.location && contentOfComment(comment, in: text) == selection
+        }) {
+            let content = contentOfComment(comment, in: text)
             return MarkdownTextEdit(range: comment, replacement: text.substring(with: content),
                                     selectionAfter: NSRange(location: comment.location, length: content.length))
         }

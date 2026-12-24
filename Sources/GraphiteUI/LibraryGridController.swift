@@ -86,8 +86,9 @@ final class LibraryGridController: NSObject {
             layout.estimatedTileHeight = newMetrics.singleLineTileHeight
             layout.measureAgain()
         }
+        let startsAtTheRight = newInputs.isRightToLeft || newInputs.vaultSide == .rightToLeft
         newInputs.library.drawNotePages(for: LibraryNotePageAppearance(pixelHeight: Int((sizing.artworkHeight * sizing.displayScale).rounded()),
-                                                                       accentColor: newAccentColor, isRightToLeft: newInputs.isRightToLeft))
+                                                                       accentColor: newAccentColor, isRightToLeft: startsAtTheRight))
         layout.minimumTileWidth = newInputs.minimumTileWidth
         layout.columnsBesideFold = newInputs.columnsBesideFold
         layout.isRightToLeft = newInputs.isRightToLeft

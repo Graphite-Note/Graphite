@@ -6,7 +6,7 @@
  *              menu gets, and the edit of the note each one makes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -28,12 +28,21 @@ struct ReadingSelectionEditing {
 @MainActor
 final class ReadingSelectionFormatting {
     private var editing: ReadingSelectionEditing?
-    /// Where each of the note's own top-level blocks starts in its text, by block.
+    /// The text the blocks shown were drawn from, and where each of the note's own top-level blocks starts in it, by block.
+    private var shownNoteText = ""
     private var blockOffsets: [String: Int] = [:]
 
-    func update(editing: ReadingSelectionEditing?, blockOffsets: [String: Int]) {
+    /// A block in the text it was drawn from. A menu keeps it: once the note is drawn again, the block's identifier is
+    /// another block's.
+    private struct ShownBlock {
+        let range: NSRange
+        let noteText: String
+    }
+
+    func update(editing: ReadingSelectionEditing?, blockOffsets: [String: Int], shownNoteText: String) {
         self.editing = editing
         self.blockOffsets = blockOffsets
+        self.shownNoteText = shownNoteText
     }
 
     /// The entries for a selection in a block: Highlight in the colour chosen last, the colours, and Format. None where the
@@ -41,10 +50,10 @@ final class ReadingSelectionFormatting {
     /// `endSelection` runs once the note is changed: a selection would hide the colour.
     func entries(for shownText: ReadingSelectionSource.ShownText, inBlock blockIdentifier: String,
                  endSelection: @escaping @MainActor () -> Void = {}) -> [EditorContextMenuEntry] {
-        guard let editing, let range = sourceRange(of: shownText, inBlock: blockIdentifier, of: editing) else { return [] }
-        let run: @MainActor (EditorCommand) -> Void = { [weak self] command in
+        guard let editing, let block = shownBlock(blockIdentifier), let range = Self.sourceRange(of: shownText, in: block, of: editing) else { return [] }
+        let run: @MainActor (EditorCommand) -> Void = { command in
             // Found again: the note may have changed while the menu was open.
-            guard let range = self?.sourceRange(of: shownText, inBlock: blockIdentifier, of: editing) else { return }
+            guard let range = Self.sourceRange(of: shownText, in: block, of: editing) else { return }
             editing.format(command, range)
             endSelection()
         }
@@ -66,12 +75,39 @@ final class ReadingSelectionFormatting {
         ]
     }
 
-    private func sourceRange(of shownText: ReadingSelectionSource.ShownText, inBlock blockIdentifier: String, of editing: ReadingSelectionEditing) -> NSRange? {
+    private func shownBlock(_ blockIdentifier: String) -> ShownBlock? {
         guard let start = blockOffsets[blockIdentifier] else { return nil }
+        let length = shownNoteText.utf16.count
+        let end = min(blockOffsets.values.filter { offset in offset > start }.min() ?? length, length)
+        return start < end ? ShownBlock(range: NSRange(location: start, length: end - start), noteText: shownNoteText) : nil
+    }
+
+    private static func sourceRange(of shownText: ReadingSelectionSource.ShownText, in block: ShownBlock, of editing: ReadingSelectionEditing) -> NSRange? {
         let text = editing.noteText() as NSString
-        let end = blockOffsets.values.filter { offset in offset > start }.min() ?? text.length
-        guard start < min(end, text.length) else { return nil }
-        return ReadingSelectionSource.range(of: shownText, inBlock: NSRange(location: start, length: min(end, text.length) - start), of: text)
+        guard let range = range(of: block, in: text) else { return nil }
+        return ReadingSelectionSource.range(of: shownText, inBlock: range, of: text)
+    }
+
+    /// Where the block is in the note as it is now, which another window or another app may have changed since it was
+    /// drawn: the text from the block on is still the note's end, the text up to its end still the note's start, or the
+    /// change is within the block. Nil when the note changed both above and below it, until it is drawn again.
+    private static func range(of block: ShownBlock, in text: NSString) -> NSRange? {
+        let shownText = block.noteText as NSString, start = block.range.location, end = NSMaxRange(block.range)
+        let addedLength = text.length - shownText.length
+        func startsAsShown(upTo offset: Int) -> Bool {
+            guard offset <= text.length else { return false }
+            return text.compare(shownText.substring(to: offset), options: .literal, range: NSRange(location: 0, length: offset)) == .orderedSame
+        }
+        func endsAsShown(from offset: Int) -> Bool {
+            let length = shownText.length - offset
+            guard length <= text.length else { return false }
+            let lastPart = NSRange(location: text.length - length, length: length)
+            return text.compare(shownText.substring(from: offset), options: .literal, range: lastPart) == .orderedSame
+        }
+        if endsAsShown(from: start) { return NSRange(location: start + addedLength, length: block.range.length) }
+        if startsAsShown(upTo: end) { return block.range }
+        guard block.range.length + addedLength > 0, startsAsShown(upTo: start), endsAsShown(from: end) else { return nil }
+        return NSRange(location: start, length: block.range.length + addedLength)
     }
 }
 

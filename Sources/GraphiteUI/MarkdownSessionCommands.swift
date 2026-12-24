@@ -44,7 +44,12 @@ extension MarkdownSession {
     /// a whole: the editor on screen takes only what differs, in its text storage rather than through UIKit's text input
     /// (which turns `---` into a dash on a text view without the keyboard), keeps its scroll place, and on iOS records
     /// the change as one undo step (`NativeMarkdownEditor.Coordinator.replaceText`).
+    ///
+    /// Only properties the panel can show are written over. A field left as its row goes, because the YAML is being typed in
+    /// another window or came from another device, would otherwise write the whole older list over it.
     func replaceProperties(_ properties: [NoteProperty]) {
+        let frontmatter = (text as NSString).substring(to: FrontmatterLocator.length(in: text as NSString))
+        guard !frontmatter.isEmpty, !ReadingUnreadableProperties.isUnreadable(frontmatter: frontmatter) else { return }
         // The same properties in another order (a drag, Move Up) move their lines whole, comments and spellings kept.
         if let rearranged = NoteFrontmatterArrangement.rearranged(text, toOrderOf: properties, declaredTypes: declaredPropertyTypes) {
             text = rearranged

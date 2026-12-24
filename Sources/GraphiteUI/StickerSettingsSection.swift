@@ -19,22 +19,22 @@ struct TypedStickerFolder: Equatable {
     /// The folder the text was filled in with: a text still equal to it was not typed, and saves nothing.
     private var folderShown = ""
 
-    /// Shows the folder in use.
-    @MainActor mutating func show(_ preferences: StickerPreferences) {
-        folderShown = preferences.shownFolder
+    /// Shows the folder in use in the vault whose settings are open.
+    @MainActor mutating func show(_ preferences: StickerPreferences, inVault vaultIdentifier: UUID? = nil) {
+        folderShown = preferences.shownFolder(inVault: vaultIdentifier)
         text = folderShown
     }
 
     /// Shows a folder chosen elsewhere, as in another window's Settings; a name still being typed stays.
-    @MainActor mutating func follow(_ preferences: StickerPreferences) {
-        if text == folderShown { show(preferences) }
+    @MainActor mutating func follow(_ preferences: StickerPreferences, inVault vaultIdentifier: UUID? = nil) {
+        if text == folderShown { show(preferences, inVault: vaultIdentifier) }
     }
 
     /// Keeps what was typed. The answer says why a text that names no folder of the vault was refused, once.
-    @MainActor mutating func save(to preferences: StickerPreferences) -> String? {
+    @MainActor mutating func save(to preferences: StickerPreferences, inVault vaultIdentifier: UUID? = nil) -> String? {
         guard text != folderShown else { return nil }
-        let refusedText = preferences.chooseFolder(typed: text) ? nil : text.trimmingCharacters(in: .whitespacesAndNewlines)
-        show(preferences)
+        let refusedText = preferences.chooseFolder(typed: text, inVault: vaultIdentifier) ? nil : text.trimmingCharacters(in: .whitespacesAndNewlines)
+        show(preferences, inVault: vaultIdentifier)
         return refusedText.map { text in "“\(text)” is not a folder inside this vault. Stickers are still kept in “\(folderShown)”." }
     }
 }
@@ -43,6 +43,7 @@ struct TypedStickerFolder: Equatable {
 struct StickerSettingsSection: View {
     let preferences: StickerPreferences
     let vaultRoot: URL?
+    let vaultIdentifier: UUID?
     @Binding var typedFolder: TypedStickerFolder
     /// Keeps the typed folder on Return; the page does as it closes.
     let save: () -> Void
@@ -50,9 +51,9 @@ struct StickerSettingsSection: View {
     var body: some View {
         Section {
             if SettingsDevice.current == .phone {
-                SettingsFolderRow(title: "Folder", folder: preferences.folder.rawValue, vaultRoot: vaultRoot) { folder in
+                SettingsFolderRow(title: "Folder", folder: preferences.folder(inVault: vaultIdentifier).rawValue, vaultRoot: vaultRoot) { folder in
                     // The phone's vault folder is an empty path, which typed would mean no choice.
-                    _ = preferences.chooseFolder(typed: folder.isEmpty ? "/" : folder) // A folder of the vault is always one.
+                    _ = preferences.chooseFolder(typed: folder.isEmpty ? "/" : folder, inVault: vaultIdentifier) // A folder of the vault is always one.
                 }
             } else {
                 TextField("Folder path, for example Stickers", text: $typedFolder.text)
@@ -61,7 +62,9 @@ struct StickerSettingsSection: View {
                     .textInputAutocapitalization(.never)
                     #endif
                     .onSubmit(save)
-                    .onChange(of: preferences.shownFolder, initial: true) { typedFolder.follow(preferences) }
+                    .onChange(of: preferences.shownFolder(inVault: vaultIdentifier), initial: true) {
+                        typedFolder.follow(preferences, inVault: vaultIdentifier)
+                    }
             }
         } header: {
             Text("Stickers")

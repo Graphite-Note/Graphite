@@ -17,8 +17,8 @@ struct AttachCommand: Sendable {
         graphite attach <file> --to <note> [options]
 
         Copies a picture, drawing, PDF or other file into the folder the vault's settings give the note's attachments, under a
-        name nothing has yet, and embeds it in the note as the settings say (Wikilink or Markdown, shortest or full path). A
-        drawing keeps its editing data.
+        name no file of the vault has yet, and embeds it in the note as the settings say (Wikilink or Markdown, shortest or
+        full path). A drawing keeps its editing data.
 
           --to <note>                 The note, which has to exist.
           --name <name>               Another name for the copy, without its extension.
@@ -107,10 +107,22 @@ struct AttachCommand: Sendable {
         let settings = try await settings(of: vault, store: store)
         let resolver = AttachmentResolver()
         let directory = try resolver.directory(for: settings.attachmentLocation, note: note)
-        let path = try await store.uniquePath(directory: directory, stem: stem, extension: source.pathExtension)
-        let foldedName = WikiLinkResolver.caseFoldedKey(path.name)
-        let isNameUnique = !vault.walk.files.contains { file in WikiLinkResolver.caseFoldedKey(file.name) == foldedName }
-        return Attachment(data: data, path: path, embed: resolver.embed(attachment: path, note: note, settings: settings, isNameUniqueInVault: isNameUnique))
+        let path = try await freePath(in: directory, stem: stem, fileExtension: source.pathExtension, vault: vault, store: store)
+        return Attachment(data: data, path: path, embed: resolver.embed(attachment: path, note: note, settings: settings, isNameUniqueInVault: true))
+    }
+
+    /// The copy's path: `stem`, with a number when any file of the vault has the name. `![[Plot.png]]` in an older note means
+    /// the closest file of that name, so a second one could show there. Graphite asks its index whether a link would go over
+    /// to the new file; the command reads no notes, and numbers every name that is taken anywhere.
+    private func freePath(in directory: VaultPath, stem: String, fileExtension: String, vault: OpenVault, store: VaultStore) async throws -> VaultPath {
+        let takenNames = Set(vault.walk.files.map { file in WikiLinkResolver.caseFoldedKey(file.name) })
+        var path = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension)
+        var number = 1
+        while takenNames.contains(WikiLinkResolver.caseFoldedKey(path.name)) {
+            path = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension, firstNumber: number)
+            number += 1
+        }
+        return path
     }
 
     /// The vault's settings, which decide the folder and the link. They are not guessed when their file is there and cannot be read.

@@ -45,4 +45,19 @@ final class ReadingViewBuilderEmbeddedNoteSizeTests: XCTestCase {
         let embedded = try await embeddedBodies(ofNoteWithBytes: NotePreviewDocument.maximumEmbeddedNoteBytes + 1)
         XCTAssertEqual(embedded.transclusionBodies, 0)
     }
+
+    /// A heading typed in the embedded note gave each block below the embed another identifier, and so a new view: a video
+    /// playing there began again.
+    func testTheBlocksBelowAnEmbeddedNoteKeepTheirIdentifiersWhenItGrows() async throws {
+        var identifiers: [[String]] = []
+        for text in ["One.\n", "One.\n\n# New\n\nTwo.\n\n$$\nx\n$$\n"] {
+            try Data(text.utf8).write(to: vault.appendingPathComponent("Log.md"))
+            let build = try await ReadingViewBuilder().build(source: "Top\n\n![[Log]]\n\n# Below\n\n![[Log]]\n\nEnd\n", note: try VaultPath("Note.md"), root: vault,
+                                                             index: index, configuration: ReadingConfiguration())
+            identifiers.append(build.blocks.map(\.id))
+            let all = build.blocks.flatMap { block in if case .transclusion(_, _, _, let body) = block { [block.id] + body.map(\.id) } else { [block.id] } }
+            XCTAssertEqual(Set(all).count, all.count, "Every block has its own.")
+        }
+        XCTAssertEqual(identifiers[0], identifiers[1])
+    }
 }

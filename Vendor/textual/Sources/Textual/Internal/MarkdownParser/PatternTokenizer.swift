@@ -24,6 +24,11 @@ struct PatternTokenizer {
       return [.init(type: .text, content: input)]
     }
 
+    // Graphite patch 67: a text without a character a pattern begins with is not searched, which most cells of a table are.
+    guard input.contains(where: { character in patterns.contains { pattern in pattern.firstCharacter == character } }) else {
+      return input.isEmpty ? [] : [.init(type: .text, content: input)]
+    }
+
     var tokens: [Token] = []
     var currentIndex = input.startIndex
 
@@ -77,12 +82,14 @@ extension PatternTokenizer {
   struct Pattern {
     let regex: Regex<(Substring, Substring)>
     let tokenType: TokenType
+    /// Graphite patch 67: what every match of `regex` begins with.
+    let firstCharacter: Character
   }
 }
 
 extension PatternTokenizer.Pattern {
   static var emoji: Self {
-    .init(regex: /:([a-zA-Z0-9_+-]+):/, tokenType: .emoji)
+    .init(regex: /:([a-zA-Z0-9_+-]+):/, tokenType: .emoji, firstCharacter: ":")
   }
 
   // Graphite patch: the math patterns are made once per thread. A regular expression literal
@@ -97,11 +104,11 @@ extension PatternTokenizer.Pattern {
 private final class CompiledMathPatterns {
   private static let threadDictionaryKey = "Textual.CompiledMathPatterns"
 
-  let mathBlock = PatternTokenizer.Pattern(regex: /(?s)\$\$(.+?)\$\$/, tokenType: .mathBlock)
+  let mathBlock = PatternTokenizer.Pattern(regex: /(?s)\$\$(.+?)\$\$/, tokenType: .mathBlock, firstCharacter: "$")
   // Graphite patch: Obsidian's rules. No space just inside either `$`, and no digit after
   // the closing one, so prices such as "$5 and $10" stay text. A backslash takes the character after it, so
   // `$a\\$` ends in a line break and `$a\$b$` holds a dollar.
-  let mathInline = PatternTokenizer.Pattern(regex: /\$(?![\s$])((?:\\.|[^$\n\\])*?(?:\\\S|[^\s$\\]))\$(?![\d$])/, tokenType: .mathInline)
+  let mathInline = PatternTokenizer.Pattern(regex: /\$(?![\s$])((?:\\.|[^$\n\\])*?(?:\\\S|[^\s$\\]))\$(?![\d$])/, tokenType: .mathInline, firstCharacter: "$")
 
   static var forCurrentThread: CompiledMathPatterns {
     let threadDictionary = Thread.current.threadDictionary

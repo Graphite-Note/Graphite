@@ -76,6 +76,21 @@ final class PropertyPhoneEditingTests: XCTestCase {
         XCTAssertTrue(session.text.contains("banner-y: 65\n"), "Moved again, the same key changes.")
     }
 
+    /// A field left open in one window wrote its older list over the YAML being typed in another, at the first letter of a new
+    /// name, which is no YAML yet.
+    func testAPanelsOlderListIsNotWrittenOverYAMLBeingTyped() async throws {
+        let session = try await makeSession(text: "---\nstatus: open\n---\nBody\n")
+        let olderList = [NoteProperty(key: "status", value: .text("typed in the panel"))]
+        for text in ["---\nstatus: open # why\nd\n---\nBody\n", "---\nstatus: open\nstatus: shut\n---\nBody\n", "---\nstatus: open\nBody\n", "Body\n"] {
+            session.text = text
+            session.replaceProperties(olderList)
+            XCTAssertEqual(session.text, text)
+        }
+        session.text = "---\nstatus: open # why\ndue: soon\n---\nBody\n"
+        session.replaceProperties(olderList + [NoteProperty(key: "due", value: .text("soon"))])
+        XCTAssertTrue(session.text.contains("typed in the panel"), session.text)
+    }
+
     func testAddPropertyFromTheReadingViewOpensLivePreviewsNameField() async throws {
         let session = try await makeSession(text: "---\ntitle: Trip\n---\nLong text.\n")
         session.viewMode = .reading

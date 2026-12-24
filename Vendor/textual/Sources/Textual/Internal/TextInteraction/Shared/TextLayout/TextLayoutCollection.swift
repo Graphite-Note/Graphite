@@ -3,10 +3,16 @@
 
   protocol TextLayoutCollection {
     var layouts: [any TextLayout] { get }
+    /// Graphite patch 67: the layouts that are drawn: all, but for a big table's cells out of sight.
+    var drawnLayouts: [any TextLayout] { get }
 
     func isEqual(to other: any TextLayoutCollection) -> Bool
     func needsPositionReconciliation(with other: any TextLayoutCollection) -> Bool
     func index(of layout: Text.Layout) -> Int?
+  }
+
+  extension TextLayoutCollection {
+    var drawnLayouts: [any TextLayout] { layouts }
   }
 
   struct AnyTextLayoutCollection: TextLayoutCollection, Equatable {
@@ -18,6 +24,10 @@
 
     var layouts: [any TextLayout] {
       base.layouts
+    }
+
+    var drawnLayouts: [any TextLayout] {
+      base.drawnLayouts
     }
 
     func isEqual(to other: any TextLayoutCollection) -> Bool {

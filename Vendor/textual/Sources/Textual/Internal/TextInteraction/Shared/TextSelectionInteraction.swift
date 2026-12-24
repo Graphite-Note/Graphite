@@ -36,6 +36,7 @@ struct TextSelectionInteraction: ViewModifier {
           // the text itself keeps its place in the view tree whether it is read or not.
           Text.LayoutKey._delay { layouts in
             content
+              .environment(\.textSelectionModel, model)
               .overlay {
                 UIKitTextInteractionOverlay(model: model, coordinator: coordinator, contentMark: contentMark)
               }
@@ -74,5 +75,9 @@ struct TextSelectionInteraction: ViewModifier {
     @available(watchOS, unavailable)
     @usableFromInline
     @Entry var textSelection: any TextSelectability.Type = DisabledTextSelectability.self
+
+    /// Graphite patch 67: the selection of the text around, on iOS, where a big table asks for the texts to be read again
+    /// when other rows of it are drawn while some of them are selected.
+    @Entry var textSelectionModel: TextSelectionModel? = nil
   }
 #endif

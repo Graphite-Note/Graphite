@@ -7,7 +7,7 @@
  *              gives it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -149,7 +149,7 @@ extension MarkdownEditing {
         guard selection.length > 0 else { return selectionInsideColorMarkers(marker, in: text, selection: selection) }
         let style = delimitedStyle(of: marker)
         guard NSMaxRange(selection) <= text.length, style != nil || marker == "~={",
-              style != .inlineCode, style != .math else { return selection }
+              style != .inlineCode, style != .math else { return selectionTakingCutLinks(marker, in: text, selection: selection) }
         // Read alone, as `lineAlone` says: in a long note each of the reads below would begin at its first line.
         let lineRange = text.lineRange(for: selection)
         if lineRange.length < text.length {
@@ -190,6 +190,59 @@ extension MarkdownEditing {
         let extended = extending(NSRange(location: start, length: endBesideABackslash(of: selection, in: text) - start), overCut: elements)
         let phrase = withoutLoneMarkerAtItsEnd(marker, in: text, selection: marker == "==" ? withoutColorEmojiAtItsStart(extended, in: text) : extended)
         return selectionInsideColorMarkers(marker, in: text, selection: phrase)
+    }
+
+    /// The style a marker writes, for finding a span of it around the cursor.
+    static func delimitedStyle(of marker: String) -> MarkdownStyle? {
+        switch marker {
+        case "**", "__": .strong
+        case "*", "_": .emphasis
+        case "~~": .strikethrough
+        case "==": .highlight
+        case "`": .inlineCode
+        case "$": .math
+        default: nil
+        }
+    }
+
+    /// The edit that changes nothing, when `wrappedText` between two of `marker` is only more of the marker's own characters and
+    /// so no phrase: `~` between `~~` and `~~` is a run of five, which strikes nothing and grew with each press.
+    static func leavingMarkersAlone(_ wrappedText: String, between marker: String, at range: NSRange, selection: NSRange,
+                                    in text: NSString) -> MarkdownTextEdit? {
+        guard range.length > 0, delimitedStyle(of: marker) != nil, wrappedText.utf16.allSatisfy({ unit in unit == marker.utf16.first }) else { return nil }
+        let wrapped = marker + wrappedText + marker
+        guard !isWholePhrase(marker, at: NSRange(location: range.location, length: wrapped.utf16.count),
+                             in: text.replacingCharacters(in: range, with: wrapped) as NSString) else { return nil }
+        return MarkdownTextEdit(range: NSRange(location: range.location, length: 0), replacement: "", selectionAfter: selection)
+    }
+
+    /// `selection` with each link, embed, footnote, code and formula taken in whole that one of its ends cuts: a comment, code
+    /// or a formula written into an address leads elsewhere, and in code it is text. Phrases it cuts stay as they are, and so
+    /// does a link that holds `marker` already, from which a press takes it off again.
+    static func selectionTakingCutLinks(_ marker: String, in text: NSString, selection: NSRange) -> NSRange {
+        guard selection.length > 0, NSMaxRange(selection) <= text.length else { return selection }
+        let ownStyle = delimitedStyle(of: marker)
+        return [selection.location, NSMaxRange(selection)].reduce(selection) { taken, end in
+            let (line, endInLine) = lineAlone(of: NSRange(location: end, length: 0), in: text)
+            let lineStart = end - endInLine.location
+            let selectionInLine = moved(selection, by: -lineStart)
+            let extended = MarkdownStyleScanner.spans(in: line, range: NSRange(location: 0, length: line.length)).reduce(taken) { taken, span in
+                guard span.style != ownStyle, let whole = span.inlineElementRange, whole.location < endInLine.location, endInLine.location < NSMaxRange(whole),
+                      !line.substring(with: whole).contains(marker) else { return taken }
+                // The words shown for a link have markup of their own, but not those of a wikilink.
+                let isInItsWords = span.range != whole && NSIntersectionRange(span.range, selectionInLine) == selectionInLine
+                if span.style == .link {
+                    if isInItsWords, line.character(at: whole.location + 1) != unichar(UInt8(ascii: "[")) { return taken }
+                    return NSUnionRange(taken, moved(withAngleBrackets(whole, in: line), by: lineStart))
+                }
+                if span.style == .footnote, isInItsWords, line.character(at: whole.location) == unichar(UInt8(ascii: "^")) { return taken }
+                // `$$` alone is a line of a formula over several lines.
+                if span.style == .math, whole.length <= 2 { return taken }
+                return [.embed, .footnote, .inlineCode, .math].contains(span.style) ? NSUnionRange(taken, moved(whole, by: lineStart)) : taken
+            }
+            // Asked last, as it reads the note from its first line.
+            return extended == taken || isInCodeOrFrontmatter(lineStart: lineStart, in: text) ? taken : extended
+        }
     }
 
     /// An address with the `<` and `>` around it, which make it a link: a marker between them and the address would end it.

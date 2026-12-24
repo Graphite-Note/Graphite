@@ -211,6 +211,29 @@ final class UiEditorMacCalloutTableEditingTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
 
+    /// Another side puts a table in above the one being typed in, in the same callout: what was typed was written over a cell
+    /// of the new table, which has the old number.
+    func testTypingGoesWithItsTableWhenAnotherIsPutAboveItInTheCallout() async throws {
+        let (coordinator, textView, session) = try await makeEditor(text: Self.calloutNote)
+        defer { withExtendedLifetime(coordinator) {} }
+        try await awaitConditionAfterLayout("The callout is drawn") { self.calloutView(in: textView) != nil }
+        let harness = CalloutTableHarness(coordinator: coordinator, textView: textView, session: session)
+        let editor = try harness.editor()
+        editor.beginEditing(TableCellPosition(row: 1, column: 1))
+        editor.draftText = "typed"
+        let header = try XCTUnwrap(Self.calloutNote.components(separatedBy: "\n").first { line in line.hasPrefix("> | Year") })
+        let changed = Self.calloutNote.replacingOccurrences(of: header, with: "> | New | Other |\n> | --- | --- |\n> | 7 | 8 |\n>\n" + header)
+        coordinator.replaceText(with: changed, in: textView)
+        editor.commitDraft()
+        let expected = changed.replacingOccurrences(of: "| 2024 | 2.0 |", with: "| 2024 | typed |")
+        XCTAssertEqual(textView.string, expected, "Written before the callout was drawn again.")
+
+        XCTAssertTrue(try harness.editor() === editor, "The table keeps its editor.")
+        editor.draftText = "typed on"
+        editor.commitDraft()
+        XCTAssertEqual(textView.string, expected.replacingOccurrences(of: "typed", with: "typed on"))
+    }
+
     /// A cell typed in, then the bottom and the right "+" strips: each a change of the callout's
     /// table with its markers kept, one undo each, and the callout's view kept across them.
     func testACalloutTablesCellAndStripsChangeTheSourceWithTheMarkersKept() async throws {

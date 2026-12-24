@@ -9,7 +9,7 @@
     /// Graphite addition: the link under `point`, and the frame of its text there (the run
     /// the point is in, or the link's part of a formula), in the same space as `point`.
     func link(for point: CGPoint) -> (url: URL, frame: CGRect)? {
-      guard let layout = layouts.first(where: { $0.frame.contains(point) }) else {
+      guard let layout = drawnLayouts.first(where: { $0.frame.contains(point) }) else {
         return nil
       }
 

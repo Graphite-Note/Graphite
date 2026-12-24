@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's PDFView: its pages, zoom across resizes, and where touches go.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 24/12/2026
  */
 
@@ -111,10 +111,13 @@ final class GraphitePDFDisplayView: PDFView {
 
     private func rememberPlaceBeforeResizing(to newSize: CGSize) {
         // UIKit sets the frame while the view is still being created, before PDFKit is
-        // ready to be asked anything; a view that is not on screen has no place to keep.
+        // ready to be asked anything; a view that was never laid out has no place to keep.
+        // One that was keeps it out of a window too: as iPhone Duo closes, the view of a PDF beside a note is made as wide
+        // as the open display between two windows. That width passed by unnoticed, the zoom that fitted the side was
+        // half of what fits the display, and the pages stayed at half the width (2026-12-24).
         // A side shown again after being hidden (width 0, as a compact window hides it) goes on
         // with the resize that hid it, which kept its zoom and place (HUNT-378).
-        guard window != nil, pendingInitialPage == nil, bounds.width > 0 || zoomBeforeResize != nil,
+        guard window != nil || widthOfLastZoom > 0, pendingInitialPage == nil, bounds.width > 0 || zoomBeforeResize != nil,
               abs(newSize.width - bounds.width) > 0.5, document != nil else { return }
         // A pinch or a scroll under way when the width changes wins: the pages stay where
         // the person puts them.

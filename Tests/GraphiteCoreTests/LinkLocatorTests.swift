@@ -27,6 +27,14 @@ final class LinkLocatorTests: XCTestCase {
         XCTAssertEqual(LinkLocator.link(in: line, at: source.range(of: "slides").location, includesEnd: false), markdownLink.link)
     }
 
+    /// Reading `[[` before a very long line used up the pattern's stack, which ends the search: no link further on was found.
+    func testALongLineAfterBracketsThatOpenNoLinkHidesNoOther() {
+        for opening in ["[[", "![[", "[[a|"] {
+            let text = "[[First]] " + opening + String(repeating: "word ", count: 160_000) + "\n[[Second]]"
+            XCTAssertEqual(LinkLocator.links(in: text).map(\.link), [.note(target: "First", isWiki: true), .note(target: "Second", isWiki: true)], opening)
+        }
+    }
+
     func testTheCursorRightAfterALinkCountsOnlyWhenAsked() {
         let line = "Read [[Zebra note]]"
         let end = (line as NSString).length

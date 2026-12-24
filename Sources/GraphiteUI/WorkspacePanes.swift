@@ -804,7 +804,9 @@ struct TabDocumentView: View {
                                      contentChange: workspace.lastIndexChange,
                                      isIndexComplete: workspace.isIndexUsable,
                                      open: { target in workspace.open(target, fromTab: tab.id) },
-                                     filesChanged: { paths in workspace.filesSavedOutsideEditors(paths) },
+                                     // The document's cache keeps the base's model, which keeps this closure: with this view in it, and so
+                                     // the document and the workspace, a base stayed in memory after its tab or its window was closed.
+                                     filesChanged: workspace.tellOpenNotesOfBaseChanges(),
                                      modelCache: document.baseModelCache,
                                      viewRequestApplied: { document.baseViewRequest = nil })
                     .environment(\.communityPluginCodeBlocks, workspace.communityPlugins.hostWhilePluginsAreOn)

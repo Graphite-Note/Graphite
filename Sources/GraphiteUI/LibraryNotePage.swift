@@ -15,13 +15,15 @@ import GraphiteCore
 /// A note's tile drawn as a page of its reading view: the start of the note laid out at a
 /// document's width, in its real type sizes and wrapping, then scaled down to the tile, as
 /// the Files app shows a document's first page. The page is light whatever the appearance,
-/// as paper is.
+/// as paper is. In a vault that runs from right to left (`vaultSide`) its blocks start at its right, and each block with a
+/// letter starts from that letter's side, as in the note.
 struct LibraryNotePage: View {
     let summary: NotePreviewSummary
     let picture: CGImage?
     let displayScale: CGFloat
     /// Width over height: a portrait page in the library, the card's shape in the tab overview.
     var pageAspectRatio: CGFloat = Self.portraitAspectRatio
+    @Environment(\.vaultSide) private var vaultSide
 
     /// The width the note is laid out at before scaling, in points: about a phone's reading
     /// width, so lines wrap as they would on a page.
@@ -54,8 +56,13 @@ struct LibraryNotePage: View {
 
     private var page: some View {
         VStack(alignment: .leading, spacing: Self.blockSpacingPoints) {
-            ForEach(Array(summary.blocks.enumerated()), id: \.offset) { _, block in blockView(block) }
+            ForEach(Array(summary.blocks.enumerated()), id: \.offset) { _, block in
+                blockView(block).startingFromTheSide(ofFirstLetterIn: block.readText)
+            }
         }
+        .laidOutFromTheRight(vaultSide == .rightToLeft)
+        // Text without a letter reads from the block's side too (`LaidOutFromItsSide`).
+        .writingDirection(strategy: vaultSide == .rightToLeft ? .layoutBased : .default)
         .padding(Self.pageMarginPoints)
         .foregroundStyle(Color.black)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -90,6 +97,7 @@ struct LibraryNotePage: View {
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(white: 0.95), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .environment(\.layoutDirection, .leftToRight)
         case .rule:
             Rectangle().fill(.quaternary).frame(height: 1).padding(.vertical, 3)
         case .picture:
@@ -139,6 +147,17 @@ struct LibraryNotePage: View {
         case 2: 18
         case 3: 15
         default: 13
+        }
+    }
+}
+
+extension NotePreviewSummary.Block {
+    /// The words whose first letter says which side of the page the block starts from; none for code and pictures.
+    var readText: String {
+        switch self {
+        case .heading(_, let text), .paragraph(let text), .listItem(_, _, let text), .task(_, _, let text), .quote(let text), .callout(_, let text):
+            String(text.characters)
+        case .code, .rule, .picture: ""
         }
     }
 }

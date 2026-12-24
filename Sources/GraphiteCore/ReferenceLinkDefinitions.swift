@@ -30,7 +30,7 @@ package enum ReferenceLinkDefinitions {
         guard markdown.contains("]:") else { return [] }
         var fenceTracker = CodeFenceTracker()
         var definitions: [Definition] = []
-        for line in markdown.components(separatedBy: "\n") {
+        for line in FormulaFences.hidden(in: markdown).components(separatedBy: "\n") {
             guard !fenceTracker.isCodeLine(untrimmedLine: line), line.contains("]:") else { continue }
             let source = line as NSString
             guard let match = definitionPattern.firstMatch(in: line, range: NSRange(location: 0, length: source.length)) else { continue }

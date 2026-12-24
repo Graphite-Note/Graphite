@@ -7,8 +7,8 @@
  *              double tap and squeeze are answered with the bar hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/11/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -86,6 +86,8 @@ final class PencilWhileAnnotatingTests: XCTestCase {
     /// the Pencil lifts (as a resting hand does between strokes) does not scroll the note; once the Pencil has been off
     /// the screen for a moment, one finger scrolls the note as before.
     func testAHandOnTheEmbedAsThePencilWritesLeavesTheNoteWhereItIs() async throws {
+        // The Pencil writes on an iPad, and the note below the embed is off a phone's screen.
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         XCTAssertNil(SynthesizedTouches.unavailableReason)
         XCTAssertTrue(SynthesizedTouches.canMakePencilTouches)
         let palmRejection = AppStorage(wrappedValue: true, PalmRejectionPreference.key)

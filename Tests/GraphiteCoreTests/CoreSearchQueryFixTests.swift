@@ -1,4 +1,5 @@
 import XCTest
+import GraphiteTestSupport
 @testable import GraphiteCore
 
 final class CoreSearchQueryFixTests: XCTestCase {
@@ -239,5 +240,15 @@ final class CoreSearchQueryFixTests: XCTestCase {
         XCTAssertEqual(try highlightedTexts("target", in: "\t  target at the start"), ["target"])
         let shortLine = try XCTUnwrap(SearchExcerpts.matches(of: word("target"), in: "  a target", limit: 1).matches.first)
         XCTAssertEqual(shortLine.excerpt, "a target")
+    }
+
+    /// The whole line was looked up again for every match in it: a transcript of 8,000 words on one line took a second.
+    func testManyMatchesInOneLongLineAreFoundInOnePass() {
+        let query = word("the")
+        ScalingChecks.assertScalesLinearly(smallSize: 2_000, largeSize: 8_000, "matches in one long line") { wordCount in
+            let found = SearchExcerpts.matches(of: query, in: "first\n" + String(repeating: "the lecture ", count: wordCount / 2) + "\nthe end", limit: 5)
+            XCTAssertEqual(found.totalCount, 2)
+            XCTAssertEqual(found.matches.map(\.location), [6, 6 + wordCount / 2 * 12 + 1])
+        }
     }
 }

@@ -7,7 +7,10 @@ public enum MarkdownCodeRanges {
     private static let backslash = UInt16(UInt8(ascii: "\\"))
     private static let lineBreaks = CharacterSet(charactersIn: "\n\r")
 
-    public static func ranges(in text: NSString) -> [NSRange] {
+    public static func ranges(in writtenText: NSString) -> [NSRange] {
+        // Asked of the string as it is given: most notes have no formula.
+        let text = writtenText.range(of: "$$", options: .literal).location == NSNotFound ? writtenText
+            : FormulaFences.hidden(in: writtenText as String) as NSString
         var ranges: [NSRange] = []
         var fenceStart: Int?
         var tracker = CodeFenceTracker()
@@ -35,19 +38,32 @@ public enum MarkdownCodeRanges {
 
     /// CommonMark code spans within one line: a run of backticks not escaped by a
     /// backslash, closed by the next run of the same length on that line. Inside a span a
-    /// backslash is literal, so it cannot escape the closing run. Backticks in a wikilink's alias are its words
-    /// (`MarkdownSemantics.wikilinkAliases`), not a span.
+    /// backslash is literal, so it cannot escape the closing run. Backticks in a wikilink are its words
+    /// (`MarkdownSemantics.wikilinkWords`), not a span.
     static func codeSpans(in text: NSString, range: NSRange) -> [(range: NSRange, delimiterLength: Int)] {
         var spans: [(range: NSRange, delimiterLength: Int)] = []
         var search = CodeSpanSearch(in: text, range: range)
         while let span = search.next() { spans.append(span) }
         guard !spans.isEmpty else { return spans }
-        let wikilinkAliases = MarkdownSemantics.wikilinkAliases(in: text, range: range)
-        return wikilinkAliases.isEmpty ? spans : spans.filter { span in !wikilinkAliases.contains(span.range) }
+        let wikilinkWords = MarkdownSemantics.wikilinkWords(in: text, range: range).intervals
+        guard !wikilinkWords.isEmpty else { return spans }
+        // Read again, passing over what the links hold: a backtick there pairs with none outside.
+        spans = []
+        search = CodeSpanSearch(in: text, range: range)
+        var linkIndex = 0
+        while let span = search.next() {
+            while linkIndex < wikilinkWords.count, NSMaxRange(wikilinkWords[linkIndex]) <= span.range.location { linkIndex += 1 }
+            if linkIndex < wikilinkWords.count, wikilinkWords[linkIndex].location <= span.range.location {
+                search.searchStart = NSMaxRange(wikilinkWords[linkIndex])
+            } else {
+                spans.append(span)
+            }
+        }
+        return spans
     }
 
     /// Finds the code spans of a range one at a time, for a reader that passes over some of the text: the markers of a
-    /// comment win over a backtick written in it. A wikilink's alias is read as any other text here.
+    /// comment win over a backtick written in it. A wikilink is read as any other text here.
     struct CodeSpanSearch {
         private let text: NSString
         private let end: Int

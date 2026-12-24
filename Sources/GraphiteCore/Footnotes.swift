@@ -54,6 +54,8 @@ public enum Footnotes {
         var blankLinesAfterDefinition = 0
         // A footnote written inside a comment is not in the note, so it takes no number.
         let comments = ObsidianComments.rangesHidingText(inNoteText: text)
+        let textForFences = FormulaFences.hidden(in: text)
+        let sourceForFences = textForFences == text ? nil : textForFences as NSString
         func closeDefinition() {
             blankLinesAfterDefinition = 0
             guard let definition = openDefinition else { return }
@@ -65,14 +67,18 @@ public enum Footnotes {
             let lineRange = source.lineRange(for: NSRange(location: lineStart, length: 0))
             var contentsEnd = 0
             source.getLineStart(nil, end: nil, contentsEnd: &contentsEnd, for: lineRange)
-            let line = source.substring(with: NSRange(location: lineRange.location, length: contentsEnd - lineRange.location))
+            let contentRange = NSRange(location: lineRange.location, length: contentsEnd - lineRange.location)
+            let line = source.substring(with: contentRange)
             defer { lineStart = NSMaxRange(lineRange) }
             // Indented under a definition a line is the definition's, in its next paragraphs, its lists and its code alike.
             let isIndentedUnderDefinition = openDefinition != nil && ListItemContainers.leadingColumns(of: line) >= definitionIndentation
-            if !isIndentedUnderDefinition, tracker.isCodeLine(quotedLine: line) { closeDefinition(); continue }
+            if !isIndentedUnderDefinition, tracker.isCodeLine(quotedLine: sourceForFences?.substring(with: contentRange) ?? line) {
+                closeDefinition()
+                continue
+            }
             let lineLength = (line as NSString).length
             // A line the comment hides altogether neither opens nor ends a definition.
-            if contentsEnd > lineRange.location, comments.contains(NSRange(location: lineRange.location, length: contentsEnd - lineRange.location)) { continue }
+            if contentsEnd > lineRange.location, comments.contains(contentRange) { continue }
             if openDefinition != nil, line.trimmingCharacters(in: .whitespaces).isEmpty {
                 blankLinesAfterDefinition += 1
                 continue

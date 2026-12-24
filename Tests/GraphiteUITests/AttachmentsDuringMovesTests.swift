@@ -3,7 +3,7 @@
  * ---------------------------------------
  * Layer: Tests
  * Description: A picture pasted into a note while its folder moves goes to the note's new place, and one added after a move
- *              does not take the name of the one the note shows.
+ *              does not take the name of the one the note shows; nor does a cover or a sticker.
  *
  * Authors: Bahey Shalash
  * Version: 0.4
@@ -98,6 +98,33 @@ final class AttachmentsDuringMovesTests: XCTestCase {
             XCTAssertTrue(note.text.contains("![[Photo \(number).png]]"), note.text)
             XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Archive/Pictures/Photo \(number).png").path))
         }
+    }
+
+    /// They took any name that was free in their own folder, and the older note showed them.
+    func testACoverFromFilesAndANewStickerDoNotTakeThatNameEither() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: [
+            "Archive/Lecture.md": "![[Photo.png]]\n", "Course/Pictures/Photo.png": "first",
+            ".obsidian/app.json": #"{"attachmentFolderPath":"./Pictures"}"#
+        ])
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        let lecture = try VaultPath("Archive/Lecture.md"), firstPhoto = try VaultPath("Course/Pictures/Photo.png")
+        try await testBed.open(lecture.rawValue, in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession), index = try XCTUnwrap(workspace.index)
+        let stickers = try XCTUnwrap(workspace.makeStickerCollection())
+        let sticker = try await stickers.save(named: "Photo") { Data("sticker".utf8) }
+        XCTAssertEqual(sticker.name, "Photo 1.png")
+        let shownBesideTheSticker = try await index.resolve("Photo.png", from: lecture).first
+        XCTAssertEqual(shownBesideTheSticker, firstPhoto)
+
+        let outsideFile = try TemporaryVault.make(files: ["Photo.png": "cover"], for: self).location(of: "Photo.png")
+        await workspace.importCover(from: outsideFile, for: note)
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(note.text.contains("Photo 1.png") && !note.text.contains("Pictures/Photo.png"), note.text)
+        XCTAssertTrue(note.text.hasSuffix("![[Photo.png]]\n"), note.text)
+        let copy = try VaultPath("Archive/Pictures/Photo 1.png")
+        try await waitUntil { try await index.fileEntries().contains { entry in entry.path == copy } }
+        let shownBesideTheCover = try await index.resolve("Photo.png", from: lecture).first
+        XCTAssertEqual(shownBesideTheCover, firstPhoto)
     }
 
     /// Quitting gives a move five seconds and then goes on with the texts in drafts, which hold no picture.

@@ -5,7 +5,7 @@
  * Description: Rewrites a note's tasks, colors and highlights for the reading view, and removes block identifiers.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 24/12/2026
  */
 
@@ -134,11 +134,13 @@ enum ReadingInlineMarking {
     private static func markingHighlights(inParagraph paragraph: String) -> String {
         let source = paragraph as NSString
         let wholeParagraph = NSRange(location: 0, length: source.length)
-        // `==` in a code span, of any number of backticks, is not a highlight.
-        let codeRanges = MarkdownCodeRanges.codeSpans(in: source, range: wholeParagraph).map(\.range)
+        // `==` in a code span, of any number of backticks, is no mark of a highlight; the highlight may hold the code.
+        let withoutCode = NSMutableString(string: paragraph)
+        for code in MarkdownCodeRanges.codeSpans(in: source, range: wholeParagraph).map(\.range) {
+            withoutCode.replaceCharacters(in: code, with: String(repeating: "`", count: code.length))
+        }
         let output = NSMutableString(string: paragraph)
-        for match in highlightPattern.matches(in: paragraph, range: wholeParagraph).reversed()
-        where !codeRanges.contains(where: { codeRange in NSIntersectionRange(codeRange, match.range).length > 0 }) {
+        for match in highlightPattern.matches(in: withoutCode as String, range: wholeParagraph).reversed() {
             output.replaceCharacters(in: match.range, with: markedHighlight(content: match.range(at: 1), in: source))
         }
         return output as String

@@ -281,11 +281,6 @@ extension WorkspaceModel {
         return "New Tab"
     }
 
-    /// The open note with this path, in whichever tab it is.
-    func openMarkdownSession(at path: VaultPath) -> MarkdownSession? {
-        tabDocuments.values.lazy.compactMap(\.markdownSession).first { session in session.path == path }
-    }
-
     /// The open note a change made outside its editor goes into: this window's, else another window's with text not saved
     /// yet, which would find its file changed by a write under it and ask about two versions (HUNT-930). Nil when the
     /// file holds the whole text, or the note already waits for an answer about its versions.
@@ -303,7 +298,7 @@ extension WorkspaceModel {
     /// Saves a change just made in an open note, which this window's editor does by itself like typing: a tab out of
     /// sight has no editor, and another window's may be hidden.
     func saveChange(in session: MarkdownSession) async throws {
-        guard !session.isEditorAttached || openMarkdownSession(at: session.path) !== session else { return }
+        guard !session.isEditorAttached || !isOpenHere(session) else { return }
         try await session.save()
     }
 

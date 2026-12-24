@@ -219,3 +219,11 @@ Decisions:
   Done 2026-12-24: `GraphiteRootView.keepWhatIsInFront`. Hosted test: `PlaceKeptAcrossDisplaysHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
 - [x] The largest text sizes: whole names in Links and Outline, and a drawing not covered by its Edit button. Dark appearance and a right-to-left language in the same poses.
   Done 2026-12-24: `lineLimitForTextSize`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] A page of a PDF that filled the width fills it again after the device is closed or opened. The document takes a width while it is in no window as the device changes displays, and its zoom counted as the reader's own from then on: the page was half as wide as the closed display.
+  Done 2026-12-24: `GraphitePDFDisplayView.rememberPlaceBeforeResizing`. Hosted test: `PDFResizeFittingHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] The vault's name under the files makes way for the keyboard while the sidebar's search is used on the open display, which left two files in sight.
+  Done 2026-12-24: `StandingAsideForKeyboard`. Hosted test: `VaultNameAtKeyboardHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] The sidebar is as it was when the device is opened again: put away by hand, or by two notes side by side, it came back each time, as the closed display stands upright and opening the device read as a turn sideways. A file list that was in front still shows. A window launched with two notes starts without the sidebar and leaves it to its button.
+  Done 2026-12-24: `GraphiteRootView.keepNoteInFrontOfFiles`, `SidebarMakesWayAtFold`. Hosted test: `PlaceKeptAcrossDisplaysHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+
+Not explained: once, in the iPhone Duo simulator on 2026-12-24, a heading's fold arrow stood 200 points above its heading after the device was opened with a PDF in front of the note. It did not happen again. `EditorWidthChangeHostedTests` holds the arrows beside their headings after a width taken outside a window.

@@ -6,8 +6,8 @@
  *              that cuts a link, code or another phrase: what shows stays, and a second press gives the text back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import GraphiteTestSupport
@@ -194,6 +194,73 @@ final class MarkdownEditingLoneMarkersTests: XCTestCase {
     func testStrikethroughAroundAColoursMarksComesOff() {
         XCTAssertEqual(toggling("~~", "a «~~~={#e93147}red=~~~» b"), "a ~={#e93147}«red»=~ b")
         XCTAssertFalse(toggling("~~", "a «~~~={#e93147}red=~~~, and» b").contains("\\"))
+    }
+
+    /// `~~~~~` and `$$$` are no markup: each press made the run longer.
+    func testAMarkersOwnCharacterAloneStaysAsItIs() {
+        for (marker, line) in [("~~", "a «~» b"), ("~~", "**a «~» b**"), ("$", "a «$» b"), ("$", "==a «$» b=="), ("$", "$a$ «$» b")] {
+            XCTAssertEqual(toggling(marker, line), line)
+        }
+        XCTAssertEqual(toggling("**", "a «~» b"), "a **«~»** b")
+        XCTAssertEqual(toggling("~~", "a «~~~~» b"), "a «» b", "An empty pair goes.")
+    }
+
+    /// `[x](http://`exam`ple.org)` leads to another address, and a comment in code is code.
+    func testCodeFormulasAndCommentsTakeTheLinkTheyCutWhole() {
+        for marker in ["`", "$", "%%"] {
+            for (line, commented) in [("[x](http://«exam»ple.org) b", "«[x](http://example.org)» b"), ("http://«exam»ple.org b", "«http://example.org» b"),
+                                      ("[[No«te»|x]] b", "«[[Note|x]]» b"), ("a «b ![[pic»ture.png]]", "a «b ![[picture.png]]»"), ("[^a«b»c]", "«[^abc]»")] {
+                XCTAssertEqual(toggling(marker, line), commented.replacingOccurrences(of: "«", with: marker + "«").replacingOccurrences(of: "»", with: "»" + marker), line)
+            }
+            XCTAssertEqual(toggling(marker, "[one «two»](http://a.org)"), "[one \(marker)«two»\(marker)](http://a.org)", "The words shown have markup of their own.")
+        }
+        XCTAssertEqual(toggling("%%", "a `co«de` te»xt"), "a %%«`code` te»%%xt")
+        XCTAssertEqual(toggling("`", "[x](http://`«exam»`ple.org)"), "[x](http://«exam»ple.org)", "What an earlier press wrote comes off.")
+    }
+
+    /// The first `%%` was code, and the second hid all of the note after it.
+    func testACommentFromCodeToTheTextAfterItTakesTheCodeWhole() {
+        for (selected, commented) in [
+            ("```\nco«de\n```\nte»xt", "%%\n«```\ncode\n```\nte»%%xt"), ("te«xt\n```\nco»de\n```\nb", "te%%«xt\n```\ncode\n```»\n%%\nb"),
+            ("> ```\n> c«o\n> ```\n>\n> te»xt", "%%\n«> ```\n> co\n> ```\n>\n> te»%%xt"), ("$$\nx«y\n$$\nte»xt", "%%«$$\nxy\n$$\nte»%%xt"),
+            ("---\na: «b\n---\nte»xt", "---\na: b\n---\n%%«te»%%xt"), ("a\r\n«b\r\n```\r\nc»c\r\n```\r\n", "a\r\n%%«b\r\n```\r\ncc\r\n```»\r\n%%\r\n"),
+            ("```\nco\n```«\nte»xt", "```\nco\n```\n%%«te»%%xt")
+        ] {
+            XCTAssertEqual(toggling("%%", selected), commented)
+            let withoutSelection = selected.replacingOccurrences(of: "«", with: "").replacingOccurrences(of: "»", with: "")
+            XCTAssertEqual(toggling("%%", commented).replacingOccurrences(of: "«", with: "").replacingOccurrences(of: "»", with: ""), withoutSelection, "Pressed again.")
+        }
+        XCTAssertEqual(toggling("%%", "```\nco«d»e\n```"), "```\nco%%«d»%%e\n```", "Inside one block the markers are the writer's code.")
+    }
+
+    /// "%%```" opens no code and "```%%" does: the links below a commented code block were read as code.
+    func testTheTextBelowACommentedCodeBlockStaysText() throws {
+        let commented = toggling("%%", "«```\ncode\n```»\n\n[[Below]]\n")
+        XCTAssertEqual(commented, "%%\n«```\ncode\n```»\n%%\n\n[[Below]]\n")
+        let note = commented.replacingOccurrences(of: "«", with: "").replacingOccurrences(of: "»", with: "")
+        XCTAssertEqual(try MarkdownSemantics.parse(note).links.map(\.target), ["Below"])
+        XCTAssertEqual(toggling("%%", commented), "«```\ncode\n```»\n\n[[Below]]\n")
+        XCTAssertEqual(toggling("%%", "%%a%%\n«b\n%%c%%\n```\nd\n```»"), "%%a%%\n%%«b\nc\n```\nd\n```»\n%%", "Comments in it join the one made.")
+    }
+
+    /// Code under a list marker and code never closed left an empty line behind, and `~~~` right before the closing marker lost a tilde.
+    func testACommentAroundCodeIsTakenOffWithNothingLeftOrLost() {
+        for marked in ["a\n«- ```\n  c\n  ```»\nb", "a\n«1. ~~~js\n   c\n   ~~~»\nb", "a\n«b\n```\nnever closed»", "a\r\n«- ```\r\n  c\r\n  ```»\r\nb"] {
+            XCTAssertEqual(toggling("%%", toggling("%%", marked)), marked)
+        }
+        for lineBreak in ["\n", "\r\n"] {
+            let commented = ["«%%a", "b", "~~~%%»", "c"].joined(separator: lineBreak)
+            XCTAssertEqual(toggling("%%", commented), ["«a", "b", "~~~»", "c"].joined(separator: lineBreak))
+        }
+    }
+
+    /// With a marker right before its `$$` the formula's `~~~x` opened code, and the links below were lost to the index.
+    func testTheTextBelowACommentedFormulaWithAFenceStaysText() throws {
+        let marked = "«$$\n~~~x\n$$»\n\n[[Below]]\n", commented = toggling("%%", marked)
+        XCTAssertEqual(commented, "%%\n«$$\n~~~x\n$$»\n%%\n\n[[Below]]\n")
+        let note = commented.replacingOccurrences(of: "«", with: "").replacingOccurrences(of: "»", with: "")
+        XCTAssertEqual(try MarkdownSemantics.parse(note).links.map(\.target), ["Below"])
+        XCTAssertEqual(toggling("%%", commented), marked)
     }
 
     /// A second press wrote `%%%% b %%%%`, two empty comments with the text showing between them.

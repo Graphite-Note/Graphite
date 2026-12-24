@@ -98,6 +98,32 @@ extension BaseDocumentModel {
         return choices
     }
 
+    /// Writes what the property's sheet was left with. A list keeps what another window or device changed in it while the
+    /// sheet was open: the sheet knows only the items `loadedNode` had.
+    /// - Returns: Whether the note was saved (or already had this value).
+    func setProperty(_ property: BasePropertyIdentifier, of path: VaultPath, to value: PropertyValue?,
+                     editedFrom loadedNode: BaseFrontmatterNode?) async -> Bool {
+        guard case .list(let items)? = value, let loadedItems = Self.itemTexts(of: loadedNode) else { return await setProperty(property, of: path, to: value) }
+        return await setProperties([property], of: path) { noteText in
+            let joinedItems = Self.itemTexts(of: Self.writtenNode(of: property, in: noteText))
+                .map { currentItems in Self.items(items, editedFrom: loadedItems, over: currentItems) }
+            return [BasePropertyWrite(property: property, value: .list(joinedItems ?? items))]
+        }
+    }
+
+    /// `items`, made from `loadedItems`, with what was added to and taken out of the note's list since, `currentItems` now.
+    nonisolated static func items(_ items: [String], editedFrom loadedItems: [String], over currentItems: [String]) -> [String] {
+        let takenOut = Set(loadedItems).subtracting(currentItems), known = Set(loadedItems).union(items)
+        return items.filter { item in !takenOut.contains(item) } + currentItems.filter { item in !known.contains(item) }
+    }
+
+    /// The items of a list as the note writes them; nil for anything else, and for a list with lists or groups in it.
+    private nonisolated static func itemTexts(of node: BaseFrontmatterNode?) -> [String]? {
+        guard case .sequence(let items)? = node else { return nil }
+        let texts = items.compactMap { item -> String? in if case .scalar(let text, _) = item { text } else { nil } }
+        return texts.count == items.count ? texts : nil
+    }
+
     /// The notes the picker offers for the row's property: the notes the property links to in the vault, then the
     /// other notes of their folders, then what `query` finds, each once, never the row itself.
     func relationCandidates(for property: BasePropertyIdentifier, of path: VaultPath, query: String,

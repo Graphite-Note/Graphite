@@ -48,7 +48,7 @@ final class StickerPreferencesTests: XCTestCase {
         let preferences = StickerPreferences(defaults: defaults)
         XCTAssertTrue(preferences.chooseFolder(typed: "/"))
         XCTAssertEqual(preferences.folder, .root)
-        XCTAssertEqual(preferences.shownFolder, "/")
+        XCTAssertEqual(preferences.shownFolder(inVault: nil), "/")
         XCTAssertEqual(StickerPreferences(defaults: defaults).folder, .root)
     }
 
@@ -73,12 +73,12 @@ final class StickerPreferencesTests: XCTestCase {
         typedFolder.text = "Assets/"
         XCTAssertNil(typedFolder.save(to: preferences))
         XCTAssertEqual(preferences.folder.rawValue, "Assets")
-        XCTAssertEqual(typedFolder.text, preferences.shownFolder)
+        XCTAssertEqual(typedFolder.text, preferences.shownFolder(inVault: nil))
 
         typedFolder.text = "../Elsewhere"
         let refusal = try XCTUnwrap(typedFolder.save(to: preferences))
         XCTAssertTrue(refusal.contains("../Elsewhere") && refusal.contains("Assets"), refusal)
-        XCTAssertEqual(typedFolder.text, preferences.shownFolder, "The field shows the folder still in use.")
+        XCTAssertEqual(typedFolder.text, preferences.shownFolder(inVault: nil), "The field shows the folder still in use.")
         XCTAssertNil(typedFolder.save(to: preferences), "It is told once.")
     }
 
@@ -97,6 +97,34 @@ final class StickerPreferencesTests: XCTestCase {
         XCTAssertTrue(preferences.chooseFolder(typed: "Media"))
         typedFolder.follow(preferences)
         XCTAssertEqual(typedFolder.text, "Pictu", "A name still being typed stays.")
+    }
+
+    /// The setting is one for every vault, and another vault can have a folder of the old name.
+    func testAFolderRenamedInOneVaultIsFollowedThereOnly() throws {
+        let preferences = StickerPreferences(defaults: defaults)
+        let vault = UUID(), otherVault = UUID()
+        XCTAssertTrue(preferences.chooseFolder(typed: "Assets/Stickers", inVault: vault))
+        preferences.followMove(from: try VaultPath("Assets"), to: try VaultPath("Media"), inVault: vault)
+        preferences.followMove(from: try VaultPath("Notes"), to: try VaultPath("Archive"), inVault: otherVault)
+        let readAgain = StickerPreferences(defaults: defaults)
+        XCTAssertEqual(readAgain.folder(inVault: vault).rawValue, "Media/Stickers")
+        XCTAssertEqual(readAgain.folder(inVault: otherVault).rawValue, "Assets/Stickers")
+        XCTAssertEqual(readAgain.folder(inVault: nil).rawValue, "Assets/Stickers")
+
+        // Settings show the folder of the vault in front, and closing them changes nothing.
+        var typedFolder = TypedStickerFolder()
+        typedFolder.show(readAgain, inVault: vault)
+        XCTAssertEqual(typedFolder.text, "Media/Stickers")
+        XCTAssertNil(typedFolder.save(to: readAgain, inVault: vault))
+        XCTAssertEqual(readAgain.folder(inVault: vault).rawValue, "Media/Stickers")
+
+        // The old name again is taken for this vault, and another one for all.
+        XCTAssertTrue(readAgain.chooseFolder(typed: "Assets/Stickers", inVault: vault))
+        XCTAssertEqual(readAgain.folder(inVault: vault).rawValue, "Assets/Stickers")
+        readAgain.followMove(from: try VaultPath("Assets/Stickers"), to: try VaultPath("Icons"), inVault: otherVault)
+        XCTAssertTrue(readAgain.chooseFolder(typed: "Pictures", inVault: vault))
+        XCTAssertEqual(readAgain.folder(inVault: otherVault).rawValue, "Pictures")
+        XCTAssertEqual(StickerPreferences(defaults: defaults).folder(inVault: otherVault).rawValue, "Pictures")
     }
 
     func testAStoredFolderThatIsNoPathReadsAsStickers() {
