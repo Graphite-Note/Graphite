@@ -227,6 +227,8 @@ The connection for downloads made only when needed (2026-12-24, six starts each 
 
 On the Mac, timed by the work on the Mac in turns with the version before (2026-12-24, medians): the first window with a vault and a note after 499 ms before and 460 now (14 starts each, load 20 to 72), without a vault 544 and 540; the last vault opened again took 11,204 million instructions before and 10,321 now (16 each), and typing in a list item 12 to 14 % fewer. The times overlap widely, so the instructions are the firm figures. The longest typing frame was 0.3 and 0.4 ms longer in two of five passages, within the spread.
 
+Opening files on the Mac with the same change (2026-12-24, 16 openings of each in turns, load 20 to 80): 2 to 8 % fewer instructions for a note, a PDF, a canvas, a base and a note of formulas, and medians of 77 ms before and 56 now, 150 and 141, 91 and 86, 98 and 91, 66 and 63. The slowest single openings were longer (a PDF 205 and 321 ms), one of the changed runs having the highest load.
+
 Not measured: a device, and a vault in iCloud.
 
 ## 6. A closed right sidebar reads nothing
@@ -313,6 +315,26 @@ Two rounds of two runs each way in turns in one build (2026-12-24, load 13 to 88
 
 A layout kept as soon as it was read twice made the changing width slower on the iPhone (180 to 306 ms a frame), since each new width drew the text twice. So the reading ends once the size has rested for 150 ms. On the iPhone the width changes in many frames only on the iPhone Duo; its runs overlap.
 
+## 10. Notes full of formulas: a text's formulas are one shape
+
+Issue: [#549](https://github.com/Graphite-Note/Graphite/issues/549)
+
+Each formula in a line of text was a view with about six more in it, and SwiftUI placed all of them again in every frame of a scroll. A list with four formulas a line has about 150 on screen: 10 to 16 ms of each frame, longer than a frame lasts at 120 Hz.
+
+- [x] Draw the formulas of a text that take its color as one shape, from the layout section 9 keeps, on the Mac too (Textual patch 61). Formulas on their own line, with colors or with links stay views.
+  Done 2026-12-24: `PlainInlineFormulas`. Tests: `KeptTextLayoutHostedTests.testPlainFormulasAreDrawnTogetherAsTheyWereAlone` (the same picture as formulas drawn as views, light and dark, iPhone and iPad simulators) and `AppProjectTextualPatchTests.testOnlyPlainFormulasInALineAreDrawnTogether`.
+
+Two rounds of two runs each way in turns in one build (2026-12-24, load 18 to 260), the main thread's median time per frame in milliseconds:
+
+| Movement | iPhone | iPad |
+| --- | --- | --- |
+| Scrolled 2 points a frame | 10.3 to 14.7; now 4.3 to 4.9 | 9.8 to 15.1; now 3.0 to 5.2 |
+| Scrolled 10 points a frame | 10.4 to 15.1; now 4.1 to 5.3 | 10.2 to 16.0; now 3.1 to 4.5 |
+| Scrolled 30 points a frame | 10.5 to 14.3; now 4.2 to 5.7 | 9.4 to 15.6; now 3.1 to 4.4 |
+| The note's width changed in each frame | 158 to 274; now 227 to 256 | 106 to 138; now 71 to 107 |
+
+At the simulator's 60 frames a second few frames came late either way (0 to 6 of 300 before, 0 to 4 after). On canvases, whose cards had one formula each, no clear difference.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -334,3 +356,4 @@ A layout kept as soon as it was read twice made the changing width slower on the
 - 2026-12-24, a PDF's size answered from what its view is offered, as section 8 does for a canvas: opening a PDF and changing the window's width took as long as before.
 - 2026-12-24, not built: changing the width of the iPad's window. The first small step takes 33 to 50 ms, and a step of 200 points 200 to 350 ms, nearly all of it the system's own bars and columns.
 - 2026-12-24, not built: the first letters typed after a large vault opens. The letters themselves take 5 to 18 ms; the wait is for the keyboard's first appearance (130 to 400 ms, and about a second the first time after a start), all of it in the system's making of the keyboard.
+- 2026-12-24, notes full of formulas: every attachment a view as before, placed from the text's kept layout. A frame of a scroll cost about a quarter less on the iPhone (10.1 to 13.2 ms before, 6.7 to 12.4 after) and nothing clear on the iPad, and a change of width took up to a third longer. Section 10 went to the cost itself, the views.

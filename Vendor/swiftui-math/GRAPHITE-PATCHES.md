@@ -226,3 +226,7 @@ Regression tests: `FormulasDrawnAsMathJaxTests`, `LaTeXCompatibilityTests.testOp
 - `\pod{n}` is `\pmod{n}` without the word. `\smallint` is the integral sign in the size it has in running text, its limits at its side.
 
 Regression tests: `FormulasDrawnAsMathJaxTests` (`testAProductIsNotCutWhereTheLineCanEndBeforeIt`, `testABracketRaisedToAPowerStaysInItsColumn`, `testAPairThatIsWiderInLinesIsDrawnWhole`, `testHugeLengthsNeitherStopTheAppNorFillTheMemory`, and those under "Commands of MathJax").
+
+## 30. A formula's outline for a host that draws several as one shape
+
+`Sources/SwiftUIMath/Math+Outline.swift` (new): `Math.outline(of:font:style:)` (`@_spi(Textual)`) gives the outline `Math` fills for a formula at its natural size, all in one color, and `outlineThickening(of:)` the line it strokes around it on the Mac. Textual draws a text's inline formulas with them (its patch 61). Number 29 is a change on its way to `main`.

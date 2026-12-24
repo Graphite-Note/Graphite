@@ -6,8 +6,8 @@
  *              SwiftUIMath.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 22/12/2026
+ * Version: 0.17
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -28,6 +28,15 @@ final class AppProjectTextualPatchTests: XCTestCase {
         try PatternTokenizer(patterns: [.mathBlock, .mathInline]).tokenize(text)
             .filter { token in token.type == .mathInline }
             .compactMap(\.capturedContent)
+    }
+
+    /// Textual patch 61: only a formula that takes the text's color, has no link and stands in a line is drawn with the others.
+    func testOnlyPlainFormulasInALineAreDrawnTogether() {
+        func isPlain(_ latex: String, _ style: MathAttachment.DisplayStyle = .inline) -> Bool { AnyAttachment(MathAttachment(latex: latex, style: style)).isPlainInlineFormula }
+        XCTAssertTrue(isPlain("x_1^2"))
+        XCTAssertFalse(isPlain("x_1^2", .block))
+        XCTAssertFalse(isPlain("\\textcolor{red}{x}"))
+        XCTAssertFalse(isPlain("\\href{https://example.com}{x}"))
     }
 
     /// How many formulas the Markdown has as attachments; a formula drawn in pieces counts once.

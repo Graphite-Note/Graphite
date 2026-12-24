@@ -3,10 +3,11 @@
  * -------------------------------------
  * Layer: Tests
  * Description: What is drawn at the places of a text's runs (the background of code and tags, the area of its links) reads
- *              the text's layout when the text changes and not while it only moves (Textual patch 58).
+ *              the text's layout when the text changes and not while it only moves (Textual patch 58), and its formulas are
+ *              drawn as one shape from the same layout (Textual patch 61).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -69,7 +70,51 @@ final class KeptTextLayoutHostedTests: XCTestCase {
         XCTAssertEqual(other, madeAnew, "A text that changed looks as one made with the same words and width.")
     }
 
+    /// Each formula was a view of its own, with six more in it, that SwiftUI placed again in every frame of a scroll.
+    func testPlainFormulasAreDrawnTogetherAsTheyWereAlone() async throws {
+        let root = try TemporaryVault.make(prefix: "KeptTextLayout", for: self).root
+        // A formula that names a color is a view of its own, and black by name is the text's color.
+        let formulas = ["x_1^2", "\\frac{a}{b}", "\\sqrt{y_n}", "\\sum_{i=0}^{n}", "\\hat{\\beta}"]
+        func markdown(_ written: (String) -> String) -> String {
+            let sentence = formulas.map { formula in "the value of $\(written(formula))$ and" }.joined(separator: " ")
+            return "# A heading with $\(written(formulas[0]))$\n\n\(sentence) then \(sentence) the end.\n\n- A point with $\(written(formulas[1]))$ in it"
+        }
+        func picture(of markdown: String, isDark: Bool) async throws -> Data {
+            let shown = ChangingText()
+            shown.markdown = markdown
+            _ = try show(ChangingTextView(shown: shown, root: root))
+            window?.overrideUserInterfaceStyle = isDark ? .dark : .light
+            return try await settledPicture()
+        }
+        for isDark in [false, true] {
+            let together = try await picture(of: markdown { formula in formula }, isDark: isDark)
+            let alone = try await picture(of: markdown { formula in "\\textcolor{black}{\(formula)}" }, isDark: isDark)
+            let nothing = try await picture(of: markdown { formula in "\\phantom{\(formula)}" }, isDark: isDark)
+            let difference = try Self.differingShare(together, alone), ink = try Self.differingShare(alone, nothing)
+            XCTAssertGreaterThan(ink, 0.001, "The formulas are drawn.")
+            XCTAssertLessThan(difference, ink * 0.1, "Drawn together the formulas look as they do alone.")
+        }
+    }
+
     // MARK: Helpers
+
+    /// The share of pixels that differ by more than a quarter of the grey scale.
+    private static func differingShare(_ first: Data, _ second: Data) throws -> Double {
+        func grey(_ data: Data) throws -> [UInt8] {
+            let picture = try XCTUnwrap(UIImage(data: data)?.cgImage)
+            var pixels = [UInt8](repeating: 0, count: picture.width * picture.height)
+            try pixels.withUnsafeMutableBytes { buffer in
+                let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8,
+                                                      bytesPerRow: picture.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+                context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+            }
+            return pixels
+        }
+        let firstPixels = try grey(first), secondPixels = try grey(second)
+        XCTAssertEqual(firstPixels.count, secondPixels.count)
+        let differing = zip(firstPixels, secondPixels).count { first, second in abs(Int(first) - Int(second)) > 64 }
+        return Double(differing) / Double(firstPixels.count)
+    }
 
     private func show(_ view: some View) throws -> UIView {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
