@@ -13,7 +13,7 @@
 import GraphiteCore
 
 extension GuideVaultPack {
-    static let revision = "8b1a41436f88d6f566c37ce76622878a5d3e0be6"
+    static let revision = "0c55a58f27da7f57e0df5512598daf1655c38434"
 
     /// Every file of the guides, those of the same devices together.
     static let fileGroups: [GuideVaultFileGroup] = [
@@ -346,8 +346,8 @@ extension GuideVaultPack {
                       sha256: "32baf817683a5e61f83f73c9daeeab72213a9e565a0f8503676eca7b70bb8488"),
             AddOnFile(name: "3 Handwriting and PDFs/Handwriting and PDFs.md", byteCount: 1067,
                       sha256: "734a6ba582242bf5f1ae1037cdbcfd84316baf491771800e8273299993a87a8b"),
-            AddOnFile(name: "3 Handwriting and PDFs/Writing on slides.md", byteCount: 1515,
-                      sha256: "9561651885e53322f08c9559040d189de6c31102f069ce8189449226cccdf497"),
+            AddOnFile(name: "3 Handwriting and PDFs/Writing on slides.md", byteCount: 1648,
+                      sha256: "528b5b9085e08c30593574eb857666f9d07b2b55078b5f2fda94d1ddc406f930"),
             AddOnFile(name: "6 Everyday examples/Everyday Electronics/Everyday Electronics.md", byteCount: 1283,
                       sha256: "d3d4d14e22578b20351599a5182c30d2297cdb54a58fe3c70f945493388e4727"),
             AddOnFile(name: "Attachments/Every Pencil tool.png", byteCount: 271658,
@@ -582,8 +582,8 @@ extension GuideVaultPack {
                       sha256: "fbd42e48d540fcba14f965b1f9c887e8726cc1b6cf32f7a5a00d353319e6565a"),
             AddOnFile(name: "3 PDFs and recordings/Recording a lecture.md", byteCount: 1106,
                       sha256: "fed44020da8872f54951f486772a24e412a2dbb237808140361b9674c8dec5fb"),
-            AddOnFile(name: "3 PDFs and recordings/Slides in your notes.md", byteCount: 1238,
-                      sha256: "1404685dc18eb1f731ec2219952213b7ab56231cf81cec2d92db182a52391aff"),
+            AddOnFile(name: "3 PDFs and recordings/Slides in your notes.md", byteCount: 1237,
+                      sha256: "0fc82c09da10f6d7f891fd13cabf006d8ab9bb21ad16636ffdbe56ca9c760df6"),
             AddOnFile(name: "4 Making notes look good/Building a dashboard.md", byteCount: 8506,
                       sha256: "fcd2dbddc467bd99232cc21d320363b846ed0557fedee50c9b15dfbd22e6cce4"),
             AddOnFile(name: "4 Making notes look good/Diagrams.md", byteCount: 4379,
@@ -680,8 +680,8 @@ extension GuideVaultPack {
                       sha256: "468573b2ac057a84459a7d3cd015b16e24043b1d7e9a7b22a83867fda91a66b6"),
             AddOnFile(name: "3 Handwriting and PDFs/Recording a lecture.md", byteCount: 1206,
                       sha256: "214ba8d16805dd457d8ba380a258b084f42d98f78341d2e4a6d4ac0c254f7e9a"),
-            AddOnFile(name: "3 Handwriting and PDFs/Slides in your notes.md", byteCount: 2865,
-                      sha256: "99686f450988a61a348ede1a1c96e8bec5b5fa784ae1c9fa55feacedcf0d344f"),
+            AddOnFile(name: "3 Handwriting and PDFs/Slides in your notes.md", byteCount: 2970,
+                      sha256: "e8548e4e8ab839ce5fa8620d56d7d858601dac0a5ca9ea4265ae528f0bdf5448"),
             AddOnFile(name: "4 Making notes look good/Building a dashboard.md", byteCount: 8524,
                       sha256: "91a14ef1232a796e792e6fbcd99dcd981eca3ede8b9fd893ebdd3ac6535e6bc8"),
             AddOnFile(name: "4 Making notes look good/Diagrams.md", byteCount: 4521,
@@ -776,8 +776,8 @@ extension GuideVaultPack {
                       sha256: "65f7268dd46419ca95bfbabc4eedf57068d6a076734345cb68b3decc6202a26c"),
             AddOnFile(name: "3 Handwriting and PDFs/Recording a lecture.md", byteCount: 1164,
                       sha256: "318ed89b6125a091776d1f035bf54e1101d3f7f7e7640f9b718dba0ae077a6fa"),
-            AddOnFile(name: "3 Handwriting and PDFs/Slides in your notes.md", byteCount: 2739,
-                      sha256: "6c41c81a3c93c4bffdeff09c50f8ff593d0593e135431cf6a5fdc8d382360eb3"),
+            AddOnFile(name: "3 Handwriting and PDFs/Slides in your notes.md", byteCount: 2844,
+                      sha256: "148976bd7f22a4b374f636d920be0fd72e8196389de32bc4af7c9dec056d6da6"),
             AddOnFile(name: "4 Making notes look good/Building a dashboard.md", byteCount: 8290,
                       sha256: "2a850a1fcbbb76ac83477e621722af929373d3c0165ff3e71d5e2189cf98bd0e"),
             AddOnFile(name: "4 Making notes look good/Diagrams.md", byteCount: 4556,
