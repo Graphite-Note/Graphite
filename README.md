@@ -140,15 +140,31 @@ On the Mac, Graphite is a Mac app through and through: SwiftUI and AppKit, real 
 
 | Measured on the Mac | Result |
 | --- | --- |
-| App size | 63 MB |
-| Launch to first window | 0.7 to 1.0 s |
-| Memory at rest, vault and note open | 137 MB (58 MB with no vault) |
-| Processor time at rest | 0.00 to 0.01 s over 30 s |
+| App size | 57.8 MB installed, 25.9 MB to download |
+| Launch to first window, vault and note open | 0.4 to 0.5 s |
+| Memory at rest, vault and note open | 80 MB (under 50 MB with no vault) |
+| Processor time at rest | Under 0.01 s over 30 s |
 | Typing in a list item, median frame | 7.6 ms |
 | Search in a vault of 100,000 notes, slowest queries | 11 to 28 ms per keystroke |
 | A vault of 36,392 files | Opens, and the main thread is idle 7 s after launch |
 
-<sub>Release builds on the developer's Mac, with a 28-file vault unless the row names another. The 36,392-file vault was opened in a debug build. Each figure, how it was taken and what was not measured are in [Implementation coverage](Docs/Coverage.md).</sub>
+<sub>Release builds on the developer's Mac, with a 28-file vault unless the row names another. The 36,392-file vault was opened in a debug build. Size, launch, memory and processor time are from 23 and 24 December 2026, and the last three rows are older. Each figure, how it was taken and what was not measured are in [Implementation coverage](Docs/Coverage.md).</sub>
+
+## Faster with every build
+
+Some of what got faster since 21 December 2026:
+
+| | Before | Now |
+| --- | --- | --- |
+| Starting until the last note is there, iPhone and iPad | 1.6 and 2.1 s | 1.2 and 1.7 s |
+| Scrolling tables, links and code, work per frame, iPhone and iPad | 14 to 20 ms | 2 to 4 ms |
+| First letter in the filter of 30,000 files, iPhone and iPad | 1.5 and 1.8 s | 0.2 and 0.3 s |
+| Opening a PDF on the Mac | 257 ms | 112 ms |
+| Searching 100,000 notes for a word none of them has | 21 ms | 4 ms |
+
+Splits, canvases, formulas, bases, the graph, the quick switcher and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
+
+<sub>Medians, before and after in turns on one Mac. The iPhone and iPad figures are from simulators, not devices.</sub>
 
 ## Status
 

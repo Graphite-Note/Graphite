@@ -5,8 +5,8 @@
  * Description: The brackets an editor colors in the formula being typed, and the LaTeX its preview is drawn from.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -90,5 +90,14 @@ final class MathSnippetFormulaHelpTests: XCTestCase {
         XCTAssertEqual(preview("\n>> a¦\n", firstLine: ">> $$").plain, "\n a\n")
         XCTAssertEqual(preview("\n> a¦\n", firstLine: "$$").plain, "\n> a\n")
         XCTAssertEqual(preview("\r\n> a¦\r\n> > b\r\n> ", firstLine: "> $$").plain, "\n a\n > b\n ", "Windows line endings.")
+    }
+
+    /// The macros of formulas before it are no part of its own text, and the preview showed nothing for `\R`.
+    func testThePreviewKnowsTheMacrosOfTheFormulasBeforeIt() {
+        let note = #"$$\newcommand{\R}{\mathbb{R}}$$ $\R$"# as NSString
+        let macros = NoteFormulaDefinitions(noteText: note).macros(neededBy: #"\R"#, before: note.length)
+        let source = preview("\\R¦", firstLine: "$").drawn(with: macros)
+        XCTAssertEqual(source.plain, #"\mathbb{R}"#)
+        XCTAssertEqual(source.marked, #"\mathbb{R}"# + Self.mark)
     }
 }

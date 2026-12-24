@@ -6,7 +6,7 @@
  *              the iPad's Pencil ink is, with one step of the PDF's history per stroke drawn or per pass of the eraser.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -58,19 +58,23 @@ extension PDFSession {
 
     /// Records, as one step, everything the pointer changed of a page's ink since `drawingBefore`.
     ///
+    /// - Parameter run: Changes made in a row that are one step, from the drawing before the first of them.
     /// - Returns: Whether the drawings differ, and a step was made of the change.
     @discardableResult
-    func registerPointerInkStep(from drawingBefore: PKDrawing, to drawingAfter: PKDrawing, on page: PDFPage, actionName: String = "Drawing") -> Bool {
+    func registerPointerInkStep(from drawingBefore: PKDrawing, to drawingAfter: PKDrawing, on page: PDFPage, actionName: String = "Drawing",
+                                joining run: PDFHistoryStepRun? = nil) -> Bool {
+        let drawingBefore = run?.takeDrawingBefore(drawingBefore) ?? drawingBefore
         guard let change = PencilDrawingChange(from: drawingBefore, to: drawingAfter) else { return false }
-        registerInkChange(change, on: page, overlaySize: page.bounds(for: .cropBox).size, actionName: actionName)
+        registerInkChange(change, on: page, overlaySize: page.bounds(for: .cropBox).size, actionName: actionName, joining: run)
         return true
     }
 
     /// Gives the page's ink the drawing `drawingAfter`, as one step named `actionName`: a
     /// signature placed, moved, resized or deleted (`PDFSignatureInk`).
-    func replacePointerInk(_ ink: PDFPointerPageInk, with drawingAfter: PKDrawing, on page: PDFPage, actionName: String) throws -> PDFPointerPageInk {
+    func replacePointerInk(_ ink: PDFPointerPageInk, with drawingAfter: PKDrawing, on page: PDFPage, actionName: String,
+                           joining run: PDFHistoryStepRun? = nil) throws -> PDFPointerPageInk {
         let changed = try changePointerInk(ink, to: drawingAfter, on: page)
-        registerPointerInkStep(from: ink.drawing, to: drawingAfter, on: page, actionName: actionName)
+        registerPointerInkStep(from: ink.drawing, to: drawingAfter, on: page, actionName: actionName, joining: run)
         return changed
     }
 

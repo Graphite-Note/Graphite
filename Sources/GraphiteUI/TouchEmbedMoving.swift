@@ -8,8 +8,8 @@
  *              and letting go moves the embed's line as one edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import CoreGraphics
@@ -82,6 +82,8 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         /// Whether the finger is over the note's text rather than over a bar above or below it, where nothing can be
         /// dropped but the note goes on scrolling.
         var isOverText = true
+        /// Where the embed's first line starts once it was let go between blocks.
+        var landedLine: Int?
     }
 
     private let blockHandles: TouchBlockHandles
@@ -98,6 +100,8 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     let besidePreview = EmbedBesidePreview()
     /// The mark the gap was last opened at.
     private var gapMark: CGRect?
+    /// The view of the embed let go, hidden at its new place until the dragged picture has settled there.
+    private weak var landingView: UIView?
     /// Where the block with a key starts in the note now. A view's block is found by the key its drag holds: after an
     /// edit, TextKit can measure the hidden lines at a view's top as another block's for a while.
     var blockLocation: (LivePreviewBlockKey) -> Int? = { _ in nil }
@@ -378,6 +382,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         // The views go back at once: the edit lays them out again where the moved lines put them.
         gapMark = nil
         dropGap.close(animated: false)
+        if case .place = target { self.move?.landedLine = EmbedMoveEditing.movedLineStart(of: move.moved, after: edit, in: state.source) }
         // The preview of two pictures stays until the dropped picture has settled into its slot (`endMove`).
         guard let textView else {
             blockHandles.performInPlace(edit)
@@ -469,6 +474,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
 
     func endMove() {
         move = nil
+        showLandedEmbed()
         gapMark = nil
         scroller.stop()
         dropGap.reset()
@@ -622,12 +628,49 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         dropMove()
     }
 
-    /// The lifted embed shrinks into the drop line or the bar it was let go at, or settles into the slot beside a
-    /// picture alone on its line.
+    /// Where the embed just let go between blocks is drawn now, in the text view: the picture alone, or its whole view.
+    func landedPlace() -> (view: UIView, frame: CGRect)? {
+        guard let textView, let landedLine = move?.landedLine, let state = blockHandles.noteState() else { return nil }
+        textView.layoutIfNeeded()
+        for view in blockViews() where !view.isHidden {
+            guard let (block, _) = block(under: view), block.kind != .callout,
+                  state.source.lineRange(for: NSRange(location: block.range.location, length: 0)).location == landedLine else { continue }
+            let liftedPicture = move?.liftedPictureFrame
+            guard var drawn = liftedPicture == nil ? view.bounds : pictureFrames(in: view, block: block, source: state.source, count: 1)?.first else {
+                return nil
+            }
+            // A view just made keeps the column's whole width free until its picture is read: the picture is as large as it was.
+            let isRead = RenderedBlockEditSourceMenu.installed(on: view)?.context.drawnPictures?.frames.first?.shownImage != nil
+            if let liftedPicture, !isRead { drawn.size = liftedPicture.size }
+            let frame = textView.convert(drawn, from: view)
+            return frame.width > 0 && frame.intersects(textView.bounds) ? (view, frame) : nil
+        }
+        return nil
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, item: UIDragItem, willAnimateDropWith animator: any UIDragAnimating) {
+        landingView?.alpha = 0
+        animator.addCompletion { [weak self] _ in self?.showLandedEmbed() }
+    }
+
+    private func showLandedEmbed() {
+        landingView?.alpha = 1
+        landingView = nil
+    }
+
+    /// The lifted embed settles into its new place, or into the slot beside a picture alone on its line. In a row, and
+    /// where its new place is not drawn yet, it shrinks into the drop line or the bar it was let go at.
     func dropInteraction(_ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
                          withDefault defaultPreview: UITargetedDragPreview) -> UITargetedDragPreview? {
         guard let textView, let mark = move?.markFrame else { return nil }
         let size = defaultPreview.size
+        if size.width > 0, let landed = landedPlace() {
+            landingView = landed.view
+            let scale = landed.frame.width / size.width
+            let place = UIDragPreviewTarget(container: textView, center: CGPoint(x: landed.frame.midX, y: landed.frame.midY),
+                                            transform: CGAffineTransform(scaleX: scale, y: scale))
+            return defaultPreview.retargetedPreview(with: place)
+        }
         let isSlot = mark.width > 20 && mark.height > 20 && size.width > 0 && size.height > 0
         let scale = isSlot ? min(mark.width / size.width, mark.height / size.height) : 0.4
         let target = UIDragPreviewTarget(container: textView, center: CGPoint(x: mark.midX, y: mark.midY),

@@ -5,8 +5,8 @@
  * Description: Why a note's properties cannot be read, and which of them do not fit the type the vault gives them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -29,7 +29,7 @@ public enum FrontmatterCheck {
         guard let yaml = yaml(ofNoteText: noteText), !yaml.allSatisfy(\.isWhitespace) else { return nil }
         // The YAML starts on the note's second line.
         let start = lines.place(line: 2, column: 1)
-        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml) else { return (.tooComplex, start) }
+        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.mayChainTooDeeply(yaml) else { return (.tooComplex, start) }
         do {
             // YAML that holds only comments has no document, and no properties.
             guard let root = try BoundedYAML.composed(yaml) else { return nil }

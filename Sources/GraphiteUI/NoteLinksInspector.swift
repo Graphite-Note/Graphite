@@ -6,7 +6,7 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.19
+ * Version: 0.20
  * Date: 24/12/2026
  */
 
@@ -46,11 +46,13 @@ struct NoteLinksInspector: View {
         let id: Int
         let level: Int
         let text: String
-        /// The heading's words, without the Markdown around them.
-        let shownText: String
+        /// The heading without its Markdown: its words, and its formulas, which the outline draws.
+        let shownParts: [HeadingShownText.Part]
         let anchor: String
         /// Which of the headings with `anchor` this is, from zero, for notes where several headings read the same.
         let occurrence: Int
+        /// The heading's words as VoiceOver reads them, a formula as its source.
+        var shownText: String { HeadingShownText.text(of: shownParts) }
     }
 
     /// Reads the note's links, tags, footnotes and outline away from the main thread (a long note's outline took 25 to

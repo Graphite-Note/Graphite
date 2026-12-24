@@ -35,6 +35,7 @@ extension NativeMarkdownEditor.Coordinator {
     /// shows measure their height.
     func keepShownText(_ snapshot: NoteViewSwitchSnapshot, _ granularity: EditorSwitchSpans.Granularity, in textView: UITextView) {
         let topOffset = -textView.adjustedContentInset.top
+        topLineSinceWidthChange = nil
         guard !snapshot.isAtTop else {
             shownTextHold = nil
             textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: topOffset), animated: false)

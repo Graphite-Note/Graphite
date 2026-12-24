@@ -7,8 +7,8 @@
  *              (any colour through the colour panel) or deletes it; a popover beside the icon holds the text.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -106,31 +106,40 @@ final class MacPDFNoteTool: NSObject {
             let distance = moved.map { moved in hypot(moved.iconBounds.minX - drag.note.iconBounds.minX, moved.iconBounds.minY - drag.note.iconBounds.minY) } ?? 0
             if let moved, distance * (pdfView?.scaleFactor ?? 1) >= Self.shortestMovePoints {
                 perform { try session?.changeNote(drag.annotation, on: drag.page, to: moved, actionName: "Move Note") }
-                let page = pageNow(for: drag.page)
-                selection = session?.noteAnnotation(named: moved.name, on: page).map { annotation in (annotation, page) }
+                selectNote(named: moved.name, on: drag.page)
             } else {
                 editor.open(drag.annotation, on: drag.page)
             }
-        } else if let placement, let pdfView {
-            let note = PDFNote.placed(at: placement.pagePoint, on: placement.page.bounds(for: pdfView.displayBox), contents: "")
-            editor.openNew(note, on: placement.page) { [weak self] placed in
-                guard let self else { return }
-                let page = pageNow(for: placement.page)
-                selection = session?.noteAnnotation(named: placed.name, on: page).map { annotation in (annotation, page) }
-                surface?.needsDisplay = true
-            }
+        } else if let placement {
+            openNewNote(at: placement.pagePoint, on: placement.page)
         }
+    }
+
+    /// Opens a new note whose icon's top left corner is at a point of a page; it is placed, and selected, once it has text.
+    private func openNewNote(at pagePoint: CGPoint, on page: PDFPage) {
+        guard let pdfView else { return }
+        let note = PDFNote.placed(at: pagePoint, on: page.bounds(for: pdfView.displayBox), contents: "")
+        editor.openNew(note, on: page) { [weak self] placed in
+            guard let self else { return }
+            selectNote(named: placed.name, on: page)
+            surface?.needsDisplay = true
+        }
+    }
+
+    private func selectNote(named name: String, on page: PDFPage) {
+        let page = pageNow(for: page)
+        selection = session?.noteAnnotation(named: name, on: page).map { annotation in (annotation, page) }
     }
 
     // MARK: Keys and menu
 
-    /// Delete removes the selected note; Escape leaves it; Return opens it.
+    /// Delete removes the selected note; Escape leaves it. Tab, Return and the arrow keys are every object tool's alike
+    /// (`MacPDFObjectKeyboard`).
     func handleKeyDown(_ event: NSEvent) -> Bool {
         guard let selected = selectedNote(), let key = event.charactersIgnoringModifiers?.unicodeScalars.first else { return false }
         switch Int(key.value) {
         case NSBackspaceCharacter, NSDeleteCharacter, NSDeleteFunctionKey: delete(selected.annotation, on: selected.page)
         case Self.escapeCharacter: selection = nil
-        case NSCarriageReturnCharacter, NSEnterCharacter: editor.open(selected.annotation, on: selected.page)
         default: return false
         }
         surface?.needsDisplay = true
@@ -203,6 +212,46 @@ final class MacPDFNoteTool: NSObject {
         path.lineWidth = 1.5
         NSColor.controlAccentColor.setStroke()
         path.stroke()
+    }
+}
+
+extension MacPDFNoteTool: MacPDFTextObjectTool {
+    var isTyping: Bool { editor.isOpen }
+
+    var chosenObject: MacPDFPageObject? {
+        selectedNote().map { annotation, page in MacPDFPageObject(kind: .note, annotation: annotation, page: page) }
+    }
+
+    func choose(_ object: MacPDFPageObject) {
+        editor.close()
+        selection = object.annotation.map { annotation in (annotation, object.page) }
+    }
+
+    func letGoOfChosenObject() { selection = nil }
+
+    func openChosenObject() {
+        if let selected = selectedNote() { editor.open(selected.annotation, on: selected.page) }
+    }
+
+    func moveChosenObject(by delta: CGVector, joining run: PDFHistoryStepRun) {
+        guard let pdfView, let selected = selectedNote(), let note = PDFNote(annotation: selected.annotation) else { return }
+        let moved = note.moved(by: delta, within: selected.page.bounds(for: pdfView.displayBox))
+        guard PDFObjectArrow.isMove(from: note.iconBounds.origin, to: moved.iconBounds.origin) else { return }
+        perform {
+            try session?.changeNote(selected.annotation, on: selected.page, to: moved, actionName: "Move Note", joining: run)
+            selectNote(named: moved.name, on: selected.page)
+        }
+    }
+
+    func deleteChosenObject() {
+        if let selected = selectedNote() { delete(selected.annotation, on: selected.page) }
+    }
+
+    /// The new note opens to type in, as after a click. A note left without text is not placed.
+    func placeObjectInMiddleOfPage() {
+        guard let middle = pdfView?.visiblePageCenter(), let page = session?.document.page(at: middle.pageIndex) else { return }
+        selection = nil
+        openNewNote(at: CGPoint(x: middle.center.x - PDFNote.iconSize.width / 2, y: middle.center.y + PDFNote.iconSize.height / 2), on: page)
     }
 }
 
@@ -350,6 +399,13 @@ final class MacPDFNoteEditor: NSObject, NSPopoverDelegate, NSTextViewDelegate {
     }
 
     func undoManager(for view: NSTextView) -> UndoManager? { typingUndoManager }
+
+    /// Escape closes the note and keeps its text, as it ends typing in a text box: the arrow keys then move the note.
+    func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        close()
+        return true
+    }
 
     /// A click elsewhere closes the popover: what was typed is kept, before the popover fades out, as the click may be on
     /// Undo, which would otherwise take back the note before its last words reached it. One `close` already kept is not

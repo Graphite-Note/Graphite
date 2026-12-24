@@ -5,11 +5,11 @@
  * Description: Hosted tests of the Pencil bar's colour row inside the whole app, a PDF open and written on, in the
  *              window sizes of the physical 11-inch iPad at full screen and side by side with another app: the fixed bar
  *              shows in each, a sideways swipe scrolls the colours that run past the strip's edge and moves none, and a
- *              colour held then dragged by a finger or Apple Pencil moves along the bar.
+ *              colour held then dragged by a finger or Apple Pencil moves along the bar. A pointer finds each colour.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -85,6 +85,17 @@ final class PencilColorRowInAppHostedTests: XCTestCase {
         shownWindow.makeKeyAndVisible()
         window = shownWindow
         return shownWindow
+    }
+
+    /// The tools beside the colors lit up under a pointer and the colors did not (HUNT-1257).
+    func testAPointerFindsTheColorUnderIt() {
+        let row = PencilColorRowTouchView(frame: CGRect(x: 0, y: 0, width: 96, height: 48))
+        row.touches = PencilColorRowTouches(swatchPitch: 32, swatchDiameter: 22, canArrange: { place in place < 2 }, tapped: { _ in },
+                                            dragged: { _, _ in }, menu: { _ in nil })
+        XCTAssertEqual(row.interactions.filter { interaction in interaction is UIPointerInteraction }.count, 1)
+        XCTAssertEqual(row.swatchFrame(atPlace: 0), CGRect(x: 5, y: 13, width: 22, height: 22))
+        XCTAssertEqual(row.swatchFrame(atPlace: 1), CGRect(x: 37, y: 13, width: 22, height: 22))
+        XCTAssertNil(row.swatchFrame(atPlace: 2), "The empty end of the row holds no color")
     }
 
     private func colorStrip(of rowView: UIView) -> UIScrollView? {
@@ -196,6 +207,8 @@ final class PencilColorRowInAppHostedTests: XCTestCase {
     }
 
     func testASidewaysSwipeScrollsTheColorsInTheAppAtFullScreenAndSideBySide() async throws {
+        // The windows are an iPad's, wider than an iPhone's screen.
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         XCTAssertNil(SynthesizedTouches.unavailableReason)
         guard SynthesizedTouches.unavailableReason == nil else { return }
         try await waitUntil("the app's scene is connected") { UIApplication.shared.connectedScenes.contains { $0 is UIWindowScene } }

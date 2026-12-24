@@ -5,8 +5,8 @@
  * Description: A Live Preview callout drawn as a box, and the reading-view blocks of its body or of an embedded note.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -60,7 +60,8 @@ struct LivePreviewCalloutView: View {
     }
 
     private var box: some View {
-        CalloutView(type: type, title: LivePreviewText.prepared(title, colorsEnabled: environment.colorsEnabled, paletteHexByName: environment.paletteHexByName),
+        CalloutView(type: type, title: LivePreviewText.prepared(title, colorsEnabled: environment.colorsEnabled, paletteHexByName: environment.paletteHexByName,
+                                                               formulaDefinitions: environment.formulaDefinitions),
                     folding: folding, root: environment.root, textSize: environment.textSize, navigate: environment.follow,
                     foldKeyTitle: title, foldOccurrence: foldOccurrence) {
             // A tap on a table's cell edits it (the table's own tap), elsewhere it shows the source.
@@ -100,8 +101,10 @@ struct LivePreviewBlockStack: View {
     }
 
     private var blockViews: some View {
-        ForEach(Array(blocks.enumerated()), id: \.offset) { blockIndex, block in
-            view(for: block, at: blockIndex)
+        // Each block's formulas know what those of the blocks before it define.
+        let formulaDefinitions = environment.formulaDefinitions.readings(beforeEachOf: blocks)
+        return ForEach(Array(blocks.enumerated()), id: \.offset) { blockIndex, block in
+            view(for: block, at: blockIndex, environment: environment.with(formulaDefinitions[blockIndex]))
         }
     }
 
@@ -119,21 +122,23 @@ struct LivePreviewBlockStack: View {
 
     /// The Markdown run at `index` cut at its tables, each table edited in place; nil when its
     /// tables are not edited here or it holds none.
-    private func calloutRun(_ markdown: String, at index: Int) -> LivePreviewCalloutRun? {
+    private func calloutRun(_ markdown: String, at index: Int, environment: LivePreviewEnvironment) -> LivePreviewCalloutRun? {
         guard let tableEditing, let located, located.indices.contains(index) else { return nil }
         let lines = markdown.components(separatedBy: "\n")
         guard lines.count == located[index].lineStartOffsets.count else { return nil }
         let pieces = CalloutTables.pieces(ofRunLines: lines)
         guard pieces.contains(where: \.isTable) else { return nil }
-        return LivePreviewCalloutRun(lines: lines, located: located[index], pieces: pieces, noteReading: noteReading, environment: environment,
+        // Its pieces are drawn each on its own: all of them know what one of them defines.
+        return LivePreviewCalloutRun(lines: lines, located: located[index], pieces: pieces, noteReading: noteReading,
+                                     environment: environment.with(environment.formulaDefinitions.reading(after: markdown)),
                                      tableEditing: tableEditing)
     }
 
     /// Type-erased, because a callout can contain callouts.
-    private func view(for block: NotePreviewBlock, at index: Int) -> AnyView {
+    private func view(for block: NotePreviewBlock, at index: Int, environment: LivePreviewEnvironment) -> AnyView {
         switch block {
         case .markdown(let markdown):
-            calloutRun(markdown, at: index).map { run in AnyView(run) }
+            calloutRun(markdown, at: index, environment: environment).map { run in AnyView(run) }
                 ?? AnyView(RenderedMarkdownBlock(markdown: markdown, environment: environment,
                                                  place: place(ofBlockAt: index)))
         case .heading(let level, let text, _):

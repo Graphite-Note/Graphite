@@ -2,12 +2,12 @@
  * File: PDFPullToAddPageHostedTests.swift
  * ---------------------------------------
  * Layer: Tests
- * Description: Two fingers or one pulling a PDF's pages up past the last one add a page while writing, a short pull and a
- *              pull while reading add none, and the zoom saved for writing comes back.
+ * Description: Two fingers or one pulling a PDF's pages up past the last one add a page while writing, and to a notebook
+ *              being read; a short pull and a pull past slides being read add none; the zoom saved for writing comes back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -25,7 +25,10 @@ final class PDFPullToAddPageHostedTests: XCTestCase {
     }
 
     private func showNotebook(pageCount: Int, isWriting: Bool) async throws -> (session: PDFSession, view: GraphitePDFDisplayView, window: UIWindow) {
-        let location = try makeHostedBlankNotebook(named: "PullToAddPage", pageCount: pageCount)
+        try await show(try makeHostedBlankNotebook(named: "PullToAddPage", pageCount: pageCount), isWriting: isWriting)
+    }
+
+    private func show(_ location: URL, isWriting: Bool) async throws -> (session: PDFSession, view: GraphitePDFDisplayView, window: UIWindow) {
         temporaryLocations.append(location)
         let session = try await PDFSession.open(location)
         session.isWriting = isWriting
@@ -49,10 +52,11 @@ final class PDFPullToAddPageHostedTests: XCTestCase {
         try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 400)
     }
 
-    /// Pulls the pages up by `distance` with two fingers, which scroll whether or not a finger draws, and looks midway.
-    private func pull(_ view: GraphitePDFDisplayView, in window: UIWindow, by distance: CGFloat, beforeRelease: () -> Void = {}) async {
+    /// Pulls the pages up by `distance` with two fingers, which scroll whether or not a finger draws, or with one, and looks
+    /// midway.
+    private func pull(_ view: GraphitePDFDisplayView, in window: UIWindow, by distance: CGFloat, fingerCount: Int = 2, beforeRelease: () -> Void = {}) async {
         let middle = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY + 100), to: window)
-        let starts = [CGPoint(x: middle.x - 60, y: middle.y), CGPoint(x: middle.x + 60, y: middle.y)]
+        let starts = fingerCount == 1 ? [middle] : [CGPoint(x: middle.x - 60, y: middle.y), CGPoint(x: middle.x + 60, y: middle.y)]
         let touches = SynthesizedTouches(window: window)
         touches.begin(at: starts)
         await touches.slide(to: starts.map { start in CGPoint(x: start.x, y: start.y - distance) }, steps: 30)
@@ -75,7 +79,7 @@ final class PDFPullToAddPageHostedTests: XCTestCase {
         let (session, view, window) = try await showNotebook(pageCount: 2, isWriting: true)
         try await scrollToEnd(of: view)
 
-        await pull(view, in: window, by: 90) {
+        await pull(view, in: window, by: 60) {
             XCTAssertEqual(self.hint(in: view)?.title, "Pull to Add a Page")
             self.attachPicture(of: window, named: "Pull to Add a Page")
         }
@@ -101,17 +105,49 @@ final class PDFPullToAddPageHostedTests: XCTestCase {
         XCTAssertEqual(session.pageCount, 2, "Undo takes the page away.")
     }
 
-    func testAPullWhileReadingAddsNoPage() async throws {
+    /// The pull of a hand, some 170 points with one finger, did nothing while 200 were needed (issue #403).
+    func testAShortPullOfOneFingerFromTheEndAddsAPage() async throws {
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        guard SynthesizedTouches.unavailableReason == nil else { return }
+        let restoreFingers = HostedDevicePreferences.set(false, forKey: PDFAnnotationPreferenceKey.drawsWithFinger)
+        defer { restoreFingers() }
+        let (session, view, window) = try await showNotebook(pageCount: 2, isWriting: true)
+        try await scrollToEnd(of: view)
+        await pull(view, in: window, by: 170, fingerCount: 1) { XCTAssertEqual(self.hint(in: view)?.title, "Release to Add a Page") }
+        try await waitUntil("the page is added") { session.pageCount == 3 }
+    }
+
+    func testAPullWhileReadingAddsAPageToANotebook() async throws {
         XCTAssertNil(SynthesizedTouches.unavailableReason)
         guard SynthesizedTouches.unavailableReason == nil else { return }
         let (session, view, window) = try await showNotebook(pageCount: 2, isWriting: false)
         try await scrollToEnd(of: view)
-        await pull(view, in: window, by: 420) { XCTAssertNil(self.hint(in: view)) }
+        await pull(view, in: window, by: 170, fingerCount: 1) { XCTAssertEqual(self.hint(in: view)?.title, "Pull to Add a Page") }
         try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 500)
-        XCTAssertEqual(session.pageCount, 2)
-        XCTAssertNil(view.pullToAddPage.addPage)
+        XCTAssertEqual(session.pageCount, 2, "Reading, the pull is a long one.")
+        try await scrollToEnd(of: view)
+        await pull(view, in: window, by: 420, fingerCount: 1)
+        try await waitUntil("the page is added") { session.pageCount == 3 }
+        XCTAssertFalse(session.isWriting)
+    }
+
+    func testAPullPastSlidesBeingReadAddsNoPage() async throws {
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        guard SynthesizedTouches.unavailableReason == nil else { return }
+        let slides = try TemporaryVault.make(prefix: "PullPastSlides", for: self).location(of: "Slides.pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 960, height: 540)).writePDF(to: slides) { context in
+            for number in 1...4 {
+                context.beginPage()
+                ("Slide \(number)" as NSString).draw(at: CGPoint(x: 80, y: 80), withAttributes: [.font: UIFont.systemFont(ofSize: 40)])
+            }
+        }
+        let (session, view, window) = try await show(slides, isWriting: false)
+        try await scrollToEnd(of: view)
+        await pull(view, in: window, by: 420, fingerCount: 1) { XCTAssertNil(self.hint(in: view)) }
+        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 500)
+        XCTAssertEqual(session.pageCount, 4)
         session.isWriting = true
-        try await waitUntil("writing lets a pull add a page") { view.pullToAddPage.addPage != nil }
+        try await waitUntil("writing lets a pull add a page") { view.pullToAddPage.isWriting }
     }
 
     /// The writing zoom comes back after any other, from the keyboard and, when wanted, as writing starts.

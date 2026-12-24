@@ -6,8 +6,8 @@
  *              (`#page=3&annotation=42R`) as Obsidian and PDF++ write them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import CoreGraphics
@@ -30,7 +30,7 @@ public enum PDFAnnotationObjectLookup {
     /// The annotation's `/Rect`, or nil when the file cannot be read or has no such
     /// annotation. Reads the whole file, so it is called off the main thread.
     public static func rectangle(of annotation: PDFLinkPlace.AnnotationObject, inFileAt location: URL) -> CGRect? {
-        guard let fileBytes = try? Data(contentsOf: location, options: .mappedIfSafe) else { return nil } // Unreadable: the link opens its page.
+        guard let fileBytes = try? SteadyFileBytes.read(location) else { return nil } // Unreadable: the link opens its page.
         return rectangle(of: annotation, in: fileBytes)
     }
 

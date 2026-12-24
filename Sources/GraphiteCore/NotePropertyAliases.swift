@@ -7,8 +7,8 @@
  *              of the properties stays as it is written.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -54,19 +54,12 @@ extension NoteProperties {
         let changedAliases = aliasNames.filter { alias in
             anchorNames.contains(alias.name) || changedRanges.contains { range in NSLocationInRange(alias.range.location, range) }
         }
-        let writtenAliases = aliasesOutsideText(changedAliases, in: source)
+        let writtenAliases = aliasesOutsideText(changedAliases, in: source, reading: entries)
         guard !writtenAliases.isEmpty else { return nil }
-        let anchorPlaces = names(of: anchorPattern, in: source, range: NSRange(location: 0, length: source.length))
-        var values: [Int: String] = [:]
         let result = NSMutableString(string: source)
         // From the last to the first, so the places before stay where they are.
         for alias in writtenAliases.reversed() {
-            // Aliases under the same anchor stand for the same value, which is read once.
-            let anchorBefore = anchorPlaces.last { anchor in anchor.name == alias.name && anchor.range.location < alias.range.location }
-            guard let anchorPlace = anchorBefore?.range.location,
-                  let value = values[anchorPlace] ?? value(ofAnchor: alias.name, in: source.substring(to: alias.range.location)) else { return nil }
-            values[anchorPlace] = value
-            result.replaceCharacters(in: alias.range, with: value)
+            result.replaceCharacters(in: alias.range, with: inlineText(of: alias.value))
             guard result.length <= source.length + maximumLengthWrittenOut else { return nil }
         }
         guard let resultProperties = parse(result as String, declaredTypes: declaredTypes),
@@ -75,27 +68,33 @@ extension NoteProperties {
         return result as String
     }
 
-    /// Those of `aliases` that YAML reads as aliases; the others are words of a comment or of a text.
-    private static func aliasesOutsideText(_ aliases: [(name: String, range: NSRange)], in yaml: NSString) -> [(name: String, range: NSRange)] {
+    /// Those of `aliases` that YAML reads as aliases, each with the value it stands for in `entries`, which `yaml` was read
+    /// as; the others are words of a comment or of a text.
+    private static func aliasesOutsideText(_ aliases: [(name: String, range: NSRange)], in yaml: NSString,
+                                           reading entries: [(key: Node, value: Node)]) -> [(range: NSRange, value: Node)] {
         // Each alias becomes a plain text of its own, which is then a whole value or key only where the alias was one.
         let placeholder = "graphite-alias-"
         guard !aliases.isEmpty, !yaml.contains(placeholder) else { return [] }
         let marked = NSMutableString(string: yaml)
         for (index, alias) in aliases.enumerated().reversed() { marked.replaceCharacters(in: alias.range, with: placeholder + String(index)) }
-        var indexes: Set<Int> = []
-        var pendingNodes = (mappingEntries(ofYAML: marked as String) ?? []).flatMap { entry in [entry.key, entry.value] }
-        while let node = pendingNodes.popLast() {
-            switch node {
-            case .scalar(let scalar):
+        guard let markedEntries = mappingEntries(ofYAML: marked as String), markedEntries.count == entries.count else { return [] }
+        // Both readings have the same shape, so the value of an alias is what stands in its place as the YAML is written. Its
+        // name alone does not tell: `&a` can be given twice, once to a list that holds an alias of the first.
+        var values: [Int: Node] = [:]
+        var pendingNodes = zip(markedEntries, entries).flatMap { marked, written in [(marked.key, written.key), (marked.value, written.value)] }
+        while let (markedNode, writtenNode) = pendingNodes.popLast() {
+            switch (markedNode, writtenNode) {
+            case (.scalar(let scalar), _):
                 guard scalar.style == .plain, scalar.string.hasPrefix(placeholder),
                       let index = Int(scalar.string.dropFirst(placeholder.count)) else { continue }
-                indexes.insert(index)
-            case .sequence(let sequence): pendingNodes += Array(sequence)
-            case .mapping(let mapping): pendingNodes += mapping.flatMap { key, value in [key, value] }
-            case .alias: break
+                values[index] = writtenNode
+            case (.sequence(let markedItems), .sequence(let writtenItems)): pendingNodes += Array(zip(markedItems, writtenItems))
+            case (.mapping(let markedPairs), .mapping(let writtenPairs)):
+                pendingNodes += zip(markedPairs, writtenPairs).flatMap { marked, written in [(marked.key, written.key), (marked.value, written.value)] }
+            case (.sequence, _), (.mapping, _), (.alias, _): break
             }
         }
-        return aliases.indices.filter(indexes.contains).map { index in aliases[index] }
+        return aliases.indices.compactMap { index in values[index].map { value in (aliases[index].range, value) } }
     }
 
     /// The lines of the entries with `keys`, each up to the next entry's.
@@ -122,14 +121,6 @@ extension NoteProperties {
     /// quoted text can hold such words too.
     private static func names(of pattern: NSRegularExpression, in yaml: NSString, range: NSRange) -> [(name: String, range: NSRange)] {
         pattern.matches(in: yaml as String, range: range).map { match in (yaml.substring(with: match.range(at: 1)), match.range) }
-    }
-
-    /// The value the anchor `name` has at the end of `yaml`, on one line; nil where it cannot be read.
-    private static func value(ofAnchor name: String, in yaml: String) -> String? {
-        // The alias's own line is cut off before it; the entries above hold the anchor, unless it is in the same property.
-        let lineStart = (yaml as NSString).lineRange(for: NSRange(location: (yaml as NSString).length, length: 0)).location
-        let reading = (yaml as NSString).substring(to: lineStart) + "graphite alias: *" + name + "\n"
-        return mappingEntries(ofYAML: reading)?.last.map { entry in inlineText(of: entry.value) }
     }
 
     /// The value on one line, a list as `[a, b]` and properties of its own as `{a: 1, b: 2}`.

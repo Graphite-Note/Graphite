@@ -8,8 +8,6 @@ final class PDFAnnotationPreferenceKeyTests: XCTestCase {
         XCTAssertEqual(PDFAnnotationPreferenceKey.drawsWithFinger, "GraphitePDFDrawsWithFinger")
         XCTAssertEqual(PDFAnnotationPreferenceKey.showsToolPicker, "GraphitePDFShowsToolPicker")
         XCTAssertEqual(PDFAnnotationPreferenceKey.drawsShapes, "GraphiteDrawsShapes")
-        XCTAssertEqual(PDFAnnotationPreferenceKey.writingGuidePattern, "GraphitePDFWritingGuidePattern")
-        XCTAssertEqual(PDFAnnotationPreferenceKey.writingGuideSpacing, "GraphitePDFWritingGuideSpacing")
     }
 
     #if canImport(UIKit)

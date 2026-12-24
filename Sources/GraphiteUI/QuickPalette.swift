@@ -6,7 +6,7 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.25
+ * Version: 0.27
  * Date: 24/12/2026
  */
 
@@ -57,6 +57,10 @@ struct QuickPalette: View {
     /// The keys pressed since the last update, in order. The field's own actions may still be those of an earlier update, with
     /// the rows of before the results came in, so they only note the key; `onChange` carries it out with the rows shown.
     @State private var keyPresses: [PaletteKeyPress] = []
+    /// Set once Return has run a row, until a key moves the selection or the query changes. A phone's field reports the same
+    /// press again as a line break while the panel is still closing, which ran the row twice: a command that shows a panel then
+    /// hid it at once (`takeReturnFromField`).
+    @State private var hasRunRow = false
     /// Set when the arrow keys moved the selection, so Return chooses exactly that item.
     @State private var hasMovedSelection = false
     @State private var resultsHeight: CGFloat = 0
@@ -153,7 +157,7 @@ struct QuickPalette: View {
         .onChange(of: horizontalSizeClass) { isFieldFocused = true }
         #endif
         .preference(key: PaletteFieldFocusedPreferenceKey.self, value: isFieldFocused)
-        .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false; droppedRowCount = 0 }
+        .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false; droppedRowCount = 0; hasRunRow = false }
         .onChange(of: keyPresses) { _, presses in
             guard !presses.isEmpty else { return }
             keyPresses = []
@@ -183,11 +187,7 @@ struct QuickPalette: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             // The prompt in the explanatory grey: the field's own placeholder grey was 1.7:1 on the panel's glass.
-            PaletteQueryField(prompt: prompt, query: $query, promptColor: Self.secondaryColor) {
-                // The field reports a change more than once.
-                if case .submit = keyPresses.last { return }
-                keyPresses.append(.submit(PaletteSubmission(placement: nil)))
-            }
+            PaletteQueryField(prompt: prompt, query: $query, promptColor: Self.secondaryColor) { takeReturnFromField() }
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .focused($isFieldFocused)
@@ -196,7 +196,7 @@ struct QuickPalette: View {
                 .textInputAutocapitalization(.never)
                 #endif
                 .submitLabel(.go)
-                .onSubmit { keyPresses.append(.submit(PaletteSubmission(placement: nil))) }
+                .onSubmit { takeReturnFromField() }
                 .onKeyPress(.return, phases: .down) { press in takeReturn(press) }
                 // Up goes up the list as it is drawn: on a phone the best match is at the bottom.
                 .onFieldKeyPress(phases: [.down, .repeat]) { press in
@@ -310,6 +310,17 @@ struct QuickPalette: View {
         #endif
     }
 
+    /// Return as the field itself reports it: the only report of the key on the screen, and of the Mac's Return. A hardware
+    /// keyboard's Return on a touch screen is taken by `takeReturn` and may come here once more, before its row has run or
+    /// after, and a field can report one change twice.
+    private func takeReturnFromField() {
+        #if !os(macOS)
+        if hasRunRow { return }
+        if case .submit = keyPresses.last { return }
+        #endif
+        keyPresses.append(.submit(PaletteSubmission(placement: nil)))
+    }
+
     /// Leaves out the farthest rows of an opening list that is taller than its panel, so the first heading is not cut.
     private func dropRowsThatDoNotFit() {
         guard isLeavingOutRowsThatDoNotFit, paletteAvailableHeight != nil else { return }
@@ -384,6 +395,7 @@ struct QuickPalette: View {
         guard !rows.isEmpty else { return }
         selectedIndex = move.selection(from: selectedIndex, rowCount: rows.count, isDrawnReversed: isCompactWidth)
         hasMovedSelection = true
+        hasRunRow = false
     }
 
     /// Runs the selected item, or opens its file elsewhere for ⌘Return and ⌥⌘Return.
@@ -395,8 +407,10 @@ struct QuickPalette: View {
         if item.requiresExplicitChoice && !hasMovedSelection { return }
         if let placement {
             guard let openElsewhere = item.openElsewhere else { return }
+            hasRunRow = true
             Self.perform({ openElsewhere(placement) }, closing: close)
         } else {
+            hasRunRow = true
             Self.perform(item.run, closing: close)
         }
     }

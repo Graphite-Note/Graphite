@@ -8,8 +8,8 @@
  *              waits, the link opening the section beside the PDF, and a long section placed whole, smaller, on the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -121,6 +121,62 @@ final class SectionLinksOnPDFTests: XCTestCase {
         XCTAssertGreaterThan(after.bounds.height, before.bounds.height, "The taller section's picture is taller.")
         XCTAssertEqual(page.annotations.filter { annotation in annotation.type == "Link" }.map(\.bounds), [after.annotationBounds],
                        "The link follows the picture.")
+    }
+
+    /// A picture placed before HUNT-904 links to `C#/Pointers#Arrays` without saying where the note's name ends, which was
+    /// read as a section of a note `C`: a tap opened that note, and the picture was drawn again from it.
+    func testAPicturePlacedByAnEarlierVersionFromAFolderWithANumberSignLeadsToItsNote() async throws {
+        let (workspace, vault, session) = try await workspaceWithNoteAndPDF()
+        let notePath = try VaultPath("C#/Pointers.md")
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("C#"), withIntermediateDirectories: true)
+        try Data("# Pointers\n\n## Arrays\n\nAn array is a pointer.\n".utf8).write(to: vault.appendingPathComponent(notePath.rawValue))
+        try Data("# The letter\n\nNo section of that name.\n".utf8).write(to: vault.appendingPathComponent("C.md"))
+        await workspace.refreshIndexAndRecordChange(for: [notePath, try VaultPath("C.md")])
+        let section = SectionLink(notePath: notePath, subpath: "Arrays")
+        let addressWrittenBefore = "obsidian://open?vault=Study&file=C%23%2FPointers%23Arrays"
+        let linkReadBefore = try XCTUnwrap(URL(string: addressWrittenBefore).flatMap(SectionLink.init(openingURL:)))
+        XCTAssertEqual(linkReadBefore.note, "C")
+
+        let sectionActions = actions(of: workspace)
+        let earlierActions = PDFSectionLinkActions(vaultRoot: sectionActions.vaultRoot, prepare: { link in
+            let prepared = try await workspace.preparedSectionPicture(for: link)
+            return PreparedSectionPicture(imageData: prepared.imageData, widthInPoints: prepared.widthInPoints, address: addressWrittenBefore,
+                                          textDigest: prepared.textDigest)
+        }, currentDigest: sectionActions.currentDigest, open: { _ in }, openAddress: { _ in })
+        let placed = await session.placeDroppedSectionLink(section, actions: earlierActions, at: try dropLocation(in: session))
+        XCTAssertTrue(placed)
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        XCTAssertEqual(session.pictures(on: page).first?.sectionLinkAddress, addressWrittenBefore)
+        let unchanged = await session.refreshSectionPictures(onPages: [0], actions: sectionActions)
+        XCTAssertEqual(unchanged, 0, "Its note did not change; the note C is not drawn in its place.")
+
+        let changedText = "# Pointers\n\n## Arrays\n\nAn array is no pointer.\n"
+        try Data(changedText.utf8).write(to: vault.appendingPathComponent(notePath.rawValue))
+        let refreshed = await session.refreshSectionPictures(onPages: [0], actions: sectionActions)
+        XCTAssertEqual(refreshed, 1)
+        let picture = try XCTUnwrap(session.pictures(on: page).first)
+        XCTAssertEqual(picture.sectionTextDigest, SectionLink.textDigest(of: section.sectionText(inNoteText: changedText)))
+        XCTAssertEqual(picture.sectionLinkAddress.flatMap(URL.init(string:)).flatMap(SectionLink.init(openingURL:)), section,
+                       "Drawn again, it names its note for certain.")
+
+        await workspace.openSection(linkReadBefore)
+        XCTAssertEqual(workspace.selection, notePath)
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    /// A link that leads to its section is never read another way, whatever other notes are named.
+    func testALinkThatLeadsToItsSectionStaysWhereANoteHasTheWholeLinkAsItsName() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Lecture 1.md": Self.note, "Lecture 1#Entropy.md": "Another note.\n",
+                                                                       "Lecture 1#Third law.md": "The third law.\n"])
+        let link = SectionLink(note: "Lecture 1", subpath: "Entropy")
+        let linkAsPlaced = await workspace.sectionLinkAsPlaced(link)
+        XCTAssertEqual(linkAsPlaced, link)
+        let digest = await workspace.currentSectionTextDigest(for: link)
+        XCTAssertEqual(digest, SectionLink.textDigest(of: link.sectionText(inNoteText: Self.note)))
+        let linkToNoSection = await workspace.sectionLinkAsPlaced(SectionLink(note: "Lecture 1", subpath: "Third law"))
+        XCTAssertEqual(linkToNoSection, SectionLink(note: "Lecture 1#Third law", subpath: nil))
+        let linkToNothing = await workspace.sectionLinkAsPlaced(SectionLink(note: "Lecture 1", subpath: "Fourth law"))
+        XCTAssertEqual(linkToNothing, SectionLink(note: "Lecture 1", subpath: "Fourth law"), "No other note: it stays as it was.")
     }
 
     /// A section longer than a page is drawn whole and placed smaller, wholly on the page, where it showed only

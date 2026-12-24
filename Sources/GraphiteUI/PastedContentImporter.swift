@@ -6,14 +6,15 @@
  *              once, and hands them back in the items' order, ready to be saved as the note's attachments.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
 import UIKit
 import UniformTypeIdentifiers
 import GraphiteApple
+import GraphiteCore
 
 /// A picture or file of a paste or drop, read and ready to be saved in the vault.
 struct PastedAttachment: Equatable, Sendable {
@@ -101,7 +102,7 @@ enum PastedContentImporter {
         await Task.detached(priority: .userInitiated) { () -> PastedAttachment? in
             let hasAccess = location.startAccessingSecurityScopedResource()
             defer { if hasAccess { location.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: location, options: .mappedIfSafe) else { return nil } // Unreadable: reported by the caller.
+            guard let data = try? SteadyFileBytes.read(location) else { return nil } // Unreadable: reported by the caller.
             let stem = suggestedStem ?? location.deletingPathExtension().lastPathComponent
             let fileExtension = location.pathExtension
             guard let pictureExtension = PastedContentClassifier.pictureExtension(forFileExtension: fileExtension) else {

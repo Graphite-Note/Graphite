@@ -6,14 +6,17 @@
  *              the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
 import UIKit
+import PDFKit
+import GraphiteApple
 
-/// Pulling the pages up past the last one while writing adds a page, as pulling a list down refreshes it.
+/// Pulling the pages up past the last one adds a page, as pulling a list down refreshes it: while writing after any page,
+/// and while reading after a page of paper, as in a notebook. Slides and scans being read are not added to.
 @MainActor
 final class PDFPullToAddPageController: NSObject {
     private weak var pdfView: GraphitePDFDisplayView?
@@ -24,7 +27,15 @@ final class PDFPullToAddPageController: NSObject {
     private var bouncedVerticallyBefore = false
     private(set) var pull: PDFPullPastEnd?
 
-    /// Adds the page; nil while a pull does nothing, as while reading.
+    /// Whether the pages are written on.
+    var isWriting = false
+    /// The last page as it was last asked whether it is paper, and the answer: it is asked once for each last page.
+    private weak var askedPage: PDFPage?
+    private var askedPageIsPaper = false
+    /// Whether the finger's pan began with the pages at their end, so it can only be a pull.
+    private var beganAtEnd = false
+
+    /// Adds the page; nil where a pull does nothing, as in a protected PDF.
     var addPage: (() -> Void)? {
         didSet { follow(addPage == nil ? nil : pdfView?.pagesScrollView) }
     }
@@ -55,8 +66,10 @@ final class PDFPullToAddPageController: NSObject {
     func panDidChange(to state: UIGestureRecognizer.State, in scrollView: UIScrollView) {
         switch state {
         case .began, .changed:
+            if state == .began { beganAtEnd = pull(of: scrollView).isAtEnd }
             // A pinch moves the end of the pages past the view's edge by itself.
-            show(scrollView.isZooming ? nil : Self.pull(of: scrollView))
+            let currentPull = scrollView.isZooming ? nil : pull(of: scrollView)
+            show(currentPull?.isShown == true && !addsAfterLastPage ? nil : currentPull)
         case .ended:
             let addsPage = pull?.addsPage ?? false
             show(nil)
@@ -68,9 +81,22 @@ final class PDFPullToAddPageController: NSObject {
         }
     }
 
-    private static func pull(of scrollView: UIScrollView) -> PDFPullPastEnd {
+    private func pull(of scrollView: UIScrollView) -> PDFPullPastEnd {
         PDFPullPastEnd(contentOffset: scrollView.contentOffset.y, contentHeight: scrollView.contentSize.height, viewHeight: scrollView.bounds.height,
-                       topInset: scrollView.adjustedContentInset.top, bottomInset: scrollView.adjustedContentInset.bottom)
+                       topInset: scrollView.adjustedContentInset.top, bottomInset: scrollView.adjustedContentInset.bottom,
+                       // Someone reading scrolls to the end more often than they want a page there.
+                       addingDistance: beganAtEnd && isWriting ? PDFPullPastEnd.addingDistanceFromEnd : PDFPullPastEnd.addingDistanceAfterScroll)
+    }
+
+    /// Whether a pull adds a page after the last one: always while writing, and while reading when that page is paper.
+    private var addsAfterLastPage: Bool {
+        if isWriting { return true }
+        guard let document = pdfView?.document, let lastPage = document.page(at: document.pageCount - 1) else { return false }
+        if askedPage !== lastPage {
+            askedPage = lastPage
+            askedPageIsPaper = PDFPlainPaper.isPaperOnly(lastPage)
+        }
+        return askedPageIsPaper
     }
 
     private func show(_ newPull: PDFPullPastEnd?) {

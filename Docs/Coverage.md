@@ -4,6 +4,44 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-24.
 
+## The README's speed figures: 2026-12-24
+
+The README's table for the Mac, with the build and the load of each figure. [Speed improvements](Speed-improvements.md) lists what got faster on every device.
+
+- **App size:** 57.8 MB installed and 25.9 MB to download, as App Store Connect gives them for the Mac build 20261224.1611 (main 5387b288).
+- **Launch to the first window, a vault and a note open:** medians of 366, 368 and 372 ms on main 1bd16866 at a load average of about 40, 460 ms after 14 starts on the version of [Snappiness-iPhone-and-iPad-todo.md](Snappiness-iPhone-and-iPad-todo.md) section 5 (load 20 to 72), and 511 ms (364 to 884) with the formulas change of [Snappiness-Mac-todo.md](Snappiness-Mac-todo.md) section 6 (load 58 to 122). Without a vault 352, 405 and 412 ms on 1bd16866.
+- **Memory at rest:** 79.5 MB (78.7 to 81.3) after ten starts with the 28-file vault and a note with formulas and a drawing, the formulas change of section 6 included. Without a vault 48.2, 49.8 and 48.4 MB on 1bd16866.
+- **Processor time at rest:** 0.006 to 0.008 s over 30 s on 1bd16866.
+- **Older rows, not changed:** typing in a list item, search in 100,000 notes and the vault of 36,392 files. Typing measured 9.0 ms (7.2 to 17.2) on 5387b288 at a load of 35 to 79 and 9.1 (5.1 to 12.3) on the version before, too busy a Mac to replace 7.6 ms.
+- **Not established:** launch, memory and processor time on 5387b288 itself, any figure on a quiet Mac, and any on an iPhone or iPad.
+
+## A PDF on each side of a split, and parts of a page in a note: 2026-12-24
+
+[PDF-annotation-todo.md](PDF-annotation-todo.md) section 11 ([#551](https://github.com/Graphite-Note/Graphite/issues/551)).
+
+- **Built:** a shorter pull adds a page while writing, and a pull adds one to a notebook that is being read (`PDFPullToAddPageController`). On the iPad, Show Pages is left of the pen on each side of a split, each with its own list (`PDFPagesListButton`). Writing guides are chosen for one PDF (`WritingGuideMemory`, `WritingGuideStore`). Selected text and areas marked with the lasso are dragged into a note as live views, or put there from their menu (`PDFLiveViewDrag`, `PDFLiveViewActions`). The popover of the getting-started tour closes with the control it points at (`StrandedTipPopover`); it used to stay and take every touch of the window. The pen bar builds only the forms that may fit its width (`PencilToolRowLayout.arrangementsThatMayFit`).
+- **Automated:** 68 hosted iPad tests of the PDF pull, the live-view drag, the paper check, the tour's popover, the pen bar, its toolbox and colors, narrow windows, ink choices and the text highlighter, and the Mac package tests of the writing guides, the page at the end, the controls of a split, document places, PDF sessions and links, embedded PDFs, the pen bar's fit and button help. A synthesized touch starts no system drag, so the hosted tests ask the drag interaction what it carries.
+- **Seen in the simulator:** iPad Pro 11-inch, iOS 27.2, with real touches: both pulls, both drags into a note, Show Pages on each side upright and on its side, guides on one PDF of two, and the freeze of the tour's popover before the change and gone after it.
+- **Not established:** a real iPad with Apple Pencil, and whether the freeze reported in #403 as a pen is chosen is the one that was found.
+
+## Formulas in links to headings and in the Outline: 2026-12-24
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 53 ([#554](https://github.com/Graphite-Note/Graphite/issues/554)).
+
+- **Built:** a link to a heading, `[[#Integers ($\mathbb{Z}$)]]`, draws the heading's formulas in Reading, in Live Preview and in its drawn blocks (`HeadingLinkFormulas`), and so does the Outline, whose words lose their markup (`HeadingShownText.parts`). A note's name and an alias stay as written.
+- **Automated tests, passing on macOS:** the core tests and 140 UI test classes about reading, links, styles and Live Preview, among them the five of HUNT-1901.
+- **Seen:** in the iPad and iPhone simulators (iOS 27.2) and in the Mac app, in dark appearance and on the iPhone in light too, a table of contents in both views and in a callout, and the Outline; a formula followed by a tap and, on the Mac, by a click.
+- **Not established:** the look in light appearance on the Mac and the iPad, and on a device.
+
+## Objects on a PDF page with the keyboard and VoiceOver on the Mac: 2026-12-24
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 38.
+
+- **Built:** while Text Box, Note, Shapes, Sign or Images is in hand, Tab and Shift-Tab choose the objects of the page in view in reading order, the arrow keys move the chosen one (1 point, with Shift 10, a run of presses as one step of the history), and Return opens a text box or note or places a new object in the middle of the page (`MacPDFObjectKeyboard`). VoiceOver finds each object of the visible pages with its text or kind, and chooses, edits, moves and deletes it (`MacPDFObjectAccessibility`).
+- **Automated tests:** `PDFObjectChoiceTests` (9), `PDFShownPageGeometryTests` (9), `PDFSignaturePlacementsTests` (4), `MacPDFObjectKeyboardTests` (17) and `MacPDFObjectAccessibilityTests` (7), passed on the Mac.
+- **Timed:** telling signatures from handwriting on a page of 3,000 strokes, 2 ms after 11 ms for reading its ink (Release, on the Mac), when Tab is pressed on a page that changed.
+- **Not checked:** VoiceOver itself, the running app, and a keyboard with Full Keyboard Access. A signature of one stroke is found with Tab only until the PDF is closed.
+
 ## Highlighting and formatting selected text in the reading view: 2026-12-24
 
 [Reading-view-formatting-todo.md](Reading-view-formatting-todo.md) section 1 ([#548](https://github.com/Graphite-Note/Graphite/issues/548)).
@@ -180,7 +218,9 @@ Last updated: 2026-12-24.
 - **Hosted tests (iOS 27.2):** 89 of 90 tests of 19 classes pass in an iPad simulator, joined with ca07e706, and `PDFTextHighlighterHostedTests` (11) in three more rounds. The one that fails is `EditingContinuityTests.testLongNoteRestyleCostWithAndWithoutATheme`, a measurement that fails on main too (19.9 and 25.0 ms for a letter in a long note with a theme, 16.7 allowed).
 - **Checked in an iPad simulator (iOS 27.2), joined with b1618432:** an update of an installed app with files put in the places of the downloaded voices and the saved audio deletes both, and keeps the folders beside them and the vault's pronunciations.
 - **Looked at in an iPad simulator (iOS 27.2) on 2026-12-24, built from f7c07379:** nothing of Read Aloud is left in a note's toolbar and More menu, a PDF's toolbar, pencil bar and More menu, Settings' list of pages with its General and Core Plugins pages, or the keyboard shortcuts searched for "read". The other pages of Settings were not opened. A `graphite://read` link says that no community plugin in the vault opens "read" links.
-- **Not established:** the iPhone and the Mac by eye, and an update with voices that Read Aloud itself downloaded.
+- **Looked at in an iPhone simulator (iOS 27.2) on 2026-12-24, built from f7c07379:** the bars and menus of a note and a PDF, the keyboard's bar, the drawing tools, the list of Settings' pages with its Turn On or Off page, and a `graphite://read` link. A heading of Turn On or Off still said "Drawings, Sound and Reading Aloud". It is "Drawings and Sound" now, seen in the simulator in a build of 1bd16866 with the change, and `CorePluginSwitchesTests.testSettingsNamesNothingOfReadingAloud` keeps such words out of the features' titles and descriptions.
+- **Looked at in a separate copy of the Mac app on 2026-12-24, built from 1bd16866 with the change:** nothing of Read Aloud is left in the menu bar, the toolbar of a note and of a PDF, the markup toolbar, Settings' list of pages with its General, Editor, Files and Links, Appearance, Core Plugins, Pencil Drawings and Audio Recorder pages, or the keyboard shortcuts searched for "read".
+- **Not established:** an update with voices that Read Aloud itself downloaded.
 
 ## A note opened as an iPhone's window comes up: 2026-12-22
 

@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.144
+ * Version: 0.145
  * Date: 24/12/2026
  */
 
@@ -79,6 +79,8 @@ struct ReadingConfiguration: Equatable, Sendable {
     var drawsPageLook = false
     /// The emoji put before links to notes that have one as their icon; none while icons are off.
     var noteIconLinkPrefixes = NoteIconLinkPrefixes.none
+    /// What the formulas before the text define, when it is a part of its note, as a slide is.
+    var formulaMacros = LaTeXMacros.none
 
     /// The version of a file in the vault to draw its embed for: the changes of files that cannot be told by name and
     /// its own.
@@ -403,6 +405,8 @@ actor ReadingViewBuilder {
     private var calloutDepth = 0
     /// How many embedded notes this build has drawn, which tells their footnotes apart.
     private var embeddedNoteCount = 0
+    /// What the formulas built so far define, which those after them use: blocks are built in the note's order.
+    private var formulaDefinitions = FormulaDefinitionReading()
     /// The written title of each callout built so far, by block (`ReadingFoldKeys`).
     private var calloutTitlesByBlock: [String: String] = [:]
     private var calloutOccurrencesByBlock: [String: Int] = [:]
@@ -447,6 +451,7 @@ actor ReadingViewBuilder {
         calloutTitlesByBlock = [:]
         calloutOccurrencesByBlock = [:]
         columnWeightsByBlock = [:]
+        formulaDefinitions = FormulaDefinitionReading(macros: configuration.formulaMacros)
         let renderedBody = try await render(locatedBlocks, note: note, root: root, index: index, configuration: configuration,
                                             allowsTransclusion: allowsTransclusion, taskSource: taskSource)
         // Each located block renders as one block, in order.
@@ -647,13 +652,18 @@ actor ReadingViewBuilder {
         }
         embeddedNoteCount += 1
         let embeddedNoteOrdinal = embeddedNoteCount
+        // Its formulas know its own definitions, those above the section too, and the note around it does not.
+        let hostDefinitions = formulaDefinitions
+        defer { formulaDefinitions = hostDefinitions }
+        let sectionLocation = transcludedFrontmatterLength + section.location
+        formulaDefinitions = FormulaDefinitionReading(macros: NoteFormulaDefinitions(noteText: transcludedText).macros(before: sectionLocation))
         let readableSection = Footnotes.preparedForReadingKeepingOffsets(embeddedPart: section.text, of: transcludedBody) { number in
             let linkNumber = RenderedFootnote.linkNumber(of: number, embeddedNoteOrdinal: embeddedNoteOrdinal)
             return "[\(number)](\(GraphiteOpenLink.footnoteDestination(number: linkNumber)))"
         }
         // A task of an embedded note is ticked in that note, as in Obsidian.
         let taskSource = ReadingTaskSource(noteText: transcludedSource, foldKeyPrefix: path.rawValue + "#") { sectionOffset in
-            readableSection.offsets.originalOffset(of: sectionOffset).map { offset in transcludedFrontmatterLength + section.location + offset }
+            readableSection.offsets.originalOffset(of: sectionOffset).map { offset in sectionLocation + offset }
         }
         let sectionBlocks = NotePreviewDocument.locatedBlocks(from: readableSection.text, pluginCodeBlockLanguages: configuration.pluginCodeBlockLanguages)
         var body = try await render(Self.sectioned(sectionBlocks, for: configuration), note: path, root: root, index: index, configuration: configuration,
@@ -816,7 +826,7 @@ actor ReadingViewBuilder {
             } else if link.isWiki {
                 // An embed the index may not know yet is shown as a link until it does.
                 if link.isEmbed { hasUnresolvedEmbeds = true }
-                let shownText = Self.escapedLabel(Self.displayText(target: link.target, alias: link.label))
+                let shownText = Self.wikilinkLabel(target: link.target, alias: link.label)
                 let target = linkTarget(of: link, in: note)
                 var destination = GraphiteOpenLink.markdownDestination(target: target.target, isWiki: target.isWiki)
                 // With a theme, a link no file answers is marked, and drawn in the theme's unresolved color.
@@ -848,7 +858,8 @@ actor ReadingViewBuilder {
 
     private func readingText(_ markdown: String, configuration: ReadingConfiguration, taskLocation: TaskLocation? = nil) -> String {
         ReadingBlockText.readingText(markdown, colorsEnabled: configuration.colorsEnabled, paletteHexByName: configuration.paletteHexByName,
-                                     usesStrictLineBreaks: configuration.usesStrictLineBreaks, taskLocation: taskLocation)
+                                     usesStrictLineBreaks: configuration.usesStrictLineBreaks, formulaDefinitions: &formulaDefinitions,
+                                     taskLocation: taskLocation)
     }
 
     /// A Markdown link's target for link following, which resolves it from the note being
@@ -888,11 +899,39 @@ actor ReadingViewBuilder {
     /// heading. Reading view and Live Preview's rendered blocks both label links with it.
     static func displayText(target: String, alias: String?) -> String {
         if let alias, !alias.isEmpty { return alias }
+        return displayedParts(ofTarget: target).joined(separator: " > ")
+    }
+
+    /// `displayText(target:alias:)` as the Markdown of a link's text: as written, but for the formulas of a heading, which
+    /// are drawn as in the heading itself (`HeadingLinkFormulas`).
+    static func wikilinkLabel(target: String, alias: String?) -> String {
+        guard target.contains("$"), alias?.isEmpty ?? true else { return escapedLabel(displayText(target: target, alias: alias)) }
+        let isInThisNote = target.hasPrefix("#")
+        return displayedParts(ofTarget: target).enumerated().map { partIndex, part in
+            partIndex == 0 && !isInThisNote ? escapedLabel(part) : headingLabel(part)
+        }.joined(separator: " > ")
+    }
+
+    /// A heading's text as Markdown that shows it as written, with its formulas left as formulas.
+    static func headingLabel(_ headingText: String) -> String {
+        let source = headingText as NSString
+        var label = ""
+        var location = 0
+        for formulaRange in HeadingLinkFormulas.ranges(inHeading: headingText) {
+            label += escapedLabel(source.substring(with: NSRange(location: location, length: formulaRange.location - location)))
+            label += source.substring(with: formulaRange)
+            location = NSMaxRange(formulaRange)
+        }
+        return label + escapedLabel(source.substring(from: location))
+    }
+
+    /// The note's name, unless the target is a heading of the same note, and the headings a Wikilink's target names.
+    private static func displayedParts(ofTarget target: String) -> [String] {
         let parts = target.split(separator: "#", omittingEmptySubsequences: false).map(String.init)
         let noteName = parts[0].hasSuffix(".md") ? String(parts[0].dropLast(3)) : parts[0]
         // `Note#Parent#Child` is the heading Child under Parent; a block's `^` is not shown.
         let subpath = parts.dropFirst().map { part in part.hasPrefix("^") ? String(part.dropFirst()) : part }.filter { part in !part.isEmpty }
-        return ([noteName].filter { name in !name.isEmpty } + subpath).joined(separator: " > ")
+        return [noteName].filter { name in !name.isEmpty } + subpath
     }
 
     /// Link text shown as written, as Obsidian shows a Wikilink's name or alias: `[[__init__]]` is not a bold "init". A
@@ -2440,6 +2479,40 @@ extension ReadingWholeNoteCopy {
     }
 }
 
+/// A heading in the outline: its words, and its formulas drawn as in the note.
+struct OutlineHeadingText: View {
+    let parts: [HeadingShownText.Part]
+
+    var body: some View {
+        let text = HeadingShownText.text(of: parts)
+        if parts.allSatisfy({ part in if case .words = part { true } else { false } }) {
+            Text(text)
+        } else {
+            InlineText(text, parser: OutlineHeadingParser(parts: parts))
+        }
+    }
+}
+
+/// Gives the outline a heading's parts: only its formulas are markup, so a heading that starts with `1.` is no list.
+struct OutlineHeadingParser: MarkupParser {
+    let parts: [HeadingShownText.Part]
+
+    func attributedString(for _: String) throws -> AttributedString {
+        let formulaParser = ObsidianMarkdownParser(baseURL: nil, textSize: GraphitePreferences.smallestNoteTextSize)
+        return try parts.reduce(into: AttributedString()) { heading, part in
+            switch part {
+            case .words(let words):
+                heading += AttributedString(words)
+            case .formula(let latex):
+                let markdown = ReadingBlockText.readingText("$" + latex + "$", colorsEnabled: false, paletteHexByName: [:], usesStrictLineBreaks: true)
+                var formula = try formulaParser.attributedString(for: markdown)
+                formula.presentationIntent = nil
+                heading += formula
+            }
+        }
+    }
+}
+
 struct ObsidianMarkdownParser: MarkupParser {
     let baseURL: URL?
     let textSize: Double
@@ -2464,6 +2537,7 @@ struct ObsidianMarkdownParser: MarkupParser {
         let markdown = ReadingMarkerPunctuation.framing(MarkdownTableEmptyRows.keepingEmptyRows(in: ReadingMathPreparation.inliningEquationNumbers(in: input)))
         var attributed = try markdownParser(for: markdown, preparedFrom: input).attributedString(for: markdown)
         ReadingMarkerPunctuation.removingFrames(from: &attributed)
+        if input.unicodeScalars.contains(ReadingMarkers.expandedFormulaStartScalar) { Self.removeExpandedFormulas(from: &attributed) }
         Self.applyNoteColorMarkers(to: &attributed)
         Self.applyFontScaleMarkers(to: &attributed)
         // Lines of an icon and a link stay on one line, cut with an ellipsis in a narrow column, as Notion's.
@@ -2496,6 +2570,12 @@ struct ObsidianMarkdownParser: MarkupParser {
         return attributed
     }
 
+    /// Of a formula the typesetter cannot draw, leaves the source as the note has it, without the LaTeX it was to be drawn from.
+    private static func removeExpandedFormulas(from text: inout AttributedString) {
+        applyMarkers(start: ReadingMarkers.expandedFormulaStartMarker, hexEnd: ReadingMarkers.expandedFormulaEndMarker,
+                     end: ReadingMarkers.expandedFormulaEndMarker, to: &text) { _, _, _ in }
+    }
+
     /// The bold, italic, struck-through and code text inside links, marked before the parse (`ReadingLinkTextStyles`).
     private static func applyLinkTextStyles(to text: inout AttributedString) {
         let intents: [(ReadingLinkTextStyles.Style, InlinePresentationIntent)] = [
@@ -2513,7 +2593,8 @@ struct ObsidianMarkdownParser: MarkupParser {
     /// when asked to, and only while the prepared text has the lines it was given, which are the lines the block knows.
     private func markdownParser(for markdown: String, preparedFrom input: String) -> AttributedStringMarkdownParser {
         let marksLines = marksBlockStartLines && Self.lineCount(of: markdown) == Self.lineCount(of: input)
-        return AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math(drawnAs: ReadingMathPreparation.drawnLatex)],
+        return AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math(drawnAs: ReadingMathPreparation.drawnLatex,
+                                                                                                writtenAs: ReadingMathPreparation.writtenLatex)],
                                               marksBlockStartLines: marksLines)
     }
 

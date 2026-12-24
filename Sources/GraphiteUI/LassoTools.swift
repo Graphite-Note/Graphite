@@ -7,7 +7,7 @@
  *              what can be pasted on a page or a drawing.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -232,6 +232,9 @@ protocol LassoCanvasContent: AnyObject {
     var lassoCaptureName: String { get }
     /// Where such a picture can be added as an attachment; nil when there is no note.
     var lassoNoteDestination: LassoNoteDestination? { get }
+    /// The menu item that gives a note a live view of a region of the drawing: the part of a PDF's page, as it is whenever
+    /// the note is read. Nil where there is no page or no note to link from; such an area is not dragged out either.
+    func lassoLiveViewElement(of region: CGRect) -> UIAction?
     /// The vault's stickers, for Save as Sticker…; nil where no vault is open.
     var lassoStickers: StickerCollection? { get }
     /// Places an image as a picture with its middle at a point of the drawing, at its own
@@ -258,6 +261,7 @@ protocol LassoCanvasContent: AnyObject {
 /// A drawing has no text boxes and no page shapes, and its pictures have no stacking order to change: only a PDF page
 /// has these. A canvas outside a vault has no stickers.
 extension LassoCanvasContent {
+    func lassoLiveViewElement(of region: CGRect) -> UIAction? { nil }
     var lassoStickers: StickerCollection? { nil }
     var offersTextBoxesToLasso: Bool { false }
 

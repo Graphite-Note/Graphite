@@ -5,7 +5,7 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.42
+ * Version: 0.43
  * Date: 24/12/2026
  */
 
@@ -307,6 +307,8 @@ final class PDFSession {
     @ObservationIgnored var didSave: (@MainActor (URL) -> Void)?
     /// The recordings its pages' ink was written during (`PDFSessionRecordedWriting.swift`).
     @ObservationIgnored let recordedWriting = PDFRecordedWriting()
+    /// The lines or dots its pages show while they are written on.
+    @ObservationIgnored let writingGuides = PDFWritingGuides()
     /// Opens a file one of the pages links to, for a PDF embedded in a note (`PDFSectionLinkActions.openNeighbour` in a tab).
     @ObservationIgnored var openNeighbour: (@MainActor (_ address: String) -> Void)?
     /// Write the re-editing records that Pencil canvases defer while drawing (see

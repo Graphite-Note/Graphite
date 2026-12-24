@@ -3,12 +3,12 @@
  * -----------------------------------
  * Layer: UI
  * Description: The seven buttons of the iPhone's keyboard bar: what each shows and does, the block button that names
- *              the block at the cursor, Redo faded while there is nothing to redo, Aa and the block button lit while
+ *              the block at the cursor, Undo and Redo faded while they have nothing to do, Aa and the block button lit while
  *              their panel shows, and Link to Note's menu on a link.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -140,7 +140,7 @@ extension PhoneKeyboardBar {
     func showState() {
         showBlock(state.block)
         showLink(state.link)
-        updateRedo()
+        updateUndoAndRedo()
         lightPanelButtons()
     }
 
@@ -243,15 +243,19 @@ extension PhoneKeyboardBar {
         perform(.textColor(hex: nil, paletteHexByName: paletteHexByName), changesText: true)
     }
 
-    func updateRedo() {
-        let hasRedo = self.canRedo()
+    func updateUndoAndRedo() {
+        let history = history()
+        // What is typed in a table's cell is not in the note's history until the cell is left.
+        let hasUndo = history?.canUndo ?? true || editedTableCell() != nil
+        let hasRedo = history?.canRedo ?? true
+        if buttons[.undo]?.isEnabled != hasUndo { buttons[.undo]?.isEnabled = hasUndo }
         if buttons[.redo]?.isEnabled != hasRedo { buttons[.redo]?.isEnabled = hasRedo }
     }
 
-    /// Aa or the block button lights while its page stands in the keyboard's place.
+    /// Aa or the block button lights while its page stands in the keyboard's place, both while both pages do.
     func lightPanelButtons() {
         for button in [PhoneKeyboardBarButton.format, .blocks] {
-            let isLit = shownPanel != nil && shownPanel == button.panelPage
+            let isLit = showsBothPanels || (shownPanel != nil && shownPanel == button.panelPage)
             buttons[button]?.isSelected = isLit
         }
     }

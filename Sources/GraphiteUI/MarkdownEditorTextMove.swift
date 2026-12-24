@@ -7,8 +7,8 @@
  *              where they were let go. What is let go on a drawn table or diagram goes beside it.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -55,6 +55,21 @@ extension NativeMarkdownEditor.Coordinator: UITextDropDelegate, UITextPasteDeleg
         guard let textView else { return }
         let isOwnText = drop.isSameView && textDraggedWithinNote != nil
         noteDrop(at: textView.offset(from: textView.beginningOfDocument, to: drop.dropPosition), isOwnText: isOwnText, in: textView)
+        insertLiveViews(of: DraggedPDFPlace.places(in: drop.dropSession), in: textView)
+    }
+
+    /// Parts of a PDF's pages let go over the note become embeds of them, each on lines of its own at the place, or beside
+    /// the drawn block there.
+    func insertLiveViews(of draggedPlaces: [DraggedPDFPlace], in textView: MarkdownTextView) {
+        guard !draggedPlaces.isEmpty, let location = textView.incomingDropLocation else { return }
+        textView.takesDropAsLiveViews = true
+        let request = textView.insertionRequest(at: NSRange(location: location, length: 0))
+        Task { [weak self, weak textView] in
+            var embeds: [String] = []
+            for dragged in draggedPlaces { embeds.append(await dragged.actions.embed(dragged.place)) }
+            guard let self, let textView else { return }
+            self.insert(embeds.joined(separator: "\n\n"), besideDrawnBlockAt: request, in: textView)
+        }
     }
 
     func noteDrop(at location: Int, isOwnText: Bool, in textView: MarkdownTextView) {
@@ -87,6 +102,7 @@ extension NativeMarkdownEditor.Coordinator: UITextDropDelegate, UITextPasteDeleg
 
     func endIncomingDrop() {
         textView?.incomingDropLocation = nil
+        textView?.takesDropAsLiveViews = false
         textView?.insertTextBesideDrawnBlock = nil
     }
 

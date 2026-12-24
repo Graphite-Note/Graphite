@@ -5,8 +5,8 @@
  * Description: What an editor shows for the formula the cursor is in: its brackets in color and a preview beside it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -38,7 +38,9 @@ final class MathSnippetFormulaHelp {
     /// - Parameters:
     ///   - source: The note's text, as the text view holds it.
     ///   - library: Nil while Math Snippets is off.
+    ///   - macros: What the formulas before `location` define of the names a formula there uses. Asked for only when it is drawn.
     func update(in textView: MathSnippetTextView, source: NSString, library: MathSnippetLibrary?, configuration: EditorConfiguration,
+                macros: @escaping (_ formula: String, _ location: Int) -> LaTeXMacros = { _, _ in .none },
                 blockCheckpoint: @escaping (Int) -> MarkdownBlockCheckpoint) {
         // An input method's text is not in the note yet.
         if textView.isComposingText { return }
@@ -60,6 +62,7 @@ final class MathSnippetFormulaHelp {
             let marks = MathSnippetPreviewSource.Marks(cursor: settings[.previewCursor], cursorColor: configuration.accentHex,
                                                        groupColor: settings[.highlightsBracketsInPreview] ? marksGroup : nil)
             return engine.previewSource(latex: latex, cursor: NSMaxRange(selection) - formulaRange.location, quoteMarkerSource: firstLine, marks: marks)
+                .drawn(with: macros(latex, wholeRange.location))
         }
     }
 
@@ -93,6 +96,8 @@ extension MathSnippetTextView {
 private final class MathSnippetBracketColoring {
     private var coloredRange: NSRange?
     private var textLength = 0
+    /// The brackets as they are on screen.
+    private var shown: MathSnippetBrackets?
 
     /// Three colors told apart from each other and from the text, in turn from the outermost pair.
     private static let pairKinds: [CodeTokenKind] = [.property, .keyword, .number]
@@ -102,7 +107,14 @@ private final class MathSnippetBracketColoring {
 
     func show(_ latex: String, at formulaRange: NSRange, selection: NSRange, in textView: MathSnippetTextView, configuration: EditorConfiguration,
               colorsPairs: Bool, highlightsPair: Bool) {
-        clear(in: textView)
+        let shownBefore = shown, rangeBefore = coloredRange, lengthBefore = textLength
+        removeColors(in: textView)
+        defer {
+            // The line a key changes is drawn again for it.
+            let isInTheTypedLine = !latex.contains("\n") && (rangeBefore == nil || rangeBefore?.location == formulaRange.location)
+            let isTyping = textView.styledTextStorage.length != lengthBefore && isInTheTypedLine
+            if !isTyping, shown != shownBefore || coloredRange != rangeBefore { Self.redraw(textView) }
+        }
         guard colorsPairs || highlightsPair, let textLayoutManager = textView.textLayoutManager else { return }
         let selectionInFormula = NSRange(location: max(0, selection.location - formulaRange.location),
                                          length: NSMaxRange(selection) - max(selection.location, formulaRange.location))
@@ -124,12 +136,27 @@ private final class MathSnippetBracketColoring {
             for range in brackets.pairAtSelection { add(.backgroundColor, accent.withAlphaComponent(Self.highlightOpacity), to: range) }
         }
         coloredRange = formulaRange
+        shown = brackets
         textLength = textView.styledTextStorage.length
     }
 
     func clear(in textView: MathSnippetTextView) {
+        guard isShowing else { return }
+        removeColors(in: textView)
+        Self.redraw(textView)
+    }
+
+    /// iOS keeps showing a line as it was when only its rendering attributes change (measured on iOS 27.2); the Mac draws it again itself.
+    private static func redraw(_ textView: MathSnippetTextView) {
+        #if canImport(UIKit)
+        textView.setNeedsDisplay()
+        #endif
+    }
+
+    private func removeColors(in textView: MathSnippetTextView) {
         guard let coloredRange, let textLayoutManager = textView.textLayoutManager else { return }
         self.coloredRange = nil
+        shown = nil
         // What was typed since may have moved the brackets by as much as the text grew or shrank.
         let length = textView.styledTextStorage.length, shift = abs(length - textLength)
         let start = max(0, min(coloredRange.location - shift, length)), end = min(length, NSMaxRange(coloredRange) + shift)

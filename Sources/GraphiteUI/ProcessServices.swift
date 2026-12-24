@@ -5,8 +5,8 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.22
- * Date: 23/12/2026
+ * Version: 0.23
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -34,6 +34,8 @@ public final class ProcessServices {
     /// Where documents were left in each vault. One store for every window, so two windows
     /// on one vault do not overwrite each other's places with copies read earlier.
     let documentPlaceStore: DocumentPlaceStore
+    /// The writing guides chosen for each vault's PDFs.
+    let writingGuideStore: WritingGuideStore
     /// The recently opened files of each vault, one list for every window on the vault.
     let recentFilesStore: RecentFilesStore
     /// What each vault's files and commands were used for (the quick switcher's and the palette's ranking) and its recent searches.
@@ -108,6 +110,7 @@ public final class ProcessServices {
         preferences = GraphitePreferences(defaults: defaults)
         vaultLibrary = VaultLibrary(defaults: defaults)
         documentPlaceStore = DocumentPlaceStore(defaults: defaults)
+        writingGuideStore = WritingGuideStore(defaults: defaults)
         recentFilesStore = RecentFilesStore(defaults: defaults)
         vaultUsageStore = VaultUsageStore(defaults: defaults)
         self.applicationFolders = applicationFolders
@@ -139,7 +142,7 @@ public final class ProcessServices {
     }
 
     /// Drops what the device keeps for a vault taken off the list: its index, its File recovery copies, its folds, tabs,
-    /// places, recent files and graph groups, and its plugins' consent.
+    /// places, writing guides, recent files and graph groups, and its plugins' consent.
     func forgetVault(_ vaultIdentifier: UUID) {
         // Its File recovery copies would otherwise stay on the device with nothing to show them.
         if let fileRecovery = try? FileRecoveryStore.forVault(identifier: vaultIdentifier, in: applicationFolders.applicationSupportFolder) {
@@ -157,6 +160,7 @@ public final class ProcessServices {
             defaults.removeObject(forKey: key)
         }
         documentPlaceStore.forgetVault(vaultIdentifier)
+        writingGuideStore.forgetVault(vaultIdentifier)
         recentFilesStore.forgetVault(vaultIdentifier)
         vaultUsageStore.forgetVault(vaultIdentifier)
         graphColorGroups.forgetVault(vaultIdentifier)

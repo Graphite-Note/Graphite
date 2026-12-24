@@ -6,8 +6,8 @@
  *              again by the creation date they share, and moved or resized by a corner keeping their proportions.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 13/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -92,8 +92,13 @@ enum PDFSignatureInk {
     /// The positions in `drawing` of the strokes of the placement dated `creationDate`.
     static func indicesOfStrokes(createdAt creationDate: Date, in drawing: PKDrawing) -> [Int] {
         drawing.strokes.indices.filter { index in
-            abs(drawing.strokes[index].path.creationDate.timeIntervalSince(creationDate)) < sameDateTolerance
+            isSameDate(drawing.strokes[index].path.creationDate, creationDate)
         }
+    }
+
+    /// Whether two dates are one placement's.
+    static func isSameDate(_ date: Date, _ other: Date) -> Bool {
+        abs(date.timeIntervalSince(other)) < sameDateTolerance
     }
 
     /// The frame around the strokes of the placement dated `creationDate`; nil when there are none.

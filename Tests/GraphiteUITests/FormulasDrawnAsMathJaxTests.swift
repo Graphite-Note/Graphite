@@ -3,11 +3,11 @@
  * ---------------------------------------
  * Layer: Tests
  * Description: Formulas of lecture notes that were refused, drawn wrongly or drawn past their
- *              column, against the formula they mean (SwiftUIMath patches 27 and 28, Textual patch 52).
+ *              column, against the formula they mean (SwiftUIMath patches 27, 28 and 31, Textual patch 52).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -383,6 +383,37 @@ final class FormulasDrawnAsMathJaxTests: XCTestCase {
         try assertDrawnAlike(#"\pod{n}"#, #"\left(n\right)"#)
         XCTAssertLessThan(try metrics(#"\smallint f"#).ascent, try metrics(#"\int f"#).ascent - 0.2 * Self.fontSize)
         XCTAssertEqual(try metrics(#"\smallint_0^1 f"#, inline: true).width, try metrics(#"\int_0^1 f"#, inline: true).width, accuracy: 0.1 * Self.fontSize)
+    }
+
+    /// The font has no `\\lmoustache`, which showed the whole formula as source: it is built of the hooks of the braces.
+    func testMoustachesGrowAsOtherDelimitersDo() throws {
+        let formulas = [#"\left< x \right>"#, #"\left< \frac{a}{b} \right>"#, #"\left< \begin{matrix}a\\b\\c\\d\\e\end{matrix} \right>"#]
+            + ["big", "Big", "bigg", "Bigg"].map { size in "\\\(size)l< x \\\(size)r>" }
+        var heights: [CGFloat] = []
+        for formula in formulas {
+            let drawn = try metrics(formula.replacingOccurrences(of: "<", with: #"\lmoustache"#).replacingOccurrences(of: ">", with: #"\rmoustache"#))
+            let braces = try metrics(formula.replacingOccurrences(of: "<", with: #"\{"#).replacingOccurrences(of: ">", with: #"\}"#))
+            XCTAssertEqual(drawn.ascent, braces.ascent, accuracy: 0.05 * Self.fontSize, formula)
+            XCTAssertEqual(drawn.descent, braces.descent, accuracy: 0.05 * Self.fontSize, formula)
+            heights.append(drawn.ascent + drawn.descent)
+        }
+        XCTAssertEqual(heights.suffix(4), heights.suffix(4).sorted(), "Each size is taller than the one before it.")
+        XCTAssertGreaterThan(heights[6], heights[3] * 2)
+        try assertDrawnAlike("\\left\u{23B0} x \\right\u{23B1}", #"\left\lmoustache x \right\rmoustache"#)
+        assertDrawn([#"a \lmoustache x \rmoustache b"#, #"\lmoustache_a^b"#, #"\left\rmoustache x \middle| y \right."#])
+    }
+
+    /// `⎰` leans to the right at its top and to the left at its bottom, and `⎱` the other way.
+    func testAMoustacheHasTheUpperHookOfOneBraceAndTheLowerOfTheOther() throws {
+        for (formula, leansRight) in [(#"\Bigg\lmoustache"#, true), (#"\Bigg\rmoustache"#, false)] {
+            let picture = try pixels(formula)
+            func middleOfInk(inRows rows: Range<Int>) -> Double {
+                let columns = rows.flatMap { row in (0..<picture.width).filter { column in picture.values[row * picture.width + column] < 128 } }
+                return Double(columns.reduce(0, +)) / Double(max(1, columns.count))
+            }
+            let top = middleOfInk(inRows: 0..<(picture.height / 4)), bottom = middleOfInk(inRows: (picture.height * 3 / 4)..<picture.height)
+            XCTAssertGreaterThan(leansRight ? top - bottom : bottom - top, 3, formula)
+        }
     }
 
     func testALengthWithoutBracesRaisesOrLowersWhatFollows() throws {

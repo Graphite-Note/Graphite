@@ -8,8 +8,8 @@
  *              opens its color picker.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 17/11/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -83,7 +83,7 @@ struct PencilColorSwatchRow: View {
     /// The row's touches by place, the first color's being 0.
     private var touches: PencilColorRowTouches {
         PencilColorRowTouches(
-            swatchPitch: density.swatchPitch,
+            swatchPitch: density.swatchPitch, swatchDiameter: density.swatchDiameter,
             canArrange: { place in colors.indices.contains(place) },
             tapped: { place in
                 if colors.indices.contains(place) { tap(colors[place], at: place) }

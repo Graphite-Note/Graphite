@@ -8,8 +8,8 @@
  *              of them first.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -69,6 +69,7 @@ extension MarkdownTextView {
     /// text that no Markdown holds. An address goes in as text only when it is a web address: the file at
     /// a file's address is saved and embedded instead, so the address of a file never lands in the note.
     func transformPastedItem(_ item: any UITextPasteItem) {
+        if takesDropAsLiveViews { return item.setNoResult() }
         let provider = item.itemProvider
         let length = textStorage.length
         let request = insertionRequest(at: incomingDropLocation.map { location in NSRange(location: min(location, length), length: 0) } ?? selectedRange)

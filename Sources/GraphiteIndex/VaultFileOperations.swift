@@ -208,8 +208,8 @@ public struct VaultFileOperations: Sendable {
                 notChecked.append(note)
                 continue
             }
-            // Mapped, not read: only the pages searched take memory, however large the note.
-            guard let bytes = try? Data(contentsOf: location, options: .alwaysMapped) else {
+            // A large note is mapped: only the pages searched take memory.
+            guard let bytes = try? SteadyFileBytes.read(location) else {
                 mayLink.insert(note) // Read again below, which reports why it cannot be.
                 continue
             }

@@ -5,11 +5,11 @@
  * Description: Removing several text marks at once through the PDF session, as the iPad's eraser does with the marks
  *              one stroke passed over: one step across pages, undone and redone whole, no step for none; and a mark of
  *              another application, which comes back as that application wrote it, or, once its removal was saved,
- *              as opaque as it was and with its comment.
+ *              as opaque as it was and with its comment, its dates and its subject.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -98,11 +98,12 @@ final class PDFSessionMarkupRemovalTests: XCTestCase {
     }
 
     /// One page with a highlight as Acrobat writes one, half see-through, which PDFKit neither tells nor writes.
-    private func openSessionWithAMarkOfAnotherApplication() async throws -> (session: PDFSession, location: URL) {
+    /// - Parameter name: The entry that names the mark, which Preview leaves out.
+    private func openSessionWithAMarkOfAnotherApplication(name: String = "/NM (theirs)") async throws -> (session: PDFSession, location: URL) {
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [4 0 R] >>",
-            "<< /Type /Annot /Subtype /Highlight /Rect [60 495 150 515] /QuadPoints [60 515 150 515 60 495 150 495] /C [1 0.8 0] /CA 0.5 /NM (theirs) /Subj (Highlight) /T (Anna) /Contents (Why?) >>",
+            "<< /Type /Annot /Subtype /Highlight /Rect [60 495 150 515] /QuadPoints [60 515 150 515 60 495 150 495] /C [1 0.8 0] /CA 0.5 \(name) /Subj (Seminar) /T (Anna) /Contents (Why?) /M (D:20240102030405Z) /CreationDate (D:20230102030405Z) >>",
         ]
         var text = "%PDF-1.7\n", offsets: [Int] = []
         for (index, object) in objects.enumerated() {
@@ -175,6 +176,24 @@ final class PDFSessionMarkupRemovalTests: XCTestCase {
         session.undoAvailability.redo()
         try await session.save()
         XCTAssertEqual(try writtenOpacities(at: location), [], "The mark made again is found and removed again.")
+    }
+
+    /// Such a mark came back with the time of the save as its date, and without a subject.
+    func testAnotherApplicationsMarkMadeAgainKeepsItsDatesAndSubject() async throws {
+        for (name, isSavedBetween) in [("/NM (theirs)", true), ("", true), ("", false)] {
+            let (session, location) = try await openSessionWithAMarkOfAnotherApplication(name: name)
+            let page = try XCTUnwrap(session.document.page(at: 0))
+
+            try removeAsOneStep(marks(onPage: 0, in: session).map { ($0, page) }, in: session)
+            if isSavedBetween { try await session.save() }
+            session.undoAvailability.undo()
+            try await session.save()
+
+            let details = try XCTUnwrap(markInFile(at: location).originalDetails)
+            XCTAssertEqual(details.subject, "Seminar", name)
+            XCTAssertEqual(details.modificationDate, Date(timeIntervalSince1970: 1_704_164_645), name)
+            XCTAssertEqual(details.writtenCreationDate, "D:20230102030405Z", name)
+        }
     }
 
     func testAnotherApplicationsMarkStaysAsOpaqueInAnotherColor() async throws {

@@ -163,6 +163,15 @@ final class NotePreviewDocumentCommentTests: XCTestCase {
         XCTAssertEqual(headings("- item\n\ntext\n  <!-- x\n## A\n-->"), [])
     }
 
+    /// A line that starts with `|` goes on with the item as text does, or is a row of a table there: the comment below it was
+    /// read as one on its own, and hid the headings after the list up to the next `-->`.
+    func testACommentBelowAListItemsLineOfPipesEndsWithTheItem() {
+        let headings = { (body: String) in NotePreviewDocument.outline(of: body).map(\.text) }
+        XCTAssertEqual(headings("- item\n| a | b |\n  <!-- x\n# h1\n\n<!-- b -->"), ["h1"])
+        XCTAssertEqual(headings("- item\n| a | b |\n  <!-- x\n# h1\n-->\n\n# h2"), ["h1", "h2"])
+        XCTAssertEqual(headings("- item\n| a | b |\n|---|---|\n  <!-- x\n# h1\n\n-->\n"), ["h1"])
+    }
+
     /// Notes with a comment opened on each line of a long quote are read once, not once per line.
     func testManyCommentsLeftOpenInAQuoteAreReadOnce() {
         let note = String(repeating: "> <!-- a\n", count: 20_000) + "\n<!-- b -->"

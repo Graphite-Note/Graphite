@@ -3,10 +3,11 @@
  * ----------------------------------------------
  * Layer: Tests
  * Description: Typing goes on when the window's width class changes, as when iPhone Duo is opened or closed: a note
- *              keeps its editor, the cursor and the keyboard, and Find keeps the text typed in it.
+ *              keeps its editor, the cursor and the keyboard, and Find keeps the text typed in it. Links and
+ *              Outline does not come over a note typed in, and Return in the command list runs a row once.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -61,6 +62,49 @@ final class DeviceOpenedWhileTypingHostedTests: SettingsHostedTestCase {
         }
     }
 
+    /// Links and Outline stands beside a note on the open display. Closed while the note is typed in, the device brought it up
+    /// as a sheet over the note, whose keyboard then lay over the sheet (2026-12-24).
+    func testLinksAndOutlineDoesNotCoverANoteTypedInAsTheDeviceCloses() async throws {
+        guard isPhone else { return } // The iPad's inspector is the system's.
+        let controller = try await openNote()
+        try await waitUntil("the note's editor shows", timeoutSeconds: 10) { self.noteTextView(in: controller.view) != nil }
+        await follow(try await element(in: controller, "Links and Outline in the note's bar") { object in object.accessibilityLabel == "Links and Outline" })
+        try await waitUntil("closed: the sheet shows", timeoutSeconds: 10) { controller.presentedViewController != nil }
+        controller.traitOverrides.horizontalSizeClass = .regular
+        try await waitUntil("opened: the sheet is gone", timeoutSeconds: 10) { controller.presentedViewController == nil }
+        let editor = try XCTUnwrap(noteTextView(in: controller.view))
+        editor.beginEditing()
+        try await waitUntil("opened: the note has the keyboard", timeoutSeconds: 5) { editor.isFirstResponder }
+
+        controller.traitOverrides.horizontalSizeClass = .compact
+        var hasTypedSince: ContinuousClock.Instant?
+        try await waitUntil("closed again: the note has the keyboard and nothing over it for a second", timeoutSeconds: 8) {
+            guard editor.isFirstResponder, editor.window != nil, controller.presentedViewController == nil else { hasTypedSince = nil; return false }
+            let start = hasTypedSince ?? ContinuousClock.now
+            hasTypedSince = start
+            return ContinuousClock.now - start > .seconds(1)
+        }
+    }
+
+    /// Two notes stand side by side on the open display, so files offer it there, and not on the closed one.
+    func testFilesOfferTheOtherSideWhileTheDeviceIsOpen() async throws {
+        guard isPhone else { return } // The iPad offers it at every width.
+        let vault = try TemporaryVault.make(prefix: "DeviceOpened", files: ["Note.md": "# A note\n", "Matrices.md": "# Matrices\n"], for: self).root
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Note.md"))
+        let controller = try host(GraphiteRootView(workspace: workspace), horizontalSizeClass: .compact)
+        try await waitUntil("closed: one side", timeoutSeconds: 5) { !workspace.offersOtherSide && workspace.placementBeside == .newTab }
+        controller.traitOverrides.horizontalSizeClass = .regular
+        try await waitUntil("opened: the other side is offered", timeoutSeconds: 5) { workspace.offersOtherSide }
+        await workspace.open(try VaultPath("Matrices.md"), placement: .otherGroup)
+        try await waitUntil("both notes show", timeoutSeconds: 10) {
+            self.textViews(in: controller.view).filter { view in view is MarkdownTextView && view.window != nil }.count == 2
+        }
+        controller.traitOverrides.horizontalSizeClass = .compact
+        try await waitUntil("closed again: one side", timeoutSeconds: 5) { !workspace.offersOtherSide }
+    }
+
     /// Turning the Duo posts notices of a keyboard nobody asked for; only what takes text makes one believed.
     func testOnlyWhatTakesTextMakesAKeyboardNoticeBelieved() {
         let editable = UITextView(), readOnly = UITextView()
@@ -107,8 +151,51 @@ final class DeviceOpenedWhileTypingHostedTests: SettingsHostedTestCase {
         }
     }
 
+    /// A phone's field reports one press of Return as a key and then as a line break, while the panel is still closing.
+    func testReturnReportedTwiceRunsTheRowOnce() async throws {
+        guard isPhone else { return } // Elsewhere the field has one line and reports no line break.
+        var runCount = 0
+        let find = PaletteText()
+        let controller = try host(PaletteOfOneRow(find: find) { runCount += 1 }, horizontalSizeClass: .compact)
+        try await waitUntil("the field has the keyboard", timeoutSeconds: 10) { self.textViews(in: controller.view).first?.isFirstResponder == true }
+        let field = try XCTUnwrap(textViews(in: controller.view).first)
+        find.query = "links"
+        try await waitUntil("the field shows what to find", timeoutSeconds: 5) { field.text == "links" }
+        field.insertText("\n")
+        try await waitUntil("Return runs the row", timeoutSeconds: 5) { runCount == 1 }
+        field.insertText("\n")
+        var looks = 0
+        try await waitUntil("the repeated press is taken", timeoutSeconds: 5) {
+            looks += 1
+            return looks > 10
+        }
+        XCTAssertEqual(runCount, 1, "A command that shows a panel would hide it again.")
+        find.query = "links and"
+        try await waitUntil("more is to be found", timeoutSeconds: 5) { field.text == "links and" }
+        field.insertText("\n")
+        try await waitUntil("Return pressed for other words runs the row, so the field does report each press", timeoutSeconds: 5) { runCount == 2 }
+    }
+
     private func textViews(in view: UIView) -> [UITextView] {
         (view as? UITextView).map { textView in [textView] } ?? view.subviews.flatMap(textViews)
+    }
+}
+
+/// What a palette finds, set by the test.
+@MainActor @Observable
+private final class PaletteText {
+    var query = ""
+}
+
+/// A palette that stays open, with the one row it lists for anything typed.
+private struct PaletteOfOneRow: View {
+    @Bindable var find: PaletteText
+    let run: () -> Void
+
+    var body: some View {
+        QuickPalette(prompt: "Type a command…", query: $find.query,
+                     items: [PaletteItem(id: "links", title: "Links and Outline", systemImage: "sidebar.right", run: run)],
+                     emptyMessage: "No commands match.", close: {})
     }
 }
 #endif

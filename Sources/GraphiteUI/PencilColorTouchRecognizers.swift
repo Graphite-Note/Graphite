@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: The touches of the Pencil bar's row of colors: a UIKit view over the row whose recognizers find the color
  *              under a tap, the drag that arranges one (a press held a moment, since a swipe scrolls the strip) and a
- *              color's menu (the hold let go where it lifted), and report them to the row, which draws.
+ *              color's menu (the hold let go where it lifted), and report them to the row, which draws. A color grows
+ *              a little under a pointer.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 17/11/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -31,6 +32,8 @@ struct PencilColorRowTouches {
 
     /// The width of one place of the row, in points.
     let swatchPitch: Double
+    /// The diameter of a color's circle, which grows a little under a pointer, in points.
+    let swatchDiameter: Double
     /// Whether a place can be dragged (a color, not the empty end of the row).
     let canArrange: (Int) -> Bool
     /// How long a color is held before it lifts: a finger that moves sooner swipes the strip, which scrolls sideways
@@ -67,7 +70,7 @@ struct PencilColorRowTouchSurface: UIViewRepresentable {
 /// own recognizers made every long press on the view wait for them, so the hold never lifted a color. The hold is a
 /// recognizer of the row's own (`PencilColorHoldRecognizer`), not UIKit's long press, and once a color is lifted no
 /// other recognizer begins from its touch (the report of 2026-11-17 on the iPad: the colors "seem to be fixed").
-final class PencilColorRowTouchView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
+final class PencilColorRowTouchView: UIView, @preconcurrency UIEditMenuInteractionDelegate, UIPointerInteractionDelegate {
     /// The row's latest answers; replaced on every update of the row.
     var touches: PencilColorRowTouches?
     private let arrangingRecognizer = PencilColorHoldRecognizer()
@@ -88,6 +91,7 @@ final class PencilColorRowTouchView: UIView, @preconcurrency UIEditMenuInteracti
         arrangingRecognizer.addTarget(self, action: #selector(handleDrag(_:)))
         addGestureRecognizer(arrangingRecognizer)
         addInteraction(menuInteraction)
+        addInteraction(UIPointerInteraction(delegate: self))
     }
 
     required init?(coder: NSCoder) { nil }
@@ -102,6 +106,36 @@ final class PencilColorRowTouchView: UIView, @preconcurrency UIEditMenuInteracti
     private func place(at point: CGPoint) -> Int? {
         guard let touches, touches.swatchPitch > 0, bounds.contains(point) else { return nil }
         return Int(point.x / touches.swatchPitch)
+    }
+
+    /// The circle of the color at `place`, in this view.
+    func swatchFrame(atPlace place: Int) -> CGRect? {
+        guard let touches, touches.canArrange(place) else { return nil }
+        let diameter = touches.swatchDiameter
+        return CGRect(x: (Double(place) + 0.5) * touches.swatchPitch - diameter / 2, y: bounds.midY - diameter / 2, width: diameter, height: diameter)
+    }
+
+    /// The colors lie under this view, so a hover effect of their own never saw the pointer: the tools beside them lit up under
+    /// it and the colors did not.
+    func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
+                            defaultRegion: UIPointerRegion) -> UIPointerRegion? {
+        guard let touches, let place = place(at: request.location), touches.canArrange(place) else { return nil }
+        return UIPointerRegion(rect: CGRect(x: Double(place) * touches.swatchPitch, y: 0, width: touches.swatchPitch, height: bounds.height),
+                               identifier: NSNumber(value: place))
+    }
+
+    /// This view shows nothing itself, so what grows is a picture of the color under it. The pointer in the color's shape, as
+    /// the tools have it, would lie over the color and turn it grey.
+    func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+        guard let place = (region.identifier as? NSNumber)?.intValue, let swatch = swatchFrame(atPlace: place), let window,
+              let picture = window.resizableSnapshotView(from: convert(swatch, to: window), afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .clear
+        parameters.visiblePath = UIBezierPath(ovalIn: CGRect(origin: .zero, size: swatch.size))
+        parameters.shadowPath = UIBezierPath()
+        let target = UIPreviewTarget(container: self, center: CGPoint(x: swatch.midX, y: swatch.midY))
+        return UIPointerStyle(effect: .hover(UITargetedPreview(view: picture, parameters: parameters, target: target), preferredTintMode: .none,
+                                             prefersShadow: false, prefersScaledContent: true))
     }
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {

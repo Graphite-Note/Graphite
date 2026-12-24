@@ -7,7 +7,7 @@
  *              floating toolbar `LassoSelectionToolbar`.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
+ * Version: 0.23
  * Date: 24/12/2026
  */
 import Foundation
@@ -223,8 +223,19 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         if let selectionView, let touchedView = touch.view, touchedView.isDescendant(of: selectionView) { return false }
         // A touch on the selection's bar is the bar's: it neither ends the selection nor starts a loop.
         if FloatingSelectionToolbar.contains(touch.view) { return false }
-        if gestureRecognizer === loopRecognizer { touchDownLocation = drawingPoint(fromCanvas: touch.location(in: canvas)) }
+        if gestureRecognizer === loopRecognizer {
+            let point = drawingPoint(fromCanvas: touch.location(in: canvas))
+            // The marked area is dragged out of the PDF (`PDFLiveViewDrag`); a loop there would end it.
+            if isOnDraggableArea(point) { return false }
+            touchDownLocation = point
+        }
         return true
+    }
+
+    /// Whether a point of the drawing is in a marked area that a drag carries to a note.
+    private func isOnDraggableArea(_ point: CGPoint) -> Bool {
+        guard isShowingLassoedArea, let captureRegion, captureRegion.contains(point) else { return false }
+        return content?.lassoLiveViewElement(of: captureRegion) != nil
     }
 
     /// Where the touch the loop recognizer was given came down, in the drawing's coordinates.
@@ -988,6 +999,7 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         var elements: [UIMenuElement] = [UIAction(title: "Take Screenshot", image: UIImage(systemName: "camera.viewfinder")) { [weak self] _ in
             self?.takeScreenshot()
         }]
+        if let captureRegion, let liveView = content?.lassoLiveViewElement(of: captureRegion) { elements.append(liveView) }
         if LassoPasteboard.hasContent, let lassoedLoop {
             let bounds = InkLasso.bounds(of: lassoedLoop)
             elements.append(UIAction(title: "Paste", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in

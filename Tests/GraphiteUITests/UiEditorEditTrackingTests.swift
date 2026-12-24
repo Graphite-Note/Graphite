@@ -387,6 +387,7 @@ final class UiEditorEditTrackingTests: XCTestCase {
         XCTAssertTrue(LivePreviewTapTargets.isInsideCode(20, in: source))
         XCTAssertTrue(LivePreviewTapTargets.isInsideCode(42, in: source))
         XCTAssertFalse(LivePreviewTapTargets.isInsideCode(2, in: "a [[Note]]" as NSString))
+        XCTAssertFalse(LivePreviewTapTargets.isInsideCode(13, in: "[[#The law $x$]]" as NSString), "A formula in a heading's link is the link's.")
         XCTAssertFalse(LivePreviewTapTargets.isInsideCode(10, in: "[the `sort()` call](Plan.md)" as NSString), "Code in a link's text is the link's.")
     }
 

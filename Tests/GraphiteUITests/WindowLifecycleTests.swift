@@ -125,6 +125,25 @@ final class WindowLifecycleTests: XCTestCase {
         XCTAssertNil(closingWindow.videoOffloadPasses)
     }
 
+    /// The switch is shared by the windows, and what it starts and ends runs in each of them (HUNT-618): turned off in one
+    /// window, the PostgreSQL Mirror no longer tries its database again in the other.
+    func testACorePluginTurnedOffInOneWindowEndsInTheOtherToo() async throws {
+        let vault = try makeVault(note: "Lecture.md")
+        let (settingsWindow, _) = try await window(showing: "Lecture.md", in: vault)
+        let (otherWindow, _) = try await window(showing: "Second.md", in: try makeVault(note: "Second.md"))
+        let index = try VaultIndex(databaseURL: try TemporaryVault.make(prefix: "MirrorIndex", for: self).root.appendingPathComponent("index.sqlite"))
+        let closedPort = PostgreSQLMirrorConfiguration(host: "127.0.0.1", port: 1, databaseName: "graphite", userName: "graphite",
+                                                       schemaName: "graphite", transportSecurity: .off)
+        otherWindow.postgreSQLMirror.readPassword = { "unused" }
+        otherWindow.postgreSQLMirror.copyNow(PostgreSQLMirrorSource(vaultName: "Other", index: index, store: VaultStore(root: vault),
+                                                                    vaultRoot: vault, configuration: closedPort))
+        try await waitUntil("the copy to fail") { otherWindow.postgreSQLMirror.isRetryScheduled }
+
+        settingsWindow.setCorePluginEnabled(.postgreSQLMirror, false)
+
+        XCTAssertFalse(otherWindow.postgreSQLMirror.isRetryScheduled)
+    }
+
     /// A lecture's sound that could not be saved is told of as the notes' edits are. Nothing is recorded or played: the window is
     /// given a file that is no sound, so it cannot be saved as one.
     func testWhatAWindowCouldNotSaveAsItClosedIsSaidInAnotherWindow() async throws {

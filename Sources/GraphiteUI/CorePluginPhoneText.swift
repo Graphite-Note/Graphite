@@ -7,8 +7,8 @@
  *              display, sidebar or Markdown syntax.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -25,7 +25,7 @@ enum CorePluginGroup: CaseIterable, Identifiable {
         case .writing: "Writing"
         case .organizing: "Organizing"
         case .linksAndViews: "Links and Views"
-        case .media: "Drawings, Sound and Reading Aloud"
+        case .media: "Drawings and Sound"
         case .importingAndCopying: "Importing and Copying"
         }
     }

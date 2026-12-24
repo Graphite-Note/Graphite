@@ -6,8 +6,8 @@
  *              properties as it is written, comments included, and every other property its value.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -142,17 +142,43 @@ final class NotePropertyAliasesTests: XCTestCase {
                        "more: # mine\n  code: \"one\\ntwo\\n\" # its text\npages: 007\n")
     }
 
-    /// Taking the property out would make its comment a line of the text above, so every property is written anew: the blank
-    /// lines at the text's end were followed by `...` then, which ends YAML.
-    func testTextThatEndsInBlankLinesStaysAsItIsWhereEveryPropertyIsWrittenAnew() throws {
+    /// Taking the property out would make its comment a line of the text above: the comment goes to the line's start, where
+    /// every property was written anew without its comments.
+    func testAnIndentedCommentBelowAPropertyTakenOutStaysUnderATextOverLines() throws {
         XCTAssertEqual(try changed("pages: 3\nmore:\n  code: |+\n    keep\n\nstatus: todo\n    # why\n", "status", to: nil),
-                       "pages: 3\nmore:\n  code: \"keep\\n\\n\"\n")
+                       "pages: 3\nmore:\n  code: |+\n    keep\n\n# why\n")
+        XCTAssertEqual(try changed("text: |\n  one\nstatus: todo\n  # why\npages: 007 # c\n", "status", to: nil),
+                       "text: |\n  one\n# why\npages: 007 # c\n")
     }
 
-    /// A quote on a line has the `&` of its comment counted as an anchor, and YAML with more than nine is not read: the
-    /// comment goes then, not every property's line.
-    func testAnAliasBesideNineAnchorsIsStillWrittenInPlace() throws {
+    /// A text's last line that looks like a comment is its text, and the comment below it is none of it.
+    func testTheCommentBelowATextStaysAndTheTextsLineThatLooksLikeOneGoes() throws {
+        XCTAssertEqual(try changed("text: |\n  one\n  # a line of the text\n # why\npages: 007 # c\n", "text", to: .text("two")),
+                       "text: two\n # why\npages: 007 # c\n")
+    }
+
+    /// The `&` of a comment after a quote is counted as an anchor, and the comment went where that made more than nine.
+    func testACommentWithNumberedAnchorsStaysBesideAnAlias() throws {
         let anchors = (1...8).map { number in "p\(number): &a\(number) 00\(number)\n" }.joined()
-        XCTAssertEqual(try changed(anchors + "also: *a1 # &b &c\npages: 007\n", "also", to: .text("")), anchors + "also: \"\"\npages: 007\n")
+        XCTAssertEqual(try changed(anchors + "also: *a1 # &b &c\npages: 007\n", "also", to: .text("")), anchors + "also: \"\" # &b &c\npages: 007\n")
+    }
+
+    /// YAML with more than nine `&` was not read at all, so nothing of it could be changed.
+    func testMoreThanNineAnchorsAreReadAndChangedInPlace() throws {
+        let anchors = (1...10).map { number in "p\(number): &a\(number) 00\(number) # R &D \(number)\n" }.joined()
+        XCTAssertEqual(try changed(anchors + "also: *a1 # c\npages: 007\n", "also", to: .text("done")), anchors + "also: done # c\npages: 007\n")
+        XCTAssertEqual(try changed(anchors + "also: *a1 # c\npages: 007\n", "pages", to: .text("x")), anchors + "also: *a1 # c\npages: x\n")
+    }
+
+    /// `b` and the text above it have one anchor name, and the aliases in `b` stand for the text.
+    func testAnAnchorNameGivenAgainAroundItsOwnAliasKeepsTheOtherLines() throws {
+        XCTAssertEqual(try changed("a: &x one\nb: &x\n  - *x # first\n  - *x\nc: 007 # c\n", "a", to: .text("two")),
+                       "a: two\nb: &x\n  - one # first\n  - one\nc: 007 # c\n")
+    }
+
+    /// Properties with properties of their own became `"\xE9t\xE9"` and `"\U0001F600 yes"` where every property is written anew.
+    func testLettersWithAccentsAndEmojiStayWhereEveryPropertyIsWrittenAnew() throws {
+        XCTAssertEqual(try changed("{status: todo, more: {name: \"été\", face: \"😀 yes\"}}\n", "status", to: .text("done")),
+                       "status: done\nmore:\n  name: \"été\"\n  face: \"😀 yes\"\n")
     }
 }

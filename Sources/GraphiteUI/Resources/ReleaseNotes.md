@@ -2,6 +2,35 @@
 
 ## 1.0.3
 
+### 2026-12-24 18:12
+
+- Added [iPad, iPhone]: Hold selected text or an area marked with the lasso in a PDF and drag it into a note, where it becomes a live view. The menu has Add Live View as well.
+- Added: A macro defined in one formula, with \newcommand or \def, works in the formulas below it in the same note.
+- Added [Mac]: With Text Box, Note, Shapes, Sign or Images in hand, Tab, the arrow keys and Return reach the objects on a PDF page, and VoiceOver finds them.
+- Added [iPad]: A color in the fixed Pencil bar grows a little under a pointer.
+- Added [iPhone]: Open to the Right for files, search results, bookmarks, pictures and links on the open iPhone Duo.
+- Changed [iPad]: Show Pages is left of the pen, and each side of a split has its own.
+- Changed [iPad, iPhone]: Writing guides belong to one PDF and are remembered for it. Every PDF starts without.
+- Changed [iPad]: Choosing a pen beside another document takes less time.
+- Changed [iPhone]: In Settings › Turn On or Off, the heading for drawings and sound no longer names reading aloud.
+- Changed [iPhone]: On the open iPhone Duo and on an iPhone held sideways, the formatting and block keys stand side by side.
+- Changed [iPhone]: With two notes side by side on iPhone Duo, the file list makes way.
+- Fixed [iPad, iPhone]: A note keeps its place when the device is turned.
+- Fixed [iPad, iPhone]: Graphite no longer stops taking touches when a PDF comes in front while a tip of the getting-started tour is open.
+- Fixed [iPad, iPhone]: Pulling up past the last page of a PDF adds a page with a shorter pull, also in a notebook you are reading.
+- Fixed: Formulas in a table of contents and in the Outline are drawn instead of showing their LaTeX, and the Outline lists headings without their markup.
+- Fixed: A PDF or another large file that another app rewrites while it is open no longer closes Graphite.
+- Fixed: Editing a property or a table keeps the comments beside it.
+- Fixed: After Undo of a math snippet the cursor stands after what you typed.
+- Fixed [iPad, iPhone]: The colored brackets of a formula follow the cursor.
+- Fixed: A picture dragged to another place in a note settles there.
+- Fixed [iPad]: The library opens without a sidebar, and a graph opened from the sidebar is no longer dimmed behind it.
+- Fixed [iPad]: Split Right keeps the buttons of the bar.
+- Fixed [iPhone]: Undo above the keyboard is faded when there is nothing to undo.
+- Fixed [iPhone]: Return in the command list runs a command once, so Links and Outline stays open.
+- Fixed [iPhone]: A note no longer begins under the sidebar button after iPhone Duo is opened.
+- Fixed [iPhone]: Links and Outline no longer covers the note you are typing in when iPhone Duo is closed.
+
 ### 2026-12-24 13:30
 
 - Added [Mac]: Siri can search your notes in Graphite. Ask "Search Graphite for …". It needs macOS 27.
