@@ -5,8 +5,8 @@
  * Description: The community plugins Graphite runs: its own list, apart from Obsidian's, and the plugins it does itself.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -87,13 +87,18 @@ public extension VaultStore {
     /// The community plugins Graphite runs: Graphite's own list, or, while Graphite has
     /// none, Obsidian's without the plugins Graphite does itself. None when neither file
     /// exists.
-    func communityPluginList() throws -> CommunityPluginList {
-        if let graphiteData = try configurationData(at: CommunityPluginList.graphiteConfigurationPath) {
-            return try CommunityPluginList(configurationData: graphiteData, configurationPath: CommunityPluginList.graphiteConfigurationPath)
-        }
-        return try obsidianListAsGraphiteRunsIt()
+    nonisolated func communityPluginList() async throws -> CommunityPluginList {
+        let graphitePath = CommunityPluginList.graphiteConfigurationPath
+        let graphiteList = try await readSettingsFile(at: graphitePath, as: { graphiteData in
+            try graphiteData.map { data in try CommunityPluginList(configurationData: data, configurationPath: graphitePath) }
+        })
+        if let graphiteList { return graphiteList }
+        return try await readSettingsFile(at: CommunityPluginList.obsidianConfigurationPath, as: { obsidianData in
+            try CommunityPluginList(configurationData: obsidianData).withoutPluginsGraphiteDoesItself
+        })
     }
 
+    /// Read in turn with the store's other work, for a change that goes on to write by it.
     private func obsidianListAsGraphiteRunsIt() throws -> CommunityPluginList {
         try CommunityPluginList(configurationData: configurationData(at: CommunityPluginList.obsidianConfigurationPath)).withoutPluginsGraphiteDoesItself
     }
@@ -108,7 +113,7 @@ public extension VaultStore {
         if try configurationData(at: graphitePath) == nil {
             // A change that changes nothing leaves the vault without a Graphite list, so
             // Graphite keeps following Obsidian's.
-            let startingList = try communityPluginList()
+            let startingList = try obsidianListAsGraphiteRunsIt()
             var updated = startingList
             change(&updated)
             if updated == startingList { return updated }

@@ -6,8 +6,8 @@
  *              calendar's event notes go, and the Reminders lists tasks are sent to and brought in from.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -92,9 +92,10 @@ public struct CalendarSettings: SettingsCarryingChanges, Sendable {
 extension VaultStore {
     /// The Calendar core plugin's settings (`.obsidian/graphite-calendar.json`); defaults when the file is missing, an error
     /// when it is there and cannot be read.
-    public func calendarSettings() throws -> CalendarSettings {
-        try PluginConfiguration.settings(in: configurationData(at: CalendarSettings.configurationPath), ofFileAt: CalendarSettings.configurationPath,
-                                         as: CalendarSettings.init(configurationData:))
+    public nonisolated func calendarSettings() async throws -> CalendarSettings {
+        try await readSettingsFile(at: CalendarSettings.configurationPath, as: { data in
+            try PluginConfiguration.settings(in: data, ofFileAt: CalendarSettings.configurationPath, as: CalendarSettings.init(configurationData:))
+        })
     }
 
     /// Writes what differs from `previous`, the settings the caller changed; the rest stays as the file has it now.
