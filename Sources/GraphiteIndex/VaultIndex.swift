@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 23/12/2026
+ * Version: 0.20
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -1102,6 +1102,7 @@ public actor VaultIndex {
     public func refresh(paths: [VaultPath], root: URL) throws {
         // Comparing what the files held would read every file of a moved folder, so any row written counts as a change.
         guard try refreshRows(paths: paths, root: root) else { return }
+        refreshedFactsVersion.rows += 1
         refreshedFactsVersion.structure += 1
         refreshedFactsVersion.names += 1
     }

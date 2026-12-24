@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.141
- * Date: 23/12/2026
+ * Version: 0.142
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -606,7 +606,7 @@ actor ReadingViewBuilder {
         switch DocumentKind(path: path) {
         case .base:
             return .baseFile(id: identifier(), path: path, viewName: embed.subpath)
-        case .pdf where !(await imageService.isEditableDrawingPDF(at: location)):
+        case .pdf where !(await imageService.isEmbeddedDrawingPDF(at: location)):
             let options = embed.writtenSubpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions()
             return .pdf(id: identifier(), path: path, location: location, options: options)
         case .markdown where allowsTransclusion:
@@ -791,7 +791,7 @@ actor ReadingViewBuilder {
             let replacement: String
             if link.isEmbed, let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index), let location = try? path.url(in: root) {
                 var isInlineImage = DocumentKind(path: path) == .image
-                if DocumentKind(path: path) == .pdf { isInlineImage = await imageService.isEditableDrawingPDF(at: location) }
+                if DocumentKind(path: path) == .pdf { isInlineImage = await imageService.isEmbeddedDrawingPDF(at: location) }
                 if isInlineImage {
                     let displaySize = link.label.flatMap(EmbedDisplaySize.parse(label:))
                     let imageLocation = PreviewImageFragment.url(for: location, displaySize: displaySize, version: configuration.fileVersion(of: path))

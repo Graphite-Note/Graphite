@@ -6,8 +6,8 @@
  *              settings.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 // What plugins cost at start-up: no note is read until something asks for one, and a plugin
@@ -101,6 +101,31 @@ test('a note that cannot be read is not read again each time it is asked for, un
         await harness.send({ operation: 'vault.changes', changes: [{ path: 'Cloud.md', isReloadNeeded: true }] });
         await settle();
         assert.equal(cache.getFileCache(note).headings[0].heading, 'Cloud');
+    } finally {
+        harness.close();
+    }
+});
+
+test('files reported again with the size and date they had are no change, and nothing is read or asked for', async () => {
+    const harness = await startRuntime({ files: Object.assign(manyNotes(40), { 'Picture.png': 'pixels' }) });
+    try {
+        await harness.waitForMetadata();
+        const readsBefore = readsOf(harness).length;
+        const modified = [];
+        harness.app.vault.on('modify', (file) => modified.push(file.path));
+        const reported = (path) => ({ path, stat: harness.host.stat(harness.host.location(path)) });
+        const paths = Object.keys(manyNotes(40)).concat('Picture.png');
+        const requestsBefore = harness.host.requests.length;
+        await harness.send({ operation: 'vault.changes', changes: paths.map(reported) });
+        await settle();
+        assert.deepEqual(modified, [], 'as when iCloud uploads files or sets their attributes');
+        assert.equal(readsOf(harness).length, readsBefore);
+        assert.equal(harness.host.requests.length, requestsBefore, 'the report says what is there, so no file is asked about');
+        harness.writeVaultFile('Note 3.md', '# Another heading\n');
+        await harness.send({ operation: 'vault.changes', changes: paths.map(reported) });
+        await settle();
+        assert.deepEqual(modified, ['Note 3.md'], 'the one that changed is told, and read');
+        assert.equal(harness.app.metadataCache.getFileCache(harness.app.vault.getFileByPath('Note 3.md')).headings[0].heading, 'Another heading');
     } finally {
         harness.close();
     }

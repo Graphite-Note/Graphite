@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.167
- * Date: 23/12/2026
+ * Version: 0.168
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -1258,8 +1258,12 @@ final class WorkspaceModel {
         do {
             let (change, factsVersion) = try await index.refreshReportingChange(paths: paths, root: root, since: shownIndexFactsVersion)
             if self.index === index { shownIndexFactsVersion = shownIndexFactsVersion.merged(with: factsVersion) }
-            lastIndexChange = BaseContentChange(version: indexVersion + 1, paths: Set(paths))
-            recordIndexChange(paths: Set(paths), changedStructure: change.changedStructure, changedNames: change.changedNames)
+            // Reported and yet as the index has them, as iCloud reports each file it uploads or downloads: nothing reads again. The
+            // vault's hidden files, its settings among them, are not in the index, and what follows them follows the index.
+            if change.changedRows || paths.contains(where: \.isHidden) {
+                lastIndexChange = BaseContentChange(version: indexVersion + 1, paths: Set(paths))
+                recordIndexChange(paths: Set(paths), changedStructure: change.changedStructure, changedNames: change.changedNames)
+            }
             if !isIndexing, hasCompletedIndexScan, self.index === index { describeIndex(fileCount: try await index.fileCount()) }
         } catch { indexingMessage = "Index needs attention" }
     }

@@ -5,8 +5,8 @@
  * Description: A damaged index is made again, and a refresh says what it changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 02/11/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -152,7 +152,36 @@ final class IndexRecoveryAndChangeTests: XCTestCase {
             try Data("[[Other]] #topic and some more words typed".utf8).write(to: vault.appendingPathComponent("Note.md"))
         }, paths: ["Note.md"])
 
+        XCTAssertEqual(change, IndexRefreshChange(changedStructure: false, changedNames: false, changedRows: true))
+    }
+
+    /// A sync reports each file it uploads, downloads or sets an attribute of; the index holds them as they are.
+    func testFilesOnlyTouchedChangeNoRow() async throws {
+        let change = try await refreshedChange(after: { vault in
+            for name in ["Note.md", "Other.md"] {
+                let location = vault.appendingPathComponent(name).path
+                XCTAssertEqual(chmod(location, 0o600), 0)
+                XCTAssertEqual(setxattr(location, "com.graphite.test", "x", 1, 0, 0), 0)
+            }
+        }, paths: ["Note.md", "Other.md", ".obsidian/app.json"])
+
+        XCTAssertFalse(change.changedRows)
         XCTAssertEqual(change, IndexRefreshChange(changedStructure: false, changedNames: false))
+    }
+
+    /// The first window's refresh writes the row, and the second's finds nothing left to write.
+    func testWordsAnotherRefreshTookInFirstAreAChangeForEachWindowOnce() async throws {
+        let index = try VaultIndex(databaseURL: caches.appendingPathComponent("shared-words.sqlite"))
+        _ = try await index.reconcile(root: vault)
+        let note = try VaultPath("Note.md"), start = IndexFactsVersion()
+        try Data("[[Other]] #topic and more words".utf8).write(to: vault.appendingPathComponent("Note.md"))
+
+        let first = try await index.refreshReportingChange(paths: [note], root: vault, since: start)
+        let second = try await index.refreshReportingChange(paths: [note], root: vault, since: start)
+        let repeated = try await index.refreshReportingChange(paths: [note], root: vault, since: second.version)
+
+        XCTAssertEqual([first, second, repeated].map(\.change.changedRows), [true, true, false])
+        XCTAssertFalse(first.change.changedStructure)
     }
 
     func testAnAddedLinkTagOrPropertyChangesTheStructureOnly() async throws {

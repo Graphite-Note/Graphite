@@ -6,8 +6,8 @@
  *              the backlinks show, so a view that shows none of it does not read the vault again.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -22,10 +22,15 @@ public struct IndexRefreshChange: Sendable, Equatable {
     /// A file came or went, or its name or aliases differ: the notes that mention this one by
     /// name are out of date.
     public let changedNames: Bool
+    /// Whether any row was written or removed. A sync that uploads a file, downloads it or sets its attributes reports it
+    /// too, and leaves the index as it was: then nothing that shows the index has anything to read again.
+    public let changedRows: Bool
 
-    public init(changedStructure: Bool, changedNames: Bool) {
+    /// - Parameter changedRows: Left out, whatever else changed says it: a changed structure or name is a changed row.
+    public init(changedStructure: Bool, changedNames: Bool, changedRows: Bool? = nil) {
         self.changedStructure = changedStructure
         self.changedNames = changedNames
+        self.changedRows = changedRows ?? (changedStructure || changedNames)
     }
 }
 
@@ -36,6 +41,8 @@ public struct IndexFactsVersion: Sendable, Equatable {
     public internal(set) var structure = 0
     /// Moves with `IndexRefreshChange.changedNames`.
     public internal(set) var names = 0
+    /// Moves with `IndexRefreshChange.changedRows`.
+    public internal(set) var rows = 0
 
     public init() {}
 
@@ -44,6 +51,7 @@ public struct IndexFactsVersion: Sendable, Equatable {
         var latest = self
         latest.structure = max(structure, other.structure)
         latest.names = max(names, other.names)
+        latest.rows = max(rows, other.rows)
         return latest
     }
 }
@@ -55,9 +63,11 @@ extension VaultIndex {
     public func refreshReportingChange(paths: [VaultPath], root: URL) throws -> IndexRefreshChange {
         let uniquePaths = Array(Set(paths))
         let before = try facts(of: uniquePaths)
-        _ = try refreshRows(paths: uniquePaths, root: root) // What the files held before and after says more than that rows were written.
+        // What the files held before and after says more than that rows were written; with none written, both are the same.
+        guard try refreshRows(paths: uniquePaths, root: root) else { return IndexRefreshChange(changedStructure: false, changedNames: false) }
+        refreshedFactsVersion.rows += 1
         let after = try facts(of: uniquePaths)
-        let change = IndexRefreshChange(changedStructure: before.structure != after.structure, changedNames: before.names != after.names)
+        let change = IndexRefreshChange(changedStructure: before.structure != after.structure, changedNames: before.names != after.names, changedRows: true)
         if change.changedStructure { refreshedFactsVersion.structure += 1 }
         if change.changedNames { refreshedFactsVersion.names += 1 }
         return change
@@ -70,7 +80,8 @@ extension VaultIndex {
                                        since shownVersion: IndexFactsVersion) throws -> (change: IndexRefreshChange, version: IndexFactsVersion) {
         _ = try refreshReportingChange(paths: paths, root: root) // Its change is counted in the version.
         let version = refreshedFactsVersion
-        return (IndexRefreshChange(changedStructure: version.structure != shownVersion.structure, changedNames: version.names != shownVersion.names), version)
+        return (IndexRefreshChange(changedStructure: version.structure != shownVersion.structure, changedNames: version.names != shownVersion.names,
+                                   changedRows: version.rows != shownVersion.rows), version)
     }
 
     /// Everything the vault-wide views read of these files, as text to compare.

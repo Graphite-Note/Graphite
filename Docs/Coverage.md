@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-24.
 
+## A sync that only touches files: 2026-12-24
+
+[Vault-index-speed-todo.md](Vault-index-speed-todo.md) section 8 ([#544](https://github.com/Graphite-Note/Graphite/issues/544)).
+
+- **Built:** a file that a sync uploads, downloads or marks, with the size and date it had, no longer has the sidebars, bases, search panels and community plugins read again (`IndexRefreshChange.changedRows`, `CommunityPluginReportedChange`); a path of the vault without symbolic links is found with one look at each folder (`VaultPathDirectLocation.swift`); pictures only in the cloud are waited for outside the two places pictures are decoded in (`CloudFileArrival`).
+- **Automated tests:** on the Mac, without the classes that record, speak or play: all 3,109 tests of the core and the index, 95 of the classes that draw pictures and all 4,758 of the app pass (4 skipped), and the plugin runtime's 229 Node tests (47 skipped). Two tests counted a report about an unchanged file as a change and now change the file first (`SidebarSearchFollowsChangesMacTests`, `CommunityPluginHostRuntimeTests`). For the iPad and iPhone the app and its hosted tests compile; they were not run.
+- **Timed:** a path four folders deep, 30 µs instead of 96 (Release, on the Mac).
+- **Not checked:** the app beside a real sync, a file that is really only in iCloud (the tests use files that stand in for one), and a physical iPad or iPhone.
+
 ## A smaller PostgreSQL client of Graphite's own: 2026-12-23
 
 [App-size-todo.md](App-size-todo.md) section 3 ([#216](https://github.com/Graphite-Note/Graphite/issues/216)).

@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.67
- * Date: 23/12/2026
+ * Version: 0.68
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -551,7 +551,7 @@ enum LivePreviewText {
             }
             guard let location = try? path.url(in: environment.root) else { continue }
             var isPicture = DocumentKind(path: path) == .image
-            if DocumentKind(path: path) == .pdf { isPicture = await ImageFileService().isEditableDrawingPDF(at: location) }
+            if DocumentKind(path: path) == .pdf { isPicture = await ImageFileService().isEmbeddedDrawingPDF(at: location) }
             guard isPicture else {
                 // Any other file, as a PDF in a table cell, is a link to it named by its file, as the reading
                 // view writes it: left alone, its source showed with its `!` (HUNT-352). An audio file is a player.
@@ -790,7 +790,7 @@ struct LivePreviewEmbedView: View {
         let fileExtension = path.fileExtension
         if DocumentKind.videoFileExtensions.contains(fileExtension) { resolution = .video(location); return }
         if DocumentKind.audioFileExtensions.contains(fileExtension) { resolution = .audio(location, path.name); return }
-        let isDrawingPDF = DocumentKind(path: path) == .pdf ? await ImageFileService().isEditableDrawingPDF(at: location) : false
+        let isDrawingPDF = DocumentKind(path: path) == .pdf ? await ImageFileService().isEmbeddedDrawingPDF(at: location) : false
         if DocumentKind(path: path) == .image || isDrawingPDF {
             // Widget views are discarded off screen and after a drawing is saved; the shared
             // cache makes an image again only when its file changed.
