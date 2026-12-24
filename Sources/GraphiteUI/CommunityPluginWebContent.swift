@@ -44,7 +44,7 @@ final class CommunityPluginSchemeHandler: NSObject, WKURLSchemeHandler {
         Task { @MainActor in
             let data = await Task.detached(priority: .userInitiated) { () -> Data? in
                 guard let size = try? location.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= maximumBytes else { return nil }
-                return try? Data(contentsOf: location, options: .mappedIfSafe)
+                return try? SteadyFileBytes.read(location)
             }.value
             guard self.activeTasks.contains(taskIdentifier) else { return }
             guard let data else {

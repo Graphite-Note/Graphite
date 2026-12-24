@@ -6,8 +6,8 @@
  *              their new address, without drawing the file again.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -110,7 +110,7 @@ extension DrawingMetadataReader {
     /// have none, and are not decoded to find that out.
     private static func pngNamesRecordings(at location: URL) -> Bool {
         guard pngHasDrawingChunk(at: location),
-              let fileData = try? Data(contentsOf: location, options: .mappedIfSafe) else { return false } // Read again once it changes.
+              let fileData = try? SteadyFileBytes.read(location) else { return false } // Read again once it changes.
         return fileData.range(of: Data(DrawingPayload.inkRecordingFieldName.utf8)) != nil
     }
 }

@@ -5,8 +5,8 @@
  * Description: What a paste or a drop on the Mac adds to a note besides text.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -55,7 +55,7 @@ enum MacPastedAttachment: Equatable {
         let fileURLs = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if !fileURLs.isEmpty {
             return fileURLs.map { fileURL in
-                guard let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe) else { return .unreadableFile(name: fileURL.lastPathComponent) }
+                guard let data = try? SteadyFileBytes.read(fileURL) else { return .unreadableFile(name: fileURL.lastPathComponent) }
                 let fileExtension = fileURL.pathExtension.isEmpty ? "bin" : fileURL.pathExtension
                 return .file(data: data, stem: fileURL.deletingPathExtension().lastPathComponent, fileExtension: fileExtension)
             }
