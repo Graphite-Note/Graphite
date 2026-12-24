@@ -74,6 +74,7 @@ Measured on the Mac. The iPhone and the iPad run the same code.
 | A note's 14 bases loaded for the first time ([Bases, section 2](Bases-speed-todo.md)) | 1,471 and 2,406 ms | 781 and 789 ms |
 | A base filtered by a part of the file's name, 32,000 notes | 622 and 642 ms | 8 ms |
 | A letter in a list item with math or code, 112,000 characters, the scan of the note ([section 2](Vault-index-speed-todo.md)) | 5.8 ms | 0.02 ms |
+| Finding the letter just typed in a note of 186,000 characters open in a second place ([section 7](Vault-index-speed-todo.md)) | 2.4 ms, with accents 8.5 ms | 0.09 ms, with accents 0.2 ms |
 
 A sync that only marks files, without changing them, no longer has the sidebars, bases and search panels read again ([section 8](Vault-index-speed-todo.md)). The panels of a closed right sidebar no longer read the note at each letter ([section 6](Snappiness-iPhone-and-iPad-todo.md)).
 
