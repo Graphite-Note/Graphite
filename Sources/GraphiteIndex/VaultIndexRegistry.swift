@@ -6,7 +6,7 @@
  *              shares.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 23/12/2026
  */
 
@@ -83,10 +83,13 @@ public final class VaultIndexRegistry {
     private let cachesFolder: URL?
     private let minimumSpacingOfSpacedScans: Duration
     private let clock: any ApplicationClock
+    private let drawingRecordings: DrawingRecordingReader
     private var sharedIndexes: [UUID: SharedIndex] = [:]
 
     /// Indexes kept in `cachesFolder`, or in the system's Caches folder when nil.
-    public init(cachesFolder: URL?, minimumSpacingOfSpacedScans: Duration = .seconds(30), clock: any ApplicationClock = LiveApplicationClock()) {
+    public init(cachesFolder: URL?, minimumSpacingOfSpacedScans: Duration = .seconds(30), clock: any ApplicationClock = LiveApplicationClock(),
+                drawingRecordings: DrawingRecordingReader = .none) {
+        self.drawingRecordings = drawingRecordings
         self.cachesFolder = cachesFolder
         self.clock = clock
         self.minimumSpacingOfSpacedScans = minimumSpacingOfSpacedScans
@@ -120,11 +123,11 @@ public final class VaultIndexRegistry {
     }
 
     private func open(_ vaultIdentifier: UUID, root: URL) -> SharedIndex {
-        let cachesFolder = cachesFolder
+        let cachesFolder = cachesFolder, drawingRecordings = drawingRecordings
         let openVaults = Set(sharedIndexes.keys)
         let shared = SharedIndex(vaultIdentifier: vaultIdentifier, root: root, opening: Task.detached(priority: .utility) {
             let location = try VaultIndex.cacheURL(forVault: vaultIdentifier, legacyRoot: root, in: cachesFolder, openVaults: openVaults)
-            return try VaultIndex.openRebuildingIfDamaged(databaseURL: location)
+            return try VaultIndex.openRebuildingIfDamaged(databaseURL: location, drawingRecordings: drawingRecordings)
         })
         sharedIndexes[vaultIdentifier] = shared
         return shared

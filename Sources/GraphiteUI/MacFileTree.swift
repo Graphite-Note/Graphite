@@ -5,7 +5,7 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 23/12/2026
  */
 
@@ -26,7 +26,7 @@ struct MacFileTree: NSViewRepresentable {
     @Bindable var workspace: WorkspaceModel
     let typography: NoteTypography
     /// A file to show, with the folders above it expanded; set back to nil once shown.
-    @Binding var fileToReveal: VaultPath?
+    @Binding var fileToReveal: FileToReveal?
     let requestCreation: (CreationKind, VaultPath) -> Void
     @Environment(\.noteIcons) private var noteIcons
 
@@ -65,8 +65,8 @@ struct MacFileTree: NSViewRepresentable {
         controller.filterExpansionChanged = { folder, expands in filter.setExpanded(folder, expands) }
         controller.showFilter(FilteredFileTree.Filter(isFiltering: filter.isFiltering, result: filter.result, expandedFolders: filter.expandedFolders))
         if let fileToReveal {
-            controller.reveal(fileToReveal)
-            DispatchQueue.main.async { self.fileToReveal = nil }
+            controller.reveal(fileToReveal.path)
+            DispatchQueue.main.async { if self.fileToReveal == fileToReveal { self.fileToReveal = nil } }
         }
     }
 }

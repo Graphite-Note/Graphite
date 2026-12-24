@@ -217,10 +217,10 @@ What remains is the edges of thin strokes and lines (one or two pixels wide at t
 - Paper: drawn by Graphite's paper system from `paperIdentifier` and `lineStyle2`, with the rules' spacing, colour and width above. Other papers need samples.
 - Imported PDF pages: the original PDF page from `PDFs/`, unchanged.
 - Ink: one PencilKit stroke per curve, its points sampled along the Bézier chain, with width from the per-knot factors, and force, azimuth and altitude when they vary. PencilKit strokes take a size per point, so the varying width can be kept.
-- Shapes: straight and curved lines as strokes until Graphite has editable shapes; dashed lines need dashed ink, which Graphite lacks.
+- Shapes: a straight line on one page is one of Graphite's editable lines; a curved line, or one that crosses from page to page, is a stroke. A dashed line is drawn solid: the unit of the pattern is not known, since no sample has one.
 - Pictures: separate pictures from the stored files (which may be JPEG copies of the originals), with their position, size, crop and rotation, under the ink as in Notability.
 - Typed text: the note's body text is text boxes on PDF pages (since 2026-11-12), from the top of the first page at the page's width less the inset on both sides, in the stored fonts, sizes and colours, cut in whole lines at each page's bottom and continued on pages added after the note's last. The typed-text sample, laid out at the Mac's 572 units, draws its first line within 0.25 point of its export.
-- Recordings: the `.m4a` beside the PDF, and each curve's time and duration for synchronised replay.
+- Recordings: the `.m4a` beside the PDF, and, since 2026-12-23, each curve's time for the synchronised replay: the imported stroke's PencilKit date is the recording's `createddate` plus the curve's time, and its page keeps a link to the recording ("Replaying a recording with its writing" in `Architecture.md`). A curve's duration is not kept: the replay shows a stroke whole at its time. Text and pictures timed against a recording have no date in Graphite and are counted in the import report.
 
 ## Other readers
 

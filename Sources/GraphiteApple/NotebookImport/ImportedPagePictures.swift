@@ -1,45 +1,46 @@
+/**
+ * File: ImportedPagePictures.swift
+ * --------------------------------
+ * Layer: Apple
+ * Description: Prepares an imported page's pictures and puts them on its PDF page, under the ink or over it.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import Foundation
 import CoreGraphics
 import PDFKit
 import GraphiteCore
 import NotebookImport
 
-/// Puts a page's imported pictures on its PDF page as Graphite's own pictures (`PDFPicture`, invariant M-14), in the
-/// plan's order, before the page's ink is added, so the ink stays over them (M-15). Each picture's file is read,
-/// prepared (`ImportedPictureImage`) and placed in turn, and its bitmaps are released before the next one.
+/// Puts one page's imported pictures on its PDF page as Graphite's own pictures (`PDFPicture`, invariant M-14), one at a
+/// time in the plan's order (`ImportedPageObjects`). Each picture's file is read, prepared (`ImportedPictureImage`) and
+/// placed in turn, and its bitmaps are released before the next one.
 ///
 /// A picture whose file the notebook cannot give is left out and counted in the page's report, as the planner counts
 /// one the notebook does not list, and so is a file that is not an image ImageIO decodes, as a damaged one; a picture
 /// the plan places badly is a typed error.
-enum ImportedPagePictures {
+struct ImportedPagePictures {
     /// The pictures of a page left out as it was written.
     struct LeftOut: Equatable {
         var missingFileCount = 0
         var notDecodableCount = 0
+
+        mutating func add(_ other: LeftOut) {
+            missingFileCount += other.missingFileCount
+            notDecodableCount += other.notDecodableCount
+        }
     }
 
-    private enum Placement {
+    enum Placement {
         case placed, fileMissing, notDecodable
     }
 
-    /// Places the pictures and returns how many were left out, and why.
-    static func place(_ pictures: [ImportedPicture], onPageAt pageIndex: Int, of document: PDFDocument, pageSize: CGSize,
-                      sourceFiles: any ImportSourceFiles) throws -> LeftOut {
-        var leftOut = LeftOut()
-        guard !pictures.isEmpty, let page = document.page(at: pageIndex) else { return leftOut }
-        let coordinates = try PageCoordinates(cropBox: page.bounds(for: .cropBox), overlaySize: pageSize)
-        for picture in pictures {
-            let placement = try autoreleasepool {
-                try place(picture, onPageAt: pageIndex, of: document, coordinates: coordinates, sourceFiles: sourceFiles)
-            }
-            switch placement {
-            case .placed: break
-            case .fileMissing: leftOut.missingFileCount += 1
-            case .notDecodable: leftOut.notDecodableCount += 1
-            }
-        }
-        return leftOut
-    }
+    let document: PDFDocument
+    let pageIndex: Int
+    let coordinates: PageCoordinates
+    let sourceFiles: any ImportSourceFiles
 
     /// The page's report with the pictures left out here: missing files added to the planner's count of them, and
     /// pictures that could not be decoded.
@@ -57,8 +58,7 @@ enum ImportedPagePictures {
         return merged
     }
 
-    private static func place(_ picture: ImportedPicture, onPageAt pageIndex: Int, of document: PDFDocument, coordinates: PageCoordinates,
-                              sourceFiles: any ImportSourceFiles) throws -> Placement {
+    func place(_ picture: ImportedPicture, _ side: ImportedPageObjects.Side) throws -> Placement {
         let frame = picture.frame
         guard [frame.minX, frame.minY, frame.width, frame.height, picture.rotationRadiansClockwise].allSatisfy(\.isFinite),
               frame.width > 0, frame.height > 0 else {
@@ -72,15 +72,21 @@ enum ImportedPagePictures {
             // The reader's error says only that the file is not there to read; the picture is reported as missing.
             return .fileMissing
         }
-        guard let imageData = try preparedImageData(fileContents, for: picture, pageIndex: pageIndex) else { return .notDecodable }
-        let pdfPicture = PDFPicture(imageData: imageData, bounds: pageBounds(of: frame, coordinates: coordinates), quarterTurns: 0,
+        guard let imageData = try preparedImageData(fileContents, for: picture) else { return .notDecodable }
+        let pdfPicture = PDFPicture(imageData: imageData, bounds: pageBounds(of: frame), quarterTurns: 0,
                                     rotationRadians: picture.rotationRadiansClockwise)
-        try PDFPageManager.apply(.addPicture(page: pageIndex, picture: pdfPicture), to: document, drawsInkOutlines: true)
+        switch side {
+        case .underInk:
+            try PDFPageManager.apply(.addPicture(page: pageIndex, picture: pdfPicture), to: document, drawsInkOutlines: true)
+        case .overInk:
+            // `PDFEdit.addPicture` puts a picture under the page's ink, by taking every stroke off the page and back on.
+            document.page(at: pageIndex)?.addAnnotation(try pdfPicture.makeAnnotation(isForWrittenDocument: true, authorName: PDFAnnotationAuthor().name))
+        }
         return .placed
     }
 
     /// Nil when the file is not an image ImageIO decodes.
-    private static func preparedImageData(_ fileBytes: Data, for picture: ImportedPicture, pageIndex: Int) throws -> Data? {
+    private func preparedImageData(_ fileBytes: Data, for picture: ImportedPicture) throws -> Data? {
         do throws(ImportedPictureImage.Failure) {
             return try ImportedPictureImage.imageData(fromFile: fileBytes, for: picture)
         } catch .notDecodable {
@@ -93,7 +99,7 @@ enum ImportedPagePictures {
 
     /// The upright frame in PDF page space: the same center, mapped from the plan's top-left page points, and the
     /// same size scaled with the page. Turning about the center is the same clockwise turn in both spaces.
-    private static func pageBounds(of frame: CGRect, coordinates: PageCoordinates) -> CGRect {
+    private func pageBounds(of frame: CGRect) -> CGRect {
         let center = coordinates.pdfPoint(fromOverlay: CGPoint(x: frame.midX, y: frame.midY))
         let width = frame.width * coordinates.cropBox.width / coordinates.overlaySize.width
         let height = frame.height * coordinates.cropBox.height / coordinates.overlaySize.height

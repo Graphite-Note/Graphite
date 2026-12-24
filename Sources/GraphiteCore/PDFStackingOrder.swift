@@ -7,8 +7,8 @@
  *              and new pictures go, and which annotations a reorder takes off the page and puts back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 /// One annotation of a PDF page as the stacking order sees it.
@@ -27,6 +27,17 @@ public enum PDFStackingEntry: Hashable, Sendable {
 
 public enum PDFStackedObjectKind: Hashable, Sendable {
     case picture, textBox, shape
+    /// A strip of tape: a shape that hides what is under it.
+    case tape
+
+    /// Whether the first stroke on a page goes under objects of this kind on top of it: text boxes, which are over the
+    /// ink as they always were, and tape, which would otherwise hide everything but the handwriting.
+    var isOverTheFirstStroke: Bool {
+        switch self {
+        case .textBox, .tape: true
+        case .picture, .shape: false
+        }
+    }
 }
 
 /// What Arrange does to the selected object, or, for undo, where it puts it back.
@@ -120,11 +131,12 @@ public struct PDFStackingOrder: Equatable, Sendable {
     public var hasInk: Bool { annotationIndicesByLayer[.ink] != nil }
 
     /// Where the ink is among the layers, or, on a page without ink, where its first stroke
-    /// goes: under the page's top run of text boxes, which are over the ink as they always were.
+    /// goes: under the page's top run of text boxes and tape (`PDFStackedObjectKind.isOverTheFirstStroke`).
     public var inkPosition: Int {
         if let inkPosition = position(of: .ink) { return inkPosition }
         var position = layers.count
-        while position > 0, case .object(let annotationIndex) = layers[position - 1], case .object(.textBox, _) = entries[annotationIndex] {
+        while position > 0, case .object(let annotationIndex) = layers[position - 1], case .object(let kind, _) = entries[annotationIndex],
+              kind.isOverTheFirstStroke {
             position -= 1
         }
         return position

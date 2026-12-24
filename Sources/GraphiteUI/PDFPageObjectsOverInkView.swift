@@ -6,8 +6,8 @@
  *              over the page's Pencil canvas in their order: Graphite's text boxes and pictures, and shapes.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 16/11/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -18,14 +18,15 @@ import GraphiteApple
 /// One object drawn over the ink.
 enum PDFOverInkObject: Equatable {
     case textBox(PDFTextBox)
-    /// A picture Graphite placed, or a shape, drawn from its annotation.
-    case annotation(PDFAnnotation, name: String?, bounds: CGRect)
+    /// A picture Graphite placed, or a shape, drawn from its annotation; a strip of tape drawn uncovered while it is.
+    case annotation(PDFAnnotation, name: String?, bounds: CGRect, isUncoveredTape: Bool)
 
     static func == (leftObject: PDFOverInkObject, rightObject: PDFOverInkObject) -> Bool {
         switch (leftObject, rightObject) {
         case (.textBox(let leftBox), .textBox(let rightBox)): leftBox == rightBox
-        case (.annotation(let leftAnnotation, _, let leftBounds), .annotation(let rightAnnotation, _, let rightBounds)):
-            leftAnnotation === rightAnnotation && leftBounds == rightBounds
+        case (.annotation(let leftAnnotation, _, let leftBounds, let isLeftUncovered),
+              .annotation(let rightAnnotation, _, let rightBounds, let isRightUncovered)):
+            leftAnnotation === rightAnnotation && leftBounds == rightBounds && isLeftUncovered == isRightUncovered
         default: false
         }
     }
@@ -53,6 +54,10 @@ final class PDFPageObjectsOverInkView: UIView {
     /// The annotations this view draws, so the lasso does not show them through PDFKit too.
     private var drawnAnnotations: Set<ObjectIdentifier> = []
     private var cropBox: CGRect = .zero
+    /// The page's strips of tape as VoiceOver finds them.
+    private(set) var tapeElements = PDFTapeAccessibilityElements()
+    /// Uncovers a strip of tape VoiceOver activates, or covers it again; set by the owner of the page's objects.
+    var toggleTape: ((PDFAnnotation) -> Void)?
     /// The objects in the page's points, scaled to the view's size in `layoutSubviews`: PDFKit
     /// may make a page's overlay another size than the page.
     private let pageLayer = CALayer()
@@ -93,8 +98,10 @@ final class PDFPageObjectsOverInkView: UIView {
         CATransaction.setDisableActions(true)
         pageLayer.bounds = CGRect(origin: .zero, size: cropBox.size)
         pageLayer.position = .zero
-        pageLayer.setAffineTransform(CGAffineTransform(scaleX: bounds.width / cropBox.width, y: bounds.height / cropBox.height))
+        let pageScale = CGAffineTransform(scaleX: bounds.width / cropBox.width, y: bounds.height / cropBox.height)
+        pageLayer.setAffineTransform(pageScale)
         CATransaction.commit()
+        tapeElements.place(pageToLayer.concatenating(pageScale))
     }
 
     required init?(coder: NSCoder) { nil }
@@ -106,7 +113,7 @@ final class PDFPageObjectsOverInkView: UIView {
         self.cropBox = cropBox
         self.hiddenBoxName = hiddenBoxName
         drawnAnnotations = Set(objects.compactMap { object in
-            if case .annotation(let annotation, _, _) = object { return ObjectIdentifier(annotation) }
+            if case .annotation(let annotation, _, _, _) = object { return ObjectIdentifier(annotation) }
             return nil
         })
         rebuildLayers()
@@ -144,14 +151,14 @@ final class PDFPageObjectsOverInkView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         pageLayer.sublayers?.forEach { sublayer in sublayer.removeFromSuperlayer() }
-        let pageToView = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: -cropBox.minX, ty: cropBox.maxY)
+        let pageToView = pageToLayer
         for object in shownObjects {
             switch object {
             case .textBox(let box):
                 guard box.name != hiddenBoxName, !carriedObjectNames.contains(box.name) else { continue }
                 pageLayer.addSublayer(Self.boxLayer(for: box, pageToView: pageToView, displayScale: traitCollection.displayScale,
                                                     pictureResolution: pictureResolution))
-            case .annotation(let annotation, let name, _):
+            case .annotation(let annotation, let name, _, _):
                 if let name, carriedObjectNames.contains(name) { continue }
                 pageLayer.addSublayer(PDFAnnotationOverInkLayer(annotation: annotation, pageToView: pageToView, pixelsPerPoint: pictureResolution))
             }
@@ -160,13 +167,23 @@ final class PDFPageObjectsOverInkView: UIView {
         setNeedsLayout()
     }
 
+    /// Follows all of the page's strips of tape for VoiceOver, also those under the ink, which PDFKit draws.
+    func followTape(_ strips: [PDFAnnotation]) {
+        guard !strips.isEmpty || !tapeElements.elements.isEmpty else { return }
+        tapeElements.follow(strips, in: self) { [weak self] strip in self?.toggleTape?(strip) }
+        setNeedsLayout()
+    }
+
+    /// From the page's coordinates, which count upward, to `pageLayer`'s, which count downward from the page's top.
+    private var pageToLayer: CGAffineTransform { CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: -cropBox.minX, ty: cropBox.maxY) }
+
     /// The objects over the page's ink this view draws, the lowest first: Graphite's text
     /// boxes and pictures, and shapes. Another application's boxes and links are left to PDFKit.
     static func objectsOverInk(on page: PDFPage) -> [PDFOverInkObject] {
         PDFPageManager.annotationsOverInk(of: page).compactMap { annotation in
             if PDFTextBox.hasRecord(annotation) { return PDFTextBox(annotation: annotation).map(PDFOverInkObject.textBox) }
             guard PDFPageManager.isPicture(annotation) || PDFShape.isShape(annotation) else { return nil }
-            return .annotation(annotation, name: annotation.persistentName, bounds: annotation.bounds)
+            return .annotation(annotation, name: annotation.persistentName, bounds: annotation.bounds, isUncoveredTape: annotation.isUncoveredTape)
         }
     }
 
@@ -268,6 +285,17 @@ final class PDFTextBoxPictureLayer: CALayer {
     }
 }
 
+extension PDFAnnotation {
+    /// Draws the annotation as it shows into a context whose coordinates are the page's, unturned. PDFKit draws an
+    /// annotation relative to the box it is given, turned as the page is, so that is taken back first.
+    func drawAsShown(inPageCoordinates context: CGContext) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        if let page { context.concatenate(page.transform(for: .cropBox).inverted()) }
+        drawAsShown(with: .cropBox, in: context)
+    }
+}
+
 /// A picture or a shape over the ink, drawn from its annotation at the screen's pixels per point
 /// of the zoom it is seen at, within the bound of pixels a box's picture has.
 final class PDFAnnotationOverInkLayer: CALayer {
@@ -303,10 +331,8 @@ final class PDFAnnotationOverInkLayer: CALayer {
         context.translateBy(x: 0, y: bounds.height)
         context.scaleBy(x: 1, y: -1)
         context.translateBy(x: -pageBounds.minX, y: -pageBounds.minY)
-        if PDFPicture.drawShown(annotation, inPageCoordinates: context) { return }
-        // PDFKit draws an annotation relative to the origin of the box it is given.
-        if let cropBoxOrigin = annotation.page?.bounds(for: .cropBox).origin { context.translateBy(x: cropBoxOrigin.x, y: cropBoxOrigin.y) }
-        annotation.drawAsShown(with: .cropBox, in: context)
+        if PDFPicture.drawShown(annotation, inPageCoordinates: context) || PDFUncoveredTape.draw(annotation, inPageCoordinates: context) { return }
+        annotation.drawAsShown(inPageCoordinates: context)
     }
 }
 #endif

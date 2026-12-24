@@ -1,3 +1,14 @@
+/**
+ * File: DrawingPayload.swift
+ * --------------------------
+ * Layer: Core
+ * Description: What a drawing file is: its formats, paper, pictures and limits, and the editing data embedded in it.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 23/12/2026
+ */
+
 import Foundation
 import CoreGraphics
 
@@ -213,7 +224,9 @@ public struct DrawingBackgroundImage: Sendable, Equatable {
 /// know it loses the guide and nothing visible. Neither do the strokes drawn with monoline
 /// ink, which PencilKit's archive in `strokes` gives back as pen ink: a build that does not
 /// know them reads them as pen ink, as every build did before, and loses nothing visible
-/// until the drawing is edited there.
+/// until the drawing is edited there. Nor do the recordings the strokes were written during
+/// (`DrawingInkRecordings`): such a build shows and edits the drawing all the same, and
+/// leaves them out of what it saves.
 public struct DrawingPayload: Codable, Sendable, Equatable {
     public let version: Int
     public let width: Double
@@ -236,6 +249,11 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
     private let paperLineStrength: DrawingPaperLineStrength?
     /// The strokes of `strokes` drawn with monoline ink (`StrokeIndexBitmap`), written only when there are some.
     private let monolineStrokeBitmap: Data?
+    /// The recordings the strokes were written during (`DrawingInkRecordings`), written only when there are some.
+    private let inkRecordingData: Data?
+
+    /// The name the recordings are stored under, by which a reader finds out without decoding a drawing that it has none.
+    public static let inkRecordingFieldName = CodingKeys.inkRecordingData.rawValue
 
     private enum CodingKeys: String, CodingKey {
         case version, width, height, background, strokes
@@ -249,11 +267,12 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
         case paperAppearsInSavedDrawing = "paperIsVisible"
         case paperSpacing, paperLineColor, paperLineStrength
         case monolineStrokeBitmap = "monolineStrokes"
+        case inkRecordingData = "inkRecordings"
     }
 
     public init(width: Double, height: Double, background: DrawingBackground, strokes: Data, visibleContentDigest: Data = Data(),
                 backgroundImage: DrawingBackgroundImage? = nil, pictures: [DrawingBackgroundImage] = [], paper: DrawingPaper = .plain,
-                monolineStrokeIndexes: IndexSet = []) {
+                monolineStrokeIndexes: IndexSet = [], inkRecordings: [InkRecording] = []) {
         let hasTurnedPictures = pictures.contains { picture in picture.isTurned }
         version = hasTurnedPictures ? 5 : Self.usesVersion4Content(background: background, paper: paper) ? 4
             : !pictures.isEmpty || paper.isVisibleInSavedDrawing ? 3 : backgroundImage == nil ? 1 : 2
@@ -274,6 +293,7 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
         paperLineColor = keepsStyle && paper.lineColor != .gray ? paper.lineColor : nil
         paperLineStrength = keepsStyle && paper.lineStrength != .standard ? paper.lineStrength : nil
         monolineStrokeBitmap = monolineStrokeIndexes.isEmpty ? nil : StrokeIndexBitmap.bitmap(of: monolineStrokeIndexes)
+        inkRecordingData = DrawingInkRecordings.encoded(inkRecordings)
     }
 
     /// Version 4 adds paper colors and the spacing, color and strength of a pattern the
@@ -305,6 +325,11 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
         monolineStrokeBitmap.map(StrokeIndexBitmap.strokeIndexes(in:)) ?? []
     }
 
+    /// The recordings some of the strokes were written during, in the order they were made; none for most drawings.
+    public var inkRecordings: [InkRecording] {
+        inkRecordingData.map(DrawingInkRecordings.recordings(in:)) ?? []
+    }
+
     public var paper: DrawingPaper {
         DrawingPaper(pattern: paperPattern ?? .plain, appearsInSavedDrawing: paperAppearsInSavedDrawing ?? false,
                      spacing: paperSpacing ?? .standard, lineColor: paperLineColor ?? .gray, lineStrength: paperLineStrength ?? .standard)
@@ -312,7 +337,15 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
 
     public func replacingVisibleContentDigest(_ digest: Data) -> DrawingPayload {
         DrawingPayload(width: width, height: height, background: background, strokes: strokes, visibleContentDigest: digest,
-                       backgroundImage: backgroundImage, pictures: pictures, paper: paper, monolineStrokeIndexes: monolineStrokeIndexes)
+                       backgroundImage: backgroundImage, pictures: pictures, paper: paper, monolineStrokeIndexes: monolineStrokeIndexes,
+                       inkRecordings: inkRecordings)
+    }
+
+    /// The same drawing with other recordings: nothing it shows changes, so its digest stays.
+    public func replacingInkRecordings(_ recordings: [InkRecording]) -> DrawingPayload {
+        DrawingPayload(width: width, height: height, background: background, strokes: strokes, visibleContentDigest: visibleContentDigest,
+                       backgroundImage: backgroundImage, pictures: pictures, paper: paper, monolineStrokeIndexes: monolineStrokeIndexes,
+                       inkRecordings: recordings)
     }
 
     public var hasValidGeometry: Bool {
@@ -368,7 +401,7 @@ public struct DrawingPayload: Codable, Sendable, Equatable {
         return payload
     }
 
-    /// The record is one dictionary of at most seventeen fields, about 40 property list objects,
+    /// The record is one dictionary of at most eighteen fields, about 42 property list objects,
     /// and nine more for each picture placed on the drawing.
     static let maximumPropertyListObjectCount: UInt64 = 64 + 9 * UInt64(DrawingLimits.maximumPictureCount)
 

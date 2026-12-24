@@ -45,6 +45,7 @@ struct MarkdownPane: View {
     @Environment(\.isActiveInItsSide) private var isActiveInItsSide
     @Environment(\.windowPaletteCommands) private var windowPaletteCommands
     @Environment(\.noteIcons) private var noteIcons
+    @Environment(\.stickers) private var stickers
 
     init(session: MarkdownSession, workspace: WorkspaceModel, document: TabDocument, tabID: UUID, isFocused: Bool, showsLinksInspector: Binding<Bool>) {
         self.session = session
@@ -113,6 +114,7 @@ struct MarkdownPane: View {
                                 blocksCache: session.readingBlocksCache, savedPosition: session.readingPosition,
                                 takeStart: { [session] in session.takeReadingStart() },
                                 startsHidden: session.readingStartsAtShownText,
+                                didShowText: { [session] in session.editorPicture.drop() },
                                 toggleTask: { [session] note, location in await workspace.toggleReadingTask(at: location, in: note, shownBy: session) })
                 .environment(\.readingImageActions, readingImageActions)
                 .environment(\.embeddedFileChanges, workspace.embeddedFileChanges)
@@ -128,6 +130,7 @@ struct MarkdownPane: View {
                 .environment(\.propertySuggestionLookup, preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil)
                 .modifier(QuickFontSizePinchModifier(adjustment: quickFontSizeAdjustment))
                 .environment(\.lassoNoteDestination, LassoNoteDestination.note(session, in: workspace))
+                .modifier(EditorPictureUntilTextIsShown(editorPicture: session.editorPicture))
                 // Photos, files and sidebar items dropped on the note are added at its end.
                 .onDrop(of: LibraryDropReader.acceptedTypes, isTargeted: nil) { [workspace, session] providers in
                     workspace.receiveDrop(providers, intoNote: session)
@@ -582,6 +585,7 @@ struct MarkdownPane: View {
             open: { [workspace] path in Task { await workspace.open(path) } },
             follow: { [workspace] target, isWiki in Task { await workspace.follow(target, from: notePath, isWiki: isWiki) } },
             openPDF: openPDF, embeddedPDFSessions: workspace.embeddedPDFSessions, mediaPlayers: session.mediaPlayers,
+            transcribeRecording: workspace.transcribeRecordingAction,
             updateProperties: preferences.isEnabled(.properties) ? { [session] properties in session.replaceProperties(properties) } : nil,
             declaredPropertyTypes: session.declaredPropertyTypes,
             propertySuggestions: preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil,
@@ -589,12 +593,12 @@ struct MarkdownPane: View {
             propertyEntry: session.propertyEntry, blockViews: session.blockViews,
             noteAdditions: noteAdditions,
             baseContext: workspace.baseEmbedContext(for: notePath),
-            viewImage: viewImage, viewVideo: viewVideo, saveImageToPhotos: workspace.savePictureToPhotos, editDrawing: drawingEditor, drawOnImage: imageDrawing,
-            pictureTabOpening: workspace.pictureTabOpening,
+            viewImage: pictureActions.viewImage, viewVideo: pictureActions.viewVideo, saveImageToPhotos: workspace.savePictureToPhotos,
+            editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage, pictureTabOpening: workspace.pictureTabOpening,
             indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.isIndexUsable },
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
             embeddedImageColumnWidth: workspace.usesReadableLineLength ? ReadingConfiguration.readableColumnWidth(forTextSize: noteTextSize) : nil,
-            lassoNoteDestination: LassoNoteDestination.note(session, in: workspace),
+            lassoNoteDestination: LassoNoteDestination.note(session, in: workspace), stickers: stickers,
             pluginCodeBlocks: workspace.communityPlugins.hostWhilePluginsAreOn,
             pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff,
             pluginCodeBlockLanguages: workspace.communityPlugins.codeBlockLanguages,
@@ -621,61 +625,13 @@ struct MarkdownPane: View {
 
     /// What the reading view's pictures do: zoom, edit a drawing, draw on a picture, open in a tab.
     private var readingImageActions: ReadingImageActions {
-        ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: viewImage, editDrawing: drawingEditor, drawOnImage: imageDrawing,
-                            tabOpening: workspace.pictureTabOpening, viewVideo: viewVideo, saveToPhotos: workspace.savePictureToPhotos)
+        ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: pictureActions.viewImage, editDrawing: pictureActions.editDrawing,
+                            drawOnImage: pictureActions.drawOnImage, tabOpening: workspace.pictureTabOpening, viewVideo: pictureActions.viewVideo,
+                            saveToPhotos: workspace.savePictureToPhotos)
     }
 
-    /// Opens a drawing in the editor, where the platform and preferences allow it.
-    /// Zooms into an image over the window, remembering its note so the zoom can offer to draw on it.
-    private var viewImage: (VaultPath) -> Void {
-        let showInViewer = showInViewer
-        return { path in showInViewer(path, nil) }
-    }
-
-    /// Shows a video full screen in the phone's and the iPad's picture viewer, among the note's pictures and videos,
-    /// playing in its embed's player; nil on the Mac, where a video full screen has a window of its own.
-    private var viewVideo: ((VaultPath, EmbeddedMediaPlayback) -> Void)? {
-        guard PictureViewerKind.shown(on: SettingsDevice.current) == .gallery else { return nil }
-        let showInViewer = showInViewer
-        return { path, playback in showInViewer(path, playback) }
-    }
-
-    /// Opens the viewer on a picture or a video of the note, with the note's other pictures and videos; a video opened from
-    /// its embed comes with the embed's player, so it plays on from where it was.
-    private var showInViewer: (VaultPath, EmbeddedMediaPlayback?) -> Void {
-        { [workspace, session] path, playback in
-            workspace.viewedImageNote = session.path
-            let gallery = PictureGallery.forNote(
-                session, opening: path, root: workspace.folderAccess?.root, calloutFolds: workspace.calloutFolds,
-                resolve: { [weak workspace, notePath = session.path] target, isWiki in await workspace?.resolveLink(target, from: notePath, isWiki: isWiki) },
-                showPicture: { [weak workspace] shownPath in workspace?.viewedPicture?.turn(to: shownPath) })
-            gallery?.mediaPlayers = session.mediaPlayers
-            #if canImport(UIKit)
-            gallery?.openedPlayback = playback
-            gallery?.videoDownloads = workspace.videoDownloads
-            #endif
-            withAnimation(GraphiteMotion.animation(for: .surface)) { workspace.viewedPicture = ViewedPicture(path: path, gallery: gallery) }
-        }
-    }
-
-    /// Opens the drawing editor over an image of this note; the note then shows the drawing.
-    private var imageDrawing: ((VaultPath) -> Void)? {
-        #if canImport(UIKit)
-        guard preferences.isEnabled(.drawings) else { return nil }
-        return { [workspace, session] path in Task { await workspace.beginDrawingOnImage(at: path, fromNote: session.path) } }
-        #else
-        return nil
-        #endif
-    }
-
-    private var drawingEditor: ((VaultPath) -> Void)? {
-        #if canImport(UIKit)
-        guard preferences.isEnabled(.drawings) else { return nil }
-        return { [workspace] path in Task { await workspace.beginEditingDrawing(at: path) } }
-        #else
-        return nil
-        #endif
-    }
+    /// What a picture or a video of the note does when it is chosen.
+    private var pictureActions: NotePictureActions { workspace.pictureActions(for: session) }
 
     private var paletteHexByName: [String: String] { preferences.colorPaletteHexByName }
 

@@ -6,8 +6,8 @@
  *              PDF…, Print… ⌘P on the Mac), the command palette and the file list call, and the sheets they open.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -59,17 +59,6 @@ struct NotePDFExportButton: View {
         Button("Export to PDF…", systemImage: "doc.richtext") { notePDFExport?.start(nil, .save) }
             .disabled(notePDFExport == nil)
         Button("Print…", systemImage: "printer") { notePDFExport?.start(nil, .print) }
-            .disabled(notePDFExport == nil)
-    }
-}
-
-/// File list › Export to PDF… on a note, which is read from its file unless it is in front.
-struct NotePDFFileMenuButton: View {
-    let path: VaultPath
-    @Environment(\.notePDFExport) private var notePDFExport
-
-    var body: some View {
-        Button("Export to PDF…", systemImage: "doc.richtext") { notePDFExport?.start(path, .save) }
             .disabled(notePDFExport == nil)
     }
 }
@@ -146,10 +135,13 @@ struct NotePDFExportPresentation: ViewModifier {
             .focusedSceneValue(\.notePDFExport, action)
             .sheet(isPresented: Binding(get: { export != nil }, set: { isShown in if !isShown { export = nil } }), onDismiss: printPending) {
                 if let export {
-                    switch export.purpose {
-                    case .save: NotePDFExportSheet(export: export)
-                    case .print: NotePDFPrintProgressSheet(export: export) { pdf in pendingPrint = (pdf, export.title) }
+                    Group {
+                        switch export.purpose {
+                        case .save: NotePDFExportSheet(export: export)
+                        case .print: NotePDFPrintProgressSheet(export: export) { pdf in pendingPrint = (pdf, export.title) }
+                        }
                     }
+                    .tint(preferences.accentColor)
                 }
             }
             .alert("The note could not be read", isPresented: Binding(get: { failureMessage != nil },

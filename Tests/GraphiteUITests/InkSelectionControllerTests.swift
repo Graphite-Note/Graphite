@@ -3,11 +3,11 @@
  * ---------------------------------------
  * Layer: Tests
  * Description: Graphite's lasso on a canvas: what a loop or a tap selects, what a resize does to the
- *              strokes it carries, and the time smoothing gives the strokes it changes.
+ *              strokes it carries, and that smoothed strokes keep when they were written.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 #if canImport(UIKit)
 import XCTest
@@ -17,7 +17,7 @@ import GraphiteApple
 @testable import GraphiteUI
 
 /// Graphite's lasso on a canvas: what a loop or a tap selects, what a resize does to the
-/// strokes it carries, and the time smoothing gives the strokes it changes. The canvas is not
+/// strokes it carries, and that smoothed strokes keep when they were written. The canvas is not
 /// in a window, so one canvas point is one screen point and the zoom is 1.
 @MainActor
 final class InkSelectionControllerTests: XCTestCase {
@@ -90,22 +90,20 @@ final class InkSelectionControllerTests: XCTestCase {
 
     // MARK: Smoothing
 
-    func testASmoothedStrokeGetsTheSmoothingTimeAsItsCreationDateAndAnUnchangedOneKeepsItsOwn() throws {
+    func testASmoothedStrokeKeepsWhenItWasWrittenAndIsAnotherStrokeAndAnUnchangedOneKeepsItsOwnDate() throws {
         let tremor = (0..<40).map { index in CGPoint(x: CGFloat(index) * 5, y: index.isMultiple(of: 2) ? 40 : 60) }
         let tremblingStroke = stroke(through: tremor, createdAt: 1_000)
         let shortStroke = stroke(through: [CGPoint(x: 0, y: 100), CGPoint(x: 10, y: 100), CGPoint(x: 20, y: 100)], createdAt: 2_000)
         let (canvas, controller) = try controller(showing: [tremblingStroke, shortStroke])
         controller.select([0, 1])
 
-        let smoothingStart = Date()
         controller.smoothSelection()
-        let smoothingEnd = Date()
 
         let strokes = canvas.drawing.strokes
         XCTAssertEqual(strokes.count, 2)
-        let smoothedDate = strokes[0].path.creationDate
-        XCTAssertGreaterThanOrEqual(smoothedDate, smoothingStart.addingTimeInterval(-0.001))
-        XCTAssertLessThanOrEqual(smoothedDate, smoothingEnd.addingTimeInterval(0.001))
+        let smoothedDate = strokes[0].path.creationDate.timeIntervalSince1970
+        XCTAssertGreaterThan(smoothedDate, 1_000, "A date of its own, by which PencilKit tells strokes apart.")
+        XCTAssertLessThan(smoothedDate, 1_000.01, "It is still where it was in a recording it was written during.")
         XCTAssertNotEqual(Array(strokes[0].path).map(\.location), tremor, "The tremor is smoothed out.")
         XCTAssertEqual(strokes[0].path.first?.location, tremor.first, "Its ends stay where they are.")
         XCTAssertEqual(strokes[0].path.last?.location, tremor.last)

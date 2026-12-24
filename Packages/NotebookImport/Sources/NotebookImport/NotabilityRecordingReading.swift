@@ -37,9 +37,12 @@ enum NotabilityRecordingsLibrary {
                 file = NotebookArchivePath(validating: recordingsFolder + "/" + filePath)
                 if file == nil { invalidPaths.append(recordingsFolder + "/" + filePath) }
             }
+            let creationDate: Date? = if case .date(let seconds)? = recording[NotabilityRecordingKey.creationDate.rawValue], seconds.isFinite {
+                Date(timeIntervalSinceReferenceDate: seconds)
+            } else { nil }
             recordings.append(NotabilityRecording(identifier: identifier, file: file,
                                                   durationSeconds: recording[NotabilityRecordingKey.duration.rawValue]?.number,
-                                                  name: recording[NotabilityRecordingKey.name.rawValue]?.string))
+                                                  name: recording[NotabilityRecordingKey.name.rawValue]?.string, creationDate: creationDate))
         }
         return (recordings, invalidPaths)
     }

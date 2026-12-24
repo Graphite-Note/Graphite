@@ -2,12 +2,13 @@
  * File: PDFShape.swift
  * --------------------
  * Layer: Apple
- * Description: Rectangles, ovals, lines and arrows on a PDF page as the standard `/Square`, `/Circle` and `/Line`
- *              annotations, read back from any application's file, and moved or reshaped by a handle.
+ * Description: Rectangles, ovals, lines, arrows, polygons and polylines on a PDF page as the standard `/Square`,
+ *              `/Circle`, `/Line`, `/Polygon` and `/PolyLine` annotations, read back from any application's file, and
+ *              moved or reshaped by a handle.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -19,11 +20,17 @@ import UIKit
 import AppKit
 #endif
 
-/// The shapes Graphite draws, each a standard annotation that Preview, Acrobat and the
+/// The shapes Graphite holds, each a standard annotation that Preview, Acrobat and the
 /// iPad's PDFKit show with the appearance PDFKit writes for it.
 public enum PDFShapeKind: String, Sendable, Hashable, CaseIterable, Identifiable {
     case rectangle, oval, line, arrow
+    /// A closed outline through any number of corners, such as a triangle or a turned rectangle, and an open line through
+    /// several points. No tool draws them: they come from an imported notebook or a stroke held into its shape.
+    case polygon, polyline
     public var id: String { rawValue }
+
+    /// The kinds a tool draws with one drag from one point to another.
+    public static let drawnByDragging: [PDFShapeKind] = [.rectangle, .oval, .line, .arrow]
 
     public var title: String {
         switch self {
@@ -31,6 +38,8 @@ public enum PDFShapeKind: String, Sendable, Hashable, CaseIterable, Identifiable
         case .oval: "Oval"
         case .line: "Line"
         case .arrow: "Arrow"
+        case .polygon: "Polygon"
+        case .polyline: "Polyline"
         }
     }
 
@@ -39,6 +48,9 @@ public enum PDFShapeKind: String, Sendable, Hashable, CaseIterable, Identifiable
         case .rectangle: .square
         case .oval: .circle
         case .line, .arrow: .line
+        // PDFKit has no names for these two, and reads and writes them as any other subtype.
+        case .polygon: PDFAnnotationSubtype(rawValue: "/Polygon")
+        case .polyline: PDFAnnotationSubtype(rawValue: "/PolyLine")
         }
     }
 
@@ -48,11 +60,22 @@ public enum PDFShapeKind: String, Sendable, Hashable, CaseIterable, Identifiable
         case .rectangle: "Square"
         case .oval: "Circle"
         case .line, .arrow: "Line"
+        case .polygon: "Polygon"
+        case .polyline: "PolyLine"
         }
     }
 
     /// Whether the shape is a segment between two points rather than a box between two corners.
     public var isSegment: Bool { self == .line || self == .arrow }
+
+    /// Whether the shape runs through its own points (`PDFShape.vertices`) rather than filling a box or joining two.
+    public var hasVertices: Bool { self == .polygon || self == .polyline }
+
+    /// Whether the shape has an inside that a fill colour paints.
+    public var canBeFilled: Bool { self == .rectangle || self == .oval || self == .polygon }
+
+    /// The fewest points a shape with vertices is made of.
+    fileprivate var fewestVertices: Int { self == .polygon ? 3 : 2 }
 }
 
 /// Why a change of a shape was not made.
@@ -93,7 +116,8 @@ public struct PDFShapeLineEndings: Sendable, Equatable {
 }
 
 /// One shape on a page, in page space. A box (rectangle or oval) fills the rectangle
-/// between `start` and `end`; a line or arrow runs from `start` to `end`, the arrow's head at `end`.
+/// between `start` and `end`; a line or arrow runs from `start` to `end`, the arrow's head at `end`. A polygon or polyline
+/// runs through its `vertices`, and `start` and `end` are two corners of the box around them.
 public struct PDFShape: Sendable, Equatable {
     /// Stored as the standard `/NM` annotation name so the shape can be found again.
     public var name: String
@@ -101,7 +125,7 @@ public struct PDFShape: Sendable, Equatable {
     public var start: CGPoint
     public var end: CGPoint
     public var borderColor: PDFTextColor
-    /// The inside of a box; nil leaves it clear. A line has none.
+    /// The inside of a box or polygon; nil leaves it clear. A line or polyline has none.
     public var fillColor: PDFTextColor?
     public var lineWidth: Double
     /// The author of a shape read from a file, written again instead of the current user's
@@ -116,6 +140,21 @@ public struct PDFShape: Sendable, Equatable {
     /// How opaque another application drew the shape. `init(annotation:)` leaves it opaque: `PDFShapeOpacity(of:)` reads
     /// it from the file when the shape is changed.
     public var opacity: PDFShapeOpacity
+    /// Whether the shape is tape, an opaque strip that hides what is under it until it is uncovered (`PDFTape.swift`).
+    public var isTape: Bool
+    /// Where a polygon's corners or a polyline's points are in the box from `start` to `end`, as fractions of its width and
+    /// height, so that moving and resizing the box moves and scales them; empty for the other kinds.
+    private var vertexFractions: [CGPoint] = []
+
+    /// The most points of a polygon or polyline: an annotation with more is left to PDFKit, as a file may claim any number.
+    public static let maximumVertexCount = 4_096
+
+    /// The corners of a polygon or the points of a polyline, in drawing order, in page space; empty for the other kinds.
+    public var vertices: [CGPoint] {
+        vertexFractions.map { fraction in
+            CGPoint(x: start.x + fraction.x * (end.x - start.x), y: start.y + fraction.y * (end.y - start.y))
+        }
+    }
 
     /// How far beyond its line a line's rectangle reaches, in points, so readers do not cut its round ends.
     private static let segmentMargin: CGFloat = 1
@@ -126,26 +165,61 @@ public struct PDFShape: Sendable, Equatable {
     private static let leastWrittenOpacity = 0.01
     /// The width written for a box without a border: a width of zero is the thinnest line a reader can draw.
     private static let widthOfNoBorder: CGFloat = 0.001
+    /// A border narrower than this is the one written for none (`widthOfNoBorder`), which a polygon does not draw.
+    static let thinnestStrokedWidth: CGFloat = 0.01
 
     public init(name: String = UUID().uuidString, kind: PDFShapeKind, start: CGPoint, end: CGPoint, borderColor: PDFTextColor,
                 fillColor: PDFTextColor? = nil, lineWidth: Double, author: String? = nil, contents: String? = nil, dashLengths: [Double] = [],
-                lineEndings: PDFShapeLineEndings? = nil, opacity: PDFShapeOpacity = .opaque) {
+                lineEndings: PDFShapeLineEndings? = nil, opacity: PDFShapeOpacity = .opaque, isTape: Bool = false) {
         self.name = name
         self.kind = kind
         self.start = start
         self.end = end
         self.borderColor = borderColor
-        self.fillColor = kind.isSegment ? nil : fillColor
+        self.fillColor = kind.canBeFilled ? fillColor : nil
         self.lineWidth = lineWidth.isFinite ? max(0, lineWidth) : 1
         self.author = author
         self.contents = contents
         self.dashLengths = dashLengths
         self.lineEndings = kind.isSegment ? lineEndings : nil
         self.opacity = opacity
+        self.isTape = isTape
+        vertexFractions = Self.boxVertexFractions(of: kind)
     }
 
-    /// Reads a `/Square`, `/Circle` or `/Line` back, Graphite's or another application's;
-    /// nil for any other annotation. A line with an ending at its start only is read with
+    /// Without points of its own a polygon is its box, and a polyline the box's diagonal.
+    private static func boxVertexFractions(of kind: PDFShapeKind) -> [CGPoint] {
+        switch kind {
+        case .polygon: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+        case .polyline: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1)]
+        case .rectangle, .oval, .line, .arrow: []
+        }
+    }
+
+    /// A polygon or a polyline through `vertices`; nil for another kind, for too few or too many points (a polygon needs
+    /// three, a polyline two) and for one that is not a number.
+    public init?(kind: PDFShapeKind, vertices: [CGPoint], name: String = UUID().uuidString, borderColor: PDFTextColor,
+                 fillColor: PDFTextColor? = nil, lineWidth: Double, author: String? = nil, contents: String? = nil, dashLengths: [Double] = [],
+                 opacity: PDFShapeOpacity = .opaque) {
+        guard kind.hasVertices, (kind.fewestVertices...Self.maximumVertexCount).contains(vertices.count),
+              vertices.allSatisfy({ point in point.x.isFinite && point.y.isFinite }), let first = vertices.first else { return nil }
+        var minimum = first, maximum = first
+        for point in vertices {
+            minimum = CGPoint(x: min(minimum.x, point.x), y: min(minimum.y, point.y))
+            maximum = CGPoint(x: max(maximum.x, point.x), y: max(maximum.y, point.y))
+        }
+        self.init(name: name, kind: kind, start: minimum, end: maximum, borderColor: borderColor, fillColor: fillColor, lineWidth: lineWidth,
+                  author: author, contents: contents, dashLengths: dashLengths, opacity: opacity)
+        let width = maximum.x - minimum.x, height = maximum.y - minimum.y
+        // Points on one straight upright or level line have no width or height to be a fraction of: they stay on `start`'s.
+        vertexFractions = vertices.map { point in
+            CGPoint(x: width > 0 ? (point.x - minimum.x) / width : 0, y: height > 0 ? (point.y - minimum.y) / height : 0)
+        }
+    }
+
+    /// Reads a `/Square`, `/Circle`, `/Line`, `/Polygon` or `/PolyLine` back, Graphite's or another application's;
+    /// nil for any other annotation, and for a polygon or polyline Graphite could not write again as it is
+    /// (`PDFShapeVertices`). A line with an ending at its start only is read with
     /// its points swapped, so its arrow is at `end`.
     public init?(annotation: PDFAnnotation) {
         let bounds = annotation.bounds
@@ -157,12 +231,16 @@ public struct PDFShape: Sendable, Equatable {
         let border = annotation.border
         let dashLengths = border?.style == .dashed ? (border?.dashPattern as? [NSNumber] ?? []).map(\.doubleValue) : []
         let boxKinds: [PDFShapeKind] = [.rectangle, .oval]
+        let interiorColor = annotation.interiorColor.flatMap(Self.textColor(of:))
         if let kind = boxKinds.first(where: { kind in kind.annotationTypeName == annotation.type }) {
-            let fillColor = annotation.interiorColor.flatMap(Self.textColor(of:))
             // A filled box without a border colour shows no border, whatever its width.
             self.init(name: name, kind: kind, start: CGPoint(x: bounds.minX, y: bounds.minY), end: CGPoint(x: bounds.maxX, y: bounds.maxY),
-                      borderColor: borderColor, fillColor: fillColor, lineWidth: writtenBorderColor == nil && fillColor != nil ? 0 : lineWidth, author: author,
+                      borderColor: borderColor, fillColor: interiorColor,
+                      lineWidth: writtenBorderColor == nil && interiorColor != nil ? 0 : lineWidth, author: author,
                       contents: contents, dashLengths: dashLengths)
+        } else if let kind = [PDFShapeKind.polygon, .polyline].first(where: { kind in kind.annotationTypeName == annotation.type }) {
+            guard let shape = Self.vertexShape(kind, of: annotation, name: name, lineWidth: lineWidth, dashLengths: dashLengths) else { return nil }
+            self = shape
         } else if annotation.type == PDFShapeKind.line.annotationTypeName {
             var start = CGPoint(x: bounds.minX + annotation.startPoint.x, y: bounds.minY + annotation.startPoint.y)
             var end = CGPoint(x: bounds.minX + annotation.endPoint.x, y: bounds.minY + annotation.endPoint.y)
@@ -180,6 +258,19 @@ public struct PDFShape: Sendable, Equatable {
         } else {
             return nil
         }
+        isTape = Self.isTape(annotation)
+    }
+
+    /// A polygon or polyline read from a file; nil for one Graphite could not write again (`PDFShapeVertices`).
+    private static func vertexShape(_ kind: PDFShapeKind, of annotation: PDFAnnotation, name: String, lineWidth: Double,
+                                    dashLengths: [Double]) -> PDFShape? {
+        let borderColor = textColor(of: annotation.color), interiorColor = annotation.interiorColor.flatMap(textColor(of:))
+        // A filled polygon without a border colour shows no border, whatever its width.
+        let showsNoBorder = borderColor == nil && interiorColor != nil && kind.canBeFilled
+        guard let vertices = PDFShapeVertices.points(of: annotation) else { return nil }
+        return PDFShape(kind: kind, vertices: vertices, name: name, borderColor: borderColor ?? .black, fillColor: interiorColor,
+                        lineWidth: showsNoBorder ? 0 : lineWidth, author: annotation.userName, contents: annotation.contents,
+                        dashLengths: dashLengths)
     }
 
     /// The rectangle a box fills.
@@ -187,9 +278,10 @@ public struct PDFShape: Sendable, Equatable {
         CGRect(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x), height: abs(end.y - start.y))
     }
 
-    /// The annotation's rectangle: a box's own, a line's around its points, its width and an arrow's head.
+    /// The annotation's rectangle: a box's own; a line's, polygon's or polyline's around its points, its width and an
+    /// arrow's head.
     public var bounds: CGRect {
-        guard kind.isSegment else { return boxRectangle }
+        guard kind.isSegment || kind.hasVertices else { return boxRectangle }
         let reach = CGFloat(lineWidth) / 2 + Self.segmentMargin + (kind == .arrow ? arrowHeadLength : 0)
         return boxRectangle.insetBy(dx: -reach, dy: -reach)
     }
@@ -201,13 +293,15 @@ public struct PDFShape: Sendable, Equatable {
     /// Whether a shape this size is worth keeping: a click without a drag draws none.
     public var hasVisibleSize: Bool {
         let rectangle = boxRectangle
-        return kind.isSegment ? hypot(rectangle.width, rectangle.height) >= 2 : rectangle.width >= 2 && rectangle.height >= 2
+        // A polyline along one level or upright line has a box without height or width, as a line has.
+        let isLinear = kind.isSegment || kind == .polyline
+        return isLinear ? hypot(rectangle.width, rectangle.height) >= 2 : rectangle.width >= 2 && rectangle.height >= 2
     }
 
     // MARK: Pointing
 
-    /// Whether a point of the page is on the shape: inside a box, filled or not, or near a
-    /// line, `tolerance` points beyond its edge.
+    /// Whether a point of the page is on the shape: inside a box or polygon, filled or not, or near a
+    /// line or polyline, `tolerance` points beyond its edge.
     public func contains(_ pagePoint: CGPoint, tolerance: CGFloat) -> Bool {
         let halfWidth = CGFloat(lineWidth) / 2
         switch kind {
@@ -221,10 +315,30 @@ public struct PDFShape: Sendable, Equatable {
             return horizontal * horizontal + vertical * vertical <= 1
         case .line, .arrow:
             return Self.distance(from: pagePoint, toSegmentFrom: start, to: end) <= halfWidth + tolerance
+        case .polygon, .polyline:
+            var points = vertices
+            if kind == .polygon {
+                if Self.outline(through: points, isClosed: true).contains(pagePoint) { return true }
+                if let first = points.first { points.append(first) }
+            }
+            return zip(points, points.dropFirst()).contains { segment in
+                Self.distance(from: pagePoint, toSegmentFrom: segment.0, to: segment.1) <= halfWidth + tolerance
+            }
         }
     }
 
-    /// The handles of the shape and where they are: a line's two points, a box's four corners.
+    /// The path through a polygon's or polyline's points.
+    static func outline(through points: [CGPoint], isClosed: Bool) -> CGPath {
+        let path = CGMutablePath()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        for point in points.dropFirst() { path.addLine(to: point) }
+        if isClosed { path.closeSubpath() }
+        return path
+    }
+
+    /// The handles of the shape and where they are: a line's two points, the four corners of a box or of the box around a
+    /// polygon's or polyline's points.
     public var handles: [(handle: PDFShapeHandle, pagePoint: CGPoint)] {
         var placed: [(handle: PDFShapeHandle, pagePoint: CGPoint)] = [(.start, start), (.end, end)]
         if !kind.isSegment {
@@ -269,7 +383,7 @@ public struct PDFShape: Sendable, Equatable {
         return reshaped
     }
 
-    private static func distance(from point: CGPoint, toSegmentFrom start: CGPoint, to end: CGPoint) -> CGFloat {
+    static func distance(from point: CGPoint, toSegmentFrom start: CGPoint, to end: CGPoint) -> CGFloat {
         let segment = CGVector(dx: end.x - start.x, dy: end.y - start.y)
         let lengthSquared = segment.dx * segment.dx + segment.dy * segment.dy
         guard lengthSquared > 0 else { return hypot(point.x - start.x, point.y - start.y) }
@@ -281,10 +395,22 @@ public struct PDFShape: Sendable, Equatable {
 
     /// The standard annotation for this shape. PDFKit writes its appearance (`/AP`) with
     /// the file, so readers that draw only appearances show it too. A shape read from a
-    /// file keeps its author; a new one gets `authorName`.
-    func makeAnnotation(authorName: String?) -> PDFAnnotation {
+    /// file keeps its author; a new one gets `authorName`. `isForWrittenDocument` says the annotation goes into a document
+    /// that is written rather than shown: PDFKit draws a polygon or polyline only with Graphite's own drawing, which
+    /// differs between the two (`PDFVertexShapeAnnotation`).
+    func makeAnnotation(authorName: String?, isForWrittenDocument: Bool = false) -> PDFAnnotation {
         let annotationBounds = bounds
-        let annotation = PDFAnnotation(bounds: annotationBounds, forType: kind.annotationSubtype, withProperties: nil)
+        let annotation: PDFAnnotation
+        if kind.hasVertices {
+            annotation = PDFVertexShapeAnnotation(bounds: annotationBounds, type: kind.annotationSubtype, drawsAppearance: isForWrittenDocument)
+            let coordinates = vertices.flatMap { point in [NSNumber(value: Double(point.x)), NSNumber(value: Double(point.y))] }
+            annotation.setValue(coordinates, forAnnotationKey: PDFPageManager.verticesKey)
+        } else if isTape {
+            annotation = PDFShownShapeAnnotation(bounds: annotationBounds, forType: kind.annotationSubtype, withProperties: nil)
+        } else {
+            annotation = PDFAnnotation(bounds: annotationBounds, forType: kind.annotationSubtype, withProperties: nil)
+        }
+        if isTape { annotation.setValue(NSNumber(value: true), forAnnotationKey: PDFPageManager.tapeKey) }
         let border = PDFBorder()
         border.lineWidth = kind.isSegment ? CGFloat(lineWidth) : max(Self.widthOfNoBorder, CGFloat(lineWidth))
         if !dashLengths.isEmpty {
@@ -309,19 +435,21 @@ public struct PDFShape: Sendable, Equatable {
         return annotation
     }
 
-    /// Whether an annotation is a shape Graphite reads: a `/Square`, `/Circle` or `/Line`.
+    /// Whether an annotation is a shape Graphite reads: a `/Square`, `/Circle` or `/Line`, or a `/Polygon` or `/PolyLine`
+    /// it can write again as it is (`PDFShapeVertices`).
     public static func isShape(_ annotation: PDFAnnotation) -> Bool {
-        PDFShapeKind.allCases.contains { kind in kind.annotationTypeName == annotation.type }
+        guard let kind = PDFShapeKind.allCases.first(where: { kind in kind.annotationTypeName == annotation.type }) else { return false }
+        return !kind.hasVertices || PDFShapeVertices.points(of: annotation) != nil
     }
 
     #if canImport(UIKit)
-    private static func platformColor(_ color: PDFTextColor, opacity: Double) -> UIColor {
+    static func platformColor(_ color: PDFTextColor, opacity: Double) -> UIColor {
         UIColor(red: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue), alpha: CGFloat(max(leastWrittenOpacity, opacity)))
     }
 
     private static func textColor(of color: UIColor) -> PDFTextColor? { textColor(of: color.cgColor) }
     #else
-    private static func platformColor(_ color: PDFTextColor, opacity: Double) -> NSColor {
+    static func platformColor(_ color: PDFTextColor, opacity: Double) -> NSColor {
         NSColor(srgbRed: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue), alpha: CGFloat(max(leastWrittenOpacity, opacity)))
     }
 
@@ -340,13 +468,16 @@ public struct PDFShape: Sendable, Equatable {
 extension PDFPageManager {
     /// A new annotation rather than new bounds, as for a picture: PDFKit would show one read
     /// from a file with the appearance it was written with. It keeps the former's author.
-    static func replaceShape(_ reference: PDFAnnotationReference, with shape: PDFShape, on page: PDFPage, authorName: String?) throws {
+    static func replaceShape(_ reference: PDFAnnotationReference, with shape: PDFShape, on page: PDFPage, isForWrittenDocument: Bool,
+                             authorName: String?) throws {
         guard let annotation = referencedAnnotation(reference, on: page), PDFShape.isShape(annotation) else { throw PDFShapeError.shapeMissing }
         var replacement = shape
         replacement.author = shape.author ?? annotation.userName
         replaceKeepingItsPlace(annotation, on: page, removeFormer: {
             removePopup(of: annotation, from: page)
             page.removeAnnotation(annotation)
-        }, addReplacement: { page.addAnnotation(replacement.makeAnnotation(authorName: authorName)) })
+        }, addReplacement: {
+            page.addAnnotation(replacement.makeAnnotation(authorName: authorName, isForWrittenDocument: isForWrittenDocument))
+        })
     }
 }

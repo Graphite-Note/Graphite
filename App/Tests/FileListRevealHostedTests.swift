@@ -4,11 +4,11 @@
  * Layer: Tests
  * Description: Reveal in Sidebar brings a file far down the list on screen, its folders opened, on the iPad beside the
  *              documents and on an iPhone as the list comes back from the note, also when its row and the request come
- *              in one turn; and a folder opened as its row comes lists its contents.
+ *              in one turn, or the same file is asked for twice; and a folder opened as its row comes lists its contents.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -87,16 +87,24 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
         XCTAssertEqual(workspace.selection?.rawValue, farNote, "The note stays open.")
         // On an iPhone the list scrolls once more as its slide to the front ends.
         if isPhone { try await waitUntil("the slide to the list has ended", timeoutSeconds: 10) { workspace.fileTreeContents.listArrivalCount > 0 } }
-        // The same file asked for again, after the list was scrolled away, scrolls again. The list's place says so: the
-        // rows it has scrolled away keep the frames they had on screen.
-        let list = try XCTUnwrap(fileList)
-        let top = -list.adjustedContentInset.top, revealedPlace = list.contentOffset.y
-        XCTAssertGreaterThan(revealedPlace, top + 200, "The list was scrolled to the row.")
-        list.setContentOffset(CGPoint(x: 0, y: top), animated: false)
-        XCTAssertLessThan(list.contentOffset.y, top + 1, "The list is at its top.")
+        // The same file asked for again, after a finger scrolled the list away, scrolls again. The list's place says so too: the
+        // rows it has scrolled away keep the frames they had on screen. A place set in code is no person's scroll: SwiftUI's
+        // list was not told of it and now and then took itself to be at the row still.
+        let list = try XCTUnwrap(fileList), revealedPlace = list.contentOffset.y
+        XCTAssertGreaterThan(revealedPlace, 1000, "The list was scrolled to the row.")
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        let finger = SynthesizedTouches(window: try XCTUnwrap(window))
+        for _ in 0..<4 { await finger.drag(from: CGPoint(x: 160, y: 330), to: CGPoint(x: 160, y: 700)) }
+        try await waitUntil("the list has come to rest away from the row", timeoutSeconds: 10) {
+            !list.isDragging && !list.isDecelerating && list.contentOffset.y < revealedPlace - 900
+        }
+        let scrolledPlace = list.contentOffset.y
+
         workspace.revealCurrentFile()
-        try await waitUntil("the list is scrolled to the row again", timeoutSeconds: 10) { list.contentOffset.y > revealedPlace - 60 }
-        XCTAssertTrue(isFarNoteOnScreen, "The note's row is on screen again.")
+
+        try await waitUntil("the list is scrolled to the row again", timeoutSeconds: 10) {
+            list.contentOffset.y > scrolledPlace + 500 && self.isFarNoteOnScreen
+        }
     }
 
     /// The order the test above met only now and then: the row is among the list's rows before the list has drawn it, when
@@ -114,12 +122,36 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
         let top = list.contentOffset.y
         let animals = try (100..<140).map { number in try entry("Zoology/Animal \(number).md") }
 
-        state.fileToReveal = try VaultPath(farNote)
+        state.fileToReveal = FileToReveal(path: try VaultPath(farNote))
         contents.setChildren([try entry("Zoology/Birds", isDirectory: true)] + animals, of: zoology)
 
         try await waitUntil("the file was brought on screen", timeoutSeconds: 10) { state.fileToReveal == nil }
         try await waitUntil("the note's row is on screen", timeoutSeconds: 10) { self.isFarNoteOnScreen }
         XCTAssertGreaterThan(list.contentOffset.y, top + 200, "The list was scrolled to the row.")
+    }
+
+    /// The same file asked for twice in one turn, the first time before its row was there: the list scrolls for the second.
+    func testAFileAskedForAgainWhileItIsBeingRevealedIsScrolledTo() async throws {
+        let contents = FileTreeContents()
+        let areas = try (100..<160).map { number in try entry("Area \(number)", isDirectory: true) }
+        contents.apply(rootEntries: areas + [try entry("Zoology", isDirectory: true)], expandedFolders: [])
+        let state = RevealingListState()
+        state.isListShown = false
+        _ = try host(RevealingList(contents: contents, state: state, slidesToFront: true), size: CGSize(width: 320, height: 820))
+        try await waitUntil("the list is laid out") { self.fileList?.numberOfItems(inSection: 0) == areas.count + 1 }
+        let list = try XCTUnwrap(fileList)
+        let top = list.contentOffset.y, zoology = try VaultPath("Zoology")
+        // As on an iPhone whose list is sliding back from the note: the file is kept after the scroll.
+        state.isListShown = true
+        state.fileToReveal = FileToReveal(path: zoology)
+        try await waitUntil("the list is scrolled to the row", timeoutSeconds: 10) { list.contentOffset.y > top + 200 }
+        list.setContentOffset(CGPoint(x: 0, y: top), animated: false)
+        XCTAssertNotNil(state.fileToReveal, "The file is kept until the list has come to rest.")
+
+        state.fileToReveal = nil
+        state.fileToReveal = FileToReveal(path: zoology)
+
+        try await waitUntil("the list is scrolled to the row again", timeoutSeconds: 10) { list.contentOffset.y > top + 200 }
     }
 
     /// A folder's row drawn from inside the notice that it was opened read it as closed and never listed it.
@@ -150,13 +182,15 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
 
 @MainActor @Observable
 private final class RevealingListState {
-    var fileToReveal: VaultPath?
+    var fileToReveal: FileToReveal?
+    var isListShown = true
 }
 
 /// The file list's reveal round a list of plain rows, whose folders are all listed.
 private struct RevealingList: View {
     let contents: FileTreeContents
     @Bindable var state: RevealingListState
+    var slidesToFront = false
 
     var body: some View {
         ScrollViewReader { scrollProxy in
@@ -165,7 +199,7 @@ private struct RevealingList: View {
             }
             .listStyle(.sidebar)
             .modifier(FileListReveal(contents: contents, areFoldersOpen: { _ in true }, listFoldersAbove: { _ in true }, scrollProxy: scrollProxy,
-                                     scrollsOnlyOffScreenRow: false, isListShown: true, slidesToFront: false, fileToReveal: $state.fileToReveal))
+                                     scrollsOnlyOffScreenRow: false, isListShown: state.isListShown, slidesToFront: slidesToFront, fileToReveal: $state.fileToReveal))
         }
     }
 }

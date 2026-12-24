@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.98
+ * Version: 0.100
  * Date: 24/12/2026
  */
 
@@ -72,6 +72,8 @@ struct GraphiteRootView: View {
     /// The sidebar as the window showed it sideways, put back when an iPad turned upright turns sideways again; nil
     /// until the window has been sideways in the mode it shows its files in.
     @State private var sidewaysColumnVisibility: NavigationSplitViewVisibility?
+    /// While the window becomes wide with a note in front (`keepNoteInFrontOfFiles`).
+    @State private var isNoteStayingInFront = false
     /// True until the remembered vault has opened or failed to, so the welcome screen does
     /// not flash up before the vault appears.
     @State private var isRestoringVault = true
@@ -145,6 +147,7 @@ struct GraphiteRootView: View {
                 }
                 #endif
                 .environment(\.vaultNameBeingRestored, vaultNameBeingRestored)
+                .overlay { if isCompactWidth && preferredCompactColumn == .sidebar { workspace.windowActivityCards } }
         } detail: {
             detailColumn
                 .tint(workspace.preferences.accentColor)
@@ -193,7 +196,7 @@ struct GraphiteRootView: View {
             if isSidebarBesideDocuments, PencilToolbarStyle.isPhone { showsInspector = false }
             // iPhone Duo open and upright: the files come over the note, and typing ends as it does when a phone goes to its
             // file list. The keyboard and the note's keyboard bar lay across the files.
-            if isSidebarOverDocuments, PencilToolbarStyle.isPhone {
+            if isSidebarOverDocuments, PencilToolbarStyle.isPhone, !isNoteStayingInFront {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
             #endif
@@ -210,10 +213,10 @@ struct GraphiteRootView: View {
                 showsInspector = true
             }
         }
-        .modifier(LibraryModeSidebarVisibility(presentation: workspace.preferences.library.presentation, isCompactWidth: isCompactWidth,
+        .modifier(LibraryModeSidebarVisibility(presentation: sidebarPresentation, isCompactWidth: isCompactWidth,
                                                columnVisibility: $columnVisibility, sidewaysColumnVisibility: $sidewaysColumnVisibility))
         .modifier(SidebarMakesWayAtFold(showsSidesBesideEachOther: showsSidesBesideEachOther, isSidebarBesideDocuments: isSidebarBesideDocuments,
-                                        isSidebarUnwanted: focusMode.isActive || showsInspector || workspace.preferences.library.presentation == .library,
+                                        isSidebarUnwanted: focusMode.isActive || showsInspector || sidebarPresentation == .library,
                                         isWindowTallerThanWide: isWindowTallerThanWide, columnVisibility: $columnVisibility,
                                         sidewaysColumnVisibility: $sidewaysColumnVisibility))
         .environment(\.accent, workspace.preferences.accentColor)
@@ -234,8 +237,8 @@ struct GraphiteRootView: View {
         .modifier(TabOverviewLayer(model: tabOverview, overview: TabOverviewOverlay(model: tabOverview, workspace: workspace),
                                    dismissed: workspace.returnKeyboardToActiveNote))
         // Inside the export's scope, so the palette lists Export as PDF and Print (`NotePDFPaletteCommands` reads its action).
-        // The template sheets and New Note from Template's palette: not on the detail column, which a phone's file list hides.
-        .overlay { paletteOverlay }.modifier(noteTemplatePresentation)
+        // The template sheets, New Note from Template's palette and the imports' sheets: not on the detail column, which a phone's file list hides.
+        .overlay { paletteOverlay }.modifier(noteTemplatePresentation).modifier(workspace.windowActivitySheets)
         // Export to PDF and Print for the note in front or a note in the file list.
         .modifier(WindowNotePDFExport(source: { workspace.notePDFExportSource }, cover: windowCover))
         // A phone's palette rises with the keyboard as one surface (`PaletteOverlay`), so it takes the surface spring.
@@ -255,7 +258,7 @@ struct GraphiteRootView: View {
                 .sheetMinimumSize(width: 480, height: 360)
                 .closesSheetWithCommandW()
         }
-        .sheet(item: $creation) { request in creationSheet(for: request) }
+        .sheet(item: $creation) { request in creationSheet(for: request).tint(workspace.preferences.accentColor) }
         .modifier(FileManagementPresentation(workspace: workspace))
         .modifier(LinkClipboardQuestionPresentation(question: $workspace.linkClipboardQuestion))
         .modifier(CommunityPluginPresentation(workspace: workspace) { showSettings() })
@@ -264,10 +267,7 @@ struct GraphiteRootView: View {
             VaultMapScreen(workspace: workspace).tint(workspace.preferences.accentColor)
         }
         #else
-        .sheet(isPresented: $workspace.isMapPresented) {
-            // A map wants room: the page size a Mac sheet offers, not its content's size.
-            VaultMapScreen(workspace: workspace).tint(workspace.preferences.accentColor).presentationSizing(.page)
-        }
+        .modifier(MacMapWindowOpening(isMapAskedFor: $workspace.isMapPresented, map: VaultMapScreen(workspace: workspace, isInWindowOfItsOwn: true)))
         #endif
         .sheet(item: $workspace.fileRecoveryRequest) { request in
             FileRecoverySheet(workspace: workspace, request: request)
@@ -276,7 +276,8 @@ struct GraphiteRootView: View {
         }
         #if canImport(UIKit)
         .fullScreenCover(item: $workspace.drawingEditorRequest) { request in
-            DrawingEditor(request: request, noteDestination: workspace.lassoNoteDestination(for: request), clock: workspace.clock) { content, format in
+            DrawingEditor(request: request, noteDestination: workspace.lassoNoteDestination(for: request), clock: workspace.clock,
+                          replaySurroundings: DrawingReplaySurroundings(vaultRoot: workspace.folderAccess?.root) { workspace.isRecordingInAnyWindow }) { content, format in
                 try await workspace.saveDrawing(content, format: format, for: request)
             } saveAsNewDrawing: { content, format in
                 try await workspace.saveDrawingAsNewFile(content, format: format, for: request)
@@ -311,6 +312,7 @@ struct GraphiteRootView: View {
         .task {
             if restoresLastVault { await openVaultOfWindow() }
             isRestoringVault = false
+            if workspace.store == nil { workspace.documentsOnTheirWay.waitForFile(ofRestoredTab: nil) }
             showFileListWhenNothingIsOpen()
             // Links that arrived while the last vault reopened, as when one launched Graphite.
             isVaultRestored = true
@@ -320,7 +322,7 @@ struct GraphiteRootView: View {
             isLaunchSettled = true
         }
         .modifier(WindowRequestsFollowing(requests: { workspace.windowRequests }, takesPluginRequests: { workspace.isWindowOfItsPlugins },
-                                          showSidebar: showSidebar, showDocumentColumn: showDocumentColumn, layoutWasSaved: {
+                                          showSidebar: showSidebar, showDocumentColumn: showDocumentColumn, showLinkedFile: showLinkedFile, layoutWasSaved: {
             // The scene keeps the window's tabs, for its own restoration after a relaunch.
             keptWindowTabs = workspace.windowTabsToKeep()
             tabOverview.thumbnails.keepThumbnails(of: workspace.layout.allTabs)
@@ -369,6 +371,7 @@ struct GraphiteRootView: View {
         }
         .preferredColorScheme(workspace.preferences.appearanceMode.windowColorScheme(isPhone: PencilToolbarStyle.isPhone))
         .modifier(PageLookLayer(isEnabled: workspace.preferences.isEnabled(.pageLook)) { [workspace] in workspace.noteIconSource })
+        .modifier(StickerLayer(store: { [workspace] in workspace.store }, makeStickers: { [workspace] in workspace.makeStickerCollection() }))
         // Outermost, so the window's sheets (the welcome tour, Settings) read the add-on packs and the shortcuts the
         // tooltips name (`CommandHelp`) too. Every window shares one library (`ProcessServices`).
         .environment(workspace.processServices.addOns).environment(workspace.keyboardShortcuts)
@@ -420,15 +423,9 @@ struct GraphiteRootView: View {
             // Nothing a document view holds carries over to another vault.
             .id(workspace.currentVaultIdentifier)
             .overlay { RecordingPreviewOverlay(workspace: workspace) }
-            .overlay { NoticeBanner(notice: $workspace.notice).placedBesideDisplayFold(alignment: .top) }
-            .modifier(NotebookImportPresentation(session: workspace.notebookImport, openNotebook: { path in Task { _ = await workspace.open(path) } },
-                                                 close: workspace.endNotebookImport))
-            .modifier(NotionImportPresentation(choice: $workspace.notionImportChoice, session: workspace.notionImport,
-                                               makePluginOffer: workspace.makeNotionImporterPluginOffer,
-                                               start: { sources, directory in workspace.importNotionExport(sources, into: directory) },
-                                               startAPI: workspace.startNotionAPIImport, earlierImports: workspace.earlierNotionImports(in:),
-                                               openReport: { path in Task { _ = await workspace.open(path) } }, close: workspace.endNotionImport))
-            .onChange(of: workspace.selection) { workspace.clearNoticeOnSelectionChange() }
+            .overlay { workspace.windowActivityCards }
+            .environment(\.transcribeRecording, workspace.transcribeRecordingAction)
+            .onChange(of: workspace.selection) { workspace.clearNoticeOnSelectionChange(); workspace.shownRecordingTranscripts?.dismissSaved() }
             // Editable, so the title bar's menu offers Rename, as for documents in Files.
             .modifier(DocumentTitle(title: titleBinding, isCompactWidth: isCompactWidth,
                                     noteNamedInItsText: workspace.showsInlineTitle ? workspace.markdownSession?.path : nil, openFile: workspace.selection,
@@ -507,8 +504,12 @@ struct GraphiteRootView: View {
         isLibraryHomeShown && (!workspace.layout.isSplit || workspace.isFocusedSideUnderLibrary)
     }
 
+    /// While a phone opens on the file it was left on: the file's name stood alone over the empty page for a moment, before
+    /// the note's own buttons took its place in the bar.
+    private var isFrontFileBeingRestored: Bool { isCompactWidth && workspace.documentsOnTheirWay.isRestoringFile(ofTab: workspace.activeTabID) }
+
     private var titleBinding: Binding<String> {
-        Binding(get: { isDocumentInUseUnderLibrary ? "" : workspace.selection.map(windowTitle(for:)) ?? "" }, set: { newTitle in
+        Binding(get: { isDocumentInUseUnderLibrary || isFrontFileBeingRestored ? "" : workspace.selection.map(windowTitle(for:)) ?? "" }, set: { newTitle in
             guard let path = workspace.selection else { return }
             let fileExtension = (path.name as NSString).pathExtension
             var newName = newTitle.trimmingCharacters(in: .whitespaces)
@@ -612,7 +613,10 @@ struct GraphiteRootView: View {
     /// The phone's Back, to the previous note, and Home, its button and the swipe from the left edge, to the file list at
     /// the vault's root (`PhoneBackNavigationBar`).
     private var phoneBackNavigationBar: PhoneBackNavigationBar {
-        PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar, history: workspace.history, displayName: workspace.preferences.displayName(for:),
+        // Also while the vault reopens: the system's Back stood there for a moment before Home took its place.
+        let isPhoneRestoringVault = isCompactWidth && PencilToolbarStyle.isPhone && vaultNameBeingRestored != nil
+        return PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar || isPhoneRestoringVault, history: workspace.history,
+                               displayName: workspace.preferences.displayName(for:),
                                actions: PhoneBackActions(moveInHistory: { steps in Task { await workspace.moveInHistory(steps: steps) } },
                                                          goHome: { workspace.showVaultRootForPhoneHome(); showSidebar() },
                                                          showInFileList: { workspace.revealCurrentFile() }),
@@ -624,15 +628,19 @@ struct GraphiteRootView: View {
             PhoneBottomBar(tabCount: workspace.openTabCount, isShown: !isTypingOnPhone && !documentNeedsPhoneBottomEdge,
                            documentIdentity: workspace.selection?.rawValue, accent: workspace.preferences.accentColor,
                            actions: phoneBottomBarActions)
+                .modifier(ShownOnceNoteIsAtRest(isWaitingForFile: isWaitingForFrontFile))
         }
     }
 
     /// The same buttons in the system's column, where the bars stand on the side. A document that needs the bottom of the
     /// screen leaves them: the column is beside it.
     private var phoneSideBar: PhoneSideBar {
-        PhoneSideBar(isShown: usesPhoneBottomBar && sideBarsEdge != nil && !isTypingOnPhone, tabCount: workspace.openTabCount,
+        PhoneSideBar(isShown: usesPhoneBottomBar && sideBarsEdge != nil && !isTypingOnPhone && !isWaitingForFrontFile, tabCount: workspace.openTabCount,
                      accent: workspace.preferences.accentColor, actions: phoneBottomBarActions)
     }
+
+    /// A launch that has not reached its note yet: the bar's buttons come with the note.
+    private var isWaitingForFrontFile: Bool { workspace.isLayingOutVaultTabs || isFrontFileBeingRestored }
 
     private var isTypingOnPhone: Bool { isKeyboardShown || workspace.markdownSession?.isTyping == true }
 
@@ -720,7 +728,7 @@ struct GraphiteRootView: View {
 
     private var firstLaunchWelcomeTour: FirstLaunchWelcomeTour {
         FirstLaunchWelcomeTour(isReadyToShow: presentsWelcomeTour && !isRestoringVault, fetchesPicturesAtLaunch: presentsWelcomeTour,
-                               vaultActions: workspace.welcomeTourVaultActions)
+                               isAskedFor: $workspace.isWelcomeTourAskedFor, vaultActions: workspace.welcomeTourVaultActions)
     }
 
     /// What the phone's `>` ranks its commands for: the document in front, or the file list when that is in front or nothing
@@ -768,7 +776,7 @@ struct GraphiteRootView: View {
         // While the vault reopens and until its tabs are laid out: the vault manager, or one
         // empty tab that the vault's tabs then replace, would otherwise flash up first.
         if vaultNameBeingRestored != nil || workspace.isLayingOutVaultTabs {
-            DelayedProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            DelayedProgressView(sharedWait: workspace.documentsOnTheirWay).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if workspace.store == nil {
             VaultManagerView(workspace: workspace, isPresentedAsSheet: false).centredInEmptyWindow()
         } else {
@@ -778,6 +786,9 @@ struct GraphiteRootView: View {
                            acceptsFocusTouches: activePalette == nil, showsTabBar: !focusMode.isActive && !isCompactWidth && !hidesChromeWhileTyping)
             .modifier(WindowPaletteCommandsOffer(offersSplit: !isCompactWidth) { [workspace, windowActions] offersSplit in
                 WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: offersSplit) })
+            #if canImport(UIKit)
+            .overlay(alignment: .bottom) { if usesPhoneBottomBar { newNoteUndoBar } }
+            #endif
             #if os(macOS)
             // The documents never get narrower than the toolbar's controls need: AppKit then keeps the window at least
             // as wide as the sidebar, the documents and the inspector together, and widens it when a panel opens, so the
@@ -786,6 +797,19 @@ struct GraphiteRootView: View {
             #endif
         }
     }
+
+    #if canImport(UIKit)
+    /// Undo of a note the phone has just made, over the note itself while nothing is written in it. New Note and a pull of
+    /// the list open the note over the list whose bar offers Undo, so a pull that went further than meant could be taken
+    /// back only by going back to the list first (decided 2026-12-22). The bar stands above the keyboard the note opens
+    /// with, and leaves with the first letter typed or when the offer's time is over; the list keeps its own. It leads back
+    /// to the note before, or to the list when there is none.
+    private var newNoteUndoBar: some View {
+        FileUndoBar(model: workspace.fileUndo, shows: { [workspace] offer in workspace.isOfferForEmptyOpenNote(offer) }, isOverNote: true) {
+            Task { if !(await workspace.undoNewNoteInFront()) { showSidebar() } }
+        }
+    }
+    #endif
 
     private var windowActions: WindowActions {
         // Focus is offered where it can be seen and ended; a compact width has neither.
@@ -833,6 +857,16 @@ struct GraphiteRootView: View {
         if workspace.viewedImage != nil { closeImageZoom() }
         if activePalette != nil { activePalette = nil }
         if tabOverview.isPresented { tabOverview.dismiss() }
+    }
+
+    /// A file a link opened: what lay over the documents was for the file in front before. The template list, left open, put
+    /// its template in the linked note, and Settings hid the note (HUNT-1239).
+    private func showLinkedFile() {
+        uncoverDocuments()
+        #if canImport(UIKit)
+        showsSettings = false
+        #endif
+        showDocumentColumn()
     }
 
     private func showTabOverview() { workspace.presentTabOverview(tabOverview) }
@@ -944,54 +978,6 @@ struct GraphiteRootView: View {
         showsNote ? isPresented : current
     }
 
-    /// The sidebar as the window showed it before the iPad turned. The system's automatic choice shows it beside the
-    /// documents sideways and hides it upright, so turning the iPad changed the whole view, the page's width and zoom
-    /// with it (reported 2026-11-04). What the window showed is kept as an explicit choice instead; a choice the
-    /// person made stays as it is, and the sidebar button still shows or hides it.
-    static func sidebarVisibility(keptAcrossTurnOf visibility: NavigationSplitViewVisibility, wasTallerThanWide: Bool) -> NavigationSplitViewVisibility {
-        guard visibility == .automatic else { return visibility }
-        return isSidebarHidden(visibility, automaticHidesSidebar: wasTallerThanWide) ? .detailOnly : .all
-    }
-
-    /// The sidebar for the window's first shape: hidden upright, beside the documents sideways, and in Library mode folded
-    /// away in either. What the window shows by then is no choice of the person's there: SwiftUI's split view shows the
-    /// sidebar Library mode had folded away again while a window opens sideways, and it stayed beside the library, with
-    /// no button to hide it (seen 2026-12-22).
-    static func sidebarVisibility(forFirstShapeTallerThanWide isTallerThanWide: Bool, from visibility: NavigationSplitViewVisibility,
-                                  presentation: LibraryPresentation) -> NavigationSplitViewVisibility {
-        presentation == .library ? .detailOnly : sidebarVisibility(keptAcrossTurnOf: visibility, wasTallerThanWide: isTallerThanWide)
-    }
-
-    static func sidebarVisibility(toggling visibility: NavigationSplitViewVisibility, automaticHidesSidebar: Bool) -> NavigationSplitViewVisibility {
-        isSidebarHidden(visibility, automaticHidesSidebar: automaticHidesSidebar) ? .all : .detailOnly
-    }
-
-    /// The visibility that shows the sidebar, which holds the search field; a sidebar
-    /// already on screen stays as it is.
-    static func sidebarVisibility(revealing visibility: NavigationSplitViewVisibility, automaticHidesSidebar: Bool) -> NavigationSplitViewVisibility {
-        isSidebarHidden(visibility, automaticHidesSidebar: automaticHidesSidebar) ? .all : visibility
-    }
-
-    private static func isSidebarHidden(_ visibility: NavigationSplitViewVisibility, automaticHidesSidebar: Bool) -> Bool {
-        visibility == .detailOnly || (visibility == .automatic && automaticHidesSidebar)
-    }
-
-    /// The sidebar after the iPad turned: upright it is put away, as Notes and Files put theirs away, so the documents
-    /// keep the window's width; sideways it is shown as it was the last time the window was sideways, or beside the
-    /// documents when the sidebar was shown upright. A window that was never sideways shows it beside the documents in
-    /// List mode, and in Library mode not at all: the library is the file browser there, and no button would hide it.
-    /// Returns the visibility to show and the one to keep for the next turn sideways.
-    static func sidebarVisibility(afterTurningUpright isUpright: Bool, from visibility: NavigationSplitViewVisibility,
-                                  keptSideways: NavigationSplitViewVisibility?,
-                                  presentation: LibraryPresentation) -> (shown: NavigationSplitViewVisibility, keptSideways: NavigationSplitViewVisibility?) {
-        if isUpright {
-            return (.detailOnly, sidebarVisibility(keptAcrossTurnOf: visibility, wasTallerThanWide: false))
-        }
-        let isShownUpright = !isSidebarHidden(visibility, automaticHidesSidebar: true)
-        let firstTimeSideways: NavigationSplitViewVisibility = presentation == .library ? .detailOnly : .all
-        return (isShownUpright ? .all : keptSideways ?? firstTimeSideways, keptSideways)
-    }
-
     #if os(iOS)
     /// Upright on an iPad: the sidebar is over the documents until it is put away.
     private var isSidebarOverDocuments: Bool {
@@ -1026,6 +1012,11 @@ struct GraphiteRootView: View {
     }
     #endif
 
+    private var sidebarPresentation: LibraryPresentation {
+        Self.sidebarPresentation(chosen: workspace.preferences.library.presentation, device: .current,
+                                 showsWelcomeScreen: workspace.store == nil && vaultNameBeingRestored == nil)
+    }
+
     private func windowShapeMeasured(_ measuredShape: Bool?) {
         guard let isTallerThanWide = measuredShape else { return }
         #if os(iOS)
@@ -1033,12 +1024,13 @@ struct GraphiteRootView: View {
             if !hasMeasuredWindowShape {
                 // The window's first shape decides the sidebar as an explicit choice.
                 columnVisibility = Self.sidebarVisibility(forFirstShapeTallerThanWide: isTallerThanWide, from: columnVisibility,
-                                                          presentation: workspace.preferences.library.presentation)
+                                                          presentation: sidebarPresentation)
             } else if isTallerThanWide != isWindowTallerThanWide, !focusMode.isActive {
                 // Focus keeps the documents alone in either shape.
                 let turned = Self.sidebarVisibility(afterTurningUpright: isTallerThanWide, from: columnVisibility, keptSideways: sidewaysColumnVisibility,
-                                                    presentation: workspace.preferences.library.presentation)
-                columnVisibility = turned.shown
+                                                    presentation: sidebarPresentation)
+                // With the turn, which is still under way: set without motion, the documents jumped by the sidebar's width in it.
+                withAnimation(GraphiteMotion.animation(for: .surface)) { columnVisibility = turned.shown }
                 sidewaysColumnVisibility = turned.keptSideways
             }
         }
@@ -1053,8 +1045,6 @@ struct GraphiteRootView: View {
         makeRoomForLinksPanel()
     }
 
-    /// A file opened from the list, a link or a search shows on a phone at once; a rename, a move or a deletion that
-    /// changes the selection leaves the file list in front.
     /// Links for the developer's diagnostics: the freeze recorder (`ResponsivenessLink`) and,
     /// on the iPad, a request to write down what the PDFs' touches reach (`PDFTouchCapture`).
     private static func handlesDiagnosticLink(_ url: URL) -> Bool {
@@ -1066,6 +1056,8 @@ struct GraphiteRootView: View {
         #endif
     }
 
+    /// A file opened from the list, a link or a search shows on a phone at once; a rename, a move or a deletion that
+    /// changes the selection leaves the file list in front.
     private func selectionChanged(to selection: VaultPath?) {
         let followsFileManagement = workspace.takeSelectionChangeFromFileManagement()
         DiagnosticContext.showsFile(selection)
@@ -1112,9 +1104,10 @@ struct GraphiteRootView: View {
         showSidebar()
     }
 
-    /// Whether the active tab shows a file, the graph or another of Graphite's own views, or a plugin's view.
+    /// Whether the active tab shows a file or is opening one, or shows the graph, another of Graphite's own views or a plugin's view.
     private var isSomethingOpen: Bool {
-        workspace.selection != nil || workspace.activeCoreView != nil || workspace.activeDocument.pluginViewIdentifier != nil
+        workspace.selection != nil || workspace.activeCoreView != nil || workspace.fileBeingOpened != nil
+            || workspace.activeDocument.pluginViewIdentifier != nil
     }
 
     /// Closing or opening iPhone Duo, and any window that becomes as narrow as a phone or wide again, goes on with what was in
@@ -1130,9 +1123,23 @@ struct GraphiteRootView: View {
             // A note Home was still taking to the file list stays in its tab, which the wide window has: closing it now
             // would put "No file is open" over the library.
             workspace.keepDocumentLeftForFileList()
-            guard isLibraryTheHome else { return }
+            guard isLibraryTheHome else { return keepNoteInFrontOfFiles() }
             if preferredCompactColumn == .sidebar { library.comeBackHome() } else if isSomethingOpen { library.leaveHome() }
         }
+    }
+
+    /// iPhone Duo opened upright on a note: the split view shows its sidebar by itself as it gets its columns back, and there
+    /// it lies over the note and ends the typing (seen in a hosted test, 2026-12-24). It is put away after that update. A file
+    /// list that was in front stays there.
+    private func keepNoteInFrontOfFiles() {
+        #if os(iOS)
+        guard preferredCompactColumn == .detail, isSomethingOpen else { return }
+        isNoteStayingInFront = true
+        DispatchQueue.main.async {
+            if isSidebarOverDocuments { columnVisibility = .detailOnly }
+            isNoteStayingInFront = false
+        }
+        #endif
     }
 
     #if os(iOS)

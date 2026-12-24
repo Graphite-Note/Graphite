@@ -31,6 +31,8 @@ final class MacPDFPageTools {
     private(set) var shapes: MacPDFShapeTool?
     private(set) var signatures: MacPDFSignatureTool?
     private(set) var pictures: MacPDFPictureTool?
+    /// The vault's stickers, for Save as Sticker… in a picture's menu.
+    var stickers: StickerCollection? { didSet { pictures?.stickers = stickers } }
     /// The pane's markup row: the colour and width the next stroke takes, the next shape's
     /// look, and the signature chosen in its Sign menu.
     weak var toolbar: PDFMarkupToolbar? {
@@ -91,7 +93,10 @@ final class MacPDFPageTools {
             if newTool == .sign, signatures == nil {
                 signatures = MacPDFSignatureTool(session: session, view: view, surface: surface, currentDate: currentDate)
             }
-            if newTool == .pictures, pictures == nil { pictures = MacPDFPictureTool(session: session, view: view, surface: surface) }
+            if newTool == .pictures, pictures == nil {
+                pictures = MacPDFPictureTool(session: session, view: view, surface: surface)
+                pictures?.stickers = stickers
+            }
             surface.needsDisplay = true
             view.window?.invalidateCursorRects(for: surface)
             if newTool == .sign { placeChosenSignature() }

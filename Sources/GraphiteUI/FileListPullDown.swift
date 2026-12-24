@@ -6,8 +6,8 @@
  *              names what letting go does, and the pull has to begin at the top and still be there at release.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -33,7 +33,12 @@ struct PullDownGesture: Equatable {
     /// and the finger lifts before the changed words are read: that is still a search, and no note is made.
     static let newNoteHold = Duration.milliseconds(250)
 
-    private(set) var stage = Stage.resting
+    private(set) var stage = Stage.resting {
+        didSet { if isHintFollowingTheFinger { hintStage = stage } }
+    }
+    /// What the hint says: the stage under the finger, and after it let go the one it had then, while the list goes back.
+    private(set) var hintStage = Stage.resting
+    private var isHintFollowingTheFinger = true
     /// When the pull reached New Note, on the clock the readings carry; nil in any other stage.
     private var newNoteReachedAt: Duration?
     private var beganAtTop = false
@@ -42,6 +47,7 @@ struct PullDownGesture: Equatable {
     /// Feeds one reading, made at `time`. Returns the stage to act on when the finger has just let go, nil otherwise.
     mutating func update(pull: CGFloat, isFingerDown fingerIsDown: Bool, at time: Duration) -> Stage? {
         if fingerIsDown && !isFingerDown {
+            isHintFollowingTheFinger = true
             beganAtTop = pull <= Self.topTolerance
             stage = .resting
         }
@@ -51,6 +57,7 @@ struct PullDownGesture: Equatable {
             if stage != .newNote { newNoteReachedAt = nil } else if newNoteReachedAt == nil { newNoteReachedAt = time }
         } else if isFingerDown {
             if beganAtTop, stage != .resting { released = releasedStage(at: time) }
+            isHintFollowingTheFinger = false
             stage = .resting
             newNoteReachedAt = nil
             beganAtTop = false
@@ -101,7 +108,7 @@ struct FileListPullDown: ViewModifier {
                 isFingerDown = phase == .tracking || phase == .interacting
                 feed()
             }
-            .overlay(alignment: .top) { FileListPullDownHint(stage: gesture.stage, pull: pull) }
+            .overlay(alignment: .top) { FileListPullDownHint(stage: gesture.hintStage, pull: pull) }
             .sensoryFeedback(HapticMoment.snap.sensoryFeedback, trigger: gesture.stage) { _, newStage in newStage != .resting }
     }
 
@@ -124,32 +131,34 @@ private struct FileListPullDownHint: View {
 
     var body: some View {
         if pull > 12 {
-            // The words and the symbol change in place, and the capsule grows to them, as the pull passes a stage.
-            Label { Text(title).contentTransition(.opacity) } icon: { Image(systemName: symbol).contentTransition(.symbolEffect(.replace)) }
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(stage == .resting ? .secondary : .primary)
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(.thinMaterial, in: Capsule())
-                .animation(GraphiteMotion.animation(for: .control), value: stage)
-                .padding(.top, 8)
-                .opacity(min(1, Double(pull - 12) / 40))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            // Every wording is laid out, one over the other, so the capsule keeps the size of the longest and nothing in it
+            // moves as the pull passes a stage. One wording takes the other's place at once: a fade showed two wordings
+            // through each other, or an empty capsule between them.
+            ZStack {
+                ForEach(Self.wordings, id: \.stage) { wording in
+                    Label(wording.title, systemImage: wording.symbol)
+                        .foregroundStyle(wording.stage == .resting ? .secondary : .primary)
+                        .opacity(wording.stage == stage ? 1 : 0)
+                        .animation(nil, value: stage)
+                }
+            }
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.thinMaterial, in: Capsule())
+            .padding(.top, 8)
+            .opacity(min(1, Double(pull - 12) / 40))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 
-    private var title: String {
-        switch stage {
-        case .resting: "Pull to Search"
-        case .search: "Release to Search"
-        case .newNote: "Release for a New Note"
-        }
+    private struct Wording {
+        let stage: PullDownGesture.Stage
+        let title: String
+        let symbol: String
     }
 
-    private var symbol: String {
-        switch stage {
-        case .resting, .search: "magnifyingglass"
-        case .newNote: "square.and.pencil"
-        }
-    }
+    private static let wordings = [Wording(stage: .resting, title: "Pull to Search", symbol: "magnifyingglass"),
+                                   Wording(stage: .search, title: "Release to Search", symbol: "magnifyingglass"),
+                                   Wording(stage: .newNote, title: "Release for a New Note", symbol: "square.and.pencil")]
 }

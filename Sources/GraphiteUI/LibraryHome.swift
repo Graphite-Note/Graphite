@@ -67,7 +67,11 @@ struct LibraryModeSidebarVisibility: ViewModifier {
             }
             // A window opened as narrow as a phone was not answered above, and shows its sidebar by itself once wide.
             .onChange(of: isCompactWidth) { _, isCompactWidth in
-                if !isCompactWidth, presentation == .library { columnVisibility = .detailOnly }
+                guard !isCompactWidth, presentation == .library else { return }
+                columnVisibility = .detailOnly
+                // The split view shows its sidebar in the same update as it gets its columns back, over what was just asked
+                // (logged on iPhone Duo as it is unfolded, 2026-12-24), so it is asked again after that update.
+                DispatchQueue.main.async { columnVisibility = .detailOnly }
             }
             // In a window as narrow as a phone the system writes that every column shows, and writes it again once the window
             // is wide, after the answer above: iPhone Duo opened with the sidebar beside its library.

@@ -1037,15 +1037,15 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             let stateRange = NSRange(location: checkboxRange.location + 1, length: 1)
             guard NSMaxRange(stateRange) <= source.length else { return false }
             let newState = source.substring(with: stateRange) == " " ? "x" : " "
-            let selection = textView.selectedRange()
+            let edit = MarkdownTextEdit(range: stateRange, replacement: newState, selectionAfter: textView.selectedRange()).addingNextOccurrences(in: source)
             isMakingCommandEdit = true
             defer { isMakingCommandEdit = false }
             // The cursor stays where the person writes, also in an Undo of the tick.
-            MacEditorUndoSelection.recording(in: textView, undoManager: noteUndoManager, editedRange: stateRange) {
-                guard textView.shouldChangeText(in: stateRange, replacementString: newState) else { return false }
-                textStorage.replaceCharacters(in: stateRange, with: newState)
+            MacEditorUndoSelection.recording(in: textView, undoManager: noteUndoManager, editedRange: edit.range) {
+                guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return false }
+                textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
                 textView.didChangeText()
-                if NSMaxRange(selection) <= textStorage.length { textView.setSelectedRange(selection) }
+                if NSMaxRange(edit.selectionAfter) <= textStorage.length { textView.setSelectedRange(edit.selectionAfter) }
                 return true
             }
             return true

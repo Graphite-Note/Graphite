@@ -5,7 +5,7 @@
  * Description: Text boxes on PDF pages: adding, typing in, arranging and removing them as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 23/12/2026
  */
 
@@ -123,10 +123,20 @@ extension PDFSession {
         guard previous != next else { return }
         let formerPosition = next == nil ? previous.flatMap { box in stackingPosition(of: box, on: page) } : nil
         try transitionTextBox(from: previous, to: next, on: page)
+        let moveCount = followedNoteMoves.count
         registerStep(named: actionName) { session in
-            try session.transitionTextBox(from: next, to: previous, on: page, putBackAt: formerPosition)
+            try session.transitionTextBox(from: session.linkingNow(next, asOf: moveCount), to: session.linkingNow(previous, asOf: moveCount), on: page,
+                                          putBackAt: formerPosition)
         } redo: { session in
-            try session.transitionTextBox(from: previous, to: next, on: page)
+            try session.transitionTextBox(from: session.linkingNow(previous, asOf: moveCount), to: session.linkingNow(next, asOf: moveCount), on: page)
+        }
+    }
+
+    /// A box as a step of the history has it, its links following the notes that moved since: the step was made after the first
+    /// `moveCount` of the moves the PDF followed.
+    private func linkingNow(_ box: PDFTextBox?, asOf moveCount: Int) -> PDFTextBox? {
+        followedNoteMoves.dropFirst(moveCount).reduce(box) { box, moves in
+            box?.relinked { address in SectionLink.address(address, following: moves) }
         }
     }
 
@@ -148,12 +158,15 @@ extension PDFSession {
         step.after = next
         guard !step.isRegistered else { return }
         step.isRegistered = true
+        let moveCount = followedNoteMoves.count
         let actionName = step.before == nil ? "Add Text Box" : next == nil ? "Delete Text Box" : "Edit Text"
         registerStep(named: actionName) { session in
-            try session.transitionTextBox(from: step.after, to: step.before, on: step.page,
+            try session.transitionTextBox(from: session.linkingNow(step.after, asOf: moveCount),
+                                          to: session.linkingNow(step.before, asOf: moveCount), on: step.page,
                                           putBackAt: step.after == nil ? step.formerStackingPosition : nil)
         } redo: { session in
-            try session.transitionTextBox(from: step.before, to: step.after, on: step.page)
+            try session.transitionTextBox(from: session.linkingNow(step.before, asOf: moveCount),
+                                          to: session.linkingNow(step.after, asOf: moveCount), on: step.page)
         }
     }
 

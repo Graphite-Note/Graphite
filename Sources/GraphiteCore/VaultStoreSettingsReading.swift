@@ -6,8 +6,8 @@
  *              downloaded holds up neither a note nor the other settings.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -31,7 +31,7 @@ struct SettingsFilesRecord {
 /// after another, and the note in front waited behind each, for as long as iCloud took to download one.
 extension VaultStore {
     /// The largest settings file that is read.
-    static let maximumConfigurationBytes = 1_048_576
+    public static let maximumConfigurationBytes = 1_048_576
 
     /// Reads the settings file at `relativePath` as `makeSettings` understands it, from nil when there is no file.
     /// - Parameter keep: Keeps what was read as the starting point of a later save.

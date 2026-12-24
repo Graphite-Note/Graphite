@@ -6,8 +6,8 @@
  *              the iPad's Pencil ink is, with one step of the PDF's history per stroke drawn or per pass of the eraser.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -57,9 +57,13 @@ extension PDFSession {
     }
 
     /// Records, as one step, everything the pointer changed of a page's ink since `drawingBefore`.
-    func registerPointerInkStep(from drawingBefore: PKDrawing, to drawingAfter: PKDrawing, on page: PDFPage, actionName: String = "Drawing") {
-        guard let change = PencilDrawingChange(from: drawingBefore, to: drawingAfter) else { return }
+    ///
+    /// - Returns: Whether the drawings differ, and a step was made of the change.
+    @discardableResult
+    func registerPointerInkStep(from drawingBefore: PKDrawing, to drawingAfter: PKDrawing, on page: PDFPage, actionName: String = "Drawing") -> Bool {
+        guard let change = PencilDrawingChange(from: drawingBefore, to: drawingAfter) else { return false }
         registerInkChange(change, on: page, overlaySize: page.bounds(for: .cropBox).size, actionName: actionName)
+        return true
     }
 
     /// Gives the page's ink the drawing `drawingAfter`, as one step named `actionName`: a

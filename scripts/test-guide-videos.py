@@ -171,6 +171,12 @@ class GuideVideosTests(unittest.TestCase):
         self.addCleanup(os.environ.pop, "GIT_DIR", None)
         self.assertEqual([changed for _, changed in videos.stale_clips(self.site, self.root)], [["Sources/List.swift"]])
 
+    def dark_share(self, second):
+        """How much of the picture above the words is black at a second of the clip."""
+        data = videos.run(["ffmpeg", "-loglevel", "error", "-ss", str(second), "-i", videos.clip_file(self.site, "your-first-note", "ipad", "mp4"),
+                           "-frames:v", "1", "-vf", "crop=1280:882:0:0,format=gray", "-f", "rawvideo", "-"])
+        return sum(value < 30 for value in data) / len(data)
+
     def test_the_words_stand_under_the_picture_and_a_tap_brings_it_closer(self):
         record(self.recording, box_x=40)
         scene = videos.scenes()["your-first-note"]
@@ -185,18 +191,27 @@ class GuideVideosTests(unittest.TestCase):
         self.assertEqual((clip["width"], clip["height"]), (1280, 978), "The picture as it was, and a bar for the words.")
         self.assertEqual(videos.clip_problems(self.site), [])
 
-        def dark_share(second, part):
-            """How much of the picture's box is black at a second of the clip."""
-            data = videos.run(["ffmpeg", "-loglevel", "error", "-ss", str(second), "-i", videos.clip_file(self.site, "your-first-note", "ipad", "mp4"),
-                               "-frames:v", "1", "-vf", f"crop={part},format=gray", "-f", "rawvideo", "-"])
-            return sum(value < 30 for value in data) / len(data)
         # Half as close again: the box takes 1.5 × 1.5 times the room.
-        picture = "1280:882:0:0"
-        self.assertAlmostEqual(dark_share(1.9, picture) / dark_share(5, picture), 2.25, delta=0.2)
+        self.assertAlmostEqual(self.dark_share(1.9) / self.dark_share(5), 2.25, delta=0.2)
         words = [videos.run(["ffmpeg", "-loglevel", "error", "-ss", str(second), "-i", videos.clip_file(self.site, "your-first-note", "ipad", "mp4"),
                              "-frames:v", "1", "-vf", "crop=1280:96:0:882,format=gray", "-f", "rawvideo", "-"]) for second in (0.2, 0.5, 2.5)]
         self.assertTrue(videos.shows_the_same(words[0], words[1]), "The same words stay.")
         self.assertFalse(videos.shows_the_same(words[1], words[2]), "The next step has words of its own.")
+
+    def test_a_clip_that_ends_on_a_tap_ends_with_the_whole_screen(self):
+        # The simulator writes no more pictures once the screen stands still: this recording stops right after the finger lands.
+        record(self.recording, box_x=40, seconds=2)
+        scene = videos.scenes()["your-first-note"]
+        scene["ipad"]["steps"] = [{"wait": 1, "say": "Let's make a note"}, {"tap": {"label": "New"}, "say": "Tap New"}, {"wait": 1}]
+        self.write("Guide/Videos/your-first-note.json", json.dumps(scene))
+        times = os.path.join(self.folder.name, "times.json")
+        with open(times, "w", encoding="utf-8") as handle:
+            json.dump({"width": 1210, "height": 834, "steps": [{"step": 0, "seconds": 0}, {"step": 1, "seconds": 0.9}, {"step": 2, "seconds": 2}],
+                       "touches": [{"step": 1, "seconds": 1.8, "x": 190, "y": 300}]}, handle)
+        videos.make_clip(self.site, "your-first-note", "ipad", self.recording, "a" * 40, times=times)
+        whole = 300 * 200 / (1210 * 834)
+        self.assertAlmostEqual(self.dark_share(1.9) / whole, 2.25, delta=0.2)
+        self.assertAlmostEqual(self.dark_share(videos.read_manifest(self.site)[0]["seconds"] - 0.3) / whole, 1, delta=0.05)
 
     def test_words_longer_than_a_line_are_refused(self):
         scene = videos.scenes()["your-first-note"]

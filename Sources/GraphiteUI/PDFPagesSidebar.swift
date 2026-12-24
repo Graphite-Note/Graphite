@@ -2,7 +2,7 @@
  * File: PDFPagesSidebar.swift
  * ---------------------------
  * Layer: UI
- * Description: The page thumbnails and outline of a PDF, with page selection and page commands, and PDFs dropped
+ * Description: The page thumbnails, outline and highlights of a PDF, with page selection and page commands, and PDFs dropped
  *              between the pages.
  *
  * Authors: Bahey Shalash
@@ -15,9 +15,9 @@ import PDFKit
 import UniformTypeIdentifiers
 import GraphiteApple
 
-/// Page thumbnails with selection and page actions, and the PDF's outline and bookmarks.
+/// Page thumbnails with selection and page actions, the PDF's outline and bookmarks, and its highlights.
 struct PDFPagesSidebar: View {
-    private enum Content: Hashable { case pages, outline }
+    private enum Content: Hashable { case pages, outline, marks }
     private static let thumbnailSize = CGSize(width: 150, height: 200)
     private static let dragPreviewSize = CGSize(width: 75, height: 100)
     /// The page list's own coordinates, in which a drop's pointer and the rows' frames are compared.
@@ -28,6 +28,8 @@ struct PDFPagesSidebar: View {
     var viewer: PDFSessionViewer? = nil
     let commands: PDFPageCommands
     let renderer: PDFThumbnailRenderer
+    /// Links to the marks, and the notes that hold them.
+    var linkActions: PDFLinkActions?
     /// Called after a page is chosen to read, so a sheet that holds the list can close.
     var didChoosePage: (() -> Void)?
     @State private var content = Content.pages
@@ -46,6 +48,7 @@ struct PDFPagesSidebar: View {
             Picker("Show", selection: $content) {
                 Text("Pages").tag(Content.pages)
                 Text("Outline").tag(Content.outline)
+                Text("Marks").tag(Content.marks)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -53,6 +56,7 @@ struct PDFPagesSidebar: View {
             switch content {
             case .pages: pagesList
             case .outline: outlineList
+            case .marks: PDFTextMarksPanel(session: session, viewer: shownViewer, linkActions: linkActions, didChoose: didChoosePage)
             }
         }
         .background(.background.secondary)

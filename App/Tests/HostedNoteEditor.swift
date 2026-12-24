@@ -5,8 +5,8 @@
  * Description: Opens a note in Live Preview in the hosted workspace and hands tests its text view, its session and its window.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -34,10 +34,11 @@ final class HostedNoteEditor {
 
     var coordinator: NativeMarkdownEditor.Coordinator? { editor.delegate as? NativeMarkdownEditor.Coordinator }
 
-    /// Opens `text` as `Note.md` of a new vault that also holds `otherNotes`, in `viewMode`.
-    static func open(_ text: String, otherNotes: [String: String] = [:], viewMode: NoteViewMode = .livePreview,
+    /// Opens `text` as `Note.md` of a new vault that also holds `otherNotes` and `pictures`, in `viewMode`.
+    static func open(_ text: String, otherNotes: [String: String] = [:], pictures: [String: Data] = [:], viewMode: NoteViewMode = .livePreview,
                      for testCase: XCTestCase) async throws -> HostedNoteEditor {
         let vault = try TemporaryVault.make(prefix: "HostedNote", files: ["Note.md": text].merging(otherNotes) { note, _ in note }, for: testCase)
+        for (name, picture) in pictures { try picture.write(to: vault.root.appendingPathComponent(name)) }
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: vault.root)
         workspace.store = VaultStore(root: vault.root)

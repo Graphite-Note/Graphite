@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Graphite-Note/Importer.git",
       "state" : {
-        "revision" : "ac86b7f259730f6c855f3e50ef27336e94a40340",
-        "version" : "0.5.2"
+        "revision" : "57639791bb93414c185fba369bb5e068a964488f",
+        "version" : "0.9.0"
       }
     },
     {

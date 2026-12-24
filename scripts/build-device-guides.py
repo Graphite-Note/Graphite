@@ -113,6 +113,11 @@ def callout_body(lines):
     return "\n".join(re.sub(r"^> ?", "", line) for line in lines).strip("\n")
 
 
+def labelled(label, body):
+    """The iPhone Duo's steps for one of its displays after their label, on the label's line unless they are a list."""
+    return f"**{label}:**" + ("\n\n" if re.match(r"(\d+\.|[-*]) ", body) else " ") + body
+
+
 def choose_device_callouts(text, device):
     """The text with each group of device callouts replaced by the steps for `device`, as plain text."""
     lines, output, index, in_code = text.split("\n"), [], 0, False
@@ -133,7 +138,7 @@ def choose_device_callouts(text, device):
             if index + 1 < len(lines) and not lines[index] and DEVICE_CALLOUT.match(lines[index + 1]):
                 index += 1
         if device == "duo" and bodies.get("iphone") and bodies.get("ipad") and bodies["iphone"] != bodies["ipad"]:
-            output += ["**Closed:** " + bodies["iphone"], "", "**Open:** " + bodies["ipad"]]
+            output += [labelled("Closed", bodies["iphone"]), "", labelled("Open", bodies["ipad"])]
         elif device == "duo":
             output.append(bodies.get("iphone") or bodies.get("ipad") or LEFT_OUT)
         else:

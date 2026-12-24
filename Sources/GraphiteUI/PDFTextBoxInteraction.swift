@@ -1,3 +1,13 @@
+/**
+ * File: PDFTextBoxInteraction.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: The text boxes of one iPad PDF view, and the page's objects over the ink: drawn, tapped, selected and typed in.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 #if canImport(UIKit)
 import UIKit
 import PDFKit
@@ -114,7 +124,11 @@ final class PDFTextBoxInteraction {
         let objects = PDFPageObjectsOverInkView.objectsOverInk(on: page)
         // As the page has it: a box without a name is given one for typing.
         let editedName = editor.flatMap { editor in editor.step.page.page === page ? (editor.step.after ?? editor.box).name : nil }
+        overlay.objectsOverInkView.toggleTape = { [weak session, weak page] strip in
+            if let page { session?.toggleTape(strip, on: page) }
+        }
         overlay.objectsOverInkView.show(objects, cropBox: page.bounds(for: .cropBox), hiding: editedName)
+        overlay.objectsOverInkView.followTape(session.tapeAnnotations(on: page))
         let objectsView = overlay.objectsOverInkView
         for annotation in page.annotations where PDFPageObjectsOverInkView.drawsKind(of: annotation) {
             let name = annotation.persistentName

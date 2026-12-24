@@ -6,8 +6,8 @@
  *              Templates' paper out of `.obsidian/graphite-templates`.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -33,6 +33,21 @@ final class VaultStoreTemplateLibraryTests: XCTestCase {
         let contents = try await store.templateLibrary(in: folder)
         XCTAssertTrue(contents.templates.isEmpty)
         XCTAssertFalse(contents.isIncomplete)
+    }
+
+    func testAFileThatHasTheFoldersNameIsAnEmptyLibraryAndALockedFolderAFailure() async throws {
+        let (storeWithFile, _) = try makeStore(files: ["Templates": "text"])
+        let contents = try await storeWithFile.templateLibrary(in: try VaultPath("Templates"))
+        XCTAssertTrue(contents.templates.isEmpty)
+
+        let (store, vault) = try makeStore(files: ["Templates/Daily note.md": "# {{date}}"])
+        let folder = vault.location(of: "Templates")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) } // So the vault can be removed.
+        do {
+            _ = try await store.templateLibrary(in: try VaultPath("Templates"))
+            XCTFail("A locked folder read as an empty library.")
+        } catch {}
     }
 
     /// Files put in the folder with Files, the Finder or Obsidian are listed by kind and group; hidden files are not.

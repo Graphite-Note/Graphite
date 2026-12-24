@@ -2,13 +2,13 @@
  * File: NotionAPIImportHostedTests.swift
  * --------------------------------------
  * Layer: Tests
- * Description: Import from Notion through Notion's API inside the app: the token kept in the app's own keychain, a
+ * Description: Import from Another App through Notion's API inside the app: the token kept in the app's own keychain, a
  *              made-up workspace answered without a network imported through the workspace and found by the index,
- *              imported again over the earlier import, and the sheet's API form laid out.
+ *              imported again over the earlier import, and the sheet's forms for Notion's and Airtable's API laid out.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -73,18 +73,18 @@ final class NotionAPIImportHostedTests: XCTestCase {
         return (workspace, vault)
     }
 
-    private func finishedSummary(of workspace: WorkspaceModel) async throws -> NotionImportSummary {
-        try await waitUntil("the Notion import has ended") { if case .finished = workspace.notionImport?.state { true } else { false } }
-        guard case .finished(let summary)? = workspace.notionImport?.state else {
+    private func finishedSummary(of workspace: WorkspaceModel) async throws -> NoteAppImportSummary {
+        try await waitUntil("the Notion import has ended") { if case .finished = workspace.noteAppImport?.state { true } else { false } }
+        guard case .finished(let summary)? = workspace.noteAppImport?.state else {
             XCTFail("The import did not end.")
-            return NotionImportSummary()
+            return NoteAppImportSummary()
         }
-        workspace.endNotionImport()
+        workspace.endNoteAppImport()
         return summary
     }
 
     func testTheTokenIsKeptInTheAppsKeychainAndForgotten() throws {
-        let store = NotionTokenStore(account: "hosted test \(UUID().uuidString)")
+        let store = NoteAppTokenStore.notion(account: "hosted test \(UUID().uuidString)")
         defer { try? store.forgetToken() }
         try store.setToken("ntn_made_up_hosted_token")
         XCTAssertEqual(store.token(), "ntn_made_up_hosted_token")
@@ -124,8 +124,20 @@ final class NotionAPIImportHostedTests: XCTestCase {
         let directory = try VaultPath("Courses"), earlier = try VaultPath("Courses/Notion")
         let form = Form {
             NotionAPIImportForm(directory: directory, earlierImports: [earlier],
-                                start: { _, _, _ in }, tokenStore: NotionTokenStore(account: "hosted layout \(UUID().uuidString)"))
+                                tokenStore: .notion(account: "hosted layout \(UUID().uuidString)"), start: { _, _, _ in })
         }
+        try assertLaysOut(form)
+    }
+
+    func testTheSheetsAirtableFormLaysOutWithItsTokenField() throws {
+        let directory = try VaultPath("Courses")
+        try assertLaysOut(Form {
+            AirtableImportForm(directory: directory, tokenStore: .airtable(account: "hosted layout \(UUID().uuidString)"), start: { _, _ in })
+        })
+    }
+
+    /// Shows a form in a window of its own and checks that its sections have a height.
+    private func assertLaysOut(_ form: some View) throws {
         let controller = UIHostingController(rootView: NavigationStack { form })
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

@@ -5,8 +5,8 @@
  * Description: One page of the welcome tour: its words, its screenshots, and on the last page the buttons to go on.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 04/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -22,6 +22,8 @@ struct WelcomeTourPageView: View {
     /// Set on the last page: its buttons to try the Guide vault and open the Guide (on the iPhone, to choose a vault), and
     /// how a vault's button closes the tour once the vault opens.
     var closeTourForVault: (() -> Void)?
+    /// Where a partly folded display's fold runs down the page, as `WelcomeTourPhonePageLayout.foldFraction` gives it.
+    var foldFraction: Double?
     /// The size of the page's window, which picks the layout and centers a short page.
     @State private var viewportSize = CGSize.zero
 
@@ -34,7 +36,8 @@ struct WelcomeTourPageView: View {
         ScrollView(.vertical) {
             Group {
                 if let phonePage = content.phonePage {
-                    WelcomeTourPhonePageLayout(content: content, picture: phonePage.picture, vaultActions: vaultActions, closeTourForVault: closeTourForVault)
+                    WelcomeTourPhonePageLayout(content: content, picture: phonePage.picture, vaultActions: vaultActions,
+                                               closeTourForVault: closeTourForVault, pageSize: viewportSize, foldFraction: foldFraction)
                 } else if isWide && !content.screenshots.isEmpty {
                     HStack(alignment: .center, spacing: 40) {
                         words.frame(maxWidth: 400)
@@ -52,8 +55,8 @@ struct WelcomeTourPageView: View {
             }
             .padding(.horizontal, content.phonePage != nil ? WelcomeTourPhonePageLayout.sideMargin : isWide ? 48 : 24)
             // Clear of Skip, at the top of the screen; a phone's Skip has a row of its own above the page.
-            .padding(.top, content.phonePage == nil ? 52 : 12)
-            .padding(.bottom, 24)
+            .padding(.top, content.phonePage == nil ? 52 : WelcomeTourPhonePageLayout.topMargin)
+            .padding(.bottom, content.phonePage == nil ? 24 : WelcomeTourPhonePageLayout.bottomMargin)
             .frame(maxWidth: .infinity, minHeight: viewportSize.height)
         }
         .scrollBounceBehavior(.basedOnSize)

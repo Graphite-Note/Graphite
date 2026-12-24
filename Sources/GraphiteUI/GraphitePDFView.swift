@@ -123,6 +123,7 @@ struct GraphitePDFView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: GraphitePDFDisplayView, context: Context) {
+        context.coordinator.stickers = context.environment.stickers
         context.coordinator.hiddenViews = isEmbedded ? nil : hiddenViews
         context.coordinator.pageAnalysis?.update(analysesEveryPDF: analysesEveryPDF)
         context.coordinator.beginInteraction = beginInteraction
@@ -250,6 +251,7 @@ struct GraphitePDFView: NSViewRepresentable {
         if let markupInteraction = context.coordinator.markupInteraction {
             markupInteraction.input = input
             markupInteraction.linkActions = linkActions
+            markupInteraction.stickers = context.environment.stickers
             (view as? GraphiteMacPDFView)?.pictureDrops?.sectionLinks = linkActions?.sectionLinks
             context.coordinator.linkClicks?.sectionLinks = linkActions?.sectionLinks
             if markupInteraction.toolbar !== context.environment.pdfMarkupToolbar { markupInteraction.toolbar = context.environment.pdfMarkupToolbar }

@@ -5,8 +5,8 @@
  * Description: A base in its tab or inside a note: the toolbar, the banners and the selected view.
  *
  * Authors: Bahey Shalash
- * Version: 0.26
- * Date: 21/12/2026
+ * Version: 0.27
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -469,13 +469,17 @@ struct BaseContainerView: View {
             BaseStarterView(model: model, controls: controls, vaultChoices: model.vaultChoices(services: noteServices))
         } else if let view = model.selectedView, case .unsupported(let typeName) = view.type {
             pluginTypeContent(view: view, typeName: typeName)
-        } else if let result = model.result, result.view.id == model.selectedView?.id {
-            // A map and a calendar are drawn without results: the place or the days still show.
-            if result.rows.isEmpty && result.view.type != .map && result.view.type != .calendar {
-                BaseNoResultsView(model: model, result: result, editFilters: editFilters)
-            } else {
-                resultView(result)
+        } else if let result = model.result, result.view.id == model.selectedView?.id || model.isLoading {
+            // A map and a calendar are drawn without results: the place or the days still show. The rows of the view just
+            // left take no touch while the chosen one's are read.
+            Group {
+                if result.rows.isEmpty && result.view.type != .map && result.view.type != .calendar {
+                    BaseNoResultsView(model: model, result: result, editFilters: editFilters)
+                } else {
+                    resultView(result)
+                }
             }
+            .allowsHitTesting(result.view.id == model.selectedView?.id)
         } else if model.isLoading || model.definition == nil {
             // Inside a note, the placeholder's height is not reported as the base's: the
             // text would shrink around it and grow again by its rows seconds later.
@@ -809,14 +813,17 @@ struct BaseToolbar: View {
         }
     }
 
-    /// A narrow toolbar (a base inside a note on iPhone) drops the noun rather than cut it.
-    private var countLabel: some View {
-        ViewThatFits(in: .horizontal) { Text(countText(showsNoun: true)); Text(countText(showsNoun: false)) }
-            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
-            // The digits roll to the new count, as another view or a filter changes it.
-            .contentTransition(.numericText())
-            .animation(GraphiteMotion.animation(for: .control), value: countText(showsNoun: true))
-            .accessibilityLabel(countText(showsNoun: true))
+    /// A narrow toolbar (a base inside a note on iPhone) drops the noun rather than cut it. The first count is written as
+    /// it is; only a count that changes rolls.
+    @ViewBuilder private var countLabel: some View {
+        if model.result != nil {
+            ViewThatFits(in: .horizontal) { Text(countText(showsNoun: true)); Text(countText(showsNoun: false)) }
+                .font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                // The digits roll to the new count, as another view or a filter changes it.
+                .contentTransition(.numericText())
+                .animation(GraphiteMotion.animation(for: .control), value: countText(showsNoun: true))
+                .accessibilityLabel(countText(showsNoun: true))
+        }
     }
 
     private func countText(showsNoun: Bool) -> String {

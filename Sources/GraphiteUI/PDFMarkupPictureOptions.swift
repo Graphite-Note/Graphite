@@ -2,23 +2,29 @@
  * File: PDFMarkupPictureOptions.swift
  * -----------------------------------
  * Layer: UI
- * Description: The Images tool's choice in the Mac's markup row: Add Image, which places an image file chosen in the
- *              open panel on the page in view.
+ * Description: The Images tool's choices in the Mac's markup row: Add Image, which places an image file chosen in the
+ *              open panel on the page in view, and Sticker…, which places a sticker of the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
 import SwiftUI
 import UniformTypeIdentifiers
+import GraphiteCore
 
-/// Add Image, shown in the markup row while the Images tool is chosen. Pictures can also be
+/// Add Image and Sticker…, shown in the markup row while the Images tool is chosen. Pictures can also be
 /// dropped onto a page from the Finder, Photos, Mail or Safari with any tool.
 struct PDFMarkupPictureOptions: View {
     let toolbar: PDFMarkupToolbar
     @State private var isChoosingFile = false
+    @State private var isChoosingSticker = false
+    @Environment(\.stickers) private var stickers
+
+    /// The popover's size: four stickers wide.
+    private static let stickerGridSize = CGSize(width: 420, height: 320)
 
     var body: some View {
         Button { isChoosingFile = true } label: {
@@ -31,6 +37,21 @@ struct PDFMarkupPictureOptions: View {
             guard case .success(let location) = chosenFile else { return }
             toolbar.addPicture(fromFileAt: location)
         }
+        if let stickers { stickerButton(for: stickers) }
+    }
+
+    private func stickerButton(for stickers: StickerCollection) -> some View {
+        Button { isChoosingSticker = true } label: { Label("Sticker…", systemImage: StickerGrid.symbolName).labelStyle(.titleAndIcon) }
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .help("Place a sticker on the page in view")
+            .popover(isPresented: $isChoosingSticker, arrowEdge: .bottom) {
+                StickerGrid(stickers: stickers) { sticker in
+                    isChoosingSticker = false
+                    if let location = stickers.take(sticker) { toolbar.addPicture(fromFileAt: location) }
+                }
+                .frame(width: Self.stickerGridSize.width, height: Self.stickerGridSize.height)
+            }
     }
 }
 #endif

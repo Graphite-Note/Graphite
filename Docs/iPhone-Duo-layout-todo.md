@@ -43,6 +43,21 @@ Issue: [#284](https://github.com/Graphite-Note/Graphite/issues/284)
 - [ ] Partly folded like a book: a notice banner beside the fold, seen on the Duo's inner display. Their placement is built (section 1) and its policy pinned by `DisplayFoldLayoutTests`; seeing them needs a vault whose plugins are allowed (the release vault's test plugin has a "Say hello" command that shows a notice). The Read Aloud player was part of this item until it left the app on 2026-12-22.
   Checked 2026-12-19 with a made-up fold, not the real pose: the simulator panel, whose posture control is the only way to half-open the Duo simulator's hinge, could not be attached to a new Duo simulator, so the item stays open. On the Duo simulator (iOS 27.2, its own runtime), the hosted test `DisplayFoldOverlaysHostedTests` draws the real notice banner and Read Aloud floating player over a document of the inner display's size held like a book (951 by 669 points). A fold down its middle stands in for the system's division (`standInDisplayFoldDivisions`), and Read Aloud prepares a note without playing it, so nothing is spoken. Flat, the banner sits at the top centre and the player at the bottom centre, both across the middle. Folded, nothing is drawn on the fold's band, and both move to one side with the player at its full width (360 points). That check found a fault: a fold leaving 455 points before it and 456 after sent both overlays to the trailing side, so on a display an odd number of points wide, a point of rounding chose the side. `DisplayFoldLayout.largestUndividedRegion` now counts sides within two points of each other as equal and gives the leading one (`DisplayFoldLayoutTests.testSidesAPointApartGiveTheLeadingOne`). Left: the same look at the simulator's real half-open pose, through the simulator panel's posture control, with a notice raised (delete a file in a vault in the app's Documents, which has no system trash).
 
+## 4. The welcome tour
+
+Issue: [#539](https://github.com/Graphite-Note/Graphite/issues/539)
+
+Request (2026-12-24): the welcome pages adapted to the Duo, one page seen at a time. In the Duo simulator the next page's first letters stood under the clock beside the page, and on the closed display each page was cut at the footer.
+
+- [x] One page at a time: the pages end at the safe area, so nothing of the next page is drawn in the strip the system keeps at the side, at rest or during a swipe.
+- [x] The closed display shows each of the four pages whole at the standard text size: the picture gives up the height the words need, and the last page has its symbol beside its title.
+- [x] The open display shows a page in two columns, the picture beside the words and, on the last page, the words beside the three choices. Partly folded, the room between the columns is on the fold. Held upright it stays one column.
+- [x] In the open display's sidebar the names under the panel icons stand apart: "Properties" and "Bookmarks" touched, since the five tabs were equally wide. Each tab is now at least as wide as its name and 2 points on each side, and the others share the rest (`FileListPhoneTabLayout.tabWidths`); a horizontal stack pushed "Calendar" over the row's end (seen in Graphite 2026-12-24). Found while reading the guide; the row was seen in the Duo simulator in the same small app, 288 points wide.
+- [x] The tour started with Take the Tour stays open, on its page, when the device is unfolded. The welcome screen presented it and is made anew for the inner display, which closed it; the window presents it now, as it does on a first launch (`FirstLaunchWelcomeTour`, `WorkspaceModel.isWelcomeTourAskedFor`). The pages keep the page in view at their new width (`WelcomeTour.keepPageAcrossResize`): unfolded on the last page, the dots stood there and the picture at the page before.
+- [x] With no vault open, the inner display shows the welcome screen alone, not beside a sidebar that says to open a vault; the sidebar comes with the vault (`GraphiteRootView.sidebarPresentation`). Seen 2026-12-24: the split view shows its sidebar again in the same update as the device is unfolded, so it is folded once more after it (`LibraryModeSidebarVisibility`), which also holds in Library mode. With the sidebar opened by hand, the welcome screen's cards keep 20 points from it (`centredInEmptyWindow`).
+
+Done 2026-12-24: built as described above. Tests, all passing: `WelcomeTourPhoneLayoutTests`, `SidebarAcrossTurnTests.testAPhoneShowsItsWelcomeScreenWithoutTheSidebar`, `FileListPhoneTests.testTabsAreAsWideAsTheirNamesAndOtherwiseEven`, and hosted on an iPad simulator `WelcomeTourDuoLayoutHostedTests` (4) and `WelcomeTourPhoneLayoutHostedTests` (2). Seen in Graphite in the iPhone Duo simulator (iOS 27.2) as a first launch: the four pages closed; pages 2, 3 and 4 unfolded; page 4 half open and closed again; Take the Tour unfolded on page 3; the welcome screen alone on the open display and beside a sidebar opened by hand; the sidebar coming with a new vault. The device held upright was looked at only in a small app with the tour's own views, not in Graphite.
+
 ## 5. Bars on the side
 
 Issue: [#541](https://github.com/Graphite-Note/Graphite/issues/541)
@@ -88,7 +103,9 @@ Issue: [#542](https://github.com/Graphite-Note/Graphite/issues/542)
 What the study found: opening the device while typing in a note closed the keyboard and lost the cursor, and text typed in Find was gone. The note's title was set through two branches, one per width, so SwiftUI made the whole document again when the width changed; Find had one branch per width too.
 
 - [x] The keyboard and the cursor stay in a note when the device opens or closes.
-  Done 2026-12-24: `DocumentTitle` sets the title from behind the document. Hosted test: `DeviceOpenedWhileTypingHostedTests`.
+  Done 2026-12-24: `DocumentTitle` sets the title from behind the document. UIKit ends the typing as the note's view moves to the other display's column, before or after the view has its new width, and the note takes the keyboard back (`TypingBeforeAMove`). Hosted test: `DeviceOpenedWhileTypingHostedTests`, four times in a row on the Duo.
+- [x] A note that was in front stays in front when the device is opened upright. The split view showed its sidebar by itself there, over the note.
+  Done 2026-12-24: `GraphiteRootView.keepNoteInFrontOfFiles`. Hosted test: `DeviceOpenedWhileTypingHostedTests`. Not looked at in the simulator.
 - [x] The text typed in Find stays when the device opens or closes, and `>` lists the commands on both displays.
   Done 2026-12-24: hosted test: `DeviceOpenedWhileTypingHostedTests`.
 
@@ -167,6 +184,8 @@ Decisions:
   Done 2026-12-24: Seen in the iPhone Duo simulator (iOS 27.2).
 - [x] A note, and a canvas's board, reach the bottom of the open display, as on the closed one; the board's color goes on under the bars. Where a bar stands at the bottom, as on every other iPhone, the board ends above it.
   Done 2026-12-24: Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] A note starts right below the closed display's status bar and stays where it is as the keyboard rises. The bar's 24 points and the home indicator's 34 counted twice: once from Graphite and once from UIKit, which also left 34 points too many below a note on every iPhone.
+  Done 2026-12-24: `MarkdownTextView.insetAdjustment`. Hosted test, failing before on the Duo: `NoteMotionPhoneHostedTests.testAShortNoteStaysWhereItIsAsTheKeyboardRises`. Not looked at in the simulator.
 - [x] The words under the title of the upright display are whole ("201 words"), not cut short.
   Done 2026-12-24: Seen in the iPhone Duo simulator (iOS 27.2).
 - [x] Two notes on the two halves: the divider on the fold and down to the bottom edge, no sidebar beside them, whole tab titles, and each drawing at its own line after folding.

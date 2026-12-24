@@ -83,7 +83,8 @@ enum GettingStartedStep: String, CaseIterable, Sendable {
         let tap = screen.device == .mac ? "Click" : "Tap"
         switch self {
         case .reading where screen.barsStandOnSide:
-            return "The button with this symbol, beside the note, has its three views. Choose Reading for a finished page, whose links, checkboxes and pictures answer a tap."
+            return "The button with this symbol, beside the note, has its three views. "
+                + "Choose Reading for a finished page, whose links, checkboxes and pictures answer a tap."
         case .livePreview where screen.barsStandOnSide: return "Choose Live Preview to write. Formatting shows as you type."
         case .source where screen.barsStandOnSide: return "Choose Source to see the note’s plain text, with every mark that formats it."
         case .reading: return "\(tap) the book to read the note as a finished page. Links, checkboxes and pictures answer a \(tap.lowercased())."

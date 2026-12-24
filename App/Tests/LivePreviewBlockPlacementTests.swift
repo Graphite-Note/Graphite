@@ -137,6 +137,36 @@ final class LivePreviewBlockPlacementTests: XCTestCase {
         XCTAssertEqual(frontmatterStyle?.maximumLineHeight, 0.01, "The YAML is shown in place of the properties.")
     }
 
+    private static let tableBetweenParagraphs = (1...12).map { number in "Paragraph \(number) before the table." }.joined(separator: "\n\n")
+        + "\n\n| Year | Rate |\n| --- | --- |\n" + (1...8).map { row in "| \(2010 + row) | \(row).0 |\n" }.joined() + "\n"
+        + (1...60).map { number in "Paragraph \(number) after the table." }.joined(separator: "\n\n")
+
+    /// Scrolled past before its view had settled, a table took its real height as it came back from above, and every line
+    /// under it jumped by the difference while the note was being scrolled (#269).
+    func testATableHalfAboveTheScreenTakesItsHeightWithoutMovingTheTextUnderIt() async throws {
+        let (_, editor) = try await openNote(Self.tableBetweenParagraphs)
+        try await waitForPlacementToSettle(in: editor)
+        let coordinator = try XCTUnwrap(editor.delegate as? NativeMarkdownEditor.Coordinator)
+        let entry = try XCTUnwrap(coordinator.styling.textState.blockEntries.first)
+        let lineBelow = (editor.text as NSString).range(of: "Paragraph 1 after the table.").location
+        func distanceBelowTop() throws -> CGFloat {
+            try XCTUnwrap(lineFrame(atCharacter: lineBelow, in: editor)).minY - editor.bounds.minY
+        }
+        let place = editor.adjustedContentInset.top + 120
+        editor.setContentOffset(CGPoint(x: 0, y: editor.contentOffset.y + (try distanceBelowTop()) - place), animated: false)
+        try await waitForPlacementToSettle(in: editor)
+        let before = try distanceBelowTop()
+        XCTAssertEqual(before, place, accuracy: 30, "The table's end is on the screen.")
+        let height = try XCTUnwrap(blockViews(in: editor).first).frame.height
+
+        for change in [72.0, -40.0] {
+            coordinator.styling.renderedBlocks.markViewSettled(forBlockWithKey: entry.key)
+            coordinator.styling.reserveMeasuredHeight(height + change, forBlockWithKey: entry.key, isFrontmatter: false, in: editor)
+            editor.layoutIfNeeded()
+            XCTAssertEqual(try distanceBelowTop(), before, accuracy: 1, "The table's height changed by \(change) points.")
+        }
+    }
+
     /// A drawing between two lines of text, as a note with sketches has them.
     private static let drawingNote = "Text before the drawing.\n\n![[Diagram.png]]\n\nText after the drawing.\n"
 

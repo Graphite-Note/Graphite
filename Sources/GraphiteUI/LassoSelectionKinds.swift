@@ -2,19 +2,20 @@
  * File: LassoSelectionKinds.swift
  * -------------------------------
  * Layer: UI
- * Description: What Graphite's lasso takes: handwriting, images and text boxes, each switched on or off in the
- *              Lasso panel and kept on the device.
+ * Description: What Graphite's lasso takes: handwriting (with a PDF page's shapes), images and text boxes, each
+ *              switched on or off in the Lasso panel and kept on the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
 
 /// The kinds of things Graphite's lasso takes, switched in the Lasso panel's "Included in
-/// Selection" and in the floating palette's menu (Docs/Lasso-todo.md section 2). Shapes and
-/// equations are ink strokes and come with handwriting. Kept between launches, for every canvas.
+/// Selection" and in the floating palette's menu (Docs/Lasso-todo.md section 2). Equations are
+/// ink strokes and come with handwriting, and so does a PDF page's shape, most often a stroke
+/// held into it. Kept between launches, for every canvas.
 /// At least one kind is always on.
 struct LassoSelectionKinds: OptionSet, Hashable {
     let rawValue: Int
@@ -27,6 +28,8 @@ struct LassoSelectionKinds: OptionSet, Hashable {
     static let preferenceKey = "GraphiteLassoSelectionKinds"
     /// What starts the identifier of a text box among the lasso's pictures on a PDF page.
     static let textBoxIdentifierPrefix = "graphite-text-box:"
+    /// What starts the identifier of a page shape among them.
+    static let shapeIdentifierPrefix = "graphite-shape:"
 
     /// One switch of the panel.
     enum Kind: CaseIterable, Identifiable {
@@ -71,9 +74,10 @@ struct LassoSelectionKinds: OptionSet, Hashable {
     }
 
     /// Whether the lasso takes the picture with this identifier: a text box when text boxes
-    /// are on, any other picture when images are.
+    /// are on, a page shape when handwriting is, any other picture when images are.
     func takesPicture(identifiedAs identifier: String) -> Bool {
-        contains(identifier.hasPrefix(Self.textBoxIdentifierPrefix) ? .textBoxes : .images)
+        if identifier.hasPrefix(Self.shapeIdentifierPrefix) { return contains(.handwriting) }
+        return contains(identifier.hasPrefix(Self.textBoxIdentifierPrefix) ? .textBoxes : .images)
     }
 
     /// The kinds kept in `defaults`, without any this build does not know; every kind when

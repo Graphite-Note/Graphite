@@ -62,6 +62,25 @@ final class PencilModesHostedTests: XCTestCase {
         XCTAssertFalse(titlesWithAFavoriteInUse.contains("Add to Favorite Colors"), "A color in the list is not added again")
     }
 
+    /// With the palette on PencilKit's lasso, Select Ink looked chosen while PencilKit's lasso went on selecting, as it takes
+    /// touches also while drawing is off.
+    func testSelectInkTakesTheCanvasFromTheSystemsLasso() throws {
+        let toolPicker = PencilToolPalette.makeToolPicker()
+        toolPicker.stateAutosaveName = nil
+        let canvas = HistoryCanvasView()
+        let systemLasso = try XCTUnwrap(toolPicker.toolItems.first { item in item is PKToolPickerLassoItem })
+        toolPicker.selectedToolItemIdentifier = systemLasso.identifier
+        canvas.takeTool(from: toolPicker, fixedTool: nil)
+        defer { canvas.stopFollowing(toolPicker) }
+        XCTAssertTrue(canvas.tool is PKLassoTool)
+        canvas.selectsInk = true
+        XCTAssertFalse(canvas.tool is PKLassoTool, "Graphite's lasso has the canvas alone")
+        canvas.retakeChosenTool()
+        XCTAssertFalse(canvas.tool is PKLassoTool, "also when the canvas takes the palette's tool again")
+        canvas.selectsInk = false
+        XCTAssertTrue(canvas.tool is PKLassoTool, "The palette's tool is back once Select Ink is put away")
+    }
+
     /// Adding the palette's color stores it where Settings › Colors and the bar read the favorite colors.
     func testAddingThePalettesColorStoresItWithTheFavoriteColors() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "PencilModesHostedTests-\(UUID().uuidString)"))

@@ -45,11 +45,18 @@ final class DeviceOpenedWhileTypingHostedTests: SettingsHostedTestCase {
         for widthClass in [UIUserInterfaceSizeClass.regular, .compact] {
             controller.traitOverrides.horizontalSizeClass = widthClass
             let name = widthClass == .regular ? "opened" : "closed again"
-            // UIKit ends the typing while it moves the note to its other column, and the note takes the keyboard back
-            // (`TypingBeforeAMove`).
-            try await waitUntil("\(name): the note has the keyboard", timeoutSeconds: 5) { editor.isFirstResponder && editor.window != nil }
-            try await expectThroughout(seconds: 1, "\(name): the note keeps the keyboard") { editor.isFirstResponder && editor.window != nil }
+            // UIKit ends the typing for a moment, some time after the change, while it moves the note to its other column, and
+            // the note takes the keyboard back (`TypingBeforeAMove`).
+            var hasTypedSince: ContinuousClock.Instant?
+            try await waitUntil("\(name): the note has the keyboard, and keeps it for a second", timeoutSeconds: 8) {
+                guard editor.isFirstResponder, editor.window != nil else { hasTypedSince = nil; return false }
+                let start = hasTypedSince ?? ContinuousClock.now
+                hasTypedSince = start
+                return ContinuousClock.now - start > .seconds(1)
+            }
             XCTAssertTrue(noteTextView(in: controller.view) === editor, "\(name): the same editor shows the note")
+            let touched = window?.hitTest(editor.convert(CGPoint(x: editor.bounds.minX + 60, y: editor.bounds.minY + 200), to: nil), with: nil)
+            XCTAssertTrue(touched?.isDescendant(of: editor) == true, "\(name): the files lie over the note: \(String(describing: touched))")
             XCTAssertEqual(editor.selectedRange, NSRange(location: 14, length: 0), "\(name): the cursor is where it was")
         }
     }
@@ -67,28 +74,41 @@ final class DeviceOpenedWhileTypingHostedTests: SettingsHostedTestCase {
 
     func testTypingGoesOnOnlyAfterAMoveToTheOtherDisplay() {
         var typing = TypingBeforeAMove()
-        XCTAssertFalse(typing.goesOn(at: 100, width: .compact), "Nothing was typed.")
-        typing.typingEnded(at: 100, width: .regular)
-        XCTAssertTrue(typing.goesOn(at: 100.4, width: .compact), "The device was closed.")
-        XCTAssertFalse(typing.goesOn(at: 100.4, width: .regular), "A tab chosen again keeps its width.")
-        XCTAssertFalse(typing.goesOn(at: 100 + TypingBeforeAMove.longestMove, width: .compact), "Closed long after the typing ended.")
+        typing.widthIs(.regular, at: 90)
+        XCTAssertFalse(typing.goesOn(at: 90), "Nothing was typed.")
+        typing.typingEnded(at: 100)
+        XCTAssertFalse(typing.goesOn(at: 100.4), "A tab chosen again keeps its width.")
+        typing.widthIs(.unspecified, at: 100.1)
+        typing.widthIs(.regular, at: 100.2)
+        XCTAssertFalse(typing.goesOn(at: 100.4), "Out of the window and back is no change of width.")
+        typing.widthIs(.compact, at: 100.3)
+        XCTAssertTrue(typing.goesOn(at: 100.4), "The device was closed, and the typing ended before the change.")
+        XCTAssertFalse(typing.goesOn(at: 100 + TypingBeforeAMove.longestMove), "Long after the typing ended.")
+        typing.widthIs(.regular, at: 200)
+        typing.typingEnded(at: 200.1)
+        XCTAssertTrue(typing.goesOn(at: 200.3), "The device was opened, and the typing ended after the change.")
+        typing.typingEnded(at: 210)
+        XCTAssertFalse(typing.goesOn(at: 210.1), "Opened long before the typing ended.")
     }
 
     func testFindKeepsTheTextTypedInIt() async throws {
         guard isPhone else { return } // The iPad's Find is another one at each width.
         let controller = try await openNote()
         await follow(try await element(in: controller, "Find Note in the note's bar") { object in object.accessibilityLabel == "Find Note" })
-        func field() -> UITextField? { textFields(in: controller.view).first { field in field.isFirstResponder } }
-        try await waitUntil("Find has the keyboard", timeoutSeconds: 10) { field() != nil }
+        // A phone's Find is a text view, for its Return key (`PaletteQueryField`).
+        func field() -> UITextView? { textViews(in: controller.view).first { view in !(view is MarkdownTextView) } }
+        try await waitUntil("Find has the keyboard", timeoutSeconds: 10) { field()?.isFirstResponder == true }
         field()?.insertText("matr")
         for widthClass in [UIUserInterfaceSizeClass.regular, .compact] {
             controller.traitOverrides.horizontalSizeClass = widthClass
             let name = widthClass == .regular ? "opened" : "closed again"
-            try await waitUntil("\(name): Find holds what was typed", timeoutSeconds: 5) {
-                self.textFields(in: controller.view).contains { field in field.text == "matr" }
-            }
-            try await waitUntil("\(name): Find has the keyboard", timeoutSeconds: 5) { field()?.text == "matr" }
+            try await waitUntil("\(name): Find holds what was typed", timeoutSeconds: 5) { field()?.text == "matr" }
+            try await waitUntil("\(name): Find has the keyboard", timeoutSeconds: 5) { field()?.isFirstResponder == true }
         }
+    }
+
+    private func textViews(in view: UIView) -> [UITextView] {
+        (view as? UITextView).map { textView in [textView] } ?? view.subviews.flatMap(textViews)
     }
 }
 #endif

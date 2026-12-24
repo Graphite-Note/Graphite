@@ -3,11 +3,12 @@
  * ---------------------------
  * Layer: Apple
  * Description: The /Link annotation over each picture of a note's section on a PDF page, kept in step with its
- *              picture, so every PDF reader follows it to the section.
+ *              picture, so every PDF reader follows it to the section, and the links of pages given a moved note's new
+ *              place.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/11/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -72,15 +73,22 @@ extension PDFPageManager {
         }
     }
 
-    /// The edits that give each section picture of the document the address `rewrite` returns
-    /// for its own; none for a picture `rewrite` leaves as it is (nil). The pictures keep
-    /// everything else, so the edits change only where they link.
+    /// The edits that give each section picture of the document, each text box whose text links to a note, and each page's
+    /// link to a recording its ink was written during, the address `rewrite` returns for its own; none for one `rewrite` leaves as it is (nil). They keep everything else, so the
+    /// edits change only where they link, and the name of a note written out as the link's text (New Linked Note).
     public static func sectionLinkEdits(in document: PDFDocument, rewriting rewrite: (String) -> String?) -> [PDFEdit] {
         var edits: [PDFEdit] = []
         for pageIndex in 0..<document.pageCount {
-            guard let page = document.page(at: pageIndex), page.annotations.contains(where: { annotation in sectionLinkAddress(of: annotation) != nil }) else {
-                continue
+            guard let page = document.page(at: pageIndex) else { continue }
+            let annotations = page.annotations
+            if annotations.contains(where: { annotation in annotation.value(forAnnotationKey: textBoxLinkOwnerKey) != nil }) {
+                for textBox in textBoxes(on: page) {
+                    let relinked = textBox.relinked(rewriting: rewrite)
+                    if relinked != textBox { edits.append(.replaceTextBox(textBox.reference(onPageAt: pageIndex), with: relinked)) }
+                }
             }
+            edits += inkRecordingEdits(forPageAt: pageIndex, annotations: annotations, rewriting: rewrite)
+            guard annotations.contains(where: { annotation in sectionLinkAddress(of: annotation) != nil }) else { continue }
             for picture in pictures(on: page) {
                 guard let address = picture.sectionLinkAddress, let newAddress = rewrite(address), newAddress != address else { continue }
                 var relinked = picture
@@ -100,5 +108,27 @@ extension PDFPageManager {
         link.setPersistentName(ownerName + "-section-link")
         link.setValue(ownerName, forAnnotationKey: sectionLinkOwnerKey)
         return link
+    }
+}
+
+extension PDFTextBox {
+    /// The box with the addresses its text links to replaced by what `rewrite` returns for them; nil leaves one as it is.
+    /// Text that is the linked note's name becomes its new name.
+    public func relinked(rewriting rewrite: (String) -> String?) -> PDFTextBox {
+        var changedText = false
+        let relinkedRuns = runs.map { run in
+            guard let link = run.attributes.link, let newAddress = rewrite(link.absoluteString), let newLink = URL(string: newAddress),
+                  newLink != link else { return run }
+            var attributes = run.attributes
+            attributes.link = newLink
+            guard let formerNote = SectionLink(openingURL: link), let note = SectionLink(openingURL: newLink), run.text == formerNote.title,
+                  note.title != formerNote.title else { return PDFTextRun(text: run.text, attributes: attributes) }
+            changedText = true
+            return PDFTextRun(text: note.title, attributes: attributes)
+        }
+        guard relinkedRuns != runs else { return self }
+        var relinked = self
+        relinked.runs = relinkedRuns
+        return changedText ? PDFTextBoxLayout.fitted(relinked) : relinked
     }
 }

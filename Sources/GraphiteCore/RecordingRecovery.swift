@@ -1,3 +1,15 @@
+/**
+ * File: RecordingRecovery.swift
+ * -----------------------------
+ * Layer: Core
+ * Description: Recordings kept until they are in the vault: where each belongs, when it was recorded, and the folder
+ *              they wait in.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.3
+ * Date: 23/12/2026
+ */
+
 import Foundation
 
 /// Where a recording belongs, written beside its audio or video when it starts, so a
@@ -11,12 +23,23 @@ public struct RecordingRecoveryManifest: Codable, Equatable, Sendable {
     /// The note the recording was started from.
     public var notePath: String?
     public var startedAt: Date
+    /// The stretches of the clock recorded so far; nil in a manifest from before they were kept.
+    public var stretches: RecordingStretches?
+    /// The vault paths of the PDFs written on while it was recorded, each once: their pages are given the recording once
+    /// it is saved. Nil until there is one.
+    public var writtenPDFPaths: [String]?
+    /// The same of the drawings. A list of its own, as a drawing can be a PDF file too. Nil until there is one.
+    public var writtenDrawingPaths: [String]?
 
-    public init(vaultIdentifier: UUID?, destinationPath: String, notePath: String?, startedAt: Date) {
+    public init(vaultIdentifier: UUID?, destinationPath: String, notePath: String?, startedAt: Date,
+                stretches: RecordingStretches? = nil, writtenPDFPaths: [String]? = nil, writtenDrawingPaths: [String]? = nil) {
         self.vaultIdentifier = vaultIdentifier
         self.destinationPath = destinationPath
         self.notePath = notePath
         self.startedAt = startedAt
+        self.stretches = stretches
+        self.writtenPDFPaths = writtenPDFPaths
+        self.writtenDrawingPaths = writtenDrawingPaths
     }
 }
 
@@ -68,6 +91,15 @@ public enum RecordingRecoveryFolder {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(manifest).write(to: manifestLocation(for: mediaLocation), options: .atomic)
+    }
+
+    /// Writes the manifest of a recording under way again. Its recording may be saved or discarded meanwhile, which removes
+    /// the recording first and the manifest after it: a manifest written between the two, or after, is not left behind.
+    public static func rewrite(_ manifest: RecordingRecoveryManifest, for mediaLocation: URL) throws {
+        guard FileManager.default.fileExists(atPath: mediaLocation.path) else { return }
+        try write(manifest, for: mediaLocation)
+        guard !FileManager.default.fileExists(atPath: mediaLocation.path) else { return }
+        try FileManager.default.removeItem(at: manifestLocation(for: mediaLocation))
     }
 
     public static func manifest(for mediaLocation: URL) -> RecordingRecoveryManifest? {

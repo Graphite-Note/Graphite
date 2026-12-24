@@ -49,10 +49,18 @@ final class PDFThumbnailRenderer {
     private var cacheKeys: [PDFThumbnailCacheKey.Identity: PDFThumbnailCacheKey] = [:]
     private let contentRenderer = PDFPageContentRenderer()
     /// Draws the combined ink groups of densely written pages (`PDFCombinedInkGroup`) at the thumbnail's size.
-    private let combinedInkRenderer = PDFPageInkRenderer(clock: LiveApplicationClock())
+    private lazy var combinedInkRenderer = PDFPageInkRenderer(clock: LiveApplicationClock(), turns: inkCopyTurns, purpose: .thumbnail)
+    /// The turns the session came with (`prepare(for:)`).
+    private var inkCopyTurns: PDFInkCopyTurns?
     private weak var mappedDocument: PDFDocument?
     /// The file `mappedDocument` was read from, mapped into memory (see `PDFPageContentSource`).
     private var mappedFileData: NSData?
+
+    /// Gets ready to draw the pages of the session's PDF, as soon as it is open.
+    func prepare(for session: PDFSession) {
+        inkCopyTurns = session.inkCopyTurns
+        prepare(for: session.document)
+    }
 
     /// Maps the file `document` was read from, while it still exists, so page content is
     /// drawn from a separate copy of it. A PDF session reads its file from a private
@@ -92,10 +100,13 @@ final class PDFThumbnailRenderer {
             let combinedInk = await combinedInkPictures(of: page, pixelSize: CGSize(width: contentImage.width, height: contentImage.height))
             if let cached = Self.cache.object(forKey: cacheKey), cached.version == version { return cached.image }
             // The page may have been turned while its content was drawn.
-            image = content.matches(page) ? composite(contentImage, annotationsOf: page, content: content, combinedInk: combinedInk)
-                : render(page, fitting: pointSize, scale: scale)
+            // Uncovering tape is no edit, so the image is kept meanwhile: it shows every strip covering.
+            image = PDFTapeCovering.drawingEveryStripCovering(of: page) {
+                content.matches(page) ? composite(contentImage, annotationsOf: page, content: content, combinedInk: combinedInk)
+                    : render(page, fitting: pointSize, scale: scale)
+            }
         } else {
-            image = render(page, fitting: pointSize, scale: scale)
+            image = PDFTapeCovering.drawingEveryStripCovering(of: page) { render(page, fitting: pointSize, scale: scale) }
         }
         let byteCost = Int(image.size.width * scale * image.size.height * scale * 4)
         cacheKeys[cacheKey.identity] = cacheKey

@@ -5,8 +5,8 @@
  * Description: A PencilKit canvas whose undo history belongs to its document rather than to the canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.39
- * Date: 23/12/2026
+ * Version: 0.41
+ * Date: 24/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -67,13 +67,6 @@ class HistoryCanvasView: PKCanvasView {
     private let emptyInputView = UIView()
     override var inputView: UIView? { emptyInputView }
 
-    /// Whether the canvas or a view inside it, such as the lasso selection, is first responder.
-    var containsFirstResponder: Bool { Self.containsFirstResponder(in: self) }
-
-    private static func containsFirstResponder(in view: UIView) -> Bool {
-        view.isFirstResponder || view.subviews.contains { subview in containsFirstResponder(in: subview) }
-    }
-
     /// Ends what is under way on the canvas, before the undo history reads its drawing: a drag
     /// of the lasso's selection shows the drawing without the strokes it drags, which is not a
     /// drawing any step knows, and the step would fail and leave the history (HUNT-005).
@@ -91,15 +84,6 @@ class HistoryCanvasView: PKCanvasView {
         // PencilKit draws a drawing it is given anew: the page's ink stays shown meanwhile.
         coverUntilRendered()
         self.drawing = drawing
-    }
-
-    /// PencilKit keeps lasso-selected strokes in a view of their own, which would go on
-    /// showing them where they were when the drawing changes under it. Changing the tool
-    /// ends the selection.
-    private func endLassoSelection() {
-        guard let lassoTool = tool as? PKLassoTool else { return }
-        tool = PKInkingTool(.pen)
-        tool = lassoTool
     }
 
     /// Whether the canvas takes its tool from the floating palette.
@@ -120,6 +104,7 @@ class HistoryCanvasView: PKCanvasView {
     /// While the highlighter ignores tilt, the canvas draws with an invisible stand-in and shows the stroke itself (`EvenHighlighter`): PencilKit's
     /// live stroke follows the Pencil's tilt, and changed at the lift into the even one.
     func toolForDrawing(_ chosenTool: PKTool) -> PKTool {
+        if usesGraphiteTool, chosenTool is PKLassoTool { return Self.toolWhileGraphitesIsInUse }
         if let eraser = chosenTool as? PKEraserTool, eraser.eraserType != .vector, zoomScale > 0 {
             return PKEraserTool(eraser.eraserType, width: PixelEraserController.chosenWidth(of: eraser, barTool: fixedTool) * screenPointsPerDrawingPoint)
         }
@@ -234,7 +219,8 @@ class HistoryCanvasView: PKCanvasView {
             pointsWithLaser = newFixedTool.kind == .laser
             placesTextBoxes = newFixedTool.kind == .text
             marksText = newFixedTool.kind == .textHighlighter
-            // The lasso, the laser, the text tool and the text highlighter are Graphite's own;
+            laysTape = newFixedTool.kind == .tape
+            // The lasso, the laser, the text tool, the text highlighter and tape are Graphite's own;
             // PencilKit's tool stays what it was and draws nothing.
             if newFixedTool.kind.drawsInk { drawWith(newFixedTool.tool) } else if hasPixelEraser { pixelEraser.chosenWidth = nil }
             isRulerActive = newFixedTool.isRulerActive
@@ -270,6 +256,7 @@ class HistoryCanvasView: PKCanvasView {
         selectsInk = inkSelection.isOn
         pointsWithLaser = inkSelection.pointsWithLaser
         placesTextBoxes = inkSelection.placesTextBoxes
+        laysTape = inkSelection.laysTape
     }
 
     /// A tool was chosen in the palette this canvas follows: Graphite's tools are put away in
@@ -354,7 +341,11 @@ class HistoryCanvasView: PKCanvasView {
 
     /// Turns PencilKit's drawing off while one of Graphite's own tools has the canvas, and on again after.
     func applyDrawingEnabled() {
-        let usesGraphiteTool = isDrawingSuspended || selectsInk || pointsWithLaser || placesTextBoxes || marksText
+        if usesGraphiteTool {
+            if tool is PKLassoTool { tool = Self.toolWhileGraphitesIsInUse }
+        } else if chosenTool is PKLassoTool, !(tool is PKLassoTool) {
+            retakeChosenTool()
+        }
         let erasesWithGraphite = hasPixelEraser && pixelEraser.erases(whileAnotherToolIsInUse: usesGraphiteTool)
         isDrawingEnabled = !usesGraphiteTool && !erasesWithGraphite
     }
@@ -411,6 +402,11 @@ class HistoryCanvasView: PKCanvasView {
     /// Without it the tool marks nothing.
     var textHighlighterDragged: ((TextHighlighterDrag) -> Void)?
 
+    /// The Tape tool on this canvas, made the first time it is chosen; `laysTape` turns it on (`PDFTapeInteraction`).
+    var tapeTool: TextHighlighterToolController?
+    /// A drag or a tap of the Tape tool, set by the owner of a PDF page's canvas. Without it the tool lays nothing.
+    var tapeDragged: ((TextHighlighterDrag) -> Void)?
+
     /// Scrolling and zooming move the lasso's selection with the drawing; its frame and a
     /// marked area are placed again, at the same size on screen.
     override func layoutSubviews() {
@@ -429,6 +425,16 @@ class HistoryCanvasView: PKCanvasView {
         expect(.isMadeByCanvas)
         self.drawing = drawing
     }
+
+    // MARK: Shapes kept apart from the ink
+
+    /// Whether the shape a held pen stroke shows is kept apart from the ink, as a PDF page keeps it as a shape of its own:
+    /// the stroke then never joins the drawing. A drawing keeps every shape as a stroke.
+    func keepsShapeApart(_ shape: RecognizedShape) -> Bool { false }
+
+    /// Keeps a held stroke's shape apart from the ink, given in the drawing's coordinates with the pen's color and drawn
+    /// width; false when it could not, and the shape becomes a stroke.
+    func keepShapeApart(_ shape: RecognizedShape, color: UIColor, width: CGFloat) -> Bool { false }
 
     // MARK: Shapes
 
@@ -462,6 +468,32 @@ class HistoryCanvasView: PKCanvasView {
     /// discarded, leaves nothing waiting for the next stroke.
     private static let strokeArrivalTime: TimeInterval = 1
 
+    /// A stroke PencilKit was told to discard, for a held shape. It drops a short one, but reports a longer one all the
+    /// same once its recognizer is on again after the lift, and the page then held the rough stroke beside its shape.
+    private struct DiscardedStroke {
+        /// The stroke began before this; the next one, or the shape made of this one, is newer.
+        let discardDate: Date
+        /// When the touch lifted; nil while it is still down.
+        var liftDate: Date?
+    }
+    private var discardedStroke: DiscardedStroke?
+    /// The time of day PencilKit dates its strokes with; a test gives its own.
+    var currentDate: () -> Date = Date.init
+
+    /// What the canvas shows, without the stroke it had PencilKit discard, when PencilKit has reported that one after all.
+    private func drawingWithoutDiscardedStroke() -> PKDrawing {
+        guard let discardedStroke, let newestStroke = drawing.strokes.last else { return drawing }
+        if let liftDate = discardedStroke.liftDate, currentDate().timeIntervalSince(liftDate) > Self.strokeArrivalTime {
+            self.discardedStroke = nil
+            return drawing
+        }
+        guard drawing.strokes.count > drawingBeforeReport.strokes.count, newestStroke.path.creationDate < discardedStroke.discardDate else { return drawing }
+        self.discardedStroke = nil
+        let keptDrawing = PKDrawing(strokes: drawing.strokes.dropLast())
+        showReplacingStrokeJustDrawn(keptDrawing)
+        return keptDrawing
+    }
+
     private func expect(_ stroke: ArrivingStroke) {
         arrivingStroke = stroke
         arrivingStrokeExpiry?.cancel()
@@ -476,7 +508,7 @@ class HistoryCanvasView: PKCanvasView {
     /// stroke, a stroke just drawn is replaced by its shape. The canvas then shows what the
     /// stroke became.
     func drawingAfterShapeRecognition(shapeToolIsOn: Bool) -> PKDrawing {
-        let reportedDrawing = drawing
+        let reportedDrawing = drawingWithoutDiscardedStroke()
         let expectation = arrivingStroke
         arrivingStroke = nil
         arrivingStrokeExpiry?.cancel()
@@ -614,14 +646,26 @@ class HistoryCanvasView: PKCanvasView {
     /// tail, the shape follows the Pencil, and the canvas adds it as a stroke of its own at
     /// the lift. That stroke needs the tool's footprint: with a tool that has not drawn a
     /// stroke yet, moving on goes back to drawing the stroke.
+    ///
+    /// A shape the canvas's owner keeps apart from the ink (`keepsShapeApart`) needs no
+    /// stroke at all: PencilKit's is discarded as soon as the Pencil rests, so the drawing
+    /// never holds it, nothing is left of it after the lift, and Undo takes back one step.
     private enum HeldShape {
         /// `shape` is in the canvas's coordinates, as shown; `drawingShape` is the same shape in the drawing's.
         case overStroke(shape: RecognizedShape, drawingShape: RecognizedShape, heldPoint: CGPoint)
         case dragged(shape: RecognizedShape, heldPoint: CGPoint, draggedPoint: CGPoint, ink: PKInk, footprint: StrokeFootprint)
+        /// A shape the owner keeps apart, stretched once `draggedPoint` is set; `width` is in the drawing's points.
+        case apart(shape: RecognizedShape, heldPoint: CGPoint, draggedPoint: CGPoint?, ink: PKInk, width: CGFloat, footprint: StrokeFootprint?)
     }
     private var heldShape: HeldShape?
-    /// Whether a held shape is being stretched and becomes a stroke at the lift; PencilKit, its own discarded, reports none.
-    var isDraggingHeldShape: Bool { if case .dragged = heldShape { true } else { false } }
+    /// Whether a held shape waits for the lift to be added, with PencilKit's own stroke discarded, so that it reports none:
+    /// one being stretched, or one kept apart from the ink.
+    var isDraggingHeldShape: Bool {
+        switch heldShape {
+        case .dragged, .apart: true
+        case .overStroke, nil: false
+        }
+    }
 
     private lazy var strokeHoldRecognizer: StrokeHoldRecognizer = {
         let recognizer = StrokeHoldRecognizer(target: nil, action: nil)
@@ -653,15 +697,23 @@ class HistoryCanvasView: PKCanvasView {
     /// The touch drawing a stroke has rested. The stroke runs through the points, in the
     /// canvas's own coordinates; when it is a shape, the shape is shown.
     func strokeTouchDidRest(afterStrokeThrough strokePoints: [CGPoint]) {
-        // A shape being dragged stays: the stroke it came from is gone.
-        if case .dragged = heldShape { return }
+        // A shape whose stroke is discarded stays: the stroke it came from is gone.
+        if isDraggingHeldShape { return }
         guard zoomScale > 0, let inkingTool = tool as? PKInkingTool, let heldPoint = strokePoints.last,
               let drawingShape = ShapeRecognizer.recognizeHeldStroke(canvasPoints: strokePoints, zoomScale: Double(zoomScale)) else { return }
         let shape = drawingShape.transformed(scale: Double(zoomScale), rotation: 0, about: .zero)
-        heldShape = .overStroke(shape: shape, drawingShape: drawingShape, heldPoint: heldPoint)
-        // The shape shows instead of the highlighter's stroke, which comes back if the stroke goes on.
-        removeEvenStrokeLayer()
-        showShapePreview(shape, color: shownColor(of: inkingTool.ink), width: Self.drawnWidth(of: inkingTool))
+        let width = Self.drawnWidth(of: inkingTool)
+        // A highlighter's shape stays a stroke: a shape of a page is opaque or evenly faint, not ink the text shows through.
+        if inkingTool.inkType != .marker, keepsShapeApart(drawingShape) {
+            discardStrokeBeingDrawn()
+            heldShape = .apart(shape: shape, heldPoint: heldPoint, draggedPoint: nil, ink: inkingTool.ink, width: width,
+                               footprint: Self.footprint(of: inkingTool))
+        } else {
+            heldShape = .overStroke(shape: shape, drawingShape: drawingShape, heldPoint: heldPoint)
+            // The shape shows instead of the highlighter's stroke, which comes back if the stroke goes on.
+            removeEvenStrokeLayer()
+        }
+        showShapePreview(shape, color: shownColor(of: inkingTool.ink), width: width)
         // Apple Pencil Pro taps when the stroke snaps to its shape.
         shapeHaptics.play(.shapeRecognized, at: heldPoint)
     }
@@ -687,6 +739,11 @@ class HistoryCanvasView: PKCanvasView {
             heldShape = .dragged(shape: shape, heldPoint: heldPoint, draggedPoint: point, ink: ink, footprint: footprint)
             showShapePreview(shape.dragging(from: heldPoint, to: point), color: shownColor(of: ink),
                 width: PencilStrokeSampler.drawnWidth(ofPointSize: footprint.size.width, inkType: ink.inkType))
+        case .apart(let shape, let heldPoint, let draggedPoint, let ink, let width, let footprint):
+            // A resting hand trembles; the shape follows only once the hand has left.
+            guard leftRestingPlace || draggedPoint != nil else { return }
+            heldShape = .apart(shape: shape, heldPoint: heldPoint, draggedPoint: point, ink: ink, width: width, footprint: footprint)
+            showShapePreview(shape.dragging(from: heldPoint, to: point), color: shownColor(of: ink), width: width)
         case nil:
             break
         }
@@ -694,6 +751,7 @@ class HistoryCanvasView: PKCanvasView {
 
     /// The touch drawing a stroke lifted, or was cancelled.
     func strokeTouchDidEnd(wasCancelled: Bool) {
+        discardedStroke?.liftDate = currentDate()
         defer { heldShape = nil; resumeDrawing() }
         switch heldShape {
         case .overStroke(_, let drawingShape, _):
@@ -704,18 +762,41 @@ class HistoryCanvasView: PKCanvasView {
             guard !wasCancelled, zoomScale > 0 else { return }
             // From the canvas's coordinates to the drawing's.
             let drawingShape = shape.dragging(from: heldPoint, to: draggedPoint).transformed(scale: 1 / Double(zoomScale), rotation: 0, about: .zero)
-            let shapeStroke = PencilShapes.shapeStroke(drawingShape, ink: ink, footprint: footprint)
-            expect(.isMadeByCanvas)
-            coverUntilRendered()
-            drawing = PKDrawing(strokes: drawing.strokes + [evenHighlighterStroke(shapeStroke) ?? shapeStroke])
+            appendShapeStroke(drawingShape, ink: ink, footprint: footprint)
+        case .apart(let shape, let heldPoint, let draggedPoint, let ink, let width, let footprint):
+            guard !wasCancelled, zoomScale > 0 else { removeShapePreview(); return }
+            // Without a drag the shape is the recognized one: its end need not be where the Pencil rested.
+            let shownShape = draggedPoint.map { draggedPoint in shape.dragging(from: heldPoint, to: draggedPoint) } ?? shape
+            let drawingShape = shownShape.transformed(scale: 1 / Double(zoomScale), rotation: 0, about: .zero)
+            if keepShapeApart(drawingShape, color: ink.color, width: width) {
+                removeShapePreviewOnceItsShapeShows()
+                return
+            }
+            removeShapePreview()
+            appendShapeStroke(drawingShape, ink: ink, footprint: footprint ?? Self.footprint(drawing: width, inkType: ink.inkType))
         case nil:
             break
         }
     }
 
+    /// Adds a shape, given in the drawing's coordinates, as a stroke of the canvas's own.
+    private func appendShapeStroke(_ drawingShape: RecognizedShape, ink: PKInk, footprint: StrokeFootprint) {
+        let shapeStroke = PencilShapes.shapeStroke(drawingShape, ink: ink, footprint: footprint)
+        expect(.isMadeByCanvas)
+        coverUntilRendered()
+        drawing = PKDrawing(strokes: drawing.strokes + [evenHighlighterStroke(shapeStroke) ?? shapeStroke])
+    }
+
+    /// The footprint of a stroke drawn `width` points wide, for a tool that has not drawn one yet.
+    private static func footprint(drawing width: CGFloat, inkType: PKInkingTool.InkType) -> StrokeFootprint {
+        let size = PencilStrokeSampler.pointSize(forDrawnWidth: width, inkType: inkType)
+        return StrokeFootprint(size: CGSize(width: size, height: size), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+    }
+
     /// Makes PencilKit drop the stroke it is drawing, as it does when a scroll takes over.
     /// Its recognizer stays off until the touch ends, so the rest of the touch draws nothing.
     private func discardStrokeBeingDrawn() {
+        discardedStroke = DiscardedStroke(discardDate: currentDate(), liftDate: nil)
         guard drawingGestureRecognizer.state == .began || drawingGestureRecognizer.state == .changed else { return }
         drawingGestureRecognizer.isEnabled = false
         drawingSwitchedOffTime = ProcessInfo.processInfo.systemUptime
@@ -753,6 +834,7 @@ class HistoryCanvasView: PKCanvasView {
     private func showShapePreview(_ shape: RecognizedShape, color: UIColor, width: CGFloat) {
         let outline = shape.outlinePoints(spacing: 3)
         guard let firstPoint = outline.first else { return }
+        shapePreviewRemoval?.cancel()
         let path = CGMutablePath()
         path.move(to: firstPoint)
         for point in outline.dropFirst() { path.addLine(to: point) }
@@ -771,7 +853,20 @@ class HistoryCanvasView: PKCanvasView {
         CATransaction.commit()
     }
 
+    /// The wait for a kept shape to be drawn before its preview goes.
+    private var shapePreviewRemoval: DispatchWorkItem?
+
+    /// Takes the preview away once what took its place has had time to be drawn: PDFKit draws a page's new annotation some
+    /// frames later, and without the preview the shape was gone for them.
+    private func removeShapePreviewOnceItsShapeShows() {
+        let removal = DispatchWorkItem { [weak self] in self?.removeShapePreview() }
+        shapePreviewRemoval = removal
+        CanvasRenderCover.run(removal, after: CanvasRenderCover.settleSeconds)
+    }
+
     private func removeShapePreview() {
+        shapePreviewRemoval?.cancel()
+        shapePreviewRemoval = nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         shapePreviewLayer.removeFromSuperlayer()

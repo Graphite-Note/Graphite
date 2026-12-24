@@ -72,6 +72,8 @@ final class MarkdownSession {
             // stale place or at the note's top (the iPhone review of 2026-12-02).
             if newValue == .reading, viewModeSwitch.mode != .reading { recordEditorPlace?() }
             let wasReading = viewModeSwitch.mode == .reading
+            // The picture goes with the first change away from reading too, before the reading view has shown anything.
+            if newValue != .reading { editorPicture.drop() } else if !wasReading { editorPicture.take() }
             let change = viewModeSwitch.switchMode(to: newValue, readingTopLocation: { readingPosition.topLocation() },
                                                    shownText: { wasReading ? readingPosition.switchSnapshot() : editorSwitchSnapshot?() })
             if case .leftReading(let topLocation) = change { savedScrollLocation = topLocation }
@@ -90,6 +92,8 @@ final class MarkdownSession {
     /// The players of the note's videos and recordings, which Live Preview and the reading view share, so one that plays
     /// goes on, from where it was, as the note switches between them. Source mode shows no player and pauses them.
     @ObservationIgnored let mediaPlayers = ReadingMediaPlayers()
+    /// What the editor showed, over the reading view until that has its text.
+    @ObservationIgnored let editorPicture = EditorPictureDuringSwitch()
     /// Tells the workspace a switch to remember, after the note opened in its view.
     @ObservationIgnored var didChangeViewMode: ((NoteViewMode) -> Void)?
 
@@ -598,11 +602,15 @@ final class MarkdownSession {
     /// nothing requested is lost.
     @ObservationIgnored var isEditorAttached = false {
         didSet {
-            if isEditorAttached { lateInsertion = nil } // The editor follows places from now on.
+            if isEditorAttached {
+                editorWaits.end()
+                lateInsertion = nil // The editor follows places from now on.
+            }
             guard !isEditorAttached, !pendingInsertions.isEmpty else { return }
             flushPendingInsertions()
         }
     }
+    @ObservationIgnored let editorWaits = EditorAttachmentWaits()
 
     /// Applies an editing command's result, computed on the current text, through the
     /// editor, so it can be undone.
@@ -630,14 +638,6 @@ final class MarkdownSession {
         // past closing markers. Keep its offset within the unchanged replacement instead.
         let selectionAfter = edit.selectionAfter.shifted(by: replacementRange.location - edit.range.location)
         request(EditorInsertion(text: edit.replacement, range: replacementRange, selectionAfter: selectionAfter))
-    }
-
-    /// Runs a command that a window beside the note asks for later, as the Mac's colour panel does: only while an editor
-    /// shows the note, never on one out of sight.
-    func applyWhileShown(_ command: EditorCommand, indentUnit: String, tabSize: Int) {
-        guard isEditorAttached, let edit = MarkdownEditing.edit(for: command, in: text as NSString, selection: selection,
-                                                               indentUnit: indentUnit, tabSize: tabSize) else { return }
-        apply(edit)
     }
 
     func request(_ insertion: EditorInsertion) {

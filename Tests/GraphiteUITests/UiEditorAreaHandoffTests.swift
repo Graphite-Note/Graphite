@@ -246,7 +246,7 @@ final class UiEditorAreaHandoffTests: XCTestCase {
         let typedText = "New. "
         let currentText = typedText + textWhenDropped
         history.record(CharacterEdit(editedRange: NSRange(location: 0, length: (typedText as NSString).length), changeInLength: (typedText as NSString).length))
-        let rangeMovedByPane = try XCTUnwrap(WorkspaceModel.insertionRange(dropRequest.range, chosenIn: textWhenDropped, currentText: currentText))
+        let rangeMovedByPane = try XCTUnwrap(NoteTextPlace.range(dropRequest.range, chosenIn: textWhenDropped, currentText: currentText))
         XCTAssertEqual(rangeMovedByPane, NSRange(location: 15, length: 0))
 
         let answeredRequest = try XCTUnwrap(pendingRequests.take(preparedFor: rangeMovedByPane, in: history))

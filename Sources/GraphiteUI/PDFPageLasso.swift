@@ -2,12 +2,12 @@
  * File: PDFPageLasso.swift
  * ------------------------
  * Layer: UI
- * Description: What Graphite's lasso takes on a PDF page besides the ink (pictures, text boxes, the page itself for a
- *              picture of an area), moved, resized and removed as steps of the PDF's history.
+ * Description: What Graphite's lasso takes on a PDF page besides the ink (pictures, text boxes, shapes, the page itself
+ *              for a picture of an area), moved, resized and removed as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -15,8 +15,8 @@ import PDFKit
 import GraphiteCore
 import GraphiteApple
 
-/// What Graphite's lasso takes on a PDF page besides the ink: the page's pictures and text
-/// boxes, in the canvas's drawing coordinates (the page unturned, its top-left corner at the
+/// What Graphite's lasso takes on a PDF page besides the ink: the page's pictures, text
+/// boxes and shapes (`PDFPageLassoShapes.swift`), in the canvas's drawing coordinates (the page unturned, its top-left corner at the
 /// origin), moved, resized and removed through the session as ordinary steps of the PDF's
 /// history; and the page itself, for a picture of an area. A text box is one of the lasso's
 /// pictures, known by `textBoxIdentifierPrefix` and its name; resized with ink, its text is
@@ -26,13 +26,13 @@ extension PDFPageCanvasView: LassoCanvasContent {
 
     private var session: PDFSession? { annotationCoordinator?.session }
 
-    private var pageCoordinates: PageCoordinates? {
+    var pageCoordinates: PageCoordinates? {
         guard let page else { return nil }
         return try? PageCoordinates(cropBox: page.bounds(for: .cropBox), overlaySize: drawingSize)
     }
 
     /// A rectangle of the page's coordinates, which count upward, in the drawing's.
-    private func drawingRectangle(fromPage rectangle: CGRect, coordinates: PageCoordinates) -> CGRect {
+    func drawingRectangle(fromPage rectangle: CGRect, coordinates: PageCoordinates) -> CGRect {
         let topLeft = coordinates.overlayPoint(fromPDF: CGPoint(x: rectangle.minX, y: rectangle.maxY))
         let bottomRight = coordinates.overlayPoint(fromPDF: CGPoint(x: rectangle.maxX, y: rectangle.minY))
         return CGRect(x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y)
@@ -58,12 +58,16 @@ extension PDFPageCanvasView: LassoCanvasContent {
                          rotationRadians: picture.rotationRadians)
         }
         return pictures + pageTextBoxes().map { box in Self.lassoPicture(of: box, coordinates: coordinates) }
+            + lassoShapePictures(coordinates: coordinates)
     }
 
     /// The picture as the unturned page draws it: turned back by the quarter turns the page
     /// was shown at when the picture was placed, so it is upright on a page shown that way.
     func lassoPictureImage(_ identifier: String) -> UIImage? {
         if let box = textBox(identifiedAs: identifier) { return Self.image(of: box) }
+        if identifier.hasPrefix(Self.shapeIdentifierPrefix) {
+            return pageCoordinates.flatMap { coordinates in lassoShapeImage(identifier, coordinates: coordinates) }
+        }
         guard let picture = pagePictures().first(where: { picture in picture.name == identifier }),
               let image = UIImage(data: picture.imageData) else { return nil }
         return LassoAreaCapture.turned(image, quarterTurnsClockwise: -picture.quarterTurns)
@@ -77,6 +81,10 @@ extension PDFPageCanvasView: LassoCanvasContent {
                 if let box = textBox(identifiedAs: identifier) {
                     let moved = Self.box(box, movedTo: frame, coordinates: coordinates)
                     try session.changeTextBox(from: box, to: moved, on: historyPage, actionName: "Move Selection")
+                    continue
+                }
+                if identifier.hasPrefix(Self.shapeIdentifierPrefix) {
+                    try moveLassoShape(identifier, to: frame, coordinates: coordinates)
                     continue
                 }
                 try session.movePicture(PDFPictureSelection(pictureName: identifier, page: historyPage),
@@ -95,6 +103,10 @@ extension PDFPageCanvasView: LassoCanvasContent {
             for identifier in identifiers {
                 if let box = textBox(identifiedAs: identifier) {
                     try session.changeTextBox(from: box, to: nil, on: historyPage, actionName: "Delete Selection")
+                    continue
+                }
+                if identifier.hasPrefix(Self.shapeIdentifierPrefix) {
+                    try deleteLassoShape(identifier)
                     continue
                 }
                 try session.removePicture(PDFPictureSelection(pictureName: identifier, page: historyPage))
@@ -165,6 +177,7 @@ extension PDFPageCanvasView: LassoCanvasContent {
     }
 
     var lassoNoteDestination: LassoNoteDestination? { annotationCoordinator?.noteDestination }
+    var lassoStickers: StickerCollection? { annotationCoordinator?.stickers }
 
     func pastePicture(_ imageData: Data, centeredAt drawingPoint: CGPoint) {
         guard let session, let page, let coordinates = pageCoordinates else { return }
@@ -173,7 +186,7 @@ extension PDFPageCanvasView: LassoCanvasContent {
         session.pastePicture(imageData, placement: (pageIndex, coordinates.pdfPoint(fromOverlay: drawingPoint)))
     }
 
-    /// The selected pictures and text boxes arranged together among the page's objects
+    /// The selected pictures, text boxes and shapes arranged together among the page's objects
     /// (`PDFSession.arrange(_:on:_:)`), as one step named for what they are.
     func arrangeLassoPictures(_ identifiers: [String], _ arrangement: PDFArrangement) {
         guard let page, let session else { return }
@@ -189,15 +202,18 @@ extension PDFPageCanvasView: LassoCanvasContent {
         return session.possibleArrangements(of: objectAnnotations(identifiedBy: identifiers, on: page), on: page)
     }
 
-    /// The annotations of the lasso's pictures, known by their names, and of its text boxes,
-    /// known by `textBoxIdentifierPrefix` and their names.
+    /// The annotations of the lasso's pictures, known by their names, and of its text boxes and
+    /// shapes, known by their prefixes and their names.
     private func objectAnnotations(identifiedBy identifiers: [String], on page: PDFPage) -> [PDFAnnotation] {
         let boxNames = Set(identifiers.filter { identifier in identifier.hasPrefix(Self.textBoxIdentifierPrefix) }
             .map { identifier in String(identifier.dropFirst(Self.textBoxIdentifierPrefix.count)) })
         let pictureNames = Set(identifiers.filter { identifier in !identifier.hasPrefix(Self.textBoxIdentifierPrefix) })
+        let shapeNames = Set(identifiers.filter { identifier in identifier.hasPrefix(Self.shapeIdentifierPrefix) }
+            .map { identifier in String(identifier.dropFirst(Self.shapeIdentifierPrefix.count)) })
         return page.annotations.filter { annotation in
             guard let name = annotation.persistentName else { return false }
             if annotation.type == PDFTextBox.annotationTypeName { return boxNames.contains(name) }
+            if PDFShape.isShape(annotation) { return shapeNames.contains(name) }
             return PDFPageManager.isPicture(annotation) && pictureNames.contains(name)
         }
     }

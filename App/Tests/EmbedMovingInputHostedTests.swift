@@ -8,8 +8,8 @@
  *              finger on a picture's corner handle still resizes it (Docs/Embed-moving-todo.md, Later).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -116,6 +116,22 @@ final class EmbedMovingInputHostedTests: XCTestCase {
         try await waitUntil("Move Up takes it back") { session.text == self.note }
     }
 
+    /// On a phone the properties' view carries no block menu, and VoiceOver found only the note's text (HUNT-1235).
+    func testVoiceOverReachesTheNotesProperties() async throws {
+        try Self.setAccessibilityRuntimeEnabled(true)
+        let (_, _, window) = try await openNote("---\nregion: North\ndone: false\n---\n# Moving\n\nIntro text.\n", movableBlockCount: 0)
+        // They start folded where a page is narrow: their heading opens them.
+        var hasOpenedThem = false
+        try await waitUntil("VoiceOver finds the properties' rows") {
+            let elements = Self.voiceOverElements(in: window)
+            let labels = elements.compactMap(\.accessibilityLabel)
+            if !hasOpenedThem, let heading = elements.first(where: { element in element.accessibilityLabel?.hasPrefix("Properties, ") == true }) {
+                hasOpenedThem = heading.accessibilityActivate()
+            }
+            return labels.contains { label in label.contains("region") } && labels.contains { label in label.contains("Add Property") }
+        }
+    }
+
     func testAFingerLiftsACalloutsPictureOutOntoALineOfItsOwn() async throws {
         XCTAssertNil(SynthesizedTouches.unavailableReason)
         let (editor, session, window) = try await openNote(note)
@@ -148,7 +164,8 @@ final class EmbedMovingInputHostedTests: XCTestCase {
         XCTAssertNil(SynthesizedTouches.unavailableReason)
         let (editor, session, window) = try await openNote(note)
         let view = try keyedBlockView(at: "![[Red.png", in: editor)
-        _ = try await pictureFrames(in: view, count: 1)
+        // The picture gets its height once it is read: a handle found earlier is still where the unread picture ends.
+        _ = try await settledPictureFrame(in: view)
         var handle: UIView?
         try await waitUntil("the picture's corner handle") {
             handle = Self.subviews(of: view).first { subview in subview is ImageResizeTouchView && subview.window != nil && subview.bounds.width > 0 }
@@ -279,7 +296,7 @@ final class EmbedMovingInputHostedTests: XCTestCase {
         view.subviews.flatMap { child in [child] + subviews(of: child) }
     }
 
-    private func openNote(_ text: String) async throws -> (MarkdownTextView, MarkdownSession, UIWindow) {
+    private func openNote(_ text: String, movableBlockCount: Int = 2) async throws -> (MarkdownTextView, MarkdownSession, UIWindow) {
         let vault = try TemporaryVault.make(prefix: "EmbedMovingInput", files: ["Moving.md": text], for: self)
         let directory = vault.root
         for (name, color) in [("Red.png", UIColor.systemRed), ("Blue.png", .systemBlue)] {
@@ -308,7 +325,7 @@ final class EmbedMovingInputHostedTests: XCTestCase {
         var found: MarkdownTextView?
         try await waitUntil("the note's editor with its embeds' views") {
             found = Self.textViews(in: controller.view).first { editor in editor.window != nil && editor.text == session.text && editor.bounds.width > 0 }
-            return found.map { editor in editor.subviews.filter { view in view.interactions.contains { $0 is UIDragInteraction } }.count >= 2 } ?? false
+            return found.map { editor in editor.subviews.filter { view in view.interactions.contains { $0 is UIDragInteraction } }.count >= movableBlockCount } ?? false
         }
         let editor = try XCTUnwrap(found)
         editor.layoutIfNeeded()

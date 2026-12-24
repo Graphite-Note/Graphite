@@ -6,8 +6,8 @@
  *              finger scrolls it, each frame's gap measured, the app's memory and the previews kept for the tiles shown.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(iOS)
@@ -54,6 +54,28 @@ final class LibraryLargeVaultScrollingHostedTests: SettingsHostedTestCase {
         _ = try await scroll("Ten thousand", inAVaultOf: [("Ten thousand", 10_000)], afterTheIndexScan: true)
     }
 
+    /// Tiles of every kind (HUNT-391): 200 folders with ten looks, 1,500 written notes, 300 pictures and 100 PDFs, a third
+    /// of the names on two lines, with the accessibility runtime off and on.
+    func testScrollingAFolderOfEveryKindOfTile() async throws {
+        try await scrollMixedFolder()
+    }
+
+    func testScrollingAFolderOfEveryKindOfTileWithTheAccessibilityRuntimeOn() async throws {
+        try Self.setAccessibilityRuntimeEnabled(true)
+        try await scrollMixedFolder()
+    }
+
+    private func scrollMixedFolder() async throws {
+        let counts = LibraryMixedFolder.Counts(folders: 200, notes: 1_500, pictures: 300, documents: 100)
+        let vault = try TemporaryVault.make(prefix: "LibraryMixedFolder", for: self).root
+        try await Task.detached(priority: .userInitiated) { try LibraryMixedFolder.write(counts, into: "Mixed", ofVaultAt: vault) }.value
+        let workspace = device.makeWorkspace()
+        workspace.preferences.library.presentation = .library
+        try await workspace.openFolderAsVault(vault)
+        try await LibraryMixedFolder.styleFolders(in: "Mixed", count: counts.folders, store: try XCTUnwrap(workspace.store))
+        _ = try await scroll("Mixed", of: workspace, rootItemCount: 1, shownItemCount: counts.total, vaultFileCount: counts.total, afterTheIndexScan: true)
+    }
+
     /// Writes the vault, shows its library, opens `shownFolder` (after the index has read the vault, when asked) and scrolls it
     /// down and back, printing what was measured.
     private func scroll(_ shownFolder: String, inAVaultOf folders: [(name: String, noteCount: Int)],
@@ -68,6 +90,14 @@ final class LibraryLargeVaultScrollingHostedTests: SettingsHostedTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .library
         try await workspace.openFolderAsVault(vault)
+        return try await scroll(shownFolder, of: workspace, rootItemCount: folders.count, shownItemCount: shownNoteCount, vaultFileCount: noteCount,
+                                afterTheIndexScan: waitsForTheScan)
+    }
+
+    /// Shows the library of the workspace's vault, whose root lists `rootItemCount` items, opens its folder `shownFolder` of
+    /// `shownItemCount` items and scrolls it down and back.
+    private func scroll(_ shownFolder: String, of workspace: WorkspaceModel, rootItemCount: Int, shownItemCount shownNoteCount: Int,
+                        vaultFileCount noteCount: Int, afterTheIndexScan waitsForTheScan: Bool) async throws -> LibraryModel {
         let library = LibraryModel()
         let libraryView = LibraryView(library: library, vault: workspace.libraryVault,
                                       actions: workspace.libraryActions(openFile: { _ in }, requestCreation: { _, _ in }),
@@ -75,7 +105,7 @@ final class LibraryLargeVaultScrollingHostedTests: SettingsHostedTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
         let controller = try host(libraryView, size: scene.effectiveGeometry.coordinateSpace.bounds.size, horizontalSizeClass: .regular)
         // The view's own reload gives the library its vault; a folder shown before that would be listed from nothing.
-        try await waitUntil("the vault's root is listed", timeoutSeconds: 60) { library.hasListedFolder && library.items.count == folders.count }
+        try await waitUntil("the vault's root is listed", timeoutSeconds: 60) { library.hasListedFolder && library.items.count == rootItemCount }
         if waitsForTheScan { try await waitUntil("the index has read the vault", timeoutSeconds: 300) { workspace.hasCompletedIndexScan } }
         let footprintBefore = Self.footprintMegabytes()
 
@@ -89,7 +119,8 @@ final class LibraryLargeVaultScrollingHostedTests: SettingsHostedTestCase {
         }
         print("LibraryLargeVaultScrollingHostedTests the folder of \(shownNoteCount) notes listed and laid out in \(ContinuousClock.now - opening)")
         let scrolledGrid = try XCTUnwrap(grid)
-        try await waitUntil("the first tiles' previews are drawn", timeoutSeconds: 30) { library.visiblePreviews.count >= 10 }
+        // Folders come first, and may fill the screen: theirs are counted instead.
+        try await waitUntil("the first tiles are drawn", timeoutSeconds: 30) { library.visiblePreviews.count + library.folderItemCounts.counts.count >= 10 }
         attachWhatIsOnScreen(in: controller, named: "The folder of \(shownNoteCount) notes")
 
         let (gaps, mainThreadWork) = await FrameGapRecorder(scrollView: scrolledGrid, step: Self.step, framesEachWay: Self.framesEachWay).run()

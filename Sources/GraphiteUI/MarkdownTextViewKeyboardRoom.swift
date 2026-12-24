@@ -1,0 +1,107 @@
+/**
+ * File: MarkdownTextViewKeyboardRoom.swift
+ * ----------------------------------------
+ * Layer: UI
+ * Description: Keeps the place being written in sight as the phone's keyboard covers the bottom of the note: the
+ *              cursor, or a field inside a rendered block such as a property's value.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 22/12/2026
+ */
+
+import CoreGraphics
+
+/// How far a scroll view has to move for a place in it to be seen above the keyboard.
+enum KeyboardRoom {
+    /// The room kept between the place and the edges of the part in sight.
+    static let margin: CGFloat = 12
+
+    /// The offset that shows `place` (in the content's coordinates) between the covered top and bottom, moving no further
+    /// than needed; nil when it is in sight already, so a note that fits does not move as the keyboard comes.
+    static func offset(showing place: CGRect, currentOffset: CGFloat, viewHeight: CGFloat, coveredTop: CGFloat, coveredBottom: CGFloat) -> CGFloat? {
+        let top = currentOffset + coveredTop, bottom = currentOffset + viewHeight - coveredBottom
+        guard bottom > top else { return nil }
+        // Never so far that the place's own start leaves the part in sight.
+        if place.maxY > bottom { return currentOffset + min(place.maxY + margin - bottom, max(place.minY - margin - top, 0)) }
+        if place.minY < top { return max(currentOffset + place.minY - margin - top, -coveredTop) }
+        return nil
+    }
+
+    /// `place` without the empty room kept below the text, which begins at `textBottom`; a place all in that room as it is.
+    static func withoutRoomBelowText(_ place: CGRect, textBottom: CGFloat) -> CGRect {
+        guard place.minY < textBottom, place.maxY > textBottom else { return place }
+        return CGRect(x: place.minX, y: place.minY, width: place.width, height: textBottom - place.minY)
+    }
+}
+
+#if canImport(UIKit)
+import UIKit
+
+extension MarkdownTextView {
+    /// Once the keyboard is up the system scrolls the cursor's line into sight, and with it, when that line is the last, all
+    /// the room kept below the text (`EditorRoomBelowText`): a note of two lines went up under the navigation bar.
+    override func scrollRectToVisible(_ place: CGRect, animated: Bool) {
+        let shownPlace = phoneBars.covered == .zero ? place
+            : KeyboardRoom.withoutRoomBelowText(place, textBottom: contentSize.height - textContainerInset.bottom)
+        super.scrollRectToVisible(shownPlace, animated: animated)
+    }
+
+    /// Hears a field of a rendered block (a property's value, a table's cell) take the keyboard. The text view scrolls to
+    /// its own cursor only, so a property added at the end of the list was typed behind the keyboard.
+    func watchFieldsInBlocks() {
+        let center = NotificationCenter.default
+        for name in [UITextField.textDidBeginEditingNotification, UITextView.textDidBeginEditingNotification] {
+            center.addObserver(self, selector: #selector(textInputDidBeginEditing(_:)), name: name, object: nil)
+        }
+    }
+
+    @objc private func textInputDidBeginEditing(_ notification: Notification) {
+        guard phoneBars.covered != .zero, let input = notification.object as? UIView, input !== self, input.isDescendant(of: self) else { return }
+        showEditedPlace()
+    }
+
+    /// The keyboard covers more or less of the note than before: the place being written stays in sight, and a note
+    /// scrolled past its end by a keyboard that has gone comes back to it.
+    func keyboardRoomDidChange(from previousBottom: CGFloat) {
+        setNeedsLayout()
+        guard window != nil else { return }
+        if contentInset.bottom > previousBottom { return showEditedPlace() }
+        guard !isTracking, !isDecelerating else { return }
+        layoutIfNeeded()
+        let highest = max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height)
+        if contentOffset.y > highest { scroll(to: highest) }
+    }
+
+    /// Scrolls the cursor, or the field of a rendered block being typed in, clear of the bars and the keyboard.
+    private func showEditedPlace() {
+        guard let place = editedPlace,
+              let offset = KeyboardRoom.offset(showing: place, currentOffset: contentOffset.y, viewHeight: bounds.height,
+                                               coveredTop: adjustedContentInset.top, coveredBottom: adjustedContentInset.bottom) else { return }
+        scroll(to: offset)
+    }
+
+    /// Frame by frame rather than in an animation block: the text is laid out for the part in sight, and an animation to
+    /// the last offset would leave blank what is still seen on the way there.
+    private func scroll(to offset: CGFloat) {
+        setContentOffset(CGPoint(x: contentOffset.x, y: offset), animated: !GraphiteMotion.isReduced)
+    }
+
+    /// Where the person writes, in the text view's coordinates; nil while nothing in it has the keyboard.
+    private var editedPlace: CGRect? {
+        guard let input = isFirstResponder ? self : Self.firstResponder(in: self) else { return nil }
+        guard let textInput = input as? any UITextInput, let end = textInput.selectedTextRange?.end else { return convert(input.bounds, from: input) }
+        let caret = textInput.caretRect(for: end)
+        guard !caret.isNull, !caret.isInfinite else { return nil }
+        return convert(caret, from: input)
+    }
+
+    private static func firstResponder(in view: UIView) -> UIView? {
+        for subview in view.subviews {
+            if subview.isFirstResponder { return subview }
+            if let responder = firstResponder(in: subview) { return responder }
+        }
+        return nil
+    }
+}
+#endif

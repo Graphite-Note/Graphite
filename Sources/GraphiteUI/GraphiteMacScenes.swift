@@ -23,6 +23,7 @@ public struct GraphiteMacScenes: Scene {
     private let processServices: ProcessServices
     private let launchMode: LaunchMode
     @State private var frontmostWindow: FrontmostWindow
+    @State private var mapWindowContent = MacMapWindowContent()
 
     public init(processServices: ProcessServices, launchMode: LaunchMode) {
         self.processServices = processServices
@@ -38,6 +39,7 @@ public struct GraphiteMacScenes: Scene {
         WindowGroup("Graphite", id: GraphiteWindow.identifier, for: GraphiteWindowContent.self) { $windowContent in
             GraphiteWindowScene(processServices: processServices, launchMode: launchMode, windowContent: $windowContent)
                 .environment(frontmostWindow)
+                .environment(mapWindowContent)
                 // A graphite:// link is handed to a window that is open (its root view's
                 // `.onOpenURL`) instead of a new window that first restores the vault's tabs.
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
@@ -61,15 +63,8 @@ public struct GraphiteMacScenes: Scene {
         }
         .defaultSize(width: 1000, height: 720)
         .defaultPosition(.center)
-        // Every version's changes, from Help › What's New in Graphite.
-        Window("What’s New in Graphite", id: GraphiteMacScenes.whatsNewWindowIdentifier) {
-            WhatsNewPage(history: .bundledForThisDevice, newSince: nil, showsDoneButton: false)
-                .environment(\.accent, processServices.preferences.accentColor)
-                .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
-                .closesWindowWithCommandW("Close What’s New")
-        }
-        .defaultSize(width: 620, height: 720)
-        .defaultPosition(.center)
+        whatsNewWindow
+        mapWindow
         Settings {
             MacSettingsWindow(frontmostWindow: frontmostWindow)
                 .defaultAppStorage(processServices.defaults)
@@ -80,8 +75,34 @@ public struct GraphiteMacScenes: Scene {
         }
     }
 
+    /// Every version's changes, from Help › What's New in Graphite.
+    private var whatsNewWindow: some Scene {
+        Window("What’s New in Graphite", id: GraphiteMacScenes.whatsNewWindowIdentifier) {
+            WhatsNewPage(history: .bundledForThisDevice, newSince: nil, showsDoneButton: false)
+                .environment(\.accent, processServices.preferences.accentColor)
+                .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
+                .closesWindowWithCommandW("Close What’s New")
+        }
+        .defaultSize(width: 620, height: 720)
+        .defaultPosition(.center)
+    }
+
+    /// Map View in a window of its own, so the notes stay in sight beside it. Opened from a window of notes only (View › Map
+    /// View, the command palette, Show on Map), so it is not in the Window menu's list of windows to open, and a relaunch
+    /// does not bring it back without its notes.
+    private var mapWindow: some Scene {
+        Window("Map View", id: GraphiteMacScenes.mapWindowIdentifier) {
+            MacMapWindow(processServices: processServices, content: mapWindowContent)
+        }
+        .defaultSize(width: 900, height: 680)
+        .defaultPosition(.center)
+        .commandsRemoved()
+        .restorationBehavior(.disabled)
+    }
+
     static let guideWindowIdentifier = "guide"
     static let whatsNewWindowIdentifier = "whats-new"
+    static let mapWindowIdentifier = "map"
 }
 
 /// The window in front, whose workspace the Settings window shows; each window's root view

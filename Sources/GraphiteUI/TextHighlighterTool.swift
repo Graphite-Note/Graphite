@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: The text highlighter on one canvas of a PDF page: a drag of Apple Pencil, or of a finger where fingers
  *              draw, tells the canvas's owner where it began, moved and lifted, in the window, and a tap where it
- *              was. It draws no ink, and the canvas's `marksText` turns it on with PencilKit's drawing off.
+ *              was. It draws no ink, and the canvas's `marksText` turns it on with PencilKit's drawing off. The
+ *              Tape tool takes its drags the same way (`HistoryCanvasView.laysTape`).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -34,6 +35,8 @@ enum TextHighlighterDrag: Equatable {
 @MainActor
 final class TextHighlighterToolController: NSObject, UIGestureRecognizerDelegate {
     private unowned let canvas: HistoryCanvasView
+    /// Hands each drag and tap to the canvas's owner.
+    private let report: (TextHighlighterDrag) -> Void
     private lazy var dragRecognizer: UIPanGestureRecognizer = {
         let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handleDrag(_:)))
         recognizer.maximumNumberOfTouches = 1
@@ -52,8 +55,9 @@ final class TextHighlighterToolController: NSObject, UIGestureRecognizerDelegate
     /// iPad simulator, 2026-11-17), so the landing is kept as the drag receives the touch.
     private var landingPoint: CGPoint?
 
-    init(canvas: HistoryCanvasView) {
+    init(canvas: HistoryCanvasView, report: @escaping (TextHighlighterDrag) -> Void) {
         self.canvas = canvas
+        self.report = report
     }
 
     var isActive = false {
@@ -71,7 +75,7 @@ final class TextHighlighterToolController: NSObject, UIGestureRecognizerDelegate
     /// A tap of the Pencil, or of a finger where fingers draw: on a mark, its menu offers Remove and its colours.
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended, let window = canvas.window else { return }
-        canvas.textHighlighterDragged?(.tapped(at: recognizer.location(in: window)))
+        report(.tapped(at: recognizer.location(in: window)))
     }
 
     /// Apple Pencil always; a finger only where fingers draw, and never a hand resting while the Pencil writes.
@@ -100,14 +104,14 @@ final class TextHighlighterToolController: NSObject, UIGestureRecognizerDelegate
             // The pan begins once the touch has moved; it selects from where the touch landed.
             let translation = recognizer.translation(in: window)
             let startPoint = landingPoint ?? CGPoint(x: currentPoint.x - translation.x, y: currentPoint.y - translation.y)
-            canvas.textHighlighterDragged?(.began(startPoint: startPoint, currentPoint: currentPoint))
+            report(.began(startPoint: startPoint, currentPoint: currentPoint))
         case .changed:
-            canvas.textHighlighterDragged?(.moved(to: currentPoint))
+            report(.moved(to: currentPoint))
         case .ended:
-            canvas.textHighlighterDragged?(.moved(to: currentPoint))
-            canvas.textHighlighterDragged?(.lifted)
+            report(.moved(to: currentPoint))
+            report(.lifted)
         case .cancelled, .failed:
-            canvas.textHighlighterDragged?(.cancelled)
+            report(.cancelled)
         case .possible:
             break
         @unknown default:
@@ -122,7 +126,9 @@ extension HistoryCanvasView {
         get { textHighlighter?.isActive ?? false }
         set {
             guard newValue != marksText else { return }
-            if newValue, textHighlighter == nil { textHighlighter = TextHighlighterToolController(canvas: self) }
+            if newValue, textHighlighter == nil {
+                textHighlighter = TextHighlighterToolController(canvas: self) { [weak self] dragEvent in self?.textHighlighterDragged?(dragEvent) }
+            }
             textHighlighter?.isActive = newValue
             applyDrawingEnabled()
         }

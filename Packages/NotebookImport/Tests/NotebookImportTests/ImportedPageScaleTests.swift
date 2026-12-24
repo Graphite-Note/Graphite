@@ -6,8 +6,8 @@
  *              the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import XCTest
@@ -55,6 +55,21 @@ final class ImportedPageScaleTests: XCTestCase {
                                       cropRectangleInPixels: crop, isFlippedHorizontally: true, isFlippedVertically: false)
         XCTAssertEqual(scale.picture(picture), ImportedPicture(file: file, frame: CGRect(x: 5, y: 10, width: 150, height: 200), rotationRadiansClockwise: 0.3,
                                                                cropRectangleInPixels: crop, isFlippedHorizontally: true, isFlippedVertically: false))
+
+        let shape = ImportedShape(kind: .rectangle, start: CGPoint(x: 10, y: 20), end: CGPoint(x: 110, y: 220), appearance: ImportedShape.Appearance(
+            lineColor: Self.ink, lineWidth: 4, fillColor: Self.ink, dashLengths: [6, 2]))
+        XCTAssertEqual(scale.shape(shape), ImportedShape(kind: .rectangle, start: CGPoint(x: 5, y: 10), end: CGPoint(x: 55, y: 110),
+                                                         appearance: ImportedShape.Appearance(lineColor: Self.ink, lineWidth: 2, fillColor: Self.ink,
+                                                                                              dashLengths: [3, 1])))
+        let triangle = ImportedShape(vertices: [CGPoint(x: 10, y: 20), CGPoint(x: 110, y: 20), CGPoint(x: 60, y: 90)], isClosed: true,
+                                     appearance: ImportedShape.Appearance(lineColor: Self.ink, lineWidth: 4))
+        XCTAssertEqual(scale.shape(triangle).vertices, [CGPoint(x: 5, y: 10), CGPoint(x: 55, y: 10), CGPoint(x: 30, y: 45)])
+        XCTAssertEqual(scale.shape(triangle).kind, .polygon)
+        let tallBox = ImportedTextBox(content: .runs([]), origin: .zero, width: 200, height: nil, rotationRadiansClockwise: 0, padding: 0,
+                                      fillColor: nil, heightInSource: 80)
+        XCTAssertEqual(scale.textBox(tallBox).heightInSource, 40)
+        XCTAssertEqual(scale.tape(ImportedTape(start: CGPoint(x: 0, y: 30), end: CGPoint(x: 90, y: 30), thickness: 16, color: Self.ink)),
+                       ImportedTape(start: CGPoint(x: 0, y: 15), end: CGPoint(x: 45, y: 15), thickness: 8, color: Self.ink))
 
         func textBox(_ content: ImportedTextContent, lengthFactor: Double) -> ImportedTextBox {
             ImportedTextBox(content: content, origin: CGPoint(x: 40 * lengthFactor, y: 60 * lengthFactor), width: 200 * lengthFactor, height: nil,

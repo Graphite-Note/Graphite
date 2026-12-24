@@ -5,11 +5,12 @@
  * Description: The welcome tour that shows once on a device, and the pictures it asks for at launch.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 21/12/2026
+ * Version: 0.13
+ * Date: 24/12/2026
  */
 
 import SwiftUI
+import GraphiteCore
 
 /// Whether this device has seen the welcome tour. It shows once, the first time Graphite
 /// starts; Settings › General › Welcome Tour and the welcome screen show it again.
@@ -27,6 +28,9 @@ struct FirstLaunchWelcomeTour: ViewModifier {
     /// reopens, the copy installed with the app is found (or, without it, downloaded) rather than when the tour opens
     /// and the first page waits (HUNT-270). False for a launch that hosts tests, which fetch nothing.
     var fetchesPicturesAtLaunch = false
+    /// Set by the welcome screen's Take the Tour. The window presents that tour too, so it stays open when iPhone Duo is
+    /// unfolded, which makes the welcome screen anew (seen 2026-12-24).
+    @Binding var isAskedFor: Bool
     /// What the iPhone's last page needs to create a vault or open a folder.
     var vaultActions: WelcomeTourVaultActions?
     @AppStorage(WelcomeTourPreference.shownKey) private var hasBeenShown = false
@@ -40,8 +44,8 @@ struct FirstLaunchWelcomeTour: ViewModifier {
                       let pack = WelcomeTourScreenshotPack.forThisPlatform else { return }
                 addOns?.download(pack)
             }
-            .welcomeTour(isPresented: Binding(get: { isReadyToShow && !hasBeenShown }, set: { isPresented in
-                if !isPresented { hasBeenShown = true }
+            .welcomeTour(isPresented: Binding(get: { isAskedFor || isReadyToShow && !hasBeenShown }, set: { isPresented in
+                if !isPresented { hasBeenShown = true; isAskedFor = false }
             }), vaultActions: vaultActions)
     }
 }
@@ -79,8 +83,14 @@ struct WelcomeTour: View {
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
     /// The page in view, which the scroll position and the buttons both move.
     @State private var visiblePage: WelcomeTourPage?
+    /// The page the pages go back to once they have their new width, while they are being made wider or narrower.
+    @State private var pageKeptWhileResizing: WelcomeTourPage?
     /// Set as Done or Get Started ends the tour, which is felt.
     @State private var isFinished = false
+    /// The part of the pages' width that ends at the fold of a partly folded display, for a page of two columns to keep a
+    /// column on each side; nil while no fold runs down the pages.
+    @State private var foldFraction: Double?
+    @Environment(\.standInDisplayFoldDivisions) private var standInDivisions
 
     /// - Parameter firstPage: The page shown first; the first of `pages` when nil.
     init(pages: [WelcomeTourPage], isPhoneLayout: Bool = PencilToolbarStyle.isPhone, firstPage: WelcomeTourPage? = nil,
@@ -92,7 +102,7 @@ struct WelcomeTour: View {
     }
 
     private var currentIndex: Int {
-        visiblePage.flatMap { page in pages.firstIndex(of: page) } ?? 0
+        (pageKeptWhileResizing ?? visiblePage).flatMap { page in pages.firstIndex(of: page) } ?? 0
     }
     private var isOnLastPage: Bool { currentIndex == pages.count - 1 }
     /// Whether the last page is where a vault must be chosen: a phone's tour while no vault is open, which it ends in the
@@ -110,7 +120,8 @@ struct WelcomeTour: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(pages) { page in
-                        WelcomeTourPageView(content: page.content, vaultActions: vaultActions, closeTourForVault: page == pages.last ? { dismiss() } : nil)
+                        WelcomeTourPageView(content: page.content, vaultActions: vaultActions, closeTourForVault: page == pages.last ? { dismiss() } : nil,
+                                            foldFraction: foldFraction)
                             .containerRelativeFrame(.horizontal)
                     }
                 }
@@ -120,6 +131,17 @@ struct WelcomeTour: View {
             .scrollPosition(id: $visiblePage)
             // `.hidden` still shows a scroller on a Mac set to always show scroll bars.
             .scrollIndicators(.never)
+            // A scroll view draws its pages on under the side of the screen the system keeps for itself. On iPhone Duo that
+            // is a strip beside the page, under the clock and the camera, where the next page's first letters showed
+            // (2026-12-24): the pages end where the page in view does.
+            .clipped()
+            .onGeometryChange(for: Double?.self) { [standInDivisions] geometry in
+                WelcomeTourPhonePageLayout.foldFraction(dividingAt: standInDivisions ?? DisplayFolds.activeDivisions(in: geometry),
+                                                        pageWidth: geometry.size.width)
+            } action: { fraction in foldFraction = fraction }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { oldWidth, newWidth in
+                if oldWidth != newWidth { keepPageAcrossResize() }
+            }
             footer
         }
         .overlay(alignment: .topTrailing) {
@@ -202,6 +224,19 @@ struct WelcomeTour: View {
         .padding(.vertical, 16)
         // On a phone the row keeps the size of the largest standard text size, as Skip does: it has no room to grow.
         .dynamicTypeSize(isPhoneLayout ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
+    }
+
+    /// Shows the page in view again at the pages' new width. When iPhone Duo is unfolded the scroll view kept its distance
+    /// from the first page, not its page: the dots stood at the last page and the picture at the one before, with no Next
+    /// to leave it by (seen 2026-12-24). Asking for the page it says it shows does nothing, so it is let go first.
+    private func keepPageAcrossResize() {
+        guard pageKeptWhileResizing == nil, let page = visiblePage else { return }
+        pageKeptWhileResizing = page
+        visiblePage = nil
+        DispatchQueue.main.async {
+            visiblePage = page
+            pageKeptWhileResizing = nil
+        }
     }
 
     private func finish() {

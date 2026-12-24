@@ -81,6 +81,7 @@ struct AfterUpdateWhatsNew: ViewModifier {
     @AppStorage(WelcomeTourPreference.shownKey) private var hasSeenWelcomeTour = false
     /// What this window opened the page with: the moment after which groups are new.
     @State private var presentation: WhatsNewPresentation?
+    @Environment(\.accent) private var accent
 
     func body(content: Content) -> some View {
         content
@@ -89,6 +90,7 @@ struct AfterUpdateWhatsNew: ViewModifier {
             }
             .sheet(item: $presentation) { presentation in
                 WhatsNewPage(history: .bundledForThisDevice, newSince: presentation.newSince)
+                    .tint(accent)
                     .whatsNewSheetSize()
                     .closesSheetWithCommandW()
                     .background { WindowArrivalReader(didArrive: recordCurrentBuild).accessibilityHidden(true) }

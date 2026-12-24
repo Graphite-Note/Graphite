@@ -96,7 +96,7 @@ extension WorkspaceModel {
     /// delete the person's own text.
     static func insertionRange(_ range: NSRange, chosenIn textWhenChosen: String, in session: MarkdownSession) -> NSRange {
         let chosen = session.placeAfterLateInsertion(askedAt: range, chosenIn: textWhenChosen) ?? (range: range, text: textWhenChosen)
-        return insertionRange(chosen.range, chosenIn: chosen.text, currentText: session.text) ?? NSRange(location: session.selection.location, length: 0)
+        return NoteTextPlace.range(chosen.range, chosenIn: chosen.text, currentText: session.text) ?? NSRange(location: session.selection.location, length: 0)
     }
 
     /// Saves a pasted or dropped file as an attachment of the note and embeds it at `range`, after the

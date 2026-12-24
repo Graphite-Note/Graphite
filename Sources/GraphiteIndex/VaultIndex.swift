@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 23/12/2026
+ * Version: 0.20
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -74,10 +74,10 @@ public struct IndexingReport: Sendable {
 public struct CloudFileStatus: Sendable {
     /// Whether the file is in the cloud and not downloaded; asked of the file provider, which
     /// inspects the item. Reading such a file would start a download.
-    let isNotDownloaded: @Sendable (URL) -> Bool
+    public let isNotDownloaded: @Sendable (URL) -> Bool
     /// Whether the file system still marks the file as a placeholder without its contents. One
     /// system call per file, which the provider does not hear of.
-    let isDatalessPlaceholder: @Sendable (URL) -> Bool
+    public let isDatalessPlaceholder: @Sendable (URL) -> Bool
     /// Asks the file provider to download the file, without waiting for it.
     let requestDownload: @Sendable (URL) -> Void
 
@@ -118,6 +118,7 @@ public actor VaultIndex {
     /// `BaseRecordQueries.swift` share it.
     nonisolated let databasePool: DatabasePool
     nonisolated let cloudFileStatus: CloudFileStatus
+    nonisolated let drawingRecordings: DrawingRecordingReader
     /// The names and links the vault's bases share while they run.
     nonisolated let baseSharedLinks = BaseSharedLinks()
     private var isScanning = false
@@ -142,8 +143,9 @@ public actor VaultIndex {
     /// How long, in seconds, a write waits for another connection's lock before it fails.
     static let busyTimeout: TimeInterval = 5
 
-    public init(databaseURL: URL, cloudFileStatus: CloudFileStatus = .live) throws {
+    public init(databaseURL: URL, cloudFileStatus: CloudFileStatus = .live, drawingRecordings: DrawingRecordingReader = .none) throws {
         self.cloudFileStatus = cloudFileStatus
+        self.drawingRecordings = drawingRecordings
         try FileManager.default.createDirectory(at: databaseURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         var configuration = Configuration()
         // Another process may hold the write lock for a moment (a second copy of the app, or
@@ -653,6 +655,10 @@ public actor VaultIndex {
         let isCanvas: Bool
         /// A PDF, whose text boxes' text is searchable (`PDFIndexText`).
         let isPDF: Bool
+        /// A picture a drawing can be saved as, read for the recordings it names (`DrawingRecordingReader`).
+        let isPossibleDrawing: Bool
+        /// Whether a scan reads anything of it.
+        var isRead: Bool { isMarkdown || isCanvas || isPDF || isPossibleDrawing }
         /// Set once the file is known to have changed: a note whose text the scan reads.
         var readsContent = false
         /// Set when the unchanged check found the file in the cloud.
@@ -740,7 +746,7 @@ public actor VaultIndex {
         while let location = enumerator.nextObject() as? URL {
             try Task.checkCancellation()
             let relative = folderPrefix + location.relativePath
-            if Self.addFile(at: location, relativePath: relative, reading: requestedKeys, to: &state) == .symbolicLink { enumerator.skipDescendants(); continue }
+            if addFile(at: location, relativePath: relative, reading: requestedKeys, to: &state) == .symbolicLink { enumerator.skipDescendants(); continue }
             if state.scannedFiles.count >= Self.unchangedCheckChunkSize {
                 try await checkScannedFiles(&state, generation: generation)
                 progressReporter?.examined(state.discoveredFiles)
@@ -763,8 +769,8 @@ public actor VaultIndex {
     }
 
     /// Adds an enumerated item to the files waiting for the unchanged check when it is a file the vault can hold.
-    private static func addFile(at location: URL, relativePath: String, reading requestedKeys: Set<URLResourceKey>,
-                                to state: inout ScanState) -> EnumeratedItem {
+    private func addFile(at location: URL, relativePath: String, reading requestedKeys: Set<URLResourceKey>,
+                         to state: inout ScanState) -> EnumeratedItem {
         let values: URLResourceValues
         do {
             values = try location.resourceValues(forKeys: requestedKeys)
@@ -792,7 +798,8 @@ public actor VaultIndex {
         state.seenPaths.insert(path.rawValue)
         let kind = DocumentKind(path: path)
         state.scannedFiles.append(ScannedFile(path: path, location: location, size: values.fileSize ?? 0, modified: values.contentModificationDate ?? .distantPast,
-                                              created: values.creationDate, isMarkdown: kind == .markdown, isCanvas: kind == .canvas, isPDF: kind == .pdf))
+                                              created: values.creationDate, isMarkdown: kind == .markdown, isCanvas: kind == .canvas, isPDF: kind == .pdf,
+                                              isPossibleDrawing: drawingRecordings.reads(path)))
         return .other
     }
 
@@ -877,7 +884,10 @@ public actor VaultIndex {
             file.readsContent = readability == .readable
             file.isNotDownloaded = readability == .inTheCloud
             // A PDF is not read whole: only its text boxes' text, which is bounded.
-            if file.readsContent { state.batchContentBytes += file.isPDF ? min(file.size, PDFTypedAnnotationText.maximumUTF16Count * 2) : file.size }
+            if file.readsContent {
+                state.batchContentBytes += file.isPDF ? min(file.size, PDFTypedAnnotationText.maximumUTF16Count * 2)
+                    : file.isPossibleDrawing ? min(file.size, DrawingRecordingReader.countedBytesOfPicture) : file.size
+            }
             state.batch.append(file)
             state.updatedFiles += 1
             if state.batch.count >= Self.maximumBatchFileCount || state.batchContentBytes >= Self.maximumBatchContentBytes {
@@ -890,7 +900,7 @@ public actor VaultIndex {
 
     /// Whether the index holds the text of a file that has left the device for the cloud since, at whatever size and date.
     private func holdsTextOfFileInTheCloud(_ file: ScannedFile) throws -> Bool {
-        guard file.isMarkdown || file.isCanvas || file.isPDF, cloudFileStatus.isDatalessPlaceholder(file.location) else { return false }
+        guard file.isRead, cloudFileStatus.isDatalessPlaceholder(file.location) else { return false }
         return try readThroughTheWriter { database in
             try Int.fetchOne(database.cachedStatement(sql: "SELECT contentIndexed FROM files WHERE path = ?"),
                              arguments: [file.path.rawValue]) == IndexedContentState.indexed.rawValue
@@ -908,8 +918,9 @@ public actor VaultIndex {
     /// through the file provider while the file system still marks it as a placeholder.
     private func contentReadability(of file: ScannedFile, storedContentState: IndexedContentState?) -> ContentReadability {
         guard storedContentState == nil || storedContentState == .notRead || storedContentState == .notDownloaded,
-              file.isMarkdown || file.isCanvas || file.isPDF,
-              file.size <= (file.isPDF ? PDFIndexText.maximumPDFBytes : Self.maximumIndexedNoteBytes) else { return .notApplicable }
+              file.isRead, file.isPossibleDrawing || file.size <= (file.isPDF ? PDFIndexText.maximumPDFBytes : Self.maximumIndexedNoteBytes) else { return .notApplicable }
+        // A picture was read when it came or changed: it names no recording, and is not read again at each scan.
+        if file.isPossibleDrawing, storedContentState == .notRead { return .notApplicable }
         if storedContentState == .notDownloaded, cloudFileStatus.isDatalessPlaceholder(file.location) { return .inTheCloud }
         return cloudFileStatus.isNotDownloaded(file.location) ? .inTheCloud : .readable
     }
@@ -920,7 +931,7 @@ public actor VaultIndex {
         state.preparation = nil
         if !state.batch.isEmpty {
             let batch = state.batch
-            state.preparation = Task { await Self.readAndPrepare(batch) }
+            state.preparation = Task { [drawingRecordings] in await Self.readAndPrepare(batch, drawingRecordings: drawingRecordings) }
             state.batch.removeAll(keepingCapacity: true)
             state.batchContentBytes = 0
             if earlierPreparation != nil { try spaceCheckpoints() }
@@ -971,8 +982,8 @@ public actor VaultIndex {
 
     /// Reads the notes of a scan batch and parses every file of it, several at a time, in the batch's order. Static, so
     /// it runs outside the actor: queries and saves are not held up while a batch is read and parsed.
-    private static func readAndPrepare(_ batch: [ScannedFile]) async -> [ScanBatchEntry] {
-        var readings = await readNotes(at: batch.filter(\.readsContent).map(\.location.absoluteURL)).makeIterator()
+    private static func readAndPrepare(_ batch: [ScannedFile], drawingRecordings: DrawingRecordingReader) async -> [ScanBatchEntry] {
+        var readings = await readNotes(at: batch.filter(\.readsContent).map(\.location.absoluteURL), drawingRecordings: drawingRecordings).makeIterator()
         let files = batch.map { scannedFile -> (file: IndexedFile, readFailure: String?) in
             var markdown: String?
             var isUnreadableAsText = false
@@ -1010,7 +1021,7 @@ public actor VaultIndex {
     /// Reads notes under one file coordination for all of them: coordinating each file
     /// separately cost ten times more than reading it. When the coordination as a whole
     /// fails, each note is read under its own, so one file's failure costs only that file.
-    private static func readNotes(at locations: [URL]) async -> [NoteReading] {
+    private static func readNotes(at locations: [URL], drawingRecordings: DrawingRecordingReader) async -> [NoteReading] {
         guard !locations.isEmpty else { return [] }
         let intents = locations.map { location in NSFileAccessIntent.readingIntent(with: location, options: []) }
         let queue = OperationQueue()
@@ -1021,16 +1032,22 @@ public actor VaultIndex {
                 // Each note is read through its intent's URL, which follows a move
                 // reported during coordination.
                 continuation.resume(returning: intents.map { intent in
-                    DocumentKind(fileExtension: intent.url.pathExtension) == .pdf ? PDFIndexText.reading(at: intent.url)
-                        : noteReading(from: Result { try readNoteData(at: intent.url) })
+                    switch DocumentKind(fileExtension: intent.url.pathExtension) {
+                    case .pdf: PDFIndexText.reading(at: intent.url, drawingRecordings: drawingRecordings)
+                    case .image: drawingRecordings.reading(ofPictureAt: intent.url)
+                    case .markdown, .canvas, .base, .media, .other: noteReading(from: Result { try readNoteData(at: intent.url) })
+                    }
                 })
             }
         }
         if let coordinatedReadings { return coordinatedReadings }
         let writer = AtomicFileWriter()
         return locations.map { location in
-            DocumentKind(fileExtension: location.pathExtension) == .pdf ? PDFIndexText.coordinatedReading(at: location)
-                : noteReading(from: Result { try writer.read(location, maximumBytes: maximumIndexedNoteBytes).data })
+            switch DocumentKind(fileExtension: location.pathExtension) {
+            case .pdf: PDFIndexText.coordinatedReading(at: location, drawingRecordings: drawingRecordings)
+            case .image: drawingRecordings.coordinatedReading(ofPictureAt: location)
+            case .markdown, .canvas, .base, .media, .other: noteReading(from: Result { try writer.read(location, maximumBytes: maximumIndexedNoteBytes).data })
+            }
         }
     }
 
@@ -1102,6 +1119,7 @@ public actor VaultIndex {
     public func refresh(paths: [VaultPath], root: URL) throws {
         // Comparing what the files held would read every file of a moved folder, so any row written counts as a change.
         guard try refreshRows(paths: paths, root: root) else { return }
+        refreshedFactsVersion.rows += 1
         refreshedFactsVersion.structure += 1
         refreshedFactsVersion.names += 1
     }
@@ -1184,7 +1202,7 @@ public actor VaultIndex {
         let modified = values.contentModificationDate ?? .distantPast
         var markdown: String?
         var isUnreadableAsText = false
-        let isNotDownloaded = Self.readsText(of: path) && cloudFileStatus.isNotDownloaded(location) // Asked as a scan asks it.
+        let isNotDownloaded = (Self.readsText(of: path) || drawingRecordings.reads(path)) && cloudFileStatus.isNotDownloaded(location) // Asked as a scan asks it.
         if activeScanGeneration == nil, let storedContentState = try storedContentState(of: path, size: size, modified: modified) {
             switch storedContentState {
             case .indexed, .unreadableAsText, .unreadableCanvas: return .unchanged
@@ -1194,7 +1212,9 @@ public actor VaultIndex {
         }
         if DocumentKind(path: path) == .pdf {
             if !isNotDownloaded, size <= PDFIndexText.maximumPDFBytes,
-               case .text(let text) = PDFIndexText.coordinatedReading(at: location) { markdown = text }
+               case .text(let text) = PDFIndexText.coordinatedReading(at: location, drawingRecordings: drawingRecordings) { markdown = text }
+        } else if drawingRecordings.reads(path) {
+            if !isNotDownloaded, case .text(let text) = drawingRecordings.coordinatedReading(ofPictureAt: location) { markdown = text }
         } else if Self.readsText(of: path), !isNotDownloaded, size <= Self.maximumIndexedNoteBytes {
             // `try?`: a note that cannot be read right now (removed mid-refresh, no
             // permission, grown past the limit) keeps its inventory row without text, and

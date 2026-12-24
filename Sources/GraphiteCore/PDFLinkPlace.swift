@@ -6,8 +6,8 @@
  *              an annotation or a point, read from a link and written for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import CoreGraphics
@@ -78,6 +78,18 @@ public struct PDFLinkPlace: Sendable, Equatable {
         self.region = region
         self.annotation = annotation
         self.topLeft = topLeft
+    }
+
+    /// The links and embeds in a note that name an extent of a page, of whichever PDF, in the note's order.
+    public static func links(in noteText: String) -> [(link: NoteLink, place: PDFLinkPlace)] {
+        // The parts are written out in every such link: most notes have none and are not scanned.
+        guard noteText.contains("page="), let links = try? NoteLinkScanner.links(in: noteText) else { return [] } // A note that cannot be read has no links.
+        return links.compactMap { link in
+            // A `#` in the PDF's own path comes before.
+            guard let numberSign = link.target.lastIndex(of: "#"),
+                  let place = PDFLinkPlace(fragment: String(link.target[link.target.index(after: numberSign)...])), place.isArea else { return nil }
+            return (link, place)
+        }
     }
 
     /// Whether the place has an extent, which an embed can show by itself.

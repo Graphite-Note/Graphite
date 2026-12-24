@@ -2,11 +2,11 @@
  * File: WindowTouchObserver.swift
  * -------------------------------
  * Layer: UI
- * Description: Where touches begin anywhere in a window, without taking part in them.
+ * Description: Reports where touches begin in the window, so a touch on one side of a split gives that side the focus.
  *
- * Authors: Bahey Shalash
+ * Authors: Félix Chevalier, Bahey Shalash
  * Version: 0.1
- * Date: 24/12/2026
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)

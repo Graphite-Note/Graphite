@@ -18,14 +18,18 @@ import GraphiteTestSupport
 
 @MainActor
 final class FileTreeRowNamingTests: XCTestCase {
-    /// The field moves up with the keyboard, to a quarter of the part of the list that stays in sight.
-    func testTheFieldIsPutInThePartOfTheListAboveTheKeyboard() {
+    /// A field in sight once the keyboard is up stays where it is; the row jumped up and drifted back otherwise (IOS-04).
+    func testOnlyAFieldTheKeyboardCoversIsMoved() {
         let listFrame = CGRect(x: 0, y: 100, width: 320, height: 800)
-        func place(_ keyboardTop: CGFloat) -> CGFloat { FileTreeRowNamingList.fieldPlaceBeforeTheListShrinks(listFrame: listFrame, keyboardTop: keyboardTop) }
-        XCTAssertEqual(place(500), 0.125, accuracy: 0.001, "400 of 800 points stay in sight: the field stands 100 points down.")
-        XCTAssertEqual(place(1_000), 0.25, accuracy: 0.001, "A keyboard below the list covers none of it.")
-        XCTAssertEqual(place(50), 0, accuracy: 0.001)
-        XCTAssertEqual(FileTreeRowNamingList.fieldPlaceBeforeTheListShrinks(listFrame: .zero, keyboardTop: 500), 0.25, accuracy: 0.001)
+        func isCovered(top: CGFloat, keyboardTop: CGFloat) -> Bool {
+            FileTreeRowNamingList.isFieldCovered(CGRect(x: 0, y: top, width: 320, height: 44), listFrame: listFrame, keyboardTop: keyboardTop)
+        }
+        XCTAssertFalse(isCovered(top: 300, keyboardTop: 500))
+        XCTAssertFalse(isCovered(top: 456, keyboardTop: 500), "It ends where the keyboard begins.")
+        XCTAssertTrue(isCovered(top: 470, keyboardTop: 500), "Its lower half is behind the keyboard.")
+        XCTAssertTrue(isCovered(top: 700, keyboardTop: 500))
+        XCTAssertTrue(isCovered(top: 80, keyboardTop: 500), "It is above the list's top.")
+        XCTAssertTrue(isCovered(top: 880, keyboardTop: 1_000), "It is below the list's end.")
     }
 
     private func row(_ path: String, depth: Int, isFolder: Bool = false) throws -> FileTreeRow {

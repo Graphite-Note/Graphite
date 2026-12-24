@@ -39,7 +39,7 @@ extension VaultIndex {
     /// The property names of the files a base loaded, at most `limit`, for the view editor's list of columns. Asked of
     /// the files already found: finding them again by the base's filters took as long as the records did.
     public nonisolated func basePropertyKeys(of batch: BaseRecordBatch, limit: Int) async throws -> [String] {
-        let paths = batch.records.map(\.path.rawValue)
+        let paths = batch.records.map(\.path.rawValue) + batch.pathsLeftOut
         return try await readOnAReader { database in
             // A base over the whole vault reads the names' index alone.
             if try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM files") == paths.count {

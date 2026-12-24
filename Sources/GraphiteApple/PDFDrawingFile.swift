@@ -1,3 +1,14 @@
+/**
+ * File: PDFDrawingFile.swift
+ * --------------------------
+ * Layer: Apple
+ * Description: Vector drawings as one-page PDF files, with the editing data in the document's metadata.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 23/12/2026
+ */
+
 import Foundation
 import CoreGraphics
 import CryptoKit
@@ -35,6 +46,17 @@ public enum PDFDrawingFile {
             throw GraphiteError.invalidFile("The PDF drawing could not be verified. Nothing was saved.")
         }
         return documentWithMetadata
+    }
+
+    /// The file with other editing data for the same page, which stays byte for byte as it is: `payload` is what the file's
+    /// own was read as, with other recordings.
+    static func replacingPayload(in fileData: Data, with payload: DrawingPayload) throws -> Data {
+        let packet = Data(metadataPacket(encodedPayload: try payload.encoded().base64EncodedString()).utf8)
+        guard let rewritten = PDFDocumentMetadataReplacement.replacingMetadata(of: fileData, with: packet) else {
+            throw DrawingRecordingError.savedByAnotherApp
+        }
+        guard rewritten.count <= maximumFileBytes else { throw DrawingRecordingError.tooLarge }
+        return rewritten
     }
 
     public static func readMetadata(_ fileData: Data) -> DrawingMetadataReading {

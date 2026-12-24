@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.75
- * Date: 22/12/2026
+ * Version: 0.78
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -54,6 +54,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     }
     /// Where the lasso's pictures of a page can be added as an attachment.
     var noteDestination: LassoNoteDestination?
+    /// The vault's stickers, for Save as Sticker… of the lasso and of a selected picture.
+    var stickers: StickerCollection? { didSet { pictureSelection?.toolbar?.stickers = stickers } }
     /// See `GraphitePDFView.beginWritingWithPencil`.
     var beginWritingWithPencil: (() -> Void)?
     private var pencilWhileReadingRecognizer: PencilTouchDownRecognizer?
@@ -74,6 +76,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         self?.updateToolPickerVisibility()
     }
     var canvasesByPage: [ObjectIdentifier: PDFPageCanvasView] = [:]
+    /// Pages whose ink a replay shows instead of their canvases (`InkReplayPages`).
+    var pagesWithHiddenInk = Set<ObjectIdentifier>()
     /// Ink the other side of a PDF shown on both changed, read again here after a pause (`PDFAnnotationCoordinatorOtherSide.swift`).
     var otherSideInk = OtherSideInkReading()
     private(set) var displayedPages: Set<ObjectIdentifier> = []
@@ -90,6 +94,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private var tappedMarkup: (annotation: PDFAnnotation, page: PDFPage)?
     /// Opens a note's text when its icon is tapped (`PDFNoteReading`).
     private(set) var noteReading: PDFNoteReading?
+    /// Lays tape, and uncovers it at a tap while reading (`PDFTapeInteraction`).
+    private(set) var tapeInteraction: PDFTapeInteraction?
     /// Where the saved text-mark colours are kept (`PDFTextMarkColors`); a test gives its own.
     var markupPreferences: UserDefaults = .standard
     private lazy var markColorPicker = PDFMarkColorPicker(preferences: markupPreferences)
@@ -97,11 +103,11 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private var selectionDrag: PDFTextSelectionDrag?
     /// The fixed bar's text highlighter: a drag on a page selects text and marks it on lift.
     private var textHighlighter: PDFTextHighlighterInteraction?
-    /// Erases the text marks the eraser passes over (`PDFTextMarkEraser`).
-    private var textMarkEraser: PDFTextMarkEraser?
+    /// Erases the text marks and page shapes the eraser passes over (`PDFPageEraser`).
+    private(set) var pageEraser: PDFPageEraser?
     private var pageObserver: PDFViewPageObserver?
     private var pictureSelection: PDFPictureSelectionController?
-    /// The rectangles, ovals, lines and arrows a finger selects, moves, reshapes, restyles and deletes;
+    /// The rectangles, ovals, lines, arrows, polygons and polylines a finger selects, moves, reshapes, restyles and deletes;
     /// made when a tap first looks for one.
     private var madeShapeSelection: PDFShapeSelectionController?
     var shapeSelection: PDFShapeSelectionController? {
@@ -237,6 +243,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
         installPencilWhileReadingRecognizer(in: view)
         noteReading = PDFNoteReading(view: view, session: session)
+        tapeInteraction = PDFTapeInteraction(session: session, pdfView: view, isWriting: { [weak self] in self?.input.isEnabled ?? false })
 
         installHandAndFingerRecognizers(in: view, waiting: [tapRecognizer, selectionRecognizer])
 
@@ -254,13 +261,18 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         textBoxInteraction = PDFTextBoxInteraction(session: session, pdfView: view)
         if !isEmbedded { pictureDrops = PDFPictureDropInteraction(session: session, pdfView: view) }
         textHighlighter = PDFTextHighlighterInteraction(session: session, pdfView: view)
-        textMarkEraser = PDFTextMarkEraser(session: session, pdfView: view)
+        pageEraser = PDFPageEraser(session: session, pdfView: view) { [weak self] canvas in self?.recordErasingPass(of: canvas) }
         followInkOfOtherSides()
         session.registerPendingInkRecordWriter(for: self, inBackground: { [weak self] in
             await self?.writeDeferredInkRecordsInBackground()
         }) { [weak self] in self?.writeDeferredInkRecords() }
         session.registerUnrecordedInkRecorder(for: self) { [weak self] in self?.recordUnrecordedInkBeforeHistoryStep() }
         session.versionWaitingForInk.register(self)
+        followZoomAndScrolling(of: view)
+        observeMemoryWarnings()
+    }
+
+    private func followZoomAndScrolling(of view: GraphitePDFDisplayView) {
         zoomObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: view, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleRenderingScaleUpdate() }
         }
@@ -268,7 +280,6 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             // Reported on the main thread that scrolls; the canvases move on the main actor.
             Task { @MainActor [weak self] in self?.pagesDidScroll() }
         }
-        observeMemoryWarnings()
     }
 
     /// A hand resting on a page while the Pencil writes does not tap, select, scroll or zoom, and the
@@ -441,7 +452,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         pictureDrops = nil
         textBoxInteraction = nil
         textHighlighter = nil
-        textMarkEraser = nil
+        tapeInteraction?.stop()
+        tapeInteraction = nil
+        pageEraser = nil
         if let toolboxObserver { NotificationCenter.default.removeObserver(toolboxObserver) }
         toolboxObserver = nil
         if let zoomObserver { NotificationCenter.default.removeObserver(zoomObserver) }
@@ -766,7 +779,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private func showCombinedInk(of page: PDFPage) {
         guard !isDetached, let pdfView else { return }
         if combinedInkPictures == nil {
-            combinedInkPictures = PDFCombinedInkPictures(view: pdfView, changeVersion: { [weak session] in session?.changeVersion ?? 0 },
+            combinedInkPictures = PDFCombinedInkPictures(view: pdfView, inkCopyTurns: session.inkCopyTurns,
+                                                         changeVersion: { [weak session] in session?.changeVersion ?? 0 },
                                                          showPictures: { [weak self] page, pictures, shown in
                 self?.canvasesByPage[ObjectIdentifier(page)]?.overlayView?.showCombinedInk(pictures, shown: shown)
             })
@@ -821,7 +835,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         canvas.drawingGestureRecognizer.addTarget(self, action: #selector(drawingGestureChanged(_:)))
         restoreStoredInkIfNeeded(on: canvas, knownStoredInk: storedInk)
         configure(canvas)
-        textMarkEraser?.follow(canvas)
+        pageEraser?.follow(canvas)
         // PencilKit's own finger long press (its Select All and Insert Space menu) waits
         // until the press is known not to select PDF text.
         if let textSelectionRecognizer {
@@ -851,10 +865,12 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         restoreStoredInkIfNeeded(on: canvas)
         canvas.textToolTapped = { [weak self] windowPoint in self?.textBoxInteraction?.handleTextToolTap(atWindowPoint: windowPoint) }
         canvas.textHighlighterDragged = { [weak self] dragEvent in self?.handleTextHighlighterDrag(dragEvent) }
+        canvas.tapeDragged = { [weak self] dragEvent in self?.handleTapeDrag(dragEvent) }
         canvas.takeTool(from: toolPicker, fixedTool: input.fixedTool)
         canvas.drawingPolicy = input.drawsWithFinger ? .anyInput : .pencilOnly
         canvas.showWritingGuides(input.writingGuides)
         canvas.overlayView?.showsWritingGuides = input.isEnabled
+        canvas.overlayView?.isInkHidden = canvas.page.map { page in pagesWithHiddenInk.contains(ObjectIdentifier(page)) } ?? false
         // While its stored ink is decoded, the page's annotations show it under the canvas, which
         // takes touches: a stroke begun then is kept and recorded after the stored ink (HUNT-307).
         canvas.isUserInteractionEnabled = input.isEnabled
@@ -954,6 +970,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             applyHeldStoredInkOnTheNextTurn(on: canvas)
             return
         }
+        // An object eraser that may take shapes records its ink with them, once it lifts (`PDFPageEraser`).
+        if (canvasView as? PDFPageCanvasView)?.holdsInkForErasingPass == true { return }
         guard let canvas = canvasView as? PDFPageCanvasView, !canvas.isShowingWithoutRecording, !waitsForTheVersionHeldBack(canvas) else { return }
         recordDrawing(of: canvas)
     }
@@ -1256,6 +1274,19 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         textHighlighter?.handle(dragEvent, style: input.markupStyle)
     }
 
+    /// A drag of the Tape tool on a page's canvas (`HistoryCanvasView.laysTape`).
+    private func handleTapeDrag(_ dragEvent: TextHighlighterDrag) {
+        switch dragEvent {
+        case .began, .tapped:
+            beginInteraction?()
+            editMenuInteraction?.dismissMenu()
+            madeShapeSelection?.clearSelection()
+        case .moved, .lifted, .cancelled:
+            break
+        }
+        tapeInteraction?.handle(input.isEnabled ? dragEvent : .cancelled)
+    }
+
     private func presentSelectionMenu() {
         guard let pdfView, let selection = pdfView.currentSelection, !(selection.string ?? "").isEmpty,
               let firstPage = selection.pages.first else { return }
@@ -1347,8 +1378,10 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         return PDFPageManager.isPicture(topmost)
     }
 
+    /// The mark at the point; none where a strip of tape covers it, which takes the tap, as the Mac's click.
     private func markup(at viewPoint: CGPoint) -> (annotation: PDFAnnotation, page: PDFPage)? {
         guard input.isEnabled, let pdfView, let page = pdfView.page(for: viewPoint, nearest: false) else { return nil }
+        if let strip = tapeInteraction?.tape(at: viewPoint)?.annotation, !strip.isUncoveredTape { return nil }
         return page.markupAnnotation(at: pdfView.convert(viewPoint, to: page)).map { annotation in (annotation, page) }
     }
 
@@ -1385,9 +1418,16 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// The tap acts on markup or a picture under it, clears a text selection, and ends
     /// arranging a picture; any other tap is left to the pen.
     private func takesTap(at viewPoint: CGPoint, in pdfView: PDFView) -> Bool {
-        markup(at: viewPoint) != nil || pdfView.currentSelection != nil || session.selectedPicture != nil
+        // The Tape tool uncovers the strip there itself, or covers it again; selecting it too would put its frame in the tool's way.
+        if fingerLaysTape, tapeInteraction?.tape(at: viewPoint) != nil { return false }
+        return markup(at: viewPoint) != nil || pdfView.currentSelection != nil || session.selectedPicture != nil
             || pictureSelection?.picture(at: viewPoint) != nil || madeShapeSelection?.isShapeSelected == true || shapeSelection?.shape(at: viewPoint) != nil
             || (!placesTextBoxes && textBoxInteraction?.takesTap(at: viewPoint) == true)
+    }
+
+    /// Whether the Tape tool is in use and takes a finger's taps. Where only the Pencil draws, a finger selects a strip as any shape.
+    private var fingerLaysTape: Bool {
+        input.drawsWithFinger && (input.fixedTool.map { tool in tool.kind == .tape } ?? PaletteInkSelection.of(pdfView?.window?.windowScene).laysTape)
     }
 
     /// Whether the text tool is in use, whose own taps place and type in text boxes.

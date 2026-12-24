@@ -9,12 +9,15 @@ public struct NotabilityRecording: Sendable, Equatable {
     public let file: NotebookArchivePath?
     public let durationSeconds: Double?
     public let name: String?
+    /// When the recording was made; nil when the library gives no date for it.
+    public let creationDate: Date?
 
-    public init(identifier: Int?, file: NotebookArchivePath?, durationSeconds: Double?, name: String?) {
+    public init(identifier: Int?, file: NotebookArchivePath?, durationSeconds: Double?, name: String?, creationDate: Date? = nil) {
         self.identifier = identifier
         self.file = file
         self.durationSeconds = durationSeconds
         self.name = name
+        self.creationDate = creationDate
     }
 }
 

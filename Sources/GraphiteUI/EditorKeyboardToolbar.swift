@@ -6,7 +6,7 @@
  *              keyboard while a note is written, and the camera used to photograph a page or the board into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
+ * Version: 0.25
  * Date: 22/12/2026
  */
 
@@ -99,7 +99,7 @@ extension MarkdownEditing {
         case .wrap(let opening, let closing): return togglingWrap(opening, closingMarker: closing, in: text, selection: selection)
         case .bulletList: return togglingList(numbered: false, in: text, selection: selection)
         case .numberedList: return togglingList(numbered: true, in: text, selection: selection)
-        case .task: return togglingTask(in: text, selection: selection)
+        case .task: return togglingTask(in: text, selection: selection).addingNextOccurrences(in: text)
         case .indent: return indenting(in: text, selection: selection, indentUnit: indentUnit, tabSize: tabSize)
         case .outdent: return outdenting(in: text, selection: selection, indentUnit: indentUnit, tabSize: tabSize)
         case .moveLinesUp: return movingLines(up: true, in: text, selection: selection)

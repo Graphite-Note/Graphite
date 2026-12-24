@@ -6,8 +6,8 @@
  *              lifts the block beside it, a drag moves it, and lifting without moving opens the block's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -268,11 +268,15 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
             line.frame = geometry.line
             ring.center = geometry.ringCenter
         }
-        if !line.isHidden && !UIAccessibility.isReduceMotionEnabled {
+        // It slides along its own direction only: a line that turned into a bar beside a picture swelled into a block on
+        // the way. A line that appears stands at its place, also in an update UIKit animates for the drag, in which it
+        // flew in from the note's corner.
+        if !line.isHidden, Self.isUpright(line.bounds.size) == Self.isUpright(geometry.line.size), !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
                            options: [.beginFromCurrentState, .allowUserInteraction], animations: place)
         } else {
-            place()
+            line.layer.removeAllAnimations()
+            UIView.performWithoutAnimation(place)
         }
         line.isHidden = false
         ring.isHidden = !geometry.isLine
@@ -309,6 +313,8 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
         let line = CGRect(x: frame.minX + ringDiameter - 1, y: frame.midY - 1.5, width: max(frame.width - ringDiameter + 1, 0), height: 3)
         return (true, line, CGPoint(x: frame.minX + ringDiameter / 2, y: frame.midY))
     }
+
+    private static func isUpright(_ size: CGSize) -> Bool { size.height > size.width }
 
     func hideInsertionMark() {
         insertionLine?.isHidden = true

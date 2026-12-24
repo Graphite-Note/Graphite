@@ -7,13 +7,13 @@
  *              app's own tables (`NoteAddMenuEntry`, `PhoneKeyboardBarButton`), so they cannot drift from the screens.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 03/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import SwiftUI
 
-/// A note in Live Preview: Back and Files, the view buttons, an icon, the title, a ticked task and a link, and the bottom
+/// A note in Live Preview: Back and Home, the view buttons, an icon, the title, a ticked task and a link, and the bottom
 /// bar with Links, Find Note and New Note.
 struct WelcomeTourPhoneNoteDrawing: View {
     var body: some View {

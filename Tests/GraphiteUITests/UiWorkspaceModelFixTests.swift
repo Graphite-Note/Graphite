@@ -897,20 +897,20 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let original = "Keep this: REPLACE ME"
         let range = (original as NSString).range(of: "REPLACE ME")
         let current = "IMPORTANT " + original
-        XCTAssertEqual(WorkspaceModel.insertionRange(range, chosenIn: original, currentText: current), (current as NSString).range(of: "REPLACE ME"))
+        XCTAssertEqual(NoteTextPlace.range(range, chosenIn: original, currentText: current), (current as NSString).range(of: "REPLACE ME"))
     }
 
     func testRangeStaysWhenTextIsTypedAfterIt() {
         let original = "Title\n\nREPLACE ME\n"
         let range = (original as NSString).range(of: "REPLACE ME")
-        XCTAssertEqual(WorkspaceModel.insertionRange(range, chosenIn: original, currentText: original + "More text 🎉\n"), range)
+        XCTAssertEqual(NoteTextPlace.range(range, chosenIn: original, currentText: original + "More text 🎉\n"), range)
     }
 
     func testRangeWhoseTextChangedIsNotReused() {
         let original = "Keep this: REPLACE ME, and this"
         let range = (original as NSString).range(of: "REPLACE ME")
-        XCTAssertNil(WorkspaceModel.insertionRange(range, chosenIn: original, currentText: "Keep this: REPLACED, and this"))
-        XCTAssertNil(WorkspaceModel.insertionRange(range, chosenIn: original, currentText: "Now keep this: REPLACE ME, and this too"))
+        XCTAssertNil(NoteTextPlace.range(range, chosenIn: original, currentText: "Keep this: REPLACED, and this"))
+        XCTAssertNil(NoteTextPlace.range(range, chosenIn: original, currentText: "Now keep this: REPLACE ME, and this too"))
     }
 
     /// A pasted image used to replace the characters at the selection's old place, which

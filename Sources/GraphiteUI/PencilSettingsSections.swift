@@ -54,7 +54,7 @@ struct PencilSettingsSections: View {
         } header: {
             Text("Shapes")
         } footer: {
-            Text("Draw a line, a circle, an ellipse, a triangle or a rectangle and keep the Pencil still at the end: the clean shape appears, and takes the stroke's place when you lift. The Shapes button of the tools does the same for every stroke, without holding.")
+            Text("Draw a line, a circle, an ellipse, a triangle or a rectangle and keep the Pencil still at the end: the clean shape appears, and takes the stroke's place when you lift. On a PDF page a pen's shape can then be tapped, moved and restyled. The Shapes button of the tools cleans up every stroke without holding, as ink.")
                 .formFooterAlignment()
         }
     }

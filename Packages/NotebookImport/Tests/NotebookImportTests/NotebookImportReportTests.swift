@@ -1,3 +1,13 @@
+/**
+ * File: NotebookImportReportTests.swift
+ * -------------------------------------
+ * Layer: Tests
+ * Description: Tests the report of an import: its pages, its totals and its entries.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import Foundation
 import XCTest
 @testable import NotebookImport
@@ -44,7 +54,10 @@ final class NotebookImportReportTests: XCTestCase {
     func testEachEntryHasItsKindCountAndCategory() {
         let expected: [(ImportReportEntry, ImportReportEntryKind, Int?, ImportReportCategory)] = [
             (.pencilTextureNotKept(strokeCount: 4), .pencilTextureNotKept, 4, .simplified),
-            (.shapesDrawnAsInk(count: 2), .shapesDrawnAsInk, 2, .simplified),
+            (.shapesDrawnAsInk(reason: .turned, count: 2), .shapesDrawnAsInk(.turned), 2, .simplified),
+            (.olderVaryingWidthInkTraced(strokeCount: 5), .olderVaryingWidthInkTraced, 5, .simplified),
+            (.stackedUnderInk(kind: .picture, count: 6), .stackedUnderInk(.picture), 6, .simplified),
+            (.stackedOverInk(kind: .shape, count: 7), .stackedOverInk(.shape), 7, .simplified),
             (.paperRulingNotDrawn, .paperRulingNotDrawn, nil, .simplified),
             (.pageSizeAdjusted, .pageSizeAdjusted, nil, .simplified),
             (.tapeLeftOut(strokeCount: 1), .tapeLeftOut, 1, .leftOut),

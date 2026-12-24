@@ -6,8 +6,8 @@
  *              reach the index, one import at a time, and the vault kept while it runs.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -18,7 +18,7 @@ import GraphiteTestSupport
 @testable import GraphiteUI
 
 /// Import from Notion as the New menu, the sidebar and the Mac's File menu reach it, on a workspace with a temporary
-/// vault and index: the sheet opens for a folder while the Notion Import core plugin is on and not while it is off, the
+/// vault and index: the sheet opens for a folder while the Import from Other Apps core plugin is on and not while it is off, the
 /// import runs into a new folder whose notes the index then finds, a second import waits for the first, Pause holds it,
 /// and leaving the vault is refused until it ends.
 @MainActor
@@ -38,25 +38,25 @@ final class NotionImportWorkspaceTests: XCTestCase {
 
     func testTheSheetOpensForAFolderOnlyWhileThePluginIsOn() async throws {
         let (workspace, _) = try await makeWorkspace()
-        workspace.chooseNotionExport(into: try VaultPath("Courses"))
-        XCTAssertEqual(workspace.notionImportChoice?.directory.rawValue, "Courses")
-        XCTAssertNotNil(workspace.notionImportOpener)
-        workspace.notionImportChoice = nil
-        workspace.preferences.setEnabled(.notionImport, false)
-        workspace.chooseNotionExport(into: try VaultPath("Courses"))
-        XCTAssertNil(workspace.notionImportChoice)
-        XCTAssertNil(workspace.notionImportOpener)
+        workspace.chooseNoteAppExport(into: try VaultPath("Courses"))
+        XCTAssertEqual(workspace.noteAppImportChoice?.directory.rawValue, "Courses")
+        XCTAssertNotNil(workspace.noteAppImportOpener)
+        workspace.noteAppImportChoice = nil
+        workspace.preferences.setEnabled(.noteAppImport, false)
+        workspace.chooseNoteAppExport(into: try VaultPath("Courses"))
+        XCTAssertNil(workspace.noteAppImportChoice)
+        XCTAssertNil(workspace.noteAppImportOpener)
         XCTAssertFalse(CreatableItem.offered(firstKind: .note, isEnabled: workspace.preferences.isEnabled, canScanDocuments: false, canTakePhoto: false)
-            .others.contains(.importFromNotion))
-        workspace.preferences.setEnabled(.notionImport, true)
+            .others.contains(.importFromAnotherApp))
+        workspace.preferences.setEnabled(.noteAppImport, true)
     }
 
     func testAnImportWritesIntoTheFolderAndTheIndexFindsItsNotes() async throws {
         let (workspace, vault) = try await makeWorkspace()
         let export = try NotionImportRunTests.writeExport(in: try TemporaryVault.make(prefix: "NotionExport", for: self))
-        XCTAssertTrue(workspace.importNotionExport([export], into: try VaultPath("Courses")))
-        try await waitUntil("the Notion import has ended") { if case .finished = workspace.notionImport?.state { true } else { false } }
-        guard case .finished(let summary)? = workspace.notionImport?.state else { return XCTFail("The import did not end.") }
+        XCTAssertTrue(workspace.importNoteAppExport([export], from: .notion, into: try VaultPath("Courses")))
+        try await waitUntil("the Notion import has ended") { if case .finished = workspace.noteAppImport?.state { true } else { false } }
+        guard case .finished(let summary)? = workspace.noteAppImport?.state else { return XCTFail("The import did not end.") }
         XCTAssertEqual(summary.folder?.rawValue, "Courses/Notion")
         XCTAssertEqual(summary.noteCount, 3)
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Courses/Notion/Course.md").path))
@@ -64,24 +64,24 @@ final class NotionImportWorkspaceTests: XCTestCase {
         try await waitUntil("the index has the imported notes") {
             (try? await index.resolve("Week 1", from: try VaultPath("Courses/Existing.md")))?.first?.rawValue == "Courses/Notion/Course/Week 1.md"
         }
-        workspace.endNotionImport()
-        XCTAssertNil(workspace.notionImport)
+        workspace.endNoteAppImport()
+        XCTAssertNil(workspace.noteAppImport)
     }
 
     func testAnOpenNoteShowsWhatAnUpdateFromNotionWrote() async throws {
         let (workspace, _) = try await makeWorkspace()
         var notion = NotionTestWorkspace()
         XCTAssertTrue(workspace.importFromNotionAPI(token: "", into: .root, updating: nil, transport: notion))
-        try await waitUntil("the first import has ended") { if case .finished = workspace.notionImport?.state { true } else { false } }
-        workspace.endNotionImport()
+        try await waitUntil("the first import has ended") { if case .finished = workspace.noteAppImport?.state { true } else { false } }
+        workspace.endNoteAppImport()
         await workspace.open(try VaultPath("Notion/Course.md"))
         let session = try XCTUnwrap(workspace.markdownSession)
         XCTAssertTrue(session.text.contains("Welcome to the course."))
 
         notion.courseText = "The exam is in June."
         XCTAssertTrue(workspace.importFromNotionAPI(token: "", into: .root, updating: try VaultPath("Notion"), transport: notion))
-        try await waitUntil("the update has ended") { if case .finished = workspace.notionImport?.state { true } else { false } }
-        workspace.endNotionImport()
+        try await waitUntil("the update has ended") { if case .finished = workspace.noteAppImport?.state { true } else { false } }
+        workspace.endNoteAppImport()
         try await waitUntil("the open note shows the update") { session.text.contains("The exam is in June.") }
         session.text += "\nBring a calculator.\n"
         try await session.save()
@@ -91,22 +91,22 @@ final class NotionImportWorkspaceTests: XCTestCase {
     func testASecondImportWaitsAndTheVaultIsKeptWhileOneRuns() async throws {
         let (workspace, vault) = try await makeWorkspace()
         let export = try NotionImportRunTests.writeExport(in: try TemporaryVault.make(prefix: "NotionExport", for: self))
-        XCTAssertTrue(workspace.importNotionExport([export], into: .root))
-        let session = try XCTUnwrap(workspace.notionImport)
+        XCTAssertTrue(workspace.importNoteAppExport([export], from: .notion, into: .root))
+        let session = try XCTUnwrap(workspace.noteAppImport)
         session.pauseImport()
-        XCTAssertFalse(workspace.importNotionExport([export], into: .root))
-        XCTAssertEqual(workspace.errorMessage, "A Notion export is already being imported. Import this one when that import has finished.")
+        XCTAssertFalse(workspace.importNoteAppExport([export], from: .notion, into: .root))
+        XCTAssertEqual(workspace.errorMessage, "An export is already being imported. Import this one when that import has finished.")
         let otherVaults = try TemporaryVault.make(prefix: "NotionImportOtherVaults", for: self).root
         do {
             try await workspace.createVault(named: "Second", in: .pickedFolder(otherVaults))
             XCTFail("A Notion import runs, so the vault is kept.")
         } catch {
-            XCTAssertEqual(error as? VaultSwitchRefusal, .notionImportIsRunning)
+            XCTAssertEqual(error as? VaultSwitchRefusal, .noteAppImportIsRunning)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: otherVaults.appendingPathComponent("Second").path))
         XCTAssertEqual(workspace.folderAccess?.root, vault)
         session.resumeImport()
-        try await waitUntil("the Notion import has ended") { if case .finished = workspace.notionImport?.state { true } else { false } }
-        workspace.endNotionImport()
+        try await waitUntil("the Notion import has ended") { if case .finished = workspace.noteAppImport?.state { true } else { false } }
+        workspace.endNoteAppImport()
     }
 }

@@ -3,11 +3,11 @@
  * ----------------------------------------
  * Layer: Apple
  * Description: The delegates of the PDF documents Graphite shows and writes, which choose the classes PDFKit makes for
- *              Graphite's pictures, text boxes and ink.
+ *              Graphite's pictures, text boxes, ink and tape.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 import Foundation
 import PDFKit
@@ -36,6 +36,8 @@ public final class PDFAnnotationDrawingDelegate: NSObject, PDFDocumentDelegate, 
         case PDFTextBox.annotationTypeName: PDFTextBoxAnnotation.self
         // Hidden under a page's canvas on the iPad, or drawn by its page's ink layer on the Mac, ink draws nothing.
         case PDFShownInkAnnotation.annotationTypeName: PDFShownInkAnnotation.self
+        // A strip of tape that is uncovered shows only its edge; every other shape is drawn by PDFKit.
+        case PDFShapeKind.rectangle.annotationTypeName, PDFShapeKind.line.annotationTypeName: PDFShownShapeAnnotation.self
         default: PDFAnnotation.self
         }
     }

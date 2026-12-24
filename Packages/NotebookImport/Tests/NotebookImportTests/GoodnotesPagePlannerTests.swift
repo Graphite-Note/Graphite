@@ -1,3 +1,14 @@
+/**
+ * File: GoodnotesPagePlannerTests.swift
+ * -------------------------------------
+ * Layer: Tests
+ * Description: Goodnotes pages planned as Graphite pages: paper, strokes, what is left out, and the order of what lies
+ *              on the page.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 24/12/2026
+ */
 import CoreGraphics
 import Foundation
 import XCTest
@@ -302,6 +313,30 @@ final class GoodnotesPagePlannerTests: XCTestCase {
             .pictureFilesMissing(count: 2), .elementsNotYetConverted(kind: .shapeFill, count: 1), .textBoxesNotPlaced(count: 1),
             .elementsNotYetConverted(kind: .textWithoutFrame, count: 1), .stickyNotesAsTextBoxes(count: 1)
         ])
+    }
+
+    func testAStickyNoteTakesItsPlaceAmongShapesAndUnderOrOverTheWriting() throws {
+        let note = GoodnotesElementContent.stickyNote(GoodnotesStickyNote(
+            origin: .zero, size: CGSize(width: 220, height: 110), paperColor: Self.white,
+            richText: GoodnotesRichText(text: "Note", runs: [], defaultAttributes: nil), authorName: "Author"))
+        let rectangle = GoodnotesShape(geometry: .rectangle(center: CGPoint(x: 110, y: 55), size: CGSize(width: 88, height: 44), angleRadians: 0),
+                                       width: 5.5)
+        func outline(counter: UInt64) -> GoodnotesElement { Self.stroke(path: Self.straightPath(), shape: rectangle, counter: counter) }
+        func writing(counter: UInt64) -> GoodnotesElement {
+            Self.stroke(path: Self.straightPath(), offset: CGVector(dx: 55, dy: 55), counter: counter)
+        }
+        func plan(_ elements: [GoodnotesElement]) throws -> ImportedPagePlan {
+            try XCTUnwrap(Self.plannedPlan(GoodnotesPagePlanner.plan(Self.page(elements: elements), pageNumber: 1)))
+        }
+        func kinds(_ plan: ImportedPagePlan) -> [ImportedPageObject.Kind] { (plan.objectsUnderInk + plan.objectsOverInk).map(\.kind) }
+
+        XCTAssertEqual(kinds(try plan([Self.element(note, counter: 1), outline(counter: 2)])), [.textBox, .shape])
+        XCTAssertEqual(kinds(try plan([outline(counter: 1), Self.element(note, counter: 2)])), [.shape, .textBox])
+        let coveringWriting = try plan([writing(counter: 1), Self.element(note, counter: 2)])
+        XCTAssertEqual(coveringWriting.objectsOverInk.map(\.kind), [.textBox], "The note was stuck over the writing.")
+        let writtenOn = try plan([Self.element(note, counter: 1), writing(counter: 2)])
+        XCTAssertEqual(writtenOn.objectsUnderInk.map(\.kind), [.textBox])
+        XCTAssertEqual(writtenOn.textBoxes.count, 1)
     }
 
     func testABookmarkedPageIsPlannedBookmarked() throws {

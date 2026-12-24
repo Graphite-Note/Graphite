@@ -1,3 +1,13 @@
+/**
+ * File: ImportedPageReport.swift
+ * ------------------------------
+ * Layer: Planning
+ * Description: The report of one source page of an import.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import Foundation
 
 /// The report of one source page: written, with what it holds, or left out, and the entries for what was simplified
@@ -21,17 +31,20 @@ public struct ImportedPageReport: Sendable, Equatable {
     }
 }
 
-/// What a written page holds, as converted: its strokes, the pictures and text boxes placed on it, and its bookmark.
+/// What a written page holds, as converted: its strokes, the pictures, shapes and text boxes placed on it, and its bookmark.
 public struct ImportedPageContents: Sendable, Equatable {
     public let strokeCount: Int
     public let pictureCount: Int
     public let textBoxCount: Int
+    /// The shapes kept as editable shapes.
+    public let shapeCount: Int
     public let isBookmarked: Bool
 
-    public init(strokeCount: Int, pictureCount: Int, textBoxCount: Int = 0, isBookmarked: Bool) {
+    public init(strokeCount: Int, pictureCount: Int, textBoxCount: Int = 0, shapeCount: Int = 0, isBookmarked: Bool) {
         self.strokeCount = strokeCount
         self.pictureCount = pictureCount
         self.textBoxCount = textBoxCount
+        self.shapeCount = shapeCount
         self.isBookmarked = isBookmarked
     }
 }

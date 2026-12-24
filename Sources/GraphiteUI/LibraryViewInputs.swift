@@ -6,7 +6,7 @@
  *              items, and how each item is named and offered.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 23/12/2026
  */
 
@@ -53,8 +53,8 @@ struct LibraryActions {
     let openDailyNote: () -> Void
     let newFolder: (VaultPath) -> Void
     let importFiles: ([URL], VaultPath) -> Void
-    /// Opens Import from Notion's sheet for a folder.
-    let importFromNotion: (VaultPath) -> Void
+    /// Opens Import from Another App's sheet for a folder.
+    let importFromAnotherApp: (VaultPath) -> Void
     /// Opens the list of note templates whose choice makes a new note.
     let createNoteFromTemplate: () -> Void
     /// Takes what a drop carries for a folder; see `LibraryDropActions.receive`.

@@ -468,8 +468,6 @@ struct TabCountLabel: View {
 
     var body: some View {
         Label("Show All Tabs", systemImage: Self.systemImage(forCount: count))
-            .contentTransition(.symbolEffect(.replace))
-            .animation(GraphiteMotion.animation(for: .control), value: count)
     }
 
     static func systemImage(forCount count: Int) -> String {

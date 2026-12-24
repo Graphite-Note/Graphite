@@ -7,8 +7,8 @@
  *              EmbeddedPDFViewer.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -49,6 +49,7 @@ final class EmbeddedPDFSessions {
         let writer: AtomicFileWriter
         /// Opens a file that a page of the PDF at `pdf` links to by `address` (`PDFSectionLinkActions.openNeighbour`).
         let openNeighbour: @MainActor (_ address: String, _ pdf: URL) -> Void
+        let writingFollower: PDFWritingFollower
         let didSave: @MainActor (URL) -> Void
     }
 
@@ -59,6 +60,13 @@ final class EmbeddedPDFSessions {
     @ObservationIgnored private var keptSessionsByLocation: [URL: [PDFSession]] = [:]
     /// The session of the one embed annotating each PDF.
     private var annotatingSessionsByLocation: [URL: ObjectIdentifier] = [:]
+
+    /// The app's turns of the PDFs whose ink is drawn; nil outside a window.
+    private let inkCopyTurns: PDFInkCopyTurns?
+
+    init(inkCopyTurns: PDFInkCopyTurns? = nil) {
+        self.inkCopyTurns = inkCopyTurns
+    }
 
     private static func key(for location: URL) -> URL { location.standardizedFileURL }
 
@@ -72,8 +80,9 @@ final class EmbeddedPDFSessions {
     /// that vault open.
     func openSession(at location: URL) async throws -> PDFSession {
         let saving = vaultSaving(containing: location)
-        let session = try await PDFSession.open(location, writer: saving?.writer ?? AtomicFileWriter())
+        let session = try await PDFSession.open(location, writer: saving?.writer ?? AtomicFileWriter(), inkCopyTurns: inkCopyTurns)
         session.didSave = saving?.didSave
+        session.recordedWriting.follower = saving?.writingFollower
         if let saving { session.openNeighbour = { address in saving.openNeighbour(address, location) } }
         return session
     }
@@ -125,7 +134,9 @@ final class EmbeddedPDFSessions {
         for session in sessions(inside: item) { do { try await session.save() } catch { session.errorMessage.report(error) } }
     }
 
-    private func sessions(inside item: URL?) -> [PDFSession] {
+    /// The sessions shown, and those kept after their closing save failed, each once.
+    /// - Parameter item: Only those of this PDF, or of the PDFs inside this folder; nil for every one.
+    func sessions(inside item: URL?) -> [PDFSession] {
         let shownSessions = shownSessionsByLocation.values.flatMap { sessions in sessions.compactMap(\.session) }
         let itemPath = item.map(WorkspaceModel.comparablePath(of:))
         var sessions: [PDFSession] = []

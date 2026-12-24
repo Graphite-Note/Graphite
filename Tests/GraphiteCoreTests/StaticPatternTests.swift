@@ -68,6 +68,7 @@ final class StaticPatternTests: XCTestCase {
         assertEveryCaseCompiles(TemplateRendererPattern.self)
         assertEveryCaseCompiles(CalendarTemplateVariablePattern.self)
         assertEveryCaseCompiles(TaskReminderPattern.self)
+        assertEveryCaseCompiles(RepeatingTaskPattern.self)
         assertEveryCaseCompiles(TextColorMarkupPattern.self)
     }
 

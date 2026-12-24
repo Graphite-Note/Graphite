@@ -1,3 +1,13 @@
+/**
+ * File: ImportReportEntryKind.swift
+ * ---------------------------------
+ * Layer: Planning
+ * Description: The kinds of import report entries, for grouping and ordering a report.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import Foundation
 
 /// What an import report entry tells the person importing, for grouping and ordering a report.
@@ -12,11 +22,13 @@ public enum ImportReportCategory: Sendable, Hashable, CaseIterable {
 
 /// An `ImportReportEntry` without its count: entries of one kind on several pages are one line of a report's summary.
 public enum ImportReportEntryKind: Sendable, Hashable {
-    case highlighterNotMultiplied, pencilTextureNotKept, tapeLeftOut, olderVaryingWidthInkLeftOut, shapesDrawnAsInk, dashesNotKept
+    case highlighterNotMultiplied, pencilTextureNotKept, tapeLeftOut, olderVaryingWidthInkLeftOut, olderVaryingWidthInkTraced, dashesNotKept
+    case shapesDrawnAsInk(ImportShapeAsInkReason)
+    case stackedUnderInk(ImportedPageObject.Kind), stackedOverInk(ImportedPageObject.Kind)
     case elementsNotYetConverted(ImportElementKind)
     case textStylesNotKept, fontsReplaced, stickyNotesAsTextBoxes, textBoxesNotPlaced, pageWidthAssumed
     case pointsFarOutsidePageLeftOut, strokesBeyondPagesLeftOut, picturesBeyondPagesLeftOut
-    case picturesMovedUnderInk, animatedPicturesKeptStill, pictureFilesMissing, picturesNotDecodable
+    case animatedPicturesKeptStill, pictureFilesMissing, picturesNotDecodable
     case recordingFilesMissing, recordingsNotCopied, recordingTimingNotKept, outlineEntriesWithoutPage
     case paperRulingNotDrawn, pageSizeAdjusted, pageWithoutPaper, backgroundFileMissing, pageGeometryUnknown
     case goodnotesReadingIssue(GoodnotesReadingIssue)
@@ -24,8 +36,9 @@ public enum ImportReportEntryKind: Sendable, Hashable {
 
     public var category: ImportReportCategory {
         switch self {
-        case .highlighterNotMultiplied, .pencilTextureNotKept, .shapesDrawnAsInk, .dashesNotKept, .picturesMovedUnderInk, .animatedPicturesKeptStill,
-             .paperRulingNotDrawn, .pageSizeAdjusted, .textStylesNotKept, .fontsReplaced, .stickyNotesAsTextBoxes, .pageWidthAssumed:
+        case .highlighterNotMultiplied, .pencilTextureNotKept, .olderVaryingWidthInkTraced, .shapesDrawnAsInk, .dashesNotKept, .stackedUnderInk,
+             .stackedOverInk, .animatedPicturesKeptStill, .paperRulingNotDrawn, .pageSizeAdjusted, .textStylesNotKept, .fontsReplaced,
+             .stickyNotesAsTextBoxes, .pageWidthAssumed:
             .simplified
         case .tapeLeftOut, .olderVaryingWidthInkLeftOut, .elementsNotYetConverted, .textBoxesNotPlaced, .pictureFilesMissing, .picturesNotDecodable,
              .recordingFilesMissing, .pointsFarOutsidePageLeftOut, .strokesBeyondPagesLeftOut, .picturesBeyondPagesLeftOut,
@@ -44,7 +57,8 @@ extension ImportReportEntry {
         case .pencilTextureNotKept: .pencilTextureNotKept
         case .tapeLeftOut: .tapeLeftOut
         case .olderVaryingWidthInkLeftOut: .olderVaryingWidthInkLeftOut
-        case .shapesDrawnAsInk: .shapesDrawnAsInk
+        case .olderVaryingWidthInkTraced: .olderVaryingWidthInkTraced
+        case .shapesDrawnAsInk(let reason, _): .shapesDrawnAsInk(reason)
         case .dashesNotKept: .dashesNotKept
         case .elementsNotYetConverted(let elementKind, _): .elementsNotYetConverted(elementKind)
         case .textStylesNotKept: .textStylesNotKept
@@ -52,10 +66,11 @@ extension ImportReportEntry {
         case .stickyNotesAsTextBoxes: .stickyNotesAsTextBoxes
         case .textBoxesNotPlaced: .textBoxesNotPlaced
         case .pageWidthAssumed: .pageWidthAssumed
+        case .stackedUnderInk(let objectKind, _): .stackedUnderInk(objectKind)
+        case .stackedOverInk(let objectKind, _): .stackedOverInk(objectKind)
         case .pointsFarOutsidePageLeftOut: .pointsFarOutsidePageLeftOut
         case .strokesBeyondPagesLeftOut: .strokesBeyondPagesLeftOut
         case .picturesBeyondPagesLeftOut: .picturesBeyondPagesLeftOut
-        case .picturesMovedUnderInk: .picturesMovedUnderInk
         case .animatedPicturesKeptStill: .animatedPicturesKeptStill
         case .pictureFilesMissing: .pictureFilesMissing
         case .picturesNotDecodable: .picturesNotDecodable
@@ -78,11 +93,12 @@ extension ImportReportEntry {
     public var count: Int? {
         switch self {
         case .highlighterNotMultiplied(let count), .pencilTextureNotKept(let count), .tapeLeftOut(let count), .olderVaryingWidthInkLeftOut(let count),
-             .shapesDrawnAsInk(let count), .dashesNotKept(let count), .elementsNotYetConverted(_, let count), .textStylesNotKept(let count),
-             .fontsReplaced(let count), .stickyNotesAsTextBoxes(let count), .textBoxesNotPlaced(let count), .picturesMovedUnderInk(let count),
-             .pointsFarOutsidePageLeftOut(let count), .strokesBeyondPagesLeftOut(let count), .picturesBeyondPagesLeftOut(let count),
-             .animatedPicturesKeptStill(let count), .pictureFilesMissing(let count), .picturesNotDecodable(let count),
-             .recordingFilesMissing(let count), .recordingsNotCopied(let count), .recordingTimingNotKept(let count), .outlineEntriesWithoutPage(let count):
+             .olderVaryingWidthInkTraced(let count), .shapesDrawnAsInk(_, let count), .dashesNotKept(let count), .elementsNotYetConverted(_, let count),
+             .textStylesNotKept(let count), .fontsReplaced(let count), .stickyNotesAsTextBoxes(let count), .textBoxesNotPlaced(let count),
+             .stackedUnderInk(_, let count), .stackedOverInk(_, let count), .pointsFarOutsidePageLeftOut(let count), .strokesBeyondPagesLeftOut(let count),
+             .picturesBeyondPagesLeftOut(let count), .animatedPicturesKeptStill(let count), .pictureFilesMissing(let count),
+             .picturesNotDecodable(let count), .recordingFilesMissing(let count), .recordingsNotCopied(let count), .recordingTimingNotKept(let count),
+             .outlineEntriesWithoutPage(let count):
             count
         case .paperRulingNotDrawn, .pageSizeAdjusted, .pageWithoutPaper, .backgroundFileMissing, .pageGeometryUnknown, .pageWidthAssumed,
              .goodnotesReadingIssue, .notabilityReadingIssue:

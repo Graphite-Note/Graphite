@@ -1,3 +1,14 @@
+/**
+ * File: SVGDrawingFile.swift
+ * --------------------------
+ * Layer: Apple
+ * Description: Vector drawings as ordinary SVG files, with the editing data in a metadata element.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 23/12/2026
+ */
+
 import Foundation
 import CoreGraphics
 import CryptoKit
@@ -109,6 +120,20 @@ public enum SVGDrawingFile {
         let pointCount = shapes.reduce(0) { total, shape in total + shape.subpaths.reduce(0) { shapeTotal, subpath in shapeTotal + subpath.count } }
         let pictureTextBytes = pictureSources.reduce(0) { total, source in total + 256 + (source.imageData.count + 2) / 3 * 4 }
         return min(maximumFileBytes, 1_024 + shapes.count * 64 + pointCount * 14 + pictureTextBytes * (hasPayload ? 2 : 1))
+    }
+
+    /// The file with other editing data for the same picture, which stays byte for byte as it is: `payload` is what the file's
+    /// own was read as, with other recordings.
+    static func replacingPayload(in fileData: Data, with payload: DrawingPayload) throws -> Data {
+        guard let startRange = fileData.range(of: Data((metadataStart + payloadStart).utf8)),
+              let endRange = fileData.range(of: Data((payloadEnd + metadataEnd).utf8), in: startRange.upperBound..<fileData.endIndex) else {
+            throw DrawingRecordingError.savedByAnotherApp
+        }
+        var rewritten = Data(fileData[..<startRange.upperBound])
+        rewritten.append(try payload.encoded().base64EncodedData())
+        rewritten.append(fileData[endRange.lowerBound...])
+        guard rewritten.count <= maximumFileBytes else { throw DrawingRecordingError.tooLarge }
+        return rewritten
     }
 
     public static func readMetadata(_ fileData: Data) -> DrawingMetadataReading {

@@ -9,7 +9,7 @@
  *              or VoiceOver, written where the cover plugins read it.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 22/12/2026
  */
 
@@ -94,6 +94,8 @@ struct NotePageHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in reportHeight(height) }
+        // At the host's top while the host still has the height reported before: centred in it, the icon lay over the text.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 
     private func iconMenu(_ icon: NoteIcon) -> some View {

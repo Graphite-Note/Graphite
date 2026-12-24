@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.141
- * Date: 23/12/2026
+ * Version: 0.143
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -606,7 +606,7 @@ actor ReadingViewBuilder {
         switch DocumentKind(path: path) {
         case .base:
             return .baseFile(id: identifier(), path: path, viewName: embed.subpath)
-        case .pdf where !(await imageService.isEditableDrawingPDF(at: location)):
+        case .pdf where !(await imageService.isEmbeddedDrawingPDF(at: location)):
             let options = embed.writtenSubpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions()
             return .pdf(id: identifier(), path: path, location: location, options: options)
         case .markdown where allowsTransclusion:
@@ -791,7 +791,7 @@ actor ReadingViewBuilder {
             let replacement: String
             if link.isEmbed, let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index), let location = try? path.url(in: root) {
                 var isInlineImage = DocumentKind(path: path) == .image
-                if DocumentKind(path: path) == .pdf { isInlineImage = await imageService.isEditableDrawingPDF(at: location) }
+                if DocumentKind(path: path) == .pdf { isInlineImage = await imageService.isEmbeddedDrawingPDF(at: location) }
                 if isInlineImage {
                     let displaySize = link.label.flatMap(EmbedDisplaySize.parse(label:))
                     let imageLocation = PreviewImageFragment.url(for: location, displaySize: displaySize, version: configuration.fileVersion(of: path))
@@ -1235,10 +1235,14 @@ final class ReadingPosition {
     }
 
     /// A run of Markdown's parts as spans: at each character the innermost part starting there, a list's first item
-    /// rather than the list, each ending where the next begins.
+    /// rather than the list, each ending where the next begins. A list of one item is as tall as the item's text, and
+    /// says the bullet's baseline is its first one: of two as tall as each other the narrower is the text.
     private func partSpans(of parts: [Int: [Int: ReadingPartFrame]], baselines: [Int: [Int: CGFloat]], blockTop: CGFloat) -> [NoteViewSpan] {
         let innermost = parts.compactMap { partLocation, framesByIdentity -> (location: Int, identity: Int, part: ReadingPartFrame)? in
-            framesByIdentity.min { first, second in first.value.frame.height < second.value.frame.height }.map { identity, part in (partLocation, identity, part) }
+            framesByIdentity.min { first, second in
+                let tallerBy = first.value.frame.height - second.value.frame.height
+                return abs(tallerBy) < 0.5 ? first.value.frame.width < second.value.frame.width : tallerBy < 0
+            }.map { identity, part in (partLocation, identity, part) }
         }.sorted { first, second in first.location < second.location }
         return innermost.enumerated().map { index, entry in
             let frame = entry.part.frame
@@ -1315,6 +1319,8 @@ struct MarkdownPreview: View {
     /// Whether the view is hidden until it has placed the text the editor showed (`takeStart`), so that text is not
     /// seen at another place first. Read when the view is made.
     var startsHidden = false
+    /// Told once the note's text is on the page at the place it starts at, or that there is none to show.
+    var didShowText: (() -> Void)? = nil
     /// Ticks or unticks a task of this note, or of a note it embeds; nil draws checkboxes
     /// as pictures. False when the note no longer has the task at that place.
     var toggleTask: (@MainActor (VaultPath, ReadingTasks.Location) async -> Bool)? = nil
@@ -1509,6 +1515,7 @@ struct MarkdownPreview: View {
                 }
                 // Shown whatever happened to the placing: cancelled, or nothing to place.
                 isPlacingShownText = false
+                didShowText?()
                 if !hasRestoredPosition {
                     hasRestoredPosition = true
                     if headingScrollRequest == nil || headingScrollRequest?.token == handledScrollToken,
@@ -1552,7 +1559,10 @@ struct MarkdownPreview: View {
                 show(cachedBuild)
                 blocksCache?.lastBuild = cachedBuild
             } catch is CancellationError {
-            } catch { errorMessage.report(error) }
+            } catch {
+                errorMessage.report(error)
+                didShowText?()
+            }
         }
     }
 
@@ -1637,7 +1647,7 @@ struct MarkdownPreview: View {
                 isScrolledByHand: { scrollState.handScrollCount != handScrollCount },
                 bringIntoStack: { identifier in scrollProxy.scrollTo(identifier, anchor: .top) },
                 scrollTo: { offset in scrollPosition.scrollTo(y: offset) },
-                didPlace: { isPlacingShownText = false }, addRoomBelow: { room in roomBelowShownText += room })
+                didPlace: { isPlacingShownText = false; didShowText?() }, addRoomBelow: { room in roomBelowShownText += room })
         }
     }
 
@@ -1650,6 +1660,7 @@ struct MarkdownPreview: View {
         blocksVersion += 1
         hasMissingEmbeds = build.hasMissingEmbeds
         shownBuildKey = build.key
+        if build.blocks.isEmpty { didShowText?() }
         mediaPlayers.keepPlaybacks(for: Self.mediaLocations(in: build.blocks).union(build.inlineAudioLocations))
         #if canImport(UIKit)
         diagramPictures.showNote(build.blocks)
@@ -3667,6 +3678,8 @@ final class ReadingImageCache: @unchecked Sendable {
             latestKeys.setObject(key, forKey: Self.fileKey(for: location, kind: kind))
             return entry.thumbnail
         }
+        // Before the decode takes one of the app's two decoding slots, which a download would hold to its end.
+        try await EmbeddedMediaDownload.makeLocalUnlessCancelled(location)
         let statedWidth = kind == .inline && displayPixelWidth == nil ? await ImageFileService().statedWidth(ofVectorPictureAt: location) : nil
         let pixelWidthOfStatedWidth = statedWidth.map { points in
             Int(min(points * ReadingThumbnailKind.pixelsPerPointOfStatedWidth, CGFloat(kind.maximumDimension)).rounded(.up))

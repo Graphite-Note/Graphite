@@ -7,8 +7,8 @@
  *              and Siri's phrases without the person making it in Shortcuts first.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import AppIntents
@@ -70,6 +70,24 @@ struct GraphiteShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Add to Today's Note",
             systemImageName: "square.and.pencil"
+        )
+        AppShortcut(
+            intent: StartRecordingNoteIntent(),
+            phrases: [
+                "Start recording in \(.applicationName)",
+                "Start a recording in \(.applicationName)",
+            ],
+            shortTitle: "Start Recording",
+            systemImageName: "record.circle"
+        )
+        AppShortcut(
+            intent: StopRecordingIntent(),
+            phrases: [
+                "Stop recording in \(.applicationName)",
+                "Stop the recording in \(.applicationName)",
+            ],
+            shortTitle: "Stop Recording",
+            systemImageName: "stop.circle"
         )
     }
 }

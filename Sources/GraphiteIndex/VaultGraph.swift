@@ -168,6 +168,26 @@ struct GraphLinkResolver: Sendable {
         self.foldedPathsByPath = foldedPathsByPath
     }
 
+    /// The resolver of a vault known only by its files' names, as a walk of its folders finds them. No note was read, so
+    /// there are no aliases to resolve by.
+    init(paths: [VaultPath]) {
+        let sortedPaths = paths.map(\.rawValue).sorted { firstPath, secondPath in firstPath.utf8.lexicographicallyPrecedes(secondPath.utf8) }
+        var pathsByFoldedPath: [String: [String]] = [:]
+        var pathsByFoldedName: [String: [String]] = [:]
+        var foldedPathsByPath: [String: String] = [:]
+        for path in sortedPaths {
+            let foldedPath = VaultIndex.foldedKey(path)
+            foldedPathsByPath[path] = foldedPath
+            pathsByFoldedPath[foldedPath, default: []].append(path)
+            pathsByFoldedName[VaultIndex.lastComponent(ofPath: foldedPath), default: []].append(path)
+        }
+        self.paths = sortedPaths
+        self.pathsByFoldedPath = pathsByFoldedPath
+        self.pathsByFoldedName = pathsByFoldedName
+        pathsByFoldedAlias = [:]
+        self.foldedPathsByPath = foldedPathsByPath
+    }
+
     /// Hands every link of the vault, in note text and in properties, to `body` with the note it is in. They come in the
     /// order their rows are stored, a note's mostly together, and one a note writes twice comes twice: sorting them by
     /// note made SQLite fetch the rows one by one from all over the table.

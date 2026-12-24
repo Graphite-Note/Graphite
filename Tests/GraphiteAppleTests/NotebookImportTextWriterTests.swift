@@ -5,8 +5,8 @@
  * Description: Imported typed text written as Graphite text boxes and read back with PDFKit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import XCTest
 import CoreGraphics
@@ -47,7 +47,8 @@ final class NotebookImportTextWriterTests: XCTestCase {
     private func plan(_ number: Int = 1, textBoxes: [ImportedTextBox] = [], flowingText: ImportedFlowingText? = nil,
                       strokes: [ImportedStroke] = [], report: [ImportReportEntry] = []) -> ImportedPagePlan {
         ImportedPagePlan(sourcePageNumber: number, sizeInPoints: Self.pageSize, background: .plainColor(Self.white), strokes: strokes,
-                         textBoxes: textBoxes, flowingText: flowingText, report: report)
+                         objectsOverInk: textBoxes.map(ImportedPageObject.textBox), flowingText: flowingText,
+                         report: report)
     }
 
     func testATextBoxIsWrittenAtItsCornerWithItsTextLooksAngleAndLink() throws {

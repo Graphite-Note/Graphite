@@ -146,9 +146,12 @@ struct OpenInNewWindowButton: View {
 
     var body: some View {
         if supportsMultipleWindows {
-            Button("Open in New Window", systemImage: "macwindow.badge.plus", action: openInNewWindow)
+            Button(Self.title, systemImage: Self.symbol, action: openInNewWindow)
         }
     }
+
+    static let title = "Open in New Window"
+    static let symbol = "macwindow.badge.plus"
 }
 
 /// File › New Window (⌥⌘N): another window on the vault of the window in front, with an empty
@@ -219,7 +222,7 @@ public struct GraphiteWindowScene: View {
                                                        preferences: workspace.preferences),
                 appearance: PresentationAppearance(noteTheme: workspace.noteTheme, typography: workspace.noteTypography, preferences: workspace.preferences,
                                                    colorScheme: colorScheme),
-                deviceDefaults: workspace.deviceDefaults, clock: workspace.clock))
+                deviceDefaults: workspace.deviceDefaults, clock: workspace.clock, keepInk: workspace.presentationInkKeeper))
             // A file or tab dragged to the edge of the screen opened this window.
             .onContinueUserActivity(GraphiteWindowContent.activityType) { activity in
                 guard let content = GraphiteWindowContent(activity: activity), let vaultIdentifier = content.vaultIdentifier else { return }

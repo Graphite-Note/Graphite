@@ -6,8 +6,8 @@
  *              same on the Mac and the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -79,7 +79,9 @@ enum BlockHandleAction: CaseIterable, Equatable {
         case .body: return ParagraphEditing.removingHeadingMarks(in: text, selection: firstLine)
         case .quote: return ParagraphEditing.togglingQuote(in: text, selection: BlockHandleEditing.rangeBeforeIdentifier(of: block, in: text))
         case .callout: return BlockHandleEditing.turningIntoCallout(block, in: text)
-        case .task: return MarkdownEditing.togglingTask(in: text, selection: BlockHandleEditing.rangeBeforeIdentifier(of: block, in: text))
+        case .task:
+            return MarkdownEditing.togglingTask(in: text, selection: BlockHandleEditing.rangeBeforeIdentifier(of: block, in: text))
+                .addingNextOccurrences(in: text)
         case .duplicate: return BlockHandleEditing.duplicating(block, in: text)
         case .delete: return BlockHandleEditing.deleting(block, in: text)
         }

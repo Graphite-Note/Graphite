@@ -36,6 +36,9 @@ final class NotebookImportRunTests: XCTestCase {
                                               },
                                               makeFolder: { folder in try await store.createDirectory(folder) },
                                               location: { path in try path.url(in: vault.root) },
+                                              linkAddress: { path in
+                                                  SectionLink(filePath: path).openingURL(inVaultNamed: "Vault")?.absoluteString
+                                              },
                                               fileWriter: store.writer,
                                               filesDidChange: { paths in written.paths += paths })
         let run = NotebookImportRun(vault: importVault, conversion: NotebookConversion(fileWriter: store.writer), limits: .standard,
@@ -60,6 +63,9 @@ final class NotebookImportRunTests: XCTestCase {
                        ["Courses/Synthetic lecture 1 - Recording 1.m4a", "Courses/Synthetic note - Lecture.m4a"])
         let writtenCount = await written.paths.count
         XCTAssertEqual(writtenCount, 4)
+        let lectureRecordings = PDFInkRecordingReader.recordings(at: vault.location(of: "Courses/Synthetic lecture 1.pdf"))
+        XCTAssertEqual(lectureRecordings.map { recording in recording.file?.rawValue }, ["Courses/Synthetic lecture 1 - Recording 1.m4a"],
+                       "The page written during the recording names the file it was copied to.")
         XCTAssertEqual(try String(contentsOf: vault.location(of: "Courses/Synthetic lecture.pdf"), encoding: .utf8), "taken")
         XCTAssertFalse(summary.wasCancelled)
     }

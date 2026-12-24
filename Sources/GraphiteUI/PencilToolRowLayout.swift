@@ -252,8 +252,8 @@ enum PencilToolRowLayout {
 // MARK: What a toolbox puts on the bar
 
 extension PencilToolRowLayout {
-    /// The row's tool for the toolbox's tool in use.
-    @MainActor static func toolInUse(of toolbox: PencilToolbox) -> Tool {
+    /// The row's tool for the toolbox's tool in use; nil for tape, which has no button on the bar.
+    @MainActor static func toolInUse(of toolbox: PencilToolbox) -> Tool? {
         switch toolbox.toolInUse {
         case .ink: .preset(index: toolbox.presetInUseIndex)
         case .eraser: .eraser
@@ -261,16 +261,17 @@ extension PencilToolRowLayout {
         case .laser: .laser
         case .text: .text
         case .textHighlighter: .textHighlighter
+        case .tape: nil
         }
     }
 
     /// Whether the colors follow the tool's own controls: not for the laser pointer, which points in its own red, nor for
-    /// the text tool or the text highlighter, which have their own (the text highlighter's styles
+    /// the text tool, the text highlighter or tape, which have their own (the text highlighter's styles
     /// stand beside it, `PDFTextHighlighterStyleChoices`).
     static func offersColors(toolInUse: PencilToolKind) -> Bool {
         switch toolInUse {
         case .ink, .eraser, .lasso: true
-        case .laser, .text, .textHighlighter: false
+        case .laser, .text, .textHighlighter, .tape: false
         }
     }
 

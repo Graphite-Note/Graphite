@@ -7,8 +7,8 @@
  *              with the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -137,6 +137,13 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
 
     /// The settings file as the runtime's `saveData` writes `{ prefix: '=' }`.
     private static let savedSettings = "{\n  \"prefix\": \"=\"\n}"
+
+    /// The plugin writes its settings a little after it is recorded; a change made before that would be written over.
+    private func waitUntilSettingsAreSaved(by workspace: WorkspaceModel) async throws {
+        try await waitUntil("the plugin saved its settings again") {
+            (try? await self.testBed.evaluate("return window.savedSettings === true;", in: workspace.communityPlugins)) as? Bool == true
+        }
+    }
 
     private static let note = "```greeting\nworld\n```\n"
 
@@ -289,9 +296,7 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         let vault = try testBed.makeVault(plugins: [Self.settingsPlugin], files: ["Note.md": "```prefix\n```\n"])
         try Data(Self.savedSettings.utf8).write(to: vault.appendingPathComponent(".obsidian/plugins/saver/data.json"))
         let workspace = try await runOnce(vault, plugins: [Self.settingsPlugin]) { record in record.plugins["saver"]?.codeBlockLanguages == ["prefix"] }
-        try await waitUntil("the plugin saved its settings again") {
-            (try? await self.testBed.evaluate("return window.savedSettings === true;", in: workspace.communityPlugins)) as? Bool == true
-        }
+        try await waitUntilSettingsAreSaved(by: workspace)
 
         let host = try await reopen(vault, in: workspace, pluginCount: 1)
         XCTAssertTrue(host.isWaitingForFirstUse, "The same settings, written again, are the plugin already seen.")
@@ -303,6 +308,7 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         let workspace = try await runOnce(vault, plugins: [Self.settingsPlugin]) { record in record.plugins["saver"] != nil }
         let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
         let earlierFingerprint = try XCTUnwrap(workspace.communityPlugins.startRecord(for: vaultIdentifier).plugins["saver"]?.fingerprint)
+        try await waitUntilSettingsAreSaved(by: workspace)
         // The person (or another device) changes the plugin's settings, which may make it do more.
         try Data("{\n  \"prefix\": \"?\"\n}".utf8).write(to: vault.appendingPathComponent(".obsidian/plugins/saver/data.json"))
 

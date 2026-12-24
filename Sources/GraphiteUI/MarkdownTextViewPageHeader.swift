@@ -7,8 +7,8 @@
  *              starting below.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -27,10 +27,31 @@ extension MarkdownTextView {
         setNeedsLayout()
     }
 
+    /// Hears the keyboard come and go, for the height the cover is sized from (`PageHeaderViewHeight`).
+    func watchKeyboardForPageHeader() {
+        let center = NotificationCenter.default
+        // The change of frame is announced first, before the views make room for the keyboard.
+        center.addObserver(self, selector: #selector(keyboardWillChangeFrame(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardDidHide), name: UIResponder.keyboardDidHideNotification, object: nil)
+    }
+
+    @objc private func keyboardWillChangeFrame(_ notification: Notification) {
+        guard let frame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
+              let screen = (notification.object as? UIScreen) ?? window?.windowScene?.screen else { return }
+        // A keyboard on its way out counts as up until it is gone: the view gets its height back only then.
+        if frame.height > 0, frame.minY < screen.bounds.maxY { pageHeaderViewHeight.isKeyboardUp = true }
+    }
+
+    @objc private func keyboardDidHide() {
+        pageHeaderViewHeight.isKeyboardUp = false
+        if pageHeader != nil { setNeedsLayout() }
+    }
+
     /// Where the header's icon lines up with the title, and the view's height, which sets the cover's.
     var pageHeaderLayout: NotePageHeaderLayout {
         let horizontalInset = usesReadableLineLength ? max(Self.minimumHorizontalInset, (bounds.width - readableColumnWidth) / 2) : Self.minimumHorizontalInset
-        return NotePageHeaderLayout(columnLeading: horizontalInset + textContainer.lineFragmentPadding, viewHeight: bounds.height > 0 ? bounds.height : 700)
+        return NotePageHeaderLayout(columnLeading: horizontalInset + textContainer.lineFragmentPadding,
+                                    viewHeight: pageHeaderViewHeight.height > 0 ? pageHeaderViewHeight.height : 700)
     }
 
     /// Lays the header across the view's top and returns where the title starts below it: `defaultTop` while the header

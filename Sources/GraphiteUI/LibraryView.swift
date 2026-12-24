@@ -6,7 +6,7 @@
  *              shows them, with whole columns on either side of a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
+ * Version: 0.25
  * Date: 24/12/2026
  */
 
@@ -26,30 +26,27 @@ struct LibraryView: View {
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.sideBarsEdge) private var sideBarsEdge
     @Environment(\.libraryWindowActions) private var windowActions
-    @State private var isDropTargeted = false
+    @State var isDropTargeted = false
     /// The tiles chosen or highlighted, the deletion asked for and the clicks, shared with LibraryViewSelection.swift.
     @State var selection = LibrarySelection()
     @State var isConfirmingDeletion = false
     @State private var isBackTargeted = false
+    #if os(iOS)
     /// The grid's columns on either side of a display's fold, nil when no fold runs down it.
-    @State private var columnsBesideFold: [FoldedGridColumn]?
+    @State var columnsBesideFold: [FoldedGridColumn]?
+    /// The folder whose popover is open, over its tile.
+    @State var customizedFolder: LibraryCustomizedFolder?
+    #endif
     /// The tile renamed in place, and a count each click on a tile raises so the grid takes the keyboard (the Mac's).
-    @State private var naming = LibraryTileNaming()
+    @State var naming = LibraryTileNaming()
     @State var gridClickCount = 0
 
-    @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
+    @ScaledMetric(relativeTo: .subheadline) var textScale: CGFloat = 1
 
     /// Larger text widens the tiles with it, so names keep their line length and a column still fits.
-    private var tileWidth: CGFloat { (horizontalSizeClass == .compact ? 110 : 140) * min(textScale, LibraryTile.maximumTextScale) }
-    private nonisolated static let gridPaddingPoints: CGFloat = 20
-    private nonisolated static let columnSpacingPoints: CGFloat = 20
-
-    /// As many columns as tiles fit; on a folded display as many on each half, so the fold falls between two columns
-    /// rather than through a row of tiles.
-    private var gridColumns: [GridItem] {
-        if let columnsBesideFold { return GridItem.columns(columnsBesideFold) }
-        return [GridItem(.adaptive(minimum: tileWidth, maximum: tileWidth * 1.3), spacing: Self.columnSpacingPoints, alignment: .top)]
-    }
+    var tileWidth: CGFloat { (horizontalSizeClass == .compact ? 110 : 140) * min(textScale, LibraryTileSize.maximumTextScale) }
+    nonisolated static let gridPaddingPoints = LibraryGridColumns.paddingPoints
+    nonisolated static let columnSpacingPoints = LibraryGridColumns.spacingPoints
 
     var body: some View {
         VStack(spacing: 0) {
@@ -234,7 +231,7 @@ struct LibraryView: View {
                               saveScannedNotebook: actions.saveScannedNotebook,
                               reportProblem: actions.reportProblem,
                               savePicture: actions.savePicture, canTakePhoto: actions.canTakePhoto,
-                              importFromNotion: { directory in actions.importFromNotion(directory ?? folder) },
+                              importFromAnotherApp: { directory in actions.importFromAnotherApp(directory ?? folder) },
                               createNoteFromTemplate: actions.createNoteFromTemplate)
     }
 
@@ -267,33 +264,6 @@ struct LibraryView: View {
 
     private static var listedContentTransition: AnyTransition { .asymmetric(insertion: .opacity, removal: .identity) }
 
-    /// The folder's tiles, in as many columns as fit.
-    private var grid: some View {
-        let minimumColumnWidth = tileWidth
-        return ScrollViewReader { scrollProxy in
-            ScrollView {
-                LazyVGrid(columns: gridColumns, alignment: columnsBesideFold == nil ? .center : .leading, spacing: 28) {
-                    ForEach(library.items) { entry in tile(for: entry) }
-                }
-                .padding(Self.gridPaddingPoints)
-            }
-            // The arrow keys and type-select bring the tile they reach into view.
-            .onChange(of: selection.focusPath) { _, focusPath in
-                if let focusPath { withAnimation(GraphiteMotion.commandAnimation(for: .control)) { scrollProxy.scrollTo(focusPath) } }
-            }
-        }
-        // Each folder scrolls from its top, whatever the folder before it was scrolled to.
-        .id(library.folder)
-        .onGeometryChange(for: [FoldedGridColumn]?.self) { geometry in
-            DisplayFoldLayout.gridColumns(besidesFoldIn: DisplayFolds.activeDivisions(in: geometry), viewWidthPoints: geometry.size.width,
-                                          paddingPoints: Self.gridPaddingPoints, columnWidthPoints: minimumColumnWidth...(minimumColumnWidth * 1.3),
-                                          spacingPoints: Self.columnSpacingPoints)
-        } action: { columns in columnsBesideFold = columns }
-        .modifier(LibraryGridDragContainer(entries: entries, chosenRawPaths: selection.chosenPaths.map(\.rawValue)))
-        .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
-        .modifier(LibraryDropRing(isTargeted: isDropTargeted))
-    }
-
     private static let unreadableFolderExplanation =
         "Graphite could not list this folder. It may have been moved, or its files may not be available on this device."
 
@@ -301,29 +271,12 @@ struct LibraryView: View {
         library.filter == .all ? "Create a notebook or a note with New." : "No file in this folder is of this kind."
     }
 
-    private func tile(for entry: VaultEntry) -> some View {
-        LibraryTile(entry: entry, library: library, entries: entries, sortOrder: vault.sortOrder, selection: tileSelection(of: entry), open: { open(entry) },
-                    choose: { gesture in choose(entry, with: gesture) }, dropActions: dropActions, findPictures: actions.findPictures,
-                    renaming: naming.renamingPath == entry.path ? renaming(of: entry) : nil)
-            .onAppear { library.tileAppeared(entry) }
-            .onDisappear { library.tileDisappeared(entry) }
-    }
-
-    /// The field that renames `entry` in its tile; the renamed tile stays highlighted, as in the Finder, so Return or ⌘↓
-    /// acts on it next, and the grid takes the keyboard back.
-    private func renaming(of entry: VaultEntry) -> LibraryTileRenaming {
-        naming.renaming(of: entry, namesInFolder: library.items.map(\.path.name), rename: actions.renameItem) { renamedPath in
-            gridClickCount += 1
-            if let renamedPath { selection.apply(.replace, to: renamedPath, among: [renamedPath]) }
-        }
-    }
-
-    private var dropActions: LibraryDropActions {
+    var dropActions: LibraryDropActions {
         LibraryDropActions(receive: actions.receiveDrop)
     }
 
     /// A folder opens in the library; a file opens where the caller decides.
-    private func open(_ entry: VaultEntry) {
+    func open(_ entry: VaultEntry) {
         if entry.isDirectory {
             Task { await library.show(entry.path) }
         } else {

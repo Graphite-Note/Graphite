@@ -7,8 +7,8 @@
  *              follow as the vault says), with a short message under the title when the name cannot be used.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -47,10 +47,14 @@ enum InlineTitleVisibility {
         }
     }
 
-    /// Whether the heading a note opens with (`openingHeading(of:)`) is `name`, letter case and spaces aside. The phone and
-    /// the Mac then leave the inline title out, so the name shows once, as that heading.
+    /// Whether the heading a note opens with (`openingHeading(of:)`) is `name`, letter case and spaces aside. A name cannot
+    /// hold a colon, so "Week 1: Sampling" is the name of "Week 1 - Sampling" too. The phone and the Mac then leave the
+    /// inline title out, so the name shows once, as that heading.
     static func isName(_ name: String, openingHeading: String?) -> Bool {
-        openingHeading?.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespaces)) == .orderedSame
+        guard let openingHeading else { return false }
+        let name = name.trimmingCharacters(in: .whitespaces)
+        return openingHeading.caseInsensitiveCompare(name) == .orderedSame
+            || openingHeading.replacingOccurrences(of: ": ", with: " - ").caseInsensitiveCompare(name) == .orderedSame
     }
 
     /// The top-level heading `text` opens with, after its frontmatter and blank lines, nil when it opens with anything

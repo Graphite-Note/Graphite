@@ -165,6 +165,8 @@ final class GraphitePreferences {
     let notePDFExport: NotePDFExportDefaults
     /// The language of month and weekday names in dates.
     let dateNames: DateNamePreferences
+    /// The vault folder the stickers are in, and the last ones used.
+    let stickers: StickerPreferences
 
     /// The name written as the author of the ink, highlights, text boxes and pictures added to a PDF
     /// (Settings › General › You); empty when none is chosen, which writes the Mac owner's name, or none on an
@@ -358,6 +360,7 @@ final class GraphitePreferences {
         notebookCreation = NotebookCreationDefaults(defaults: defaults)
         notePDFExport = NotePDFExportDefaults(defaults: defaults)
         dateNames = DateNamePreferences(defaults: defaults)
+        stickers = StickerPreferences(defaults: defaults)
         // Settings › Editor › Keyboard Bar is gone: the iPhone's bar has seven fixed buttons since 2026-12-03.
         for key in Key.abandonedKeys { defaults.removeObject(forKey: key) }
         annotationAuthorName = defaults.string(forKey: Key.annotationAuthorName) ?? ""

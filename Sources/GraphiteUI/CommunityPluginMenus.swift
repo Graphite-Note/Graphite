@@ -5,7 +5,7 @@
  * Description: Plugins' items in Graphite's file and editor menus, and the menus plugins show.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 22/12/2026
  */
 
@@ -216,11 +216,16 @@ struct CommunityPluginFileActionsButton: View {
     var actInWindow: (() -> Void)?
 
     var body: some View {
-        if host.isRuntimeRunning && host.hasFileMenuItems {
-            Button("Plugin Actions…", systemImage: "puzzlepiece.extension") {
+        if Self.offersActions(of: host) {
+            Button(Self.title, systemImage: Self.symbol) {
                 actInWindow?()
                 Task { await host.showFileActions(for: path, source: source) }
             }
         }
     }
+
+    static func offersActions(of host: CommunityPluginHost) -> Bool { host.isRuntimeRunning && host.hasFileMenuItems }
+
+    static let title = "Plugin Actions…"
+    static let symbol = "puzzlepiece.extension"
 }

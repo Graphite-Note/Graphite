@@ -2,13 +2,13 @@
  * File: NotionImporterPluginOfferTests.swift
  * ------------------------------------------
  * Layer: Tests
- * Description: Import from Notion's offer of the Notion Importer plugin: the question names its version, size and source
+ * Description: Import from Another App's offer of the Notion Importer plugin: the question names its version, size and source
  *              before anything is downloaded, a no downloads nothing, a yes installs the release asked about, and a
  *              vault that has it already is told so.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -74,8 +74,8 @@ final class NotionImporterPluginOfferTests: XCTestCase {
         guard case .asking(let question) = offer.state else { return XCTFail("expected the question, got \(offer.state)") }
         XCTAssertEqual(question.release.version, "0.2.1")
         XCTAssertEqual(question.byteCount, 1_253_245)
-        XCTAssertEqual(NotionImportWording.pluginQuestionTitle(question), "Download Notion Importer 0.2.1?")
-        let message = NotionImportWording.pluginQuestion(question)
+        XCTAssertEqual(NoteAppImportWording.pluginQuestionTitle(question), "Download Notion Importer 0.2.1?")
+        let message = NoteAppImportWording.pluginQuestion(question)
         XCTAssertTrue(message.contains("from github.com/Graphite-Note/Importer"), message)
         XCTAssertTrue(message.contains(1_253_245.formatted(.byteCount(style: .file))), message)
         XCTAssertEqual(OfferGitHubProtocol.script.requestedAddresses, [Self.headManifestAddress, Self.releaseDataAddress],
@@ -122,7 +122,7 @@ final class NotionImporterPluginOfferTests: XCTestCase {
 
         await offer.ask()
 
-        XCTAssertEqual(offer.state, .finished(NotionImportWording.pluginIsInstalled(name: "Notion Importer", version: "0.2.1")))
+        XCTAssertEqual(offer.state, .finished(NoteAppImportWording.pluginIsInstalled(name: "Notion Importer", version: "0.2.1")))
         XCTAssertEqual(OfferGitHubProtocol.script.requestedAddresses, [Self.headManifestAddress])
     }
 
@@ -133,8 +133,8 @@ final class NotionImporterPluginOfferTests: XCTestCase {
         await offer.ask()
 
         guard case .asking(let question) = offer.state else { return XCTFail("expected the question, got \(offer.state)") }
-        XCTAssertEqual(NotionImportWording.pluginQuestionTitle(question), "Update Notion Importer 0.2.1?")
-        XCTAssertTrue(NotionImportWording.pluginQuestion(question).contains("replacing version 0.2.0"))
+        XCTAssertEqual(NoteAppImportWording.pluginQuestionTitle(question), "Update Notion Importer 0.2.1?")
+        XCTAssertTrue(NoteAppImportWording.pluginQuestion(question).contains("replacing version 0.2.0"))
     }
 
     func testWithoutTheSizeTheQuestionSaysSoAndAnUnreachableReleaseDownloadsNothing() async throws {
@@ -143,7 +143,7 @@ final class NotionImporterPluginOfferTests: XCTestCase {
         await offer.ask()
         guard case .asking(let question) = offer.state else { return XCTFail("expected the question, got \(offer.state)") }
         XCTAssertNil(question.byteCount)
-        XCTAssertTrue(NotionImportWording.pluginQuestion(question).hasPrefix("From github.com/Graphite-Note/Importer, whose size GitHub did not give"))
+        XCTAssertTrue(NoteAppImportWording.pluginQuestion(question).hasPrefix("From github.com/Graphite-Note/Importer, whose size GitHub did not give"))
 
         offer.decline()
         OfferGitHubProtocol.script.reset()
@@ -152,7 +152,7 @@ final class NotionImporterPluginOfferTests: XCTestCase {
         guard case .finished(let outcome) = offer.state else { return XCTFail("expected an outcome, got \(offer.state)") }
         XCTAssertTrue(outcome.hasPrefix("The plugin's release could not be read, so nothing was downloaded."), outcome)
         XCTAssertTrue(outcome.hasSuffix("Downloading manifest.json failed (HTTP 404)."), "the installer's own reason, not the error's description: \(outcome)")
-        XCTAssertEqual(NotionImportWording.pluginFailureReason(URLError(.notConnectedToInternet)),
+        XCTAssertEqual(NoteAppImportWording.pluginFailureReason(URLError(.notConnectedToInternet)),
                        "GitHub could not be reached. Check the connection and try again.")
         XCTAssertFalse(pluginFileExists("main.js"))
     }

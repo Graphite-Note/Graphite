@@ -5,8 +5,8 @@
  * Description: Hands the Goodnotes and Notability notebooks of an import to a notebook import session.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 13/11/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -34,7 +34,7 @@ extension WorkspaceModel {
     }
 
     /// Converts the notebooks of `sources` into `directory`, away from the main actor, while the vault stays usable; the
-    /// progress shows over the document area and a report follows (`NotebookImportPresentation`). One import runs at a
+    /// progress shows over the window and a report follows (`NotebookImportPresentation`). One import runs at a
     /// time: while one runs, the person is told to wait.
     /// - Parameter folderPlacement: Where a chosen folder's notebooks go (`NotebookImportFolderPlacement`).
     /// - Parameter whenEnded: Called when the import has ended, and only then; see `NotebookImportSession`.
@@ -48,7 +48,8 @@ extension WorkspaceModel {
             errorMessage = "Notebooks are already being imported. Import these when that import has finished."
             return false
         }
-        // The one read of the wall clock for an import: every imported stroke is dated when the import began.
+        // The one read of the wall clock for an import: every imported stroke not written during a recording is dated when the
+        // import began.
         let run = NotebookImportRun(vault: notebookImportVault(store: store, root: root), conversion: NotebookConversion(fileWriter: store.writer),
                                     limits: .standard, strokeCreationDate: .now, folderPlacement: folderPlacement)
         notebookImport = NotebookImportSession(sources: sources, destination: directory, run: run, whenEnded: whenEnded)
@@ -62,9 +63,11 @@ extension WorkspaceModel {
     }
 
     private func notebookImportVault(store: VaultStore, root: URL) -> NotebookImportVault {
-        NotebookImportVault(freePath: { folder, stem, fileExtension in try await store.uniquePath(directory: folder, stem: stem, extension: fileExtension) },
+        let vaultName = title
+        return NotebookImportVault(freePath: { folder, stem, fileExtension in try await store.uniquePath(directory: folder, stem: stem, extension: fileExtension) },
                             makeFolder: { folder in try await store.createDirectory(folder) },
                             location: { path in try path.url(in: root) },
+                            linkAddress: { path in SectionLink(filePath: path).openingURL(inVaultNamed: vaultName)?.absoluteString },
                             fileWriter: store.writer,
                             filesDidChange: { [weak self] paths in
                                 self?.refreshIndex(for: paths)

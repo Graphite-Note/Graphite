@@ -6,8 +6,8 @@
  *              finger, over a picture of the file list, which then comes to the front at the vault's root.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import CoreGraphics
@@ -98,6 +98,10 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
     private weak var navigation: UINavigationController?
     /// The slide on screen, from the swipe's start until the file list shows, or the note settles back.
     private var slide: PhoneBackSlide?
+    /// Whether the note is held or still on its way; for tests.
+    var isSliding: Bool { slide != nil }
+    /// Where the note was as a finger caught it while it settled, until that finger lifts.
+    private var caughtOffset: CGFloat?
     /// Whether the touch the swipe follows came down in the edge region (`PhoneBackSwipeMotion.beginsInEdgeRegion`).
     private var touchBeganInEdgeRegion = false
 
@@ -111,7 +115,7 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
                                                object: nil)
     }
 
-    @objc private func dropPicture() { fileListSnapshot.picture = nil }
+    @objc private func dropPicture() { fileListSnapshot.drop() }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -145,7 +149,7 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
         edgePan.view?.removeGestureRecognizer(edgePan)
         slide?.remove()
         slide = nil
-        fileListSnapshot.picture = nil
+        fileListSnapshot.drop()
     }
 
     // MARK: The swipe
@@ -200,12 +204,28 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    @objc private func settlingNotePanned(_ pan: UIPanGestureRecognizer) {
+        guard let container = pan.view else { return }
+        followCaught(state: pan.state, translation: pan.translation(in: container).x, velocity: pan.velocity(in: container).x)
+    }
+
+    /// Follows a finger that caught the note while it settled, back or away, from where it caught it: as the system's own
+    /// swipe back can be caught. Not once the note has gone and the list is coming to the front.
+    func followCaught(state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat) {
+        if state == .began { caughtOffset = slide?.stopSettling() }
+        guard let caughtOffset else { return }
+        follow(state: state == .began ? .changed : state, translation: caughtOffset + translation, velocity: velocity)
+        if state == .ended || state == .cancelled || state == .failed { self.caughtOffset = nil }
+    }
+
     /// The slide over the column, with the file list, the stack's first screen, under it.
     private func beginSlide(over columnView: UIView) -> PhoneBackSlide? {
         guard let navigation else { return nil }
-        let picture = fileListSnapshot.picture
-        fileListSnapshot.picture = nil
-        return PhoneBackSlide(over: columnView, in: navigation, under: picture)
+        let picture = fileListSnapshot.picture(forPageOf: columnView.bounds.size, in: columnView.traitCollection)
+        fileListSnapshot.drop()
+        let slide = PhoneBackSlide(over: columnView, in: navigation, under: picture)
+        slide.add(UIPanGestureRecognizer(target: self, action: #selector(settlingNotePanned(_:))))
+        return slide
     }
 
     private func finish(goesHome: Bool, velocity: CGFloat) {
@@ -213,7 +233,7 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
         slide.settle(goesBack: goesHome, velocity: velocity) { [weak self] in
             guard let self else { return }
             guard goesHome, let goHome else {
-                if let picture = slide.underContent { fileListSnapshot.picture = picture }
+                if let picture = slide.underContent { fileListSnapshot.keep(picture, takenIn: traitCollection) }
                 slide.remove()
                 self.slide = nil
                 return

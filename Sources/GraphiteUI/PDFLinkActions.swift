@@ -6,8 +6,8 @@
  *              selected text and highlights.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -30,6 +30,10 @@ struct PDFLinkActions {
     var addImageToNote: ((_ pngData: Data, _ name: String) -> Void)? = nil
     /// Draws and opens the sections of the vault's notes that pages link to.
     var sectionLinks: PDFSectionLinkActions? = nil
+    /// Makes a note for a page (zero-based), with links both ways, on the other side; nil where the page cannot be written on.
+    var newLinkedNote: ((_ pageIndex: Int) -> Void)? = nil
+    /// Finds and opens the notes that link to a highlight, for the list of them.
+    var markNotes: PDFMarkNoteActions? = nil
 
     /// The menu title of a mark's link: "Copy Link to Highlight".
     static func copyLinkTitle(for kind: PDFMarkupKind) -> String { "Copy Link to \(kind.title)" }

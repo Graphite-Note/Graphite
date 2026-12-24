@@ -13,6 +13,14 @@ import Foundation
 import GraphiteCore
 
 extension MarkdownSession {
+    /// Runs a command that a window beside the note asks for later, as the Mac's colour panel does: only while an editor
+    /// shows the note, never on one out of sight.
+    func applyWhileShown(_ command: EditorCommand, indentUnit: String, tabSize: Int) {
+        guard isEditorAttached, let edit = MarkdownEditing.edit(for: command, in: text as NSString, selection: selection,
+                                                               indentUnit: indentUnit, tabSize: tabSize) else { return }
+        apply(edit)
+    }
+
     /// Moves the cursor or selection of the editor on screen, or the one a new editor of the
     /// note starts with.
     func requestSelection(_ range: NSRange) {
@@ -162,7 +170,7 @@ extension MarkdownSession {
     @discardableResult
     func toggleTask(at location: ReadingTasks.Location) -> Bool {
         guard let edit = ReadingTasks.togglingEdit(at: location, in: text, selection: selection) else { return false }
-        apply(edit)
+        apply(edit.addingNextOccurrences(in: text as NSString))
         return true
     }
 

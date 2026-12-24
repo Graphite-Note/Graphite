@@ -2,7 +2,7 @@
 """The import rules of Docs/solid/rewrite-foundations.md section 3.2 and 3.3, applied to today's module folders.
 
 Today's modules are the folders under Sources/ (GraphiteCore, GraphiteIndex, GraphiteApple,
-GraphitePostgreSQLMirror, GraphiteUI, GraphiteBenchmarks) and the app target (App/*.swift). Each module has a row below, taken from the section 3.2 table:
+GraphitePostgreSQLMirror, GraphiteUI, GraphiteBenchmarks, GraphiteCommandLine) and the app target (App/*.swift). Each module has a row below, taken from the section 3.2 table:
 the Graphite modules it may import and the frameworks it may import. The script reads the `import` lines of every Swift
 file (comments and strings removed) and reports:
 
@@ -49,9 +49,9 @@ FOUNDATIONAL_FRAMEWORKS = {"Foundation", "CoreGraphics", "CryptoKit", "zlib", "S
 RUNTIME_FRAMEWORKS = {"Swift", "Observation", "os", "OSLog"}
 
 # Standalone packages (section 3.5), under Packages/ or, as MermaidDiagrams since 2026-11-19 and the Importer's modules
-# ImporterCore and NotionImport since 2026-11-26 (ImporterFileSystem since 0.2.0), in a repository of their own: they
+# ImporterCore and NotionImport since 2026-11-26 (ImporterFileSystem since 0.2.0, NoteAppImport since 0.6.0), in a repository of their own: they
 # know nothing of Graphite, so every module may import them, and none of them may import a Graphite module.
-STANDALONE_PACKAGES = {"NotebookImport", "MermaidDiagrams", "ImporterCore", "NotionImport", "ImporterFileSystem"}
+STANDALONE_PACKAGES = {"NotebookImport", "MermaidDiagrams", "ImporterCore", "NotionImport", "NoteAppImport", "ImporterFileSystem"}
 
 # Section 3.2 rows for today's modules. "modules" are Graphite modules it may import; "frameworks" are the system and
 # third-party frameworks it may import beyond FOUNDATIONAL_FRAMEWORKS and RUNTIME_FRAMEWORKS. `prefixes` allow a family.
@@ -73,7 +73,7 @@ MODULE_ROWS = {
         "modules": {"GraphiteCore"},
         "frameworks": {"UIKit", "AppKit", "PDFKit", "PencilKit", "AVFoundation", "Vision", "Security", "MetricKit", "ImageIO",
                        "CoreText", "CoreImage", "QuickLookThumbnailing", "UniformTypeIdentifiers", "CoreLocation", "EventKit",
-                       "SwiftDraw", "Photos"},
+                       "SwiftDraw", "Photos", "Speech"},
         "allows_runtime": True,
     },
     "GraphitePostgreSQLMirror": {
@@ -95,6 +95,13 @@ MODULE_ROWS = {
         "folders": ["Sources/GraphiteBenchmarks"],
         "modules": {"GraphiteCore", "GraphiteIndex"},
         "frameworks": set(),
+        "allows_runtime": True,
+    },
+    "GraphiteCommandLine": {
+        # The `graphite` command (Docs/Agent-CLI.md): never GraphiteUI, so it stays a small download (section 3.2, added 2026-12-22).
+        "folders": ["Sources/GraphiteCommandLine"],
+        "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple"},
+        "frameworks": {"PDFKit", "System"},  # PDFKit: opens the PDF whose pages `graphite pdf` changes (PDFCommand.swift). System: paths by their text (VaultOpening.swift).
         "allows_runtime": True,
     },
     "App": {

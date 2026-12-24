@@ -6,8 +6,8 @@
  *              plugin that needs it.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 23/12/2026
+ * Version: 0.14
+ * Date: 24/12/2026
  */
 
 // Obsidian's `MetadataCache` for plugins: the headings, links, embeds, tags, sections,
@@ -1017,6 +1017,14 @@
         }
 
         // Following the vault.
+
+        /// A note reported again with the size and date it had: read when it could not be before, as
+        /// when it was only in the cloud, whose arrival changes neither.
+        readIfItWasInTheCloud(file) {
+            if (file.extension !== 'md' || !this.readAttemptedPaths.has(file.path) || this.metadataByPath.has(file.path)) return;
+            this.readAttemptedPaths.delete(file.path);
+            this.enqueueRead(file, true);
+        }
 
         observeVault() {
             this.vault.on('create', (abstractFile) => {

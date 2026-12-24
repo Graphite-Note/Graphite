@@ -2,13 +2,14 @@
  * File: PDFShapeSelection.swift
  * -----------------------------
  * Layer: UI
- * Description: Rectangles, ovals, lines and arrows on an iPad PDF page, the Mac's Shapes tool's or another application's:
+ * Description: Rectangles, ovals, lines, arrows, polygons and polylines on an iPad PDF page, Graphite's or another application's:
  *              a tap selects one, a drag moves it, a handle reshapes it, its menu changes its border, fill (any colour
- *              through Other Color…) and width or deletes it, each one step of the PDF's history with the Mac's names.
+ *              through Other Color…) and width or deletes it, each one step of the PDF's history with the Mac's names. A
+ *              strip of tape is one of them: its menu uncovers or covers it and changes its colour.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -183,9 +184,9 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
         shapeUnderWay = nil
         switch drag {
         case .moving(let annotation, let page, let shape, _):
-            if let changed, changed != shape { change(annotation, on: page, to: changed, actionName: "Move Shape") }
+            if let changed, changed != shape { change(annotation, on: page, to: changed, actionName: "Move \(shape.stepNoun)") }
         case .reshaping(let annotation, let page, let shape, _):
-            if let changed, changed != shape, changed.hasVisibleSize { change(annotation, on: page, to: changed, actionName: "Resize Shape") }
+            if let changed, changed != shape, changed.hasVisibleSize { change(annotation, on: page, to: changed, actionName: "Resize \(shape.stepNoun)") }
         }
         update()
         presentMenu()
@@ -235,7 +236,9 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
     /// Gives the selected shape a border colour, a fill or a width, as one Format Shape step; its kind and place stay.
     func applyStyle(_ style: PDFMarkupShapeStyle) {
         guard let selected = selectedAnnotation(), let shape = PDFShape(annotation: selected.annotation) else { return }
-        change(selected.annotation, on: selected.page, to: style.restyling(shape), actionName: "Format Shape")
+        // The next strip of tape is laid in the colour last chosen for one.
+        if shape.isTape { PDFTapeColorChoice.store(style.tapeColor, in: preferences) }
+        change(selected.annotation, on: selected.page, to: style.restyling(shape), actionName: "Format \(shape.stepNoun)")
         presentMenu()
     }
 
@@ -243,9 +246,16 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
         guard let selected = selectedAnnotation() else { return }
         selection = nil
         dismissMenu()
-        do { try session.changeShape(selected.annotation, on: selected.page, to: nil, actionName: "Delete Shape") }
+        let noun = PDFShape.isTape(selected.annotation) ? "Tape" : "Shape"
+        do { try session.changeShape(selected.annotation, on: selected.page, to: nil, actionName: "Delete \(noun)") }
         catch { session.reportFailedChange(error) }
         update()
+    }
+
+    /// Uncovers the selected strip of tape, or covers it again; the PDF does not change.
+    func toggleSelectedTape() {
+        guard let selected = selectedAnnotation() else { return }
+        session.toggleTape(selected.annotation, on: selected.page)
     }
 
     private func change(_ annotation: PDFAnnotation, on page: PDFPage, to shape: PDFShape, actionName: String) {
@@ -259,10 +269,14 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
 
     // MARK: The menu
 
-    /// Border, Fill (a rectangle's or an oval's) and Line Width, each ticking the shape's own, then Delete Shape.
+    /// Border, Fill (a rectangle's, an oval's or a polygon's) and Line Width, each ticking the shape's own, then Delete Shape; for tape,
+    /// Uncover Tape or Cover Tape, Color and Delete Tape.
     func menu() -> UIMenu? {
-        guard let shape = selectedShape else { return nil }
-        return PDFShapeMenu.menu(for: shape, storedPalette: preferences.data(forKey: GraphitePreferences.colorPaletteKey),
+        guard let selected = selectedAnnotation(), let shape = PDFShape(annotation: selected.annotation) else { return nil }
+        let tapeToggle = !shape.isTape ? nil : PDFShapeMenu.TapeToggle(isUncovered: selected.annotation.isUncoveredTape) { [weak self] in
+            self?.toggleSelectedTape()
+        }
+        return PDFShapeMenu.menu(for: shape, tapeToggle: tapeToggle, storedPalette: preferences.data(forKey: GraphitePreferences.colorPaletteKey),
                                  restyle: { [weak self] style in self?.applyStyle(style) }, delete: { [weak self] in self?.deleteSelectedShape() },
                                  pickOtherColor: { [weak self] title, startingHex, choose in
                                      self?.pickOtherColor(title: title, startingHex: startingHex, choose: choose)
@@ -336,6 +350,7 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
             return
         }
         let frameView = frameView ?? makeFrameView(in: pdfView)
+        frameView.accessibilityLabel = shape.isTape ? "Selected tape" : "Selected shape"
         frameView.isHidden = false
         frameView.frame = pdfView.bounds
         func shown(_ pagePoint: CGPoint) -> CGPoint { frameView.convert(pdfView.convert(pagePoint, from: selected.page), from: pdfView) }
@@ -356,6 +371,14 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
             let path = UIBezierPath()
             path.move(to: shown(shape.start))
             path.addLine(to: shown(shape.end))
+            return path
+        case .polygon, .polyline:
+            let path = UIBezierPath()
+            let points = shape.vertices.map(shown)
+            guard let first = points.first else { return path }
+            path.move(to: first)
+            for point in points.dropFirst() { path.addLine(to: point) }
+            if shape.kind == .polygon { path.close() }
             return path
         }
     }
@@ -394,64 +417,6 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
             if let scrollView = scrollView(in: subview) { return scrollView }
         }
         return nil
-    }
-}
-
-/// The menu of a selected shape on the iPad: Border, Fill (a rectangle's or an oval's) and Line Width, each
-/// ticking the shape's own, then Delete Shape. The colours are those of the Mac's markup row, then Other Color… for any
-/// colour, as the Mac's row has.
-@MainActor
-enum PDFShapeMenu {
-    /// - Parameter pickOtherColor: Opens the system colour picker titled as given, on a hex, handing back the hex picked.
-    static func menu(for shape: PDFShape, storedPalette: Data?, restyle: @escaping @MainActor (PDFMarkupShapeStyle) -> Void,
-                     delete: @escaping @MainActor () -> Void,
-                     pickOtherColor: @escaping @MainActor (_ title: String, _ startingHex: String, _ choose: @escaping (String) -> Void) -> Void) -> UIMenu {
-        let current = PDFMarkupShapeStyle(shape: shape)
-        func restyled(_ change: (inout PDFMarkupShapeStyle) -> Void) -> PDFMarkupShapeStyle {
-            var style = current
-            change(&style)
-            return style
-        }
-        var children: [UIMenuElement] = [
-            colorMenu("Border", symbol: "square", chosen: shape.borderColor, storedPalette: storedPalette, pickerTitle: "Border Color",
-                      pickOtherColor: pickOtherColor) { color in restyle(restyled { style in style.borderColor = color ?? shape.borderColor }) }
-        ]
-        if !shape.kind.isSegment {
-            children.append(colorMenu("Fill", symbol: "square.fill", chosen: shape.fillColor, storedPalette: storedPalette, pickerTitle: "Fill Color",
-                                      offersNone: true, startingColor: shape.borderColor, pickOtherColor: pickOtherColor) { color in
-                restyle(restyled { style in style.fillColor = color })
-            })
-        }
-        let widths = PDFMarkupInkWidth.allCases.map { width in
-            UIAction(title: width.title, state: width == current.width ? .on : .off) { _ in restyle(restyled { style in style.width = width }) }
-        }
-        children.append(UIMenu(title: "Line Width", image: UIImage(systemName: "lineweight"), children: widths))
-        children.append(UIAction(title: "Delete Shape", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in delete() })
-        return UIMenu(children: children)
-    }
-
-    /// A Border or Fill submenu: No Fill where offered, black and the favorite colors with the chosen one ticked, then
-    /// Other Color… for any colour; `choose` takes the colour, nil for No Fill.
-    private static func colorMenu(_ title: String, symbol: String, chosen: PDFTextColor?, storedPalette: Data?, pickerTitle: String,
-                                  offersNone: Bool = false, startingColor: PDFTextColor? = nil,
-                                  pickOtherColor: @escaping @MainActor (_ title: String, _ startingHex: String, _ choose: @escaping (String) -> Void) -> Void,
-                                  choose: @escaping @MainActor (PDFTextColor?) -> Void) -> UIMenu {
-        let none = UIAction(title: "No Fill", image: UIImage(systemName: "circle.slash"), state: chosen == nil ? .on : .off) { _ in choose(nil) }
-        let presets = PDFMarkupRowColors.choices(storedPalette: storedPalette, including: chosen).map { name, color in
-            UIAction(title: name, image: swatch(color), state: color == chosen ? .on : .off) { _ in choose(color) }
-        }
-        let startingHex = (chosen ?? startingColor ?? .black).hex
-        let other = UIAction(title: "Other Color…", image: UIImage(systemName: "paintpalette")) { _ in
-            pickOtherColor(pickerTitle, startingHex) { hex in
-                if let picked = PDFTextColor(hex: hex) { choose(picked) }
-            }
-        }
-        return UIMenu(title: title, image: UIImage(systemName: symbol),
-                      children: (offersNone ? [none] : []) + presets + [UIMenu(options: .displayInline, children: [other])])
-    }
-
-    private static func swatch(_ color: PDFTextColor) -> UIImage? {
-        UIImage(systemName: "circle.fill")?.withTintColor(color.platformColor, renderingMode: .alwaysOriginal)
     }
 }
 

@@ -54,13 +54,15 @@ struct PDFPane: View {
     var focus: () -> Void = {}
     /// Links to pages and quotes for notes, from the selection menu and the toolbar.
     var linkActions: PDFLinkActions?
+    /// Whether the window records audio: a replay waits for its end.
+    var isRecording = false
     let resolveConflict: (URL) -> Void
 
     var body: some View {
         // The workspace replaces the session when the file is reloaded. The PDF view, its
         // canvases, and the page commands belong to one session, so they are rebuilt.
         PDFPaneContent(session: session, viewer: viewer ?? session.viewerInUse, isFocused: isFocused, focus: focus, linkActions: linkActions,
-                       resolveConflict: resolveConflict)
+                       isRecording: isRecording, resolveConflict: resolveConflict)
             .id(ObjectIdentifier(session))
     }
 }
@@ -71,6 +73,7 @@ private struct PDFPaneContent: View {
     let isFocused: Bool
     let focus: () -> Void
     let linkActions: PDFLinkActions?
+    let isRecording: Bool
     let resolveConflict: (URL) -> Void
     @State private var commands: PDFPageCommands
     @State private var thumbnailRenderer = PDFThumbnailRenderer()
@@ -78,6 +81,7 @@ private struct PDFPaneContent: View {
     @State private var showsPageJump = false
     @State private var showsReloadConfirmation = false
     @State private var showsSignatureConfirmation = false
+    @State private var replay = InkReplayModel()
     @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = PageWritingInput.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.showsToolPicker) private var showsToolPicker = true
     @Environment(\.renameDocument) private var renameDocument
@@ -119,12 +123,13 @@ private struct PDFPaneContent: View {
     #endif
 
     init(session: PDFSession, viewer: PDFSessionViewer, isFocused: Bool, focus: @escaping () -> Void, linkActions: PDFLinkActions?,
-         resolveConflict: @escaping (URL) -> Void) {
+         isRecording: Bool, resolveConflict: @escaping (URL) -> Void) {
         self.session = session
         self.viewer = viewer
         self.isFocused = isFocused
         self.focus = focus
         self.linkActions = linkActions
+        self.isRecording = isRecording
         self.resolveConflict = resolveConflict
         _commands = State(initialValue: PDFPageCommands(session: session))
         #if os(macOS)
@@ -154,13 +159,18 @@ private struct PDFPaneContent: View {
         #endif
     }
 
+    private func pagesSidebar(didChoosePage: (() -> Void)? = nil) -> some View {
+        PDFPagesSidebar(session: session, viewer: viewer, commands: commands, renderer: thumbnailRenderer, linkActions: linkActions,
+                         didChoosePage: didChoosePage)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             PDFPaneBanner(session: session, saveSeparateCopy: saveSeparateCopy,
                           confirmEditingSigned: { showsSignatureConfirmation = true }, confirmReload: { showsReloadConfirmation = true })
             HStack(spacing: 0) {
                 if showsPages && !presentsPagesAsSheet {
-                    PDFPagesSidebar(session: session, viewer: viewer, commands: commands, renderer: thumbnailRenderer)
+                    pagesSidebar()
                         .frame(width: 210)
                         .transition(GraphiteMotion.slide(from: .leading))
                     Divider()
@@ -183,6 +193,8 @@ private struct PDFPaneContent: View {
                     .animation(GraphiteMotion.animation(for: .control), value: textFinder.isBarShown)
                     #endif
             }
+            .modifier(InkReplayPresentation(replay: replay, session: session, isMarkingUp: annotationInput.isMarkingUp, isRecording: isRecording,
+                                            choose: replayRecording))
         }
         #if os(macOS)
         .modifier(PDFMarkupControls(session: session, toolbar: markupToolbar, style: $markupStyle, inkStyle: $markupInkStyle,
@@ -262,7 +274,7 @@ private struct PDFPaneContent: View {
         .onAppear {
             // Maps the snapshot now, before an autosave can replace it, so thumbnails are
             // drawn from the file rather than from the live document.
-            thumbnailRenderer.prepare(for: session.document)
+            thumbnailRenderer.prepare(for: session)
             // An embed of this PDF that starts annotating saves this pane's edits first.
             embeddedPDFSessions?.add(session)
         }
@@ -276,7 +288,7 @@ private struct PDFPaneContent: View {
         .toolbar { if isFocused { toolbarContent } }
         .sheet(isPresented: Binding(get: { showsPages && presentsPagesAsSheet }, set: { isShown in if !isShown { showsPages = false } })) {
             NavigationStack {
-                PDFPagesSidebar(session: session, viewer: viewer, commands: commands, renderer: thumbnailRenderer, didChoosePage: { showsPages = false })
+                pagesSidebar(didChoosePage: { showsPages = false })
                     .navigationTitle("Pages")
                     #if canImport(UIKit)
                     .navigationBarTitleDisplayMode(.inline)
@@ -326,6 +338,13 @@ private struct PDFPaneContent: View {
         return PDFAnnotationInput(isEnabled: isAnnotating, drawsWithFinger: drawsWithFinger, showsToolPicker: false,
                                   markupTool: markupToolbar.tool, markupStyle: markupStyle)
         #endif
+    }
+
+    private func replayRecording(_ recording: InkRecording) {
+        #if os(macOS)
+        markupToolbar.putToolDown()
+        #endif
+        replay.open(recording, in: session, shownBy: viewer, linkActions: linkActions)
     }
 
     /// Writes the PDF with the unsaved edits to a new file beside it and shows that file.
@@ -419,6 +438,7 @@ private struct PDFPaneContent: View {
     #endif
 
     @ViewBuilder private var moreMenuItems: some View {
+        InkReplayMenuItems(replay: replay, open: replayRecording).disabled(isRecording)
         if foldsSecondaryActions {
             Section {
                 if foldsFindAndPages {
@@ -440,6 +460,9 @@ private struct PDFPaneContent: View {
         }
         if let linkActions {
             Button("Copy Link to This Page", systemImage: "link") { linkActions.copyLink(viewer.pageIndex) }
+            if !session.isProtected, let newLinkedNote = linkActions.newLinkedNote {
+                Button("New Linked Note", systemImage: "note.text.badge.plus") { newLinkedNote(viewer.pageIndex) }
+            }
             Divider()
         }
         if !session.isProtected {
@@ -464,6 +487,7 @@ private struct PDFPaneContent: View {
                 Menu("Add Image", systemImage: "photo.badge.plus") {
                     PDFAddImageMenuContent(session: session, source: $pictureSource)
                 }
+                PDFTapeToolToggle(session: session, toolbox: toolbox, usesFixedToolbar: usesFixedToolbar)
             }
             PDFZoomMenu(session: session)
             Divider()
@@ -471,6 +495,7 @@ private struct PDFPaneContent: View {
             PDFPageInkArrangeMenuItems(session: session)
             CurrentPageActionsMenuContent(session: session, viewer: viewer, commands: commands)
         }
+        PDFPageTapeMenuItems(session: session, viewer: viewer)
         if !foldsSecondaryActions {
             Section { goToPageButton }
         }

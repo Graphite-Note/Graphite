@@ -57,6 +57,49 @@ final class UiMapViewMacTests: XCTestCase {
         XCTAssertFalse(mapWithoutLocation.showsUserTrackingButton)
     }
 
+    /// On the Mac the map has a window of its own: a note opened from it shows in the window of notes, and the map stays.
+    func testANoteOpenedFromTheMapsWindowShowsInTheWindowOfNotesAndTheMapStays() async throws {
+        let workspace = try await makeWorkspace()
+        var timesBroughtToFront = 0
+        workspace.openWindow.bringToFront = { timesBroughtToFront += 1 }
+        let mapView = try await show(VaultMapScreen(workspace: workspace, isInWindowOfItsOwn: true))
+        try await waitUntil { Self.notePaths(on: mapView).count == 3 }
+        let paris = try XCTUnwrap(mapView.annotations.first { annotation in (annotation as? PlacedNoteAnnotation)?.path.rawValue == "Paris.md" })
+        mapView.selectAnnotation(paris, animated: false)
+        try await waitUntil { workspace.selection?.rawValue == "Paris.md" }
+        XCTAssertEqual(timesBroughtToFront, 1)
+        XCTAssertTrue(try XCTUnwrap(mapView.window).isVisible, "The map is still there for the next note.")
+    }
+
+    func testTheMapsWindowStartsAnewForAnotherWindowOrANoteToCentreOnAndIsEmptyOnceClosed() async throws {
+        let content = MacMapWindowContent()
+        let first = VaultMapScreen(workspace: WorkspaceModel(), isInWindowOfItsOwn: true)
+        let second = VaultMapScreen(workspace: WorkspaceModel(), isInWindowOfItsOwn: true)
+        content.show(first)
+        let shown = content.mapNumber
+        content.show(first)
+        XCTAssertEqual(content.mapNumber, shown, "Map View chosen again brings the map to the front as it was left.")
+        first.workspace.showOnMap(try VaultPath("Paris.md"))
+        content.show(first)
+        XCTAssertEqual(content.mapNumber, shown + 1, "Show on Map centres the open map on the note.")
+        XCTAssertEqual(content.map?.focusPathInItsWindow?.rawValue, "Paris.md")
+        XCTAssertNil(first.workspace.mapFocusPath, "The note is asked for once.")
+        content.show(first)
+        XCTAssertEqual(content.mapNumber, shown + 1, "Map View chosen again leaves the map where it is.")
+        XCTAssertEqual(content.map?.focusPathInItsWindow?.rawValue, "Paris.md")
+        content.show(second)
+        XCTAssertEqual(content.mapNumber, shown + 2)
+        content.windowOfNotesClosed(showing: first)
+        XCTAssertIdentical(content.map?.workspace, second.workspace, "Another window of notes closing leaves the map.")
+        content.windowOfNotesClosed(showing: second)
+        XCTAssertNil(content.map)
+        content.show(first)
+        content.windowClosed()
+        XCTAssertNil(content.map)
+        content.show(first)
+        XCTAssertNil(content.map?.focusPathInItsWindow, "The next map shows every note again.")
+    }
+
     // MARK: Helpers
 
     private static func notePaths(on mapView: MKMapView) -> [String] {

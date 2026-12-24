@@ -124,6 +124,12 @@ struct LocalMapPanel: View {
 /// Every note of the vault with a place, on one map.
 struct VaultMapScreen: View {
     @Bindable var workspace: WorkspaceModel
+    /// On the Mac the map has a window of its own, which stays open beside the notes opened from it; elsewhere it covers the
+    /// window, and goes as a note is opened.
+    var isInWindowOfItsOwn = false
+    /// The note Show on Map asked for, for a map in a window of its own; elsewhere `WorkspaceModel.mapFocusPath` holds it
+    /// while the map covers the window.
+    var focusPathInItsWindow: VaultPath?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accent) private var accent
     @Environment(\.deviceLocation) private var deviceLocation
@@ -139,8 +145,13 @@ struct VaultMapScreen: View {
     /// A place found by name in the new-note card, which the map shows.
     @State private var newNoteFocus: PlaceSearchFocus?
     @State private var placePickerRequest: PlacePickerRequest?
+    /// Whether the note asked for was looked for among the placed ones. Once is enough: one that loses its place while the map
+    /// is open asks for none.
+    @State private var hasLookedForFocusedNote = false
     /// The last marker dragged to another place, which the map's Undo bar and its window's Undo take back.
     @State private var pinMoveUndo = FileUndoModel()
+
+    private var focusPath: VaultPath? { isInWindowOfItsOwn ? focusPathInItsWindow : workspace.mapFocusPath }
 
     private var shownNotes: [PlacedNote]? {
         guard let placedNotes else { return nil }
@@ -167,7 +178,7 @@ struct VaultMapScreen: View {
             #endif
             .searchable(text: $searchText, prompt: "Filter by path")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                if !isInWindowOfItsOwn { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
                 ToolbarItem(placement: .primaryAction) {
                     Button("New Note Here", systemImage: "mappin.and.ellipse") { newNoteCenterRequest += 1 }
                         .help("New Note Here")
@@ -203,7 +214,7 @@ struct VaultMapScreen: View {
                          newNotePlace = place
                      },
                      movePin: { path, place in placePickerRequest = PlacePickerRequest(notePath: path, startingPlace: place) },
-                     focusPath: workspace.mapFocusPath,
+                     focusPath: focusPath,
                      dragPin: { path, previousPlace, place in
                          await workspace.movePlace(ofNoteAt: path, from: previousPlace, to: place, undo: pinMoveUndo)
                      })
@@ -212,7 +223,7 @@ struct VaultMapScreen: View {
         .overlay(alignment: .bottomLeading) { if newNotePlace == nil, pinMoveUndo.offer == nil { notesCount(shownNotes.count) } }
         .modifier(NotesMapNewNoteCard(place: $newNotePlace, focus: $newNoteFocus, padding: 12) { name, place in
             let failure = await workspace.createNote(named: name, placedAt: place)
-            if failure == nil { dismiss() }
+            if failure == nil { showTheNotes() }
             return failure
         })
         .modifier(NotesMapPlaceCardOverlay(paths: $placeCardPaths, isBottomTaken: newNotePlace != nil, padding: 12,
@@ -235,15 +246,21 @@ struct VaultMapScreen: View {
 
     /// Show on Map for a note with no place opens Pick on Map for it, once.
     private func placeTheFocusedNoteIfItHasNoPlace() {
-        guard let focusPath = workspace.mapFocusPath, let placedNotes, !placedNotes.contains(where: { note in note.path == focusPath }) else { return }
-        workspace.mapFocusPath = nil
+        guard !hasLookedForFocusedNote, let focusPath, let placedNotes else { return }
+        hasLookedForFocusedNote = true
+        guard !placedNotes.contains(where: { note in note.path == focusPath }) else { return }
         placePickerRequest = PlacePickerRequest(notePath: focusPath, startingPlace: nil)
     }
 
     /// Opens a note chosen on the map, or on a place's card, in the window behind the map.
     private func openFromTheMap(_ path: VaultPath) {
-        dismiss()
+        showTheNotes()
         Task { await workspace.open(path) }
+    }
+
+    /// Uncovers the window of notes, or brings it in front of the map's own window.
+    private func showTheNotes() {
+        if isInWindowOfItsOwn { workspace.openWindow.bringToFront?() } else { dismiss() }
     }
 
     /// How many notes the map shows; a place's card takes the bottom of the map instead while it is shown.

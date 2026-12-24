@@ -5,8 +5,8 @@
  * Description: The Guide's buttons that open the Graphite Guide vault at a note, downloading it first if it is not here.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -102,8 +102,9 @@ struct GuideVaultButton: View {
 
     private var isFetching: Bool { state == .downloading || state == .checking }
     /// Only the pressed button says the vault is downloading: the Guide shows two of these buttons, and both
-    /// saying so read as two downloads. The other keeps its title, disabled, until the vault is here.
-    private var showsDownload: Bool { isFetching && opensWhenDownloaded }
+    /// saying so read as two downloads. The other keeps its title, disabled, until the vault is here. The vault list has
+    /// one, which says so also when a link or the tour started the download: it was only grey then.
+    private var showsDownload: Bool { isFetching && (opensWhenDownloaded || isListRow) }
 
     private var footnote: String? {
         guard !freshCopy else { return nil }

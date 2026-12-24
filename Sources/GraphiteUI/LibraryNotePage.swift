@@ -5,8 +5,8 @@
  * Description: A note's tile in the library, drawn as a page of its reading view.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.3
- * Date: 01/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -25,9 +25,16 @@ struct LibraryNotePage: View {
 
     /// The width the note is laid out at before scaling, in points: about a phone's reading
     /// width, so lines wrap as they would on a page.
-    private static let pageWidthPoints: CGFloat = 300
-    private static let portraitAspectRatio: CGFloat = 0.77
-    private static let pageMarginPoints: CGFloat = 20
+    /// These sizes are shared with `LibraryNotePagePicture`, which draws the same page off the main thread for the
+    /// library's grid on the iPad and the iPhone.
+    nonisolated static let pageWidthPoints: CGFloat = 300
+    nonisolated static let portraitAspectRatio: CGFloat = 0.77
+    nonisolated static let pageMarginPoints: CGFloat = 20
+    static let blockSpacingPoints: CGFloat = 7
+    nonisolated static let textPointSize: CGFloat = 12
+    static let listIndentPoints: CGFloat = 16
+    static let listMarkerSpacingPoints: CGFloat = 6
+    static let maximumPictureHeightPoints: CGFloat = 140
 
     var body: some View {
         Color.white
@@ -46,7 +53,7 @@ struct LibraryNotePage: View {
     }
 
     private var page: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: Self.blockSpacingPoints) {
             ForEach(Array(summary.blocks.enumerated()), id: \.offset) { _, block in blockView(block) }
         }
         .padding(Self.pageMarginPoints)
@@ -64,14 +71,14 @@ struct LibraryNotePage: View {
                 .font(.system(size: Self.headingPointSize(level: level), weight: level <= 2 ? .bold : .semibold))
                 .padding(.top, level <= 2 ? 4 : 2)
         case .paragraph(let text):
-            Text(text).font(.system(size: 12))
+            Text(text).font(.system(size: Self.textPointSize))
         case .listItem(let marker, let depth, let text):
-            listRow(depth: depth) { Text(marker).font(.system(size: 12)).foregroundStyle(.secondary) } text: { Text(text) }
+            listRow(depth: depth) { Text(marker).font(.system(size: Self.textPointSize)).foregroundStyle(.secondary) } text: { Text(text) }
         case .task(let isDone, let depth, let text):
             taskRow(isDone: isDone, depth: depth, text: text)
         case .quote(let text):
             Text(text)
-                .font(.system(size: 12))
+                .font(.system(size: Self.textPointSize))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
@@ -90,7 +97,7 @@ struct LibraryNotePage: View {
                 Image(decorative: picture, scale: displayScale)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(maxHeight: 140, alignment: .leading)
+                    .frame(maxHeight: Self.maximumPictureHeightPoints, alignment: .leading)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             }
         }
@@ -109,7 +116,7 @@ struct LibraryNotePage: View {
     private func calloutHeader(type: String, title: AttributedString) -> some View {
         // The icon and colors the note itself draws the callout with.
         let appearance = CalloutAppearance(type: type.lowercased())
-        return Label { Text(title).font(.system(size: 12, weight: .semibold)) } icon: {
+        return Label { Text(title).font(.system(size: Self.textPointSize, weight: .semibold)) } icon: {
             Image(systemName: appearance.systemImage).font(.system(size: 11))
         }
         .foregroundStyle(appearance.titleColor)
@@ -119,14 +126,14 @@ struct LibraryNotePage: View {
     }
 
     private func listRow<Marker: View, Content: View>(depth: Int, @ViewBuilder marker: () -> Marker, @ViewBuilder text: () -> Content) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: Self.listMarkerSpacingPoints) {
             marker()
-            text().font(.system(size: 12))
+            text().font(.system(size: Self.textPointSize))
         }
-        .padding(.leading, CGFloat(depth) * 16)
+        .padding(.leading, CGFloat(depth) * Self.listIndentPoints)
     }
 
-    private static func headingPointSize(level: Int) -> CGFloat {
+    static func headingPointSize(level: Int) -> CGFloat {
         switch level {
         case 1: 22
         case 2: 18

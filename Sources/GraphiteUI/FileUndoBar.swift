@@ -7,8 +7,8 @@
  *              while VoiceOver's focus is on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -16,12 +16,21 @@ import SwiftUI
 /// The undo offer of the file list. A new offer replaces the old one, and a screen reader hears it.
 struct FileUndoBar: View {
     let model: FileUndoModel
+    /// The offers this bar shows: the list's shows every one, the one over a new note only that note's.
+    var shows: (FileUndoOffer) -> Bool = { _ in true }
+    /// The bar over a new note stands in a capsule of its own over the page, and says nothing by itself: the list's bar has.
+    var isOverNote = false
     let undo: () -> Void
     @AccessibilityFocusState private var isAccessibilityFocused: Bool
 
+    private var shownOffer: FileUndoOffer? {
+        guard let offer = model.offer, shows(offer) else { return nil }
+        return offer
+    }
+
     var body: some View {
         ZStack {
-            if let offer = model.offer {
+            if let offer = shownOffer {
                 HStack(spacing: 12) {
                     Text(offer.message)
                         .font(.subheadline)
@@ -37,18 +46,21 @@ struct FileUndoBar: View {
                     .accessibilityHint("Takes the last change back")
                 }
                 .padding(.horizontal, 16)
+                .modifier(FileUndoBarCapsule(isShown: isOverNote))
                 .accessibilityElement(children: .contain)
                 .accessibilityFocused($isAccessibilityFocused)
                 .id(offer.id)
                 .transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
-                .onAppear { AccessibilityNotification.Announcement(offer.message + ". Undo is available.").post() }
+                .onAppear {
+                    if !isOverNote { AccessibilityNotification.Announcement(offer.message + ". Undo is available.").post() }
+                }
             }
         }
-        .animation(GraphiteMotion.animation(for: .surface), value: model.offer?.id)
+        .animation(GraphiteMotion.animation(for: .surface), value: shownOffer?.id)
         // Only when an offer arrives: one that leaves by itself (its time, a scroll) is no commit. A new note opens over the
         // list, so `CommitFeedback` plays its haptic.
         .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: model.offer) { previousOffer, newOffer in
-            guard let newOffer, newOffer.id != previousOffer?.id else { return false }
+            guard let newOffer, shows(newOffer), newOffer.id != previousOffer?.id else { return false }
             if case .newNote = newOffer.action { return false }
             return true
         }
@@ -59,6 +71,27 @@ struct FileUndoBar: View {
         .task(id: "\(model.offer?.id.uuidString ?? "")|\(model.isHeldByAccessibilityFocus)") {
             try? await model.leaveWhenDue() // Cancelled: the bar left the screen or the offer changed; it is asked again then.
         }
+    }
+}
+
+/// The capsule of the bar that stands over a page rather than in the list's own bar.
+private struct FileUndoBarCapsule: ViewModifier {
+    let isShown: Bool
+
+    func body(content: Content) -> some View {
+        if isShown {
+            content.background(.regularMaterial, in: Capsule()).padding(.horizontal, 16).padding(.bottom, 8)
+        } else {
+            content
+        }
+    }
+}
+
+extension WorkspaceModel {
+    /// Whether the offer takes back the note in front, just made and still empty.
+    func isOfferForEmptyOpenNote(_ offer: FileUndoOffer) -> Bool {
+        guard case .newNote(let path) = offer.action, path == selection, let session = markdownSession, session.path == path else { return false }
+        return session.text.isEmpty
     }
 }
 

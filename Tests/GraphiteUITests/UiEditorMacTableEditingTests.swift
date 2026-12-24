@@ -202,6 +202,65 @@ final class UiEditorMacTableEditingTests: XCTestCase {
         XCTAssertEqual(textView.string, expected)
     }
 
+    /// The view stayed over the text after its table was gone, and what was typed in it was lost.
+    func testAnEditedTablesViewLeavesWithItsTableAndTheNoteTakesTheKeyboard() async throws {
+        let (coordinator, textView) = try await makeEditor(text: Self.tableNote)
+        defer { withExtendedLifetime(coordinator) {} }
+        try await awaitConditionAfterLayout { self.blockViews(in: textView).count == 1 }
+        let tableView = try XCTUnwrap(blockViews(in: textView).first)
+        let field = NSTextField(string: "a cell")
+        tableView.addSubview(field)
+        let window = try XCTUnwrap(textView.window)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let key = try XCTUnwrap(LivePreviewBlockKey.keys(for: LivePreviewBlockScanner.blocks(in: Self.tableNote as NSString)).first)
+        coordinator.styling.renderedBlocks.beginEditingInView(blockWithKey: key, at: Self.tableLocation, owner: ObjectIdentifier(self))
+        let tableRange = NSRange(location: Self.tableLocation, length: (Self.tableNote as NSString).range(of: "After").location - Self.tableLocation)
+        textView.insertText("", replacementRange: tableRange)
+        coordinator.textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
+        try await awaitConditionAfterLayout { self.blockViews(in: textView).isEmpty }
+        XCTAssertTrue(window.firstResponder === textView, "The next key goes into the note")
+        XCTAssertNil(coordinator.styling.renderedBlocks.blockEditedInItsView)
+    }
+
+    private static let tableBetweenParagraphs = (1...12).map { number in "Paragraph \(number) before the table." }.joined(separator: "\n\n")
+        + "\n\n| Year | Rate |\n| --- | --- |\n" + (1...8).map { row in "| \(2010 + row) | \(row).0 |\n" }.joined() + "\n"
+        + (1...60).map { number in "Paragraph \(number) after the table." }.joined(separator: "\n\n")
+
+    /// Scrolled past before its view had settled, a table took its real height as it came back from above, and every line
+    /// under it jumped by the difference while the note was being scrolled (#269).
+    func testATableHalfAboveTheScreenTakesItsHeightWithoutMovingTheTextUnderIt() async throws {
+        let (coordinator, textView) = try await makeEditor(text: Self.tableBetweenParagraphs)
+        defer { withExtendedLifetime(coordinator) {} }
+        let source = textView.string as NSString
+        let layoutManager = try XCTUnwrap(textView.textLayoutManager), clipView = try XCTUnwrap(textView.enclosingScrollView?.contentView)
+        let entry = try XCTUnwrap(coordinator.styling.textState.blockEntries.first)
+        func distanceBelowTop(of location: Int) throws -> CGFloat {
+            let line = try XCTUnwrap(layoutManager.location(layoutManager.documentRange.location, offsetBy: location))
+            return try XCTUnwrap(layoutManager.textLayoutFragment(for: line)).layoutFragmentFrame.minY + textView.textContainerOrigin.y - clipView.bounds.minY
+        }
+        func reservedHeight() -> CGFloat {
+            var height: CGFloat = 0
+            textView.textStorage?.enumerateAttribute(.paragraphStyle, in: entry.range) { style, _, _ in
+                height = max(height, (style as? NSParagraphStyle)?.paragraphSpacing ?? 0)
+            }
+            return height
+        }
+        try await awaitConditionAfterLayout { self.blockViews(in: textView).count == 1 && reservedHeight() > 150 }
+        let lineBelow = source.range(of: "Paragraph 1 after the table.").location
+        textView.scroll(CGPoint(x: 0, y: clipView.bounds.minY + (try distanceBelowTop(of: lineBelow)) - 120))
+        try await awaitConditionAfterLayout { abs(((try? distanceBelowTop(of: lineBelow)) ?? 0) - 120) < 30 }
+        let heightBefore = reservedHeight(), placeBefore = try distanceBelowTop(of: lineBelow)
+
+        for change in [72.0, -40.0] {
+            let height = heightBefore + change
+            coordinator.styling.renderedBlocks.markViewSettled(forBlockWithKey: entry.key)
+            coordinator.styling.reserveMeasuredHeight(height, forBlockWithKey: entry.key, isFrontmatter: false, in: textView)
+            XCTAssertEqual(reservedHeight(), height, accuracy: 1)
+            layoutManager.textViewportLayoutController.layoutViewport()
+            XCTAssertEqual(try distanceBelowTop(of: lineBelow), placeBefore, accuracy: 1, "The table's height changed by \(change) points.")
+        }
+    }
+
     /// One table's editor ending, as a tap moves editing to another table, leaves the other
     /// table's view kept.
     func testOnlyTheEditorThatBeganLetsTheViewGo() async throws {

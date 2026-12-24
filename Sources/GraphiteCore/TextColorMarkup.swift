@@ -318,6 +318,12 @@ public enum TextColorMarkup {
         return end
     }
 
+    /// Where a note's text is code or a formula, in which no markup counts.
+    public static func codeAndMathRanges(in text: String) -> [NSRange] {
+        let source = text as NSString
+        return protectedRanges(in: source, codeAndMathBlockRanges: codeAndMathBlockRanges(in: source))
+    }
+
     /// Code fences, `$$` blocks, code spans and inline math: markup there is part of the
     /// code or formula, not markup. Color markers around a formula still color it.
     private static func protectedRanges(in text: NSString, codeAndMathBlockRanges: [NSRange]) -> [NSRange] {

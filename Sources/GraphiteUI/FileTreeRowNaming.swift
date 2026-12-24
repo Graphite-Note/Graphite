@@ -6,8 +6,8 @@
  *              rename in the item's row, as the Files app renames in place and as the Mac's file tree does.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -72,6 +72,12 @@ import UIKit
     @ObservationIgnored var showsTree = false
     /// The list's frame in the window.
     @ObservationIgnored var listFrame = CGRect.zero
+    /// The name field's row in the window, as last laid out; null until this field's row is, which counts as covered.
+    @ObservationIgnored var fieldFrame = CGRect.null {
+        didSet { if isFieldPlaced == fieldFrame.isNull { isFieldPlaced = !fieldFrame.isNull } }
+    }
+    /// Whether the field's row has been laid out. The keyboard can be up before it is.
+    private(set) var isFieldPlaced = false
 
     func attach(to vault: FileTreeRowNamingVault) {
         self.vault = vault
@@ -103,6 +109,7 @@ import UIKit
             field = Field(subject: .newItem(kind, in: directory), text: "")
         }
         ignoresNextFocusLoss = false
+        fieldFrame = .null
         return true
     }
 
@@ -214,10 +221,12 @@ struct FileTreeRowNamingList: ViewModifier {
     /// The list shows the vault's tree: the Files panel, no search, a vault with files.
     let showsTree: Bool
 
-    /// Where in the visible part of the list the name field is put: in its upper half, clear of the keyboard.
-    private static let fieldAnchor = UnitPoint(x: 0.5, y: fieldPlace)
-    private static let fieldPlace: CGFloat = 0.25
-    private static let roomBelowTheLastRow: CGFloat = 120
+    /// The top of the keyboard that is up, or on its way; nil without one. The last rows need room above it.
+    @State private var keyboardTop: CGFloat?
+
+    /// Room left below the last row while a name is typed above the keyboard, and so below a field moved clear of it: a
+    /// line that says why a name cannot be used fits there.
+    private static let roomBelowTheField: CGFloat = 120
 
     func body(content: Content) -> some View {
         #if os(macOS)
@@ -226,8 +235,10 @@ struct FileTreeRowNamingList: ViewModifier {
         ScrollViewReader { scrollProxy in
             content
                 // While a name is typed the list has room below its last row, so a field in the last rows can be scrolled
-                // up out of the keyboard's way: the list's own scroll range ended where the keyboard begins.
-                .contentMargins(.bottom, naming.field == nil ? 0 : Self.roomBelowTheLastRow, for: .scrollContent)
+                // up out of the keyboard's way: the list's own scroll range ended where the keyboard begins. The room
+                // comes with the keyboard: given as the field opened, it made a row low in the list count as out of view,
+                // and the list jumped while the row was still lifted under its menu (HUNT-1236).
+                .contentMargins(.bottom, naming.field != nil && keyboardTop != nil ? Self.roomBelowTheField : 0, for: .scrollContent)
                 .onGeometryChange(for: CGRect.self) { proxy in proxy.frame(in: .global) } action: { frame in
                     naming.listFrame = frame
                     registerIfOnScreen()
@@ -238,36 +249,54 @@ struct FileTreeRowNamingList: ViewModifier {
                     registerIfOnScreen()
                 }
                 // A field below or above the screen is brought into view, so the keyboard has it to type into; a new
-                // item's row comes once its folder has listed its contents, which changes the rows.
+                // item's row comes once its folder has listed its contents, which changes the rows. The row of a rename
+                // that is on screen stays where it was held.
                 .task(id: "\(naming.scrollTarget ?? "")|\(vault.contents?.rows.count ?? 0)") {
                     guard let target = naming.scrollTarget else { return }
-                    scrollProxy.scrollTo(target, anchor: Self.fieldAnchor)
+                    scrollProxy.scrollTo(target)
                 }
-                // The keyboard rises after the field was scrolled to, and covers the lower part of the list: the field moves
-                // up with it, to where it stays once the list ends above the keyboard. A field in the last rows gets there
-                // only when the list has made that room, which it has once the keyboard is up.
+                // A field the keyboard is about to cover moves clear of it as the keyboard rises. Left to itself, the list
+                // moves the field only once the keyboard is all the way up, and until then the name is hidden (measured
+                // on iOS 27.2); it finds nothing to do after this. Asked again once the keyboard is up, and once the row of
+                // a field is laid out under a keyboard that was there before it: a slow moment left that field hidden.
                 #if canImport(UIKit)
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
-                    guard let target = naming.scrollTarget,
-                          let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-                    let place = Self.fieldPlaceBeforeTheListShrinks(listFrame: naming.listFrame, keyboardTop: keyboardFrame.minY)
-                    withAnimation(GraphiteMotion.animation(for: .control)) { scrollProxy.scrollTo(target, anchor: UnitPoint(x: 0.5, y: place)) }
+                    keyboardTop = Self.keyboardTop(of: notification)
+                    moveFieldClearOfKeyboard(scrollProxy)
                 }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    guard let target = naming.scrollTarget else { return }
-                    withAnimation(GraphiteMotion.animation(for: .control)) { scrollProxy.scrollTo(target, anchor: Self.fieldAnchor) }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { notification in
+                    keyboardTop = Self.keyboardTop(of: notification)
+                    moveFieldClearOfKeyboard(scrollProxy)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    keyboardTop = nil
+                }
+                .onChange(of: naming.isFieldPlaced) { moveFieldClearOfKeyboard(scrollProxy) }
+                // The list scrolls a last row up only once it has the room below it.
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in geometry.contentInsets.bottom } action: { _, _ in
+                    moveFieldClearOfKeyboard(scrollProxy)
                 }
                 #endif
         }
         #endif
     }
 
-    /// Where in the whole list the field is put as the keyboard comes, so that it stands at `fieldPlace` of the part above
-    /// the keyboard. Both edges are read in the window's coordinates, which are the screen's unless the window floats.
-    static func fieldPlaceBeforeTheListShrinks(listFrame: CGRect, keyboardTop: CGFloat) -> CGFloat {
-        guard listFrame.height > 0 else { return fieldPlace }
-        let visibleHeight = min(max(keyboardTop - listFrame.minY, 0), listFrame.height)
-        return fieldPlace * visibleHeight / listFrame.height
+    #if canImport(UIKit)
+    private static func keyboardTop(of notification: Notification) -> CGFloat? {
+        (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
+    }
+
+    private func moveFieldClearOfKeyboard(_ scrollProxy: ScrollViewProxy) {
+        guard let target = naming.scrollTarget, let keyboardTop,
+              Self.isFieldCovered(naming.fieldFrame, listFrame: naming.listFrame, keyboardTop: keyboardTop) else { return }
+        withAnimation(GraphiteMotion.animation(for: .control)) { scrollProxy.scrollTo(target, anchor: .bottom) }
+    }
+    #endif
+
+    /// Whether the field, wholly or in part, is behind the keyboard or outside the list. The edges are read in the window's
+    /// coordinates, which are the screen's unless the window floats.
+    static func isFieldCovered(_ fieldFrame: CGRect, listFrame: CGRect, keyboardTop: CGFloat) -> Bool {
+        fieldFrame.minY < listFrame.minY || fieldFrame.maxY > min(listFrame.maxY, keyboardTop)
     }
 
     /// A window can draw more than one sidebar, and a list can stay in the window while hidden (a context menu's
@@ -286,8 +315,16 @@ struct FileTreeNameFieldRow: View {
     let field: FileTreeRowNaming.Field
     let depth: Int
     @FocusState private var isFocused: Bool
-    @State private var text = ""
-    @State private var selection: TextSelection?
+    @State private var text: String
+    @State private var hasSelectedWholeName = false
+
+    init(naming: FileTreeRowNaming, field: FileTreeRowNaming.Field, depth: Int) {
+        self.naming = naming
+        self.field = field
+        self.depth = depth
+        // The name is there from the first drawing, so it can be selected as soon as the field has the keyboard.
+        _text = State(initialValue: field.text)
+    }
 
     private var draft: FileTreeNameDraft { naming.draft(for: field.subject) }
 
@@ -319,31 +356,43 @@ struct FileTreeNameFieldRow: View {
                 }
             }
         }
+        .onGeometryChange(for: CGRect.self) { proxy in proxy.frame(in: .global) } action: { [naming] frame in naming.fieldFrame = frame }
         .onAppear {
             text = field.text
             isFocused = true
-            // The whole name selected, as the Files app and the Mac's tree start a rename: on the next turn, once the
-            // field holds the text, or the selection is dropped and the cursor goes to the end. A new item's empty
-            // field has nothing to select, and letters a hardware keyboard typed before that turn keep their place:
-            // a selection put on them moved the cursor to the start and lost the letters after it.
-            let name = field.text
-            guard !name.isEmpty else { return }
-            Task { @MainActor in
-                guard text == name else { return }
-                selection = TextSelection(range: text.startIndex..<text.endIndex)
-            }
         }
+        #if canImport(UIKit)
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { notification in
+            if let textField = notification.object as? UITextField { selectWholeName(in: textField) }
+        }
+        #endif
         .onChange(of: naming.refocusRequest) { isFocused = true }
         .onChange(of: isFocused) { _, focused in
             if !focused { end(.focusLeft) }
         }
     }
 
+    #if canImport(UIKit)
+    /// The whole name selected, as the Files app and the Mac's tree start a rename: on the next turn, once the field holds
+    /// the text. The field itself is asked. Bound to SwiftUI's selection, a field had the cursor put back to an older place
+    /// as the row was drawn again between two letters of a hardware keyboard: "Week 1 Signals" came out "Wek 1 Signalse"
+    /// (seen in the simulator, 2026-12-24).
+    private func selectWholeName(in textField: UITextField) {
+        let name = field.text
+        guard !name.isEmpty, !hasSelectedWholeName, naming.field?.instance == field.instance else { return }
+        Task { @MainActor in
+            guard textField.isFirstResponder, textField.text == name else { return }
+            hasSelectedWholeName = true
+            textField.selectedTextRange = textField.textRange(from: textField.beginningOfDocument, to: textField.endOfDocument)
+        }
+    }
+    #endif
+
     /// Typed into the row's own text, handed to the naming only when the field ends: a binding into the naming, and
     /// then each key's text passed on to it, redrew the list at each key, which wrote older text back over letters the
     /// field had just taken, and fast typing lost them (a hardware keyboard made "Week 3 drft" of "Week 3 draft").
     private var nameField: some View {
-        TextField(draft.placeholder, text: $text, selection: $selection)
+        TextField(draft.placeholder, text: $text)
             .focused($isFocused)
             #if canImport(UIKit)
             .textInputAutocapitalization(.never)

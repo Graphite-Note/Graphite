@@ -5,8 +5,8 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -274,6 +274,25 @@ final class WorkspaceListingWorkTests: XCTestCase {
         XCTAssertEqual(workspace.directoryVersion, directoryVersionBefore)
         XCTAssertEqual(workspace.drawingVersion, drawingVersionBefore)
         XCTAssertTrue(workspace.folderListingVersions.isEmpty)
+    }
+
+    /// iCloud reports each file it uploads, downloads or sets an attribute of. The sidebars, open bases and search panels read
+    /// the index again whenever its version moves.
+    func testFilesASyncOnlyTouchedMoveNoIndexVersion() async throws {
+        let (workspace, vault, _) = try await opened(files: ["Note.md": "text", "Folder/Inside.md": "text", ".obsidian/app.json": "{}"])
+        let touched = try ["Note.md", "Folder/Inside.md"].map { name in try VaultPath(name) }
+        for path in touched { XCTAssertEqual(setxattr(vault.appendingPathComponent(path.rawValue).path, "com.graphite.test", "x", 1, 0, 0), 0) }
+        let versionBefore = workspace.indexVersion
+
+        await workspace.refreshIndexAndRecordChange(for: touched)
+        XCTAssertEqual(workspace.indexVersion, versionBefore, "The index holds these files as they are.")
+
+        try "longer text".write(to: vault.appendingPathComponent("Note.md"), atomically: true, encoding: .utf8)
+        await workspace.refreshIndexAndRecordChange(for: touched)
+        XCTAssertEqual(workspace.indexVersion, versionBefore + 1, "A changed note among them is a change.")
+
+        await workspace.refreshIndexAndRecordChange(for: [try VaultPath(".obsidian/app.json")])
+        XCTAssertEqual(workspace.indexVersion, versionBefore + 2, "The index holds no hidden file, so it cannot tell.")
     }
 
     func testStyleChangesAreFoundAmongManyReportedNotes() {

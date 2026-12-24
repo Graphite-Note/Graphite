@@ -11,7 +11,7 @@ final class LibraryFolderItemCounts {
     typealias Counter = @Sendable (VaultPath) async -> Int?
 
     /// The counts of the folders on screen.
-    private(set) var counts: [VaultPath: Int] = [:]
+    let counts = LibraryTileValues<Int>()
 
     @ObservationIgnored private let countItems: Counter
     /// How many tiles of each folder are on screen. SwiftUI shows a rebuilt grid's tile before
@@ -50,7 +50,7 @@ final class LibraryFolderItemCounts {
         worker = nil
         waitingFolders = []
         visibleTileCounts = [:]
-        counts = [:]
+        counts.removeAll()
     }
 
     private func enqueue(_ folder: VaultPath) {

@@ -2,11 +2,12 @@
  * File: FileListPhoneTests.swift
  * ------------------------------
  * Layer: Tests
- * Description: The iPhone's file list: names without .md, the delete policy and Undo bar, the pull-down's stages and the shared New flow.
+ * Description: The iPhone's file list: names without .md, the delete policy and Undo bar, the pull-down's stages, the widths of the tabs and the
+ *              shared New flow.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -95,6 +96,20 @@ final class FileListPhoneTests: XCTestCase {
         XCTAssertEqual(PullDownGesture.stage(forPull: PullDownGesture.newNoteDistance - 5, keeping: .search), .search)
     }
 
+    /// The hint went back to its first words the moment the finger let go, while it was still on screen (IOS-18).
+    func testTheHintKeepsItsWordsWhileTheListGoesBack() {
+        var gesture = PullDownGesture()
+        _ = gesture.update(pull: 0, isFingerDown: true, at: .seconds(0))
+        _ = gesture.update(pull: 80, isFingerDown: true, at: .seconds(1))
+        XCTAssertEqual(gesture.hintStage, .search)
+        XCTAssertEqual(gesture.update(pull: 80, isFingerDown: false, at: .seconds(2)), .search)
+        XCTAssertEqual(gesture.stage, .resting)
+        _ = gesture.update(pull: 30, isFingerDown: false, at: .seconds(3))
+        XCTAssertEqual(gesture.hintStage, .search)
+        _ = gesture.update(pull: 0, isFingerDown: true, at: .seconds(4))
+        XCTAssertEqual(gesture.hintStage, .resting, "A new pull starts with the first words.")
+    }
+
     // MARK: Deleting
 
     func testAPhoneDeletesFromTheFileListAtOnceUnlessItDeletesForGood() {
@@ -172,6 +187,17 @@ final class FileListPhoneTests: XCTestCase {
         model.isUndoing = true
         model.present(.move(from: try VaultPath("A.md"), to: try VaultPath("B.md")))
         XCTAssertNil(model.offer)
+    }
+
+    // MARK: Tabs
+
+    /// iPhone Duo's sidebar (2026-12-24): the wide names get their room, the others share what is left, and the row ends
+    /// where it should.
+    func testTabsAreAsWideAsTheirNamesAndOtherwiseEven() {
+        let narrow = FileListPhoneTabLayout.tabWidths(needed: [48, 48, 64, 68, 56], available: 287)
+        XCTAssertEqual(narrow, [49.5, 49.5, 64, 68, 56])
+        XCTAssertEqual(FileListPhoneTabLayout.tabWidths(needed: [48, 48, 64, 68, 56], available: 370), [74, 74, 74, 74, 74])
+        XCTAssertEqual(FileListPhoneTabLayout.tabWidths(needed: [], available: 370), [])
     }
 
     // MARK: Icons

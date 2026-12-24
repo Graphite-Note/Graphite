@@ -7,8 +7,8 @@
  *              tasks sent to Reminders and ticked on either side, and reminders brought into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -247,21 +247,38 @@ final class WorkspaceCalendarTests: XCTestCase {
         XCTAssertEqual(seen.eventsWhileTheNoteOpens, .loaded([]), "The lecture is the day before's.")
     }
 
-    func testThePanelsTodayMovesOnAtMidnightAndTheChosenDayStays() async throws {
+    /// A panel that opened on `november12`, had `chosenDay` chosen, and was still there when the next day began.
+    private func panelPastMidnight(choosing chosenDay: CalendarDay? = nil) async throws -> CalendarPanelModel {
         let model = CalendarPanelModel(today: november12)
         let november13 = november12.adding(days: 1, in: calendar)
         let clock = CalendarPanelClock(day: november12)
-        let following = Task { await model.followToday { clock.readDay() } }
+        let actions = CalendarPanelActions(dailyNoteDays: { [] }, eventAccess: { _ in .notAsked }, events: { _ in [] }, openDailyNote: { _ in },
+                                           openEventNote: { _ in }, opensDailyNotes: true)
+        let following = Task { await model.followToday(actions: actions) { clock.readDay() } }
         defer { following.cancel() }
         try await waitUntil("the panel has read the day it opens on") { clock.readCount > 0 }
+        if let chosenDay { await model.choose(chosenDay, actions: actions) }
         clock.day = november13
 
         try await waitUntil("the panel hears that the day changed") {
             NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
             return model.today == november13
         }
+        return model
+    }
 
-        XCTAssertEqual(model.selectedDay, november12)
+    func testThePanelsTodayMovesOnAtMidnightAndADayThePersonChoseStays() async throws {
+        let november10 = november12.adding(days: -2, in: calendar)
+
+        let model = try await panelPastMidnight(choosing: november10)
+
+        XCTAssertEqual(model.selectedDay, november10)
+    }
+
+    func testAPanelThatShowsTodayShowsTheNewDayAfterMidnight() async throws {
+        let model = try await panelPastMidnight()
+
+        XCTAssertEqual(model.selectedDay, november12.adding(days: 1, in: calendar), "HUNT-1234: yesterday stayed chosen in the morning.")
     }
 
     // MARK: Events in a note
@@ -493,6 +510,33 @@ final class WorkspaceCalendarTests: XCTestCase {
             if case .setCompleted(let identifier, _) = change { return identifier == rentReminder.id }
             return false
         }, "A change made in Reminders is never written back to Reminders.")
+    }
+
+    /// #501: a repeating task done on either side goes on with a new task and a new reminder, linked as the first pair was.
+    func testARepeatingTaskDoneInRemindersGetsItsNextTaskAndReminder() async throws {
+        let (workspace, _) = try await openedWorkspace(files: ["Week.md": "- [ ] Pay rent 🆔 rent1 🔁 every month 📅 2026-12-01\n"])
+        let session = try await openedNote("Week.md", in: workspace)
+        await workspace.sendTaskToReminders(from: session)
+        try await session.save()
+        let first = try XCTUnwrap(calendarStore.storedReminders.first)
+        XCTAssertEqual(first.title, "Pay rent")
+
+        calendarStore.completeInReminders(first.id)
+        try await waitUntil("the next reminder is made") { self.calendarStore.storedReminders.count == 2 }
+        let lines = session.text.split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.count, 2, session.text)
+        XCTAssertTrue(lines[0].hasPrefix("- [ ] Pay rent 🔁 every month 📅 2027-01-01 ^reminder-"), lines[0])
+        XCTAssertTrue(lines[1].hasPrefix("- [x] Pay rent 🆔 rent1 🔁 every month 📅 2026-12-01 ✅ "), lines[1])
+        let next = try XCTUnwrap(calendarStore.storedReminders.first { reminder in reminder.id != first.id })
+        XCTAssertEqual(next.dueDay, CalendarDay(year: 2027, month: 1, day: 1))
+        XCTAssertEqual(next.listTitle, first.listTitle)
+
+        // Ticked in the note this time: the third pair follows.
+        XCTAssertTrue(session.toggleTask(at: try XCTUnwrap(ReadingTasks.location(ofStatusAt: 3, in: session.text))))
+        await workspace.updateLinkedTasksAndReminders()
+        XCTAssertEqual(calendarStore.storedReminders.filter { reminder in !reminder.isCompleted }.map(\.dueDay), [CalendarDay(year: 2027, month: 2, day: 1)])
+        await workspace.updateLinkedTasksAndReminders()
+        XCTAssertEqual(calendarStore.storedReminders.count, 3, "An update that finds nothing changed makes nothing.")
     }
 
     func testAnUpdateThatReadRemindersBeforeTheyChangedDoesNotUndoTheNewerOne() async throws {

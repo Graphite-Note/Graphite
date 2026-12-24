@@ -413,9 +413,7 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: directory)
         workspace.store = VaultStore(root: directory)
         workspace.index = try VaultIndex(databaseURL: directory.appendingPathComponent("index.sqlite"))
-        let controller = UIHostingController(rootView: NavigationStack {
-            VaultSidebar(workspace: workspace, creation: .constant(nil), showsSettings: .constant(false), showsVaultManager: .constant(false))
-        })
+        let controller = UIHostingController(rootView: SidebarAlone(workspace: workspace))
         controller.traitOverrides.horizontalSizeClass = .compact
         let window = UIWindow(windowScene: try scene)
         window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)

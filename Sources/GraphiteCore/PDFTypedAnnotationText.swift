@@ -6,8 +6,8 @@
  *              loading the pages' content.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -21,6 +21,9 @@ public enum PDFTypedAnnotationText {
     /// Bounds the work for one PDF: pages looked at, annotations per page, and text kept.
     public static let maximumPageCount = 10_000
     public static let maximumAnnotationsPerPage = 2_000
+    /// The annotations of a page looked at for links. More than for text: the link to a recording comes after the ink
+    /// written during it, an annotation for each stroke (`PDFEdit.addInkRecording`), and looking for a key reads no text.
+    static let maximumLinkAnnotationsPerPage = 20_000
     public static let maximumUTF16Count = 1_048_576
 
     /// The text of the document's text boxes and notes, one per line, in page order and in each
@@ -44,13 +47,14 @@ public enum PDFTypedAnnotationText {
     }
 
     /// What the index reads of a PDF: its typed text, then a line with a link (`[[Note#Heading]]`) for each
-    /// note's section a picture on its pages links to (`SectionLink`), so the index has those
-    /// links: backlinks show the PDF, and moving the note finds it. Bounded as `searchableText`.
+    /// note's section a picture or a text box on its pages links to (`SectionLink`), and for each recording its ink was
+    /// written during (`InkRecording`), so the index has those links: backlinks show the PDF, and moving the file finds it. Bounded.
     public static func indexedText(of document: CGPDFDocument) -> String {
         searchableText(of: document) + sectionLinks(of: document).map { link in link.writtenLink + "\n" }.joined()
     }
 
-    /// The link of each section a picture on the document's pages links to, in page order.
+    /// The link of each note's section a picture or a text box on the document's pages links to, and of each recording a
+    /// page's ink was written during, in page order.
     public static func sectionLinks(of document: CGPDFDocument) -> [SectionLink] {
         let pageCount = min(document.numberOfPages, maximumPageCount)
         guard pageCount > 0 else { return [] }
@@ -59,18 +63,75 @@ public enum PDFTypedAnnotationText {
             guard let page = document.page(at: pageNumber), let pageDictionary = page.dictionary else { continue }
             var annotations: CGPDFArrayRef?
             guard CGPDFDictionaryGetArray(pageDictionary, "Annots", &annotations), let annotations else { continue }
-            for annotationIndex in 0..<min(CGPDFArrayGetCount(annotations), maximumAnnotationsPerPage) {
+            for annotationIndex in 0..<min(CGPDFArrayGetCount(annotations), maximumLinkAnnotationsPerPage) {
                 var annotation: CGPDFDictionaryRef?
-                var address: CGPDFStringRef?
                 guard CGPDFArrayGetDictionary(annotations, annotationIndex, &annotation), let annotation,
-                      CGPDFDictionaryGetString(annotation, sectionLinkKey, &address), let address,
-                      let text = CGPDFStringCopyTextString(address) as String?, let url = URL(string: text),
+                      let address = noteAddress(of: annotation), let url = URL(string: address),
                       let link = SectionLink(openingURL: url) else { continue }
                 links.append(link)
             }
         }
         return links
     }
+
+    /// The recordings the ink of the document's pages was written during, each once, in page order. Read without the pages'
+    /// content or their strokes, from the file.
+    public static func inkRecordings(of document: CGPDFDocument) -> [InkRecording] {
+        let pageCount = min(document.numberOfPages, maximumPageCount)
+        guard pageCount > 0 else { return [] }
+        var recordings: [InkRecording] = []
+        for pageNumber in 1...pageCount {
+            guard let page = document.page(at: pageNumber), let pageDictionary = page.dictionary else { continue }
+            for recording in inkRecordings(onPage: pageDictionary) where !recordings.contains(recording) { recordings.append(recording) }
+        }
+        return recordings
+    }
+
+    /// The pages, by index, that name `recording` as one their ink was written during.
+    public static func pageIndices(of document: CGPDFDocument, linkedTo recording: InkRecording) -> Set<Int> {
+        let pageCount = min(document.numberOfPages, maximumPageCount)
+        return Set((0..<pageCount).filter { pageIndex in
+            document.page(at: pageIndex + 1)?.dictionary.map(inkRecordings(onPage:))?.contains { linked in linked.address == recording.address } ?? false
+        })
+    }
+
+    private static func inkRecordings(onPage pageDictionary: CGPDFDictionaryRef) -> [InkRecording] {
+        var annotations: CGPDFArrayRef?
+        guard CGPDFDictionaryGetArray(pageDictionary, "Annots", &annotations), let annotations else { return [] }
+        return (0..<min(CGPDFArrayGetCount(annotations), maximumLinkAnnotationsPerPage)).compactMap { annotationIndex in
+            var annotation: CGPDFDictionaryRef?
+            guard CGPDFArrayGetDictionary(annotations, annotationIndex, &annotation), let annotation,
+                  let span = text(of: annotation, key: inkRecordingKey), let address = linkedAddress(of: annotation) else { return nil }
+            return InkRecording(address: address, spanText: span)
+        }
+    }
+
+    /// The address a section's picture keeps, or the one a link of a text box's text or of an ink's recording goes to; nil
+    /// for any other annotation.
+    private static func noteAddress(of annotation: CGPDFDictionaryRef) -> String? {
+        if let address = text(of: annotation, key: sectionLinkKey) { return address }
+        guard text(of: annotation, key: textBoxLinkOwnerKey) != nil || text(of: annotation, key: inkRecordingKey) != nil else { return nil }
+        return linkedAddress(of: annotation)
+    }
+
+    private static func linkedAddress(of annotation: CGPDFDictionaryRef) -> String? {
+        var action: CGPDFDictionaryRef?
+        guard CGPDFDictionaryGetDictionary(annotation, "A", &action), let action else { return nil }
+        return text(of: action, key: "URI")
+    }
+
+    private static func text(of dictionary: CGPDFDictionaryRef, key: String) -> String? {
+        var text: CGPDFStringRef?
+        guard CGPDFDictionaryGetString(dictionary, key, &text), let text else { return nil }
+        return CGPDFStringCopyTextString(text) as String?
+    }
+
+    /// On the hidden `/Link` to a recording a page's ink was written during: the stretch of the clock it took
+    /// (`InkRecording.spanText`, `PDFPageManager.inkRecordingKey`).
+    public static let inkRecordingKey = "GraphiteInkRecordingV1"
+
+    /// On the `/Link` over linked text of a text box: the box's name (`PDFPageManager.textBoxLinkOwnerKey`).
+    public static let textBoxLinkOwnerKey = "GraphiteTextBoxLinkOwner"
 
     /// The key a section's picture keeps its address under (`PDFPageManager.sectionLinkKey`).
     static let sectionLinkKey = "GraphiteSectionLink"

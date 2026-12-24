@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.102
+ * Version: 0.103
  * Date: 24/12/2026
  */
 
@@ -87,6 +87,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         textView.backgroundColor = .clear
         textView.alwaysBounceVertical = true
         textView.bottomEdgeEffect.style = MarkdownTextView.bottomEdgeStyle(on: SettingsDevice.current)
+        textView.contentInsetAdjustmentBehavior = MarkdownTextView.insetAdjustment(on: SettingsDevice.current)
         textView.keyboardDismissMode = .interactive
         textView.smartQuotesType = .no
         textView.smartDashesType = .no
@@ -534,6 +535,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             recordScrollLocation(of: textView)
             session.recordEditorPlace = nil
             session.editorSwitchSnapshot = nil
+            session.editorPicture.editor = nil
             widthWhenHidden = textView.bounds.width
             textView.removeFromSuperview()
             session.undoAvailability.follow(nil)
@@ -560,6 +562,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 guard let self, let textView, textView.window != nil, self.pendingJump == nil else { return }
                 self.recordScrollLocation(of: textView)
             }
+            session.editorPicture.editor = textView
             session.editorSwitchSnapshot = { [weak self, weak textView] in
                 guard let self, let textView, self.pendingJump == nil else { return nil }
                 return self.switchSnapshot(of: textView, .paragraphs)
@@ -2153,9 +2156,12 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             guard let textView = recognizer.view as? UITextView else { return }
             let point = recognizer.location(in: textView)
             if let checkboxRange = taskCheckboxRange(at: point, in: textView) ?? nearbyTaskCheckboxRange(at: point, in: textView) {
-                // Measured before the edit, which lays the line out again.
-                let drawnCheckbox = drawnRect(of: checkboxRange, in: textView).map(PhoneTapTargets.drawnCheckbox(inMarkup:))
-                toggleTask(checkboxRange, in: textView)
+                // Measured before the edit, which lays the line out again, unless the edit moved the line.
+                var drawnCheckbox = drawnRect(of: checkboxRange, in: textView).map(PhoneTapTargets.drawnCheckbox(inMarkup:))
+                let toggledRange = toggleTask(checkboxRange, in: textView)
+                if toggledRange != checkboxRange, let moved = drawnRect(of: toggledRange, in: textView) {
+                    drawnCheckbox = PhoneTapTargets.drawnCheckbox(inMarkup: moved)
+                }
                 taskHaptics(for: textView).play(.commit, at: point)
                 if let drawnCheckbox { TaskTickAnimation.play(in: textView, over: drawnCheckbox) }
             } else if let link = link(at: point, in: textView) ?? nearbyLink(at: point, in: textView) {
@@ -2235,17 +2241,20 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         /// Checks or unchecks a task through the text view, so the change can be undone.
-        private func toggleTask(_ checkboxRange: NSRange, in textView: UITextView) {
+        /// - Returns: Where the checkbox is afterwards: further down once a repeating task's next occurrence is above it.
+        private func toggleTask(_ checkboxRange: NSRange, in textView: UITextView) -> NSRange {
             let source = currentSource(of: textView)
             let stateRange = NSRange(location: checkboxRange.location + 1, length: 1)
-            guard NSMaxRange(stateRange) <= source.length else { return }
+            guard NSMaxRange(stateRange) <= source.length else { return checkboxRange }
             let isChecked = source.substring(with: stateRange) != " "
-            let selectedRange = textView.selectedRange
+            let edit = MarkdownTextEdit(range: stateRange, replacement: isChecked ? " " : "x", selectionAfter: textView.selectedRange)
+                .addingNextOccurrences(in: source)
             isPerformingEdit = true
-            replaceCharacters(in: stateRange, with: isChecked ? " " : "x", in: textView)
+            replaceCharacters(in: edit.range, with: edit.replacement, in: textView)
             isPerformingEdit = false
-            textView.selectedRange = selectedRange
+            textView.selectedRange = edit.selectionAfter
             if textState.cachesDescribeOldText || !session.text.isExactly(textView.text) { textViewDidChange(textView) }
+            return checkboxRange.shifted(by: (edit.replacement as NSString).length - edit.range.length)
         }
 
         /// A link under the finger whose markup is concealed, as in Obsidian's Live

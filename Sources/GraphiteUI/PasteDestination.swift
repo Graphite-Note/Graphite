@@ -173,7 +173,7 @@ extension MarkdownSession {
     /// Text selected then is replaced only while it is still there. The cursor is no guide: nobody is at it.
     func placeOfPaste(at range: NSRange, chosenIn textWhenPasted: String) -> NSRange {
         let chosen = placeAfterLateInsertion(askedAt: range, chosenIn: textWhenPasted) ?? (range: range, text: textWhenPasted)
-        if let place = WorkspaceModel.insertionRange(chosen.range, chosenIn: chosen.text, currentText: text) { return place }
+        if let place = NoteTextPlace.range(chosen.range, chosenIn: chosen.text, currentText: text) { return place }
         let textBefore = chosen.text as NSString, textNow = text as NSString
         guard NSMaxRange(chosen.range) <= textBefore.length, let change = TextDifference.changedRanges(from: textBefore, to: textNow) else {
             return NSRange(location: textNow.length, length: 0)

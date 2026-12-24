@@ -3,21 +3,28 @@ import XCTest
 @testable import NotebookImport
 
 /// Both notebooks' recordings planned as `.m4a` files: their files, names and durations, and the report of what is
-/// left out (recordings without a file, and the timing of writing during a recording).
+/// left out (recordings without a file, and the times of writing during one of those).
 final class ImportedRecordingPlannerTests: XCTestCase {
+    private static func timing(_ element: String, at seconds: Double) -> GoodnotesRecording.ElementTiming {
+        GoodnotesRecording.ElementTiming(elementIdentifier: element, secondsFromStart: seconds, pageIdentifier: "page")
+    }
+
     func testGoodnotesRecordingsAreNumberedInOrderAndOneWithoutAudioIsCounted() {
-        let timing = GoodnotesRecording.ElementTiming(elementIdentifier: "stroke", secondsFromStart: 1.5, pageIdentifier: "page")
         let recordings = [
-            GoodnotesRecording(identifier: "first", audio: Self.attachment("AUDIO-1"), durationSeconds: 47.2, elementTimings: [timing, timing]),
-            GoodnotesRecording(identifier: "lost", audio: nil, durationSeconds: 3, elementTimings: []),
-            GoodnotesRecording(identifier: "third", audio: Self.attachment("AUDIO-3"), durationSeconds: 9, elementTimings: [timing])
+            GoodnotesRecording(identifier: "first", audio: Self.attachment("AUDIO-1"), durationSeconds: 47.2, elementTimings: [Self.timing("a", at: 1.5), Self.timing("damaged", at: -.infinity)]),
+            GoodnotesRecording(identifier: "lost", audio: nil, durationSeconds: 3, elementTimings: [Self.timing("b", at: 1)]),
+            GoodnotesRecording(identifier: "third", audio: Self.attachment("AUDIO-3"), durationSeconds: 9, elementTimings: [Self.timing("c", at: 8)])
         ]
         let plan = GoodnotesRecordingPlanner.plan(recordings)
         XCTAssertEqual(plan.recordings, [
             ImportedRecording(file: ImportedSourceFile(path: .fixture("attachments/AUDIO-1")), name: "Recording 1", durationSeconds: 47.2),
             ImportedRecording(file: ImportedSourceFile(path: .fixture("attachments/AUDIO-3")), name: "Recording 3", durationSeconds: 9)
         ])
-        XCTAssertEqual(plan.report, [.recordingFilesMissing(count: 1), .recordingTimingNotKept(timedElementCount: 3)])
+        XCTAssertEqual(plan.writingTimes, [
+            .element("a"): ImportedWritingTime(recordingIndex: 0, secondsFromRecordingStart: 1.5, durationSeconds: nil),
+            .element("c"): ImportedWritingTime(recordingIndex: 1, secondsFromRecordingStart: 8, durationSeconds: nil)
+        ], "Times count from the recordings the plan keeps.")
+        XCTAssertEqual(plan.report, [.recordingFilesMissing(count: 1), .recordingTimingNotKept(timedElementCount: 2)])
     }
 
     func testNotabilityRecordingsKeepTheirLibraryNamesAsSafeFileNames() {
@@ -27,12 +34,21 @@ final class ImportedRecordingPlannerTests: XCTestCase {
             NotabilityRecording(identifier: 3, file: .fixture("Recordings/Unnamed.m4a"), durationSeconds: 2, name: nil),
             NotabilityRecording(identifier: 4, file: nil, durationSeconds: 5, name: "Unsafe path")
         ]
-        let event = NotabilityPlaybackEvent(curveIndex: 0, curveUUID: UUID(), recordingIdentifier: 1, secondsFromRecordingStart: 10.8, durationSeconds: 0.5)
-        let plan = NotabilityRecordingPlanner.plan(Self.note(recordings: recordings, playbackEvents: [event, event]))
+        func event(_ curveIndex: Int?, recording: Int, at seconds: Double) -> NotabilityPlaybackEvent {
+            NotabilityPlaybackEvent(curveIndex: curveIndex, curveUUID: UUID(), recordingIdentifier: recording, secondsFromRecordingStart: seconds,
+                                    durationSeconds: 0.5)
+        }
+        let events = [event(0, recording: 1, at: 10.8), event(4, recording: 3, at: 1), event(5, recording: 4, at: 2), event(nil, recording: 1, at: 3)]
+        let plan = NotabilityRecordingPlanner.plan(Self.note(recordings: recordings, playbackEvents: events))
         XCTAssertEqual(plan.recordings.map(\.name), ["Recording 1", "Week 3-4- optics-", "Recording 3"])
         XCTAssertEqual(plan.recordings.map(\.file.pathInSource), ["Recordings/Recording 1.m4a", "Recordings/Lecture.m4a", "Recordings/Unnamed.m4a"])
         XCTAssertEqual(plan.recordings.map(\.durationSeconds), [18.9, nil, 2])
-        XCTAssertEqual(plan.report, [.recordingFilesMissing(count: 1), .recordingTimingNotKept(timedElementCount: 2)])
+        XCTAssertEqual(plan.writingTimes, [
+            .curve(0): ImportedWritingTime(recordingIndex: 0, secondsFromRecordingStart: 10.8, durationSeconds: 0.5),
+            .curve(4): ImportedWritingTime(recordingIndex: 2, secondsFromRecordingStart: 1, durationSeconds: 0.5)
+        ])
+        XCTAssertEqual(plan.report, [.recordingFilesMissing(count: 1), .recordingTimingNotKept(timedElementCount: 1)],
+                       "The writing of the recording without a file; a curve erased since is not on any page.")
     }
 
     func testANotebookWithoutRecordingsHasAnEmptyPlan() {

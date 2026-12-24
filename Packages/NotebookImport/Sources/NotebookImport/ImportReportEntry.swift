@@ -1,3 +1,13 @@
+/**
+ * File: ImportReportEntry.swift
+ * -----------------------------
+ * Layer: Planning
+ * Description: The facts of an import report: what was simplified or left out.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import Foundation
 
 /// Something an import simplified or left out on a page: a typed fact, worded by the import report's presenter.
@@ -7,13 +17,14 @@ public enum ImportReportEntry: Sendable, Hashable {
     case highlighterNotMultiplied(strokeCount: Int)
     /// Pencil strokes, whose texture Goodnotes draws and PencilKit's pencil does not reproduce.
     case pencilTextureNotKept(strokeCount: Int)
-    /// Tape, which Graphite does not have.
+    /// Tape that is not one straight strip of one width, the only tape Graphite has.
     case tapeLeftOut(strokeCount: Int)
-    /// Goodnotes' older varying-width ink, whose center line is not decoded.
+    /// Goodnotes' older varying-width ink, whose center line is not decoded, with an outline that is not a pen's.
     case olderVaryingWidthInkLeftOut(strokeCount: Int)
-    /// Shapes (lines, arcs, rectangles, ellipses) drawn as ink strokes along their outline: Graphite has no editable
-    /// shapes yet.
-    case shapesDrawnAsInk(count: Int)
+    /// Goodnotes' older varying-width ink, its center line and widths measured from its outline (`OutlineCenterLine`).
+    case olderVaryingWidthInkTraced(strokeCount: Int)
+    /// Shapes drawn as ink strokes along their outline, because Graphite has no editable shape like them.
+    case shapesDrawnAsInk(reason: ImportShapeAsInkReason, count: Int)
     /// Dashed strokes, drawn solid: PencilKit has no dashed ink.
     case dashesNotKept(strokeCount: Int)
     /// Elements of a kind the import does not convert (shapes it cannot draw, fills, text without a frame).
@@ -31,6 +42,11 @@ public enum ImportReportEntry: Sendable, Hashable {
     /// Text boxes that could not be placed (a size or position that is not a number, more text than one box holds, or text
     /// that does not read); they are left out.
     case textBoxesNotPlaced(count: Int)
+    /// Pictures or filled shapes the source draws over some of the ink they cover and under the rest. All ink of a page is
+    /// one layer in Graphite: these are under all of it, since that leaves less ink wrong (`ImportedInkStacking`).
+    case stackedUnderInk(kind: ImportedPageObject.Kind, count: Int)
+    /// The same, over all of the page's ink.
+    case stackedOverInk(kind: ImportedPageObject.Kind, count: Int)
     /// Strokes with points of a damaged source far outside the page, or that are not a number: they are drawn without them.
     case pointsFarOutsidePageLeftOut(strokeCount: Int)
     /// Strokes that go on, or lie whole, beyond any page a note has (`NotabilityPagePlacement.greatestPageNumber`): that
@@ -38,8 +54,6 @@ public enum ImportReportEntry: Sendable, Hashable {
     case strokesBeyondPagesLeftOut(count: Int)
     /// Pictures beyond any page a note has; they are left out.
     case picturesBeyondPagesLeftOut(count: Int)
-    /// Pictures the source draws over some of its ink; Graphite draws a page's pictures under all its ink.
-    case picturesMovedUnderInk(count: Int)
     /// Animated pictures (GIFs), kept as their first frame in the PDF.
     case animatedPicturesKeptStill(count: Int)
     /// Pictures whose image file is not in the notebook; they are left out.
@@ -51,8 +65,8 @@ public enum ImportReportEntry: Sendable, Hashable {
     /// Recordings the notebook has that could not be copied into the vault (a file that is not MPEG-4 audio, a damaged
     /// one, a full disk); they are left out.
     case recordingsNotCopied(count: Int)
-    /// Ink and other elements timed against a recording: the recording is kept, the timing is not (owner decision,
-    /// 2026-10-20).
+    /// Elements timed against a recording whose timing is not kept: text, pictures and shapes, which have no date in
+    /// Graphite as ink has, and anything timed against a recording the notebook does not hold.
     case recordingTimingNotKept(timedElementCount: Int)
     /// Outline entries whose page is not in the imported notebook, such as a deleted page or one left out; they are
     /// left out.

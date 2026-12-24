@@ -1,3 +1,13 @@
+/**
+ * File: NotebookImportPictureWriterTests.swift
+ * --------------------------------------------
+ * Layer: Tests
+ * Description: Tests how the pictures of an imported page are written into its PDF.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import XCTest
 import CoreGraphics
 import ImageIO
@@ -87,8 +97,8 @@ final class NotebookImportPictureWriterTests: XCTestCase {
 
     private func plan(pictures: [ImportedPicture], strokes: [ImportedStroke] = [], report: [ImportReportEntry] = []) -> ImportedPagePlan {
         let white = NotebookImportColor(red: 1, green: 1, blue: 1, alpha: 1)
-        return ImportedPagePlan(sourcePageNumber: 1, sizeInPoints: Self.pageSize, background: .plainColor(white), strokes: strokes, pictures: pictures,
-                                report: report)
+        return ImportedPagePlan(sourcePageNumber: 1, sizeInPoints: Self.pageSize, background: .plainColor(white), strokes: strokes,
+                                objectsUnderInk: pictures.map(ImportedPageObject.picture), report: report)
     }
 
     private func write(_ plan: ImportedPagePlan, files: NotebookFiles,

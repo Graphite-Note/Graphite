@@ -1,3 +1,13 @@
+/**
+ * File: NotebookConversionSampleTests.swift
+ * -----------------------------------------
+ * Layer: Tests
+ * Description: Converts sample notebooks to PDF and checks the pages that come out.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import XCTest
 import CoreGraphics
 import ImageIO
@@ -284,11 +294,12 @@ final class NotebookConversionSampleTests: XCTestCase {
 
     private static func changesWhatTheExportShows(_ entry: ImportReportEntry) -> Bool {
         switch entry {
-        case .elementsNotYetConverted, .tapeLeftOut, .olderVaryingWidthInkLeftOut, .pictureFilesMissing, .picturesNotDecodable, .backgroundFileMissing,
-             .paperRulingNotDrawn, .highlighterNotMultiplied, .pencilTextureNotKept, .textStylesNotKept, .fontsReplaced, .stickyNotesAsTextBoxes,
-             .textBoxesNotPlaced, .pageSizeAdjusted, .pointsFarOutsidePageLeftOut, .strokesBeyondPagesLeftOut, .picturesBeyondPagesLeftOut:
+        case .elementsNotYetConverted, .tapeLeftOut, .olderVaryingWidthInkLeftOut, .olderVaryingWidthInkTraced, .pictureFilesMissing, .picturesNotDecodable,
+             .stackedUnderInk, .stackedOverInk, .backgroundFileMissing, .paperRulingNotDrawn, .highlighterNotMultiplied, .pencilTextureNotKept,
+             .textStylesNotKept, .fontsReplaced, .stickyNotesAsTextBoxes, .textBoxesNotPlaced, .pageSizeAdjusted, .pointsFarOutsidePageLeftOut,
+             .strokesBeyondPagesLeftOut, .picturesBeyondPagesLeftOut:
             true
-        case .shapesDrawnAsInk, .dashesNotKept, .picturesMovedUnderInk, .animatedPicturesKeptStill, .pageWidthAssumed,
+        case .shapesDrawnAsInk, .dashesNotKept, .animatedPicturesKeptStill, .pageWidthAssumed,
              .recordingFilesMissing, .recordingsNotCopied, .recordingTimingNotKept, .outlineEntriesWithoutPage, .pageWithoutPaper, .pageGeometryUnknown,
              .goodnotesReadingIssue, .notabilityReadingIssue:
             false

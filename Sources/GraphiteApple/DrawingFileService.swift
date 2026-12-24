@@ -6,8 +6,8 @@
  *              and decodes images, drawings and SVG files for display (ImageFileService).
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 import Foundation
 import ImageIO
@@ -31,8 +31,11 @@ public struct DrawingContent: Sendable {
     /// Pictures placed on the drawing, the lowest first; the ink is over all of them.
     public let pictures: [DrawingBackgroundImage]
     public let paper: DrawingPaper
+    /// The recordings the strokes may have been written during; the file names those some stroke was written during.
+    public let inkRecordings: [InkRecording]
     public init(strokeData: Data, canvasWidth: Double, background: DrawingBackground, backgroundImage: DrawingBackgroundImage? = nil,
-                pictures: [DrawingBackgroundImage] = [], paper: DrawingPaper = .plain, monolineStrokeIndexes: IndexSet = []) {
+                pictures: [DrawingBackgroundImage] = [], paper: DrawingPaper = .plain, monolineStrokeIndexes: IndexSet = [],
+                inkRecordings: [InkRecording] = []) {
         self.strokeData = strokeData
         self.monolineStrokeIndexes = monolineStrokeIndexes
         self.canvasWidth = canvasWidth
@@ -40,6 +43,7 @@ public struct DrawingContent: Sendable {
         self.backgroundImage = backgroundImage
         self.pictures = pictures
         self.paper = paper
+        self.inkRecordings = inkRecordings
     }
 }
 
@@ -89,7 +93,9 @@ public enum DrawingMetadataReader {
         return coordinationError == nil ? reading : nil
     }
 
-    private static func readMetadata(atCoordinatedLocation location: URL, format: DrawingFormat) -> DrawingMetadataReading? {
+    /// The same, without asking for coordinated access: for a caller that is inside one, or that may not ask for it because
+    /// a file provider answers by downloading the file (`DrawingEditingDataCheck`).
+    static func readMetadata(atCoordinatedLocation location: URL, format: DrawingFormat) -> DrawingMetadataReading? {
         guard let fileSize = try? location.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               fileSize <= maximumFileBytes(for: format) else { return nil }
         switch format {
@@ -129,14 +135,14 @@ public enum DrawingMetadataReader {
     }
 
     /// The check a save runs before it returns a file: the editing record read back from
-    /// the encoded bytes holds the same strokes, pictures and paper as the payload it was
+    /// the encoded bytes holds the same strokes, pictures, paper and recordings as the payload it was
     /// written from. A file that fails it is never returned, so a broken encoder cannot
     /// write a drawing whose strokes are lost (invariant M-18).
     static func verifyEditingData(in fileData: Data, format: DrawingFormat, payload: DrawingPayload) throws {
         let reading = try readMetadata(fileData, format: format).payload
         guard reading?.strokes == payload.strokes, reading?.monolineStrokeIndexes == payload.monolineStrokeIndexes,
               reading?.backgroundImage == payload.backgroundImage,
-              reading?.pictures == payload.pictures, reading?.paper == payload.paper else {
+              reading?.pictures == payload.pictures, reading?.paper == payload.paper, reading?.inkRecordings == payload.inkRecordings else {
             throw GraphiteError.invalidFile("The drawing's editing data could not be verified. Nothing was saved.")
         }
     }
@@ -182,7 +188,8 @@ public actor DrawingFileService {
         let pictures = content.pictures.map { picture in picture.offsetBy(dx: -exportBounds.minX, dy: -exportBounds.minY) }
         let payload = DrawingPayload(width: exportBounds.width, height: exportBounds.height, background: content.background,
                                      strokes: drawing.dataRepresentation(), backgroundImage: backgroundImage, pictures: pictures, paper: content.paper,
-                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing))
+                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing),
+                                     inkRecordings: PencilDrawingArchive.recordings(among: content.inkRecordings, of: drawing))
         let visiblePaper = content.paper.isVisibleInSavedDrawing ? content.paper : DrawingPaper.plain
         switch format {
         case .png:
@@ -230,7 +237,8 @@ public actor DrawingFileService {
         let width = max(content.canvasWidth, allPictures.map(\.boundingFrame.maxX).max() ?? 0)
         let payload = DrawingPayload(width: width, height: height, background: content.background, strokes: drawing.dataRepresentation(),
                                      backgroundImage: content.backgroundImage, pictures: content.pictures, paper: content.paper,
-                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing))
+                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing),
+                                     inkRecordings: PencilDrawingArchive.recordings(among: content.inkRecordings, of: drawing))
         let fileData = try SVGDrawingFile.encode(PencilVectorConverter.vectorDrawing(from: drawing, size: CGSize(width: width, height: height),
                                                                                     background: content.background), payload: payload)
         try DrawingMetadataReader.verifyEditingData(in: fileData, format: .svg, payload: payload)
@@ -346,7 +354,12 @@ public actor DrawingFileService {
 #endif
 
 public actor ImageFileService {
-    public init() {}
+    private let cloudFileArrival: CloudFileArrival
+
+    public init() { cloudFileArrival = .live }
+
+    /// - Parameter cloudFileArrival: How a file only in the cloud is waited for, which a test stands in for.
+    init(cloudFileArrival: CloudFileArrival) { self.cloudFileArrival = cloudFileArrival }
 
     /// Downsampled display pixels as PNG data, rather than a potentially enormous source
     /// image. PDF and SVG drawings created by Graphite are rendered from their vector content.
@@ -371,22 +384,33 @@ public actor ImageFileService {
 
     /// How wide, in points, an SVG or the first page of a PDF says it is: both are drawn at any number of pixels, so their
     /// pictures do not tell. Nil for any other file, and for an SVG that states no width.
-    public func statedWidth(ofVectorPictureAt location: URL) -> CGFloat? {
-        switch location.pathExtension.lowercased() {
+    public func statedWidth(ofVectorPictureAt location: URL) async -> CGFloat? {
+        let fileExtension = location.pathExtension.lowercased()
+        guard ["svg", "pdf"].contains(fileExtension) else { return nil }
+        do { try await cloudFileArrival.wait(for: location) } catch { return nil } // Not here: its picture says so.
+        switch fileExtension {
         case "svg": return SVGStatedWidth.points(ofFileAt: location).map { points in CGFloat(points) }
-        case "pdf": return CGPDFDocument(location as CFURL)?.page(at: 1).map { page in Self.displayedSize(of: page).width }
-        default: return nil
+        default: return CGPDFDocument(location as CFURL)?.page(at: 1).map { page in Self.displayedSize(of: page).width }
         }
     }
 
-    /// Whether a PDF is a Graphite drawing (and so should be shown inline like an image).
-    public func isEditableDrawingPDF(at location: URL) -> Bool {
-        PDFDrawingFile.readMetadata(at: location).payload != nil
+    /// Whether a PDF is a Graphite drawing (and so should be shown inline like an image). One only in the cloud is waited for.
+    public func isEditableDrawingPDF(at location: URL) async -> Bool {
+        do { try await cloudFileArrival.wait(for: location) } catch { return false } // Not here: opened as any PDF, which says so.
+        return PDFDrawingFile.readMetadata(at: location).payload != nil
     }
 
-    /// Decodes a preview and makes `Output` from it while its slot is held. An SVG that takes long to draw gives the shared
-    /// slot back at once, and is read again when the one for large SVGs is free, so that none waits in memory.
+    /// `isEditableDrawingPDF(at:)` for a PDF embedded in a note, which is not kept waiting for it: a PDF only in the cloud
+    /// is embedded as any PDF, and drawn as what it is once it has arrived, when the vault reports it changed.
+    public func isEmbeddedDrawingPDF(at location: URL) -> Bool {
+        !cloudFileArrival.isOnlyInTheCloud(location) && PDFDrawingFile.readMetadata(at: location).payload != nil
+    }
+
+    /// Decodes a preview and makes `Output` from it while its slot is held. A file only in the cloud is waited for first,
+    /// without a slot. An SVG that takes long to draw gives the shared slot back at once, and is read again when the one for
+    /// large SVGs is free, so that none waits in memory.
     private func withPreviewImage<Output>(at location: URL, limit: PreviewPixelLimit, _ makeOutput: (CGImage) throws -> Output) async throws -> Output {
+        try await cloudFileArrival.wait(for: location)
         do {
             return try await withDecodingSlot(of: .shared) {
                 try makeOutput(previewImage(at: location, limit: limit, maximumSVGElements: SVGImageRenderer.maximumElementsInSharedSlot))

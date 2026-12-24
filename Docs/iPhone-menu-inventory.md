@@ -57,9 +57,9 @@ Links and Outline left the menu: the bottom bar's Links opens it in one tap.
 | Base, view title | the base's views | 1 | W |
 | Base, New View | Table, Cards, List, Kanban, Map, Calendar | 1 | M |
 | Base, More | View Settings…, Duplicate View, Delete View…, Where New Notes Go…, Add Column from Linked Notes…, Copy Link to Show in a Note, Edit as Text…, Open Base, Reload | 1 | M |
-| PDF ••• | Pages, Go to Page…, Find, Add Page › (After and Before This Page as sections since round three), Rename…, Copy Link to This Page, drawing toggles, Writing Guides ›, Add Image ›, the page's ink and page commands | 2 | W |
+| PDF ••• | Replay Recording (a PDF whose ink was written during a recording), Pages, Go to Page…, Find, Add Page › (After and Before This Page as sections since round three), Rename…, Copy Link to This Page, New Linked Note, drawing toggles, Writing Guides ›, Add Image › (Photo Library…, Choose File…, Sticker… since 2026-12-22, Paste Image), the page's ink and page commands | 2 | W |
 | PDF text selection, annotating | Highlight › (colours, Other Color…, Remove a Color as a section on a phone since round three), Underline, Strikethrough | 2 | W |
-| Drawing editor ••• | Show Tools, Draw with Finger, Draw Shapes, Fit to Width, Paper › (Paper, Line Spacing, Line Color, Line Strength as sections on a phone since round three), Preview as in the Note, Add Image ›, Move or Resize Images, Export a Copy › | 2 | M |
+| Drawing editor ••• | Show Tools, Draw with Finger, Draw Shapes, Fit to Width, Paper › (Paper, Line Spacing, Line Color, Line Strength as sections on a phone since round three), Preview as in the Note, Add Image › (Photo Library…, Choose File…, Sticker… since 2026-12-22, Paste Image), Move or Resize Images, Export a Copy › | 2 | M |
 | Canvas ••• | Zoom to Fit, Actual Size, Rename…, Select All, Snap to Grid, Snap to Objects, Save Now, Copy Graphite URL, Bookmark | 1 | M |
 
 ## Sheets and full-screen views

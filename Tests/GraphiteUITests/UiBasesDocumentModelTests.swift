@@ -5,8 +5,8 @@
  * Description: An open base: results, link cells, property editing and views.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 05/11/2026
+ * Version: 0.7
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -155,6 +155,38 @@ final class UiBasesDocumentModelTests: XCTestCase {
         XCTAssertNil(editResult)
         XCTAssertNotNil(model.actionErrorMessage)
         XCTAssertEqual(try text(at: "V.base"), "views:\n  - type: table\n    name: Z\n  - type: table\n    name: A\n  - type: table\n    name: B\n")
+    }
+
+    /// The rows of the view left stay on screen until the chosen view's are there: the page went blank in between (IOS-13).
+    func testChoosingAnotherViewKeepsTheRowsShownUntilItsOwnAreThere() async throws {
+        try write("A", to: "A.md")
+        try write("views:\n  - type: table\n    name: A\n  - type: cards\n    name: B\n", to: "V.base")
+        let model = try await loadedModel(basePath: "V.base")
+        let resultPublications = ResultPublications(of: model)
+        await model.selectView(1)
+        await Task.yield()
+        XCTAssertEqual(resultPublications.viewNames, ["B"], "Nothing is shown between the two views.")
+        XCTAssertEqual(model.result?.view.name, "B")
+    }
+
+    /// The view of `result` at each change; nil where there was none.
+    @MainActor private final class ResultPublications {
+        private(set) var viewNames: [String?] = []
+        private let model: BaseDocumentModel
+
+        init(of model: BaseDocumentModel) {
+            self.model = model
+            follow()
+        }
+
+        private func follow() {
+            withObservationTracking { _ = model.result } onChange: {
+                Task { @MainActor in
+                    self.viewNames.append(self.model.result?.view.name)
+                    self.follow()
+                }
+            }
+        }
     }
 
     func testAnEditThatCannotPreserveYamlTagsLeavesTheFileUntouched() async throws {

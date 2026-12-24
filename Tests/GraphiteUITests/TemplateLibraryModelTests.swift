@@ -378,6 +378,35 @@ final class TemplateLibraryModelTests: XCTestCase {
         }
     }
 
+    /// The sheet enlarged the page's small picture, in which the dots of dotted paper are thinner than a pixel: the page
+    /// looked blank.
+    func testTheChosenPageOfDottedPaperShowsItsDots() async throws {
+        let draft = try await MyTemplateDraft.make(from: try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .dotted)), sourceName: "Dots")
+        await draft.drawPagePreview(of: 0)
+        let small = try XCTUnwrap(draft.chosenPagePicture, "The small picture stands in until the large one is drawn.")
+        XCTAssertEqual(max(small.width, small.height), MyTemplateDraft.pagePreviewPixels)
+        await draft.drawChosenPage()
+        let large = try XCTUnwrap(draft.chosenPagePicture)
+        XCTAssertEqual(max(large.width, large.height), MyTemplateDraft.chosenPagePixels)
+        let darkestSmall = try darkestGray(of: small), darkestLarge = try darkestGray(of: large)
+        XCTAssertLessThan(darkestLarge, 225, "The dots are seen (the small picture's darkest is \(darkestSmall)).")
+    }
+
+    /// The darkest pixel's gray, 0 to 255, away from the page's edges.
+    private func darkestGray(of image: CGImage) throws -> UInt8 {
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let bytes = try XCTUnwrap(context.data).bindMemory(to: UInt8.self, capacity: image.width * image.height)
+        var darkest = UInt8.max
+        for row in 4..<(image.height - 4) {
+            for column in 4..<(image.width - 4) { darkest = min(darkest, bytes[row * context.bytesPerRow + column]) }
+        }
+        return darkest
+    }
+
     func testADraftOfAOnePagePDFKeepsTheFilesName() async throws {
         let draft = try await MyTemplateDraft.make(from: try textPDF(["Only"]), sourceName: "Planner")
         XCTAssertEqual(draft.name, "Planner")

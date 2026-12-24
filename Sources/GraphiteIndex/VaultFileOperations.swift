@@ -5,8 +5,8 @@
  * Description: Moves and renames that keep links working: plans the link changes, moves, then writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 21/12/2026
+ * Version: 0.10
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -107,6 +107,9 @@ public struct VaultFileOperations: Sendable {
     static let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
     /// Whether a file is in the cloud and not on this device, and asking for it.
     private let cloudFileStatus: CloudFileStatus
+    /// Whether a linking note that is only in the cloud is downloaded to have its links rewritten. When not, it is listed
+    /// among the notes not checked.
+    private let downloadsLinkingNotes: Bool
 
     public init(store: VaultStore, index: VaultIndex) {
         self.init(store: store, index: index, cloudFileStatus: .live)
@@ -116,8 +119,9 @@ public struct VaultFileOperations: Sendable {
         self.init(store: store, index: index, cloudFileStatus: CloudFileStatus(isNotDownloaded: isNotDownloaded, isDatalessPlaceholder: isNotDownloaded))
     }
 
-    init(store: VaultStore, index: VaultIndex, cloudFileStatus: CloudFileStatus) {
+    public init(store: VaultStore, index: VaultIndex, cloudFileStatus: CloudFileStatus, downloadsLinkingNotes: Bool = true) {
         self.store = store; self.index = index; self.cloudFileStatus = cloudFileStatus
+        self.downloadsLinkingNotes = downloadsLinkingNotes
     }
 
     /// The link changes that moving `path` (a file or a folder) to `destination` needs.
@@ -146,13 +150,19 @@ public struct VaultFileOperations: Sendable {
         let movedFileNames = MovedFileNames(moving: filesNamed, foldedAliases: try await index.foldedAliases(ofAnyOf: Set(filesNamed)))
         var planning = MovePlanning(moves: moves, renamedFiles: moves.filter { previousPath, newPath in previousPath.name != newPath.name },
                                     canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames, filesAfterMoves: VaultFilesAfterMoves(moves: moves))
-        let notesRead = sources.sorted().filter(Self.holdsLinks)
+        let linkingNotes = sources.sorted().filter(Self.holdsLinks)
+        let notesLeftInTheCloud = downloadsLinkingNotes ? [] : linkingNotes.filter(isPlaceholder)
+        let notesRead = notesLeftInTheCloud.isEmpty ? linkingNotes : linkingNotes.filter { note in !isPlaceholder(note) }
         requestDownloads(of: notesRead)
         for groupStart in stride(from: 0, to: notesRead.count, by: Self.notesReadTogether) {
             try await planUpdates(of: Array(notesRead[groupStart..<min(groupStart + Self.notesReadTogether, notesRead.count)]), planning: &planning)
         }
         return LinkUpdatePlan(moves: moves, updates: planning.updates, notesNotUpdated: planning.notesNotUpdated,
-                              notesNotChecked: unreadNotes.notChecked.map { note in moves[note] ?? note }.sorted())
+                              notesNotChecked: (unreadNotes.notChecked + notesLeftInTheCloud).map { note in moves[note] ?? note }.sorted())
+    }
+
+    private func isPlaceholder(_ note: VaultPath) -> Bool {
+        cloudFileStatus.isDatalessPlaceholder(store.root.appendingPathComponent(note.rawValue, isDirectory: false))
     }
 
     /// Asks the file provider for every note among `notes` still in the cloud, all at once, before
@@ -162,7 +172,7 @@ public struct VaultFileOperations: Sendable {
     /// A note is looked at with one system call at its path under the vault's folder; only a
     /// placeholder's path is resolved link by link before it is asked for.
     private func requestDownloads(of notes: [VaultPath]) {
-        for note in notes where cloudFileStatus.isDatalessPlaceholder(store.root.appendingPathComponent(note.rawValue, isDirectory: false)) {
+        for note in notes where isPlaceholder(note) {
             guard let location = try? note.url(in: store.root) else { continue } // A path outside the vault is refused by its read, which reports it.
             cloudFileStatus.requestDownload(location)
         }

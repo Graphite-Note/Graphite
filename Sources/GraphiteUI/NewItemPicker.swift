@@ -6,8 +6,8 @@
  *              New button that opens it and carries out the choice once the menu has closed.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 11/12/2026
+ * Version: 0.14
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -41,7 +41,7 @@ enum CreatableItem: Hashable, Identifiable {
     case pictureFromPhotos
     case takePhoto
     case importFiles
-    case importFromNotion
+    case importFromAnotherApp
     case folder
 
     var id: Self { self }
@@ -58,7 +58,7 @@ enum CreatableItem: Hashable, Identifiable {
         case .pictureFromPhotos: "Image from Photos"
         case .takePhoto: "Take Photo"
         case .importFiles: "Import"
-        case .importFromNotion: "Import from Notion"
+        case .importFromAnotherApp: "Import from Another App"
         case .folder: "Folder"
         }
     }
@@ -76,7 +76,7 @@ enum CreatableItem: Hashable, Identifiable {
         case .pictureFromPhotos: "A picture from your photo library, as a file here"
         case .takePhoto: "With the camera, as a file here"
         case .importFiles: "PDFs, images and other files"
-        case .importFromNotion: "An HTML export, as notes and bases"
+        case .importFromAnotherApp: "Notion, Evernote, Bear, Google Keep and more"
         case .folder: "In this folder"
         }
     }
@@ -93,7 +93,7 @@ enum CreatableItem: Hashable, Identifiable {
         case .pictureFromPhotos: "photo"
         case .takePhoto: "camera"
         case .importFiles: "square.and.arrow.down"
-        case .importFromNotion: "tray.and.arrow.down"
+        case .importFromAnotherApp: "tray.and.arrow.down"
         case .folder: "folder.badge.plus"
         }
     }
@@ -103,7 +103,7 @@ enum CreatableItem: Hashable, Identifiable {
         switch self {
         case .document: "New \(title)"
         case .dailyNote, .scanDocuments, .takePhoto: title
-        case .pictureFromPhotos, .importFiles, .importFromNotion: title + "…"
+        case .pictureFromPhotos, .importFiles, .importFromAnotherApp: title + "…"
         case .noteFromTemplate: "New Note from Template…"
         case .folder: "New Folder"
         }
@@ -116,7 +116,7 @@ enum CreatableItem: Hashable, Identifiable {
         case .document(.base): .bases
         case .dailyNote: .dailyNotes
         case .noteFromTemplate: .templates
-        case .importFromNotion: .notionImport
+        case .importFromAnotherApp: .noteAppImport
         case .document(.notebook), .document(.note), .scanDocuments, .pictureFromPhotos, .takePhoto, .importFiles, .folder: nil
         }
     }
@@ -128,13 +128,13 @@ enum CreatableItem: Hashable, Identifiable {
                         isEditable: (CreationKind) -> Bool = { kind in kind.canBeEditedOnThisDevice }) -> (large: [CreatableItem], others: [CreatableItem]) {
         let largeKinds: [CreatableItem] = firstKind == .note ? [.document(.note), .document(.notebook)] : [.document(.notebook), .document(.note)]
         let others: [CreatableItem] = [.document(.canvas), .document(.base), .dailyNote, .noteFromTemplate, .scanDocuments, .pictureFromPhotos,
-                                       .takePhoto, .importFiles, .importFromNotion, .folder]
+                                       .takePhoto, .importFiles, .importFromAnotherApp, .folder]
         func isOffered(_ item: CreatableItem) -> Bool {
             switch item {
             case .scanDocuments: canScanDocuments
             case .takePhoto: canTakePhoto
             case .document(let kind): isEditable(kind) && (item.requiredPlugin.map(isEnabled) ?? true)
-            case .dailyNote, .noteFromTemplate, .pictureFromPhotos, .importFiles, .importFromNotion, .folder: item.requiredPlugin.map(isEnabled) ?? true
+            case .dailyNote, .noteFromTemplate, .pictureFromPhotos, .importFiles, .importFromAnotherApp, .folder: item.requiredPlugin.map(isEnabled) ?? true
             }
         }
         return (largeKinds.filter(isOffered), others.filter(isOffered))
@@ -152,8 +152,8 @@ struct NewItemPicker: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// A row's icon slot, which on a phone grows with the text: a fixed 24 points let the larger icons run into the names.
-    /// A minimum, so a wide symbol (Canvas) takes its own width.
-    @ScaledMetric(relativeTo: .body) private var scaledRowIconWidth: CGFloat = 24
+    /// As wide as the widest of them (Canvas), whose name stood further right than the others.
+    @ScaledMetric(relativeTo: .body) private var scaledRowIconWidth: CGFloat = 28
     private var rowIconWidth: CGFloat { isPhone ? scaledRowIconWidth : 24 }
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
@@ -256,8 +256,8 @@ struct NewItemActions {
     let savePicture: @MainActor (Data, Date, VaultPath?) async -> Void
     /// Whether this device has a camera, which Take Photo needs.
     let canTakePhoto: Bool
-    /// Opens Import from Notion's sheet for the folder.
-    var importFromNotion: (VaultPath?) -> Void = { _ in }
+    /// Opens Import from Another App's sheet for the folder.
+    var importFromAnotherApp: (VaultPath?) -> Void = { _ in }
     /// Opens the list of note templates whose choice makes a new note.
     var createNoteFromTemplate: () -> Void = {}
 }
@@ -350,7 +350,7 @@ struct NewItemButton<Label: View>: View {
         case .pictureFromPhotos: showsPhotoPicker = true
         case .takePhoto: showsCamera = true
         case .importFiles: showsImporter = true
-        case .importFromNotion: actions.importFromNotion(actions.directory)
+        case .importFromAnotherApp: actions.importFromAnotherApp(actions.directory)
         case .folder: actions.newFolder(actions.directory)
         }
     }

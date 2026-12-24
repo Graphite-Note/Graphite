@@ -6,8 +6,8 @@
  *              stands there again when the list's delegate is set anew, and finds the folder of the row under the drag.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -103,9 +103,7 @@ final class FileListFolderDropHostedTests: SettingsHostedTestCase {
         let files = ["Garden/Plan.md": "beds", "Garden/Seeds.md": "peas", "Zoo.md": "animals"]
         try await workspace.openFolderAsVault(try TemporaryVault.make(prefix: "FileRowDrop", files: files, for: self).root)
         workspace.expandedFolders = [try VaultPath("Garden")]
-        _ = try host(NavigationStack {
-            VaultSidebar(workspace: workspace, creation: .constant(nil), showsSettings: .constant(false), showsVaultManager: .constant(false))
-        })
+        _ = try host(SidebarAlone(workspace: workspace))
         let window = try XCTUnwrap(window)
         func markers(in view: UIView) -> [FileListFolderDropMarker] {
             ((view as? FileListFolderDropMarker).map { marker in [marker] } ?? []) + view.subviews.flatMap { subview in markers(in: subview) }

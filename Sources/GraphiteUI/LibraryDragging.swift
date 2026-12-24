@@ -2,8 +2,9 @@
  * File: LibraryDragging.swift
  * ---------------------------
  * Layer: UI
- * Description: How the library's tiles drag: a drag that starts on a chosen tile carries every chosen tile,
- *              through the grid's drag container.
+ * Description: What a drag of the library's tiles carries, and on the Mac the grid's drag container, through which a drag
+ *              that starts on a chosen tile carries every chosen tile. The iPad's and the iPhone's grid drags its cells
+ *              (LibraryGridDragAndDrop.swift).
  *
  * Authors: Bahey Shalash
  * Version: 0.2
@@ -23,7 +24,8 @@ extension LibraryEntryPresentation {
     }
 }
 
-/// The grid: a drag that starts on a chosen tile carries every chosen tile.
+#if os(macOS)
+/// The Mac's grid: a drag that starts on a chosen tile carries every chosen tile.
 struct LibraryGridDragContainer: ViewModifier {
     let entries: LibraryEntryPresentation
     let chosenRawPaths: [String]
@@ -34,3 +36,4 @@ struct LibraryGridDragContainer: ViewModifier {
             .dragContainerSelection(chosenRawPaths)
     }
 }
+#endif

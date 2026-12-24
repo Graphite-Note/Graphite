@@ -62,7 +62,14 @@ final class LibraryModel {
     /// How many items the folder tiles on screen hold; replaced with the vault.
     private(set) var folderItemCounts = LibraryFolderItemCounts { _ in nil }
     /// Previews of the tiles on screen; a tile's entry goes when it scrolls away.
-    private(set) var visiblePreviews: [VaultPath: LibraryTilePreview] = [:]
+    let visiblePreviews = LibraryTileValues<LibraryTilePreview>()
+
+    #if os(iOS)
+    /// The pages of the notes on screen, each drawn with its preview; the grid's cells show these pictures.
+    let visibleNotePages = LibraryTileValues<CGImage>()
+    /// How the grid shown wants its notes' pages; nil until a grid shows.
+    @ObservationIgnored private var notePageAppearance: LibraryNotePageAppearance?
+    #endif
 
     @ObservationIgnored private var source: Source?
     @ObservationIgnored private var listedEntries: [VaultEntry] = []
@@ -353,7 +360,7 @@ final class LibraryModel {
         visibleTileCounts[entry.path] = remainingTiles == 0 ? nil : remainingTiles
         guard remainingTiles == 0 else { return }
         cancelPreview(of: entry.path)
-        visiblePreviews[entry.path] = nil
+        showPreview(nil, of: entry.path)
         requestedPreviewKeys[entry.path] = nil
         startWaitingPreviews()
     }
@@ -364,7 +371,7 @@ final class LibraryModel {
     private func refreshChangedPreviews() async {
         guard !requestedPreviewKeys.isEmpty else { return }
         let entries = listedEntries, requestedKeys = requestedPreviewKeys
-        let pathsNotDownloaded = Set(visiblePreviews.compactMap { path, preview in preview.isFinal ? nil : path })
+        let pathsNotDownloaded = visiblePreviews.paths.filter { path in visiblePreviews[path]?.isFinal == false }
         // A look through the whole listing, off the main actor, for the few tiles on screen.
         let changedEntries = await Task.detached(priority: .userInitiated) {
             entries.filter { entry in
@@ -381,7 +388,7 @@ final class LibraryModel {
         requestedPreviewKeys[entry.path] = key
         cancelPreview(of: entry.path)
         if let cached = previewCache.preview(for: key) {
-            visiblePreviews[entry.path] = cached
+            showPreview(cached, of: entry.path)
             return
         }
         waitingPreviews.append(entry)
@@ -397,16 +404,48 @@ final class LibraryModel {
             previewTasks[entry.path] = Task { [weak self] in
                 // Awaited in this task, so cancelling the tile cancels the render.
                 let preview = await renderPreview(entry.path, Self.previewPixels)
-                self?.finishPreview(preview, of: entry.path, key: key, wasCancelled: Task.isCancelled)
+                let drawnPreview = await self?.drawnPreview(preview)
+                guard let drawnPreview else { return }
+                self?.finishPreview(drawnPreview, of: entry.path, key: key, wasCancelled: Task.isCancelled)
             }
         }
     }
 
-    private func finishPreview(_ preview: LibraryTilePreview, of path: VaultPath, key: LibraryPreviewCache.Key, wasCancelled: Bool) {
+    /// A preview with the note's page drawn, off the main actor, as the grid on the iPad and the iPhone shows it.
+    private func drawnPreview(_ preview: LibraryTilePreview) async -> LibraryDrawnPreview {
+        #if os(iOS)
+        guard let notePageAppearance else { return LibraryDrawnPreview(preview: preview) }
+        return LibraryDrawnPreview(preview: preview, notePage: await LibraryNotePagePicture.page(of: preview, appearance: notePageAppearance))
+        #else
+        return LibraryDrawnPreview(preview: preview)
+        #endif
+    }
+
+    private func showPreview(_ drawnPreview: LibraryDrawnPreview?, of path: VaultPath) {
+        #if os(iOS)
+        if visibleNotePages.paths.contains(path) || drawnPreview?.notePage != nil { visibleNotePages[path] = drawnPreview?.notePage }
+        #endif
+        visiblePreviews[path] = drawnPreview?.preview
+    }
+
+    #if os(iOS)
+    /// Draws notes' pages for the grid shown: another text size or accent color draws those on screen again, their former
+    /// pages shown until then.
+    func drawNotePages(for appearance: LibraryNotePageAppearance) {
+        guard appearance != notePageAppearance else { return }
+        let hadPages = notePageAppearance != nil
+        notePageAppearance = appearance
+        guard hadPages else { return }
+        previewCache = Self.makePreviewCache()
+        for entry in items where visibleTileCounts[entry.path] != nil { requestPreview(of: entry) }
+    }
+    #endif
+
+    private func finishPreview(_ preview: LibraryDrawnPreview, of path: VaultPath, key: LibraryPreviewCache.Key, wasCancelled: Bool) {
         guard !wasCancelled else { return }
         previewTasks[path] = nil
         previewCache.store(preview, for: key)
-        if requestedPreviewKeys[path] == key { visiblePreviews[path] = preview }
+        if requestedPreviewKeys[path] == key { showPreview(preview, of: path) }
         startWaitingPreviews()
     }
 
@@ -430,7 +469,10 @@ final class LibraryModel {
         previewTasks = [:]
         waitingPreviews = []
         requestedPreviewKeys = [:]
-        visiblePreviews = [:]
+        visiblePreviews.removeAll()
+        #if os(iOS)
+        visibleNotePages.removeAll()
+        #endif
         visibleTileCounts = [:]
     }
 
@@ -455,72 +497,6 @@ final class LibraryModel {
 
     private static func makePreviewCache() -> LibraryPreviewCache {
         LibraryPreviewCache(countLimit: cachedPreviewCount, totalCostLimitBytes: cachedPreviewBytes)
-    }
-}
-
-/// Previews by file and version, bounded by count and by the bytes of their decoded pixels;
-/// `NSCache` also empties itself when the system is short of memory.
-final class LibraryPreviewCache {
-    /// A file at one modification date and size: an edited file gets a new preview.
-    struct Key: Hashable {
-        let path: VaultPath
-        let modified: Date
-        let size: Int
-
-        init(entry: VaultEntry) {
-            path = entry.path; modified = entry.modified; size = entry.size
-        }
-    }
-
-    private final class Entry {
-        let preview: LibraryTilePreview
-        init(_ preview: LibraryTilePreview) { self.preview = preview }
-    }
-
-    private final class KeyBox: NSObject {
-        let key: Key
-        init(_ key: Key) { self.key = key }
-        override var hash: Int {
-            var hasher = Hasher()
-            hasher.combine(key)
-            return hasher.finalize()
-        }
-        override func isEqual(_ object: Any?) -> Bool { (object as? KeyBox)?.key == key }
-    }
-
-    private let cache = NSCache<KeyBox, Entry>()
-
-    init(countLimit: Int, totalCostLimitBytes: Int) {
-        cache.countLimit = countLimit
-        cache.totalCostLimit = totalCostLimitBytes
-    }
-
-    func preview(for key: Key) -> LibraryTilePreview? { cache.object(forKey: KeyBox(key))?.preview }
-
-    func store(_ preview: LibraryTilePreview, for key: Key) {
-        // A file in the cloud gets its preview once it is downloaded; it is not remembered.
-        if case .notDownloaded = preview { return }
-        cache.setObject(Entry(preview), forKey: KeyBox(key), cost: Self.costBytes(of: preview))
-    }
-
-    /// The memory a preview holds: its pictures' decoded pixels. A note's text is small
-    /// beside them and is not counted.
-    static func costBytes(of preview: LibraryTilePreview) -> Int {
-        switch preview {
-        case .picture(let image): image.bytesPerRow * image.height
-        case .note(_, let picture): picture.map { image in image.bytesPerRow * image.height } ?? 0
-        case .notDownloaded, .kindIcon: 0
-        }
-    }
-}
-
-private extension LibraryTilePreview {
-    /// False for a file not yet downloaded: its preview is made once it is, and is not cached (`LibraryPreviewCache.store`).
-    var isFinal: Bool {
-        switch self {
-        case .picture, .note, .kindIcon: true
-        case .notDownloaded: false
-        }
     }
 }
 

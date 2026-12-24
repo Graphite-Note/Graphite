@@ -5,8 +5,8 @@
  * Description: The reading view of a long note starts at the line the editor was at when the note switched to reading.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -147,6 +147,24 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         underBar.recordContentTop(100)
         XCTAssertEqual(underBar.visibleTop, 100)
         XCTAssertEqual(underBar.shownVerticalOffset, 0)
+    }
+
+    /// A nested list of one item is as tall as its item's text, and its baseline is the bullet's. Which of the two told
+    /// where the line is came down to chance, and a switch of view at such a line moved the text by 3.7 points (HUNT-1248).
+    /// The numbers are those of `- Two` with `- Nested` under it, laid out at 17 points.
+    func testTheTextOfAListOfOneItemTellsWhereItsLineIs() throws {
+        for attempt in 1...20 {
+            let position = ReadingPosition()
+            position.blockLocations = [ReadingBlockLocation(blockIdentifier: "text", noteOffset: 0, lineNoteOffsets: [0, 20], isText: true)]
+            position.record(CGRect(x: 0, y: 0, width: 300, height: 69), ofBlock: "text")
+            let list = CGRect(x: 34, y: 48.25, width: 89, height: 20), text = CGRect(x: 68, y: 48.25, width: 55, height: 20)
+            for (identity, frame, baseline) in [(6, list, CGFloat(60)), (8, text, 64.25)] {
+                position.record(frame, drawsLinesOfText: true, ofPart: identity, startingAt: 20, inBlock: "text")
+                position.recordFirstBaseline(baseline, ofPart: identity, startingAt: 20, inBlock: "text")
+            }
+            let span = try XCTUnwrap(position.shownSpans().first { span in span.location == 20 })
+            XCTAssertEqual(span.top + (try XCTUnwrap(span.firstBaseline)), 64.25, accuracy: 0.01, "The text's own line, attempt \(attempt)")
+        }
     }
 
     /// As a picture took its height above the text, the view scrolled from 2,721 back to 2,708, and the last offset was

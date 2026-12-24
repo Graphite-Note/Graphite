@@ -83,7 +83,7 @@ struct VaultSidebar: View {
     /// The vault's tags, property names or values for the search term being typed (`SearchTermCompletion`).
     @State private var vaultSearchSuggestions: [PropertySuggestions.Suggestion] = []
     /// The file "Reveal Current File" scrolls to once the folders above it have listed their contents.
-    @State private var fileToReveal: VaultPath?
+    @State private var fileToReveal: FileToReveal?
     /// The phone's reveal of the open note scrolls only when its row is off screen, so the list stays where it was left.
     @State private var revealsOnlyOffScreenRow = false
     /// When a phone's list last came back from a note, for the tap on Settings that was meant for Back (`BackButtonFollowUpTap`).
@@ -315,10 +315,8 @@ struct VaultSidebar: View {
 
     private func reveal(_ path: VaultPath, onlyWhenOffScreen: Bool) {
         revealsOnlyOffScreenRow = onlyWhenOffScreen
-        // A new value each time, so a reveal of the same file still waiting for its row, or for the list to come to the
-        // front, starts again rather than being taken as already asked for.
-        fileToReveal = nil
-        Task { @MainActor in fileToReveal = path }
+        // A reveal of the same file still waiting for its row, or for the list to come to the front, starts again.
+        fileToReveal = FileToReveal(path: path)
     }
 
     /// The panels' picker, then the Files panel's filter field under it.
@@ -587,7 +585,7 @@ struct VaultSidebar: View {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 #endif
                 workspace.recordSearch(workspace.searchQuery)
-                Task { await workspace.open(newSelection) }
+                workspace.openFromFileList(newSelection)
             }
         })) { listContent }
         .modifier(workspace.fileTreeRowNamingList(showsTree: panel == .files))
@@ -793,13 +791,14 @@ private struct SearchResultRow: View {
 /// The vault's file tree as one row per file or folder shown, an expanded folder's contents
 /// following it.
 ///
-/// Each row is a single view (`.equatable()`), so the list finds a row by its position at
-/// once. Without it a row's view count is known only once the row is made, and the Mac's
-/// outline view, which looks up every row each time it inserts rows, made all the rows
-/// before each one: a vault of 24,680 files at its root kept the main thread busy for
-/// minutes and never showed (measured 2026-10-15). The wrapper hides every list trait set
-/// inside it, so the selection tag, insets, separator and background are set here, outside
-/// it, and so is the drag: inside it, either one kept a click on the Mac from selecting a file.
+/// Each row is a single view (`FileTreeItemRow`, `.equatable()`), whatever it shows, so the list finds a row by its
+/// position at once and makes only the rows on screen. Without it a row's view count is known only once the row is made:
+/// the Mac's outline view, which looks up every row each time it inserts rows, made all the rows before each one, and a
+/// vault of 24,680 files at its root kept the main thread busy for minutes and never showed (measured 2026-10-15). On the
+/// iPhone and the iPad the choice between a file and a name field stood here, outside the row, until 2026-12-23: each letter
+/// in the filter over 30,000 files made or let go every row and held the screen for 0.8 to 2 seconds. No `if` or `switch`
+/// belongs around a row here. The wrapper hides every list trait set inside it, so the selection tag, insets, separator and
+/// background are set here, outside it, and so is the Mac's drag: inside it, the drag kept a click from selecting a file.
 private struct FileTreeRows: View, Equatable {
     let workspace: WorkspaceModel
     let requestCreation: (CreationKind, VaultPath) -> Void
@@ -819,22 +818,9 @@ private struct FileTreeRows: View, Equatable {
         leftTree.workspace === rightTree.workspace
     }
 
-    /// A row of the tree, or the field naming a new item in a row of its folder.
-    private enum ShownItem: Identifiable {
-        case entry(FileTreeRow)
-        case newItemField(FileTreeRowNaming.Field, depth: Int)
-
-        var id: String {
-            switch self {
-            case .entry(let row): row.entry.path.rawValue
-            case .newItemField(let field, _): field.rowIdentifier
-            }
-        }
-    }
-
-    private var shownItems: [ShownItem] {
+    private var shownItems: [FileTreeListItem] {
         let rows = contents.shownRows
-        var items = rows.map(ShownItem.entry)
+        var items = rows.map(FileTreeListItem.entry)
         if let field = naming.field, case .newItem(let kind, let folder) = field.subject,
            let place = FileTreeRowNaming.newItemPlace(in: rows, folder: folder, isFolder: kind == .folder) {
             items.insert(.newItemField(field, depth: place.depth), at: place.index)
@@ -844,15 +830,7 @@ private struct FileTreeRows: View, Equatable {
 
     var body: some View {
         let shownItems = shownItems
-        ForEach(shownItems) { item in
-            switch item {
-            case .entry(let row): entryRow(row)
-            case .newItemField(let field, let depth):
-                FileTreeNameFieldRow(naming: naming, field: field, depth: depth)
-                    .fileTreeRow()
-                    .selectionDisabled()
-            }
-        }
+        ForEach(shownItems) { item in row(of: item) }
         // A phone's filter that matched no name: once the names are read, not while they are.
         if shownItems.isEmpty, horizontalSizeClass == .compact, contents.filter.isFiltering, contents.filter.result != nil {
             PhoneNoNameMatchesRow(filterText: contents.filter.text) { [workspace] in
@@ -863,35 +841,84 @@ private struct FileTreeRows: View, Equatable {
         }
     }
 
-    @ViewBuilder private func entryRow(_ row: FileTreeRow) -> some View {
-        if let field = naming.field, field.renamedPath == row.entry.path {
-            FileTreeNameFieldRow(naming: naming, field: field, depth: row.depth)
-                .fileTreeRow()
-                .selectionDisabled()
-        } else {
+    /// One view for every item: what depends on the item is a value here, or a choice inside `FileTreeItemRow`.
+    private func row(of item: FileTreeListItem) -> some View {
+        contents.listMadeRow()
+        let entry = naming.field?.renamedPath == item.entry?.path ? nil : item.entry // Nil for a row that is a name field.
+        let path = entry?.path ?? .root // The root has no row, so a name field is never the file selected.
+        return FileTreeItemRow(item: item, naming: naming, entryRow: { row in
             VaultEntryRow(entry: row.entry, depth: row.depth, workspace: workspace, contents: contents, requestCreation: requestCreation)
-                .equatable()
-                // Only files can be selected; a folder just folds.
-                .tag(row.entry.path)
-                .selectionDisabled(row.entry.isDirectory)
-                .fileTreeRow()
-                .listRowBackground(rowBackground(of: row.entry.path))
-                .modifier(FileRowSwipeActions(isEnabled: FileRowSwipePlan.isOffered(on: SettingsDevice.current),
-                                              isBookmarked: { [workspace] in
-                                                  workspace.preferences.isEnabled(.bookmarks) ? workspace.isBookmarked(row.entry.path) : nil
-                                              },
-                                              perform: { [workspace] action in workspace.perform(action, on: row.entry.path, fromFileList: true) }))
-                .draggableVaultEntry(row.entry, inVault: workspace.currentVaultIdentifier,
-                                     atRoot: workspace.folderAccess?.root) {
-                    VaultItemDragPreview(entry: row.entry, name: workspace.preferences.displayName(for: row.entry.path))
-                }
-        }
+        })
+            .equatable()
+            // Only files can be selected; a folder just folds.
+            .tag(path)
+            .selectionDisabled(entry?.isDirectory ?? true)
+            .fileTreeRow()
+            .listRowBackground(rowBackground(of: entry?.path))
+            .modifier(FileRowSwipeActions(isEnabled: entry != nil && FileRowSwipePlan.isOffered(on: SettingsDevice.current),
+                                          isBookmarked: { [workspace] in
+                                              workspace.preferences.isEnabled(.bookmarks) ? workspace.isBookmarked(path) : nil
+                                          },
+                                          perform: { [workspace] action in workspace.perform(action, on: path, fromFileList: true) }))
+            #if os(macOS)
+            .draggableVaultEntry(item.entry ?? VaultEntry(path: path, isDirectory: true, size: 0, modified: .distantPast),
+                                 inVault: workspace.currentVaultIdentifier, atRoot: workspace.folderAccess?.root) {
+                item.entry.map { entry in VaultItemDragPreview(entry: entry, name: workspace.preferences.displayName(for: entry.path)) }
+            }
+            #endif
     }
 
     /// The folder a drag is over, or a folder revealed, which is marked as a selected row is.
-    private func rowBackground(of path: VaultPath) -> (some View)? {
-        let isMarked = contents.dropTargetFolder == path || contents.revealedFolder == path
+    private func rowBackground(of path: VaultPath?) -> (some View)? {
+        let isMarked = path != nil && (contents.dropTargetFolder == path || contents.revealedFolder == path)
         return isMarked ? RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius).fill(accent.opacity(0.18)) : nil
+    }
+}
+
+/// A row of the tree, or the field naming a new item in a row of its folder.
+private enum FileTreeListItem: Identifiable, Equatable {
+    case entry(FileTreeRow)
+    case newItemField(FileTreeRowNaming.Field, depth: Int)
+
+    var id: String {
+        switch self {
+        case .entry(let row): row.entry.path.rawValue
+        case .newItemField(let field, _): field.rowIdentifier
+        }
+    }
+
+    /// The file or folder of the row; nil for a new item's field.
+    var entry: VaultEntry? {
+        if case .entry(let row) = self { row.entry } else { nil }
+    }
+}
+
+/// What a row of the tree shows: a file or folder, or the field its name is typed in. The list sees one view either way
+/// (`FileTreeRows`).
+private struct FileTreeItemRow: View, Equatable {
+    let item: FileTreeListItem
+    let naming: FileTreeRowNaming
+    let entryRow: (FileTreeRow) -> VaultEntryRow
+
+    /// As `VaultEntryRow`: rows compare by what they show; `naming` is the same object for the whole tree and tracked by
+    /// Observation, and `entryRow` makes the same row for the same item.
+    nonisolated static func ==(leftRow: FileTreeItemRow, rightRow: FileTreeItemRow) -> Bool { leftRow.item == rightRow.item }
+
+    var body: some View {
+        switch item {
+        case .newItemField(let field, let depth): FileTreeNameFieldRow(naming: naming, field: field, depth: depth)
+        case .entry(let row):
+            if let field = naming.field, field.renamedPath == row.entry.path {
+                FileTreeNameFieldRow(naming: naming, field: field, depth: row.depth)
+            } else {
+                #if os(macOS)
+                entryRow(row).equatable()
+                #else
+                // The drag is inside the row, so a name field has nothing to drag; the list lifts its row all the same.
+                entryRow(row).draggedOutOfTheList
+                #endif
+            }
+        }
     }
 }
 
@@ -921,6 +948,15 @@ private struct VaultEntryRow: View, Equatable {
     nonisolated static func ==(leftRow: VaultEntryRow, rightRow: VaultEntryRow) -> Bool {
         leftRow.entry == rightRow.entry && leftRow.depth == rightRow.depth
     }
+
+    #if !os(macOS)
+    /// The row, updated only when what it shows changes, with its file or folder to drag out of the list.
+    var draggedOutOfTheList: some View {
+        equatable().draggableVaultEntry(entry, inVault: workspace.currentVaultIdentifier, atRoot: workspace.folderAccess?.root) {
+            VaultItemDragPreview(entry: entry, name: workspace.preferences.displayName(for: entry.path))
+        }
+    }
+    #endif
 
     /// The folder's expansion: the filter's own while it filters, so the tree's comes back as it was.
     private var isExpanded: Binding<Bool> {

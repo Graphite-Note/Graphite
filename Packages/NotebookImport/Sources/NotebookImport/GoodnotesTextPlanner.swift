@@ -5,8 +5,8 @@
  * Description: Goodnotes text boxes, sticky notes and older RTF text boxes planned as text boxes in page points.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -37,7 +37,8 @@ enum GoodnotesTextPlanner {
         let inset = textBox.insets?.first ?? defaultInsetInUnits
         let runs = Self.runs(of: textBox.richText, pointsPerUnit: pointsPerBoxUnit, tally: &tally)
         return ImportedTextBox(content: .runs(runs), origin: point(textBox.origin), width: (Double(size.width) + 2 * inset) * pointsPerBoxUnit,
-                               height: nil, rotationRadiansClockwise: textBox.rotationRadians, padding: inset * pointsPerBoxUnit, fillColor: nil)
+                               height: nil, rotationRadiansClockwise: textBox.rotationRadians, padding: inset * pointsPerBoxUnit, fillColor: nil,
+                               heightInSource: (Double(size.height) + 2 * inset) * pointsPerBoxUnit)
     }
 
     /// A sticky note keeps its square and its colour as the box's fill; Goodnotes also prints its author's name at the
@@ -61,7 +62,8 @@ enum GoodnotesTextPlanner {
         let origin = CGPoint(x: textArea.minX - olderTextBoxInsetInUnits, y: textArea.minY - olderTextBoxInsetInUnits)
         return ImportedTextBox(content: .rtf(textBox.rtf, pointsPerUnit: pointsPerUnit), origin: point(origin),
                                width: (Double(textArea.width) + 2 * olderTextBoxInsetInUnits) * pointsPerUnit, height: nil, rotationRadiansClockwise: 0,
-                               padding: olderTextBoxInsetInUnits * pointsPerUnit, fillColor: nil)
+                               padding: olderTextBoxInsetInUnits * pointsPerUnit, fillColor: nil,
+                               heightInSource: (Double(textArea.height) + 2 * olderTextBoxInsetInUnits) * pointsPerUnit)
     }
 
     /// The text in the look of its first run, completed by the defaults. How a text box with several runs marks their

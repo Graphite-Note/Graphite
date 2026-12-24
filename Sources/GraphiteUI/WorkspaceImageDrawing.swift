@@ -1,3 +1,14 @@
+/**
+ * File: WorkspaceImageDrawing.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: Drawing on an image: the drawing is a new file beside it, which the note's embeds of the image then show.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 23/12/2026
+ */
+
 import Foundation
 import GraphiteCore
 #if canImport(UIKit)
@@ -65,7 +76,7 @@ extension WorkspaceModel {
     /// Saves the new drawing where the note's attachments go, or beside a standalone image,
     /// then points the note's embeds at it, or opens it when there is no note.
     func saveDrawingOnImage(_ content: DrawingContent, format: DrawingFormat, imagePath: VaultPath, notePath: VaultPath?,
-                            service: DrawingFileService) async throws {
+                            for request: DrawingEditorRequest, service: DrawingFileService) async throws {
         guard let store, let root = folderAccess?.root else { throw GraphiteError.unavailable("Open a vault first.") }
         let directory: VaultPath
         if let notePath {
@@ -77,7 +88,7 @@ extension WorkspaceModel {
         try await store.createDirectory(directory)
         let stem = (imagePath.name as NSString).deletingPathExtension + " annotated"
         let path = try await store.uniquePath(directory: directory, stem: stem, extension: format.fileExtension)
-        _ = try await service.save(content, format: format, to: path.url(in: root), expecting: .absent)
+        try await saveDrawingFile(content, format: format, to: path.url(in: root), replacing: nil, for: request, service: service)
         if let notePath {
             if let session = openMarkdownSession(at: notePath), !session.hasExternalConflict {
                 switch await replaceEmbeds(of: imagePath, with: path, in: session) {

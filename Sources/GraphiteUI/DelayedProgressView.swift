@@ -11,15 +11,20 @@
 
 import SwiftUI
 
-/// Appears only when opening takes long enough to notice, avoiding a flash.
+/// Fades in only when opening takes long enough to notice, avoiding a flash.
 struct DelayedProgressView: View {
+    /// The wait this view begins and shares with what stands in after it, as at a launch; nil for one of its own.
+    var sharedWait: DocumentsOnTheirWay? = nil
     @State private var isVisible = false
     var body: some View {
         ProgressView().controlSize(.large)
             .opacity(isVisible ? 1 : 0)
             .task {
-                do { try await Task.sleep(for: .milliseconds(300)) } catch { return } // the view went away first
-                isVisible = true
+                sharedWait?.beginWait()
+                let delay = sharedWait?.remainingDelay ?? .seconds(DelayedAppearance.delaySeconds)
+                do { try await Task.sleep(for: delay) } catch { return } // the view went away first
+                // Opacity alone, so Reduce Motion keeps it. A wheel that goes on for the one before it does not fade in again.
+                withAnimation(delay > .zero ? GraphiteMotion.spring(for: .control) : nil) { isVisible = true }
             }
     }
 }

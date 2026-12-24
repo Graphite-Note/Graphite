@@ -203,6 +203,19 @@ Before and after in turns in one build, six starts each, on the made-up vault of
 | Main thread in late frames | 2,074; now 728 | 1,542; now 911 |
 | Root view, documents area, sidebar updated | 14, 8, 22 times; now 8, 3, 12 | 12, 8, 22 times; now 9, 3, 14 |
 
+A third round after the change had its final form, six starts each (2026-12-23, load 11 to 172), milliseconds after `GraphiteApp.init`, median before and now:
+
+| Start | iPhone | iPad |
+| --- | --- | --- |
+| The long note is there | 1,607; now 1,236 | 2,092; now 1,670 |
+| The note in front of several tabs is there | 1,552; now 1,174 | 1,747; now 1,404 |
+| A PDF is there | 1,378; now 1,072 | 1,796; now 1,504 |
+| First frame, long note | 597; now 742 | 664; now 890 |
+| First frame, several tabs | 486; now 628 | 484; now 726 |
+| First frame, PDF | 644; now 608 | 528; now 790 |
+
+So the document comes 0.3 to 0.4 seconds sooner, and the first frame, which has the vault in it instead of an empty window, 0.1 to 0.3 seconds later in all but one of the six. A PDF on the iPad counts as settled later, 2,254 ms after the start and 1,896 before, and that comes from how settling is measured: one frame of about 40 ms, about 0.6 seconds after everything else is still, used to come after the measurement had ended and now falls inside it. Without that frame the PDF settles after 1,440 to 1,722 ms, and after 1,752 to 2,013 before. Every other start settled sooner.
+
 The first frame did not come sooner in every round, as it has the vault to draw where it was an empty window before. In an earlier round of eight starts each, before the change was in its final form, it came later: 692 ms before and 956 with the change on the iPhone (load 18 to 45), 630 and 1,034 on the iPad (load 35 to 205). The note was there sooner in that round too: 2,192 and 1,610 ms, 2,320 and 1,981.
 
 A window update that changes nothing now takes 16 ms on the iPhone and 17 ms on the iPad, and reaches neither the documents nor the sidebar nor the bars. SwiftUI compares the action values only once it has prepared how, in the background, so the first updates of a start still reach some of them.
@@ -219,6 +232,32 @@ SwiftUI makes the views of a closed sidebar too and keeps updating them. So each
   Done 2026-12-23: `NoteLinksInspectorColumn`, `NoteLinksInspector.isShown`. Tests: `InspectorRestsWhileClosedTests` (1).
 
 While 60 letters were typed into the long lecture, the closed panel was updated and its reading started 60 times before, and never now. Two pairs of runs in turns: on the iPad in Live Preview a frame's main thread (95th percentile) took 16.5 and 16.2 ms before, 15.8 and 13.5 ms now, with 22 and 14 of 240 frames late before and 29 and 2 now; on the iPhone 12.2 and 11.9 ms before, 11.5 and 11.3 ms now. The iPad's frames differ more from run to run than between the two ways.
+
+## 7. The Files panel's filter: a letter no longer makes every row
+
+Issue: [#538](https://github.com/Graphite-Note/Graphite/issues/538)
+
+The Files panel's filter held the screen for one to two seconds at each letter that left many files, in a vault of 30,000 files. The names were matched in time (#103), but the list then made a row for every file kept, and let go of every row it no longer showed. The choice between a file and a name field stood around each row, so SwiftUI did not know how many views a row has until it had made the row.
+
+- [x] Make the rows near the screen only: the list sees one view per file or folder, and the choice between a file and its name field is inside the row.
+  Done 2026-12-24: `FileTreeItemRow` in `FileTreeRows`, on the iPhone and the iPad; the Mac's tree is an outline of its own. Renaming and creating in the row, dropping, the reveal and the row's swipe actions work as before: 36 hosted tests of the file list pass on the iPad and 31 on the iPhone, where the other five are of the iPad's sidebar and now say so. Dragging a file out: `FileTreeDragHostedTests` asks the list in the iPad's window what a lifted row carries, in the whole tree, in a filtered one and beside a row being renamed; carrying the file into a second window by hand is not checked.
+  Test: `FileTreeFilterHostedTests.testAFilterThatKeepsThousandsOfFilesMakesOnlyTheRowsNearTheScreen`, fewer than 300 rows made for each text over 3,000 files. With the rows as they were, 6,042 rows are made for "l" on the iPhone and 6,045 on the iPad.
+
+The longest wait between two frames over 30,000 files in 300 folders, of which "l" keeps every one, milliseconds, median/worst of the repetitions. Before at a load of 16 to 33 (2026-12-23), now at 20 to 589 (2026-12-24), which makes the second figure too high rather than too low:
+
+| What is typed | iPhone | iPad |
+| --- | --- | --- |
+| "l", which keeps every file | 1,522/1,716; now 200/233 | 1,801/1,980; now 304/346 |
+| The next letters | 950/1,149; now 36/50 | 1,033/1,349; now 70/87 |
+| "lecture 1" | 965/1,033; now 219/267 | 1,050/1,199; now 316/333 |
+| A name that keeps a few | 32/32; now 33/33 | 33/33; now 50/50 |
+| A name that keeps none | 833/916; now 202/221 | 949/983; now 233/252 |
+| Back to "l" | 1,353/1,610; now 284/322 | 1,606/1,842; now 324/437 |
+| The field emptied, from every file | 854/883; now 217/235 | 983/983; now 254/321 |
+| The field emptied, from a few | 50/67; now 83/83 | 82/83; now 133/170 |
+| The field emptied, from none | 49/54; now 99/100 | 85/100; now 150/167 |
+
+Emptying the field after a name that kept few files or none took longer than before, 0.08 to 0.15 seconds where it was 0.05 to 0.09; how much of that is the load is not known. In a quieter run of the row's first form (load 34 to 137) it took 50 and 83 ms on the iPhone, 100 and 117 on the iPad, and "l" 138 and 202.
 
 ## Measured without a gain, not kept
 
@@ -237,3 +276,4 @@ While 60 letters were typed into the long lecture, the closed panel was updated 
 - 2026-12-23, moving a canvas: every card in one view of UIKit's own that a pan or a pinch moves and enlarges, so SwiftUI places no card again. On boards of text cards a frame of a pan cost more, 6.4 to 6.9 ms of the main thread before and 8.7 to 9.7 after on the iPhone, 12.1 to 13.1 and 15.9 to 17.6 on the iPad, and the longest frame, in which cards are made, went from 67 to 83 ms to 99 to 115, and from 83 to 100 ms to 132 to 133. On boards without text nothing changed.
 - 2026-12-23, starting Graphite: the window's root view compared by its workspace before SwiftUI makes it again. On the iPhone and the iPad it was made again
   as often as without it, since the window's shape and phase, which it reads itself, are what changes.
+- 2026-12-23, starting Graphite: the text of the tab in front read before the window is made, with the vault's settings and tabs. The note was there after 1,236 ms without and 1,222 with it on the iPhone, 1,670 and 1,788 on the iPad.
