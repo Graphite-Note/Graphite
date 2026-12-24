@@ -292,6 +292,27 @@ So the long stop is gone and more frames come one or two sixtieths of a second l
 
 The size answered from what is offered, measured alone on the iPad: 2 to 3 ms less of the main thread in each frame of a move, opening 83 ms where it was 100 to 117. No clear difference on the iPhone.
 
+## 9. Links, tags and code: their text is no longer laid out in every frame it moves
+
+Issue: [#547](https://github.com/Graphite-Note/Graphite/issues/547)
+
+The area that takes taps on links and the rounded backgrounds of code and tags each ask SwiftUI where the runs of their text lie. As in section 3, the answer is a place on screen, so each such text was laid out again, and its links and backgrounds drawn, in every frame of a scroll and of a canvas being moved.
+
+- [ ] Keep a text's layout for its links and backgrounds until its words, size or type change, on the Mac too (Textual patch 58).
+  Done 2026-12-24: `KeptTextLayoutReader`. Tests: `KeptTextLayoutHostedTests` (3) in the iPhone and iPad simulators; the reading view's, the canvas's and the Mac's package tests pass as before.
+
+Two rounds of two runs each way in turns in one build (2026-12-24, load 13 to 88), the main thread's median time per frame in milliseconds, and the frames that came late. The note has links, tags and code in each paragraph; the board is the one of section 8 with lists.
+
+| Movement | iPhone | iPad |
+| --- | --- | --- |
+| Scrolled 10 points a frame | 16.8 to 18.5; now 3.5 to 4.1. Late 9, 207, 4 and 136 of 300; now none | 14.7 to 19.7; now 3.4 to 3.8. Late 1, 1, 44 and 55; now 1 in each run |
+| Scrolled 30 points a frame | 17.2 to 18.0; now 3.7 to 4.0. Late 45 to 128 of 300; now none | 13.8 to 19.6; now 3.4 to 4.4. Late 3 to 166; now 1 or 2 |
+| Board moved 5 points a frame | 6.4 to 10.6; now 3.9 to 6.5. Late 24 to 30 of 300; now 23 to 30 | 14.3 to 21.8; now 7.9 to 8.7. Late 29 to 107; now 28 to 38 |
+| Board magnified out and back in | 8.2 to 12.3; now 4.3 to 7.8. Late 22 to 24 of 240; now 23 to 28 | 19.6 to 21.9; now 7.1 to 8.0. Late 68 to 129; now 35 to 40 |
+| The note's width changed in each frame | 100 to 137; now 114 to 163 | 106 to 120; now 64 to 76 |
+
+A layout kept as soon as it was read twice made the changing width slower on the iPhone (180 to 306 ms a frame), since each new width drew the text twice. So the reading ends once the size has rested for 150 ms. On the iPhone the width changes in many frames only on the iPhone Duo; its runs overlap.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
