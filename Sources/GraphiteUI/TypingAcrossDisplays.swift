@@ -5,7 +5,7 @@
  * Description: Gives a note its keyboard back when iPhone Duo is opened or closed while typing in it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -19,8 +19,9 @@ struct TypingBeforeAMove {
     private var endedAt: TimeInterval?
     private var width: UIUserInterfaceSizeClass = .unspecified
     private var widthChangedAt: TimeInterval?
-    /// The longest the system takes to move the view from one display's column to the other's.
-    static let longestMove: TimeInterval = 1.5
+    /// The longest the system takes to move the view from one display's column to the other's. Short, so a keyboard put away by
+    /// hand does not come back when the device is opened a moment later. The hosted tests wait longer: a busy Mac takes its time.
+    var longestMove: TimeInterval = 1.5
 
     mutating func typingEnded(at uptime: TimeInterval) { endedAt = uptime }
 
@@ -35,7 +36,7 @@ struct TypingBeforeAMove {
     /// width. A tab chosen again keeps its width, and its note waits for a tap as before.
     func goesOn(at uptime: TimeInterval) -> Bool {
         guard let endedAt, let widthChangedAt else { return false }
-        return uptime - endedAt < Self.longestMove && uptime - widthChangedAt < Self.longestMove
+        return uptime - endedAt < longestMove && uptime - widthChangedAt < longestMove
     }
 }
 
