@@ -6,8 +6,8 @@
  *              keyboard, and Delete, Paste and a drag take no other text.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -56,6 +56,15 @@ final class MacSeveralSelectionsTests: XCTestCase {
         XCTAssertEqual(try result(of: .numberedList, on: ["a", "b"], in: "1. a\nx\n1. b").text, "a\nx\nb")
         XCTAssertNil(SelectedPiecesEditing.edits(for: .insertTable, on: [NSRange(location: 0, length: 1), NSRange(location: 3, length: 1)],
                                                  in: "a b c", indentUnit: "\t", tabSize: 4))
+    }
+
+    /// The lines a tick adds pushed the later ones on: the last task was replaced by the first one's lines, and lost.
+    func testRepeatingTasksTickedTogetherEachGetTheirNextOccurrence() throws {
+        let text = "- [ ] water 🔁 every day 📅 2026-12-24\nbetween\n- [ ] read 🔁 every week\n- [ ] call\n"
+        let ticked = try result(of: .task, on: ["water", "read", "call"], in: text)
+        XCTAssertEqual(ticked.text, "- [ ] water 🔁 every day 📅 2026-12-25\n- [x] water 🔁 every day 📅 2026-12-24\nbetween\n"
+            + "- [ ] read 🔁 every week\n- [x] read 🔁 every week\n- [x] call\n")
+        XCTAssertEqual(ticked.selected, ["water", "read", "call"])
     }
 
     /// The editor's delegate answered for one range only, for which AppKit keeps the first piece of any selection.

@@ -17,6 +17,7 @@
 - Changed [iPhone]: Two notes side by side sit on the two halves of a half-open iPhone Duo, and the sidebar steps aside for them.
 - Changed [iPhone]: On a half-open iPhone Duo, the library's folders and the open tabs stand on either side of the fold, not across it.
 - Fixed [iPad, iPhone]: Zooming or moving a canvas full of text cards no longer freezes.
+- Fixed [Mac]: Ticking several selected tasks at once keeps every one of them when one of them repeats.
 - Fixed: On a busy device, Graphite no longer mistakes one of its own saves for another app's change.
 - Fixed [iPad, iPhone]: Going to another page of a zoomed-in PDF shows that page, from its top.
 - Fixed [iPad, iPhone]: A very long PDF page, such as a saved web page, no longer closes Graphite when you zoom in.
