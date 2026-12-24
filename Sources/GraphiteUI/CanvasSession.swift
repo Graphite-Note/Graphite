@@ -5,8 +5,8 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -141,9 +141,17 @@ final class CanvasSession {
     }
     /// A canvas opens showing all of it; afterwards it stays where the person left it.
     @ObservationIgnored private var hasShownWholeBoard = false
+    /// Opening shows every card at once: nothing moves yet, and an empty board that fills in reads as slower.
+    @ObservationIgnored private(set) var isShowingOpeningView = false
     /// The cards that show their content now, bottom first. Kept apart from `viewport`
     /// so the card views are rebuilt only when this list changes, not at every pan.
-    private(set) var detailedNodes: [CanvasNode] = []
+    /// Chosen by `updateDetailedNodes` (CanvasSessionDetailedCards.swift).
+    var detailedNodes: [CanvasNode] = []
+    /// Set by a board that takes cards a few a frame (iPhone and iPad), and called when some wait to show their content:
+    /// it then calls `showWaitingCards` each frame until none waits, and says whether it does. Without a board that does,
+    /// every card shows its content at once.
+    @ObservationIgnored var cardsWait: (() -> Bool)?
+    @ObservationIgnored var areCardsWaiting = false
     @ObservationIgnored private var viewportAnimation: Task<Void, Never>?
     /// The phone's pans hold the board by a rubber band and carry it on when the finger lets go (`CanvasSessionPanGlide`).
     @ObservationIgnored var glidesPans = false
@@ -589,6 +597,8 @@ final class CanvasSession {
     /// How a canvas opens: all of it; on a phone, a board too large to read whole opens at `phoneOpeningScale` from its
     /// top-left corner. Fitted to a phone, the Guide's course map was six blank boxes (persona review, 2026-12-04).
     private func showOpeningView() {
+        isShowingOpeningView = true
+        defer { isShowingOpeningView = false }
         guard SettingsDevice.current == .phone else { return zoomToFit(animated: false) }
         setViewport(CanvasViewport.opening(CanvasGeometry.bounds(of: file.nodes), in: viewSize, padding: Self.viewPadding,
                                            whenBelow: Self.minimumDetailScale, readableScale: Self.phoneOpeningScale), animated: false)
@@ -632,29 +642,6 @@ final class CanvasSession {
     /// are ready.
     var visibleBoardFrame: CGRect {
         viewport.visibleBoardFrame(viewSize: viewSize)
-    }
-
-    func updateDetailedNodes() {
-        var newDetailedNodes: [CanvasNode] = []
-        if viewport.scale >= Self.minimumDetailScale, viewSize.width > 0 {
-            let visibleFrame = visibleBoardFrame
-            var candidates = shownNodes.filter { node in !node.isGroup && node.frame.intersects(visibleFrame) }
-            // The card being edited always shows its content, wherever it is.
-            if let editedIdentifier = textEdit?.nodeIdentifier, !candidates.contains(where: { node in node.id == editedIdentifier }),
-               let editedNode = shownNodes.first(where: { node in node.id == editedIdentifier }) {
-                candidates.append(editedNode)
-            }
-            if candidates.count > Self.maximumDetailedCardCount {
-                let center = CGPoint(x: visibleFrame.midX, y: visibleFrame.midY)
-                let nearestIdentifiers = Set(candidates.sorted { firstNode, secondNode in
-                    hypot(firstNode.frame.midX - center.x, firstNode.frame.midY - center.y) < hypot(secondNode.frame.midX - center.x, secondNode.frame.midY - center.y)
-                }.prefix(Self.maximumDetailedCardCount).map(\.id))
-                candidates = candidates.filter { node in nearestIdentifiers.contains(node.id) || node.id == textEdit?.nodeIdentifier }
-            }
-            newDetailedNodes = candidates
-        }
-        // Assigned only when it changes: the card views read it.
-        if newDetailedNodes != detailedNodes { detailedNodes = newDetailedNodes }
     }
 }
 

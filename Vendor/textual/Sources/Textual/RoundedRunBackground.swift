@@ -39,6 +39,7 @@ struct RoundedRunBackgroundText: TextAttribute {
 struct RoundedRunBackgrounds: ViewModifier {
   /// Whether the text has a run with a rounded background; without one, its layout is not read.
   let isNeeded: Bool
+  let mark: TextFragmentMark
 
   func body(content: Content) -> some View {
     // Graphite patch 46: whoever reads the text's layout is updated in every frame the text moves in, so a text with
@@ -51,11 +52,11 @@ struct RoundedRunBackgrounds: ViewModifier {
   }
 
   private func withBackgrounds(_ content: Content) -> some View {
-    content.backgroundPreferenceValue(Text.LayoutKey.self) { layouts in
-      if let anchoredLayout = layouts.first {
-        GeometryReader { geometry in
-          let origin = geometry[anchoredLayout.origin]
-          let shapes = Self.shapes(in: anchoredLayout.layout, origin: origin)
+    // Graphite patch 58: the layout is kept once read, not read in every frame the text moves in.
+    Text.LayoutKey._delay { layouts in
+      content.background {
+        KeptTextLayoutReader(layouts: layouts, mark: mark) { layout, origin in
+          let shapes = Self.shapes(in: layout, origin: origin)
           if !shapes.isEmpty {
             // Shapes, not a `Canvas`: a canvas draws through RenderBox, which starts a Metal
             // device that holds about 200 MB while a note scrolls (Graphite patch 19).

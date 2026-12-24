@@ -193,6 +193,9 @@ A start drew an empty window first and then drew the whole window again as the v
 - [x] Update less with it: the actions a window hands to its documents, its sidebar, its menus and its bars compare equal while they do and show the same.
   Done 2026-12-23: `UnchangingAction` and the window's action values. Tests: `WindowActionsTests` (3).
 
+- [x] Make the connection the add-ons download over when something is downloaded, instead of at every start.
+  Done 2026-12-24: `AddOnLibrary.session`. Tests: `WelcomeTourPicturesHostedTests` and the add-ons' package tests pass as before.
+
 Before and after in turns in one build, six starts each, on the made-up vault of 1,400 notes with the long lecture in front, load 19 to 98, milliseconds after `GraphiteApp.init`, median (range). What comes before that, loading the system's libraries, is the simulator's and not a device's:
 
 | Start | iPhone | iPad |
@@ -219,6 +222,10 @@ So the document comes 0.3 to 0.4 seconds sooner, and the first frame, which has 
 The first frame did not come sooner in every round, as it has the vault to draw where it was an empty window before. In an earlier round of eight starts each, before the change was in its final form, it came later: 692 ms before and 956 with the change on the iPhone (load 18 to 45), 630 and 1,034 on the iPad (load 35 to 205). The note was there sooner in that round too: 2,192 and 1,610 ms, 2,320 and 1,981.
 
 A window update that changes nothing now takes 16 ms on the iPhone and 17 ms on the iPad, and reaches neither the documents nor the sidebar nor the bars. SwiftUI compares the action values only once it has prepared how, in the background, so the first updates of a start still reach some of them.
+
+The connection for downloads made only when needed (2026-12-24, six starts each in turns, load about 200): from `GraphiteApp.init` to the first window's services 22 ms before and 17 now on the iPhone, 29 and 25 on the iPad (medians). The call trees of 12 starts had shown 10 to 19 ms for it. The first frame came sooner too (644 and 591 ms, 808 and 775), by less than the starts differ.
+
+On the Mac, timed by the work on the Mac in turns with the version before (2026-12-24, medians): the first window with a vault and a note after 499 ms before and 460 now (14 starts each, load 20 to 72), without a vault 544 and 540; the last vault opened again took 11,204 million instructions before and 10,321 now (16 each), and typing in a list item 12 to 14 % fewer. The times overlap widely, so the instructions are the firm figures. The longest typing frame was 0.3 and 0.4 ms longer in two of five passages, within the spread.
 
 Not measured: a device, and a vault in iCloud.
 
@@ -259,6 +266,53 @@ The longest wait between two frames over 30,000 files in 300 folders, of which "
 
 Emptying the field after a name that kept few files or none took longer than before, 0.08 to 0.15 seconds where it was 0.05 to 0.09; how much of that is the load is not known. In a quieter run of the row's first form (load 34 to 137) it took 50 and 83 ms on the iPhone, 100 and 117 on the iPad, and "l" 138 and 202.
 
+## 8. A canvas of text cards: cards show their text a few a frame
+
+Issue: [#546](https://github.com/Graphite-Note/Graphite/issues/546)
+
+A card with a list and a formula takes 5 to 12 ms to make, and a pinch past the size at which cards show their text made every card in view in one frame: half a second without movement on the iPad, a quarter on the iPhone. A pan made a whole column of cards in one frame.
+
+- [x] On the iPhone and the iPad, make at most two new cards a frame, those nearest the middle of the view first; the others stand as empty cards of their colour until their turn. A board that opens still shows all of them at once, and so does the Mac's.
+  Done 2026-12-24: `CanvasSessionDetailedCards.swift`, `CanvasBoardViewController.showWaitingCards`. Tests: `CanvasSessionTests.testCardsComingIntoViewTogetherShowTheirContentAFewAFrame`, `CanvasTests` in the iPhone and iPad simulators; the board seen filling in pictures of both.
+
+- [x] Answer SwiftUI's question for the board's size from what the board is offered, which laid out every card for the answer.
+  Done 2026-12-24: `CanvasBoardHost.sizeThatFits`. Tests: `CanvasTests` and `CanvasRecognizersResetHostedTests` pass as before.
+
+Two runs each way in turns in one build, both changes together (2026-12-24, load 14 to 210), on a board of 60 cards with a list and a formula each, and on one of 60 plain cards. The longest wait between two frames in milliseconds, and the frames that came late:
+
+| Movement | iPhone | iPad |
+| --- | --- | --- |
+| Magnified out and back in, lists | 283 and 267; now 50 and 50. Late 11 and 8 of 240; now 23 and 21 | 567 and 617; now 117 and 83. Late 54 and 29; now 71 and 34 |
+| Moved 15 points a frame, lists | 99 and 99; now 50 and 50. Late 22 and 22 of 120; now 28 and 26 | 143 and 117; now 105 and 67. Late 22 and 19; now 32 and 37 |
+| Moved 5 points a frame, lists | 100 and 100; now 50 and 50. Late 20 and 21 of 300; now 24 and 25 | 117 and 117; now 121 and 83. Late 39 and 18; now 106 and 48 |
+| Magnified out and back in, plain | 100 and 100; now 33 and 133. Late 7 and 7 of 240; now 17 and 17 | 150 and 150; now 50 and 50. Late 7 and 7; now 33 and 34 |
+| Moved 15 points a frame, plain | 50 and 50; now 33 and 33. Late 12 and 12 of 120; now 25 and 24 | 33 and 33; now 33 and 50. Late 15 and 14; now 24 and 23 |
+
+So the long stop is gone and more frames come one or two sixtieths of a second late instead, as the same cards are made over several frames. One card a frame made twice as many frames late on the slow move (40 to 42 of 300 on the iPhone), since a frame with one card already takes about 30 ms, and four a frame left most of the stop (99 to 133 ms). Opening a board took as long as before.
+
+The size answered from what is offered, measured alone on the iPad: 2 to 3 ms less of the main thread in each frame of a move, opening 83 ms where it was 100 to 117. No clear difference on the iPhone.
+
+## 9. Links, tags and code: their text is no longer laid out in every frame it moves
+
+Issue: [#547](https://github.com/Graphite-Note/Graphite/issues/547)
+
+The area that takes taps on links and the rounded backgrounds of code and tags each ask SwiftUI where the runs of their text lie. As in section 3, the answer is a place on screen, so each such text was laid out again, and its links and backgrounds drawn, in every frame of a scroll and of a canvas being moved.
+
+- [ ] Keep a text's layout for its links and backgrounds until its words, size or type change, on the Mac too (Textual patch 58).
+  Done 2026-12-24: `KeptTextLayoutReader`. Tests: `KeptTextLayoutHostedTests` (3) in the iPhone and iPad simulators; the reading view's, the canvas's and the Mac's package tests pass as before.
+
+Two rounds of two runs each way in turns in one build (2026-12-24, load 13 to 88), the main thread's median time per frame in milliseconds, and the frames that came late. The note has links, tags and code in each paragraph; the board is the one of section 8 with lists.
+
+| Movement | iPhone | iPad |
+| --- | --- | --- |
+| Scrolled 10 points a frame | 16.8 to 18.5; now 3.5 to 4.1. Late 9, 207, 4 and 136 of 300; now none | 14.7 to 19.7; now 3.4 to 3.8. Late 1, 1, 44 and 55; now 1 in each run |
+| Scrolled 30 points a frame | 17.2 to 18.0; now 3.7 to 4.0. Late 45 to 128 of 300; now none | 13.8 to 19.6; now 3.4 to 4.4. Late 3 to 166; now 1 or 2 |
+| Board moved 5 points a frame | 6.4 to 10.6; now 3.9 to 6.5. Late 24 to 30 of 300; now 23 to 30 | 14.3 to 21.8; now 7.9 to 8.7. Late 29 to 107; now 28 to 38 |
+| Board magnified out and back in | 8.2 to 12.3; now 4.3 to 7.8. Late 22 to 24 of 240; now 23 to 28 | 19.6 to 21.9; now 7.1 to 8.0. Late 68 to 129; now 35 to 40 |
+| The note's width changed in each frame | 100 to 137; now 114 to 163 | 106 to 120; now 64 to 76 |
+
+A layout kept as soon as it was read twice made the changing width slower on the iPhone (180 to 306 ms a frame), since each new width drew the text twice. So the reading ends once the size has rested for 150 ms. On the iPhone the width changes in many frames only on the iPhone Duo; its runs overlap.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -277,3 +331,6 @@ Emptying the field after a name that kept few files or none took longer than bef
 - 2026-12-23, starting Graphite: the window's root view compared by its workspace before SwiftUI makes it again. On the iPhone and the iPad it was made again
   as often as without it, since the window's shape and phase, which it reads itself, are what changes.
 - 2026-12-23, starting Graphite: the text of the tab in front read before the window is made, with the vault's settings and tabs. The note was there after 1,236 ms without and 1,222 with it on the iPhone, 1,670 and 1,788 on the iPad.
+- 2026-12-24, a PDF's size answered from what its view is offered, as section 8 does for a canvas: opening a PDF and changing the window's width took as long as before.
+- 2026-12-24, not built: changing the width of the iPad's window. The first small step takes 33 to 50 ms, and a step of 200 points 200 to 350 ms, nearly all of it the system's own bars and columns.
+- 2026-12-24, not built: the first letters typed after a large vault opens. The letters themselves take 5 to 18 ms; the wait is for the keyboard's first appearance (130 to 400 ms, and about a second the first time after a start), all of it in the system's making of the keyboard.

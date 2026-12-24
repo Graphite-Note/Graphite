@@ -3,12 +3,13 @@
  * ---------------------------
  * Layer: UI
  * Description: The canvas board with its touch handling on the iPad and the iPhone: panning, zooming, dragging,
- *              tapping and pressing cards; a card lining up with another felt in the Apple Pencil Pro; the board's
- *              history reached by iPadOS's undo gestures. The Mac's board input is CanvasBoardMacInput.swift.
+ *              tapping and pressing cards; cards that come into view together shown a few a frame; a card lining up with
+ *              another felt in the Apple Pencil Pro; the board's history reached by iPadOS's undo gestures. The Mac's
+ *              board input is CanvasBoardMacInput.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -33,6 +34,11 @@ struct CanvasBoardHost: UIViewControllerRepresentable {
         controller.show(board(in: context), for: session)
     }
 
+    /// The board fills what it is offered. Asked by SwiftUI instead, the hosting controller laid out every card for the answer.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: CanvasBoardViewController, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
     /// The board with this view's whole environment, which a hosting controller of its
     /// own would not inherit: the accent, the text size, and the app's own values.
     private func board(in context: Context) -> AnyView {
@@ -52,6 +58,8 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
     private var keyboardObserver: NSObjectProtocol?
     /// Follows a board that coasts after a pan on the phone, a frame at a time.
     private var glideLink: CADisplayLink?
+    /// Shows the cards that wait, a few a frame (`CanvasSession.cardsWait`).
+    private var waitingCardsLink: CADisplayLink?
     /// Whether the two-finger pan in progress is fingers on the screen, which coast, and not a trackpad's scrolling,
     /// which brings its own momentum.
     private var twoFingerPanUsesTouches = false
@@ -77,17 +85,18 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
     isolated deinit {
         if let keyboardObserver { NotificationCenter.default.removeObserver(keyboardObserver) }
         glideLink?.invalidate()
+        waitingCardsLink?.invalidate()
     }
 
     func show(_ board: AnyView, for session: CanvasSession) {
         self.session = session
-        session.glidesPans = true
+        prepareSession()
         hostingController.rootView = board
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        session.glidesPans = true
+        prepareSession()
         view.backgroundColor = .clear
         addChild(hostingController)
         hostingController.view.backgroundColor = .clear
@@ -126,6 +135,28 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
             let keyboardFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
             MainActor.assumeIsolated { self?.revealEditedCard(aboveKeyboardWithScreenFrame: keyboardFrame) }
         }
+    }
+
+    private func prepareSession() {
+        session.glidesPans = true
+        session.cardsWait = { [weak self] in self?.startShowingWaitingCards() != nil }
+        // Another board may have been put away while its cards were still coming.
+        if session.areCardsWaiting { startShowingWaitingCards() }
+    }
+
+    // MARK: Cards that wait
+
+    private func startShowingWaitingCards() {
+        guard waitingCardsLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(showWaitingCards(_:)))
+        link.add(to: .main, forMode: .common)
+        waitingCardsLink = link
+    }
+
+    @objc private func showWaitingCards(_ link: CADisplayLink) {
+        guard !session.showWaitingCards() else { return }
+        link.invalidate()
+        waitingCardsLink = nil
     }
 
     // MARK: Gestures

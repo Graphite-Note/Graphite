@@ -20,6 +20,8 @@ import SwiftUI
 extension TextFragment {
   @MainActor @Observable final class TextBuilder {
     var text: Text
+    /// Graphite patch 58: how often the text was built again for other sizes of its attachments (`TextFragmentMark`).
+    @ObservationIgnored private(set) var buildCount = 0
 
     @ObservationIgnored private let content: Content
     // Graphite patch 42: the cache is made the first time the attachments' sizes change; a text
@@ -70,6 +72,7 @@ extension TextFragment {
       let attachmentSizes = content.attachmentSizes(for: proposal, in: environment)
       guard attachmentSizes != self.attachmentSizes else { return }
       self.attachmentSizes = attachmentSizes
+      buildCount += 1
       let cacheKey = KeyBox(attachmentSizes)
 
       if let text = cache.object(forKey: cacheKey) {
