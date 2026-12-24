@@ -6,8 +6,8 @@
  *              and what a drop of dragged items on a folder or on a note in the reading view does.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -180,9 +180,12 @@ extension WorkspaceModel {
     /// gone, with its text kept (`Save a Copy`).
     func followExternalMove(from oldLocation: URL, to newLocation: URL) async {
         guard let oldPath = vaultPath(for: oldLocation), let newPath = vaultPath(for: newLocation), oldPath != newPath,
-              !oldPath.isHidden, !newPath.isHidden, let store,
-              // A file put in the old place again is a save by replacing it, not a move.
-              (try? await store.fileExists(newPath)) == true, // Cannot be checked: not followed.
+              !oldPath.isHidden, !newPath.isHidden, let store else { return }
+        // Another window that moves it takes the open notes along once it has written their links. Read before that, their
+        // files had changed under what was typed here, which went to a copy.
+        for session in tabDocuments.values.compactMap(\.markdownSession) where session.path.isInside(oldPath) { _ = await session.pathOnceMoved() }
+        // A file put in the old place again is a save by replacing it, not a move.
+        guard (try? await store.fileExists(newPath)) == true, // Cannot be checked: not followed.
               (try? await store.fileExists(oldPath)) == false else { return } // Cannot be checked: not followed.
         let revisionsAtNewPlace = await revisionsOfOpenNotes(inside: oldPath, movedTo: newPath)
         // A vault opened meanwhile can have other notes at the same paths.
@@ -193,10 +196,10 @@ extension WorkspaceModel {
             !session.hasUnsavedChanges || revisionsAtNewPlace[newNotePath] == session.revision
         }
         // Read before the tabs let go of their sessions, with no suspension in between.
-        let revisions = Dictionary(tabDocuments.values.compactMap(\.markdownSession).map { session in (session.path, session.revision) }
-            + tabDocuments.values.compactMap(\.canvasSession).map { session in (session.path, session.revision) }) { firstRevision, _ in firstRevision }
+        let openNotes = tabDocuments.values.compactMap(\.markdownSession)
+        let revisions = Dictionary(openNotes.map { session in (session.path, session.revision) }) { firstRevision, _ in firstRevision }
         let edits = unsavedEdits(inside: oldPath, movedTo: newPath, revisionsBeforeMove: revisions)
-        let pdfsWithEdits = pdfSessionsLeftBehind(inside: oldPath)
+        let pdfsWithEdits = pdfSessionsLeftBehind(inside: oldPath, movedTo: newPath)
         expandedFolders = Set(expandedFolders.map { folder in (try? folder.replacingPrefix(oldPath, with: newPath)) ?? folder }) // Outside it: unchanged.
         followMoveInNavigation(from: oldPath, to: newPath)
         moveDrafts(from: oldPath, to: newPath)
@@ -204,6 +207,10 @@ extension WorkspaceModel {
         // A save that was running as the file moved found it gone, which is no conflict; a file
         // that changed as it moved is shown as any other app's change.
         for session in notesFollowing { await session.checkExternalChange() }
+        let isFolder = isDirectory(newPath)
+        for canvas in tabDocuments.values.compactMap(\.canvasSession) { await canvas.takeInMove(of: oldPath, to: newPath, isFolder: isFolder) }
+        let pdfsInside = layout.allTabs.compactMap(\.path).filter { path in path.isInside(newPath) && DocumentKind(path: path) == .pdf }
+        if !pdfsInside.isEmpty { await checkOpenDocumentsForExternalChanges(limitedTo: Set(pdfsInside)) }
         let (keptEditPaths, editProblems) = await saveEditsMadeDuringMove(edits, in: store)
         let (keptPDFPaths, pdfProblems) = await savePDFEditsMadeDuringMove(pdfsWithEdits, from: oldPath, to: newPath, in: store)
         refreshIndexFollowingMove([oldPath, newPath] + keptEditPaths + keptPDFPaths)
@@ -212,26 +219,17 @@ extension WorkspaceModel {
         if !problems.isEmpty { errorMessage = problems.joined(separator: "\n\n") }
     }
 
-    /// Open notes and canvases inside the moved item with changes not yet saved, made while it moved.
+    /// Open notes inside the moved item with changes not yet saved, made while it moved. A canvas goes on with its own.
     func unsavedEdits(inside path: VaultPath, movedTo destination: VaultPath, revisionsBeforeMove: [VaultPath: FileRevision]) -> [EditDuringMove] {
-        let noteEdits = tabDocuments.values.compactMap(\.markdownSession).compactMap { session -> EditDuringMove? in
+        tabDocuments.values.compactMap(\.markdownSession).compactMap { session -> EditDuringMove? in
             guard session.path.isInside(path), session.hasUnsavedChanges,
                   let newPath = try? session.path.replacingPrefix(path, with: destination) else { return nil }
             return EditDuringMove(newPath: newPath, data: NoteTextEncoding.encode(session.text, hasByteOrderMark: session.hasByteOrderMark),
-                                  copyExtension: "md", revisionBeforeMove: revisionsBeforeMove[session.path], draftKeeper: session.draftKeeper)
+                                  revisionBeforeMove: revisionsBeforeMove[session.path], draftKeeper: session.draftKeeper)
         }
-        let canvasEdits = tabDocuments.values.compactMap(\.canvasSession).compactMap { session -> EditDuringMove? in
-            guard session.path.isInside(path), let newPath = try? session.path.replacingPrefix(path, with: destination) else { return nil }
-            // Text typed into a card is part of the file only once committed, and so is a name typed on the board.
-            session.endNaming()
-            session.commitTextEdit()
-            guard session.hasUnsavedChanges else { return nil }
-            return EditDuringMove(newPath: newPath, data: session.file.data, copyExtension: "canvas", revisionBeforeMove: revisionsBeforeMove[session.path])
-        }
-        return noteEdits + canvasEdits
     }
 
-    /// Writes changes made during a move into the note or canvas at its new place. A file
+    /// Writes changes made during a move into the note at its new place. A file
     /// that the move itself changed (a note's own links were rewritten) keeps that version,
     /// and the changes are saved beside it as a separate copy, so neither is lost.
     /// - Returns: The files written, and a message for each edit saved as a copy or not saved.
@@ -247,7 +245,7 @@ extension WorkspaceModel {
                 edit.draftKeeper?.remove()
             } catch {
                 do {
-                    let copyPath = try await store.separateCopyPath(of: edit.newPath, fileExtension: edit.copyExtension)
+                    let copyPath = try await store.separateCopyPath(of: edit.newPath, fileExtension: "md")
                     _ = try await store.save(data, at: copyPath, expecting: .absent)
                     writtenPaths.append(copyPath)
                     edit.draftKeeper?.remove()

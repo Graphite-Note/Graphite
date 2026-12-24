@@ -6,8 +6,8 @@
  *              those that do not, the frontmatter, empty slides and reference links across slides.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -64,6 +64,12 @@ final class NoteSlidesTests: XCTestCase {
     func testANoteWithNothingToDrawHasNoSlides() {
         XCTAssertEqual(NoteSlides.slides(in: "---\ntags: [a]\n---\n").count, 0)
         XCTAssertEqual(NoteSlides.slides(in: "\n\n---\n\n").count, 0)
+    }
+
+    /// The presentation ended on an empty slide.
+    func testLinkAddressesAndACommentOverLinesMakeNoSlide() {
+        XCTAssertEqual(NoteSlides.slides(in: "One [a][1]\n\n---\n\n[1]: https://example.com\n[2]: https://example.org\n").count, 1)
+        XCTAssertEqual(slideTexts("One\n\n---\n\n<!--\nTo say:\n\nhello\n-->\n\n---\n\nTwo\n"), ["One", "Two"])
     }
 
     func testEachSlideKeepsItsRangeInTheNote() throws {

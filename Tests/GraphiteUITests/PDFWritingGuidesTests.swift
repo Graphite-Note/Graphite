@@ -69,6 +69,28 @@ final class PDFWritingGuidesTests: XCTestCase {
         XCTAssertFalse(notebook.writingGuides.chosen.paper.appearsInSavedDrawing, "Guides are never part of the file.")
     }
 
+    /// An open PDF goes on at its new place when it or its folder is renamed, and so do its guides.
+    func testAnOpenPDFKeepsItsGuidesWhenItOrItsFolderIsRenamed() async throws {
+        let paper = try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank), pageCount: 1)
+        let vault = try TemporaryVault.make(prefix: "PDFWritingGuides", for: self)
+        try vault.writeFile("Course/Notebook.pdf", data: paper)
+        let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
+        try await workspace.openFolderAsVault(vault.root)
+        await workspace.open(try VaultPath("Course/Notebook.pdf"))
+        let session = try XCTUnwrap(workspace.pdfSession)
+        session.writingGuides.chosen = squared
+        await workspace.rename(try VaultPath("Course/Notebook.pdf"), to: "Exercises")
+        XCTAssertTrue(workspace.pdfSession === session, "The PDF stays open.")
+        XCTAssertEqual(session.writingGuides.chosen, squared)
+        await workspace.rename(try VaultPath("Course"), to: "Archive")
+        XCTAssertEqual(session.writingGuides.chosen, squared)
+
+        let ruled = WritingGuides(pattern: .ruled, spacing: .standard)
+        session.writingGuides.chosen = ruled
+        let openedAgain = try await workspace.openPDFSession(at: vault.location(of: "Archive/Exercises.pdf"), password: nil)
+        XCTAssertEqual(openedAgain.writingGuides.chosen, ruled, "Guides chosen after the move are remembered for the new place.")
+    }
+
     func testAPDFOutsideAVaultKeepsItsGuidesWhileItIsOpen() {
         let guides = PDFWritingGuides()
         XCTAssertEqual(guides.chosen, .plain)

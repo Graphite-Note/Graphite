@@ -299,15 +299,15 @@ final class WorkspaceListingWorkTests: XCTestCase {
         let vault = URL(fileURLWithPath: "/Vault", isDirectory: true)
         let notes = Set((0..<500).map { index in vault.appendingPathComponent("Folder/Note \(index).md") })
         let onlyNotes = ExternalStyleChanges(changedLocations: notes)
-        XCTAssertFalse(onlyNotes.changesAppearance)
+        XCTAssertFalse(onlyNotes.changesSettings)
         XCTAssertFalse(onlyNotes.changesThemesOrSnippets)
 
         let withSnippet = ExternalStyleChanges(changedLocations: notes.union([vault.appendingPathComponent(".obsidian/snippets/boxes.css")]))
-        XCTAssertFalse(withSnippet.changesAppearance)
+        XCTAssertFalse(withSnippet.changesSettings)
         XCTAssertTrue(withSnippet.changesThemesOrSnippets)
 
         let withAppearance = ExternalStyleChanges(changedLocations: notes.union([vault.appendingPathComponent(".obsidian/appearance.json")]))
-        XCTAssertTrue(withAppearance.changesAppearance)
+        XCTAssertTrue(withAppearance.changesSettings)
         XCTAssertFalse(withAppearance.changesThemesOrSnippets)
 
         XCTAssertFalse(withSnippet.changesFolderLooks)

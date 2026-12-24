@@ -37,7 +37,7 @@ struct NotePDFExportActionSource: Equatable {
     let vaultRoot: URL
     let index: ObjectIdentifier
     let store: ObjectIdentifier?
-    let usesStrictLineBreaks: Bool
+    let vaultSettings: ObsidianSettings
     let appearance: NotePDFAppearance
 }
 
@@ -92,9 +92,9 @@ struct NotePDFPaletteCommands<Content: View>: View {
 extension View {
     /// Lets the window's menus make a PDF of a note (`NotePDFExportPresentation`).
     func notePDFExport(note: MarkdownSession?, openNote: @escaping @MainActor (VaultPath) -> MarkdownSession?, vault: ReadingVault?,
-                       preferences: GraphitePreferences, usesStrictLineBreaks: Bool, appearance: NotePDFAppearance, cover: WindowCover) -> some View {
+                       preferences: GraphitePreferences, vaultSettings: ObsidianSettings, appearance: NotePDFAppearance, cover: WindowCover) -> some View {
         modifier(NotePDFExportPresentation(focusedNote: note, openNote: openNote, vault: vault, preferences: preferences,
-                                           usesStrictLineBreaks: usesStrictLineBreaks, appearance: appearance, cover: cover))
+                                           vaultSettings: vaultSettings, appearance: appearance, cover: cover))
     }
 }
 
@@ -109,7 +109,7 @@ struct NotePDFExportPresentation: ViewModifier {
     /// The open vault; nil while none is, which leaves the menu items dimmed.
     let vault: ReadingVault?
     let preferences: GraphitePreferences
-    let usesStrictLineBreaks: Bool
+    let vaultSettings: ObsidianSettings
     let appearance: NotePDFAppearance
     /// The window's own, by which the print panel finds the window.
     let cover: WindowCover
@@ -126,7 +126,7 @@ struct NotePDFExportPresentation: ViewModifier {
         let action = vault.map { vault in
             NotePDFExportAction(source: NotePDFExportActionSource(focusedNote: focusedNote.map(ObjectIdentifier.init), vaultRoot: vault.root,
                                                                   index: ObjectIdentifier(vault.index), store: vault.store.map(ObjectIdentifier.init),
-                                                                  usesStrictLineBreaks: usesStrictLineBreaks, appearance: appearance)) { path, purpose in
+                                                                  vaultSettings: vaultSettings, appearance: appearance)) { path, purpose in
                 Task { await start(path, purpose: purpose) }
             }
         }
@@ -141,7 +141,7 @@ struct NotePDFExportPresentation: ViewModifier {
                         case .print: NotePDFPrintProgressSheet(export: export) { pdf in pendingPrint = (pdf, export.title) }
                         }
                     }
-                    .tint(preferences.accentColor)
+                    .tint(appearance.accent)
                 }
             }
             .alert("The note could not be read", isPresented: Binding(get: { failureMessage != nil },
@@ -156,7 +156,7 @@ struct NotePDFExportPresentation: ViewModifier {
         guard let vault, export == nil else { return }
         do {
             let source = try await Self.source(ofNoteAt: path, in: vault, focusedNote: focusedNote, openNote: openNote, preferences: preferences,
-                                               usesStrictLineBreaks: usesStrictLineBreaks, appearance: appearance)
+                                               vaultSettings: vaultSettings, appearance: appearance)
             export = NotePDFExport(source: source, defaults: preferences.notePDFExport, purpose: purpose)
         } catch {
             failureMessage = NotePDFExport.message(for: error)
@@ -166,13 +166,10 @@ struct NotePDFExportPresentation: ViewModifier {
     /// What a note's PDF is made from, the same for Export to PDF…, Print… and Share (`NoteSharing`).
     static func source(ofNoteAt path: VaultPath?, in vault: ReadingVault, focusedNote: MarkdownSession?,
                        openNote: @MainActor (VaultPath) -> MarkdownSession? = { _ in nil }, preferences: GraphitePreferences,
-                       usesStrictLineBreaks: Bool, appearance: NotePDFAppearance) async throws -> NotePDFSource {
+                       vaultSettings: ObsidianSettings, appearance: NotePDFAppearance) async throws -> NotePDFSource {
         let note = try await printedNote(at: path, in: vault, focusedNote: focusedNote, openNote: openNote)
         // The reading view's settings of this vault that change how a note prints.
-        var configuration = ReadingConfiguration()
-        configuration.usesStrictLineBreaks = usesStrictLineBreaks
-        configuration.colorsEnabled = preferences.isEnabled(.colors)
-        configuration.paletteHexByName = preferences.colorPaletteHexByName
+        var configuration = ReadingConfiguration.paperAndSlides(vaultSettings: vaultSettings, preferences: preferences)
         configuration.declaredPropertyTypes = note.declaredPropertyTypes
         return NotePDFSource(text: note.text, path: note.path, vault: vault, readingConfiguration: configuration, title: note.path.stem,
                              appearance: appearance)

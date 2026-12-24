@@ -4,9 +4,9 @@
  * Layer: UI
  * Description: A stacked tab group: every tab a pane in a sideways-scrolling row with its title on a spine.
  *
- * Authors: felixchvl
- * Version: 0.2
- * Date: 01/11/2026
+ * Authors: felixchvl, Bahey Shalash
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -28,6 +28,8 @@ struct StackedTabsView<Document: View>: View {
 
     @State private var scrollOffset: CGFloat = 0
     @State private var scrollPosition = ScrollPosition(x: 0)
+    /// Whether the row slides to the active pane because it was asked to, not because someone scrolls it.
+    @State private var isSlidingToActivePane = false
     @State private var containerWidth: CGFloat = 0
     #if canImport(UIKit)
     @State private var frameInWindow: CGRect = .zero
@@ -51,14 +53,23 @@ struct StackedTabsView<Document: View>: View {
             .frame(maxHeight: .infinity)
         }
         .scrollPosition($scrollPosition)
-        .onScrollGeometryChange(for: CGFloat.self) { scrollGeometry in scrollGeometry.contentOffset.x } action: { _, offset in scrollOffset = offset }
+        .onScrollGeometryChange(for: CGFloat.self) { scrollGeometry in
+            // Beside the Mac's sidebar the row starts under it, inset by its width: at rest its offset is minus that inset.
+            scrollGeometry.contentOffset.x + scrollGeometry.contentInsets.leading
+        } action: { _, offset in scrollOffset = offset }
         .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: { width in containerWidth = width }
         // The active tab's pane slides into view: a tab chosen from the menu or the keyboard,
         // a note opened in a new tab, or the group just stacked.
         .onChange(of: group.activeTabID) { showActivePane(animated: true) }
         // A width that changes while a divider is dragged leaves the row where the person scrolled
-        // it, unless that hides the active pane altogether.
-        .onChange(of: containerWidth) { showActivePane(animated: false, onlyWhenHidden: true) }
+        // it, unless that hides the active pane altogether. The first width is the row's own arrival.
+        .onChange(of: containerWidth) { previousWidth, _ in showActivePane(animated: false, onlyWhenHidden: previousWidth > 0) }
+        // On the Mac the system turns a slide back to where it began when the row's panes are laid
+        // out meanwhile, as they are just after stacking: the chosen pane stayed a spine.
+        .onScrollPhaseChange { _, phase in
+            if phase == .idle, isSlidingToActivePane { showActivePane(animated: false) }
+            if phase != .animating { isSlidingToActivePane = false }
+        }
         #if canImport(UIKit)
         // A touch on a pane makes its tab the active one. Only observed, as for the split's
         // sides: a gesture over the editor would take its taps.
@@ -109,7 +120,7 @@ struct StackedTabsView<Document: View>: View {
     @ViewBuilder private func spineMenu(for tab: WorkspaceTab) -> some View {
         Button("Close", systemImage: "xmark") { actions.close(tab.id) }
         Button("Close Other Tabs", systemImage: "xmark.square") { actions.closeOthers(tab.id) }
-            .disabled(group.tabs.count == 1)
+            .disabled(!group.hasOtherTabsToClose(keeping: tab.id))
         Button(tab.isPinned ? "Unpin" : "Pin", systemImage: tab.isPinned ? "pin.slash" : "pin") { actions.togglePin(tab.id) }
         Divider()
         Button("Unstack Tabs", systemImage: "rectangle", action: actions.unstack)
@@ -128,6 +139,7 @@ struct StackedTabsView<Document: View>: View {
         let target = CGFloat(geometry.scrollOffset(showingPane: group.activeTabIndex, from: Double(scrollOffset)))
         guard abs(target - scrollOffset) > 0.5 else { return }
         if animated {
+            isSlidingToActivePane = true
             withAnimation(GraphiteMotion.animation(for: .control)) { scrollPosition.scrollTo(x: target) }
         } else {
             scrollPosition.scrollTo(x: target)

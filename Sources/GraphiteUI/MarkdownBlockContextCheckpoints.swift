@@ -6,8 +6,8 @@
  *              the note, and whether the note may hold a colour or a size (`~={`, `<span`, `<small`…), so a note without one never looks for it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -71,9 +71,9 @@ final class MarkdownBlockContextCheckpoints: NSObject {
         return MarkdownStyleScanner.spans(in: source, range: range, resumingFrom: checkpoint)
     }
 
-    /// The block context in effect at `lineStart`, which must be the start of a line.
+    /// What the line at `lineStart`, which must be the start of a line, is in.
     func blockContext(atLineStart lineStart: Int, in textStorage: NSTextStorage, source: NSString) -> MarkdownBlockContext {
-        blockCheckpoint(atLineStart: lineStart, in: textStorage, source: source).context
+        MarkdownStyleScanner.blockContext(ofLineAt: blockCheckpoint(atLineStart: lineStart, in: textStorage, source: source), in: source)
     }
 
     /// The scanner's whole state at `lineStart`, which must be the start of a line, for a scan that goes on from there.

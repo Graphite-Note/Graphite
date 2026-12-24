@@ -51,12 +51,11 @@ package enum ReadingMathPreparation {
                 lineIndex += 1
                 continue
             }
-            // An unclosed display block runs to the end, as in Obsidian.
-            let closingLineIndex = opening.closingLineIndex ?? lines.count - 1
+            // An unclosed display block runs to the end, as in Obsidian, or to the end of its quote.
             outputLines.append(joinedDisplayMath(opening: opening, openingLine: line, openingQuotePrefixLength: prefixLength,
-                                                 followingLines: lines[(lineIndex + 1)..<(closingLineIndex + 1)],
+                                                 followingLines: lines[(lineIndex + 1)..<(opening.lastLineIndex + 1)],
                                                  isClosed: opening.closingLineIndex != nil))
-            lineIndex = closingLineIndex + 1
+            lineIndex = opening.lastLineIndex + 1
         }
         return (outputLines.joined(separator: "\n"), outputLineIndices)
     }
@@ -185,7 +184,7 @@ package enum ReadingMathPreparation {
 
     /// Whether the line at `lineIndex` is code by its indentation: four columns past the text of the list item it is in, or
     /// of the note, and no more lines of the paragraph above it.
-    private static func isIndentedCode(lineAt lineIndex: Int, of lines: [String]) -> Bool {
+    static func isIndentedCode(lineAt lineIndex: Int, of lines: [String]) -> Bool {
         let codeColumns = MarkdownFenceSyntax.maximumIndentation + 1
         var reachedColumn = ListItemContainers.leadingColumns(of: lines[lineIndex])
         guard reachedColumn >= codeColumns else { return false }

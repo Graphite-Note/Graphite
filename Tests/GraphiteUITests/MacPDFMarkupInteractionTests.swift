@@ -6,8 +6,8 @@
  *              menus of selected text and of a mark, and Delete removing a selected mark, each one undo step.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -219,6 +219,34 @@ final class MacPDFMarkupInteractionTests: XCTestCase {
         let secondMenu = try XCTUnwrap(fixture.interaction.menu(for: try mouseEvent(.rightMouseDown, on: "bandwidth", in: fixture), defaultMenu: NSMenu()))
         step(in: fixture.session) { secondMenu.performActionForItem(at: secondMenu.items.count - 1) }
         XCTAssertEqual(marks(on: fixture.page), [])
+    }
+
+    /// Undo goes to what has the keyboard: a note typed in on the other side kept it, and lost its last words instead.
+    func testTheMenuOfAMarkBringsTheKeyboardToThePDFForItsUndo() async throws {
+        let fixture = try await makeFixture()
+        try select("bandwidth", in: fixture)
+        step(in: fixture.session) { PDFSelectionMarking.markSelection(of: fixture.view, in: fixture.session, as: .highlight(.yellow)) }
+        fixture.window.makeFirstResponder(nil)
+        var focusedSideCount = 0
+        fixture.view.focusSide = { focusedSideCount += 1 }
+        let menu = try XCTUnwrap(fixture.view.menu(for: try mouseEvent(.rightMouseDown, on: "bandwidth", in: fixture)))
+        XCTAssertEqual(menu.items.last?.title, "Remove Highlight")
+        XCTAssertTrue(fixture.window.firstResponder === fixture.view)
+        XCTAssertEqual(focusedSideCount, 1)
+    }
+
+    func testAPageTurnedFromThePagesMenuIsTakenBackByUndo() async throws {
+        let fixture = try await makeFixture()
+        let viewer = PDFSessionViewer()
+        viewer.view = fixture.view
+        fixture.window.makeFirstResponder(nil)
+        let commands = PDFPageCommands(session: fixture.session, viewer: viewer)
+        step(in: fixture.session) { commands.rotate(pages: [0], clockwise: true) }
+        let page = try XCTUnwrap(fixture.session.document.page(at: 0))
+        XCTAssertEqual(page.rotation, 90)
+        XCTAssertTrue(fixture.window.firstResponder === fixture.view)
+        fixture.window.firstResponder?.undoManager?.undo()
+        XCTAssertEqual(page.rotation, 0)
     }
 
     func testAClickSelectsAMarkAndDeleteRemovesIt() async throws {

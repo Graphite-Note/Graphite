@@ -6,8 +6,8 @@
  *              and the picture of a graph too large to draw node by node.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.9
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -89,6 +89,8 @@ final class GraphCanvasModel {
     /// Each node's name as measured at the names' font, filled as the names are drawn, which
     /// needs their sizes every frame to keep them apart; as long as the graph's nodes.
     @ObservationIgnored private var measuredNameSizes: [CGSize?] = []
+    /// The width the measured names go on in another line at, which follows a narrow view's.
+    @ObservationIgnored private var measuredNameWidthLimit = 0.0
     /// How many characters each node's name has, for the room the fit leaves for names.
     @ObservationIgnored private var nameCharacterCounts: [Int] = []
     /// Counts the loads, so a load that a later one replaced while it waited stops.
@@ -171,9 +173,13 @@ final class GraphCanvasModel {
         return (lower, upper)
     }
 
-    /// A node's name size, measured by `measure` the first time it is asked for.
-    func nameSize(ofNodeAt index: Int, measuring measure: () -> CGSize) -> CGSize {
+    /// A node's name size, measured by `measure` the first time it is asked for at this width limit.
+    func nameSize(ofNodeAt index: Int, widthLimit: Double, measuring measure: () -> CGSize) -> CGSize {
         guard measuredNameSizes.indices.contains(index) else { return measure() }
+        if measuredNameWidthLimit != widthLimit {
+            measuredNameSizes = Array(repeating: nil, count: measuredNameSizes.count)
+            measuredNameWidthLimit = widthLimit
+        }
         if let size = measuredNameSizes[index] { return size }
         let size = measure()
         measuredNameSizes[index] = size

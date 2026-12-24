@@ -159,6 +159,12 @@ public struct Bookmark: Hashable, Sendable, Identifiable {
     }
 }
 
+/// A bookmark's place in the list: in a group or, without one, at the top.
+public struct BookmarkPlace: Equatable, Sendable {
+    let groupID: String?
+    let index: Int
+}
+
 /// Obsidian's `.obsidian/bookmarks.json`, read and written keeping everything else in it.
 public struct BookmarkList: Equatable, Sendable {
     public static let configurationPath = ".obsidian/bookmarks.json"
@@ -189,12 +195,11 @@ public struct BookmarkList: Equatable, Sendable {
         otherFields = object
     }
 
-    public func configurationData() throws -> Data {
+    /// The file laid out as Obsidian lays it out, so a synced vault sees no more lines change than did.
+    public func configurationData() -> Data {
         var object = otherFields
         object["items"] = .array(items.map { item in JSONValue.object(item.fields) })
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(JSONValue.object(object))
+        return JSONStringifyLayout.data(.object(object))
     }
 
     /// Every bookmark, groups' contents included, in order.
@@ -233,6 +238,22 @@ public struct BookmarkList: Equatable, Sendable {
     public mutating func add(_ bookmark: Bookmark, toGroup groupID: String? = nil) {
         guard let groupID else { items.append(bookmark); return }
         _ = Self.update(&items, id: groupID) { group in group.children.append(bookmark) }
+    }
+
+    /// Where a bookmark is, for putting it back once it was removed; nil when it is not there.
+    public func place(of id: String) -> BookmarkPlace? {
+        if let index = items.firstIndex(where: { bookmark in bookmark.id == id }) { return BookmarkPlace(groupID: nil, index: index) }
+        return allBookmarks.lazy.compactMap { group in
+            group.children.firstIndex { bookmark in bookmark.id == id }.map { index in BookmarkPlace(groupID: group.id, index: index) }
+        }.first
+    }
+
+    /// Puts a removed bookmark back at its place, at the end of the list when its group is gone, unless it is there already.
+    public mutating func putBack(_ bookmark: Bookmark, at place: BookmarkPlace) {
+        guard self.place(of: bookmark.id) == nil else { return }
+        let insertIntoGroup: (inout Bookmark) -> Void = { group in group.children.insert(bookmark, at: min(place.index, group.children.count)) }
+        if let groupID = place.groupID, Self.update(&items, id: groupID, insertIntoGroup) { return }
+        items.insert(bookmark, at: place.groupID == nil ? min(place.index, items.count) : items.count)
     }
 
     /// Removes a bookmark, a group with its contents; false when it is not there.

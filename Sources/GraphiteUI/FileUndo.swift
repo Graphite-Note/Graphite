@@ -5,13 +5,14 @@
  * Description: What the file list can take back: a deletion (the item comes back from the trash), a move or rename
  *              (the item goes back) and several of these together, the sentence that says it, and the offer, which leaves
  *              after a few seconds or when the list scrolls, as Mail's does. The vault's map offers the same Undo for a
- *              note's marker dragged to another place (the note's place goes back). On the iPad the last action is also the
+ *              note's marker dragged to another place (the note's place goes back), and the bookmarks for a group removed
+ *              with what it holds. On the iPad the last action is also the
  *              window's Undo, so Edit > Undo, Command-Z and the three-finger swipe take it back while no note, PDF or
  *              drawing has the keyboard. Deleting asks first only where no Undo is on screen to take it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 21/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -31,6 +32,8 @@ enum FileUndoAction: Equatable {
     case placeChange(path: VaultPath, from: BaseCoordinate, to: BaseCoordinate)
     /// An empty note was made at once by New Note or a pull of the list.
     case newNote(path: VaultPath)
+    /// A group of bookmarks was removed with the bookmarks in it.
+    case bookmarkGroupRemoval(Bookmark, place: BookmarkPlace)
 
     /// What the bar says, plainly, as Mail's bar says what was done. A note is named without `.md`, as the list names it.
     var message: String {
@@ -46,6 +49,8 @@ enum FileUndoAction: Equatable {
             return "Moved the pin of “\(Self.shownName(of: path))”"
         case .newNote(let path):
             return "Made “\(Self.shownName(of: path))”"
+        case .bookmarkGroupRemoval(let group, _):
+            return "Removed the group “\(group.displayTitle)”"
         }
     }
 
@@ -65,6 +70,8 @@ enum FileUndoAction: Equatable {
             return "Move Pin of “\(Self.shownName(of: path))”"
         case .newNote(let path):
             return "New Note “\(Self.shownName(of: path))”"
+        case .bookmarkGroupRemoval(let group, _):
+            return "Remove Group “\(group.displayTitle)”"
         }
     }
 

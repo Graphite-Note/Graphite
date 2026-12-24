@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 23/12/2026
+ * Version: 0.15
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -139,7 +139,8 @@ extension WorkspaceModel {
         guard let store, let settings = await currentDailyNoteSettings(of: store) else { return nil }
         do {
             let existingPath = try await existingDailyNote(for: date, settings: settings, store: store)
-            let path = try existingPath ?? settings.notePath(for: date, language: preferences.dateNames.language)
+            if let existingPath { return (existingPath, false) }
+            let path = try await store.pathInFolderAsStored(settings.notePath(for: date, language: preferences.dateNames.language))
             guard try await !store.fileExists(path) else { return (path, false) }
             let content = try await newDailyNoteContent(at: path, date: date, settings: settings, store: store)
             try await store.createDirectory(path.parent)
@@ -204,10 +205,8 @@ extension WorkspaceModel {
     private func captureLine(_ text: String, at date: Date, into session: MarkdownSession) async throws {
         guard let line = DailyNoteCapture.line(for: text, at: date, timeFormat: templateSettings.timeFormat,
                                                language: preferences.dateNames.language) else { throw DailyNoteCaptureError.nothingToAdd }
-        let (noteText, _) = session.insertionTarget(for: nil)
-        let addedText = (DailyNoteCapture.text(appending: line, to: noteText as String) as NSString).substring(from: noteText.length)
-        session.apply(MarkdownTextEdit(range: NSRange(location: (session.text as NSString).length, length: 0), replacement: addedText,
-                                       selectionAfter: session.selection))
+        await session.checkExternalChange() // Another device can have written the day's note a moment ago.
+        session.addCapturedLine(line)
         // An editor autosaves the edit like typing; a tab out of sight has none. A save refused leaves the line in the
         // note, so it is told and the line not asked for again.
         do { try await saveChange(in: session) } catch { errorMessage.report(error) }
@@ -299,27 +298,38 @@ extension WorkspaceModel {
         return settings
     }
 
-    /// `vaultStore` is of the vault the settings were typed for, which may have been left since.
-    func updateTemplateSettings(_ settings: TemplateSettings, in vaultStore: VaultStore) async {
+    /// - Parameters:
+    ///   - vaultStore: Of the vault the settings were typed for, which may have been left since.
+    ///   - previous: What the change was made to, so that only the change is written over what another device wrote meanwhile.
+    func updateTemplateSettings(_ settings: TemplateSettings, in vaultStore: VaultStore, changedFrom previous: TemplateSettings) async {
         guard vaultStore !== store || settings != templateSettings else { return }
         // Until the file is read the page shows Obsidian's defaults, which would be written over the vault's own settings.
         guard vaultStore !== store || templateSettingsReading.settings != nil else { return errorMessage = unreadableSettingsMessage }
         do {
-            try await vaultStore.saveTemplateSettings(settings)
-            if vaultStore === store { templateSettingsReading = .read(settings) }
+            try await vaultStore.saveTemplateSettings(settings, changedFrom: previous)
+            if vaultStore === store { await rereadTemplateSettings() }
         } catch { errorMessage.report(error) }
     }
 
-    /// `vaultStore` is of the vault the settings were typed for, which may have been left since.
-    func updateDailyNoteSettings(_ settings: DailyNoteSettings, in vaultStore: VaultStore) async {
+    /// As `updateTemplateSettings(_:in:changedFrom:)`.
+    func updateDailyNoteSettings(_ settings: DailyNoteSettings, in vaultStore: VaultStore, changedFrom previous: DailyNoteSettings) async {
         guard vaultStore !== store || settings != dailyNoteSettings else { return }
         // As for the Templates settings.
         guard vaultStore !== store || dailyNoteSettingsReading.settings != nil else { return errorMessage = unreadableSettingsMessage }
         do {
-            try await vaultStore.saveDailyNoteSettings(settings)
+            try await vaultStore.saveDailyNoteSettings(settings, changedFrom: previous)
             // Read again: the folder typed is spelled as the vault has it.
             if vaultStore === store { await rereadDailyNoteSettings() }
         } catch { errorMessage.report(error) }
+    }
+}
+
+extension MarkdownSession {
+    /// Adds a captured line at the end of the note; the cursor stays where it is.
+    func addCapturedLine(_ line: String) {
+        let (noteText, _) = insertionTarget(for: nil)
+        let addedText = (DailyNoteCapture.text(appending: line, to: noteText as String) as NSString).substring(from: noteText.length)
+        apply(MarkdownTextEdit(range: NSRange(location: (text as NSString).length, length: 0), replacement: addedText, selectionAfter: selection))
     }
 }
 

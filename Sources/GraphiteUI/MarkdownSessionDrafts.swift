@@ -6,8 +6,8 @@
  *              cannot reach the file.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -104,6 +104,13 @@ extension MarkdownSession {
         guard sessions.contains(where: { session in session.draftEditVersion != nil }) else { return }
         draftKeeper?.remove()
         for session in sessions { session.draftEditVersion = nil }
+    }
+
+    /// As the note is let go of: what its draft holds was undone, and no save came after that to let go of the draft.
+    /// Left there, it would come back as text that could not be saved.
+    func discardDraftOfUndoneText() {
+        guard draftEditVersion != nil, !wasLeftBehindByMove, !hasUnsavedChanges else { return }
+        discardDraft()
     }
 
     static let grownTooLargeMessage = "This note is over 8 MB, the most Graphite opens for editing. It stays open here; once it is closed it opens read-only until it is smaller."

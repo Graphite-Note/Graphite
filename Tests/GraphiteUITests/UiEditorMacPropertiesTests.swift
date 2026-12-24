@@ -239,6 +239,17 @@ final class UiEditorMacPropertiesTests: XCTestCase {
         try await waitUntil { self.propertiesView(in: textView)?.superview != nil }
     }
 
+    /// The cursor stayed in the hidden YAML: it was not seen, and what was typed went into the properties.
+    func testTextBecomingThePropertiesAgainLeavesTheCursorBelowThem() async throws {
+        let (_, textView) = try await makeEditor(text: "*" + Self.noteText)
+        XCTAssertFalse(isConcealed(5, in: textView), "The first line is no `---`: there are no properties.")
+        textView.setSelectedRange(NSRange(location: 1, length: 0))
+        textView.deleteBackward(nil)
+        XCTAssertEqual(textView.string, Self.noteText)
+        XCTAssertTrue(isConcealed(5, in: textView))
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: Self.propertiesEnd, length: 0))
+    }
+
     func testSelectionsAndEditsAroundTheConcealedYAML() {
         let end = 20
         typealias Coordinator = NativeMarkdownEditor.Coordinator

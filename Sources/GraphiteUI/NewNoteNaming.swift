@@ -60,6 +60,7 @@ extension WorkspaceModel {
     /// asks in the Rename sheet.
     func requestRenameOfNewItem(_ path: VaultPath) async {
         if let fileTreeNaming, fileTreeNaming.canNameInRows {
+            openFolders(above: path) // A closed folder lists no row to name.
             for _ in 0..<40 {
                 if fileTreeNaming.beginNaming(.rename(path)) { return }
                 do { try await clock.sleep(for: .milliseconds(25)) } catch { return } // Cancelled: nothing is named.

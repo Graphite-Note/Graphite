@@ -6,8 +6,8 @@
  *              Graphite opens nothing (code, display math, the frontmatter).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -53,6 +53,12 @@ final class SlashCommandTriggerTests: XCTestCase {
     func testAVeryLongRunAfterTheSlashIsNotAQuery() {
         XCTAssertNotNil(queryAtEnd(of: "/" + String(repeating: "a", count: SlashCommandTrigger.maximumQueryLength)))
         XCTAssertNil(queryAtEnd(of: "/" + String(repeating: "a", count: SlashCommandTrigger.maximumQueryLength + 1)))
+    }
+
+    /// The line itself ends the quote, and the code left open in it.
+    func testItOpensRightBelowAQuoteWithOpenCode() {
+        XCTAssertEqual(queryAtEnd(of: "> ```\n> code\n/tab")?.text, "tab")
+        XCTAssertNil(queryAtEnd(of: "> ```\n> code\n> /tab"), "Still in the code.")
     }
 
     func testNothingOpensInCodeMathOrTheFrontmatter() {

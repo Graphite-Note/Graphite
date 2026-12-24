@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.19
- * Date: 23/12/2026
+ * Version: 0.20
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -119,7 +119,7 @@ struct PropertiesPanel: View {
             chosenExpansion = true
             beginAddingProperty()
         }
-        .sheet(isPresented: $showsAddSheet, onDismiss: addChosenProperty) { addSheet }
+        .sheet(isPresented: $showsAddSheet, onDismiss: addChosenProperty) { addSheet.laidOutAsAPanel() }
         .task {
             await suggestions?.choices?.reload()
             await suggestions?.propertySets?.reload()
@@ -430,8 +430,7 @@ private struct PropertiesPanelHeading: View {
                 }
                 if startsFolded {
                     // The heading folds the panel; the chevron says so.
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(GraphiteChrome.explanatoryText)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    FoldChevron(isOpen: isExpanded).font(.footnote.weight(.semibold)).foregroundStyle(GraphiteChrome.explanatoryText)
                 }
             }
             .frame(minHeight: startsFolded ? GraphiteChrome.minimumTarget : nil)

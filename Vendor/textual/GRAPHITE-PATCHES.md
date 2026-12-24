@@ -60,7 +60,7 @@ A table style decides the width to offer. Upstream's `Overflow` scroll container
 
 ## 12. Temporary reading highlights with exact source locations
 
-Removed 2026-12-22 with Read Aloud, which it was made for: `ReadingHighlight.swift`, the source range `TextBuilder` gave each word and `AnyAttachment.isMathematics`. Graphite 7a521bec is the last commit with it.
+Removed 2026-12-22 with Read Aloud, which it was made for: `ReadingHighlight.swift`, the source range `TextBuilder` gave each word and the public `AnyAttachment.isMathematics`, which patch 63 has inside Textual. Graphite 7a521bec is the last commit with it.
 
 ## 13. Rounded backgrounds for runs
 
@@ -331,3 +331,35 @@ Numbers: `Docs/Snappiness-iPhone-and-iPad-todo.md`. Tests: `KeptTextLayoutHosted
 `Sources/Textual/InlineMathRendering.swift`, `Internal/TextFragment/TextBuilder.swift`: SwiftUI resolves `ImageRenderer` and `Image(size:renderer:)` through RenderBox, which starts a Metal device for the first of them: on the Mac about 200 MB for a second when a note with one formula opened, and part of it stayed. `InlineMathRendering.image(for:fontSize:color:scale:)` draws with `Math.image` (patch 29 of SwiftUIMath) and takes a `CGColor`. The empty picture that keeps an attachment's room in its line is, on the Mac, a clear mask of one bit for each pixel (`Image.emptyPlaceholder(size:)`), of the same size to the half point.
 
 Tests: `AppProjectTextualPatchTests.testAFormulaDrawnOnTheProcessorIsThePictureSwiftUIMade`, `testTheRoomOfAnAttachmentIsTheSameWithoutTheRenderer`.
+
+## 63. A formula keeps its order in text from right to left
+
+`Sources/Textual/Internal/TextFragment/FormulaDirectionIsolate.swift` (new), `TextBuilder.swift`, `Internal/Attachment/MathAttachment.swift` (`AnyAttachment.isMathematics`), `Internal/TextInteraction/Shared/TextLayout/TextLayoutCollection+AttributedStringAccess.swift`: the pieces of a formula (patch 21) are placeholders without a direction, so among Arabic or Hebrew words they were laid out from right to left, and `$x^2 + 1$` read "1 x² +". Unicode's isolates (U+2066 and U+2069) around the pieces keep them from left to right, over a line's end too. They are written only into text that has letters from right to left and a formula in pieces, and a selection's text leaves them out.
+
+Test: `ReadingSelectionTextTests.testAFormulaAmongWordsFromRightToLeftIsDrawnFromLeftToRight`.
+
+## 64. Each block stands on the side its first letter is read from
+
+`Sources/Textual/Internal/StructuredText/BlockDirection.swift` (new), `BlockContent.swift`, `BlockQuote.swift`, `Paragraph.swift`, `OrderedList.swift`, `UnorderedList.swift`, `Table.swift`, `TableCell.swift` beside it, `StructuredText/StructuredText.swift`: a paragraph, a heading, a list item, a quote, a table and a cell are laid out in the direction of their first letter, as a Web page does with `dir="auto"`, so an Arabic or Hebrew block has its marker, bar and indentation at the right, and a table its first column. Each line of a paragraph takes its own side. A block without a letter keeps the side of the block around it; code and formulas run from left to right. Upstream lays everything out in the direction of the app. A text without a byte that such letters are written with, in a view that runs from left to right, is given no direction and laid out as before.
+
+`Sources/Textual/View+Textual.swift`, `RoundedRunBackground.swift`, `Internal/Attachment/AttachmentOverlay.swift`, `Internal/TextInteraction/Shared/TextLinkInteraction.swift` and `TextSelectionBackground.swift`: what is drawn or hit at the places a text's layout names is laid out from the left (`placedFromTheLeft`), as those places are told from the left also in a block that runs from the right.
+
+`Sources/Textual/StructuredText/Style/TableLayout.swift`: `runsRightToLeft`, and the lines between columns whose first is the rightmost. `Internal/TextInteraction/Shared/TextLayout/TextLayoutCollection+Geometry.swift`: a selection extended up or down keeps its place in a text that begins further in.
+
+`Internal/StructuredText/TableCell.swift` (`FiniteTextWidth`), `TableCellWidthProbe.swift`: SwiftUI tells an infinite width for a text from right to left with an empty line, such as a cell with `<br>` alone, and the table ended the app. Such a text is asked again with a width, and several spaces between words are one break in the copy that tells how narrow a cell can be.
+
+`Internal/TextFragment/KeptTextLayout.swift`: what patches 58 and 61 draw from a kept layout is placed from the left too.
+
+Tests: `ReadingTextDirectionTests`, `KeptTextLayoutHostedTests.testPlainFormulasStandInTheirRoomInTextFromRightToLeft`, `LivePreviewTableInWindowTests.testATableFromRightToLeftIsEditedWhereItsCellsAreDrawn`.
+
+## 65. A list inside many others keeps room for its words
+
+`Sources/Textual/Internal/StructuredText/BlockVStack.swift` (`minimumWidth`), `OrderedList.swift`, `UnorderedList.swift`: a list inside an item of another is laid out at least eight ems wide. Where the indentation of the lists around it leaves less, it reaches back over that indentation and still ends where they end, so its words stay whole and inside the text. Upstream wrapped them letter by letter, and gave a list with no width left no size, which threw the lists around it out of place: on an iPhone from about the twelfth level, on a Mac from about the twentieth. A list with room is laid out as before, and so is one measured without a width to fit, as in a footnote's row.
+
+Tests: `ReadingDeepListTests`.
+
+## 66. The menu of a text ends with what the view around it offers
+
+`Sources/Textual/TextLinkInteractions.swift` (`textMenuItems`), `Internal/TextInteraction/AppKit/NSTextInteractionView.swift`: the text answers a secondary click on the Mac, so a view around it cannot offer its own menu there. A callout of Live Preview had Edit Source on its title and around its text, and not on the text.
+
+Test: `RenderedBlockTextMenuTests.testTheTextOfACalloutOffersItsSourceAsTheRestOfItDoes`.

@@ -7,7 +7,7 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.69
+ * Version: 0.71
  * Date: 24/12/2026
  */
 
@@ -282,7 +282,7 @@ private struct TabGroupPane: View {
         .onDisappear { tabOverview?.cancelSettledCapture(ofGroup: group.id) }
         #if !canImport(UIKit)
         // A click anywhere on this side focuses it, so the toolbar and new files follow.
-        .simultaneousGesture(TapGesture().onEnded { workspace.focusGroup(group.id) })
+        .simultaneousGesture(TapGesture().onEnded { workspace.focusClickedSide(group.id) })
         #endif
     }
 }
@@ -572,7 +572,7 @@ private struct TabBar: View {
             if layout.isSplit && !showsBothGroups {
                 // Only one side fits; this shows the other one.
                 Button("Show Other Side", systemImage: layout.splitDirection == .sideBySide ? "arrow.left.arrow.right" : "arrow.up.arrow.down") {
-                    if let other = layout.otherGroup(than: group.id) { workspace.focusGroup(other.id) }
+                    workspace.focusOtherSide()
                 }
                 .help("Show Other Side", command: .focusOtherSide)
             } else if layout.isSplit {
@@ -619,7 +619,7 @@ private struct TabBar: View {
     @ViewBuilder private func tabMenu(for tab: WorkspaceTab) -> some View {
         Button("Close", systemImage: "xmark") { Task { await workspace.closeTab(tab.id) } }
         Button("Close Other Tabs", systemImage: "xmark.square") { Task { await workspace.closeOtherTabs(keeping: tab.id) } }
-            .disabled(group.tabs.count == 1)
+            .disabled(!group.hasOtherTabsToClose(keeping: tab.id))
         if let path = tab.path { OpenInNewWindowButton { Task { await workspace.open(path, placement: .newWindow) } } }
         Divider()
         Button(tab.isPinned ? "Unpin" : "Pin", systemImage: tab.isPinned ? "pin.slash" : "pin") { workspace.togglePin(tab.id) }
@@ -628,7 +628,7 @@ private struct TabBar: View {
         if let path = tab.path {
             Divider()
             Button("Reveal in Sidebar", systemImage: "scope") {
-                workspace.activateTab(tab.id)
+                workspace.chooseTab(tab.id)
                 workspace.revealCurrentFile()
             }
             RevealInFinderButton(path: path, vaultRoot: workspace.folderAccess?.root)
@@ -793,7 +793,7 @@ struct TabDocumentView: View {
                                      store: store, index: index, contentVersion: workspace.indexVersion,
                                      contentChange: workspace.lastIndexChange,
                                      isIndexComplete: workspace.isIndexUsable,
-                                     open: { target in Task { await workspace.open(target) } },
+                                     open: { target in workspace.open(target, fromTab: tab.id) },
                                      filesChanged: { paths in workspace.filesSavedOutsideEditors(paths) },
                                      modelCache: document.baseModelCache,
                                      viewRequestApplied: { document.baseViewRequest = nil })
@@ -866,6 +866,7 @@ extension TabDocumentView {
                         // quotes collect in reading order.
                         let endOfNote = NSRange(location: (note.text as NSString).length, length: 0)
                         note.insertBlock(quote, at: note.hasPlacedCursor ? nil : endOfNote, separatedByBlankLines: true)
+                        await workspace.saveInsertion(in: note)
                     }
                 }
             },
@@ -893,6 +894,7 @@ extension TabDocumentView {
                         let embed = await workspace.pdfLiveViewEmbed(of: pdf, place, for: note.path)
                         let endOfNote = NSRange(location: (note.text as NSString).length, length: 0)
                         note.insertBlock(embed, at: note.hasPlacedCursor ? nil : endOfNote, separatedByBlankLines: true)
+                        await workspace.saveInsertion(in: note)
                     }
                 }
             },

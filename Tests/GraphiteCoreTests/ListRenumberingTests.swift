@@ -5,8 +5,8 @@
  * Description: Numbered lists counted again after Tab, Shift-Tab, moved lines, deleted items and pasted lines, in the same edit, as Obsidian's smart lists do.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -94,8 +94,6 @@ final class ListRenumberingTests: XCTestCase {
         XCTAssertNil(renumbered(replacing: "3. c\n", with: "", in: "1. a\n2. b\n3. c\n"), "The last item: nothing after it to count.")
         XCTAssertNil(renumbered(replacing: "two\n", with: "", in: "one\ntwo\nthree"), "No list.")
         XCTAssertNil(renumbered(replacing: "1. b\n", with: "", in: "1. a\n1. b\n1. c\n1. d"), "Numbered alike on purpose.")
-        XCTAssertNil(renumbered(replacing: "1. a\n2. b\n", with: "", in: "1. a\n2. b\n3. c\n4. d"),
-                     "The list's first items deleted: what is left keeps its numbers, as a list may start anywhere.")
         XCTAssertNil(renumbered(replacing: "- b\n", with: "", in: "- a\n- b\n- c"))
     }
 
@@ -131,6 +129,49 @@ final class ListRenumberingTests: XCTestCase {
         XCTAssertEqual(moved("a", out: true, in: "- s\n\t5. a\n\t\tmore\n\t6. b\n\t7. c"), "- s\n5. a\n\tmore\n\t5. b\n\t6. c", "What is left still starts at 5.")
         XCTAssertEqual(moved("a", out: true, in: "- s\n\t1. a\n\t1. b\n\t1. c"), "- s\n1. a\n\t1. b\n\t1. c", "Numbered alike.")
         XCTAssertEqual(moved("b", out: false, in: "5. a\n6. b\n7. c"), "5. a\n\t1. b\n6. c")
+    }
+
+    /// "2. b" right under a line of text is part of that text in Markdown, not a list.
+    func testAListLeftRightUnderTextStartsAtOne() {
+        for quote in ["", "> "] {
+            func lines(_ lines: [String]) -> String { lines.map { line in quote + line }.joined(separator: "\n") }
+            let list = lines(["Text", "1. a", "2. b", "3. c"])
+            XCTAssertEqual(renumbered(replacing: quote + "1. a\n", with: "", in: list), lines(["Text", "1. b", "2. c"]))
+        }
+        XCTAssertNil(renumbered(replacing: "line\n", with: "", in: "Text\nline\n1984. A year"), "It was text before.")
+    }
+
+    /// The list went on from 2 without its first item. Obsidian gives it the number it started with.
+    func testAListWithoutItsFirstItemsStartsWithTheNumberItHad() {
+        XCTAssertEqual(renumbered(replacing: "1. a\n2. b\n", with: "", in: "1. a\n2. b\n3. c\n4. d"), "1. c\n2. d")
+        XCTAssertEqual(renumbered(replacing: "\n1. a", with: "", in: "Text\n\n1. a\n2. b\n3. c"), "Text\n\n1. b\n2. c")
+        XCTAssertEqual(renumbered(replacing: "> 5. a\n", with: "", in: "> 5. a\n> 6. b"), "> 5. b")
+        XCTAssertEqual(renumbered(replacing: "\t5. a\n", with: "", in: "- s\n\t5. a\n\t6. b\n\t7. c"), "- s\n\t5. b\n\t6. c")
+        XCTAssertNil(renumbered(replacing: "1. a\n", with: "", in: "1. a\n1. b\n1. c"), "Numbered alike on purpose.")
+        XCTAssertNil(renumbered(replacing: "1. a\n", with: "", in: "1. a\n\n2) b\n3) c"), "The other list.")
+        XCTAssertNil(renumbered(replacing: "Text\n", with: "", in: "Text\n\n2. b\n3. c"), "It started at 2.")
+        XCTAssertNil(renumbered(replacing: "HERE", with: "One\n\nTwo\n", in: "1. a\n\nHERE\n2. b"), "Text between two items.")
+        let list = "1. a\n2. b\n3. c\n\nText\n" as NSString, first = NSRange(location: 0, length: 5)
+        XCTAssertEqual(applying(DraggedTextMove.edit(moving: first, to: list.length, in: list, renumberingListsWithTabSize: 4), to: list as String),
+                       "1. b\n2. c\n\nText\n1. a\n", "Dragged out of the list.")
+        XCTAssertEqual(applying(MarkdownEditing.replacing(pieces: [first, list.range(of: "Text\n")], with: "", in: list, renumberingListsWithTabSize: 4), to: list as String),
+                       "1. b\n2. c\n\n", "Deleted with another piece.")
+    }
+
+    /// A quote or callout in an item ended the list, so the items below it kept their numbers.
+    func testAQuoteInAnItemDoesNotEndItsList() {
+        for quote in ["", "> "] {
+            func lines(_ lines: [String]) -> String { lines.map { line in quote + line }.joined(separator: "\n") }
+            let list = lines(["1. a", "\t> [!note] Title", "\t> text", "2. b", "3. c", "\t> text", "4. d"])
+            XCTAssertEqual(renumbered(replacing: quote + "2. b\n", with: "", in: list), lines(["1. a", "\t> [!note] Title", "\t> text", "2. c", "\t> text", "3. d"]))
+            let cursor = (list as NSString).range(of: "2. b")
+            XCTAssertEqual(applying(MarkdownEditing.continuingList(in: list as NSString, selection: NSRange(location: NSMaxRange(cursor), length: 0), indentUnit: "\t"), to: list),
+                           lines(["1. a", "\t> [!note] Title", "\t> text", "2. b", "3. ", "4. c", "\t> text", "5. d"]))
+        }
+        let nested = "1. a\n\t> text\n2. b\n3. c\n\t1. d\n\t2. e"
+        XCTAssertEqual(renumbered(replacing: "2. b\n", with: "", in: nested), "1. a\n\t> text\n2. c\n\t1. d\n\t2. e")
+        XCTAssertEqual(renumbered(replacing: "5. a\n", with: "", in: "5. a\n6. b\n\t1. c"), "5. b\n\t1. c", "The nested list keeps its own numbers.")
+        XCTAssertEqual(renumbered(replacing: "3. b\n", with: "", in: "1. a\n> text\n3. b\n4. c"), "1. a\n> text\n3. c", "A quote at the margin ends it.")
     }
 
     func testAnItemsFurtherLinesDoNotEndItsList() {

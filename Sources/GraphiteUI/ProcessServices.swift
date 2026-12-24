@@ -49,6 +49,8 @@ public final class ProcessServices {
     let addOns: AddOnLibrary
     /// One index per open vault, shared by every window on it.
     let vaultIndexes: VaultIndexRegistry
+    /// The moves and renames of each vault, which take turns in all windows on it.
+    private var changesInTurnByVault: [UUID: VaultChangesInTurn] = [:]
     /// The folder looks being changed in each vault, one record for all windows on it.
     private var folderLookChangesByVault: [UUID: FolderLookChanges] = [:]
     /// The unsaved strokes of drawing editors, kept in Application Support for every window.
@@ -123,6 +125,13 @@ public final class ProcessServices {
         self.recordingTranscriber = recordingTranscriber
         recordingTranscriptPreferences = RecordingTranscriptPreferences(defaults: defaults)
         photoLibrarySaving = photoLibrary.map(PhotoLibrarySaving.init)
+    }
+
+    func vaultChangesInTurn(forVault vaultIdentifier: UUID) -> VaultChangesInTurn {
+        if let changes = changesInTurnByVault[vaultIdentifier] { return changes }
+        let changes = VaultChangesInTurn()
+        changesInTurnByVault[vaultIdentifier] = changes
+        return changes
     }
 
     func folderLookChanges(forVault vaultIdentifier: UUID) -> FolderLookChanges {

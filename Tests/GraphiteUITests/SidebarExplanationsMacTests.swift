@@ -6,8 +6,8 @@
  *              to one line with an ellipsis.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -77,6 +77,18 @@ final class SidebarExplanationsMacTests: XCTestCase {
         try await waitUntil("the vault's root is listed") { withEmptyVault.hasListedRoot }
         XCTAssertTrue(withEmptyVault.rootEntries.isEmpty)
         XCTAssertGreaterThan(try tallestFileListRow(of: withEmptyVault, width: Self.sidebarWidth), try heightOfARowOfOneLine())
+    }
+
+    /// With the vault's folder deleted in the Finder, the list said "This vault is empty. Create a note…".
+    func testAVaultWhoseFolderIsGoneIsNotCalledEmpty() async throws {
+        let vault = try TemporaryVault.make(prefix: "GoneVaultExplanation", for: self).root
+        let store = VaultStore(root: vault)
+        let isGoneWhileThere = await EmptyVaultText.isFolderGone(of: store)
+        XCTAssertFalse(isGoneWhileThere)
+
+        try FileManager.default.removeItem(at: vault)
+        let isGoneAfterwards = await EmptyVaultText.isFolderGone(of: store)
+        XCTAssertTrue(isGoneAfterwards)
     }
 
     private static let bodyLineHeight = NSLayoutManager().defaultLineHeight(for: .preferredFont(forTextStyle: .body))

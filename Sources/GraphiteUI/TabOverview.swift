@@ -5,7 +5,7 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 24/12/2026
  */
 
@@ -157,7 +157,7 @@ struct TabOverview: View {
             .contextMenu {
                 Button("Close", systemImage: "xmark") { actions.closeTab(tab.id) }
                 Button("Close Other Tabs", systemImage: "xmark.square") { actions.closeOtherTabs(tab.id) }
-                    .disabled(section.tabCount == 1)
+                    .disabled(actions.layout().group(containing: tab.id)?.hasOtherTabsToClose(keeping: tab.id) != true)
                 closeAllTabsButton
                 Button(tab.isPinned ? "Unpin" : "Pin", systemImage: tab.isPinned ? "pin.slash" : "pin") { actions.togglePin(tab.id) }
                 if let path = tab.path { OpenInNewWindowButton { actions.openInNewWindow(path) } }
@@ -298,8 +298,8 @@ struct TabOverviewOverlay: View {
     var body: some View {
         if model.isPresented && workspace.store != nil {
             TabOverview(model: model, actions: workspace.tabOverviewActions(dismiss: model.dismiss))
-                .tint(workspace.preferences.accentColor)
-                .environment(\.accent, workspace.preferences.accentColor)
+                .tint(workspace.accentColor)
+                .environment(\.accent, workspace.accentColor)
                 .transition(Self.transition)
         }
     }
@@ -372,8 +372,6 @@ struct TabOverviewSection: Identifiable {
     /// "Left" or "Right" when the layout is split, "Top" or "Bottom" when it is split one above the other; nil otherwise.
     let title: String?
     let tabs: [WorkspaceTab]
-    /// How many tabs the side has, found or not.
-    let tabCount: Int
 
     /// - Parameter mergesSides: Lists every tab in one section with no title, as the iPhone does: it shows no split, and
     ///   a side left from an iPad's layout is not its own place there.
@@ -382,13 +380,13 @@ struct TabOverviewSection: Identifiable {
         let words = search.split(whereSeparator: \.isWhitespace).map(String.init)
         if mergesSides, let firstGroup = layout.groups.first {
             let tabs = layout.allTabs.filter { tab in matches(tab, words: words, title: title) }
-            return tabs.isEmpty ? [] : [TabOverviewSection(id: firstGroup.id, title: nil, tabs: tabs, tabCount: layout.allTabs.count)]
+            return tabs.isEmpty ? [] : [TabOverviewSection(id: firstGroup.id, title: nil, tabs: tabs)]
         }
         let sideTitles = layout.splitDirection == .sideBySide ? ["Left", "Right"] : ["Top", "Bottom"]
         return zip(layout.groups, sideTitles).compactMap { group, sideTitle in
             let tabs = group.tabs.filter { tab in matches(tab, words: words, title: title) }
             guard !tabs.isEmpty else { return nil }
-            return TabOverviewSection(id: group.id, title: layout.isSplit ? sideTitle : nil, tabs: tabs, tabCount: group.tabs.count)
+            return TabOverviewSection(id: group.id, title: layout.isSplit ? sideTitle : nil, tabs: tabs)
         }
     }
 

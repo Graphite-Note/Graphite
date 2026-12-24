@@ -6,8 +6,8 @@
  *              points, reach the view's edge, and name each file in the text colour after its kind's symbol.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 14/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -333,8 +333,10 @@ struct BaseTableView: View {
                 .modifier(BaseInPlaceEditingModifier(request: column.property == .file("name") ? nil : editRequest, actions: actions))
                 .overlay(alignment: .trailing) { if position < result.columns.count - 1 { HStack { Divider() } } }
                 .pinnedToLeadingEdge(position == 0 && pinsFirstColumn, rowBackground: nil)
+                // The whole cell, also beside its value and where it has none yet, which is where Edit is wanted most.
+                .contentShape(.interaction, Rectangle())
                 .contextMenu {
-                    Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) }
+                    openButton(row)
                     if let editRequest {
                         Button("Edit “\(column.displayName)”…", systemImage: "pencil") { actions.beginEditing(editRequest) }
                     }
@@ -345,21 +347,29 @@ struct BaseTableView: View {
         .modifier(BaseTableRowHover())
         .contentShape(Rectangle())
         .onTapGesture { actions.openPath(row.path) }
+        // Beside the last column too, where a click opens the note as well.
+        .contextMenu { openButton(row) }
         .overlay(alignment: .bottom) { Divider().opacity(SettingsDevice.current == .mac ? 0.6 : 1) }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Open") { actions.openPath(row.path) }
+    }
+
+    private func openButton(_ row: BaseResultRow) -> some View {
+        Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) }
     }
 
     private func groupHeader(_ group: BaseResultGroup, totalWidth: CGFloat) -> some View {
         HStack(spacing: 8) {
             // The property's name from the base, as the cards and list views show it.
             if let groupDisplayName = result.groupDisplayName {
-                Text(groupDisplayName).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(groupDisplayName).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
             }
             groupKeyView(group.key)
             Text(group.fullRowCount.formatted()).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.horizontal, Self.horizontalCellPadding)
+        // Not as wide as a table wider than the view: a long value ends in "…", as in Obsidian, and its count stays in sight.
+        .frame(maxWidth: isPrinted ? nil : viewWidth, alignment: .leading)
         // The heading stays in sight while the table scrolls sideways.
         .pinnedToLeadingEdge(true, rowBackground: nil, drawsBackground: false)
         .padding(.top, 14)
@@ -458,8 +468,10 @@ private struct PinnedToLeadingEdge: ViewModifier {
     /// Paper does not scroll, and a visual effect would make the table's drawing a picture
     /// instead of text. It never changes while the table is shown, so the cell keeps its identity.
     @Environment(\.readingIsPrinted) private var isPrinted
+    @Environment(\.layoutDirection) private var layoutDirection
 
     func body(content: Content) -> some View {
+        let runsFromRightToLeft = layoutDirection == .rightToLeft
         let showsBackground = isPinned && drawsBackground
         let backed = content
             .background(showsBackground ? rowBackground ?? AnyShapeStyle(Color.clear) : AnyShapeStyle(Color.clear))
@@ -469,10 +481,18 @@ private struct PinnedToLeadingEdge: ViewModifier {
         } else {
             backed
                 .visualEffect { content, geometry in
-                    content.offset(x: isPinned ? max(0, -geometry.frame(in: .scrollView(axis: .horizontal)).minX) : 0)
+                    content.offset(x: isPinned ? Self.distanceScrolledAway(of: geometry, runsFromRightToLeft: runsFromRightToLeft) : 0)
                 }
                 .zIndex(isPinned ? 1 : 0)
         }
+    }
+
+    /// How far the cell's leading edge is scrolled out of sight. Coordinates grow to the right in both directions, while an
+    /// offset moves along the direction.
+    private nonisolated static func distanceScrolledAway(of cell: GeometryProxy, runsFromRightToLeft: Bool) -> CGFloat {
+        guard runsFromRightToLeft else { return max(0, -cell.frame(in: .scrollView(axis: .horizontal)).minX) }
+        guard let shownArea = cell.bounds(of: .scrollView(axis: .horizontal)) else { return 0 }
+        return max(0, cell.size.width - shownArea.maxX)
     }
 }
 

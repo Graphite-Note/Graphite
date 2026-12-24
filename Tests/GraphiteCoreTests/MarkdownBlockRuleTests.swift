@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.3
- * Date: 22/12/2026
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -210,6 +210,34 @@ final class MarkdownBlockRuleTests: XCTestCase {
         XCTAssertEqual(NoteBlocks.locatedEmbeddedPart(of: text, subpath: "^id")?.location, 0)
         let childIdentifier = "- Parent\n  - child 1 ^c1\n    - grandchild\n  - child 2\n"
         XCTAssertEqual(NoteBlocks.embeddedPart(of: childIdentifier, subpath: "^c1"), "  - child 1 ^c1\n    - grandchild")
+    }
+
+    /// As in Obsidian, an `^id` alone on a line after a blank line names whatever block is above it, not a table or a list only.
+    func testAnIdentifierAloneAfterABlankLineNamesTheBlockAboveIt() {
+        let blocks = [("Some text\nof two lines", "a paragraph"), ("![[Plan.png]]", "a picture"), ("## Methods", "a heading"),
+                      ("Methods\n---", "an underlined heading"), ("- one\n- two", "a list"), ("- one\n\n  more of one", "a list that ends with text"),
+                      ("| A |\n| --- |\n| 1 |", "a table"), ("> [!note] Title\n> text", "a callout"), ("```\ncode\n```", "code"), ("$$\nx\n$$", "a formula")]
+        for (block, name) in blocks {
+            for blankLines in ["\n\n", "\n\n\n"] {
+                let body = "Before\n\n" + block + blankLines + "^here\n\nAfter"
+                XCTAssertEqual(NoteBlocks.embeddedPart(of: body, subpath: "^here"), block, name)
+            }
+        }
+        XCTAssertNil(NoteBlocks.embeddedPart(of: "Before\n\n^here two\n\nAfter", subpath: "^here"), "Text, no identifier.")
+        // Indented like the item's text it names that text, not the list.
+        XCTAssertEqual(NoteBlocks.embeddedPart(of: "- one\n\n  more\n\n  ^here", subpath: "^here"), "  more")
+    }
+
+    /// Such a block is linked to by the identifier it has, and takes it along as it moves.
+    func testALinkToABlockWithItsIdentifierAfterABlankLineUsesIt() throws {
+        let text = "First\n\nSecond\n\n^here\n\nThird"
+        let link = SectionLink.link(startingAt: 8, in: text, notePath: try VaultPath("Note.md"))
+        XCTAssertEqual(link.link.subpath, "^here")
+        XCTAssertNil(link.identifierEdit)
+        let handleBlocks = BlockHandleEditing.blocks(in: text)
+        let second = try XCTUnwrap(BlockHandleEditing.block(at: 8, in: handleBlocks))
+        let move = try XCTUnwrap(BlockHandleEditing.moving(second, to: 0, in: text as NSString))
+        XCTAssertEqual((text as NSString).replacingCharacters(in: move.range, with: move.replacement), "Second\n\n^here\n\nFirst\n\nThird")
     }
 
     func testAnIdentifierOnTheLastLineOfAQuoteOrCalloutIsFound() throws {

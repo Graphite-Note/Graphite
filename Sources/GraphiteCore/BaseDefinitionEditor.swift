@@ -5,8 +5,8 @@
  * Description: Edits a .base file's views, leaving the rest of the file as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -106,9 +106,15 @@ public struct BaseDefinitionEditor {
     /// edited tree means.
     private func splicedYAML(editedTree: WrittenYAMLNode) -> String? {
         guard let sourceLines = YAMLSourceLine.lines(of: originalText) else { return nil }
+        if let splicedText = splicedYAML(editedTree: editedTree, sourceLines: sourceLines) { return splicedText }
+        return originalTree.flatMap { tree in YAMLSplicer.linesEndingTextBlock(of: sourceLines, tree: tree) }
+            .flatMap { lines in splicedYAML(editedTree: editedTree, sourceLines: lines) }
+    }
+
+    private func splicedYAML(editedTree: WrittenYAMLNode, sourceLines: [YAMLSourceLine]) -> String? {
         let splicer = YAMLSplicer(sourceLines: sourceLines, lineEnding: lineEnding, originalTree: originalTree)
         let outputLines: [String]?
-        if let originalTree {
+        if let originalTree, case .mapping = originalTree.content {
             outputLines = splicer.documentLines(original: originalTree, edited: editedTree)
         } else {
             // Only comments or blank lines so far: the new keys follow them.
@@ -752,6 +758,11 @@ struct RewrittenYAMLWriter {
     /// the same, else an item elsewhere that means the same (a reordered list), else the
     /// one at its place, changed where it is.
     static func pairing(_ editedItems: [WrittenYAMLNode], with originalItems: [WrittenYAMLNode]) -> [WrittenYAMLNode?] {
+        pairedIndices(of: editedItems, with: originalItems).map { originalIndex in originalIndex.map { originalIndex in originalItems[originalIndex] } }
+    }
+
+    /// `pairing`, as positions in `originalItems`.
+    static func pairedIndices(of editedItems: [WrittenYAMLNode], with originalItems: [WrittenYAMLNode]) -> [Int?] {
         var pairedOriginalIndices = [Int?](repeating: nil, count: editedItems.count)
         var unusedOriginalIndices = Set(originalItems.indices)
         for editedIndex in editedItems.indices where unusedOriginalIndices.contains(editedIndex) && editedItems[editedIndex].hasSameMeaning(as: originalItems[editedIndex]) {
@@ -764,7 +775,7 @@ struct RewrittenYAMLWriter {
         for editedIndex in editedItems.indices where pairedOriginalIndices[editedIndex] == nil && unusedOriginalIndices.contains(editedIndex) {
             pairedOriginalIndices[editedIndex] = unusedOriginalIndices.remove(editedIndex)
         }
-        return pairedOriginalIndices.map { originalIndex in originalIndex.map { originalIndex in originalItems[originalIndex] } }
+        return pairedOriginalIndices
     }
 
     private mutating func makeAnchor(named name: String) -> Anchor {
@@ -910,6 +921,8 @@ struct YAMLSplicer {
     private func lines(ofYAML text: String, firstLinePrefix: String, continuationPrefix: String) -> [String] {
         var lines = text.components(separatedBy: "\n")
         if lines.last == "" { lines.removeLast() }
+        // libyaml ends a text that keeps its blank lines (`|+`) with the end of a document, which more lines follow here.
+        if lines.last == "..." { lines.removeLast() }
         if listIndentation > 0 { lines = Self.indentingListsUnderKeys(lines, by: listIndentation) }
         return lines.enumerated().map { lineIndex, line in
             (line.isEmpty ? "" : (lineIndex == 0 ? firstLinePrefix : continuationPrefix) + line) + lineEnding
@@ -992,7 +1005,7 @@ struct YAMLSplicer {
     }
 
     /// A line ending in a block scalar indicator, such as `text: |-` or `- >`.
-    private static func isBlockScalarHeader(_ line: String) -> Bool {
+    static func isBlockScalarHeader(_ line: String) -> Bool {
         guard let lastWord = line.split(separator: " ").last, let indicator = lastWord.first, indicator == "|" || indicator == ">" else { return false }
         return lastWord.dropFirst().allSatisfy { character in character == "-" || character == "+" || character.isNumber }
     }
@@ -1012,7 +1025,7 @@ struct YAMLSplicer {
         return trimmedContent.isEmpty || trimmedContent.hasPrefix("#") || trimmedContent == "..."
     }
 
-    private func contentEnd(start: Int, end: Int) -> Int {
+    func contentEnd(start: Int, end: Int) -> Int {
         var contentEnd = end
         while contentEnd > start + 1, isTrailingLine(contentEnd - 1) { contentEnd -= 1 }
         return contentEnd
@@ -1050,14 +1063,18 @@ struct YAMLSplicer {
         }
 
         var output: [String] = []
+        // Where the first key is removed from the line of a list item's `- `, that stands before the next one instead.
+        var itemPrefixToMove: String?
         for originalIndex in originalEntries.indices {
             let entryStart = startLines[originalIndex]
             let entryEnd = originalIndex + 1 < startLines.count ? startLines[originalIndex + 1] : regionEnd
-            let entryContentEnd = contentEnd(start: entryStart, end: entryEnd)
+            let entryContentEnd = textBlockEnd(of: originalEntries[originalIndex].value,
+                                               contentEnd: contentEnd(start: entryStart, end: entryEnd), end: entryEnd)
             let linePrefix = originalIndex == 0 ? firstLinePrefix : continuationPrefix
             if let editedIndex = editedIndexByOriginalIndex[originalIndex] {
                 let originalEntry = originalEntries[originalIndex]
                 let editedEntry = editedEntries[editedIndex]
+                let outputLineCount = output.count
                 if originalEntry.value.hasSameMeaning(as: editedEntry.value) {
                     output += sourceText(entryStart..<entryContentEnd)
                 } else if let valueLines = valueLines(original: originalEntry.value, edited: editedEntry.value, keyLine: entryStart, regionEnd: entryContentEnd) {
@@ -1066,20 +1083,26 @@ struct YAMLSplicer {
                     let rewrittenEntry = RewrittenEntry(key: editedEntry.key, value: editedEntry.value, original: originalEntry)
                     guard let entryLines = serializedEntryLines(of: [rewrittenEntry], replacedLines: entryStart..<entryEnd,
                                                                 firstLinePrefix: linePrefix, continuationPrefix: continuationPrefix) else { return nil }
-                    output += entryLines
+                    let comment = entryContentEnd == entryStart + 1 ? commentBeside(originalEntry, line: entryStart, column: keyColumn) : nil
+                    output += comment.map { comment in Self.adding(comment, besideFirstOf: entryLines, lineEnding: lineEnding) } ?? entryLines
+                }
+                if let itemPrefix = itemPrefixToMove {
+                    output[outputLineCount] = itemPrefix + output[outputLineCount].dropFirst(keyColumn)
+                    itemPrefixToMove = nil
                 }
             } else if originalIndex == 0, !firstLinePrefix.allSatisfy({ character in character == " " }) {
-                // Removing it would also remove the list item's `- ` on its line.
-                return nil
+                itemPrefixToMove = firstLinePrefix
             }
             if originalIndex == originalEntries.count - 1 {
                 let newEntries = newEditedIndices.map { editedIndex in RewrittenEntry(key: editedEntries[editedIndex].key, value: editedEntries[editedIndex].value, original: nil) }
-                guard let entryLines = serializedEntryLines(of: newEntries, replacedLines: nil, firstLinePrefix: continuationPrefix, continuationPrefix: continuationPrefix) else { return nil }
+                guard let entryLines = serializedEntryLines(of: newEntries, replacedLines: nil, firstLinePrefix: itemPrefixToMove ?? continuationPrefix,
+                                                            continuationPrefix: continuationPrefix) else { return nil }
                 output += entryLines
+                if !newEntries.isEmpty { itemPrefixToMove = nil }
             }
             output += sourceText(entryContentEnd..<entryEnd)
         }
-        return output
+        return itemPrefixToMove == nil ? output : nil
     }
 
     /// The lines after a key for a changed block list or mapping whose content starts on a
@@ -1098,8 +1121,8 @@ struct YAMLSplicer {
     }
 
     /// A block list whose items each start on their own line after `- `, ending before
-    /// `regionEnd`. The editor changes items in place, or inserts or removes one; other
-    /// changes (a reordered `order`) rewrite every item at the list's indentation.
+    /// `regionEnd`. The editor changes items in place, or inserts or removes one, or puts them in another order
+    /// (`reorderedItemLines`); other changes rewrite every item at the list's indentation.
     private func sequenceLines(original: WrittenYAMLNode, edited: WrittenYAMLNode, regionEnd: Int) -> [String]? {
         guard original.isBlockCollection, !original.isAlias, case .sequence(let originalItems) = original.content, case .sequence(let editedItems) = edited.content,
               !originalItems.isEmpty else { return nil }
@@ -1126,14 +1149,18 @@ struct YAMLSplicer {
         let replacedItems = RewrittenYAMLWriter.pairing(editedItems, with: originalItems)
         var insertedEditedIndex: Int?
         var removedOriginalIndex: Int?
+        func reorderedLines() -> [String]? {
+            reorderedItemLines(of: editedItems, original: originalItems, itemLines: itemLines, regionEnd: regionEnd, itemPrefix: itemPrefix)
+        }
         switch editedItems.count - originalItems.count {
         case 0:
-            break
+            if let lines = reorderedLines() { return lines }
         case 1 where itemsMatch(firstDifference..<originalItems.count, firstDifference + 1..<editedItems.count):
             insertedEditedIndex = firstDifference
         case -1 where itemsMatch(firstDifference + 1..<originalItems.count, firstDifference..<editedItems.count):
             removedOriginalIndex = firstDifference
         default:
+            if let lines = reorderedLines() { return lines }
             guard let firstItemLine = itemLines.first, let lastItemLine = itemLines.last, !editedItems.isEmpty,
                   let rewrittenLines = serializedItemLines(of: Array(zip(editedItems, replacedItems)), replacedLines: firstItemLine..<regionEnd,
                                                            firstLinePrefix: itemPrefix, continuationPrefix: itemPrefix) else { return nil }
@@ -1148,7 +1175,7 @@ struct YAMLSplicer {
         for originalIndex in originalItems.indices {
             let itemStart = itemLines[originalIndex]
             let itemEnd = originalIndex + 1 < itemLines.count ? itemLines[originalIndex + 1] : regionEnd
-            let itemContentEnd = contentEnd(start: itemStart, end: itemEnd)
+            let itemContentEnd = textBlockEnd(of: originalItems[originalIndex], contentEnd: contentEnd(start: itemStart, end: itemEnd), end: itemEnd)
             if insertedEditedIndex == originalIndex {
                 guard let lines = insertedItemLines() else { return nil }
                 output += lines

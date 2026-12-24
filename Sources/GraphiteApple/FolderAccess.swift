@@ -6,8 +6,8 @@
  *              Graphite's own writes apart when macOS reports them too.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -360,11 +360,17 @@ public final class VaultMonitor: NSObject, NSFilePresenter, OwnWriteRecording, @
     }
 
     /// Whether the file at `url` is as Graphite's own recent write left it. The record stays, as
-    /// macOS may report one write more than once.
+    /// macOS may report one write more than once, until a report finds the file gone or another: put back
+    /// as it was, from the Trash or a renamed folder, it is another app's change.
     private func isOwnWrite(_ url: URL) -> Bool {
-        guard let write = ownWrites.withLock({ writes in writes[Self.recordKey(url)] }),
+        let key = Self.recordKey(url)
+        guard let write = ownWrites.withLock({ writes in writes[key] }),
               currentTime() - write.recordedTime < Self.ownWriteMemory else { return false }
-        return FileWriteFingerprint.read(url) == write.fingerprint
+        if FileWriteFingerprint.read(url) == write.fingerprint { return true }
+        ownWrites.withLock { writes in
+            if writes[key]?.fingerprint == write.fingerprint { writes[key] = nil } // Not one written since.
+        }
+        return false
     }
 
     /// The path a record is kept by: macOS may report `/private/var/…` for a write made at `/var/…`.

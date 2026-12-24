@@ -34,6 +34,7 @@
         }
       }
 
+      attributedText.removeFormulaDirectionIsolates()
       return attributedText
     }
   }

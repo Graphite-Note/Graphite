@@ -6,7 +6,7 @@
  *              cells' outline, the "+" strips and the grips, from the table's cells as laid out (`TableCellGrid`).
  *
  * Authors: Bahey Shalash
- * Version: 0.12
+ * Version: 0.13
  * Date: 23/12/2026
  */
 
@@ -25,6 +25,7 @@ struct LivePreviewTableEditingLayer: View {
     @Environment(\.noteTypography) private var typography
     @Environment(\.noteTheme) private var theme
     @Environment(\.readingImageActions) private var imageActions
+    @Environment(\.readingNoteLinkOpening) private var noteLinkOpening
     @State private var isPointerOverStrip = false
     #if canImport(UIKit)
     /// The keys held as the last touch on the table began, which a tap on a picture reads for ⌘.
@@ -34,6 +35,7 @@ struct LivePreviewTableEditingLayer: View {
     private var showsAddStrips: Bool { editor.isPointerOverTable || isPointerOverStrip || editor.editingCell != nil }
 
     var body: some View {
+        let _ = editor.linkMenuItems = Self.linkMenuItems(linkAt: linkAt, opening: noteLinkOpening)
         ZStack(alignment: .topLeading) {
             tapTarget
             if let cell = editor.editingCell, let frame = editor.frame(of: cell, in: layout) {
@@ -46,7 +48,8 @@ struct LivePreviewTableEditingLayer: View {
                 pictureButtons(for: hoveredPicture, actions: imageActions)
             }
             if showsAddStrips {
-                LivePreviewTableAddStrips(geometry: TableAddStripsGeometry(tableBounds: layout.bounds, blockBounds: editor.tablePlacement.blockBoundsInTable),
+                LivePreviewTableAddStrips(geometry: TableAddStripsGeometry(tableBounds: layout.bounds, blockBounds: editor.tablePlacement.blockBoundsInTable,
+                                                                           runsRightToLeft: layout.runsRightToLeft),
                                           editor: editor, isPointerOverStrip: $isPointerOverStrip)
                 LivePreviewTableGrips(layout: layout, editor: editor, hoveredCell: editor.hoveredCell)
             }
@@ -67,6 +70,16 @@ struct LivePreviewTableEditingLayer: View {
         // (`LivePreviewTableEditor.pointerMoved(toPointInBlock:)`).
         // Text selection's overlay would otherwise take the taps.
         .modifier(TableControlOutsideTextSelection())
+    }
+
+    /// What the menu of a link in a cell starts with: this layer takes the table's clicks, so the text cannot offer it. Made
+    /// without the layer, which holds the editor that keeps this.
+    private static func linkMenuItems(linkAt: @escaping (CGPoint) -> URL?, opening: ReadingNoteLinkOpening?) -> ((CGPoint) -> [RenderedBlockMenuItem])? {
+        guard let opening else { return nil }
+        return { location in
+            guard let link = linkAt(location) else { return [] }
+            return opening.menuItems(for: link).map { item in RenderedBlockMenuItem(title: item.title, symbolName: item.systemImage, action: item.perform) }
+        }
     }
 
     private func pointInBlock(_ location: CGPoint) -> CGPoint {

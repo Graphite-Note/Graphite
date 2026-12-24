@@ -6,8 +6,8 @@
  *              rendering in which every row of pixels is the same as the one above it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/10/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -42,10 +42,15 @@ public enum PrintedLineGaps {
         return offsets
     }
 
-    /// The gaps in a picture of a block, compared row by row in 8-bit RGBA; a picture that
-    /// cannot be read has none.
-    public static func cutOffsets(in picture: CGImage, pixelsPerPoint: Double) -> [Double] {
-        guard let rowRepeats = rowRepeatsPrevious(in: picture) else { return [] }
+    /// The gaps in pictures of a block, compared row by row in 8-bit RGBA; pictures that cannot be read have none.
+    /// - Parameter bands: The block from its top, in more than one picture when it is too tall for one; each after the first
+    ///   begins with the last row of the one above it.
+    public static func cutOffsets(inBands bands: [CGImage], pixelsPerPoint: Double) -> [Double] {
+        var rowRepeats: [Bool] = []
+        for (bandIndex, band) in bands.enumerated() {
+            guard let bandRepeats = rowRepeatsPrevious(in: band) else { return [] }
+            rowRepeats += bandRepeats.dropFirst(bandIndex == 0 ? 0 : 1)
+        }
         return cutOffsets(rowRepeatsPrevious: rowRepeats, pixelsPerPoint: pixelsPerPoint)
     }
 

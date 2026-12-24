@@ -5,8 +5,8 @@
  * Description: Notebooks created from inside a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -47,7 +47,7 @@ extension WorkspaceModel {
             let path = try await store.uniquePath(directory: directory, stem: name, extension: "pdf")
             try await writeNotebook(options, titled: name, at: path, store: store, root: root)
             let insertedText = placement.insertedText(fromEmbed: await embed(for: path, in: session.path, settings: settings))
-            insertEmbed(insertedText, of: path, into: session, at: range, chosenIn: textWhenChosen)
+            await insertEmbed(insertedText, of: path, into: session, at: range, chosenIn: textWhenChosen)
             refreshIndex(for: [path])
             await showInListings(path)
         } catch {

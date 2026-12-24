@@ -6,8 +6,8 @@
  *              name other notes write for another file, and their links then need the whole path to keep it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -92,6 +92,26 @@ extension VaultIndex {
             }
             return nil
         }
+    }
+
+    /// Whether a file made at `path` would take a note's link to another file, one that gives its name or the end of its path:
+    /// `![[Photo.png]]` means the closest file of that name, so a new photo of a common name could show in a note written long
+    /// before.
+    public nonisolated func wouldTakeLinks(aFileMadeAt path: VaultPath) async throws -> Bool {
+        let links = try await readOnAReader { database in
+            let name = Self.foldedKey(path.name)
+            guard try Bool.fetchOne(database, sql: "SELECT EXISTS (SELECT 1 FROM files WHERE folded_name = ?)", arguments: [name]) == true else {
+                return [(target: String, source: VaultPath, isWiki: Bool)]()
+            }
+            let candidateTargets = try Self.foldedLinkTargetCandidates(for: path, in: database)
+            let (query, arguments) = Self.linkRowsQuery(candidateTargets: candidateTargets, relativeEndings: [], includesPropertyLinks: true)
+            return try Row.fetchAll(database, sql: query, arguments: arguments).map { row in (row["target"], try VaultPath(row["source"]), row["isWiki"]) }
+        }
+        let filesWithNewOne = VaultFilesAfterMoves(moves: [path: path])
+        for (link, target) in zip(links, try await resolveFirst(links)) where target != nil && target != path {
+            if try await resolve(link.target, from: link.source, isWiki: link.isWiki, among: filesWithNewOne) == path { return true }
+        }
+        return false
     }
 
     /// Link targets are stored without the spaces around them (`[[Note | shown]]`): notes read before that are read again.

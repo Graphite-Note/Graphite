@@ -7,8 +7,8 @@
  *              a section drawn whole on one page as tall as it, for its picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -236,6 +236,95 @@ final class NotePDFRendererTests: XCTestCase {
         let paragraph = try XCTUnwrap(document.findString("Before the table.", withOptions: []).first).bounds(for: page)
         let header = try XCTUnwrap(document.findString(headers[0], withOptions: []).first).bounds(for: page)
         XCTAssertLessThan(header.height, paragraph.height * 0.9, "The table is drawn smaller than the text around it")
+    }
+
+    /// In a callout or an embedded note, a text cut at a page's end was gone on with somewhere else when a table too wide for
+    /// the column came after it, and what was in between was on no page.
+    func testATextGoesOnWhereItWasCutWhenATooWideTableFollowsInTheSameCallout() async throws {
+        let sentences = (1...500).map { number in "Sentence \(number) of a text." }
+        let headers = (1...9).map { number in "Photoplethysmography\(number)" }
+        let table = ["| " + headers.joined(separator: " | ") + " |", "|" + String(repeating: " --- |", count: headers.count),
+                     "| " + headers.map { _ in "Measured" }.joined(separator: " | ") + " |"]
+        let callout = ["> [!note] Long", "> " + sentences.joined(separator: " "), ">"] + table.map { line in "> " + line } + [">", "> The end."]
+        var options = NotePDFOptions()
+        options.pageSize = .a5
+        let document = try await render(callout.joined(separator: "\n"), options: options)
+        attachPages(of: document, named: "A cut text before a wide table")
+        let contentBounds = CGRect(origin: .zero, size: options.pagePointSize).insetBy(dx: options.margins.points, dy: options.margins.points)
+        // What a page's band cuts away is outside its text's place, and still in the page's own text.
+        let shownText = (0..<document.pageCount).compactMap { pageIndex in document.page(at: pageIndex)?.selection(for: contentBounds)?.string }
+            .joined(separator: " ").replacingOccurrences(of: "\n", with: " ")
+        let missing = (sentences + headers + ["The end."]).filter { text in !shownText.contains(text) }
+        XCTAssertEqual(missing, [], "Every sentence is on a page.")
+    }
+
+    /// The places a very tall block can be cut were looked for in a smaller picture of it, whose lines stood elsewhere: a line of
+    /// a long table in a callout was cut in half, its upper half on one page and its lower half on the next.
+    func testATableOfManyPagesInACalloutIsCutBetweenItsLines() async throws {
+        let rows = (1...130).map { number in
+            "> | " + (1...4).map { word in "Left\(number)x\(word)" }.joined(separator: " ") + " | " + (1...26).map { word in "Right\(number)x\(word)" }.joined(separator: " ") + " |"
+        }
+        var options = NotePDFOptions()
+        options.pageSize = .a4
+        options.includesFileNameAsTitle = false
+        let document = try await render((["> [!note] Long", "> | Left | Right |", "> | --- | --- |"] + rows).joined(separator: "\n"), options: options)
+        XCTAssertGreaterThan(CGFloat(document.pageCount - 1) * options.layoutPageHeight, 8_192, "The table is taller than one picture of it can be: the test tests nothing otherwise.")
+        var pagesByWord: [String: Int] = [:]
+        for text in pageTexts(document) {
+            for match in text.matches(of: /(?:Left|Right)\d+x\d+/) { pagesByWord[String(match.output), default: 0] += 1 }
+        }
+        XCTAssertEqual(pagesByWord.count, 130 * 30, "Every word is on a page.")
+        XCTAssertEqual(pagesByWord.filter { _, count in count > 1 }.keys.sorted(), [], "A line cut in half is on two pages.")
+    }
+
+    /// An outline whose first item holds most of its lines went to the next page whole, and left the page above it empty.
+    func testAnOutlineItemBeginsOnThePageOfTheTextAboveIt() async throws {
+        let paragraphs = (1...10).map { number in "Paragraph \(number)." }
+        let nestedItems = (1...16).map { number in "  - Nested\(number)x" }
+        var options = NotePDFOptions()
+        options.pageSize = .a5
+        let document = try await render((paragraphs + [(["- Outline"] + nestedItems + ["- The end."]).joined(separator: "\n")]).joined(separator: "\n\n"), options: options)
+        let texts = pageTexts(document)
+        XCTAssertEqual(texts.count, 2)
+        XCTAssertTrue(texts[0].contains("Outline"), "The item begins below the paragraphs.")
+        for number in 1...16 { XCTAssertEqual(texts.count { text in text.contains("Nested\(number)x") }, 1, "Item \(number) is on one page.") }
+    }
+
+    /// A callout as wide as the table in it drew its picture that wide too, taller than the room kept for it: its box began above
+    /// its place, over the text before it.
+    func testACalloutOfAPictureAndAWideTableStaysBelowTheTextBeforeIt() async throws {
+        try writePhoto("Photo.png", width: 300, height: 200, hue: 0.6)
+        let headers = (1...9).map { number in "Photoplethysmography\(number)" }
+        let callout = ["> [!note] Measured", "> ![[Photo.png]]", ">", "> | " + headers.joined(separator: " | ") + " |",
+                       "> |" + String(repeating: " --- |", count: headers.count), "> | " + headers.map { _ in "Value" }.joined(separator: " | ") + " |"]
+        let document = try await render("Above the callout.\n\n" + callout.joined(separator: "\n"))
+        attachPages(of: document, named: "A picture and a wide table in a callout")
+        let above = try XCTUnwrap(document.findString("Above the callout.", withOptions: []).first)
+        let title = try XCTUnwrap(document.findString("Measured", withOptions: []).first)
+        let page = try XCTUnwrap(above.pages.first)
+        XCTAssertEqual(title.pages.first, page)
+        XCTAssertLessThan(title.bounds(for: page).maxY, above.bounds(for: page).minY, "The callout begins below the text.")
+    }
+
+    /// A code block or list in a callout went to the next page whole, and up to a page before it stayed empty.
+    func testACodeBlockInACalloutBeginsOnThePageOfTheTextAboveIt() async throws {
+        let codeLines = (1...30).map { number in "let value\(number)x = \(number)" }
+        let above = (1...7).map { number in "Paragraph \(number)." }
+        let callout = ["> [!tip] Code", "> Text above.", ">", "> ```swift"] + codeLines.map { line in "> " + line } + ["> ```", ">", "> The end."]
+        var options = NotePDFOptions()
+        options.pageSize = .a5
+        let document = try await render(above.joined(separator: "\n\n") + "\n\n" + callout.joined(separator: "\n"), options: options)
+        attachPages(of: document, named: "Code in a callout")
+        let contentBounds = CGRect(origin: .zero, size: options.pagePointSize).insetBy(dx: options.margins.points, dy: options.margins.points)
+        // What a page's band cuts away is outside its text's place, and still in the page's own text.
+        let shownTexts = (0..<document.pageCount).map { pageIndex in document.page(at: pageIndex)?.selection(for: contentBounds)?.string ?? "" }
+        let firstPageWithCode = try XCTUnwrap(shownTexts.firstIndex { text in text.contains("let value1x") })
+        XCTAssertTrue(shownTexts[firstPageWithCode].contains("Text above."), "The code begins below the callout's text.")
+        XCTAssertFalse(shownTexts[firstPageWithCode].contains("The end."), "It does not fit the page: the test tests nothing otherwise.")
+        for line in codeLines {
+            XCTAssertEqual(shownTexts.count { text in text.contains(line) }, 1, "“\(line)” is on one page.")
+        }
+        XCTAssertTrue(try XCTUnwrap(shownTexts.last).contains("The end."))
     }
 
     /// A line of seven phone screenshots side by side is taller than a page and is cut between its rows of

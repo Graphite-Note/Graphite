@@ -1,3 +1,15 @@
+/**
+ * File: ObsidianComments.swift
+ * ----------------------------
+ * Layer: Core
+ * Description: Finds Obsidian's `%%` comments in a note's text, over one line or several, for what is read without them
+ *              and for the editor's colors.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 23/12/2026
+ */
+
 import Foundation
 
 /// Obsidian's `%%` comments, which the reading view, the outline and sections leave out.
@@ -36,22 +48,34 @@ enum ObsidianComments {
             // A fence in a quote or callout (`> ```) is code too.
             if commentStart == nil, fenceTracker.isCodeLine(quotedLine: line) { continue }
             guard line.utf8.contains(UInt8(ascii: "%")) else { continue }
-            let lineSource = line as NSString
-            let codeRanges = MarkdownCodeRanges.codeSpans(in: lineSource, range: NSRange(location: 0, length: lineSource.length)).map(\.range)
-            var searchStart = 0
-            while searchStart < lineSource.length {
-                let marker = lineSource.range(of: "%%", range: NSRange(location: searchStart, length: lineSource.length - searchStart))
-                guard marker.location != NSNotFound else { break }
-                searchStart = NSMaxRange(marker)
+            for marker in markers(onLine: line as NSString, startsInComment: commentStart != nil) {
                 if let start = commentStart {
                     ranges.append(NSRange(location: start, length: lineStart + NSMaxRange(marker) - start))
                     commentStart = nil
-                } else if !codeRanges.contains(where: { codeRange in NSLocationInRange(marker.location, codeRange) }) {
+                } else {
                     commentStart = lineStart + marker.location
                 }
             }
         }
         return ranges
+    }
+
+    /// The `%%` of a line outside fenced code that open and close comments, each in turn, given whether the line starts in a
+    /// comment. In a code span `%%` opens none, but closes the comment that hides the span.
+    private static func markers(onLine line: NSString, startsInComment: Bool) -> [NSRange] {
+        let codeRanges = MarkdownCodeRanges.codeSpans(in: line, range: NSRange(location: 0, length: line.length)).map(\.range)
+        var markers: [NSRange] = []
+        var isInComment = startsInComment
+        var searchStart = 0
+        while searchStart < line.length {
+            let marker = line.range(of: "%%", options: .literal, range: NSRange(location: searchStart, length: line.length - searchStart))
+            guard marker.location != NSNotFound else { break }
+            searchStart = NSMaxRange(marker)
+            guard isInComment || !codeRanges.contains(where: { codeRange in NSLocationInRange(marker.location, codeRange) }) else { continue }
+            markers.append(marker)
+            isInComment.toggle()
+        }
+        return markers
     }
 
     /// The comments taken out of a note's body before it is read for headings, embeds and other blocks: the `%%` comments,
@@ -114,5 +138,29 @@ enum ObsidianComments {
             previousByteIsPercentSign = byte == percentSign
         }
         return false
+    }
+}
+
+extension ObsidianComments {
+    /// Whether the line after `line` is in a comment. As in Obsidian's editor, one that is not closed goes on to the note's end.
+    static func continuesAfter(line: NSString, startsInComment: Bool) -> Bool {
+        startsInComment != (markers(onLine: line, startsInComment: startsInComment).count % 2 == 1)
+    }
+
+    /// The parts of `range` of a line that are in comments, markers included, for the editor's colors.
+    static func styleSpans(onLine line: NSString, range: NSRange, startsInComment: Bool) -> [MarkdownStyleSpan] {
+        var spans: [MarkdownStyleSpan] = []
+        var commentStart = startsInComment ? 0 : nil
+        func endComment(at end: Int) {
+            guard let start = commentStart else { return }
+            commentStart = nil
+            let shownRange = NSIntersectionRange(NSRange(location: start, length: end - start), range)
+            if shownRange.length > 0 { spans.append(MarkdownStyleSpan(range: shownRange, style: .comment, inlineElementRange: shownRange)) }
+        }
+        for marker in markers(onLine: line, startsInComment: startsInComment) {
+            if commentStart == nil { commentStart = marker.location } else { endComment(at: NSMaxRange(marker)) }
+        }
+        endComment(at: line.length)
+        return spans
     }
 }

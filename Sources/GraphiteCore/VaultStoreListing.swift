@@ -6,8 +6,8 @@
  *              without a listing: one item, a folder's date, the settings files' dates.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -103,6 +103,17 @@ extension VaultStore {
         return try? location.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate // Unknown: the caller lists.
     }
 
+    /// The settings files a window keeps read while it is open.
+    static let settingsFilePaths = [applicationConfigurationPath, ObsidianAppearance.configurationPath, BookmarkList.configurationPath,
+                                    DailyNoteSettings.configurationPath, HotkeyFile.configurationPath, TemplateSettings.configurationPath,
+                                    CalendarSettings.configurationPath]
+
+    /// Whether `location` is one of them, in whichever vault.
+    public nonisolated static func isSettingsFile(_ location: URL) -> Bool {
+        location.deletingLastPathComponent().lastPathComponent == ".obsidian"
+            && settingsFilePaths.contains(".obsidian/" + location.lastPathComponent)
+    }
+
     /// The date and size of each settings file a window reads when it comes back to the front,
     /// so that it reads them again only when one moved. Asked of the file system alone: a file
     /// iCloud has evicted is not downloaded. `workspace.json`, which Obsidian rewrites all the
@@ -110,9 +121,7 @@ extension VaultStore {
     public nonisolated func settingsFilesRevision() async -> [String: SettingsFileStamp] {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
         var revision: [String: SettingsFileStamp] = [:]
-        let settingsFilePaths = [Self.applicationConfigurationPath, ObsidianAppearance.configurationPath, BookmarkList.configurationPath,
-                                 DailyNoteSettings.configurationPath, HotkeyFile.configurationPath, TemplateSettings.configurationPath]
-        for settingsFilePath in settingsFilePaths {
+        for settingsFilePath in Self.settingsFilePaths {
             guard let values = try? root.appendingPathComponent(settingsFilePath).resourceValues(forKeys: keys) else { continue } // Not there: no stamp.
             revision[settingsFilePath] = SettingsFileStamp(modified: values.contentModificationDate, size: values.fileSize)
         }

@@ -84,6 +84,19 @@ extension VaultIndex {
                                    changedRows: version.rows != shownVersion.rows), version)
     }
 
+    /// Whether a note with the size and date its row has holds other text than the row. A tool that keeps dates writes such
+    /// a file, and so does a second change of the same length on a disk that keeps dates in whole seconds. A note that
+    /// cannot be read as text now is left as it is known.
+    func holdsOtherText(_ path: VaultPath, at location: URL, isNotDownloaded: Bool, writer: AtomicFileWriter) throws -> Bool {
+        guard DocumentKind(path: path) == .markdown, !isNotDownloaded,
+              let snapshot = try? writer.read(location, maximumBytes: Self.maximumIndexedNoteBytes), // See above.
+              let text = String(data: snapshot.data, encoding: .utf8) else { return false }
+        let storedText = try readThroughTheWriter { database in
+            try String.fetchOne(database, sql: "SELECT body FROM search WHERE rowid = (SELECT rowid FROM files WHERE path = ?)", arguments: [path.rawValue])
+        }
+        return !text.utf8.elementsEqual((storedText ?? "").utf8)
+    }
+
     /// Everything the vault-wide views read of these files, as text to compare.
     private func facts(of paths: [VaultPath]) throws -> (structure: [String], names: [String]) {
         try readThroughTheWriter { database in

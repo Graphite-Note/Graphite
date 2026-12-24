@@ -5,7 +5,7 @@
  * Description: The native text field of a Live Preview table's cell editor and the keys it gives the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
+ * Version: 0.13
  * Date: 23/12/2026
  */
 
@@ -442,6 +442,7 @@ extension TableCellTextField: NSViewRepresentable {
         }
 
         func controlTextDidEndEditing(_ notification: Notification) {
+            if (notification.object as? TableCellMacTextField)?.isTakingAlignment == true { return }
             if TableCellTextField.focusedField === notification.object as AnyObject { TableCellTextField.focusedField = nil }
             // Text still being composed becomes the field's, but AppKit reports that only once the editing has ended
             // and the table's editor is closed: it is taken in here, or it would be lost.
@@ -480,7 +481,7 @@ extension TableCellTextField: NSViewRepresentable {
         textField.actions = actions
         textField.keptSelection = keptSelection
         if textField.font != font { textField.font = font }
-        if textField.alignment != alignment { textField.alignment = alignment }
+        textField.takeAlignment(alignment)
         (textField.currentEditor() as? NSTextView)?.insertionPointColor = hidesCaret ? .clear : .textInsertionPointColor
         if textField.stringValue != text, (textField.currentEditor() as? NSTextView)?.hasMarkedText() != true {
             let formerText = textField.stringValue, selectionInCell = keptSelection.range
@@ -519,16 +520,18 @@ extension TableCellTextField: NSViewRepresentable {
         }
     }
 
-    /// How far in from each side AppKit's text field cell measures and draws its text.
-    private static let cellTextInset: CGFloat = 2
+    /// How far in from each side AppKit's text field cell measures its text: a centred one's twice as far as others.
+    private var cellTextInset: CGFloat {
+        alignment == .center ? 2 * TableCellMacTextFieldCell.fieldEditorTextInset : TableCellMacTextFieldCell.fieldEditorTextInset
+    }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView textField: TableCellMacTextField, context: Context) -> CGSize? {
         let width = proposal.width ?? textField.bounds.width
         textField.preferredMaxLayoutWidth = width
-        // The cell measures its text 2 points in from each side, while the field editor that shows
+        // The cell measures its text a little in from each side, while the field editor that shows
         // it while editing lays it out from the field's edges: measured at the field's width, a
         // cell such as "M1 (cascode, bottom)" counted a second line and covered the row below.
-        let measuringWidth = width + 2 * Self.cellTextInset
+        let measuringWidth = width + 2 * cellTextInset
         let height = textField.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: measuringWidth, height: .greatestFiniteMagnitude)).height
             ?? textField.intrinsicContentSize.height
         return CGSize(width: width, height: ceil(height))
@@ -546,6 +549,27 @@ final class TableCellMacTextField: NSTextField {
     var handleKey: ((TableCellKey) -> Bool)?
     var actions = TableCellFieldActions()
     var keptSelection: TableCellKeptSelection?
+    /// While the field changes its alignment, which does not close its cell.
+    private(set) var isTakingAlignment = false
+
+    /// Draws the text with `newAlignment`, also while it is edited: AppKit ends the editing when a field is given another
+    /// alignment, and leaves the alignment as it was. After Tab from a column to one aligned otherwise, the keyboard was
+    /// lost with the first letter.
+    func takeAlignment(_ newAlignment: NSTextAlignment) {
+        guard alignment != newAlignment else { return }
+        guard let fieldEditor = currentEditor() as? NSTextView, let window else { return alignment = newAlignment }
+        // Text being composed is left alone; the next update comes when it is done.
+        guard !fieldEditor.hasMarkedText() else { return }
+        let selection = fieldEditor.selectedRange()
+        isTakingAlignment = true
+        defer { isTakingAlignment = false }
+        window.endEditing(for: self)
+        alignment = newAlignment
+        window.makeFirstResponder(self)
+        guard let newFieldEditor = currentEditor() as? NSTextView else { return }
+        newFieldEditor.turnOffSubstitutionsForMarkdown()
+        newFieldEditor.setSelectedRange(selection)
+    }
 
     /// Told by the field editor, whose delegate the field is while it edits.
     @objc(textViewDidChangeSelection:)

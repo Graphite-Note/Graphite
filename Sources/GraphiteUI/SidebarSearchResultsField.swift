@@ -33,20 +33,27 @@ struct SidebarSearchResultsField: View {
     @Binding var query: String
     /// Whether a search shows (`VaultSidebar.showsSearchFieldOverResults`), which is only on the Mac, under its row of panel icons.
     let isShown: Bool
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        if isShown { field }
+        // Emptied to type another search, the field stays until it is left: it went with its last letter, and the next
+        // ones were typed nowhere.
+        if isShown || isFocused { field }
     }
 
     private var field: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             TextField("Search Notes", text: $query)
+                .focused($isFocused)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 #if os(macOS)
                 // The Mac's field editor takes Escape as Cancel before a key press reaches the field.
-                .onExitCommand { query = "" }
+                .onExitCommand {
+                    query = ""
+                    isFocused = false
+                }
                 #endif
                 .accessibilityLabel("Search Notes")
             Button("Clear Search", systemImage: "xmark.circle.fill") { query = "" }

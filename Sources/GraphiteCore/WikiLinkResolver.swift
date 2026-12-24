@@ -5,8 +5,8 @@
  * Description: What a written link means: its parts, the paths it can name and which file of several it means, as in Obsidian.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -161,6 +161,13 @@ public enum WikiLinkResolver {
             if FileManager.default.fileExists(atPath: location.path, isDirectory: &isDirectory), !isDirectory.boolValue { return candidate }
         }
         return nil
+    }
+
+    /// The path from a note's folder to a file, for a link in that note. `[[Note]]` and `[[Folder/Note]]` name a file at the
+    /// vault root before one beside the note, so where another file has the name the link starts with `./`, which names only the one beside it.
+    static func relativeTarget(for path: VaultPath, from note: VaultPath, isNameUnique: Bool) -> String {
+        let relativePath = path.relativePath(from: note.parent)
+        return isNameUnique || isExplicitlyRelative(relativePath) ? relativePath : "./" + relativePath
     }
 
     /// Whether a link's path starts with `./` or `../`, which only the note's own folder

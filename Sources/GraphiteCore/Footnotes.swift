@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.8
- * Date: 23/12/2026
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -129,6 +129,7 @@ public enum Footnotes {
     /// The references on one line outside fenced code, so only its code spans can hold code,
     /// leaving out those a comment hides. `lineStart` is where the line is in the note.
     private static func references(inLine line: String, startingAt lineStart: Int, hiddenBy comments: SortedRangeSet) -> [Reference] {
+        guard line.utf8.contains(UInt8(ascii: "]")) else { return [] }
         let source = line as NSString
         let wholeLine = NSRange(location: 0, length: source.length)
         let codeSpans = MarkdownCodeRanges.codeSpans(in: source, range: wholeLine).map(\.range)
@@ -196,6 +197,19 @@ public enum Footnotes {
         let offsets = ReplacedTextOffsets(replacements: replacements.map { replacement in (replacement.range, replacement.text.utf16.count) })
         let notes = numbering.footnotes.enumerated().map { index, footnote in footnote.note(number: index + 1, render: render) }
         return (prepared as String, notes, offsets)
+    }
+
+    /// A footnote's text with the header of each callout in it (`> [!note] Title`) made the quote's bold first line. A footnote
+    /// is drawn as one piece of Markdown, which has no callouts: its `[!note]` stood there as written.
+    package static func textWithCalloutTitles(_ text: String) -> String {
+        guard text.contains("[!") else { return text }
+        var fenceTracker = CodeFenceTracker()
+        return text.components(separatedBy: "\n").map { line in
+            guard !fenceTracker.isCodeLine(quotedLine: line), let callout = MarkdownQuoteSyntax.calloutHeader(in: line) else { return line }
+            // Bold in the title would end the title's own.
+            let mark = callout.title.contains("**") ? "" : "**"
+            return "> " + mark + callout.title.trimmingCharacters(in: .whitespacesAndNewlines) + mark
+        }.joined(separator: "\n")
     }
 
     /// `preparedForReadingKeepingOffsets` for a part of a note embedded in another: a heading's section or a block. A

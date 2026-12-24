@@ -7,7 +7,7 @@
  *              EmbeddedPDFViewer.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.7
  * Date: 24/12/2026
  */
 
@@ -46,6 +46,8 @@ final class EmbeddedPDFSessions {
     /// file presenter, so the embeds' own saves do not come back as external changes;
     /// `didSave` tells the workspace instead, which refreshes the index and open tabs.
     struct VaultSaving {
+        /// The vault's folder, which a copy of a PDF's edits never makes anew.
+        let vaultFolder: URL
         let writer: AtomicFileWriter
         /// Opens a file that a page of the PDF at `pdf` links to by `address` (`PDFSectionLinkActions.openNeighbour`).
         let openNeighbour: @MainActor (_ address: String, _ pdf: URL) -> Void
@@ -58,7 +60,8 @@ final class EmbeddedPDFSessions {
     /// Embeds are drawn by reading views and Live Preview widgets that have no workspace
     /// to ask, so the window's workspace registers its open vault here, by root folder.
     @ObservationIgnored private var vaultSaving: (rootPath: String, saving: VaultSaving)?
-    @ObservationIgnored private var shownSessionsByLocation: [URL: [ShownSession]] = [:]
+    /// Found by where each PDF is now: a tab's goes on at its new place after a move (`PDFSession.followFile(to:)`).
+    @ObservationIgnored private var shownSessions: [ShownSession] = []
     @ObservationIgnored private var keptSessionsByLocation: [URL: [PDFSession]] = [:]
     /// The session of the one embed annotating each PDF.
     private var annotatingSessionsByLocation: [URL: ObjectIdentifier] = [:]
@@ -82,7 +85,8 @@ final class EmbeddedPDFSessions {
     /// that vault open.
     func openSession(at location: URL) async throws -> PDFSession {
         let saving = vaultSaving(containing: location)
-        let session = try await PDFSession.open(location, writer: saving?.writer ?? AtomicFileWriter(), inkCopyTurns: inkCopyTurns)
+        let session = try await PDFSession.open(location, inVaultFolder: saving?.vaultFolder, writer: saving?.writer ?? AtomicFileWriter(),
+                                                inkCopyTurns: inkCopyTurns)
         session.didSave = saving?.didSave
         session.recordedWriting.follower = saving?.writingFollower
         session.writingGuides.place = saving?.writingGuidesPlace(location)
@@ -98,24 +102,21 @@ final class EmbeddedPDFSessions {
     /// Counts a view showing `session`: once for each, as one PDF can show on both sides of a split and stays shown
     /// while one of them goes.
     func add(_ session: PDFSession) {
-        let key = Self.key(for: session.location)
-        shownSessionsByLocation[key] = shownSessionsByLocation[key, default: []].filter { shownSession in shownSession.session != nil }
-            + [ShownSession(session: session)]
+        shownSessions = shownSessions.filter { shownSession in shownSession.session != nil } + [ShownSession(session: session)]
     }
 
     /// One view showing `session` went; it stops annotating once no view shows it.
     func remove(_ session: PDFSession) {
-        let key = Self.key(for: session.location)
-        var shownSessions = shownSessionsByLocation[key, default: []].filter { shownSession in shownSession.session != nil }
+        shownSessions.removeAll { shownSession in shownSession.session == nil }
         if let index = shownSessions.firstIndex(where: { shownSession in shownSession.session === session }) { shownSessions.remove(at: index) }
-        shownSessionsByLocation[key] = shownSessions.isEmpty ? nil : shownSessions
         if !shownSessions.contains(where: { shownSession in shownSession.session === session }) { endAnnotating(session) }
     }
 
     func otherSessions(showing location: URL, besides session: PDFSession) -> [PDFSession] {
         var others: [PDFSession] = []
-        for shownSession in shownSessionsByLocation[Self.key(for: location), default: []].compactMap(\.session)
-        where shownSession !== session && !others.contains(where: { other in other === shownSession }) {
+        let key = Self.key(for: location)
+        for shownSession in shownSessions.compactMap(\.session) where Self.key(for: shownSession.location) == key
+            && shownSession !== session && !others.contains(where: { other in other === shownSession }) {
             others.append(shownSession)
         }
         return others
@@ -140,10 +141,9 @@ final class EmbeddedPDFSessions {
     /// The sessions shown, and those kept after their closing save failed, each once.
     /// - Parameter item: Only those of this PDF, or of the PDFs inside this folder; nil for every one.
     func sessions(inside item: URL?) -> [PDFSession] {
-        let shownSessions = shownSessionsByLocation.values.flatMap { sessions in sessions.compactMap(\.session) }
         let itemPath = item.map(WorkspaceModel.comparablePath(of:))
         var sessions: [PDFSession] = []
-        for session in shownSessions + keptSessionsByLocation.values.flatMap({ keptSessions in keptSessions }) {
+        for session in shownSessions.compactMap(\.session) + keptSessionsByLocation.values.flatMap({ keptSessions in keptSessions }) {
             guard !sessions.contains(where: { other in other === session }) else { continue }
             if let itemPath {
                 let sessionPath = WorkspaceModel.comparablePath(of: session.location)

@@ -7,7 +7,7 @@
  *              ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 24/12/2026
  */
 
@@ -57,11 +57,12 @@ enum NotePresentationPaletteCommand {
 }
 
 extension ReadingConfiguration {
-    /// The vault's reading settings a presented note's slides are built with.
+    /// The reading settings of a vault that count for what is made of a note: its slides, its PDF, a section's picture.
     @MainActor
-    static func presentedSlides(usesStrictLineBreaks: Bool, preferences: GraphitePreferences) -> ReadingConfiguration {
+    static func paperAndSlides(vaultSettings: ObsidianSettings, preferences: GraphitePreferences) -> ReadingConfiguration {
         var configuration = ReadingConfiguration()
-        configuration.usesStrictLineBreaks = usesStrictLineBreaks
+        configuration.usesStrictLineBreaks = vaultSettings.usesStrictLineBreaks
+        configuration.runsFromRightToLeft = vaultSettings.runsFromRightToLeft
         configuration.colorsEnabled = preferences.isEnabled(.colors)
         configuration.paletteHexByName = preferences.colorPaletteHexByName
         return configuration

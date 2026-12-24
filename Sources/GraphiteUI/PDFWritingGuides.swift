@@ -20,6 +20,8 @@ import GraphiteCore
 final class WritingGuideStore {
     @ObservationIgnored private let defaults: UserDefaults
     private var memories: [UUID: WritingGuideMemory] = [:]
+    /// Where the PDFs open now have their guides, so that a PDF renamed or moved while it is open keeps them.
+    @ObservationIgnored private let openPlaces = NSHashTable<PDFWritingGuides.Place>.weakObjects()
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -33,7 +35,9 @@ final class WritingGuideStore {
     func guides(ofPDFAt path: VaultPath, inVault vaultIdentifier: UUID) -> PDFWritingGuides.Place {
         // Read here rather than while a view is drawn, where reading may change nothing.
         if memories[vaultIdentifier] == nil { memories[vaultIdentifier] = storedMemory(forVault: vaultIdentifier) }
-        return PDFWritingGuides.Place(store: self, vaultIdentifier: vaultIdentifier, path: path)
+        let place = PDFWritingGuides.Place(store: self, vaultIdentifier: vaultIdentifier, path: path)
+        openPlaces.add(place)
+        return place
     }
 
     fileprivate func guides(at place: PDFWritingGuides.Place) -> WritingGuides {
@@ -45,6 +49,9 @@ final class WritingGuideStore {
     }
 
     func followMove(from oldPath: VaultPath, to newPath: VaultPath, inVault vaultIdentifier: UUID) {
+        for place in openPlaces.allObjects where place.vaultIdentifier == vaultIdentifier && place.path.isInside(oldPath) {
+            place.path = (try? place.path.replacingPrefix(oldPath, with: newPath)) ?? place.path // Cannot be named there: it stays.
+        }
         change(vaultIdentifier) { memory in memory.followMove(from: oldPath, to: newPath) }
     }
 
@@ -79,10 +86,18 @@ final class WritingGuideStore {
 @MainActor @Observable
 final class PDFWritingGuides {
     /// Where the guides of a vault's PDF are remembered.
-    struct Place {
+    @MainActor
+    final class Place {
         let store: WritingGuideStore
         let vaultIdentifier: UUID
-        let path: VaultPath
+        /// Changes only as the file moves (`WritingGuideStore.followMove`).
+        fileprivate(set) var path: VaultPath
+
+        fileprivate init(store: WritingGuideStore, vaultIdentifier: UUID, path: VaultPath) {
+            self.store = store
+            self.vaultIdentifier = vaultIdentifier
+            self.path = path
+        }
     }
 
     /// Nil for a PDF outside a vault, whose guides last while it is open.

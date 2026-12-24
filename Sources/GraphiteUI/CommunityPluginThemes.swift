@@ -23,7 +23,7 @@ extension CommunityPluginHost {
         if activeThemeName != themeName { activeThemeName = themeName }
         // Obsidian gives its accent to the page as a hue, saturation and lightness, which
         // themes derive their accent colors from.
-        if let accent = Self.hueSaturationLightness(ofHex: workspace.preferences.accentHex) {
+        if let accent = Self.hueSaturationLightness(ofHex: workspace.accentHex) {
             styles["accent"] = ["hue": accent.hue, "saturation": accent.saturation, "lightness": accent.lightness]
         }
         var snippets: [[String: String]] = []

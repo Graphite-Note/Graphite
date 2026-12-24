@@ -7,13 +7,14 @@
  *              a byte-order mark off a file.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import XCTest
 import GraphiteCore
 import GraphiteIndex
+import GraphiteApple
 @testable import GraphiteUI
 import GraphiteTestSupport
 
@@ -57,6 +58,51 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
     }
 
+    /// Adds the line as the shortcut does, with `vault` as the vault opened last.
+    private func addByShortcut(_ text: String, to vault: URL, openNotes: OpenNoteFiles, date: Date) async throws -> TodaysNoteShortcut.Outcome {
+        let suiteName = "WorkspaceOpenNoteWritesTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        var vaults = VaultList()
+        vaults.recordOpening(name: "Study", location: try VaultLocator.location(forPickedFolder: vault), path: vault.path, at: .now)
+        defaults.set(try JSONEncoder().encode(vaults), forKey: "GraphiteKnownVaults")
+        return try await TodaysNoteShortcut.add(text, defaults: defaults, openNotes: openNotes, date: date)
+    }
+
+    /// The line is in the open note only, and the shortcut said it was added and nothing more.
+    func testTheShortcutSaysThatTheOpenNoteCouldNotBeSaved() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["2026-11-01.md": "# Day\n"])
+        try await testBed.open("2026-11-01.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: vault.path)
+        defer { XCTAssertNoThrow(try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: vault.path)) }
+
+        let outcome = try await addByShortcut("Milk", to: vault, openNotes: workspace.processServices.openNotes, date: try noon(of: 1))
+
+        XCTAssertTrue(note.text.hasSuffix(" Milk\n"), note.text)
+        XCTAssertNotNil(note.errorMessage)
+        XCTAssertFalse(outcome.isSaved)
+        XCTAssertEqual(outcome.confirmation(adding: "Milk"),
+                       "Added “Milk” to 2026-11-01 in Study. Graphite could not save the note yet. Open it to see why.")
+    }
+
+    /// The shortcut wrote the file under the note, and the words just typed became a question about two versions.
+    func testTheShortcutsLineGoesIntoTodaysNoteThatIsOpen() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["2026-11-01.md": "# Day\n"])
+        try await testBed.open("2026-11-01.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        note.text = "# Day\nTyped just now"
+
+        let outcome = try await addByShortcut("Call the library", to: vault, openNotes: workspace.processServices.openNotes, date: try noon(of: 1))
+
+        XCTAssertEqual(outcome, TodaysNoteShortcut.Outcome(vaultName: "Study", noteName: "2026-11-01"))
+        XCTAssertTrue(note.text.hasPrefix("# Day\nTyped just now\n- "), note.text)
+        XCTAssertTrue(note.text.hasSuffix(" Call the library\n"), note.text)
+        XCTAssertEqual(try testBed.text(of: "2026-11-01.md", in: vault), note.text)
+        await note.checkExternalChange()
+        try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
+    }
+
     func testDailyNotePressedTwiceOpensTheNoteWithoutAConflict() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: [:])
         let date = try noon(of: 1)
@@ -95,6 +141,26 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         XCTAssertEqual(try testBed.text(of: "Other.md", in: vault), "I wrote [[Target]] here.\n")
     }
 
+    /// The note beside took the cursor to the new link or `^id`, away from the words last written there.
+    func testALinkMadeInTheNoteBesideLeavesItsCursorWhereItIs() async throws {
+        let otherText = "I wrote Target here.\n\nWords being written.\n"
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Other.md": otherText, "Target.md": "Text\n"])
+        try await testBed.open("Other.md", in: workspace)
+        let otherNote = try XCTUnwrap(workspace.markdownSession)
+        otherNote.selection = (otherText as NSString).range(of: "being")
+        try await testBed.open("Target.md", in: workspace, placement: .newTab)
+
+        let match = SearchMatch(excerpt: "I wrote Target here.", highlightedRanges: [8..<14], location: 8, length: 6)
+        let isLinked = await workspace.linkMention(match, in: otherNote.path, to: try VaultPath("Target.md"))
+        XCTAssertTrue(isLinked)
+        XCTAssertEqual((otherNote.text as NSString).substring(with: otherNote.selection), "being")
+
+        let block = try XCTUnwrap(NoteBlocks.blocks(in: otherNote.text).first)
+        try await workspace.addBlockIdentifier(NoteBlocks.addingIdentifier("abc123", to: block, in: otherNote.text), to: otherNote.path,
+                                               expectingText: otherNote.text)
+        XCTAssertEqual((otherNote.text as NSString).substring(with: otherNote.selection), "being")
+    }
+
     // MARK: Bases
 
     func testAPropertySetFromABaseTakesInWhatWasJustTypedInTheNote() async throws {
@@ -114,6 +180,48 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
 
         XCTAssertFalse(note.hasExternalConflict)
         XCTAssertEqual(note.text, "---\nrating: 5\n---\nText\nTyped just now.\n")
+        try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
+    }
+
+    /// The words typed while the base wrote the file stood against Graphite's own version, and the note asked which to keep.
+    func testWordsTypedWhileABaseWritesTheNoteStayWithItsChange() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Dune.md": "---\nrating: 4\n---\nText\n"])
+        try await testBed.open("Dune.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        let saveOpenNote = try XCTUnwrap(workspace.baseNoteServices?.saveOpenNote)
+        var takingInChange: Task<Void, Never>?
+        let model = BaseDocumentModel(source: .inline("views:\n  - type: table\n    name: Table\n"), contextPath: try VaultPath("Books.base"),
+                                      store: try XCTUnwrap(workspace.store), index: try XCTUnwrap(workspace.index),
+                                      didSaveFile: { path in takingInChange = workspace.filesSavedOutsideEditors([path]) })
+        model.saveOpenNote = { path in
+            await saveOpenNote(path)
+            note.text += "Typed meanwhile.\n"
+        }
+
+        let isSet = await model.setProperty(.note("rating"), of: note.path, to: .number(5))
+        XCTAssertTrue(isSet, model.actionErrorMessage ?? "")
+        await takingInChange?.value
+
+        XCTAssertFalse(note.hasExternalConflict)
+        XCTAssertEqual(note.text, "---\nrating: 5\n---\nText\nTyped meanwhile.\n")
+        try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
+    }
+
+    /// The base told the window of a note at the old place, where no tab was any more.
+    func testANoteABaseWroteJustBeforeItsFileMovedShowsTheChange() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Dune.md": "---\nrating: 4\n---\nText\n"])
+        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await testBed.open("Dune.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession), store = try XCTUnwrap(workspace.store)
+        let oldPath = note.path
+        let snapshot = try await store.read(oldPath, maximumBytes: MarkdownSession.maximumEditableBytes)
+        _ = try await store.save(Data("---\nrating: 5\n---\nText\n".utf8), at: oldPath, expecting: .revision(snapshot.revision))
+
+        await workspace.rename(oldPath, to: "Dune Messiah")
+        await workspace.filesSavedOutsideEditors([oldPath]).value
+
+        XCTAssertEqual(note.path.rawValue, "Dune Messiah.md")
+        XCTAssertEqual(note.text, "---\nrating: 5\n---\nText\n")
         try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
     }
 
@@ -145,6 +253,30 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         XCTAssertEqual(try testBed.text(of: "Reading list.md", in: home), "---\nrating: 3\n---\nHome\n")
         XCTAssertEqual(try testBed.text(of: "First.md", in: university), "---\nscore: 1\n---\nText\n")
         XCTAssertEqual(try testBed.text(of: "Reading list.md", in: university), "---\nscore: 2\n---\nUniversity\n")
+    }
+
+    /// A tab that had read the note just before the rename wrote it went on with the old name, and its next save was a question.
+    func testANoteBeingOpenedAsItsPropertyIsRenamedShowsTheNewName() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["First.md": "---\nrating: 1\n---\nText\n"])
+        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        let store = try XCTUnwrap(workspace.store), path = try VaultPath("First.md")
+        let snapshotOfTheTab = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
+        let readStarted = expectation(description: "The rename is reading the note")
+        readStarted.assertForOverFulfill = false
+        let presenter = PausingNotePresenter(location: vault.appendingPathComponent("First.md"), readStarted: readStarted)
+        NSFileCoordinator.addFilePresenter(presenter)
+        defer { presenter.resumeRead(); NSFileCoordinator.removeFilePresenter(presenter) }
+
+        let renaming = Task { await workspace.renameProperty("rating", to: "score") }
+        await fulfillment(of: [readStarted], timeout: 5)
+        // The session a tab makes as it opens the note, from the file read before the rename.
+        let note = try MarkdownSession(path: path, snapshot: snapshotOfTheTab, store: store, openNotes: workspace.processServices.openNotes) { _ in }
+        for _ in 0..<8 { presenter.resumeRead() } // It is read again once it is written, and as it is saved.
+        await renaming.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(note.text, "---\nscore: 1\n---\nText\n")
+        try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
     }
 
     /// The property was renamed in every note without its choices, so a Status lost its groups, colours and order.
@@ -214,6 +346,127 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         let text = try String(contentsOf: vault.appendingPathComponent("Journal/Log.md"), encoding: .utf8)
         XCTAssertEqual(text, "---\nstatus: open\n---\nSecond\n\nFirst")
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Log.md").path), "No second note.")
+    }
+
+    #if os(macOS)
+    /// The link's text replaced the whole note's with the cursor at its end, where the person's next words went.
+    func testALinkThatAddsTextToTheNoteBeingTypedInLeavesTheCursorWhereItIs() async throws {
+        let text = "# Tasks\n- one\n\n# Ideas\nFirst here.\n\nLast.\n"
+        for (options, expected) in [("append=true", "# Tasks\n- one\n\n# Ideas\nFirst typed more here.\n\nLast.\nAdded"),
+                                    ("append=true&heading=Tasks", "# Tasks\n- one\nAdded\n\n# Ideas\nFirst typed more here.\n\nLast.\n")] {
+            let (workspace, _) = try await testBed.openedWorkspace(files: ["Log.md": text])
+            try await testBed.open("Log.md", in: workspace)
+            let note = try XCTUnwrap(workspace.markdownSession)
+            let fixture = try MacMarkdownEditorFixture(showing: note)
+            defer { fixture.tearDown() }
+            note.isEditorAttached = true
+            fixture.textView.setSelectedRange(NSRange(location: (text as NSString).range(of: "here").location, length: 0))
+            fixture.textView.insertText("typed ", replacementRange: fixture.textView.selectedRange())
+            // A command the editor has not made yet must not make it lose the link's text.
+            note.request(EditorInsertion(text: "more ", range: note.selection))
+            await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&content=Added&silent=true&" + options)))
+            _ = fixture.coordinator.applyPendingInsertions(to: fixture.textView)
+            XCTAssertNil(workspace.errorMessage)
+            XCTAssertEqual(fixture.textView.string, expected)
+            XCTAssertEqual(fixture.textView.selectedRange(), NSRange(location: (expected as NSString).range(of: "here").location, length: 0))
+        }
+    }
+
+    /// The note has a Japanese word, or an accent, only once it is finished: a link's text landed that many letters
+    /// before its place ("LastAdded."), and in another window the word asked about two versions.
+    func testALinkThatComesWhileAWordIsComposedAddsItsTextWhereItBelongs() async throws {
+        let text = "# Tasks\n- one\n\n# Ideas\nFirst here.\n\nLast.\n"
+        for isInAnotherWindow in [false, true] {
+            let vault = try testBed.makeVault(files: ["Log.md": text])
+            let services = try testBed.isolatedDevice().makeServices()
+            let workspace = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+            let window = isInAnotherWindow ? WorkspaceModel(processServices: services, clock: LiveApplicationClock()) : workspace
+            try await workspace.openFolderAsVault(vault)
+            if isInAnotherWindow { try await window.openFolderAsVault(vault) }
+            try await testBed.open("Log.md", in: window)
+            let note = try XCTUnwrap(window.markdownSession)
+            let fixture = try MacMarkdownEditorFixture(showing: note)
+            defer { fixture.tearDown() }
+            note.isEditorAttached = true
+            let selectedText = NSRange(location: NSNotFound, length: 0)
+            fixture.textView.setSelectedRange(NSRange(location: (text as NSString).range(of: "here").location, length: 0))
+            fixture.textView.setMarkedText("にほ", selectedRange: NSRange(location: 2, length: 0), replacementRange: selectedText)
+
+            await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&content=Added&silent=true&append=true")))
+            _ = fixture.coordinator.applyPendingInsertions(to: fixture.textView)
+            fixture.textView.insertText("ん ", replacementRange: selectedText)
+            try await note.save()
+
+            XCTAssertNil(workspace.errorMessage)
+            XCTAssertEqual(fixture.textView.string, "# Tasks\n- one\n\n# Ideas\nFirst にほん here.\n\nLast.\nAdded")
+            XCTAssertEqual(try testBed.text(of: "Log.md", in: vault), fixture.textView.string)
+        }
+    }
+
+    /// A line captured, a reminder ticked, or a plugin's change comes by itself too, made for the text without the word.
+    func testAnEditFromElsewhereGoesPastTheWordBeingComposed() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Log.md": "Words here.\n- [ ] Call\n"])
+        try await testBed.open("Log.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        let fixture = try MacMarkdownEditorFixture(showing: note)
+        defer { fixture.tearDown() }
+        note.isEditorAttached = true
+        fixture.textView.setSelectedRange(NSRange(location: 6, length: 4))
+        fixture.textView.setMarkedText("にほ", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        let box = (note.text as NSString).range(of: "[ ]")
+        note.apply(MarkdownTextEdit(range: box, replacement: "[x]", selectionAfter: note.selection))
+        note.addCapturedLine("- Milk")
+        _ = fixture.coordinator.applyPendingInsertions(to: fixture.textView)
+
+        XCTAssertEqual(fixture.textView.string, "Words にほ.\n- [x] Call\n- Milk\n")
+        XCTAssertEqual(fixture.textView.selectedRange(), NSRange(location: 8, length: 0))
+    }
+    #endif
+
+    /// The other window learned of the link's text a moment later, and a word typed until then asked about two versions.
+    func testTheNextWordInAnotherWindowIsTypedInTheTextWithTheLinksWords() async throws {
+        let vault = try testBed.makeVault(files: ["Log.md": "First\n"])
+        let services = try testBed.isolatedDevice().makeServices()
+        let workspace = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+        let otherWindow = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+        try await workspace.openFolderAsVault(vault)
+        try await otherWindow.openFolderAsVault(vault)
+        try await testBed.open("Log.md", in: otherWindow)
+        let note = try XCTUnwrap(otherWindow.markdownSession)
+
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Log&content=Added&silent=true&append=true")))
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(note.text, "First\nAdded")
+        try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
+    }
+
+    /// Graphite in the background, with the note open, hears nothing of another device: the line was added to the old text,
+    /// and the note asked about two versions.
+    func testALineAddedAfterAnotherDeviceChangedTheOpenNoteGoesUnderItsText() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["2026-11-01.md": "# Day\n"])
+        workspace.setCorePluginEnabled(.dailyNotes, true)
+        try await testBed.open("2026-11-01.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession), date = try noon(of: 1)
+        let fileOfNote = vault.appendingPathComponent("2026-11-01.md")
+        func writeOnAnotherDevice(_ line: String) throws { try (note.text + line + "\n").write(to: fileOfNote, atomically: true, encoding: .utf8) }
+
+        try writeOnAnotherDevice("From the iPad")
+        await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=2026-11-01&content=Linked%0A&silent=true&append=true")))
+        XCTAssertEqual(note.text, "# Day\nFrom the iPad\nLinked\n")
+        try writeOnAnotherDevice("From the iPad again")
+        let isCaptured = await workspace.captureIntoTodaysNote("Captured", on: date)
+        XCTAssertTrue(isCaptured)
+        try writeOnAnotherDevice("From the iPad at last")
+        let outcome = try await addByShortcut("Called", to: vault, openNotes: workspace.processServices.openNotes, date: date)
+
+        XCTAssertTrue(outcome.isSaved)
+        XCTAssertFalse(note.hasExternalConflict)
+        XCTAssertNil(workspace.errorMessage)
+        let endings = note.text.split(separator: "\n").map { line in line.split(separator: " ").last.map(String.init) ?? "" }
+        XCTAssertEqual(endings, ["Day", "iPad", "Linked", "again", "Captured", "last", "Called"], note.text)
+        XCTAssertEqual(try testBed.text(of: "2026-11-01.md", in: vault), note.text)
     }
 
     /// The clipboard is read only for a note the link makes; Obsidian leaves a note alone without a text.
@@ -411,6 +664,24 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
             XCTAssertEqual(note.text, restoredText)
             try await assertTypingGoesOnWithoutConflict(in: note, vault: vault)
         }
+    }
+
+    /// The copies move with a renamed note, and a list of them shown before still names the old places: the person was told of
+    /// a file "1798058545248.md" that couldn't be opened.
+    func testRestoringAVersionListedBeforeTheNoteWasRenamedSaysWhereTheVersionsAre() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Log.md": "Now."])
+        let path = try VaultPath("Log.md"), fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        try fileRecovery.takeSnapshot(of: "Earlier.", for: path, minimumInterval: 0)
+        let snapshot = try XCTUnwrap(try fileRecovery.snapshots(for: path).first)
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        await workspace.rename(path, to: "Diary")
+        await workspace.latestRecoveryWork?.value
+
+        await workspace.restore(snapshot, of: path)
+
+        XCTAssertEqual(workspace.errorMessage, FileRecoveryRestoreError.versionNoLongerKept(noteName: "Log.md").errorDescription)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Log.md").path))
+        XCTAssertEqual(try testBed.text(of: "Diary.md", in: vault), "Now.")
     }
 
     /// What was typed after the deletion is kept as a copy, and does not stand in the restored note's way.

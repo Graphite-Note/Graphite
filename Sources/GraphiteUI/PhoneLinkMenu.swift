@@ -6,8 +6,8 @@
  *              ⌘-tap does with a keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -59,7 +59,7 @@ final class PhoneLinkMenu: NSObject, UIGestureRecognizerDelegate, @preconcurrenc
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let pressedLink else { return nil }
         return UIMenu(children: LinkMenuEntry.entries(offersOtherSide: false).map { entry in
-            UIAction(title: entry.title, image: UIImage(systemName: entry.systemImage)) { [open] _ in
+            UIAction(title: entry.title(otherSideTitle: ""), image: UIImage(systemName: entry.systemImage)) { [open] _ in
                 open(pressedLink.target, pressedLink.isWiki, entry.placement)
             }
         })

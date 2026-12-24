@@ -5,7 +5,7 @@
  * Description: Bookmarks of the workspace: reading, changing and opening them.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 23/12/2026
  */
 
@@ -73,9 +73,11 @@ extension WorkspaceModel {
         }
     }
 
+    /// Removes a bookmark. A group goes with all the bookmarks in it, so its removal can be taken back.
     func removeBookmark(_ bookmark: Bookmark) async {
-        let id = bookmark.id
+        let id = bookmark.id, place = bookmarks.place(of: id)
         await updateBookmarks { bookmarks in bookmarks.remove(id: id) }
+        if let place, !bookmark.children.isEmpty, bookmarks.place(of: id) == nil { fileUndo.present(.bookmarkGroupRemoval(bookmark, place: place)) }
     }
 
     func renameBookmark(_ bookmark: Bookmark, to title: String) async {

@@ -9,8 +9,8 @@
  *              offers Show on Map in the button's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -58,6 +58,7 @@ struct PropertyPlacePickButton: View {
                             commit(NotePlaceEditing.value(for: place, replacing: property.value, declaredType: declaredType))
                         }
                         .presentationCompactAdaptation(.sheet)
+                        .laidOutAsAPanel()
                     }
                     .padding(.leading, 6)
             } else {

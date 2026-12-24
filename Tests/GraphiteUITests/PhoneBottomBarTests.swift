@@ -5,7 +5,7 @@
  * Description: The iPhone's bottom bar: when a scroll hides it and brings it back, and the back button's history menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -165,7 +165,6 @@ final class PhoneBottomBarTests: XCTestCase {
         let merged = TabOverviewSection.sections(of: layout, matching: "", title: title, mergesSides: true)
         XCTAssertEqual(merged.map(\.title), [nil])
         XCTAssertEqual(merged.first?.tabs.map(title), ["Recipes.md", "Pasta.md"])
-        XCTAssertEqual(merged.first?.tabCount, 2)
         XCTAssertEqual(TabOverviewSection.sections(of: layout, matching: "past", title: title, mergesSides: true).first?.tabs.map(title), ["Pasta.md"])
     }
 

@@ -7,8 +7,8 @@
  *              newer file, and quitting is not refused for good.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -323,6 +323,24 @@ final class UnsavedDocumentDraftTests: XCTestCase {
 
     // MARK: Files that moved or went
 
+    /// Undone, and the tab closed or another note opened in it before the next autosave.
+    func testUndoingWhatCouldNotBeSavedAndLeavingTheNoteClearsTheDraft() async throws {
+        let vault = try makeVault(["Lecture.md": "saved", "Other.md": "other"])
+        let (window, note) = try await window(showing: "Lecture.md", in: vault)
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        note.text = "typed"
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("Lecture.md"))
+        try? await note.save() // Refused: the file is gone.
+        let keptDrafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(keptDrafts.map(\.contents), [Data("typed".utf8)])
+
+        note.text = "saved"
+        window.removeTabDocuments([window.layout.activeTab.id])
+
+        let draftsAfterLeaving = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertTrue(draftsAfterLeaving.isEmpty, "It came back at the next start as text that could not be saved.")
+    }
+
     /// The note is gone when the app comes back: the draft becomes a copy where it was, with
     /// its folder made again, and the person is told.
     func testADraftOfAGoneNoteBecomesACopyInItsFolder() async throws {
@@ -371,12 +389,11 @@ final class UnsavedDocumentDraftTests: XCTestCase {
 
     func testDeletingANoteForgetsItsDraftAndKeepsItsTextInFileRecovery() async throws {
         let vault = try makeVault(["Lecture.md": "saved", "Other.md": ""])
-        let (window, note) = try await window(showing: "Lecture.md", in: vault)
+        let (window, _) = try await window(showing: "Other.md", in: vault)
         window.preferences.setEnabled(.fileRecovery, true)
-        note.text = "typed"
-        _ = await window.keepUnsavedTextInDrafts()
         let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
         let path = try VaultPath("Lecture.md")
+        try await keepDraft("typed", of: path, in: vault, vaultIdentifier: vaultIdentifier)
         await window.forgetDrafts(inside: path)
         let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
         XCTAssertEqual(drafts, [])
@@ -546,6 +563,25 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertFalse(canvas.hasUnsavedChanges, "The second try reached the file.")
     }
 
+    // MARK: A deleted file
+
+    /// What was typed while a note was being deleted stays in its tab. The deletion took its draft away, so quitting then
+    /// lost it without a word.
+    func testDeletingAFileKeepsTheDraftOfANoteStillOpenWithUnsavedText() async throws {
+        let vault = try makeVault(["Folder/Lecture.md": "saved", "Folder/Closed.md": "saved"])
+        let (window, note) = try await window(showing: "Folder/Lecture.md", in: vault)
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        try await keepDraft("draft", of: try VaultPath("Folder/Closed.md"), in: vault, vaultIdentifier: vaultIdentifier)
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("Folder"))
+        note.text = "typed"
+        do { try await note.save(); XCTFail("The file is gone.") } catch {}
+
+        await window.forgetDrafts(inside: try VaultPath("Folder"))
+
+        let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(drafts.map(\.contents), [Data("typed".utf8)])
+    }
+
     // MARK: Conflict ending by itself (HUNT-097)
 
     func testTheConflictEndsAndTheTextIsSavedWhenTheFileGoesBackToItsVersion() async throws {
@@ -615,6 +651,14 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         await window.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: nil)
         await window.open(try VaultPath(relativePath))
         return (window, try XCTUnwrap(window.tabDocuments.values.compactMap(\.markdownSession).first))
+    }
+
+    /// A draft of a note that no tab shows, made over the file as it is.
+    private func keepDraft(_ text: String, of path: VaultPath, in vault: URL, vaultIdentifier: UUID) async throws {
+        let revision = try await VaultStore(root: vault).read(path).revision
+        let draft = UnsavedDocumentDraft(path: path, contents: Data(text.utf8), baseRevision: revision, date: Date())
+        let isKept = await processServices.unsavedDrafts.keep(draft, inVault: vaultIdentifier)
+        XCTAssertTrue(isKept)
     }
 
     private func text(of relativePath: String, in vault: URL) throws -> String {

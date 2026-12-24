@@ -120,7 +120,7 @@ private struct PDFPaneContent: View {
         self.linkActions = linkActions
         self.isRecording = isRecording
         self.resolveConflict = resolveConflict
-        _commands = State(initialValue: PDFPageCommands(session: session))
+        _commands = State(initialValue: PDFPageCommands(session: session, viewer: viewer))
         #if os(macOS)
         _textFinder = State(initialValue: MacPDFTextFinder(document: session.document, turns: session.searchTurns, view: { [weak session, weak viewer] in
             // This side's view: with the PDF on both sides of a split, the session's is that of the side last used.
@@ -604,6 +604,8 @@ struct PDFPageJumpField: View {
 @MainActor @Observable
 final class PDFPageCommands {
     let session: PDFSession
+    /// The side the commands are used on, whose view takes the keyboard; nil for the session's viewer in use.
+    private let viewer: PDFSessionViewer?
     var pagesPendingDeletion: [Int] = []
     var isConfirmingDeletion = false
     var isConfirmingStructureRewrite = false
@@ -621,7 +623,18 @@ final class PDFPageCommands {
     /// Pages the last Change Template made larger to hold their writing.
     var grownPagesReport: PDFGrownPagesReport?
 
-    init(session: PDFSession) { self.session = session }
+    init(session: PDFSession, viewer: PDFSessionViewer? = nil) {
+        self.session = session
+        self.viewer = viewer
+    }
+
+    /// Undo goes to what has the keyboard: after a page changed from the pages' menu, a note typed in on the other side
+    /// of the split would lose its last words instead of the PDF its change.
+    private func takeKeyboardForUndo() {
+        #if os(macOS)
+        ((viewer ?? session.viewerInUse).view as? GraphiteMacPDFView)?.takeKeyboard()
+        #endif
+    }
 
     var structureRewriteMessage: String {
         let entries = session.structureEntriesLostByPageChanges
@@ -665,6 +678,7 @@ final class PDFPageCommands {
     }
 
     func rotate(pages pageIndices: [Int], clockwise: Bool) {
+        takeKeyboardForUndo()
         perform(session) { try session.rotatePages(pageIndices, clockwise: clockwise) }
     }
 
@@ -708,7 +722,7 @@ final class PDFPageCommands {
     }
 
     func removeOutlineEntry(_ entry: PDFOutlineEntry) {
-        changingPageStructure { [session] in perform(session) { try session.apply(.removeOutlineItem(path: entry.path)) } }
+        changingPageStructure { [session] in perform(session) { try session.removeOutlineEntry(entry) } }
     }
 
     func export(pages pageIndices: [Int]) {
@@ -754,6 +768,7 @@ final class PDFPageCommands {
         session.acceptsStructureRewrite = true
         let action = structureChangeAwaitingConfirmation
         structureChangeAwaitingConfirmation = nil
+        takeKeyboardForUndo()
         action?()
     }
 
@@ -765,6 +780,7 @@ final class PDFPageCommands {
     /// document settings from the file.
     func changingPageStructure(_ action: @escaping () -> Void) {
         guard !session.structureEntriesLostByPageChanges.isEmpty, !session.acceptsStructureRewrite else {
+            takeKeyboardForUndo()
             action()
             return
         }
@@ -930,7 +946,7 @@ private struct PDFPageSubtitle: ViewModifier {
     let isShown: Bool
 
     func body(content: Content) -> some View {
-        content.navigationSubtitle(Text(isShown ? "Page \(viewer.pageIndex + 1) of \(session.pageCount)" : ""))
+        content.documentSubtitle(isShown ? "Page \(viewer.pageIndex + 1) of \(session.pageCount)" : "")
     }
 }
 

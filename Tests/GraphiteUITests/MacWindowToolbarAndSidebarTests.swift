@@ -7,8 +7,8 @@
  *              width that sets the window's.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 14/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -102,6 +102,65 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
             return window.subtitle.contains("2 words")
         }
         XCTAssertEqual(workspace.selection?.rawValue, "Renamed.md", "The window shows “\(window.title)” and “\(window.subtitle)”.")
+    }
+
+    /// With two notes side by side the window showed no word count at all: the note out of focus gave an empty one.
+    func testTheWordCountOfTheNoteInFocusShowsBesideAnotherNote() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacWordCountBesideANote", for: self).root
+        try Data("Two words\n".utf8).write(to: vault.appendingPathComponent("Two.md"))
+        try Data("These are four words\n".utf8).write(to: vault.appendingPathComponent("Four.md"))
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let workspace = device.makeWorkspace()
+        workspace.preferences.library.presentation = .list
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Two.md"), placement: .currentTab)
+        let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
+        func waitForCount(_ count: String) async throws {
+            try await waitUntil("the window shows \(count)") {
+                window.layoutIfNeeded()
+                return window.subtitle.contains(count)
+            }
+        }
+        try await waitForCount("2 words")
+        let firstTab = workspace.layout.activeTab.id
+
+        workspace.splitRight()
+        await workspace.open(try VaultPath("Four.md"), placement: .currentTab)
+        try await waitForCount("4 words")
+        workspace.activateTab(firstTab)
+        try await waitForCount("2 words")
+    }
+
+    /// Over the graph, an empty tab or no tab at all, the window and the Window menu went on naming the note shown before.
+    func testTheWindowNamesTheViewOrTheVaultWhenItShowsNoFile() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacWindowTitle", for: self).root
+        try Data("Two words\n".utf8).write(to: vault.appendingPathComponent("Note.md"))
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let workspace = device.makeWorkspace()
+        workspace.preferences.library.presentation = .list
+        try await workspace.openFolderAsVault(vault)
+        let note = try VaultPath("Note.md")
+        await workspace.open(note, placement: .currentTab)
+        let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
+        func waitForTitle(_ title: String) async throws {
+            try await waitUntil("the window is called \(title)") {
+                window.layoutIfNeeded()
+                return window.title == title
+            }
+        }
+        try await waitForTitle("Note")
+
+        workspace.openNewTab()
+        try await waitForTitle(vault.lastPathComponent)
+
+        await workspace.open(note, placement: .currentTab)
+        try await waitForTitle("Note")
+        workspace.showGraph()
+        try await waitForTitle("Graph View")
+        XCTAssertNil(workspace.selection, "The graph is in front of no file.")
+
+        await workspace.open(note, placement: .newTab)
+        try await waitForTitle("Note")
     }
 
     /// Seen 2026-12-14: an empty tab's More drew a ▾ beside its symbol, where the note's, the PDF's and the canvas's draw

@@ -531,9 +531,9 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
         let directory = try makeDirectory("DarkMenu")
         let (workspace, session) = try await pdfWorkspace(in: directory)
         // A dark blue accent, as the vault of the report had; it is the vault's, so nothing is stored on the device.
-        let previousVaultAccentHex = workspace.preferences.vaultAccentHex
-        workspace.preferences.vaultAccentHex = "#1E3A8A"
-        defer { workspace.preferences.vaultAccentHex = previousVaultAccentHex }
+        let previousVaultAccentHex = workspace.vaultAccentHex
+        workspace.vaultAccentHex = "#1E3A8A"
+        defer { workspace.vaultAccentHex = previousVaultAccentHex }
         let windowScene = try scene
         let size = CGSize(width: 834, height: 1194)
         let (window, _) = try host(workspace, size: size, horizontalSizeClass: .regular)
@@ -545,7 +545,7 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
             (view as? UIImageView)?.image?.description.contains("ellipsis") == true || view.subviews.contains(where: showsMore)
         }
         let bar = try XCTUnwrap(descendants(of: window, matching: UINavigationBar.self).first { bar in !bar.isHidden && showsMore(bar) })
-        let accent = try XCTUnwrap(UIColor.graphiteAccent(hex: workspace.preferences.accentHex))
+        let accent = try XCTUnwrap(UIColor.graphiteAccent(hex: workspace.accentHex))
         // The menu's material in dark appearance, about this gray; 3 to 1 is what a graphic needs to be made out (WCAG 1.4.11).
         let platter = UIColor(white: 0.17, alpha: 1)
         XCTAssertGreaterThan(darkContrast(of: try XCTUnwrap(bar.tintColor), against: accent), 1.1, "The bar does not take the accent, whose icons were dark blue on the dark menu.")

@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.103
+ * Version: 0.104
  * Date: 24/12/2026
  */
 
@@ -127,6 +127,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         textView.usesReadableLineLength = configuration.usesReadableLineLength
         // The reading view's column at this text size, plus the text container's padding on each side.
         textView.readableColumnWidth = configuration.readableColumnWidth
+        textView.runsFromRightToLeft = configuration.runsFromRightToLeft
         textView.inlineTitle = configuration.shownInlineTitle
         // The text and the saved cursor go in before the delegate: setting the text places
         // the cursor at its end, which the delegate would otherwise record as the note's.
@@ -218,6 +219,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         textView.usesReadableLineLength = configuration.usesReadableLineLength
         // The reading view's column at this text size, plus the text container's padding on each side.
         textView.readableColumnWidth = configuration.readableColumnWidth
+        textView.runsFromRightToLeft = configuration.runsFromRightToLeft
         textView.inlineTitle = configuration.shownInlineTitle
         coordinator.updateTitleAddRow(of: textView, additions: noteAdditions)
         coordinator.updateInlineTitleEditing(of: textView, renaming: inlineTitleRenaming)
@@ -725,7 +727,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// text even while an IME composes, so they never describe older text; styling waits
         /// for the composition to end, because it would disturb the marked text.
         private func settleTextChange(in textView: UITextView) {
-            if textState.cachesDescribeOldText { rebuildBlocks(in: textView) }
+            if textState.cachesDescribeOldText {
+                if textView.markedTextRange == nil {
+                    foldTracking.recordEditMadeWithoutAsking(textState.editSinceBlockScan, newSource: currentSource(of: textView),
+                                                             foldedKeys: session.foldedKeys)
+                }
+                rebuildBlocks(in: textView)
+            }
             guard textView.markedTextRange == nil else { return }
             // A fold that moved to an edited line, or whose hidden text changed, restyles the
             // whole note rather than leaving the old section's lines hidden.
@@ -1307,8 +1315,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // The folds are carried from before a composition started: during one, the
             // foldable regions already follow the marked text.
             if textView.markedTextRange == nil {
-                foldTracking.recordEditAboutToBeMade(at: range.location, textLength: textView.textStorage.length,
-                                                     foldedKeys: session.foldedKeys, followsFolds: !isMovingLines)
+                foldTracking.recordEditAboutToBeMade(at: range.location, textLength: textView.textStorage.length, foldedKeys: session.foldedKeys,
+                                                     followsFolds: !isMovingLines, rangeOfHistoryChange: isHistoryChange ? range : nil)
             }
             return true
         }
@@ -1381,6 +1389,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 return
             }
             placedColumnWidth = width
+            styling.wrappedLineIndentation.followColumnWidth(of: textView.textLayoutManager)
             placementAfterWidthChange?.cancel()
             let placement = DispatchWorkItem { [weak self, weak textView] in
                 guard let self, let textView else { return }
@@ -1861,7 +1870,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// cursor out of what is hidden. Restyling the whole note, for many folds at once,
         /// re-estimates TextKit's layout, so the view goes back to the line it showed.
         func applyFolds(in textView: UITextView) {
-            if !textState.cachesDescribeOldText, let changedSections = foldTracking.sectionsChangingFold(to: session.foldedKeys) {
+            if !textState.cachesDescribeOldText, let changedSections = foldTracking.sectionsChangingFold(
+                to: session.foldedKeys, blockRanges: textState.blockEntries.map(\.range)) {
                 appliedFoldedKeys = session.foldedKeys
                 for section in changedSections { restyle(section, in: textView) }
             } else {
@@ -2069,6 +2079,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     guard let self, let textView else { return nil }
                     return noteLinkPressed(at: point, in: textView)
                 }, open: { [weak self] target, isWiki, placement in self?.followLink(target, isWiki, placement: placement) },
+                   otherSideTitle: { [weak self] in self?.actions.otherSideTitle() ?? "" },
                    preview: { [weak self] pressed in self?.linkMenuPreview(for: pressed) })
             }
         }

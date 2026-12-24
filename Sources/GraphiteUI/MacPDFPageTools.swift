@@ -6,8 +6,8 @@
  *              the pointer from PDFKit through a surface over the view while one of them is chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -221,7 +221,7 @@ final class MacPDFPageTools {
 
     func menu(for event: NSEvent) -> NSMenu? {
         guard let view else { return nil }
-        (view as? GraphiteMacPDFView)?.focusSide?()
+        (view as? GraphiteMacPDFView)?.takeKeyboard()
         defer { updateArrangeableSelection() }
         let viewPoint = view.convert(event.locationInWindow, from: nil)
         switch tool {

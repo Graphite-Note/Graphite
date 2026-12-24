@@ -7,7 +7,7 @@
  *              keys and the corner controls that move, choose the Pencil's tool and end.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.10
  * Date: 24/12/2026
  */
 
@@ -77,8 +77,8 @@ struct PresentedSlide: View {
     #endif
 
     var body: some View {
-        NoteSlideView(content: content, root: presentation.root, canvasShape: canvasShape, slideIndex: presentation.position.index,
-                      part: presentation.shownPart,
+        NoteSlideView(content: content, root: presentation.root, runsFromRightToLeft: presentation.runsFromRightToLeft,
+                      canvasShape: canvasShape, slideIndex: presentation.position.index, part: presentation.shownPart,
                       recordParts: { [presentation, slideIndex = presentation.position.index] parts in presentation.record(parts, ofSlideAt: slideIndex) })
             #if canImport(UIKit)
             .overlay {
@@ -222,7 +222,8 @@ private struct PresenterSlideFrame: View {
             if isTouched {
                 PresentedSlide(presentation: presentation, content: content)
             } else {
-                NoteSlideView(content: content, root: presentation.root)
+                NoteSlideView(content: content, root: presentation.root, runsFromRightToLeft: presentation.runsFromRightToLeft,
+                              slideIndex: presentation.position.index + 1)
             }
         }
         .aspectRatio(NotePresentation.canvasSize.width / NotePresentation.canvasSize.height, contentMode: .fit)

@@ -6,8 +6,8 @@
  *              between the pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 22/12/2026
+ * Version: 0.16
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -150,7 +150,14 @@ struct PDFPagesSidebar: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .contextMenu {
             // A protected PDF is shown without changes, so its pages have no actions.
-            if !session.isProtected { pageMenu(for: pageIndex, isBookmarked: isBookmarked) }
+            if !session.isProtected {
+                let pageIndices = selectedPages.pageIndices(forMenuOf: page, in: session.document)
+                if pageIndices.count > 1 {
+                    PDFPageActionsMenuContent(commands: commands, pageIndices: pageIndices, isBookmarked: false)
+                } else {
+                    pageMenu(for: pageIndex, isBookmarked: isBookmarked)
+                }
+            }
         }
         .draggable(PDFPageDragItem(sessionIdentifier: session.identifier, pageIndex: pageIndex)) {
             // Rendered at the row's size and shown smaller: the renderer keeps one image per
@@ -237,12 +244,14 @@ struct PDFPagesSidebar: View {
                 } label: {
                     HStack {
                         if entry.isBookmark { Image(systemName: "bookmark.fill").foregroundStyle(.red).imageScale(.small) }
-                        Text(entry.label).lineLimit(2)
+                        Text(entry.shownLabel).lineLimit(2).multilineTextAlignment(.leading)
                         Spacer()
                         if let pageIndex = entry.pageIndex { Text("\(pageIndex + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
                     }
                     .padding(.leading, CGFloat(entry.depth) * 14)
+                    .contentShape(Rectangle())
                 }
+                .listRowButton()
                 .disabled(entry.pageIndex == nil)
                 .contextMenu {
                     if !session.isProtected {
@@ -285,6 +294,12 @@ struct PDFPageSelection {
     /// Where the selected pages are now, in page order, leaving out deleted pages.
     func pageIndices(in document: PDFDocument) -> [Int] {
         pagesByIdentifier.values.map(document.index(for:)).filter { pageIndex in pageIndex != NSNotFound }.sorted()
+    }
+
+    /// The pages the menu of `page` acts on: every selected one when it is among them, as the file list's menu does, else
+    /// that page alone.
+    func pageIndices(forMenuOf page: PDFPage, in document: PDFDocument) -> [Int] {
+        contains(page) ? pageIndices(in: document) : [document.index(for: page)]
     }
 }
 

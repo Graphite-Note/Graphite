@@ -15,7 +15,7 @@ import Foundation
 /// The Calendar core plugin's settings of a vault, in `.obsidian/graphite-calendar.json`, which Obsidian ignores.
 /// Calendars and lists are named by their titles, which are the same on every device of the person, where EventKit's
 /// identifiers are not. Keys this build does not know are kept when the file is written.
-public struct CalendarSettings: Equatable, Sendable {
+public struct CalendarSettings: SettingsCarryingChanges, Sendable {
     public static let configurationPath = ".obsidian/graphite-calendar.json"
 
     /// The folder of each calendar's event notes, by the calendar's title.
@@ -62,8 +62,8 @@ public struct CalendarSettings: Equatable, Sendable {
     /// is then left as it is.
     public func mergedConfigurationData(existingData: Data?) throws -> Data {
         try PluginConfiguration.merged(existingData: existingData, values: [
-            "eventNoteFolders": eventNoteFolders, "defaultEventNoteFolder": defaultEventNoteFolder,
-            "taskList": taskListTitle, "importedList": importedListTitle,
+            "eventNoteFolders": .object(eventNoteFolders.mapValues(JSONValue.string)), "defaultEventNoteFolder": .string(defaultEventNoteFolder),
+            "taskList": .string(taskListTitle), "importedList": .string(importedListTitle),
         ])
     }
 
@@ -90,9 +90,11 @@ public struct CalendarSettings: Equatable, Sendable {
 }
 
 extension VaultStore {
-    /// The Calendar core plugin's settings (`.obsidian/graphite-calendar.json`); defaults when the file is missing.
+    /// The Calendar core plugin's settings (`.obsidian/graphite-calendar.json`); defaults when the file is missing, an error
+    /// when it is there and cannot be read.
     public func calendarSettings() throws -> CalendarSettings {
-        try CalendarSettings(configurationData: configurationData(at: CalendarSettings.configurationPath))
+        try PluginConfiguration.settings(in: configurationData(at: CalendarSettings.configurationPath), ofFileAt: CalendarSettings.configurationPath,
+                                         as: CalendarSettings.init(configurationData:))
     }
 
     /// Writes what differs from `previous`, the settings the caller changed; the rest stays as the file has it now.

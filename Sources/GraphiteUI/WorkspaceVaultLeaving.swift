@@ -6,8 +6,8 @@
  *              typed for, without a question and without holding up the vault that opens.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -98,6 +98,8 @@ extension WorkspaceModel {
     }
 
     private func finishMove(of path: VaultPath, to destination: VaultPath, in vault: VaultBeingLeft, leavingDecided decision: AsyncStream<Void>) async throws {
+        let changesInTurn = processServices.vaultChangesInTurn(forVault: vault.identifier)
+        let request = changesInTurn.request(path, to: destination)
         // Held before the window lets go of its own, so the scan under way goes on.
         let lease = try await processServices.vaultIndexes.lease(forVault: vault.identifier, root: vault.access.root)
         defer { lease.end() }
@@ -109,20 +111,31 @@ extension WorkspaceModel {
         await waitUntilWindowKnowsOfScan(ofVault: vault.identifier)
         // The vault stayed, or is back: its open documents have to follow.
         if currentVaultIdentifier == vault.identifier {
-            _ = await move(path, to: destination)
+            _ = await planMove(request, asking: nil)
             return
         }
-        let savedPaths = await saveNotesOfOtherWindows(in: vault)
-        if !savedPaths.isEmpty { try await lease.index.refresh(paths: savedPaths, root: vault.access.root) }
-        let fileOperations = lease.fileOperations(in: vault.store)
-        let plan = try await fileOperations.linkUpdates(forMoving: path, to: destination)
-        if plan.hasNameThatBreaksWikilinks {
-            throw GraphiteError.invalidFile(FileMoveRefusal.nameBreaksWikilinks(newName: destination.name, movedName: path.name).message)
-        }
-        let report = try await vaultChangesUnderWay.including { try await fileOperations.move(path, to: destination, applying: plan) }
-        _ = finishMoveInClosedVault(vault.identifier, report, from: path, to: destination, updatesLinks: true)
-        if vault.asksAboutLinks, plan.changedLinkCount > 0 {
-            notice = Self.linksUpdatedUnasked(renaming: path, to: destination, inVaultNamed: vault.access.root.lastPathComponent)
+        try await changesInTurn.inTurn {
+            let path = request.path, destination = request.destination
+            let savedPaths = await saveNotesOfOtherWindows(in: vault) + changesInTurn.planningBegins(for: request)
+            if !savedPaths.isEmpty { try await lease.index.refresh(paths: savedPaths, root: vault.access.root) }
+            await changesInTurn.indexRefreshFollowingMoves?.value
+            let fileOperations = lease.fileOperations(in: vault.store)
+            let plan = try await fileOperations.linkUpdates(forMoving: path, to: destination)
+            if plan.hasNameThatBreaksWikilinks {
+                throw GraphiteError.invalidFile(FileMoveRefusal.nameBreaksWikilinks(newName: destination.name, movedName: path.name).message)
+            }
+            let report = try await vaultChangesUnderWay.including {
+                try await changesInTurn.moveItem(clock: clock) { itemDidMove in
+                    try await fileOperations.move(path, to: destination, applying: plan, didMove: itemDidMove)
+                }
+            }
+            changesInTurn.itemMoved(from: path, to: destination)
+            // Before the next move, which finds the notes linking to its item through the index. A scan makes up for what is not read.
+            try? await lease.index.refresh(paths: Array(report.moves.keys) + Array(report.moves.values) + report.updatedNotes, root: vault.access.root)
+            _ = finishMoveInClosedVault(vault.identifier, report, from: path, to: destination, updatesLinks: true)
+            if vault.asksAboutLinks, plan.changedLinkCount > 0 {
+                notice = Self.linksUpdatedUnasked(renaming: path, to: destination, inVaultNamed: vault.access.root.lastPathComponent)
+            }
         }
     }
 

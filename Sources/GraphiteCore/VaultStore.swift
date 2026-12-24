@@ -6,8 +6,8 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 22/12/2026
+ * Version: 0.20
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -106,6 +106,8 @@ public enum FileNameRules {
 /// Why edits that could not be saved did not go to a copy.
 public enum SeparateCopyRefusal: LocalizedError, Equatable {
     case vaultFolderIsGone(fileName: String)
+    /// The same for a PDF, which no draft holds: only the open document has the edits.
+    case vaultFolderOfPDFIsGone(fileName: String)
     /// A drawing can only be saved as a new file when it has a file already.
     case drawingHasNoFile
     /// A PDF's edits cannot be left behind by choosing a version; it has its own Save a Copy.
@@ -114,6 +116,9 @@ public enum SeparateCopyRefusal: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .vaultFolderIsGone(let fileName): "The vault's folder is no longer where it was, so a copy cannot be written beside “\(fileName)”."
+        case .vaultFolderOfPDFIsGone(let fileName):
+            "The vault's folder is no longer where it was, so a copy cannot be written beside “\(fileName)”. Your changes stay here while the PDF "
+                + "is open and are saved once the folder is back. To keep them elsewhere, choose pages in the PDF's sidebar and export them."
         case .drawingHasNoFile: "This drawing cannot be saved as a new file."
         case .pdfHasUnsavedEdits(let fileName): "“\(fileName)” has edits that could not be saved. Use Save a Copy in its banner first, then choose a version."
         }
@@ -124,11 +129,17 @@ public enum SeparateCopyRefusal: LocalizedError, Equatable {
 public enum VaultFolderProblem: LocalizedError, Equatable {
     case isInTheTrash(folderName: String)
     case isGone
+    /// The same, told to someone writing in the file `fileName`.
+    case isGoneForSaving(fileName: String)
+    /// The vault is there, and the folder `file` was in is not.
+    case innerFolderIsGoneForSaving(file: VaultPath)
 
     public var errorDescription: String? {
         switch self {
         case .isInTheTrash(let folderName): "The folder “\(folderName)” is in the Trash. Put it back, then open it again."
         case .isGone: "The vault's folder is no longer where it was, so nothing can be added to it."
+        case .isGoneForSaving(let fileName): "“\(fileName)” cannot be saved, because the vault's folder is no longer where it was."
+        case .innerFolderIsGoneForSaving(let file): "“\(file.name)” cannot be saved, because the folder “\(file.parent.rawValue)” is no longer there."
         }
     }
 }
@@ -172,7 +183,7 @@ public actor VaultStore {
     }
 
     public func save(_ data: Data, at path: VaultPath, expecting: WriteExpectation) throws -> FileRevision {
-        try writer.write(data, to: path.url(in: root), expecting: expecting)
+        do { return try writer.write(data, to: path.url(in: root), expecting: expecting) } catch { throw saveFailure(error, at: path, expecting: expecting) }
     }
 
     /// Saves several files, then flushes the drive's cache once instead of after each, which
@@ -450,12 +461,18 @@ public actor VaultStore {
     /// "Name.ext", else "Name 1.ext", "Name 2.ext"…, the names Obsidian gives new files.
     /// A file without an extension gets no trailing dot, and leading dots are dropped from
     /// the stem, since a hidden file would vanish from Files and the sidebar while a note
-    /// still embeds it (an imported `.env` becomes `env`).
+    /// still embeds it (an imported `.env` becomes `env`). `directory` may be spelled as a setting or a link has it; the
+    /// path returned has the folder's own spelling, which is what the index knows it by.
     public func uniquePath(directory: VaultPath, stem: String, extension fileExtension: String) throws -> VaultPath {
+        try uniquePath(directory: directory, stem: stem, extension: fileExtension, firstNumber: nil)
+    }
+
+    /// The same with a number from the start, `firstNumber` or the next one that is free, for a name that is not to be used as it is.
+    public func uniquePath(directory: VaultPath, stem: String, extension fileExtension: String, firstNumber: Int?) throws -> VaultPath {
         let trimmedStem = String(stem.trimmingCharacters(in: .whitespacesAndNewlines).drop { character in character == "." })
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedStem.isEmpty, !trimmedStem.contains("/"), !trimmedStem.contains("\\"), !trimmedStem.contains("\n") else { throw GraphiteError.invalidPath(stem) }
-        return try availablePath(in: directory, stem: trimmedStem, extension: fileExtension, firstSuffix: nil)
+        return try availablePath(in: folderAsStored(directory), stem: trimmedStem, extension: fileExtension, firstSuffix: firstNumber)
     }
 }
 

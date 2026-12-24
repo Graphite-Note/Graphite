@@ -20,7 +20,7 @@ public struct AttachmentResolver: Sendable {
         let linkTarget: String
         switch settings.linkFormat {
         case .absolute: linkTarget = attachment.rawValue
-        case .relative: linkTarget = attachment.relativePath(from: note.parent)
+        case .relative: linkTarget = WikiLinkResolver.relativeTarget(for: attachment, from: note, isNameUnique: isNameUniqueInVault)
         case .shortest: linkTarget = isNameUniqueInVault ? attachment.name : attachment.rawValue
         }
         // These characters end or split a Wikilink target, so such names need a Markdown link.

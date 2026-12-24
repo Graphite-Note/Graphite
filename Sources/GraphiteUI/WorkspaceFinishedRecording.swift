@@ -29,6 +29,7 @@ extension WorkspaceModel {
         guard preferences.embedsRecordingsInNote, let notePath, let session = openMarkdownSession(at: notePath) else { return }
         guard let settings = try? await store?.settings() else { return } // Unreadable: the recording is in the vault, without its embed.
         session.insertBlock(await embed(for: path, in: session.path, settings: settings))
+        await saveInsertion(in: session) // A lecture's note is often behind another tab when the recording ends.
     }
 
     /// The time in a recording's file name: "2026-09-23 22-15". A fixed 24-hour form, so

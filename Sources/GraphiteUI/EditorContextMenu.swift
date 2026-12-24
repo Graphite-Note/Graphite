@@ -6,7 +6,7 @@
  *              entries the slash commands list, drawn from the same entries.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
+ * Version: 0.13
  * Date: 24/12/2026
  */
 
@@ -33,8 +33,8 @@ struct EditorContextMenuActions {
     let insertBlock: (String) -> Void
     /// The vault's palette; nil while the Colors feature is off, which has no Color menu.
     let colors: [PaletteColor]?
-    /// Wraps the selection in Obsidian's Colors syntax `~={hex}text=~`; the placeholder
-    /// stands in for the text when nothing is selected.
+    /// Wraps the selection, or the word at the cursor, in Obsidian's Colors syntax `~={hex}text=~`; the placeholder
+    /// stands in for the text when there is neither.
     let insertColor: (_ hexColor: String, _ placeholder: String) -> Void
     /// Opens the picker for a link to a note.
     let linkToNote: () -> Void

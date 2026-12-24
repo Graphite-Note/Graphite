@@ -6,7 +6,7 @@
  *              it also lists the headings and the commands behind ">" and ends a typed list with a search inside the notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 23/12/2026
  */
 
@@ -143,17 +143,17 @@ struct QuickSwitcher: View {
                                systemImage: systemImage ?? (alias != nil ? "arrow.turn.down.right" : DocumentKind(path: path).systemImage)) { [workspace] in
             // `Note#Heading` goes to the heading, `Note#^block` to the block.
             if let target = switcher.linkTarget(to: path, alias: alias) {
-                Task { await workspace.follow(target, from: path, isWiki: false); workspace.returnKeyboardToActiveNote() }
+                Task { await workspace.returnKeyboardToActiveNote { await workspace.follow(target, from: path, isWiki: false) } }
             } else {
-                Task { await workspace.open(path); workspace.returnKeyboardToActiveNote() }
+                Task { await workspace.returnKeyboardToActiveNote { await workspace.open(path) } }
             }
         }
         if alias == nil, systemImage == nil { item.noteIcon = noteIcons?.icon(of: path) }
         item.openElsewhere = { [workspace] placement in
             if let target = switcher.linkTarget(to: path, alias: alias) {
-                Task { await workspace.follow(target, from: path, isWiki: false, placement: placement); workspace.returnKeyboardToActiveNote() }
+                Task { await workspace.returnKeyboardToActiveNote { await workspace.follow(target, from: path, isWiki: false, placement: placement) } }
             } else {
-                Task { await workspace.open(path, placement: placement); workspace.returnKeyboardToActiveNote() }
+                Task { await workspace.returnKeyboardToActiveNote { await workspace.open(path, placement: placement) } }
             }
         }
         return item

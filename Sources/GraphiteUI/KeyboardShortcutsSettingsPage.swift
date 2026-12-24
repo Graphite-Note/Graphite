@@ -5,8 +5,8 @@
  * Description: Settings > Keyboard Shortcuts: the commands with their shortcuts, to record, remove or reset them.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 19/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -201,7 +201,7 @@ private struct KeyboardShortcutRowView: View {
     @ViewBuilder private var notes: some View {
         if !row.sharedWithTitles.isEmpty {
             Label("Also the shortcut of “\(row.sharedWithTitles.joined(separator: "”, “"))”", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(GraphiteChrome.warningText)
         }
         ForEach(row.systemShortcuts, id: \.self) { systemShortcut in
             Label(systemShortcut.note, systemImage: systemShortcut.kind == .reserved ? "nosign" : "info.circle")

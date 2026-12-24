@@ -6,8 +6,8 @@
  *              under the slide.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -109,6 +109,27 @@ final class PresentationInkKeptHostedTests: SettingsHostedTestCase {
         try await waitUntil("Undo is offered") { editor.undoManager?.canUndo == true }
         editor.undoManager?.undo()
         try await waitUntil("the note is as it was") { session.text == Self.talk }
+    }
+
+    /// The reading view has no editor whose autosave takes the embeds to the file.
+    func testTheInkIsInTheFileOfANoteShownInTheReadingView() async throws {
+        let workspace = device.makeWorkspace()
+        let vault = try TemporaryVault.make(prefix: "KeptInkReading", files: ["Bread.md": Self.talk], for: self)
+        try await workspace.openFolderAsVault(vault.root)
+        let notePath = try VaultPath("Bread.md")
+        await workspace.open(notePath)
+        try XCTUnwrap(workspace.openMarkdownSession(at: notePath)).viewMode = .reading
+        let presentation = try presentation(in: workspace)
+        presentation.keepsInk = true
+        drawLine(on: presentation, atHeight: 200)
+        let ink = try XCTUnwrap(presentation.keptInk)
+        presentation.end()
+
+        let unkept = await workspace.keepPresentationInk(ink)
+
+        XCTAssertNil(unkept)
+        let savedText = try String(contentsOf: vault.root.appendingPathComponent("Bread.md"), encoding: .utf8)
+        XCTAssertTrue(savedText.contains("Bread Slide 1.png"), savedText)
     }
 
     func testTheInkOfEachSlideIsADrawingUnderIt() async throws {

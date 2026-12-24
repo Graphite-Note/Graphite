@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.6
- * Date: 23/12/2026
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -25,7 +25,7 @@ import Foundation
 /// reading view draws it, a section of its own. A `<div>` that opens an HTML block over
 /// several lines stays as written, as Markdown is not read inside it (`InlineHTMLStyleTags`).
 /// A `<table>` on lines of its own was made a Markdown table before (`HTMLTableSyntax`). Code, fenced
-/// or in a span, is left as written. The reading view and Live Preview's rendered blocks both
+/// or in a span, is left as written, and so is a tag after a backslash (`\<b>`). The reading view and Live Preview's rendered blocks both
 /// read the result through `ReadingMarkers`.
 enum ReadingInlineHTML {
     private static let tagPattern = ReadingInlineHTMLPattern.tagPattern.compiled()
@@ -41,10 +41,10 @@ enum ReadingInlineHTML {
         var replacements = styledTagReplacements(InlineHTMLStyleTags.found(in: source))
         if !matches.isEmpty || !linkMatches.isEmpty {
             let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
-            for match in matches where !codeRanges.intersects(match.range) {
-                replacements.append((match.range, replacement(for: match, in: source)))
-            }
-            for match in linkMatches where !codeRanges.intersects(match.range) {
+            replacements += tagReplacements(for: matches.filter { match in
+                !codeRanges.intersects(match.range) && !MarkdownLinkSyntax.isEscaped(match.range.location, in: source)
+            }, in: source)
+            for match in linkMatches where !codeRanges.intersects(match.range) && !MarkdownLinkSyntax.isEscaped(match.range.location, in: source) {
                 replacements.append((match.range, markdownLink(for: match, in: source)))
             }
         }
@@ -118,6 +118,47 @@ enum ReadingInlineHTML {
 
     private static func closingMarkers(of style: ReadingInlineHTMLStyle) -> String {
         (style.colorHex == nil ? "" : String(ReadingMarkers.colorEndMarker)) + (style.fontScale == nil ? "" : String(ReadingMarkers.fontScaleEndMarker))
+    }
+
+    /// The tags made Markdown delimiters, which are only shown as what they stand for in pairs.
+    private static let delimiterTagNames: Set<String> = ["b", "strong", "i", "em", "s", "del", "strike", "kbd", "code"]
+
+    /// What each match of `tagPattern` is replaced by. As in Obsidian a closing tag whose opening tag is not before it in its
+    /// paragraph, or is text there (`\<b>x</b>`), is not shown, nor are the delimiters of a tag never closed there or empty.
+    private static func tagReplacements(for matches: [NSTextCheckingResult], in source: NSString) -> [(range: NSRange, text: String)] {
+        var replacements: [(range: NSRange, text: String)] = []
+        var openTags: [(name: String, replacementIndex: Int)] = []
+        func hideDelimiters(of openTag: (name: String, replacementIndex: Int)) {
+            if delimiterTagNames.contains(openTag.name) { replacements[openTag.replacementIndex].text = "" }
+        }
+        var previousEnd = 0
+        for match in matches {
+            if !openTags.isEmpty, InlineHTMLStyleTags.containsBlankLine(in: source, from: previousEnd, to: match.range.location) {
+                openTags.forEach(hideDelimiters)
+                openTags.removeAll()
+            }
+            var text = replacement(for: match, in: source)
+            if match.range(at: 4).location != NSNotFound {
+                let name = source.substring(with: match.range(at: 4)).lowercased()
+                if match.range(at: 4).location == match.range.location + 1 {
+                    openTags.append((name, replacements.count))
+                } else if let openIndex = openTags.lastIndex(where: { openTag in openTag.name == name }) {
+                    let openTag = openTags.remove(at: openIndex)
+                    let textBefore = NSRange(location: previousEnd, length: match.range.location - previousEnd)
+                    if delimiterTagNames.contains(name), openTag.replacementIndex == replacements.count - 1,
+                       source.substring(with: textBefore).allSatisfy(\.isWhitespace) {
+                        hideDelimiters(of: openTag)
+                        text = ""
+                    }
+                } else {
+                    text = ""
+                }
+            }
+            previousEnd = NSMaxRange(match.range)
+            replacements.append((match.range, text))
+        }
+        openTags.forEach(hideDelimiters)
+        return replacements
     }
 
     /// The replacement of a tag on its own.

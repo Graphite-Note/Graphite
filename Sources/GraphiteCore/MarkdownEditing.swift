@@ -5,8 +5,8 @@
  * Description: Obsidian's editing commands on a note's text, each as one edit that leaves the rest unchanged.
  *
  * Authors: Bahey Shalash
- * Version: 1.5
- * Date: 23/12/2026
+ * Version: 1.6
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -68,7 +68,7 @@ public enum MarkdownEditing {
         return transformingLines(in: text, selection: selection) { line in
             guard !isSkipped(line) else { return nil }
             let (start, body) = headingText(line)
-            return LineChange(range: NSRange(location: start, length: MarkdownHeadingSyntax.markerLength(of: body)), replacement: marker)
+            return LineChange(range: NSRange(location: start, length: MarkdownHeadingSyntax.markerLengthKeepingListIndentation(of: body)), replacement: marker)
         }
     }
 
@@ -267,6 +267,13 @@ public enum MarkdownEditing {
         return quoteDepth == nil || line.filter { character in character == ">" }.count == quoteDepth
     }
 
+    /// Whether `line`, a line of a quote or callout, stands in a list item indented by `itemWidth` after `quotePrefix`: its
+    /// first quote mark there is further in.
+    static func isInItem(_ line: String, indentedBy itemWidth: Int, quotePrefix: String, tabSize: Int) -> Bool {
+        guard line.hasPrefix(quotePrefix) else { return false }
+        return indentationWidth(String(line.dropFirst(quotePrefix.count).prefix { character in character == " " || character == "\t" }), tabSize: tabSize) > itemWidth
+    }
+
     /// The number of the closest numbered item above `lineStart` at `indentationWidth`, or
     /// nil when the item there is a bullet or the list ends first.
     static func orderedNumber(ofItemAbove lineStart: Int, quotePrefix: String, indentationWidth targetWidth: Int,
@@ -279,7 +286,10 @@ public enum MarkdownEditing {
             guard let previousLine = lineContents(in: text, range: previousRange).first?.content,
                   !isBlankLine(previousLine, inQuoteOfDepth: quoteDepth) else { continue }
             let parsed = MarkdownListSyntax.listLine(previousLine)
-            guard (parsed?.quotePrefix ?? "").filter({ character in character == ">" }).count == quoteDepth else { return nil }
+            guard (parsed?.quotePrefix ?? "").filter({ character in character == ">" }).count == quoteDepth else {
+                if isInItem(previousLine, indentedBy: targetWidth, quotePrefix: quotePrefix, tabSize: tabSize) { continue }
+                return nil
+            }
             guard let parsed, parsed.isListItem else {
                 // Text indented past the level belongs to an item above; anything else ends the list.
                 let leadingWhitespace = String(previousLine.dropFirst(parsed?.quotePrefix.count ?? 0).prefix { character in character == " " || character == "\t" })
@@ -313,7 +323,11 @@ public enum MarkdownEditing {
             defer { location = lineEnd }
             if isBlankLine(line, inQuoteOfDepth: quoteDepth) { unchangedSinceLastItem += wholeLine; continue }
             let parsed = MarkdownListSyntax.listLine(line)
-            guard (parsed?.quotePrefix ?? "").filter({ character in character == ">" }).count == quoteDepth else { break }
+            guard (parsed?.quotePrefix ?? "").filter({ character in character == ">" }).count == quoteDepth else {
+                guard isInItem(line, indentedBy: targetWidth, quotePrefix: item.quotePrefix, tabSize: tabSize) else { break }
+                unchangedSinceLastItem += wholeLine
+                continue
+            }
             guard let parsed, parsed.isListItem else {
                 // A continuation line of an item stays in the list; a paragraph ends it.
                 let leadingWhitespace = String(line.dropFirst(parsed?.quotePrefix.count ?? 0).prefix { character in character == " " || character == "\t" })
@@ -344,7 +358,9 @@ public enum MarkdownEditing {
         let edit = transformingLines(in: text, selection: selection, through: endOfNestedLines(under: selection, in: text, tabSize: tabSize)) { line in
             guard !line.isEmpty, !isInProperties || !isPropertyBoundary(line) else { return nil }
             let quotePrefixLength = MarkdownListSyntax.listLine(line)?.quotePrefix.utf16.count ?? 0
-            return LineChange(range: NSRange(location: quotePrefixLength, length: 0), replacement: indentUnit)
+            // After the tabs the line begins with: in front of one, two spaces would not move the line.
+            let tabCount = (line as NSString).substring(from: quotePrefixLength).prefix { character in character == "\t" }.count
+            return LineChange(range: NSRange(location: quotePrefixLength + tabCount, length: 0), replacement: indentUnit)
         }
         return renumberingLists(after: edit, in: text, tabSize: tabSize, movesItemsWithTheirText: true)
     }
@@ -508,7 +524,8 @@ public enum MarkdownEditing {
             return MarkdownTextEdit(range: combined, replacement: replacement,
                                     selectionAfter: NSRange(location: selection.location - previousRange.length, length: selection.length))
         }
-        guard NSMaxRange(blockRange) < text.length else { return nil }
+        // After the note's last line break there is one more line, an empty one.
+        guard NSMaxRange(blockRange) < text.length || !blockEnding.isEmpty else { return nil }
         let nextRange = wholeUnit(text.lineRange(for: NSRange(location: NSMaxRange(blockRange), length: 0)))
         let next = contentAndEnding(nextRange)
         // When the line below is the note's last, the block's line break goes between them
@@ -535,6 +552,7 @@ public enum MarkdownEditing {
         let openingLength = marker.utf16.count
         // Markdown's inline markup ends with its paragraph, so over several lines each line's text gets its own.
         if selection.length > 0, closing == marker, let lineByLine = togglingWrapLineByLine(marker, in: text, selection: selection) { return lineByLine }
+        if marker == "%%", closing == marker, let comment = togglingComment(of: selection, in: text) { return comment }
         let selection = closing == marker
             ? selectionTakingCutElements(marker, in: text, selection: selectionTakingMarkup(marker, in: text, selection: selection)) : selection
         // The cursor inside a phrase in this markup, `**hello wo|rld**`, takes the markup off
@@ -546,7 +564,10 @@ public enum MarkdownEditing {
         if closing == marker, let unwrapped = removingMarkersRightOutside(marker, selection: selection, in: text) { return unwrapped }
         if closing == marker, let joined = joiningMarkupCutByTheSelection(marker, in: text, selection: selection) { return joined }
         var range = selection
-        if range.length == 0 { range = wordRange(at: range.location, in: text) ?? range }
+        if range.length == 0, let word = wordRange(at: range.location, in: text) {
+            // Around a word of a link's address or of code, the markers would take the link apart or show.
+            range = closing == marker ? selectionTakingCutElements(marker == "%%" ? "~={" : marker, in: text, selection: word) : word
+        }
         let selectedText = text.substring(with: range)
         if let markerUnit = repeatedUnit(of: marker), closing == marker {
             if let unwrapped = removingRepeatedMarker(markerUnit, length: openingLength, around: range, selection: selection, in: text) { return unwrapped }
@@ -598,7 +619,7 @@ public enum MarkdownEditing {
         }
         let markerLength = marker.utf16.count
         if marker == "%%" {
-            return enclosingComment(at: location, in: text, isInside).map { comment in
+            return ObsidianComments.commentRanges(inNoteText: text as String).first(where: isInside).map { comment in
                 removingMarkers(marker, from: comment, selection: selection, in: text)
             }
         }
@@ -621,15 +642,6 @@ public enum MarkdownEditing {
         let markerLength = marker.utf16.count
         let contentRange = NSRange(location: whole.location + markerLength, length: whole.length - 2 * markerLength)
         return removingPhrase(whole, content: contentRange, marker: marker, selection: selection, in: text)
-    }
-
-    /// The `%%` comment written on the line of `location` that holds what `isInside` asks for, markers included.
-    private static func enclosingComment(at location: Int, in text: NSString, _ isInside: (NSRange) -> Bool) -> NSRange? {
-        let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
-        guard !isInCodeOrFrontmatter(lineStart: lineRange.location, in: text) else { return nil }
-        return ObsidianComments.commentRanges(in: text.substring(with: lineRange))
-            .map { comment in NSRange(location: lineRange.location + comment.location, length: comment.length) }
-            .first(where: isInside)
     }
 
     /// The UTF-16 unit a marker such as `*`, `**` or `==` repeats, or nil for other markers.

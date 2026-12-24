@@ -7,8 +7,8 @@
  *              list), saved with a haptic when it closes, and undone with the base's Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -39,6 +39,7 @@ struct BaseInPlaceEditingModifier: ViewModifier {
                 .popover(isPresented: $isEditing) {
                     BaseCellInPlaceEditor(request: request, editing: editing)
                         .presentationCompactAdaptation(.popover)
+                        .laidOutAsAPanel()
                 }
         } else if let request, actions.inPlaceEditing != nil, request.currentValue == .null {
             content

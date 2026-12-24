@@ -6,8 +6,8 @@
  *              view, recoloured and removed, and spans in code stay text.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -125,5 +125,30 @@ final class HTMLColorSpansTests: XCTestCase {
         // Tags that cross pair by their names.
         let crossing = "<mark>a <span style=\"color:#111111\">b</mark> c</span>" as NSString
         XCTAssertEqual(HTMLColorSpans.spans(in: crossing).map { span in crossing.substring(with: span.contentRange) }, ["b</mark> c"])
+    }
+
+    /// Paired over the blank line, the words after it were coloured in a note just opened and lost the colour at the next key.
+    func testABlankLineEndsASpanThatWasNotClosed() {
+        let note = "<span style=\"color:red\">first\nstill</span>\n\n<span style=\"color:red\">open\n \t\nnot</span> <mark style=\"background:#ff5582\">pink</mark>\n" as NSString
+        XCTAssertEqual(HTMLColorSpans.spans(in: note).map { span in note.substring(with: span.contentRange) }, ["first\nstill", "pink"])
+    }
+
+    /// A tag may go over lines, but one read over a blank line was a tag in a note just opened and none at the next key.
+    func testATagWrittenOverLinesEndsAtABlankLine() {
+        let note = "<span\n style=\"color:red\n\">one</span> <span\n\nstyle=\"color:red\">two</span>\n\n<span style=\"color:red\n \t\n\">three</span>\n" as NSString
+        XCTAssertEqual(HTMLColorSpans.spans(in: note).map { span in note.substring(with: span.contentRange) }, ["one"])
+    }
+
+    /// The reading view showed the Markdown it writes for them: `**` where a `<b>` stands, in both paragraphs.
+    func testATagNotClosedInItsParagraphIsNotShown() {
+        XCTAssertEqual(ReadingInlineHTML.prepared("a <b>bold\n\nb</b> c <i>d</i> <code>e"), "a bold\n\nb c *d* e")
+        XCTAssertEqual(ReadingInlineHTML.prepared("<b>over\nlines</b> <b>x <i>y</b> z"), "**over\nlines** **x y** z")
+        XCTAssertEqual(ReadingInlineHTML.prepared("<i class=\"icon\"></i> Home <b> </b>"), " Home  ", "An icon of a font, which has no words.")
+    }
+
+    /// So with a comment: one opened in a paragraph and closed far below took the tags between them their size and colour.
+    func testACommentNotClosedInItsParagraphHidesNoTagsBelow() {
+        let note = "a <!-- b\n\n<small>small</small>\n\nc --> <!-- <big>x</big>\n--> <big>big</big>\n" as NSString
+        XCTAssertEqual(InlineHTMLStyleTags.found(in: note).elements.map { element in note.substring(with: element.contentRange) }, ["small", "big"])
     }
 }

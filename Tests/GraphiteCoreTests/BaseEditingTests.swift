@@ -119,6 +119,62 @@ final class BaseDefinitionEditorTests: XCTestCase {
         XCTAssertEqual(try ungrouped.yaml(), "views:\n  # The board of the week\n  - type: table\n    name: Board\n    limit: 10 # ten\n")
     }
 
+    /// Regression: the comment beside a value went when the value changed. A note's properties keep it.
+    func testTheCommentBesideAChangedValueStays() throws {
+        let yaml = "views:\n  - name: 'All # books' # shown first\n    type: table\n    limit: 10\t# keep it short\n    order: [file.name] # one column\n"
+        var editor = try BaseDefinitionEditor(yaml: yaml)
+        try editor.setName("Library", forViewAt: 0)
+        try editor.setLimit(20, forViewAt: 0)
+        XCTAssertEqual(try editor.yaml(), "views:\n  - name: Library # shown first\n    type: table\n    limit: 20\t# keep it short\n    order: [file.name] # one column\n")
+    }
+
+    /// Regression: with a text block as its last entry, a base lost all of its comments and its layout to an edit that adds something:
+    /// the new entry went into the block's text, or gave it a line break, and the whole file was then written anew.
+    func testABaseEndingInATextBlockKeepsItsCommentsWhenAnEntryIsAdded() throws {
+        let start = "# My books\nviews:\n  - type: table # wide\n    name: Books\n"
+        for (block, writtenBlock) in [("help: |\n  Read these\n  # soon", "help: |-\n  Read these\n  # soon\n"), ("help: >\n  Read these\n  # soon\n", "help: >\n  Read these\n  # soon\n"),
+                                      ("help: |+ # kept\n  Read these\n\n", "help: |+ # kept\n  Read these\n\n")] {
+            var editor = try BaseDefinitionEditor(yaml: start + block)
+            editor.setText("Inbox", for: .newItemFolder)
+            XCTAssertEqual(try editor.yaml(), start + writtenBlock + "newItemFolder: Inbox\n")
+        }
+        // An edit elsewhere leaves the block's own lines alone.
+        var editor = try BaseDefinitionEditor(yaml: start + "help: |\n  Read these")
+        try editor.setName("Library", forViewAt: 0)
+        XCTAssertEqual(try editor.yaml(), "# My books\nviews:\n  - type: table # wide\n    name: Library\nhelp: |\n  Read these")
+    }
+
+    /// Regression: these edits wrote the view, or the whole file, anew, without its comments.
+    func testAnEditOfAViewsLinesKeepsTheCommentsOfTheOtherLines() throws {
+        let start = "# My books\nviews:\n"
+        let view = "  - groupBy: # by state\n      property: status\n    # The name in the tabs\n    name: Books # short\n    type: table\n"
+        var ungrouped = try BaseDefinitionEditor(yaml: start + view)
+        try ungrouped.setGroupBy(nil, forViewAt: 0)
+        XCTAssertEqual(try ungrouped.yaml(), start + "    # The name in the tabs\n  - name: Books # short\n    type: table\n", "The view's first entry goes.")
+
+        let columns = "  - type: table\n    name: Books\n    order:\n      - file.name # the title\n      # Who wrote it\n      - note.author\n      - note.year # of print\n"
+        var reordered = try BaseDefinitionEditor(yaml: start + columns)
+        try reordered.setOrder([.note("year"), .note("author"), .file("name")], forViewAt: 0)
+        let reorderedColumns = "      - note.year # of print\n      # Who wrote it\n      - note.author\n      - file.name # the title\n"
+        XCTAssertEqual(try reordered.yaml(), start + "  - type: table\n    name: Books\n    order:\n" + reorderedColumns, "A column takes its comments along.")
+
+        let noted = "  - type: table # wide\n    name: Books\n    note: |+\n      Read these\n\n"
+        var duplicated = try BaseDefinitionEditor(yaml: start + noted)
+        try duplicated.duplicateView(at: 0, name: "Copy")
+        let duplicatedText = try duplicated.yaml()
+        XCTAssertTrue(duplicatedText.hasPrefix(start + noted + "  - "), "A view that ends in a text block is duplicated:\n\(duplicatedText)")
+        XCTAssertEqual(try BaseDefinition.parse(duplicatedText).views.map(\.name), ["Books", "Copy"])
+    }
+
+    /// Regression: the comment of a base with nothing else in it went with the first view added.
+    func testTheCommentOfAnEmptyBaseStays() throws {
+        var editor = try BaseDefinitionEditor(yaml: "# My books\n")
+        let viewIndex = editor.addView(type: .table, name: "Books")
+        try editor.setLimit(5, forViewAt: viewIndex)
+        let yaml = try editor.yaml()
+        XCTAssertTrue(yaml.hasPrefix("# My books\n"), yaml)
+    }
+
     func testWindowsLineEndingsAreKept() throws {
         var editor = try BaseDefinitionEditor(yaml: "views:\r\n  - type: table\r\n    name: Books\r\n")
         try editor.setName("Library", forViewAt: 0)

@@ -74,6 +74,25 @@ final class MacPDFShapeToolTests: XCTestCase {
         XCTAssertTrue(shapes(fixture).isEmpty)
     }
 
+    /// The PDF is renamed, in another window, with the button still down: the shape is finished and saved at the new place.
+    func testAShapeBeingDrawnIsFinishedWhenThePDFIsRenamed() async throws {
+        let fixture = try makeFixture()
+        fixture.session.undoManager.beginUndoGrouping()
+        fixture.tools?.mouseDown(try fixture.event(.leftMouseDown, at: CGPoint(x: 100, y: 400)))
+        fixture.tools?.mouseDragged(try fixture.event(.leftMouseDragged, at: CGPoint(x: 160, y: 380), time: 1.0 / 60))
+        let renamedLocation = fixture.location.deletingLastPathComponent().appendingPathComponent("Answers.pdf")
+        try FileManager.default.moveItem(at: fixture.location, to: renamedLocation)
+        fixture.session.followFile(to: renamedLocation)
+        fixture.tools?.mouseDragged(try fixture.event(.leftMouseDragged, at: CGPoint(x: 250, y: 300), time: 2.0 / 60))
+        fixture.tools?.mouseUp(try fixture.event(.leftMouseUp, at: CGPoint(x: 250, y: 300), time: 3.0 / 60))
+        fixture.session.undoManager.endUndoGrouping()
+        try await fixture.session.save()
+
+        let saved = try XCTUnwrap(PDFDocument(url: renamedLocation)?.page(at: 0)).annotations.compactMap(PDFShape.init(annotation:))
+        XCTAssertEqual(saved.map { shape in shape.boxRectangle.width.rounded() }, [150])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.location.path))
+    }
+
     func testASelectedShapeIsMovedReshapedRestyledAndDeletedEachAsOneStep() throws {
         let fixture = try makeFixture()
         fixture.toolbar.useShapeStyle(PDFMarkupShapeStyle(kind: .rectangle, borderColor: .black, fillColor: nil, width: .medium))

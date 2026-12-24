@@ -2,14 +2,16 @@
  * File: FileListEmptyStates.swift
  * -------------------------------
  * Layer: UI
- * Description: What the phone's file list shows when it has nothing to list: an empty vault offers New Note, and a filter
- *              that matches no name says so and offers to search inside the notes instead.
+ * Description: What the file list shows when it has nothing to list: an empty vault says so (on the phone it offers New
+ *              Note), one whose folder is gone too, and on the phone a filter that matches no name offers to search
+ *              inside the notes instead.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
+import GraphiteCore
 import SwiftUI
 
 /// The words of the phone's file list when it lists nothing, written for someone who has never made a note.
@@ -22,6 +24,35 @@ enum FileListEmptyWords {
     }
 
     static let noNameMatchesDetail = "The filter looks at the names of files and folders. Search looks inside the notes."
+}
+
+/// What the file list says beside a document when it has no file to show: that the vault is empty, or that its folder is
+/// gone, thrown out in another app or on a disk taken out. "This vault is empty. Create a note…" told someone whose vault
+/// was gone that it was still there.
+struct EmptyVaultText: View {
+    let store: VaultStore?
+    /// Changes with the files listed (`WorkspaceModel.structureVersion`): the folder is looked for again.
+    let listingVersion: Int
+    @State private var isFolderGone = false
+
+    var body: some View {
+        Group {
+            if isFolderGone {
+                Text("The vault's folder is no longer where it was, so there are no files to show.")
+            } else {
+                Text("This vault is empty. Create a note with the \(Image(systemName: "square.and.pencil")) button.")
+            }
+        }
+        .foregroundStyle(.secondary).wrappingInList()
+        .task(id: listingVersion) { isFolderGone = await Self.isFolderGone(of: store) }
+    }
+
+    /// Off the main actor: a disk that has gone may take its time to say so.
+    @concurrent
+    nonisolated static func isFolderGone(of store: VaultStore?) async -> Bool {
+        guard let store else { return false }
+        return !FileManager.default.fileExists(atPath: store.root.path)
+    }
 }
 
 /// The row of an empty vault in the phone's file list, with New Note, the button the bottom bar also has.

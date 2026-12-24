@@ -172,6 +172,12 @@ final class NotePropertiesTests: XCTestCase {
 
     /// A list whose lines cannot be edited in place is written anew by itself: the note's other properties stay as written
     /// (`changed` looks at the one after the list).
+    func testACommentUnderATextThatKeepsItsBlankLinesStays() {
+        let note = "---\nverse: |+\n  one line\n\n# rated by Ann\nrating: 4\n---\n"
+        XCTAssertEqual(NoteProperties.replacingFrontmatter(in: note, with: [NoteProperty(key: "rating", value: .number(4))]),
+                       "---\n# rated by Ann\nrating: 4\n---\n")
+    }
+
     func testAListThatCannotBeEditedInPlaceLeavesTheOtherPropertiesAsWritten() {
         XCTAssertEqual(changed("list:\n  -\n    -5\n", to: ["-5", "-6"]), "list:\n  - -5\n  - -6\n")
         XCTAssertEqual(changed("list: [a\n\n  b, c]\n", to: ["a\nb", "c", "d"]), "list:\n  - \"a\\nb\"\n  - c\n  - d\n")

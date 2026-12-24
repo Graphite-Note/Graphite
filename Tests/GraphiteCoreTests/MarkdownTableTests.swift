@@ -284,6 +284,13 @@ final class MarkdownTableTests: XCTestCase {
         }
     }
 
+    /// Regression: the row left the table with its only pipe, and an added column was not there.
+    func testALineKeepsThePipeThatMakesItARow() throws {
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 0, with: "new", in: "a | b\n--|--\nx \\| y\n1 | 2\n"), "a | b\n--|--\nnew |\n1 | 2\n")
+        let widened = try XCTUnwrap(MarkdownTableEditing.insertingColumn(at: 0, in: "| %%c%%\n| ---\n| 1\n"))
+        XCTAssertEqual(MarkdownTable.parse(widened)?.columnCount, 2, widened)
+    }
+
     /// Obsidian's editor sees a pipe at the end of `b | \|` and draws a header with one only when it has one at both ends.
     func testAHeaderWhoseLastCellEndsInAnEscapedPipeGetsOuterPipes() {
         let source = "a | b\n--|--\n1 | 2\n"
@@ -539,6 +546,21 @@ final class MarkdownTableTests: XCTestCase {
         let threeColumns = "| a | b | c |\n| - | - | - |\n| 1 |\n"
         XCTAssertEqual(MarkdownTableEditing.movingColumn(at: 1, by: 1, in: threeColumns), "| a | c | b |\n| - | - | - |\n| 1 |\n",
                        "A short row with nothing in the moved columns is left as written.")
+    }
+
+    func testACellMovedPastTheEndOfAShortRowWithoutAClosingPipeStaysInItsColumn() {
+        XCTAssertEqual(MarkdownTableEditing.movingColumn(at: 1, by: 1, in: "| a | b | c\n| - | - | -\n| 1 | 2"), "| a | c | b\n| - | - | -\n| 1 |  | 2",
+                       "One pipe closes the emptied cell and opens the next: two put the text past the last column, where nothing shows it.")
+        let grid = MarkdownTableGrid(rows: [["", "x"]], alignments: [.none, .none])
+        XCTAssertEqual(MarkdownTableEditing.pasting(grid, atRow: 1, column: 0, in: "a | b\n- | -\n1"), "a | b\n- | -\n |  | x")
+    }
+
+    func testASpaceTypedFirstInALineWithoutALeadingPipeDoesNotIndentTheLine() {
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 0, column: 0, with: "    a word", in: "a | b\n- | -\n1 | 2"), "a word | b\n- | -\n1 | 2",
+                       "Four spaces first would make code of the table.")
+        XCTAssertEqual(CalloutTables.editingTable(at: 0, inCallout: "> [!note]\n> a | b\n> - | -\n> 1 | 2") { source in
+            MarkdownTableEditing.replacingCell(row: 0, column: 0, with: " a word", in: source)
+        }, "> [!note]\n> a word | b\n> - | -\n> 1 | 2")
     }
 
     func testColumnEditsWithNonASCIIText() {

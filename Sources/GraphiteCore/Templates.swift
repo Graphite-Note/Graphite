@@ -11,8 +11,15 @@
 
 import Foundation
 
+/// Settings of a file that Obsidian, another device and another window write too: a change here goes over what the file
+/// holds by now, setting by setting.
+public protocol SettingsCarryingChanges: Equatable {
+    /// `current` with what differs here from `previous`.
+    func carryingChanges(since previous: Self, onto current: Self) -> Self
+}
+
 /// Obsidian's Templates settings, stored in `.obsidian/templates.json`.
-public struct TemplateSettings: Equatable, Sendable {
+public struct TemplateSettings: SettingsCarryingChanges, Sendable {
     public static let configurationPath = ".obsidian/templates.json"
 
     /// The folder templates are chosen from; empty when none is set.
@@ -37,8 +44,22 @@ public struct TemplateSettings: Equatable, Sendable {
     /// The file with these settings, keeping any other keys it has.
     public func mergedConfigurationData(existingData: Data?) throws -> Data {
         try PluginConfiguration.merged(existingData: existingData, values: [
-            "folder": folder, "dateFormat": dateFormat, "timeFormat": timeFormat,
+            "folder": .string(folder), "dateFormat": .string(dateFormat), "timeFormat": .string(timeFormat),
         ])
+    }
+
+    public func carryingChanges(since previous: TemplateSettings, onto current: TemplateSettings) -> TemplateSettings {
+        var merged = current
+        if folder != previous.folder { merged.folder = folder }
+        if dateFormat != previous.dateFormat { merged.dateFormat = dateFormat }
+        if timeFormat != previous.timeFormat { merged.timeFormat = timeFormat }
+        return merged
+    }
+
+    /// These settings as they are written: a folder without slashes at its ends, and a format left empty as the default.
+    public var asWritten: TemplateSettings {
+        TemplateSettings(folder: PluginConfiguration.folder(folder), dateFormat: PluginConfiguration.nonEmpty(dateFormat) ?? MomentDateFormat.defaultDateFormat,
+                         timeFormat: PluginConfiguration.nonEmpty(timeFormat) ?? MomentDateFormat.defaultTimeFormat)
     }
 
     public var folderPath: VaultPath? {
@@ -47,7 +68,7 @@ public struct TemplateSettings: Equatable, Sendable {
 }
 
 /// Obsidian's Daily notes settings, stored in `.obsidian/daily-notes.json`.
-public struct DailyNoteSettings: Equatable, Sendable {
+public struct DailyNoteSettings: SettingsCarryingChanges, Sendable {
     public static let configurationPath = ".obsidian/daily-notes.json"
 
     /// The note's name as a date format; it may contain `/` for folders by year or month.
@@ -79,15 +100,33 @@ public struct DailyNoteSettings: Equatable, Sendable {
     /// Whether these settings, as typed, say what `stored` says: the folder may be written in other capitals or with a slash
     /// at its end, and the folder for new notes is not chosen here.
     public func isSameChoice(as stored: DailyNoteSettings) -> Bool {
-        let folderEnds = CharacterSet(charactersIn: "/ ")
-        return format == stored.format && opensOnStartup == stored.opensOnStartup
-            && template.trimmingCharacters(in: folderEnds) == stored.template
-            && folder.trimmingCharacters(in: folderEnds).caseInsensitiveCompare(stored.folder) == .orderedSame
+        let written = asWritten
+        return written.format == stored.format && opensOnStartup == stored.opensOnStartup && written.template == stored.template
+            && written.folder.caseInsensitiveCompare(stored.folder) == .orderedSame
+    }
+
+    /// These settings as they are written: folders without slashes at their ends, and a format left empty as the default.
+    public var asWritten: DailyNoteSettings {
+        var written = self
+        written.format = PluginConfiguration.nonEmpty(format) ?? MomentDateFormat.defaultDateFormat
+        written.folder = PluginConfiguration.folder(folder)
+        written.template = PluginConfiguration.folder(template)
+        return written
+    }
+
+    public func carryingChanges(since previous: DailyNoteSettings, onto current: DailyNoteSettings) -> DailyNoteSettings {
+        var merged = current
+        if format != previous.format { merged.format = format }
+        if folder != previous.folder { merged.folder = folder }
+        if template != previous.template { merged.template = template }
+        if opensOnStartup != previous.opensOnStartup { merged.opensOnStartup = opensOnStartup }
+        return merged
     }
 
     public func mergedConfigurationData(existingData: Data?) throws -> Data {
         try PluginConfiguration.merged(existingData: existingData, values: [
-            "format": format == MomentDateFormat.defaultDateFormat ? "" : format, "folder": folder, "template": template, "autorun": opensOnStartup,
+            "format": .string(format == MomentDateFormat.defaultDateFormat ? "" : format), "folder": .string(folder), "template": .string(template),
+            "autorun": .bool(opensOnStartup),
         ])
     }
 
@@ -137,7 +176,27 @@ public struct DailyNoteSettings: Equatable, Sendable {
     }
 }
 
+/// Why the file with a plugin's settings is not read. It is never written then either.
+public enum SettingsFileProblem: LocalizedError, Equatable {
+    case notAJSONObject(path: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notAJSONObject(let path): "“\(path)” is not a JSON object."
+        }
+    }
+}
+
 enum PluginConfiguration {
+    /// `makeSettings` of the settings file at `path`. A file without content reads as the defaults, as in Obsidian; one that
+    /// holds something other than a JSON object, such as one a sync has written half of, throws. Read as the defaults it
+    /// sent a daily note to the vault's top folder, without its template.
+    static func settings<Settings>(in configurationData: Data?, ofFileAt path: String, as makeSettings: (Data?) -> Settings) throws -> Settings {
+        do { _ = try ApplicationConfigurationObject(data: configurationData) }
+        catch { throw SettingsFileProblem.notAJSONObject(path: path) }
+        return makeSettings(configurationData)
+    }
+
     static func nonEmpty(_ value: Any?) -> String? {
         guard let text = value as? String, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return text
@@ -148,16 +207,22 @@ enum PluginConfiguration {
         ((value as? String) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
     }
 
-    static func merged(existingData: Data?, values: [String: Any]) throws -> Data {
-        var configuration: [String: Any] = [:]
-        if let existingData, !existingData.isEmpty {
-            guard let existing = try JSONSerialization.jsonObject(with: existingData) as? [String: Any] else {
-                throw GraphiteError.invalidFile("The plugin's settings file is not a JSON object.")
-            }
-            configuration = existing
+    /// The file with these values, laid out as Obsidian lays it out. Its other keys, and those that have their value
+    /// already, keep their place and their text.
+    static func merged(existingData: Data?, values: [String: JSONValue]) throws -> Data {
+        var configuration: ApplicationConfigurationObject
+        do { configuration = try ApplicationConfigurationObject(data: existingData) }
+        catch { throw GraphiteError.invalidFile("The plugin's settings file is not a JSON object.") }
+        var changesFile = existingData == nil
+        for (name, value) in values.sorted(by: { left, right in left.key < right.key }) {
+            let writtenData = configuration.valueText(named: name).map { valueText in Data(valueText.utf8) }
+            if let writtenData, try JSONDecoder().decode(JSONValue.self, from: writtenData) == value { continue }
+            let valueText = String(decoding: JSONStringifyLayout.data(value), as: UTF8.self)
+            configuration.setValueText(valueText.replacingOccurrences(of: "\n", with: "\n  "), forName: name) // One level further in.
+            changesFile = true
         }
-        configuration.merge(values) { _, newValue in newValue }
-        return try JSONSerialization.data(withJSONObject: configuration, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        if !changesFile, let existingData { return existingData }
+        return configuration.formattedData
     }
 }
 

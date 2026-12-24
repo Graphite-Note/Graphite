@@ -7,8 +7,8 @@
  *              the presentation started, and the Pencil's tool on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -47,6 +47,8 @@ final class NotePresentation: Identifiable {
     /// The note's name, shown in the presenter's view.
     let title: String
     let root: URL
+    /// Whether the note's vault is set to "Right-to-left".
+    private(set) var runsFromRightToLeft = false
     private(set) var slides: [PresentedSlideContent]
     private(set) var position: SlidePosition
     /// The part of the slide shown when it is taller than its canvas, from its top (`SlideParts`). `Int.max`
@@ -91,6 +93,7 @@ final class NotePresentation: Identifiable {
     static func started(from source: NotePresentationSource, clock: any ApplicationClock, pencil: PresentationPencilChoices) -> NotePresentation {
         let slides = NoteSlides.slides(in: source.text)
         let presentation = NotePresentation(title: source.path.stem, root: source.vault.root, slideCount: slides.count, clock: clock, pencil: pencil)
+        presentation.runsFromRightToLeft = source.configuration.runsFromRightToLeft
         presentation.presentedNote = (source.path, source.text, slides)
         presentation.startBuilding(slides, of: source)
         return presentation
@@ -214,7 +217,8 @@ final class NotePresentation: Identifiable {
     }
 
     /// The reading configuration a slide is built with: the note's own, at the slide's text size, without the
-    /// properties panel and the inline title, which a slide does not show.
+    /// properties panel and the inline title, which a slide does not show, and with its text in sections, so that only a
+    /// table too wide for the slide is drawn smaller and not the paragraphs beside it (`NoteSlideCanvas`).
     static func slideConfiguration(from noteConfiguration: ReadingConfiguration) -> ReadingConfiguration {
         var configuration = noteConfiguration
         configuration.showsProperties = false
@@ -222,6 +226,7 @@ final class NotePresentation: Identifiable {
         configuration.textSize = slideTextSize
         configuration.runsPluginPostProcessors = false
         configuration.usesReadableLineLength = false
+        configuration.dividesMarkdownIntoSections = true
         return configuration
     }
 }

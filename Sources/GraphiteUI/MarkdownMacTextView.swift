@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.12
- * Date: 23/12/2026
+ * Version: 0.14
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -368,6 +368,8 @@ final class MarkdownMacTextView: NSTextView {
             updateInlineTitleLabel()
         }
     }
+    /// The vault's "Right-to-left": a title without a letter starts from the right.
+    var runsFromRightToLeft = false { didSet { if runsFromRightToLeft != oldValue { updateInlineTitleLabel() } } }
     var inlineTitleLabel: NSTextField?
     /// The cover and the icon above the title in Live Preview (MarkdownMacTextViewPageHeader.swift); nil draws neither.
     var pageLookHeader: NSView? { didSet { pageHeaderDidChange(from: oldValue) } }
@@ -384,6 +386,20 @@ final class MarkdownMacTextView: NSTextView {
     /// The "+ Add Property" row under the title (MarkdownMacTextViewAddPropertyRow.swift) and the height it reports.
     var addPropertyRowHost: NSHostingView<NoteTitleAddProperty>?
     var addPropertyRowHeight: CGFloat = 0 { didSet { if addPropertyRowHeight != oldValue { layOutInlineTitle() } } }
+
+    // MARK: Find
+
+    /// The find bar asks whether it may replace a match. What it writes is no typing, also when the note has the keyboard,
+    /// as after a click in the text beside the open bar.
+    private(set) var isReplacingFoundText = false
+
+    /// `NSTextFinderClient`'s question as `NSTextView` answers it, under its Objective-C name: AppKit declares it on no class.
+    @objc(shouldReplaceCharactersInRanges:withStrings:)
+    func shouldReplaceFoundText(inRanges ranges: [NSValue], withStrings strings: [String]) -> Bool {
+        isReplacingFoundText = true
+        defer { isReplacingFoundText = false }
+        return shouldChangeText(inRanges: ranges, replacementStrings: strings)
+    }
 
     // MARK: Plugins' menu items and paste
 

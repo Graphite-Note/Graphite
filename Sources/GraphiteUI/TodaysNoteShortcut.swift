@@ -7,8 +7,8 @@
  *              settings and writes, and starts nothing else.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -48,21 +48,32 @@ public enum TodaysNoteShortcut {
     public struct Outcome: Equatable, Sendable {
         public let vaultName: String
         public let noteName: String
+        /// False when the line is only in the text of the note that is open in Graphite, which could not be saved.
+        var isSaved = true
 
         /// What the shortcut answers once the line is written: the text added, the note and the vault, so a person who
         /// ran it from the Action Button or the Lock Screen sees what went where without opening Graphite. A text of
         /// several lines is named by its first.
         public func confirmation(adding text: String) -> String {
             let firstLine = text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines).first ?? ""
-            return "Added “\(firstLine)” to \(noteName) in \(vaultName)."
+            let answer = "Added “\(firstLine)” to \(noteName) in \(vaultName)."
+            return isSaved ? answer : answer + " Graphite could not save the note yet. Open it to see why."
         }
+    }
+
+    /// `add(_:defaults:openNotes:date:)` in the vault and with the settings the windows of the process use.
+    @MainActor @discardableResult
+    public static func add(_ text: String, in processServices: ProcessServices, date: Date) async throws -> Outcome {
+        try await add(text, defaults: processServices.defaults, openNotes: processServices.openNotes, date: date)
     }
 
     /// Adds `text` as a line to the daily note of the day `date` in the vault Graphite had open last, made from the daily
     /// note template when the day has no note yet. The note is not opened. It starts on the main actor, where the
     /// preferences are read, and the folder's reading and writing run off it.
+    /// - Parameter openNotes: The notes the windows have open. An open note takes the line in its own text: written into the
+    ///   file under it, words typed and not saved yet would be a conflict.
     @MainActor @discardableResult
-    public static func add(_ text: String, defaults: UserDefaults = .standard, date: Date) async throws -> Outcome {
+    static func add(_ text: String, defaults: UserDefaults, openNotes: OpenNoteFiles, date: Date) async throws -> Outcome {
         guard CorePluginSwitches(storedIn: defaults).isEnabled(.dailyNotes) else { throw Failure.dailyNotesTurnedOff }
         guard let vault = mostRecentlyOpenedVault(in: defaults) else { throw Failure.noVault }
         let languages = DateNamePreferences(defaults: defaults).readingLanguages
@@ -73,6 +84,18 @@ public enum TodaysNoteShortcut {
             let dailyNotes = try await store.dailyNoteSettings()
             let templates = try await store.templateSettings()
             let path = try await existingNote(for: date, dailyNotes: dailyNotes, languages: languages, store: store)
+            let openSessions = try path.map { path in openNotes.sessions(ofFile: OpenNoteFiles.key(for: try path.url(in: folderAccess.root))) } ?? []
+            // Another device can have changed the file while Graphite was in the background: the line goes under its text.
+            for note in openSessions { await note.checkExternalChange() }
+            if let path, let openNote = openSessions.first(where: { note in !note.hasExternalConflict }) {
+                guard let line = DailyNoteCapture.line(for: text, at: date, timeFormat: templates.timeFormat, language: languages.first ?? .english)
+                else { throw DailyNoteCaptureError.nothingToAdd }
+                openNote.addCapturedLine(line)
+                // A save refused leaves the line in the open note: asked for again, it would be there twice.
+                let isSaved: Bool
+                do { try await openNote.save(); isSaved = true } catch { isSaved = false } // The note says why.
+                return Outcome(vaultName: vault.name, noteName: path.stem, isSaved: isSaved)
+            }
             let notePath = try await DailyNoteCapture.append(text, to: store, date: date, dailyNotes: dailyNotes, templates: templates,
                                                              language: languages.first ?? .english, path: path)
             withExtendedLifetime(folderAccess) {}

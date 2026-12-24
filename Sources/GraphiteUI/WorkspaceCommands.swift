@@ -5,7 +5,7 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.32
+ * Version: 0.33
  * Date: 24/12/2026
  */
 
@@ -152,12 +152,12 @@ enum WorkspaceCommandList {
         }
         if workspace.preferences.isEnabled(.dailyNotes) {
             commands += [
-                PaletteCommand(id: "daily-today", command: .todaysDailyNote, systemImage: "calendar") { Task { await workspace.openDailyNote() } },
+                PaletteCommand(id: "daily-today", command: .todaysDailyNote, systemImage: "calendar") { Task { await workspace.openDailyNoteToType() } },
                 PaletteCommand(id: "daily-previous", command: .previousDailyNote, systemImage: "chevron.backward.circle") {
-                    Task { await workspace.openAdjacentDailyNote(forward: false) }
+                    Task { await workspace.openAdjacentDailyNoteToType(forward: false) }
                 },
                 PaletteCommand(id: "daily-next", command: .nextDailyNote, systemImage: "chevron.forward.circle") {
-                    Task { await workspace.openAdjacentDailyNote(forward: true) }
+                    Task { await workspace.openAdjacentDailyNoteToType(forward: true) }
                 },
             ]
         }
@@ -176,7 +176,9 @@ enum WorkspaceCommandList {
             commands += [
                 PaletteCommand(id: "rename", command: .renameFile, systemImage: "pencil") { workspace.requestRename(path) },
                 PaletteCommand(id: "move", command: .moveFile, systemImage: "folder") { workspace.fileSheet = .move(path) },
-                PaletteCommand(id: "copy", command: .duplicateFile, systemImage: "plus.square.on.square") { Task { await workspace.duplicate(path) } },
+                PaletteCommand(id: "copy", command: .duplicateFile, systemImage: "plus.square.on.square") {
+                    Task { await workspace.duplicateFileInFront(path) }
+                },
                 PaletteCommand(id: "delete", command: .deleteFile, systemImage: "trash") { Task { await workspace.requestDeletion(of: path) } },
                 PaletteCommand(id: "reveal", command: .revealFile, systemImage: "scope") { workspace.revealCurrentFile() },
             ]
@@ -235,16 +237,25 @@ enum WorkspaceCommandList {
     private static func tabCommands(for workspace: WorkspaceModel, window: WindowActions, offersSplit: Bool) -> [PaletteCommand] {
         let layout = workspace.layout
         let tab = layout.activeTab
-        var commands = [
-            PaletteCommand(id: "new-tab", command: .newTab, systemImage: "plus") { workspace.openNewTab() },
-            PaletteCommand(id: "close-tab", command: .closeTab, systemImage: "xmark") { Task { await workspace.closeTab(tab.id) } },
-            PaletteCommand(id: "pin-tab", command: .togglePin, title: tab.isPinned ? "Unpin current tab" : "Pin current tab", systemImage: tab.isPinned ? "pin.slash" : "pin") {
-                workspace.togglePin(tab.id)
-            },
-        ]
-        if layout.focusedGroup.tabs.count > 1 {
+        var commands = [PaletteCommand(id: "new-tab", command: .newTab, systemImage: "plus") { workspace.openNewTab() }]
+        // The tab the library covers is not acted on, as in the menu bar (`tabMenuActions`).
+        let hasTabInFront = !workspace.isFocusedSideUnderLibrary, hasSeveralTabs = layout.focusedGroup.tabs.count > 1
+        if hasTabInFront {
             commands += [
-                PaletteCommand(id: "close-other-tabs", command: .closeOtherTabs, systemImage: "xmark.square") { Task { await workspace.closeOtherTabs(keeping: tab.id) } },
+                PaletteCommand(id: "close-tab", command: .closeTab, systemImage: "xmark") { Task { await workspace.closeTab(tab.id) } },
+                PaletteCommand(id: "pin-tab", command: .togglePin, title: tab.isPinned ? "Unpin current tab" : "Pin current tab",
+                               systemImage: tab.isPinned ? "pin.slash" : "pin") {
+                    workspace.togglePin(tab.id)
+                },
+            ]
+        }
+        if hasTabInFront, layout.focusedGroup.hasOtherTabsToClose(keeping: tab.id) {
+            commands.append(PaletteCommand(id: "close-other-tabs", command: .closeOtherTabs, systemImage: "xmark.square") {
+                Task { await workspace.closeOtherTabs(keeping: tab.id) }
+            })
+        }
+        if hasSeveralTabs {
+            commands += [
                 PaletteCommand(id: "next-tab", command: .nextTab, systemImage: "arrow.right.square") { workspace.activateNeighborTab(forward: true) },
                 PaletteCommand(id: "previous-tab", command: .previousTab, systemImage: "arrow.left.square") { workspace.activateNeighborTab(forward: false) },
             ]
@@ -260,17 +271,6 @@ enum WorkspaceCommandList {
             })
         }
         return commands + workspace.paletteSplitCommands(offersSplit: offersSplit)
-    }
-
-    /// The commands of the table cell being edited, or last edited (`TableCellCommandTarget`),
-    /// that apply to it; none while no table's cell has been edited since the note's text had the keyboard.
-    private static func tableCellCommands(session: MarkdownSession) -> [PaletteCommand] {
-        guard let target = session.blockViews.tableCellCommandTarget else { return [] }
-        return TableCellCommand.allCases.filter(target.isAvailable).map { command in
-            PaletteCommand(id: command.graphiteCommand.identifier, command: command.graphiteCommand, systemImage: command.symbolName) {
-                target.perform(command)
-            }
-        }
     }
 
     /// Where "Move current tab" sends the tab: to the other side of the split, or of the one
@@ -321,9 +321,11 @@ enum WorkspaceCommandList {
     private static func noteCommands(session: MarkdownSession, workspace: WorkspaceModel, window: WindowActions) -> [PaletteCommand] {
         let editingMode = workspace.defaultEditingMode
         var commands = [
-            PaletteCommand(id: "toggle-reading", command: .toggleReadingView, systemImage: "book") { session.toggleReadingView(editingMode: editingMode) },
+            PaletteCommand(id: "toggle-reading", command: .toggleReadingView, systemImage: "book") {
+                workspace.showNote(session, in: NoteViewModeMenuChoice.resulting(from: session.viewMode, choosing: .reading, editingMode: editingMode))
+            },
             PaletteCommand(id: "toggle-source", command: .toggleSourceMode, systemImage: "chevron.left.forwardslash.chevron.right") {
-                session.viewMode = session.viewMode == .source ? .livePreview : .source
+                workspace.showNote(session, in: NoteViewModeMenuChoice.resulting(from: session.viewMode, choosing: .source, editingMode: editingMode))
             },
             rightSidebarCommand(window: window),
             PaletteCommand(id: "find-in-note", command: .findInNote, systemImage: "text.magnifyingglass") {
@@ -347,8 +349,8 @@ enum WorkspaceCommandList {
                 session.apply(MarkdownEditing.settingHeading(level: level, in: text(), selection: session.selection))
             }
         }
-        commands += tableCellCommands(session: session) + [
-            PaletteCommand(id: "task", command: .insertTask, systemImage: "checklist") { session.insertBlock("- [ ] ") },
+        commands += session.tableCellCommands + [
+            PaletteCommand(id: "task", command: .insertTask, systemImage: "checklist") { session.insertTask() },
             PaletteCommand(id: "table", command: .insertTable, systemImage: "tablecells") { session.insertBlockFromMenu(EditorContextMenuContent.tableBlock) },
             PaletteCommand(id: "math", command: .insertMathBlock, systemImage: "function") { session.insertBlockFromMenu(EditorContextMenuContent.mathBlock) },
             PaletteCommand(id: "callout", command: .insertCallout, systemImage: "text.bubble") {
@@ -396,6 +398,19 @@ extension WorkspaceCommandList {
     }
 }
 
+fileprivate extension MarkdownSession {
+    /// The commands of the table cell being edited, or last edited (`TableCellCommandTarget`),
+    /// that apply to it; none while no table's cell has been edited since the note's text had the keyboard.
+    var tableCellCommands: [PaletteCommand] {
+        guard let target = blockViews.tableCellCommandTarget else { return [] }
+        return TableCellCommand.allCases.filter(target.isAvailable).map { command in
+            PaletteCommand(id: command.graphiteCommand.identifier, command: command.graphiteCommand, systemImage: command.symbolName) {
+                target.perform(command)
+            }
+        }
+    }
+}
+
 /// The palette's split commands, the workspace being the one they act on.
 fileprivate extension WorkspaceModel {
     /// Obsidian's split commands: going to or closing the other side, splitting right or down,
@@ -410,7 +425,7 @@ fileprivate extension WorkspaceModel {
             let focusedGroupID = layout.focusedGroupID
             commands += [
                 PaletteCommand(id: "focus-other-side", command: .focusOtherSide, systemImage: isSideBySide ? "arrow.left.arrow.right" : "arrow.up.arrow.down") {
-                    if let other = layout.otherGroup(than: focusedGroupID) { workspace.focusGroup(other.id) }
+                    workspace.focusOtherSide()
                 },
                 PaletteCommand(id: "close-side", command: .closeThisSide, systemImage: "xmark.rectangle") { Task { await workspace.closeGroup(focusedGroupID) } },
             ]
@@ -422,7 +437,7 @@ fileprivate extension WorkspaceModel {
         if offersSplit && (!layout.isSplit || isSideBySide) {
             commands.append(PaletteCommand(id: "split-down", command: .splitDown, systemImage: "rectangle.split.1x2") { workspace.splitDown() })
         }
-        if offersSplit && (tab.path != nil || tab.coreView != nil || layout.focusedGroup.tabs.count > 1 || layout.isSplit) {
+        if offersSplit && !isFocusedSideUnderLibrary && (tab.path != nil || tab.coreView != nil || layout.focusedGroup.tabs.count > 1 || layout.isSplit) {
             let isFirstSide = layout.groups.first?.id == layout.focusedGroupID
             commands.append(PaletteCommand(id: "move-tab", command: .moveTabToOtherSide, title: WorkspaceCommandList.moveTabTitle(isFirstSide: isFirstSide, isSideBySide: isSideBySide),
                                            systemImage: WorkspaceCommandList.moveTabSymbol(isFirstSide: isFirstSide, isSideBySide: isSideBySide)) {

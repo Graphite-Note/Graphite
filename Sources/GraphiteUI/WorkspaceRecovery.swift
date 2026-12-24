@@ -5,8 +5,8 @@
  * Description: File recovery for the open vault: copies of notes taken before they are replaced or deleted, and kept outside the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.11
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -18,6 +18,8 @@ enum FileRecoveryRestoreError: Error, LocalizedError, Equatable {
     case currentVersionCannotBeKept(noteName: String)
     /// The version was listed for the vault this window showed before.
     case versionOfAnotherVault(noteName: String)
+    /// The note has another name since the versions were listed, and its copies moved with it, or the copy became too old.
+    case versionNoLongerKept(noteName: String)
     /// A link asks to replace the text of a closed note, of which no copy can be kept.
     case linkReplacesTextThatCannotBeKept(noteName: String)
 
@@ -28,6 +30,9 @@ enum FileRecoveryRestoreError: Error, LocalizedError, Equatable {
                 + "Copy the earlier version's text instead."
         case .versionOfAnotherVault(let noteName):
             "“\(noteName)” was not restored: another vault was opened. Open the note's vault and restore it there."
+        case .versionNoLongerKept(let noteName):
+            "“\(noteName)” was not restored: this version is no longer kept under that name. The note was renamed, or the version became "
+                + "too old. Open File Recovery again from the note."
         case .linkReplacesTextThatCannotBeKept(let noteName):
             "“\(noteName)” was not replaced by the link: File Recovery can't keep a copy of its text. "
                 + "Open the note and follow the link again; Undo then brings the text back."
@@ -116,7 +121,10 @@ extension WorkspaceModel {
     func restore(_ snapshot: FileRecoveryStore.Snapshot, of copiedPath: VaultPath) async {
         guard let store, let fileRecovery else { return }
         do {
-            let text = try fileRecovery.text(of: snapshot)
+            let text: String
+            do { text = try fileRecovery.text(of: snapshot) } catch CocoaError.fileReadNoSuchFile {
+                throw FileRecoveryRestoreError.versionNoLongerKept(noteName: copiedPath.name)
+            }
             // Restore can still be chosen in a sheet that is closing because another vault opened.
             guard try fileRecovery.snapshots(for: copiedPath).contains(snapshot) else {
                 throw FileRecoveryRestoreError.versionOfAnotherVault(noteName: copiedPath.name)
@@ -149,7 +157,7 @@ extension WorkspaceModel {
             }
             guard store === self.store else { return } // Another vault opened meanwhile, with its own note of that name.
             if isFileGone { return await showRestoredFile(path, in: store) }
-            refreshIndex(for: [path])
+            await filesSavedOutsideEditors([path]).value
             await open(path)
         } catch { errorMessage.report(error) }
     }

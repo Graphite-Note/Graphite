@@ -6,8 +6,8 @@
  *              clicks, and block handles.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -111,9 +111,12 @@ extension NativeMarkdownEditor.Coordinator {
     /// The folds are carried from before a composition started: while one runs the text
     /// is not styled, and the regions wait for it to end.
     func recordEditAboutToBeMade(replacing range: NSRange, in textView: NSTextView) {
+        let isHistoryChange = noteUndoManager.isUndoing || noteUndoManager.isRedoing
+        if !isHistoryChange { noteUndoManager.leavesCursorToEditor = false }
         guard !textView.hasMarkedText(), !session.foldedKeys.isEmpty else { return }
         foldTracking.recordEditAboutToBeMade(at: range.location, textLength: textView.textStorage?.length ?? 0,
-                                             foldedKeys: session.foldedKeys, followsFolds: !isMovingLines)
+                                             foldedKeys: session.foldedKeys, followsFolds: !isMovingLines,
+                                             rangeOfHistoryChange: isHistoryChange ? range : nil)
     }
 
     /// What a key does beyond inserting itself, as on the iPad; nil for a plain insertion.
@@ -173,7 +176,8 @@ extension NativeMarkdownEditor.Coordinator {
     /// re-estimates TextKit's layout, so the view goes back to the line it showed.
     func applyFolds(in textView: NSTextView) {
         foldTracking.scanIfWaiting()
-        if !textState.cachesDescribeOldText, let changedSections = foldTracking.sectionsChangingFold(to: session.foldedKeys) {
+        if !textState.cachesDescribeOldText, let changedSections = foldTracking.sectionsChangingFold(
+                to: session.foldedKeys, blockRanges: textState.blockEntries.map(\.range)) {
             foldTracking.appliedFoldedKeys = session.foldedKeys
             for section in changedSections { restyle(section, in: textView) }
         } else {

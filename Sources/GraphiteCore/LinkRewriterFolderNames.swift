@@ -5,8 +5,8 @@
  * Description: Links to a file in a folder whose name a Wikilink cannot hold (`C#`), as a rename writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -48,7 +48,7 @@ extension LinkRewriter {
             label = ""
         } else {
             let name = DocumentKind(path: target) == .markdown ? target.stem : target.name
-            label = escaped(name) + headings.map { heading in " > " + escapedWritten(heading) }.joined()
+            label = (quote == nil ? Self.linkText(forName: name) : escaped(name)) + headings.map { heading in " > " + escapedWritten(heading) }.joined()
         }
         let fragment = headings.map { heading in "#" + percentEncoded(heading, keepingNonASCIILiterally: true) }.joined()
         let link = "[" + label + "](" + percentEncoded(target.rawValue, keepingNonASCIILiterally: true) + fragment + ")"

@@ -128,7 +128,6 @@ final class TabOverviewTests: XCTestCase {
                        [bed.tabs[1]], "Every word has to be found.")
         let onlyRome = TabOverviewSection.sections(of: layout, matching: "rome", title: title)
         XCTAssertEqual(onlyRome.map(\.title), ["Right"], "A side with no tab found has no section.")
-        XCTAssertEqual(onlyRome.first?.tabCount, 1)
     }
 
     /// The other side was called the right one also where it is below.

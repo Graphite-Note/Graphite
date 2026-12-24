@@ -7,7 +7,7 @@
  *              selected cells, ⌘Z and ⇧⌘Z, ⌘C, ⌘X and ⌘V.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.6
  * Date: 23/12/2026
  */
 #if os(macOS)
@@ -207,6 +207,23 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         XCTAssertEqual(editor.draftText, "ne")
     }
 
+    /// Left after the letter leaves the caret at the very place where Return had put it, and the update for Return took it for
+    /// a caret nobody had moved and put it at the end.
+    func testTheCaretStaysAfterALetterAndLeftTypedRightAfterReturn() async throws {
+        let (_, fieldEditor) = try await fieldEditor(editing: TableCellPosition(row: 1, column: 0))
+        fieldEditor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(fieldEditor.selectedRange(), NSRange(location: 4, length: 0), "At the end of the cell below.")
+        fieldEditor.insertText("s", replacementRange: fieldEditor.selectedRange())
+        fieldEditor.doCommand(by: #selector(NSResponder.moveLeft(_:)))
+        viewUpdates()
+        for _ in 0..<5 {
+            host?.layoutSubtreeIfNeeded()
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        }
+        fieldEditor.insertText("x", replacementRange: fieldEditor.selectedRange())
+        XCTAssertEqual(editor.draftText, "betaxs")
+    }
+
     private func makeFieldAgain() throws {
         let host = try XCTUnwrap(host)
         let fieldBefore = try XCTUnwrap(Self.cellField(in: host))
@@ -339,6 +356,11 @@ final class TableCellMacFieldKeysTests: XCTestCase {
         fieldEditor.setSelectedRange(NSRange(location: 0, length: 5))
         actions.insertColor("#e93147", "Red")
         XCTAssertEqual(editor.draftText, "~={#e93147}alpha=~")
+        actions.insertColor("#086ddd", "Blue")
+        XCTAssertEqual(editor.draftText, "~={#086ddd}alpha=~", "Coloured text takes the new colour.")
+        fieldEditor.setSelectedRange(NSRange(location: 13, length: 0))
+        actions.insertColor("#e93147", "Red")
+        XCTAssertEqual(editor.draftText, "~={#e93147}alpha=~", "At a cursor in the word no color's name is written into it.")
         actions.run(.heading(1))
         actions.apply(MarkdownTextEdit(range: NSRange(location: 0, length: 0), replacement: "> ", selectionAfter: NSRange(location: 2, length: 0)))
         XCTAssertEqual(editor.draftText, "~={#e93147}alpha=~", "A cell holds no heading and no quote.")

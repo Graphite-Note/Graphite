@@ -6,8 +6,8 @@
  *              the address that opens the vault in Files, and what Community Plugins says of each plugin's fit for the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -33,7 +33,7 @@ final class TodaysNoteShortcutTests: XCTestCase {
         let defaults = try defaultsHolding(vaultAt: vault.root)
         let date = Date(timeIntervalSince1970: 1_796_000_000) // The test reads the note it names back, whatever the day.
 
-        let outcome = try await TodaysNoteShortcut.add("Buy printer paper", defaults: defaults, date: date)
+        let outcome = try await TodaysNoteShortcut.add("Buy printer paper", defaults: defaults, openNotes: OpenNoteFiles(), date: date)
 
         let expectedName = MomentDateFormat.string(from: date, format: "YYYY-MM-DD")
         XCTAssertEqual(outcome, TodaysNoteShortcut.Outcome(vaultName: "Study", noteName: expectedName))
@@ -46,8 +46,8 @@ final class TodaysNoteShortcutTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "ShortcutVault", for: self)
         let defaults = try defaultsHolding(vaultAt: vault.root)
         let date = Date(timeIntervalSince1970: 1_796_000_000)
-        try await TodaysNoteShortcut.add("one", defaults: defaults, date: date)
-        try await TodaysNoteShortcut.add("two", defaults: defaults, date: date)
+        try await TodaysNoteShortcut.add("one", defaults: defaults, openNotes: OpenNoteFiles(), date: date)
+        try await TodaysNoteShortcut.add("two", defaults: defaults, openNotes: OpenNoteFiles(), date: date)
         let name = MomentDateFormat.string(from: date, format: "YYYY-MM-DD")
         let lines = try String(contentsOf: vault.root.appendingPathComponent("\(name).md"), encoding: .utf8).split(separator: "\n")
         XCTAssertEqual(lines.count, 2)
@@ -57,7 +57,7 @@ final class TodaysNoteShortcutTests: XCTestCase {
     func testWithoutAVaultInTheListItSaysSo() async throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "TodaysNoteShortcutTests-empty-\(UUID().uuidString)"))
         do {
-            try await TodaysNoteShortcut.add("x", defaults: defaults, date: Date(timeIntervalSince1970: 1_796_000_000))
+            try await TodaysNoteShortcut.add("x", defaults: defaults, openNotes: OpenNoteFiles(), date: Date(timeIntervalSince1970: 1_796_000_000))
             XCTFail("There is no vault")
         } catch let failure as TodaysNoteShortcut.Failure {
             XCTAssertEqual(failure, .noVault)
@@ -71,7 +71,7 @@ final class TodaysNoteShortcutTests: XCTestCase {
         switches.setEnabled(.dailyNotes, false)
         switches.store(in: defaults)
         do {
-            try await TodaysNoteShortcut.add("x", defaults: defaults, date: Date(timeIntervalSince1970: 1_796_000_000))
+            try await TodaysNoteShortcut.add("x", defaults: defaults, openNotes: OpenNoteFiles(), date: Date(timeIntervalSince1970: 1_796_000_000))
             XCTFail("Daily Notes is off")
         } catch let failure as TodaysNoteShortcut.Failure {
             XCTAssertEqual(failure, .dailyNotesTurnedOff)
@@ -102,7 +102,7 @@ final class TodaysNoteShortcutTests: XCTestCase {
                            path: "/Cloud Notes", at: .now)
         defaults.set(try JSONEncoder().encode(list), forKey: "GraphiteKnownVaults")
         do {
-            try await TodaysNoteShortcut.add("x", defaults: defaults, date: Date(timeIntervalSince1970: 1_796_000_000))
+            try await TodaysNoteShortcut.add("x", defaults: defaults, openNotes: OpenNoteFiles(), date: Date(timeIntervalSince1970: 1_796_000_000))
             XCTFail("Graphite's iCloud Drive folder cannot be reached")
         } catch let failure as TodaysNoteShortcut.Failure {
             XCTAssertEqual(failure, .vaultUnreachable(reason: try XCTUnwrap(GraphiteError.applicationICloudFolderUnavailable.errorDescription)))
@@ -115,7 +115,7 @@ final class TodaysNoteShortcutTests: XCTestCase {
         let defaults = try defaultsHolding(vaultAt: vault.root)
         try FileManager.default.removeItem(at: vault.root)
         do {
-            try await TodaysNoteShortcut.add("x", defaults: defaults, date: Date(timeIntervalSince1970: 1_796_000_000))
+            try await TodaysNoteShortcut.add("x", defaults: defaults, openNotes: OpenNoteFiles(), date: Date(timeIntervalSince1970: 1_796_000_000))
             XCTFail("The folder is gone")
         } catch let failure as TodaysNoteShortcut.Failure {
             guard case .vaultUnreachable(let reason) = failure else { return XCTFail("Expected the folder's reason, got \(failure)") }

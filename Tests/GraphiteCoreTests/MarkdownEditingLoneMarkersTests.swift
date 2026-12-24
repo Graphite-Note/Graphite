@@ -163,6 +163,69 @@ final class MarkdownEditingLoneMarkersTests: XCTestCase {
                        MarkdownTextEdit(range: NSRange(location: 2, length: 6), replacement: "==🟢==", selectionAfter: cursor))
     }
 
+    /// Strikethrough on coloured text wrote `~~~={…}text=~~~`: a code block that took the rest of the note, or a colour lost to backslashes.
+    func testStrikethroughGoesInsideTheMarksOfColouredText() {
+        XCTAssertEqual(toggling("~~", "«~={#e93147}red=~»\nnext"), "~={#e93147}~~«red»~~=~\nnext")
+        XCTAssertEqual(toggling("~~", "«~={#e93147}red=~, and» more"), "~={#e93147}~~«red=~, and»~~ more")
+        XCTAssertEqual(toggling("~~", "«and ~={berry}red=~» more"), "~~«and ~={berry}red»~~=~ more")
+        XCTAssertEqual(toggling("~~", "«a ~ b ~={#e93147}red=~ c»"), "~~«a ~ b ~={#e93147}red=~ c»~~", "The colour's own marks get no backslash.")
+        let lines = toggling("~~", "«    - ~={#e93147}red=~ x\n~={#e93147}red=~»")
+        XCTAssertEqual(lines, "    - ~={#e93147}«~~red=~ x~~\n~={#e93147}~~red~~»=~")
+        XCTAssertEqual(toggling("~~", lines), "    - ~={#e93147}«red=~ x\n~={#e93147}red»=~")
+    }
+
+    func testASelectionThatEndsInAColoursMarkLeavesTheMarkWhole() {
+        XCTAssertEqual(toggling("*", "«a ~={#e93147}red=»~ b"), "*«a ~={#e93147}red»*=~ b")
+        XCTAssertEqual(toggling("**", "~={#e9«3147}red=~ b»"), "~={#e93147}**«red=~ b»**")
+        XCTAssertEqual(toggling("~~", "«»~={#e93147}red=~"), "~={#e93147}~~«»red~~=~")
+        XCTAssertEqual(toggling("==", "~={#e93147}red«=~ b»"), "~={#e93147}red=~ ==«b»==")
+        XCTAssertEqual(toggling("==", "~={#e93147}red=«»~"), "~={#e93147}==red«»===~")
+    }
+
+    /// With the name in a colour's mark double-clicked, or the mark alone selected, the markers were written into the mark and the colour was gone.
+    func testAColoursMarkAloneMeansTheColouredText() {
+        XCTAssertEqual(toggling("**", "a ~={«berry»}red one=~"), "a ~={berry}**«»red** one=~")
+        XCTAssertEqual(toggling("~~", "a ~={#e«93»147}red=~"), "a ~={#e93147}~~«»red~~=~")
+        XCTAssertEqual(toggling("==", "a «~={berry}»red=~"), "a ~={berry}==«»red===~")
+        XCTAssertEqual(toggling("*", "«a ~={berry}»red=~ b"), "*«a»* ~={berry}red=~ b", "An opening mark at the end colours no selected text.")
+    }
+
+    /// Strikethrough written around a colour's marks, as the button did, comes off, and the colour stays.
+    func testStrikethroughAroundAColoursMarksComesOff() {
+        XCTAssertEqual(toggling("~~", "a «~~~={#e93147}red=~~~» b"), "a ~={#e93147}«red»=~ b")
+        XCTAssertFalse(toggling("~~", "a «~~~={#e93147}red=~~~, and» b").contains("\\"))
+    }
+
+    /// A second press wrote `%%%% b %%%%`, two empty comments with the text showing between them.
+    func testACommentWithSpacesAtItsEndsIsTakenOffAgain() {
+        for marked in ["a« b »c", "a« b\n\nc »d"] {
+            let first = toggling("%%", marked)
+            XCTAssertEqual(toggling("%%", first), marked, first)
+        }
+        XCTAssertEqual(toggling("%%", "%%a%%« and »%%b%%"), "%%a%%%%« and »%%%%b%%", "The markers beside it are those of two other comments.")
+        XCTAssertEqual(toggling("%%", "%%a\nb «»c%%"), "a\nb «»c", "A comment over several lines is left from any of them.")
+    }
+
+    /// Italic from inside an italic phrase to the end of the bold one around it took one of the bold's asterisks.
+    func testItalicToTheEndOfABoldPhraseLeavesTheBoldWhole() {
+        XCTAssertEqual(toggling("*", "**one *«two* three»** four"), "**one *«two three»*** four")
+    }
+
+    /// With the cursor in a link's address or a wikilink, the markers went inside it and took the link apart.
+    func testTheWordAtTheCursorTakesItsLinkOrCodeWhole() {
+        XCTAssertEqual(toggling("**", "see [[My No«»te]] x"), "see **[[My No«»te]]** x")
+        XCTAssertEqual(toggling("==", "[a](http://exa«»mple.org)"), "==[a](http://exa«»mple.org)==")
+        XCTAssertEqual(toggling("*", "`let a«»b = 1`"), "*`let a«»b = 1`*")
+        XCTAssertEqual(toggling("**", "[some wo«»rd](u)"), "[some **wo«»rd**](u)")
+        XCTAssertEqual(toggling("**", "a #pro«»ject b"), "a **#pro«»ject** b", "A marker after the # ends the tag.")
+        XCTAssertEqual(toggling("~~", "a[^no«»te]"), "a~~[^no«»te]~~")
+        XCTAssertEqual(toggling("**", "a^[no«»te]"), "a^[**no«»te**]")
+        XCTAssertEqual(toggling("%%", "[[My No«»te]]"), "%%[[My No«»te]]%%")
+        XCTAssertEqual(toggling("*", "<http://x«».org> b"), "*<http://x«».org>* b", "A marker inside the brackets ends the link.")
+        let edit = HighlightColorEditing.highlighting(in: "[a](http://exa.org)", selection: NSRange(location: 12, length: 0), color: nil)
+        XCTAssertEqual(edit.replacement, "==[a](http://exa.org)==")
+    }
+
     /// Each line's phrase was looked for in the whole note, from its first line: a long note selected whole took minutes.
     func testManyLinesAreEachReadAlone() {
         let line = "- a **b** c 2**3 and [two](u) more\n", lineCount = 2_000

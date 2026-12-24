@@ -6,12 +6,13 @@
  *              the note has them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
 import AppKit
+import GraphiteCore
 
 extension MarkdownMacTextView {
     private static let topInset: CGFloat = 32
@@ -31,6 +32,9 @@ extension MarkdownMacTextView {
         let label = inlineTitleLabel ?? NSTextField(wrappingLabelWithString: inlineTitle.text)
         label.stringValue = inlineTitle.text
         label.font = inlineTitle.font
+        // A label of the system starts from the app's side whatever its text; the reading view's title does as the note's lines do.
+        let titleDirection = FirstLetterDirection(ofTitle: inlineTitle.text, inVaultFromRightToLeft: runsFromRightToLeft)
+        label.alignment = titleDirection == .rightToLeft ? .right : .natural
         label.textColor = inlineTitle.color
         if label.superview == nil { addSubview(label) }
         inlineTitleLabel = label

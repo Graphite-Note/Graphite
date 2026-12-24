@@ -6,8 +6,8 @@
  *              dragged to the end, a paragraph turned into a callout from its menu, each undone in one step.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -135,6 +135,14 @@ final class UiEditorMacBlockHandlesTests: XCTestCase {
         XCTAssertEqual(textView.string, "# One\n\nText of one.\n\n# Two\n\n> [!note]\n> Text of two.\n")
         textView.undoManager?.undo()
         XCTAssertEqual(textView.string, note)
+    }
+
+    /// A heading there ended the list, and the nested items after it became code.
+    func testAParagraphInAListItemTurnsIntoNoHeading() async throws {
+        let (coordinator, textView) = try await makeEditor(text: "- one\n\n    Text of one.\n    - nested\n")
+        try hover("Text of one", in: textView)
+        let menu = coordinator.blockHandles.menu(for: try XCTUnwrap(coordinator.blockHandles.shownBlock))
+        XCTAssertEqual(menu.items.first?.submenu?.items.map(\.title), ["Quote", "Callout", "Task"])
     }
 
     /// The menu's items kept the block's old place while another device, window or side of a split changed the note.

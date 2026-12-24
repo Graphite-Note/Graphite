@@ -108,6 +108,9 @@ public struct StructuredText: View {
   // then again with its blocks.
   @State private var parsedMarkup = ParsedMarkup()
 
+  /// Graphite patch 64: the direction around the text, which a block without a letter keeps.
+  @Environment(\.layoutDirection) private var layoutDirection
+
   private let markup: String
   private let parser: any MarkupParser
 
@@ -121,13 +124,19 @@ public struct StructuredText: View {
 
   public var body: some View {
     WithAttachments(parsedMarkup.attributedString(for: markup, parser: parser)) { content in
-      BlockContent(content: content)
+      BlockContent(content: content, containerDirection: blockContainerDirection)
         .modifier(TextSelectionInteraction(contentMark: content))
         .modifier(TextSelectionCoordination())
     }
     .coordinateSpace(.textContainer)
     // Disable line limit to avoid per-fragment truncation
     .lineLimit(nil)
+  }
+
+  /// Graphite patch 64: the direction the text's blocks start from, where they take their own: only in a text that
+  /// may hold a letter from right to left, or inside a block that runs so.
+  private var blockContainerDirection: LayoutDirection? {
+    parsedMarkup.mayHoldRightToLeftLetters || layoutDirection == .rightToLeft ? layoutDirection : nil
   }
 }
 
@@ -138,10 +147,13 @@ extension StructuredText {
   @MainActor final class ParsedMarkup {
     private var markup: String?
     private var attributedString = AttributedString()
+    /// Graphite patch 64: told once for each markup, by its bytes.
+    private(set) var mayHoldRightToLeftLetters = false
 
     func attributedString(for markup: String, parser: any MarkupParser) -> AttributedString {
       if let parsed = self.markup, parsed == markup { return attributedString }
       attributedString = (try? parser.attributedString(for: markup)) ?? .init()
+      mayHoldRightToLeftLetters = markup.mayHoldRightToLeftLetters
       self.markup = markup
       return attributedString
     }

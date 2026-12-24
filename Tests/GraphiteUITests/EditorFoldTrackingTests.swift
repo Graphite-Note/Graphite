@@ -65,6 +65,21 @@ final class EditorFoldTrackingTests: XCTestCase {
         }
     }
 
+    /// UIKit asks about Undo and Redo as about any edit: the section put back in place of the folded one took its fold.
+    func testASectionMovedBackByUndoKeepsItsFold() throws {
+        let moved = "## Two\nb\n## One\na\n" as NSString, original = "## One\na\n## Two\nb\n" as NSString
+        let tracking = EditorFoldTracking()
+        tracking.update(source: moved, editSinceLastUpdate: nil)
+        var foldedKeys: Set<String> = [try XCTUnwrap(tracking.regions.first?.key)]
+        for (before, after) in [(moved, original), (original, moved)] {
+            tracking.recordEditAboutToBeMade(at: 0, textLength: before.length, foldedKeys: foldedKeys,
+                                             rangeOfHistoryChange: NSRange(location: 0, length: before.length))
+            tracking.update(source: after, editSinceLastUpdate: nil)
+            foldedKeys = tracking.carryFoldsAcrossEdit(textLength: after.length, foldedKeys: foldedKeys).foldedKeys
+            XCTAssertEqual(tracking.folded(foldedKeys: foldedKeys).map { region in after.substring(with: region.hiddenRange) }, ["\nb"])
+        }
+    }
+
     func testWhatIsTypedAtTheStartOfAFoldedLineKeepsItFolded() throws {
         let note = "## Notes\nshown\n## Notes\nhidden\n"
         XCTAssertEqual(try hiddenTexts(of: note, foldedAt: "## Notes", inserting: "\n"), ["\nhidden"], "An empty line above it.")

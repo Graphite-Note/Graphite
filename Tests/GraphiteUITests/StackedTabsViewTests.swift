@@ -46,6 +46,55 @@ final class StackedTabsViewTests: XCTestCase {
         try await waitUntil("one note is shown") { TabTestBed.shownNoteTitles(in: window) == ["First"] }
     }
 
+    /// AppKit turned the slide back to where it began in about every second round when the panes were laid out during it,
+    /// as they are just after stacking: the chosen tab stayed a spine and its note was not seen.
+    func testATabChosenRightAfterStackingSlidesIntoViewEveryTime() async throws {
+        for round in 1...4 {
+            let bed = try await TabTestBed.make(notes: ["First", "Second", "Third"], for: self)
+            let window = TabTestBed.window(width: 1_400, showing: NavigationStack {
+                WorkspacePanes(workspace: bed.workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
+            })
+            windows.append(window)
+            try await waitUntil("the third note is shown in round \(round)") { TabTestBed.shownNoteTitles(in: window) == ["Third"] }
+            bed.workspace.toggleStackedTabs()
+            try await waitUntil("two panes show their notes in round \(round)") { TabTestBed.shownNoteTitles(in: window).count >= 2 }
+            bed.workspace.activateTab(bed.tabs[0])
+            try await waitUntil("the row slid back to the first note in round \(round)") {
+                TabTestBed.layOut(window)
+                let shown = TabTestBed.shownNoteTitles(in: window)
+                return shown.first == "First" && !shown.contains("Third")
+            }
+            TabTestBed.close([window])
+        }
+    }
+
+    /// The Mac's sidebar lies over the row's leading end, which starts under it: the row counted itself scrolled by the
+    /// sidebar's width, and the active pane, its place on screen, stayed blank.
+    func testTheActivePaneShowsBesideTheSidebar() async throws {
+        let bed = try await TabTestBed.make(notes: ["First", "Second"], for: self)
+        let controller = NSHostingController(rootView: NavigationSplitView {
+            Text("Files").navigationSplitViewColumnWidth(300)
+        } detail: {
+            NavigationStack {
+                WorkspacePanes(workspace: bed.workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
+            }
+        })
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .resizable, .fullSizeContentView]
+        window.isReleasedWhenClosed = false
+        window.setContentSize(CGSize(width: 1_280, height: 800))
+        window.showInvisibly()
+        windows.append(window)
+        try await waitUntil("the second note is shown") { TabTestBed.shownNoteTitles(in: window) == ["Second"] }
+        bed.workspace.toggleStackedTabs()
+        try await waitUntil("both panes show their notes") { TabTestBed.shownNoteTitles(in: window) == ["First", "Second"] }
+        let second = try XCTUnwrap(TabTestBed.textViews(in: window.contentView).first { textView in textView.string.hasPrefix("# Second") })
+        try await waitUntil("the active pane slid into view whole") {
+            TabTestBed.layOut(window)
+            return second.convert(second.bounds, to: nil).maxX <= 1_280.5
+        }
+    }
+
     /// A click on a spine left the keyboard where it was; a click in a pane gives it to what was clicked.
     func testAClickedSpineGivesItsNoteTheKeyboard() async throws {
         let bed = try await TabTestBed.make(notes: ["First", "Second"], for: self)

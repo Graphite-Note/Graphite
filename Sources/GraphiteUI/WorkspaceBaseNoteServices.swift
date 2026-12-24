@@ -31,13 +31,19 @@ extension WorkspaceModel {
     }
 
     /// What bases inside `note` need to run; nil when Bases are turned off or no vault is open.
-    func baseEmbedContext(for note: VaultPath) -> BaseEmbedContext? {
+    /// - Parameter tabID: The tab that shows the note, whose side its rows open their notes on; nil for the side in front.
+    func baseEmbedContext(for note: VaultPath, inTab tabID: UUID? = nil) -> BaseEmbedContext? {
         guard preferences.isEnabled(.bases), let store, let index else { return nil }
         return BaseEmbedContext(store: store, index: index, embeddingNote: note, contentVersion: indexVersion, contentChange: lastIndexChange,
             isIndexComplete: isIndexUsable,
-                                open: { [weak self] path in Task { await self?.open(path) } },
+                                open: { [weak self] path in
+                                    if let self { open(path, fromTab: tabID ?? layout.activeTab.id) }
+                                },
                                 filesChanged: { [weak self] paths in self?.filesSavedOutsideEditors(paths) },
-                                openBase: { [weak self] basePath, viewName in Task { await self?.openBase(basePath, viewName: viewName) } },
+                                openBase: { [weak self] basePath, viewName in
+                                    if let tabID { self?.activateTab(tabID) }
+                                    Task { await self?.openBase(basePath, viewName: viewName) }
+                                },
                                 modelCache: embeddedBaseModelCache, noteServices: baseNoteServices)
     }
 

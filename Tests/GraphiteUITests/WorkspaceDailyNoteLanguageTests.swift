@@ -96,6 +96,19 @@ final class WorkspaceDailyNoteLanguageTests: XCTestCase {
     }
 
     /// English stays the default, so a vault's existing names are found and no setting is needed for them.
+    /// A sync writes the settings file while the vault is open, and the person opens today's note meanwhile. Read as the
+    /// defaults, half of the file made a second daily note at the top level, without its template.
+    func testADailyNoteMadeWhileItsSettingsFileIsHalfWrittenGoesWhereItBelongs() async throws {
+        let written = #"{"folder": "Journal", "template": "Day"}"#
+        let (workspace, vault) = try await testBed.openedWorkspace(files: [".obsidian/daily-notes.json": written, "Day.md": "from the template"])
+        try Data(written.utf8.dropLast(12)).write(to: vault.appendingPathComponent(".obsidian/daily-notes.json"))
+        let date = try day(2026, 12, 23)
+        await workspace.openDailyNote(for: date)
+        XCTAssertEqual(workspace.selection, try VaultPath("Journal/2026-12-23.md"))
+        XCTAssertEqual(workspace.markdownSession?.text, "from the template")
+        XCTAssertNil(workspace.errorMessage)
+    }
+
     func testEnglishIsTheDefaultAndFindsAVaultsEnglishNote() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: settingsFile.merging(["Sunday, 01. November 2026.md": "x\n"]) { first, _ in first })
         XCTAssertEqual(workspace.preferences.dateNames.language, .english)

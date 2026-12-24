@@ -6,8 +6,8 @@
  *              views inside.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -18,7 +18,8 @@ extension WorkspaceModel {
     func makeStickerCollection() -> StickerCollection? {
         guard let store else { return nil }
         let showProblem: (String) -> Void = { [weak self] problem in self?.errorMessage = problem }
-        return StickerCollection(store: store, preferences: preferences.stickers, showProblem: showProblem) { [weak self] sticker in
+        return StickerCollection(store: store, preferences: preferences.stickers, showProblem: showProblem,
+                                 accentColor: { [weak self] in self?.accentColor ?? .accentColor }) { [weak self] sticker in
             // Another vault may have opened while the file was written.
             guard let self, self.store === store else { return }
             refreshIndex(for: [sticker])

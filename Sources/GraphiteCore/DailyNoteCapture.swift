@@ -7,8 +7,8 @@
  *              the day has none. Used by the Daily Notes tab's Capture field and by the Add to Today's Note shortcut.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -46,7 +46,9 @@ public enum DailyNoteCapture {
         guard let line = line(for: text, at: date, timeFormat: templates.timeFormat, timeZone: timeZone, language: language) else {
             throw DailyNoteCaptureError.nothingToAdd
         }
-        let path = try knownPath ?? dailyNotes.notePath(for: date, timeZone: timeZone, language: language)
+        let path = if let knownPath { knownPath } else {
+            try await store.pathInFolderAsStored(dailyNotes.notePath(for: date, timeZone: timeZone, language: language))
+        }
         for attempt in 1...2 {
             do {
                 if try await store.fileExists(path) {

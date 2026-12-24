@@ -134,19 +134,22 @@ struct CanvasPane: View {
                 workspace.activateTab(tabID)
                 Task { await workspace.open(path, pdfPageIndex: pageIndex) }
             },
-            baseContext: workspace.baseEmbedContext(for: canvasPath),
+            baseContext: workspace.baseEmbedContext(for: canvasPath, inTab: tabID),
             imageActions: ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: { [workspace] path in
                 workspace.viewedImageNote = nil
                 workspace.viewedImage = path
-            }, editDrawing: nil, tabOpening: workspace.pictureTabOpening, saveToPhotos: workspace.savePictureToPhotos),
+            }, editDrawing: nil, tabOpening: workspace.pictureTabOpening(fromTab: tabID), saveToPhotos: workspace.savePictureToPhotos),
             pluginHost: workspace.communityPlugins.hostWhilePluginsAreOn,
-            pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff, fileMenuActions: workspace.listedFileMenuActions)
+            pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff, fileMenuActions: { [workspace, tabID] path in
+                workspace.listedFileMenuActions(for: path, fromTab: tabID)
+            })
     }
 
     /// How Markdown on cards reads: as in reading view, without the properties, which an
     /// embedded note does not show either.
     private var readingConfiguration: ReadingConfiguration {
         ReadingConfiguration(usesReadableLineLength: false, usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
+                             runsFromRightToLeft: workspace.vaultSettings.runsFromRightToLeft,
                              colorsEnabled: preferences.isEnabled(.colors),
                              paletteHexByName: Dictionary(preferences.colorPalette.map { color in (color.name, color.hex) }, uniquingKeysWith: { firstHex, _ in firstHex }),
                              showsProperties: false, textSize: GraphitePreferences.noteTextSize(Double(workspace.noteBaseFontSize), for: dynamicTypeSize), drawingVersion: workspace.drawingVersion, indexVersion: workspace.indexVersion)
@@ -155,8 +158,7 @@ struct CanvasPane: View {
     /// Opens a file a card shows. This canvas's tab is focused first, so the file opens
     /// on this side of the split.
     private func open(_ path: VaultPath) {
-        workspace.activateTab(tabID)
-        Task { await workspace.open(path) }
+        workspace.open(path, fromTab: tabID)
     }
 
     /// Zooms a card's picture over the canvas, as the pictures in its text cards zoom (`imageActions`).

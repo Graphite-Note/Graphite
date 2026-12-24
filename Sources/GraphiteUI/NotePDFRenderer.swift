@@ -8,8 +8,8 @@
  *              as the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -43,7 +43,8 @@ final class NotePDFRenderer {
     private let source: NotePDFSource
     private let options: NotePDFOptions
     private var blocks: [NotePDFBlock] = []
-    private var measuredHeights: [UnitRun: CGFloat] = [:]
+    private var measuredSizes: [UnitRun: (height: CGFloat, fittingScale: CGFloat)] = [:]
+    private var measuredCutOffsets: [UnitRun: [Double]] = [:]
     /// Pages of embedded PDFs, read once per block on the main actor that draws them.
     private var embeddedPages: [Int: PDFPage] = [:]
     /// The height of the pages drawn, in points: the paper's, or the note's for one page as tall as it.
@@ -65,8 +66,8 @@ final class NotePDFRenderer {
     private static let rasterizationScale: CGFloat = 4
     /// Pixels per point of the picture of a block searched for gaps between its lines.
     private static let gapSearchPixelsPerPoint: CGFloat = 2
-    /// The tallest picture searched for gaps, in pixels, which keeps its memory bounded.
-    private static let maximumGapSearchPixelHeight: CGFloat = 16_384
+    /// The tallest picture searched for gaps, in pixels, which keeps its memory bounded: a taller block is drawn in several.
+    private static let maximumGapSearchPixelHeight = 8_192
 
     init(source: NotePDFSource, options: NotePDFOptions) {
         self.source = source
@@ -159,32 +160,68 @@ final class NotePDFRenderer {
 
     private var measurements: NotePageFlow.Measurements {
         NotePageFlow.Measurements(height: { [unowned self] blockIndex, units in Double(await height(of: blockIndex, units: units)) },
-                                  cutOffsets: { [unowned self] blockIndex, units in await cutOffsets(of: blockIndex, units: units) })
+                                  cutOffsets: { [unowned self] blockIndex, units in await cutOffsets(of: blockIndex, units: units) },
+                                  fittingScale: { [unowned self] blockIndex, units in Double(await measuredSize(of: blockIndex, units: units).fittingScale) },
+                                  isDivisible: { [unowned self] blockIndex, unit in blocks[blockIndex].isDivisible(atUnit: unit) })
     }
 
     private func height(of blockIndex: Int, units: Range<Int>) async -> CGFloat {
-        let run = UnitRun(blockIndex: blockIndex, units: units)
-        if let height = measuredHeights[run] { return height }
-        let height: CGFloat
-        if case .pdfPage = blocks[blockIndex].content {
-            let shownSize = embeddedPage(of: blockIndex)?.shownSize ?? CGSize(width: 1, height: 1)
-            height = options.layoutWidth * shownSize.height / max(shownSize.width, 1)
-        } else {
-            let settled = await settledRenderer(of: blockIndex, units: units)
-            height = settled.size.height * fittingScale(ofWidth: settled.size.width)
-        }
-        measuredHeights[run] = height
-        return height
+        await measuredSize(of: blockIndex, units: units).height
     }
 
-    /// Where the block can be cut without cutting a line: the gaps found in a picture of it,
+    /// The height of the block at the size it is drawn on the page, and how much smaller that is than its own.
+    private func measuredSize(of blockIndex: Int, units: Range<Int>) async -> (height: CGFloat, fittingScale: CGFloat) {
+        let run = UnitRun(blockIndex: blockIndex, units: units)
+        if let size = measuredSizes[run] { return size }
+        let size: (height: CGFloat, fittingScale: CGFloat)
+        if case .pdfPage = blocks[blockIndex].content {
+            let shownSize = embeddedPage(of: blockIndex)?.shownSize ?? CGSize(width: 1, height: 1)
+            size = (options.layoutWidth * shownSize.height / max(shownSize.width, 1), 1)
+        } else {
+            let settledSize = await settledRenderer(of: blockIndex, units: units).size
+            let scale = fittingScale(ofWidth: settledSize.width)
+            size = (settledSize.height * scale, scale)
+        }
+        measuredSizes[run] = size
+        return size
+    }
+
+    /// Where the block can be cut without cutting a line: the gaps found in pictures of it,
     /// at the size it is drawn on the page.
     private func cutOffsets(of blockIndex: Int, units: Range<Int>) async -> [Double] {
+        let run = UnitRun(blockIndex: blockIndex, units: units)
+        if let offsets = measuredCutOffsets[run] { return offsets }
         let (renderer, blockSize) = await settledRenderer(of: blockIndex, units: units)
-        renderer.scale = min(Self.gapSearchPixelsPerPoint, Self.maximumGapSearchPixelHeight / max(blockSize.height, 1))
-        guard let picture = renderer.cgImage else { return [] }
         let fittingScale = Double(fittingScale(ofWidth: blockSize.width))
-        return PrintedLineGaps.cutOffsets(in: picture, pixelsPerPoint: Double(renderer.scale)).map { offset in offset * fittingScale }
+        let offsets = PrintedLineGaps.cutOffsets(inBands: Self.gapSearchPictures(of: renderer), pixelsPerPoint: Double(Self.gapSearchPixelsPerPoint))
+            .map { offset in offset * fittingScale }
+        measuredCutOffsets[run] = offsets
+        return offsets
+    }
+
+    /// The block in pictures from its top, each beginning with the last row of the one above it, drawn as the page draws it
+    /// (`draw(_:in:)`). The renderer's own picture has its lines at whole pixels of that picture: in a tall block they were
+    /// points away from where the page has them, and a cut between two lines went through one.
+    private static func gapSearchPictures(of renderer: ImageRenderer<NotePDFPrintedBlock>) -> [CGImage] {
+        var pictures: [CGImage] = []
+        renderer.render(rasterizationScale: gapSearchPixelsPerPoint) { size, drawView in
+            let width = Int((size.width * gapSearchPixelsPerPoint).rounded(.up)), height = Int((size.height * gapSearchPixelsPerPoint).rounded(.up))
+            guard width > 0, height > 0 else { return }
+            for topRow in stride(from: 0, to: height, by: maximumGapSearchPixelHeight - 1) {
+                let bandHeight = min(maximumGapSearchPixelHeight, height - topRow)
+                guard let context = CGContext(data: nil, width: width, height: bandHeight, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                // As on a page: the view draws upright from its bottom left, its top at the first picture's.
+                context.translateBy(x: 0, y: CGFloat(topRow + bandHeight))
+                context.scaleBy(x: gapSearchPixelsPerPoint, y: gapSearchPixelsPerPoint)
+                context.translateBy(x: 0, y: -size.height)
+                drawView(context)
+                guard let picture = context.makeImage() else { return }
+                pictures.append(picture)
+            }
+        }
+        return pictures
     }
 
     /// How much smaller a block is drawn so that it fits the column: 1 for a block as wide as
@@ -192,14 +229,15 @@ final class NotePDFRenderer {
     /// words. Such a block ran past the column's right edge and lost its last columns at the
     /// page's edge, in a PDF and in a section dropped on a notebook page (HUNT-404).
     private func fittingScale(ofWidth width: CGFloat) -> CGFloat {
-        width > options.layoutWidth + Self.sliceTolerance ? options.layoutWidth / width : 1
+        width > options.layoutWidth + ColumnWidthFrame.widthTolerance ? options.layoutWidth / width : 1
     }
 
     /// A renderer of the block whose drawing has stopped changing: drawn again, with a turn
     /// of the main actor between drawings for Textual's updates, until its height holds.
     private func settledRenderer(of blockIndex: Int, units: Range<Int>) async -> (renderer: ImageRenderer<NotePDFPrintedBlock>, size: CGSize) {
         let renderer = ImageRenderer(content: NotePDFPrintedBlock(block: blocks[blockIndex], units: units, root: source.vault.root,
-                                                                  layoutWidth: options.layoutWidth, appearance: source.appearance))
+                                                                  layoutWidth: options.layoutWidth, appearance: source.appearance,
+                                                                  runsFromRightToLeft: source.readingConfiguration.runsFromRightToLeft))
         renderer.proposedSize = ProposedViewSize(width: options.layoutWidth, height: nil)
         var previousSize = CGSize(width: -1, height: -1)
         for drawing in 1...Self.maximumSettlingDrawings {

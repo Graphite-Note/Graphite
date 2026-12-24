@@ -6,8 +6,8 @@
  *              same on the Mac and the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -61,6 +61,15 @@ enum BlockHandleAction: CaseIterable, Equatable {
         return turnInto + [.duplicate, .delete]
     }
 
+    /// The items for `block` of `text`. A paragraph in a list item turns into no heading: the heading would end the list,
+    /// and the items after it would be code.
+    static func actions(for block: HandleBlock, in text: NSString?) -> [BlockHandleAction] {
+        let actions = actions(for: block.kind)
+        guard block.kind == .paragraph, let text, NSMaxRange(block.range) <= text.length,
+              BlockHandleEditing.isInListItem(block, in: text) else { return actions }
+        return actions.filter { action in action.headingLevel == nil }
+    }
+
     private var headingLevel: Int? {
         switch self {
         case .heading1: 1
@@ -77,7 +86,7 @@ enum BlockHandleAction: CaseIterable, Equatable {
         case .heading1, .heading2, .heading3:
             return MarkdownEditing.settingHeading(level: headingLevel ?? 1, in: text, selection: firstLine)
         case .body: return ParagraphEditing.removingHeadingMarks(in: text, selection: firstLine)
-        case .quote: return ParagraphEditing.togglingQuote(in: text, selection: BlockHandleEditing.rangeBeforeIdentifier(of: block, in: text))
+        case .quote: return BlockHandleEditing.turningIntoQuote(block, in: text)
         case .callout: return BlockHandleEditing.turningIntoCallout(block, in: text)
         case .task:
             return MarkdownEditing.togglingTask(in: text, selection: BlockHandleEditing.rangeBeforeIdentifier(of: block, in: text))

@@ -172,6 +172,20 @@ final class TemplateTests: XCTestCase {
         XCTAssertEqual(DailyNoteSettings(configurationData: nil), DailyNoteSettings())
     }
 
+    /// The file keeps Obsidian's layout, so a synced or versioned vault sees the one line that changed.
+    func testAChangedPluginSettingLeavesTheRestOfTheFileAsObsidianWroteIt() throws {
+        let written = "{\n  \"template\": \"Day\",\n  \"folder\": \"Journal\",\n  \"extra\": [\n    1.0\n  ],\n  \"format\": \"\",\n  \"autorun\": false\n}"
+        var settings = DailyNoteSettings(configurationData: Data(written.utf8))
+        XCTAssertEqual(String(decoding: try settings.mergedConfigurationData(existingData: Data(written.utf8)), as: UTF8.self), written)
+        settings.folder = "Days"
+        XCTAssertEqual(String(decoding: try settings.mergedConfigurationData(existingData: Data(written.utf8)), as: UTF8.self),
+                       written.replacingOccurrences(of: "Journal", with: "Days"))
+
+        let calendar = CalendarSettings(eventNoteFolders: ["Lectures": "Courses"])
+        XCTAssertTrue(String(decoding: try calendar.mergedConfigurationData(existingData: nil), as: UTF8.self)
+            .contains("  \"eventNoteFolders\": {\n    \"Lectures\": \"Courses\"\n  },\n"))
+    }
+
     func testDailyNotePathsAndDates() throws {
         let settings = DailyNoteSettings(format: "YYYY/MM/YYYY-MM-DD", folder: "Journal")
         let path = try settings.notePath(for: sample, timeZone: zurich)

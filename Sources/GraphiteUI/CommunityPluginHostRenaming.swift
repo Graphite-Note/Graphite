@@ -6,8 +6,8 @@
  *              says and answers the plugin once the move is over.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -43,7 +43,8 @@ extension CommunityPluginHost {
         var deadline: ContinuousClock.Instant?
         while workspace.answeredMoveOutcomes[source] == nil {
             let pendingMove = workspace.pendingMove
-            let isAskedAbout = pendingMove?.path == source || pendingMove?.queuedMoves.requests.contains(where: { request in request.path == source }) == true
+            let isAskedAbout = pendingMove?.path == source
+                || pendingMove?.queuedMoves.requests.contains(where: { request in request.askedPath == source }) == true
             let now = ContinuousClock.now
             if isAskedAbout || workspace.pathsMovingAfterAnswer.contains(source) {
                 deadline = nil
@@ -61,7 +62,7 @@ extension CommunityPluginHost {
         switch refusal {
         case .destinationTaken: "alreadyExists"
         case .cancelled: "cancelled"
-        case .noVaultOpen, .alreadyMoving, .vaultStillBeingRead, .vaultClosed, .nameBreaksWikilinks, .failed: "unavailable"
+        case .noVaultOpen, .alreadyMoving, .vaultStillBeingRead, .vaultClosed, .itemDeleted, .nameBreaksWikilinks, .failed: "unavailable"
         }
     }
 }

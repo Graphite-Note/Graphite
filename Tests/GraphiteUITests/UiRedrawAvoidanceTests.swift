@@ -16,11 +16,8 @@ final class UiRedrawAvoidanceTests: XCTestCase {
 
     /// SwiftUI compares colors by their platform color object; an accent made again on each
     /// read counted as a new environment value every time.
-    func testTheAccentReadTwiceIsTheSameColor() throws {
-        let defaults = try IsolatedDeviceState.make(prefix: "UiRedrawAvoidanceTests", for: self).preferences
-        let preferences = GraphitePreferences(defaults: defaults)
-
-        XCTAssertEqual(preferences.accentColor, preferences.accentColor)
+    func testTheAccentReadTwiceIsTheSameColor() {
+        XCTAssertEqual(GraphitePreferences.accentColor(forHex: "#445566"), GraphitePreferences.accentColor(forHex: "#445566"))
     }
 
     /// Obsidian, running beside Graphite, changes `.obsidian` files every few seconds, and each

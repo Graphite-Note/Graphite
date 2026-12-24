@@ -7,7 +7,7 @@
  *              them. Deleting several asks once, where deleting one would ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 23/12/2026
  */
 
@@ -24,11 +24,16 @@ extension WorkspaceModel {
     }
 
     private func moveOneAfterAnother(_ paths: [VaultPath], into folder: VaultPath) async {
+        // All asked for now: the folder, or one around an item, may be renamed before the last item's turn.
+        let requests = Dictionary(paths.map { path in
+            (path, Result { vaultChangesInTurn.request(path, to: try folder.appending(path.name)) })
+        }) { first, _ in first }
         await fileUndo.offerOneUndo { [self] in
             var movesWaitingForAnswer: Set<VaultPath> = []
             await reportingEveryProblem(ofEach: paths.filter { path in !folder.isInside(path) && folder != path.parent }) { path in
                 do {
-                    let outcome = await move(path, to: try folder.appending(path.name))
+                    guard let request = try requests[path]?.get() else { return }
+                    let outcome = await planMove(request, asking: nil)
                     if outcome == .awaitingAnswer || outcome == .queued { movesWaitingForAnswer.insert(path) }
                 } catch {
                     errorMessage.report(error)

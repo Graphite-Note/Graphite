@@ -204,7 +204,7 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
 
         let reading = Task { @MainActor in await workspace.reloadVaultSettings() }
         try await waitUntil("the templates settings show") { workspace.templateSettings.folder == "Before" }
-        await workspace.updateTemplateSettings(TemplateSettings(folder: "After"), in: store)
+        await workspace.updateTemplateSettings(TemplateSettings(folder: "After"), in: store, changedFrom: workspace.templateSettings)
         dailyNotesFile.stopWaiting()
         await reading.value
 
@@ -218,9 +218,9 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
         let store = try XCTUnwrap(workspace.store)
         workspace.forgetSettingsOfVaultBeingLeft()
 
-        await workspace.updateTemplateSettings(TemplateSettings(timeFormat: "HH.mm"), in: store)
+        await workspace.updateTemplateSettings(TemplateSettings(timeFormat: "HH.mm"), in: store, changedFrom: workspace.templateSettings)
         XCTAssertNotNil(workspace.errorMessage)
-        await workspace.updateDailyNoteSettings(DailyNoteSettings(template: "Day"), in: store)
+        await workspace.updateDailyNoteSettings(DailyNoteSettings(template: "Day"), in: store, changedFrom: workspace.dailyNoteSettings)
 
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent(".obsidian/templates.json"), encoding: .utf8), templates)
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent(".obsidian/daily-notes.json"), encoding: .utf8), dailyNotes)
@@ -238,8 +238,8 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
         workspace.forgetSettingsOfVaultBeingLeft()
         await workspace.reloadVaultSettings()
 
-        await workspace.updateTemplateSettings(TemplateSettings(folder: "Models"), in: store)
-        await workspace.updateDailyNoteSettings(DailyNoteSettings(folder: "Journal"), in: store)
+        await workspace.updateTemplateSettings(TemplateSettings(folder: "Models"), in: store, changedFrom: workspace.templateSettings)
+        await workspace.updateDailyNoteSettings(DailyNoteSettings(folder: "Journal"), in: store, changedFrom: workspace.dailyNoteSettings)
         workspace.setNoteBaseFontSize(20)
         await workspace.saveVaultAppearanceNow()
 

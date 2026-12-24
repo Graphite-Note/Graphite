@@ -10,6 +10,7 @@
  */
 
 import SwiftUI
+import GraphiteCore
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -65,6 +66,15 @@ public final class EmbeddedBaseModelCache {
         entries.append((identity, model))
         removeModelsBeyondBudget()
         return model
+    }
+
+    /// Keeps the models of bases, and of the notes embedding them, that were moved or renamed.
+    func followMove(from oldPath: VaultPath, to newPath: VaultPath) {
+        for position in entries.indices {
+            let (identity, model) = entries[position]
+            model.followMove(from: oldPath, to: newPath)
+            entries[position].identity = EmbeddedBaseView.EmbedIdentity(source: model.source, embeddingNote: model.contextPath, viewName: identity.viewName)
+        }
     }
 
     /// A base finished a run, so what its model holds may have grown.

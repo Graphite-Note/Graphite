@@ -6,8 +6,8 @@
  *              the slide by one edit of the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -95,6 +95,8 @@ extension WorkspaceModel {
             return
         }
         session.apply(edit)
+        // In the reading view no editor saves the note, and another tab can have covered it meanwhile.
+        await saveInsertion(in: session)
     }
     #endif
 }

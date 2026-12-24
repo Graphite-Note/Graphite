@@ -268,6 +268,28 @@ final class IndexRecoveryAndChangeTests: XCTestCase {
         XCTAssertEqual(resolved, [note], "Its alias still resolves.")
     }
 
+    /// A tool that keeps dates, or a second change within the seconds a disk counts in.
+    func testAReportedNoteWithOtherTextOfTheSameLengthAndDateIsReadAgain() async throws {
+        let vault = try TemporaryVault.make(prefix: "SameDateVault", for: self).root
+        let location = vault.appendingPathComponent("Note.md"), note = try VaultPath("Note.md")
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        func write(_ text: String) throws {
+            try Data(text.utf8).write(to: location)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: location.path)
+        }
+        let index = try VaultIndex(databaseURL: caches.appendingPathComponent("same-date.sqlite"))
+        try write("marigold")
+        try await index.refresh(paths: [note], root: vault)
+        try write("snowdrop")
+
+        try await index.refresh(paths: [note], root: vault)
+
+        let found = try await index.search("snowdrop").results.map(\.path)
+        XCTAssertEqual(found, [note])
+        let hasWrittenAgain = try await index.refreshRows(paths: [note], root: vault)
+        XCTAssertFalse(hasWrittenAgain, "Reported again as it is, its rows stay.")
+    }
+
     func testANoteNeverReadAndInTheCloudStaysUnread() async throws {
         let index = try VaultIndex(databaseURL: caches.appendingPathComponent("never-read.sqlite"))
         let note = try VaultPath("Cloud.md")

@@ -53,9 +53,9 @@ final class BaseDocumentModel {
     /// Notes larger than the editor's budget are not rewritten from a base.
     private static let maximumEditableNoteBytes = 8 * 1_048_576
 
-    let source: BaseSource
+    private(set) var source: BaseSource
     /// The file `this` refers to: the base itself, or the note embedding it.
-    let contextPath: VaultPath
+    private(set) var contextPath: VaultPath
     /// Internal for the model's own extensions (relations, rollups, new notes), which read and save through them.
     let store: VaultStore
     let index: VaultIndex
@@ -139,6 +139,16 @@ final class BaseDocumentModel {
     func releaseLoadedRecords() {
         keepsLoadedRecords = false
         loadedRecords = LoadedBaseRecords()
+    }
+
+    /// The base, the note embedding it or a note edited in it was moved or renamed: the view chosen and the edits to undo stay.
+    func followMove(from oldPath: VaultPath, to newPath: VaultPath) {
+        editHistory.followMove(from: oldPath, to: newPath)
+        func movedPath(of path: VaultPath) -> VaultPath? {
+            path.isInside(oldPath) ? try? path.replacingPrefix(oldPath, with: newPath) : nil // One that cannot be named there keeps its path.
+        }
+        if case .file(let basePath) = source, let movedPath = movedPath(of: basePath) { source = .file(movedPath) }
+        if let movedPath = movedPath(of: contextPath) { contextPath = movedPath }
     }
 
     /// Roughly what the model holds in memory, for the cache of bases off screen.

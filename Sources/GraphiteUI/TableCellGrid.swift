@@ -27,6 +27,9 @@ struct TableCellGrid: Equatable {
         self.bounds = bounds
     }
 
+    /// Whether the first column is the rightmost, as in a table that begins with an Arabic or Hebrew word.
+    var runsRightToLeft: Bool { columnRectangles.count > 1 && columnRectangles[0].minX > columnRectangles[1].minX }
+
     var numberOfRows: Int { rowRectangles.count }
     var numberOfColumns: Int { columnRectangles.count }
     var rowIndices: Range<Int> { rowRectangles.indices }

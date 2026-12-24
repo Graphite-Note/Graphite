@@ -3,12 +3,13 @@
  * -------------------------------
  * Layer: UI
  * Description: The canvas board on the Mac with the mouse, the trackpad and the keyboard: a drag pans the board, or in
- *              Write moves, resizes, connects and selects as a finger does on the iPad; a click chooses; scrolling
- *              pans and ⌘-scrolling or a pinch zooms; Delete, ⌘A, Escape and Edit › Undo act on the board's own history.
+ *              Write moves, resizes, connects and selects as a finger does on the iPad; a click chooses, and a right click
+ *              beside the cards offers the board's commands (`CanvasBoardMenu`); scrolling pans and ⌘-scrolling or a pinch
+ *              zooms; Delete, ⌘A, Escape and Edit › Undo act on the board's own history.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -176,7 +177,7 @@ private struct CanvasBoardMacKeyView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: CanvasBoardMacKeyNSView, coordinator: ()) {
-        view.stopWatchingScrolls()
+        view.stopWatchingEvents()
     }
 }
 
@@ -185,6 +186,7 @@ private struct CanvasBoardMacKeyView: NSViewRepresentable {
 final class CanvasBoardMacKeyNSView: NSView, NSUserInterfaceValidations {
     weak var session: CanvasSession?
     private var scrollMonitor: Any?
+    private var menuMonitor: Any?
     private var scrollGesture = MacScrollGesture()
 
     override var isFlipped: Bool { true }
@@ -227,18 +229,35 @@ final class CanvasBoardMacKeyNSView: NSView, NSUserInterfaceValidations {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        stopWatchingScrolls()
+        stopWatchingEvents()
         guard window != nil else { return }
         // The cards above this view take the scrolls they are under, so the board watches the window's scrolls itself.
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self, self.takeScroll(event) else { return event }
             return nil
         }
+        // Nor does this view get the clicks: it is behind the board. A card answers its own (`CanvasCardMenuItems`).
+        menuMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+            guard let self, let menu = self.menuBesideCards(for: event) else { return event }
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return nil
+        }
     }
 
-    func stopWatchingScrolls() {
-        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+    /// The board's menu for a right click, or a click with ⌃ held, on a group, a connection or the empty board; nil for any
+    /// other click, and for one on a card or on something over the board, as the field a label is typed in.
+    func menuBesideCards(for event: NSEvent) -> NSMenu? {
+        guard event.type == .rightMouseDown || event.modifierFlags.contains(.control), event.window === window, window?.attachedSheet == nil,
+              !OverlayScrollAreaView.covers(event.locationInWindow, of: window) else { return nil }
+        let point = convert(event.locationInWindow, from: nil)
+        guard let session, session.nameRequest == nil, bounds.contains(point), !isHiddenOrHasHiddenAncestor else { return nil }
+        return CanvasBoardMenu.menu(at: point, in: session)
+    }
+
+    func stopWatchingEvents() {
+        for monitor in [scrollMonitor, menuMonitor].compactMap({ monitor in monitor }) { NSEvent.removeMonitor(monitor) }
         scrollMonitor = nil
+        menuMonitor = nil
     }
 
     /// Takes a scroll of the window for the board, with its momentum (`MacScrollGesture`); false leaves it to what is under

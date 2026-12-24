@@ -46,7 +46,7 @@ struct FileManagementPresentation: ViewModifier {
                     case .newFolder(let directory): NewFolderSheet(workspace: workspace, directory: directory)
                     }
                 }
-                .tint(workspace.preferences.accentColor)
+                .tint(workspace.accentColor)
             }
             .fileImporter(isPresented: $workspace.isChoosingFilesToImport, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { result in
                 // A cancelled chooser imports nothing; there is nothing to report. Notebooks and folders are converted
@@ -56,7 +56,7 @@ struct FileManagementPresentation: ViewModifier {
             }
             .sheet(item: $workspace.conflictVersionsRequest) { request in
                 ConflictVersionsSheet(workspace: workspace, request: request)
-                    .tint(workspace.preferences.accentColor)
+                    .tint(workspace.accentColor)
                     .closesSheetWithCommandW()
             }
             .modifier(LinkUpdateQuestion(question: $workspace.pendingMove, vaultName: workspace.title) { pendingMove, answer in
@@ -75,7 +75,7 @@ struct FileManagementPresentation: ViewModifier {
                 Task { await workspace.delete(paths) }
             })
             .modifier(NoteAndFileSharePresentation(noteRequest: $workspace.noteShareRequest, fileRequest: $workspace.fileShareRequest,
-                                                   accentColor: workspace.preferences.accentColor, noteSource: workspace.noteShareSource(for:)))
+                                                   accentColor: workspace.accentColor, noteSource: workspace.noteShareSource(for:)))
     }
 }
 

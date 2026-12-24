@@ -5,8 +5,8 @@
  * Description: The command palette's commands and the sidebar panels some of them show.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -62,6 +62,23 @@ final class WorkspaceCommandIdentifiersTests: XCTestCase {
         XCTAssertNil(workspace.noteInFront, "What the menus and the shortcuts write in.")
         XCTAssertNil(workspace.viewMenuPanelActions(window: nil).foldAll)
         XCTAssertNil(workspace.viewMenuPanelActions(window: nil).revealInSidebar)
+    }
+
+    func testTheTabUnderTheLibraryIsNotClosedPinnedOrMoved() async throws {
+        let workspace = try await openedWorkspace()
+        workspace.openNewTab()
+        let tabCommands: Set = ["close-tab", "pin-tab", "close-other-tabs", "move-tab"]
+        XCTAssertTrue(tabCommands.isSubset(of: WorkspaceCommandList.commands(for: workspace, window: makeWindowActions()).map(\.id)))
+        workspace.isLibraryOverFirstSide = true
+        XCTAssertTrue(tabCommands.isDisjoint(with: WorkspaceCommandList.commands(for: workspace, window: makeWindowActions()).map(\.id)))
+        _ = try command("next-tab", in: workspace, window: makeWindowActions()) // A tab chosen brings the documents back.
+        let actions = workspace.tabMenuActions()
+        XCTAssertNil(actions.togglePin)
+        XCTAssertNil(actions.closeOtherTabs)
+        XCTAssertNil(actions.moveToOtherSide)
+        try XCTUnwrap(actions.closeTab, "Close Tab still closes a palette over the library.")()
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(workspace.layout.focusedGroup.tabs.count, 2)
     }
 
     // MARK: ST-06

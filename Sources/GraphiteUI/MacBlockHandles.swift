@@ -6,8 +6,8 @@
  *              clicked, it opens the block's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -222,8 +222,9 @@ final class MacBlockHandles {
     /// The block's menu: Turn Into its other kinds, then Duplicate and Delete.
     func menu(for block: HandleBlock) -> NSMenu {
         let menu = NSMenu()
-        let target = BlockHandleMenuTarget(block: block, noteState: noteState())
-        let actions = BlockHandleAction.actions(for: block.kind)
+        let state = noteState()
+        let target = BlockHandleMenuTarget(block: block, noteState: state)
+        let actions = BlockHandleAction.actions(for: block, in: state?.source)
         let turnInto = actions.filter(\.turnsIntoAnotherKind)
         if !turnInto.isEmpty {
             let submenu = NSMenu()

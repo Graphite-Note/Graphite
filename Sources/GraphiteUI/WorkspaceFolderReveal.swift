@@ -66,7 +66,8 @@ extension WorkspaceModel {
         fileRevealRequest = FileRevealRequest(path: path, showsHiddenSidebar: false)
     }
 
-    private func openFolders(above path: VaultPath) {
+    /// Opens the folders above `path` in the file list.
+    func openFolders(above path: VaultPath) {
         var foldersAbove: Set<VaultPath> = []
         var folder = path.parent
         while !folder.rawValue.isEmpty {

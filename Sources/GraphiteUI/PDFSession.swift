@@ -235,6 +235,8 @@ struct PDFOutlineEntry: Identifiable, Equatable {
     let hasChildren: Bool
     var id: [Int] { path }
     var depth: Int { path.count - 1 }
+    /// The words the outline's row shows: an entry the PDF gives no title is still a row to click.
+    var shownLabel: String { label.contains { character in !character.isWhitespace } ? label : "Untitled" }
     static let bookmarkLabelPrefix = PDFPageManager.bookmarkLabelPrefix
     /// A top-level entry without children, labeled the way Graphite labels bookmarks, is
     /// shown as a bookmark of its page. The label test keeps a flat table of contents
@@ -267,7 +269,12 @@ final class PDFSession {
     /// Bounds the outline read into memory for the sidebar.
     private static let maximumOutlineEntries = 2_000
 
-    let location: URL
+    /// The PDF's place. It changes only as the file moves (`followFile(to:)`).
+    private(set) var location: URL
+    /// Set while Graphite moves something: saves wait, as one would aim at the place the PDF is leaving.
+    @ObservationIgnored var moveHold: SavesHeldDuringMove?
+    /// The folder of the vault the PDF is in, which a copy of its edits never makes anew; nil for a PDF outside one.
+    private let vaultFolder: URL?
     let document: PDFDocument
     private var revision: FileRevision
     private var edits: [PDFEdit] = []
@@ -276,7 +283,7 @@ final class PDFSession {
     /// into one of them would lose it when the saved edits are dropped.
     private var firstMergeableEditIndex = 0
     private var savedVersion = 0
-    private var runningSave: Task<Void, Error>?
+    private(set) var runningSave: Task<Void, Error>?
     private var autosaveTask: Task<Void, Never>?
     /// The edits each page has had.
     @ObservationIgnored let pageEdits = PDFPageEdits()
@@ -480,8 +487,10 @@ final class PDFSession {
     /// The PDF is shown without being changed: every edit is refused.
     var isProtected: Bool { protection != nil }
 
-    private init(location: URL, loaded: LoadedPDF, writer: AtomicFileWriter, clock: any ApplicationClock, inkCopyTurns: PDFInkCopyTurns?) {
+    private init(location: URL, vaultFolder: URL?, loaded: LoadedPDF, writer: AtomicFileWriter, clock: any ApplicationClock,
+                 inkCopyTurns: PDFInkCopyTurns?) {
         self.location = location
+        self.vaultFolder = vaultFolder
         self.writer = writer
         self.clock = clock
         self.inkCopyTurns = inkCopyTurns
@@ -503,16 +512,17 @@ final class PDFSession {
     }
 
     /// - Parameters:
+    ///   - vaultFolder: The folder of the vault the PDF is in.
     ///   - password: Unlocks a PDF that opens only with a password.
     ///   - writer: The vault's writer, so saves coordinate with Graphite's file presenter.
     ///   - clock: Times autosave. It keeps a default, the live clock, only because the workspace and about a
     ///     hundred tests open sessions through here; it goes when the workspace is given its clock (`FR-47`).
-    static func open(_ location: URL, password: String? = nil, writer: AtomicFileWriter = AtomicFileWriter(),
+    static func open(_ location: URL, inVaultFolder vaultFolder: URL? = nil, password: String? = nil, writer: AtomicFileWriter = AtomicFileWriter(),
                      clock: any ApplicationClock = LiveApplicationClock(),
                      combinesDenseInk: Bool = PDFSession.combinesDenseInkByDefault,
                      inkCopyTurns: PDFInkCopyTurns? = nil) async throws -> PDFSession {
         let loaded = try await PDFLoader().load(location, password: password, writer: writer, combinesDenseInk: combinesDenseInk)
-        return PDFSession(location: location, loaded: loaded, writer: writer, clock: clock, inkCopyTurns: inkCopyTurns)
+        return PDFSession(location: location, vaultFolder: vaultFolder, loaded: loaded, writer: writer, clock: clock, inkCopyTurns: inkCopyTurns)
     }
 
     // MARK: Edits
@@ -651,7 +661,12 @@ final class PDFSession {
                 takeWaitingPagesBeforeSaving()
                 for writeInBackground in Array(backgroundInkRecordWriters.values) { await writeInBackground() }
             }
-        } while runningSave != nil
+            if let moveHold {
+                if !hasExternalConflict { writePendingInkRecords() }
+                guard hasUnsavedChanges else { return }
+                try await waitForMove(holding: moveHold)
+            }
+        } while runningSave != nil || moveHold != nil
         // Ink a canvas shows but has not recorded yet is recorded first, so it is saved too. A
         // stroke that came during the archiving has its record archived here.
         if !hasExternalConflict { writePendingInkRecords() }
@@ -689,9 +704,11 @@ final class PDFSession {
             didSave?(location)
             linkRecordingsWaitingForSave()
         } catch {
-            if error as? GraphiteError == .conflict { hasExternalConflict = true } else { hasFailedSave = true }
-            errorMessage.report(error)
-            throw error
+            // With the whole vault away the file is no conflict, as for a note: the save is tried again until the folder is back.
+            let failure: any Error = isVaultFolderGone ? VaultFolderProblem.isGoneForSaving(fileName: location.lastPathComponent) : error
+            if failure as? GraphiteError == .conflict { hasExternalConflict = true } else { hasFailedSave = true }
+            errorMessage.report(failure)
+            throw failure
         }
     }
 
@@ -705,12 +722,13 @@ final class PDFSession {
         return min(max(proportionalDelay, retryDelay), maximumAutosaveRetryDelay)
     }
 
-    private func scheduleAutosave() {
+    func scheduleAutosave() {
         autosaveTask?.cancel()
         let delay = Self.autosaveDelay(afterSaveTaking: lastSaveDuration, consecutiveFailures: consecutiveAutosaveFailures)
         autosaveTask = Task { [weak self, clock] in
             do { try await clock.sleep(for: delay) } catch { return }
             guard let self, !self.hasExternalConflict else { return }
+            guard self.moveHold == nil else { return self.scheduleAutosave() }
             do {
                 try await self.save()
             } catch {
@@ -738,9 +756,15 @@ final class PDFSession {
         try await save()
     }
 
+    /// Whether the vault's folder is gone: deleted or renamed, or on a disk taken out.
+    private var isVaultFolderGone: Bool { vaultFolder.map { folder in !FileManager.default.fileExists(atPath: folder.path) } ?? false }
+
     /// Writes the edits to a new PDF beside this one, or in `folder`, as when the PDF has
-    /// moved while its session still points at the old place.
+    /// moved while its session still points at the old place. Refused with the vault's own folder gone, as a note's copy
+    /// (`VaultStore.separateCopyPath`): made anew, it would hold nothing but the copy. The edits stay here, which holds closing
+    /// and quitting.
     func saveSeparateCopy(inFolder folder: URL? = nil) async throws -> URL {
+        guard folder != nil || !isVaultFolderGone else { throw SeparateCopyRefusal.vaultFolderOfPDFIsGone(fileName: location.lastPathComponent) }
         let directory = folder ?? location.deletingLastPathComponent()
         let filename = FileNameRules.separateCopyStem(of: location.deletingPathExtension().lastPathComponent) + " " + UUID().uuidString.prefix(8) + ".pdf"
         let destination = directory.appendingPathComponent(filename)
@@ -792,7 +816,7 @@ final class PDFSession {
     }
 
     func hasChangedExternally() async throws -> Bool {
-        guard !isSaving else { return false }
+        guard !isSaving, moveHold == nil else { return false }
         let location = location
         let writer = writer
         let revisionBeforeRead = revision
@@ -804,10 +828,16 @@ final class PDFSession {
             if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
             return false
         }
-        let currentRevision = try await Task.detached { try PDFFileStamp.revision(of: location, writer: writer) }.value
+        let currentRevision: FileRevision
+        do {
+            currentRevision = try await Task.detached { try PDFFileStamp.revision(of: location, writer: writer) }.value
+        } catch {
+            guard location == self.location, moveHold == nil else { return false } // The PDF moved during the read, or is moving now.
+            throw error
+        }
         // A save that ran during the read replaced the file, so the hash may be of the
         // file before it. The next check compares with the revision that save wrote.
-        guard !isSaving, revision == revisionBeforeRead else { return false }
+        guard !isSaving, revision == revisionBeforeRead, location == self.location, moveHold == nil else { return false }
         let changed = currentRevision != revision
         if !changed {
             if let stamp { unchangedStamp = (stamp, revisionBeforeRead) }
@@ -854,34 +884,16 @@ final class PDFSession {
         // A page asked for is shown at its top, also by the next view of the PDF.
         keptPlace = nil
     }
+}
 
-    // MARK: Pages
+extension PDFSession {
+    // MARK: A move or rename
 
-    /// Inserts a page of paper the size of the page in view, in the spacing and colors
-    /// `paper` gives.
-    func insertPaper(_ paper: PaperSpecification, at insertionIndex: Int) async throws {
-        let referencePage = document.page(at: min(currentPageIndex, max(0, pageCount - 1)))
-        let referenceBounds = referencePage?.bounds(for: .cropBox) ?? CGRect(x: 0, y: 0, width: 595.28, height: 841.89)
-        // The page as shown: a portrait page turned a quarter is shown landscape.
-        let isQuarterTurned = ((referencePage?.rotation ?? 0) / 90) % 2 != 0
-        let pageSize = isQuarterTurned ? CGSize(width: referenceBounds.height, height: referenceBounds.width) : referenceBounds.size
-        let paperData = try await Task.detached { try PDFTemplateGenerator.pageData(paper: paper, matching: pageSize) }.value
-        let clampedIndex = min(max(0, insertionIndex), pageCount)
-        try insertPages(paperData, at: clampedIndex, actionName: "Insert Page")
-        go(to: clampedIndex)
-    }
-
-    /// The file is read in the background. Copying its pages into the displayed document
-    /// stays on the main actor, which owns that `PDFDocument`.
-    func importPages(from sourceLocation: URL, at insertionIndex: Int) async throws {
-        let snapshot = try await Task.detached {
-            let hasAccess = sourceLocation.startAccessingSecurityScopedResource()
-            defer { if hasAccess { sourceLocation.stopAccessingSecurityScopedResource() } }
-            return try AtomicFileWriter().read(sourceLocation, maximumBytes: Self.maximumImportedPDFBytes)
-        }.value
-        let clampedIndex = min(max(0, insertionIndex), pageCount)
-        try insertPages(snapshot.data, at: clampedIndex, actionName: "Import Pages")
-        go(to: clampedIndex)
+    /// The PDF is now at `newLocation`: its pages go on there, with their undo history and the edits not saved yet.
+    func followFile(to newLocation: URL) {
+        guard newLocation != location else { return }
+        location = newLocation
+        if hasUnsavedChanges { scheduleAutosave() }
     }
 
     // MARK: Bookmarks and outline

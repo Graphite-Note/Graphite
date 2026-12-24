@@ -19,8 +19,14 @@ public struct GraphViewport: Equatable, Sendable {
     static let maximumFitScale = 2.2
     /// The room a line of names takes under its nodes when the fit makes room for it.
     static let nameHeightPoints = 26.0
+    /// The room each further line of a name takes, as a long name goes on under itself.
+    static let furtherNameLinePoints = 13.0
     /// Half the width of a name, per character, at the size names are drawn.
     static let halfNameWidthPerCharacterPoints = 3.2
+    /// A name is never wider than this: a longer one goes on in lines under it.
+    static let widestNamePoints = 200.0
+    /// In a very narrow view a name still has this much room, a short word's.
+    static let narrowestNameLimitPoints = 60.0
     /// How many times the fit shrinks to make room for the widest names at the edges.
     static let maximumFitPasses = 6
     /// Names that overflow the view by less than this fit.
@@ -91,6 +97,13 @@ public struct GraphViewport: Equatable, Sendable {
         offset = -position * scale
     }
 
+    /// The width a name goes on in another line at, in a view of this size: at most half of what the fit leaves between the
+    /// edges, so that names at both edges leave the other half to the nodes. Without a limit, one neighbor with a long name
+    /// shrank a note's graph in the sidebar to a point, every other node hidden behind the note's own.
+    public static func nameWidthLimit(in size: CGSize) -> Double {
+        min(max((size.width - fitMarginPoints * 2) / 2, narrowestNameLimitPoints), widestNamePoints)
+    }
+
     /// The room a node's name needs when the fit makes room for it.
     public struct NameRoom: Equatable, Sendable {
         public var characterCount: Int
@@ -118,8 +131,12 @@ public struct GraphViewport: Equatable, Sendable {
         let width = max(upper.x - lower.x, 1), height = max(upper.y - lower.y, 1)
         var fitted = min(max(min((size.width - margin * 2) / width, (size.height - margin * 2) / height), minimumScale), maximumFitScale)
         let showsNames = names.map { name in fitted >= name.shownFromScale }
-        let nameHeight = showsNames.contains(true) ? nameHeightPoints : 0
-        let halfNameWidths = names.indices.map { index in showsNames[index] ? Double(names[index].characterCount) * halfNameWidthPerCharacterPoints : 0 }
+        let widestHalfName = nameWidthLimit(in: size) / 2
+        let wholeHalfNameWidths = names.indices.map { index in showsNames[index] ? Double(names[index].characterCount) * halfNameWidthPerCharacterPoints : 0 }
+        let halfNameWidths = wholeHalfNameWidths.map { halfWidth in min(halfWidth, widestHalfName) }
+        let furtherLines = max(((wholeHalfNameWidths.max() ?? 0) / widestHalfName).rounded(.up) - 1, 0)
+        // Many lines of one name leave the nodes most of the height.
+        let nameHeight = showsNames.contains(true) ? nameHeightPoints + min(furtherLines * furtherNameLinePoints, size.height / 4) : 0
         fitted = min(fitted, max((size.height - margin * 2 - nameHeight) / height, minimumScale))
         var screenCenterX = (lower.x + upper.x) / 2 * fitted
         // Names at the edges need room too: shrink until the widest reach fits.

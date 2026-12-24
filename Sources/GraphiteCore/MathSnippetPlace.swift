@@ -5,8 +5,8 @@
  * Description: Whether the cursor is in text, a formula or code, and which commands and environments of the formula hold it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -141,7 +141,7 @@ private struct MathSnippetFormulaFinder {
 
     func regionAndFormula() -> (Region, Formula?) {
         let checkpoint = blockCheckpoint(lineRange.location)
-        switch checkpoint.context {
+        switch MarkdownStyleScanner.blockContext(ofLineAt: checkpoint, in: text) {
         case .frontmatter: return (.none, nil)
         case .fencedCode: return code(checkpoint)
         case .mathBlock: return formulaOfOpenBlock()
