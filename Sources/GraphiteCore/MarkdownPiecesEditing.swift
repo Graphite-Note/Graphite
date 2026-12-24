@@ -5,8 +5,8 @@
  * Description: Edits of a selection of several pieces: replaced or deleted together, their lines indented or moved, each as one edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -27,7 +27,8 @@ extension MarkdownEditing {
         for (index, piece) in pieces.enumerated() {
             let written = index == 0 ? insertedText : ""
             if written.contains(where: \.isNewline) || text.substring(with: piece).contains(where: \.isNewline) {
-                places.append(ListCountingPlace(range: NSRange(location: piece.location + shift, length: written.utf16.count)))
+                places.append(ListCountingPlace(range: NSRange(location: piece.location + shift, length: written.utf16.count),
+                                                listStart: listStart(losingItemsIn: piece, of: text, tabSize: tabSize)))
             }
             shift += written.utf16.count - piece.length
         }

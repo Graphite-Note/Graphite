@@ -5,8 +5,8 @@
  * Description: A base in its tab or inside a note: the toolbar, the banners and the selected view.
  *
  * Authors: Bahey Shalash
- * Version: 0.27
- * Date: 22/12/2026
+ * Version: 0.29
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -311,7 +311,7 @@ struct BaseContainerView: View {
                 }
                 return nil
             }
-            .tint(accent)
+            .tint(accent).laidOutAsAPanel()
         }
         .sheet(item: $editedView) { editedView in
             // The sheet follows the base as it reloads: it shows when its view changed or was
@@ -321,7 +321,7 @@ struct BaseContainerView: View {
                                 availablePropertyKeys: model.availablePropertyKeys, pluginViews: pluginHost?.pluginBasesViews ?? [:], saveEdit: { draft,
                                     original, viewPosition in await model.saveViewDraft(draft, original: original, viewPosition: viewPosition)
             }, filterValues: { [model, noteServices] name in await model.vaultChoices(services: noteServices).values(name).map(\.text) })
-            .tint(accent)
+            .tint(accent).laidOutAsAPanel()
         }
         .confirmationDialog("Delete the view “\(viewPendingDeletion?.name ?? "")” from this base?",
                             isPresented: Binding(get: { viewPendingDeletion != nil }, set: { isPresented in if !isPresented { viewPendingDeletion = nil } }),
@@ -557,6 +557,8 @@ struct BaseContainerView: View {
         case .map:
             BaseMapView(result: result, actions: actions, vaultPlaces: { [model] in await model.vaultPlaceCoordinates() },
                         markerIconChange: BaseMapMarkerIconChange(writingInto: model), newNote: BaseMapNewNote(model: model, services: noteServices))
+                // East is at the right of a map in every language.
+                .environment(\.layoutDirection, .leftToRight)
         case .kanban:
             let model = model
             let canCreate = model.canCreateNewItem(services: noteServices)

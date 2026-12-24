@@ -6,7 +6,7 @@
  *              the iPhone and the Mac.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -53,7 +53,7 @@ struct StickerNameForm: View {
         .padding()
         .frame(width: Self.width)
         // A popover of its own is outside the window's columns, which carry the accent.
-        .tint(Color.graphiteAccent(hex: GraphitePreferences.storedAccentHex()) ?? .accentColor)
+        .tint(stickers.accentColor())
         .interactiveDismissDisabled(saving.isUnderWay)
         .onAppear { isNameFocused = true }
         .onDisappear { saving.formDidClose() }

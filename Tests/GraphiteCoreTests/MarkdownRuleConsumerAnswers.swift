@@ -5,8 +5,8 @@
  * Description: What each reader of Markdown answers to the rule parity questions.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -419,9 +419,8 @@ enum DisplayMathAnswers {
             defer { position += 1 }
             guard !fencedLines.contains(firstBodyLineIndex + position) else { continue }
             if let opening = mathLines.opening(at: position) {
-                let lastPosition = opening.closingLineIndex ?? contents.count - 1
-                formulaLines.formUnion((position...lastPosition).map { linePosition in firstBodyLineIndex + linePosition })
-                position = lastPosition
+                formulaLines.formUnion((position...opening.lastLineIndex).map { linePosition in firstBodyLineIndex + linePosition })
+                position = opening.lastLineIndex
                 continue
             }
             let trimmedContent = contents[position].trimmingCharacters(in: .whitespaces)

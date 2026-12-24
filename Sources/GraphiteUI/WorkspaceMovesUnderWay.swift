@@ -3,22 +3,64 @@
  * ----------------------------------
  * Layer: UI
  * Description: Moves and renames, counted while they run, so that quitting and closing the window wait until every note
- *              they change is written.
+ *              they change is written, and the moves that wait behind another's question.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 23/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
+/// Shared by every copy of a `PendingMove`: the dialog answers with the copy it was
+/// shown with, which may predate the moves queued behind it.
+final class QueuedMoves {
+    private(set) var requests: [RequestedMove] = []
+
+    func append(_ request: RequestedMove) {
+        let isThere = requests.contains { queued in queued.askedPath == request.askedPath && queued.askedDestination == request.askedDestination }
+        if !isThere { requests.append(request) }
+    }
+
+    func removeAll() -> [RequestedMove] {
+        defer { requests.removeAll() }
+        return requests
+    }
+}
+
 extension WorkspaceModel {
+    /// How long a move runs before it says so. A big folder's links are planned and rewritten
+    /// before the file tree changes, which otherwise looks as if nothing is happening.
+    private static let moveProgressDelay = Duration.seconds(1)
+
+    /// Says that `path` is being moved, once that has taken a moment.
+    /// - Returns: What to call as the move ends; another message by then stays.
+    func startShowingMoveProgress(of path: VaultPath) -> () -> Void {
+        let message = "Moving “\(path.name)”…"
+        let showing = Task { [weak self, clock] in
+            do { try await clock.sleep(for: Self.moveProgressDelay) } catch { return }
+            self?.notice = message
+        }
+        return { [weak self] in
+            showing.cancel()
+            if self?.notice == message { self?.notice = nil }
+        }
+    }
+
+    /// Notes in the cloud could not be looked at. A notice, not an alert: a vault with
+    /// many such notes would otherwise stop the work at every rename.
+    static func describeNotesNotChecked(_ notes: [VaultPath], movedItemName: String) -> String {
+        let noteCount = notes.count == 1 ? "1 note is" : "\(notes.count.formatted()) notes are"
+        return "\(noteCount) in the cloud and not on this device, so links to “\(movedItemName)” in them could not be updated. "
+            + "They may still name it as it was."
+    }
+
     /// Plans the link updates; asks first unless "Automatically update internal links" is on.
     /// - Parameter ask: Asks the question in a sheet that covers the window, whose own question would stay behind it.
     @discardableResult
     func move(_ path: VaultPath, to destination: VaultPath, asking ask: ((PendingMove) -> Void)? = nil) async -> FileMoveOutcome {
-        await vaultChangesAskedFor.including { await planMove(path, to: destination, asking: ask) }
+        await vaultChangesAskedFor.including { await planMove(vaultChangesInTurn.request(path, to: destination), asking: ask) }
     }
 
     /// The person's answer to "Update links?". The move is passed in: the dialog clears

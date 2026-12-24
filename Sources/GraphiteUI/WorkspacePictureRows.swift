@@ -6,8 +6,8 @@
  *              embedded on one line, which the phone draws as a grid (`PictureRows`), as one change Undo takes back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -43,7 +43,7 @@ extension WorkspaceModel {
                 } catch { errorMessage.report(error) }
             }
             guard let firstPath = savedPaths.first else { return 0 }
-            insertEmbed(PictureRows.rowText(of: embeds), of: firstPath, into: session, at: nil, chosenIn: textWhenChosen)
+            await insertEmbed(PictureRows.rowText(of: embeds), of: firstPath, into: session, at: nil, chosenIn: textWhenChosen)
             refreshIndex(for: savedPaths)
             for path in savedPaths { await showInListings(path) }
             return savedPaths.count

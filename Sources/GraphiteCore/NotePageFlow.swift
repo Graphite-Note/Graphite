@@ -7,8 +7,8 @@
  *              a page cut only where no line is, or scaled to fit for a picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -45,11 +45,21 @@ public enum NotePageFlow {
         /// Offsets from the top of a block drawn with `units`, at which it can be cut
         /// without cutting through a line of text, in increasing order.
         public let cutOffsets: (_ blockIndex: Int, _ units: Range<Int>) async -> [Double]
+        /// How much smaller a block is drawn with `units` so that it fits the column, which its heights and offsets have in
+        /// them: one that holds a table too wide for the column is, without the table it is not.
+        public let fittingScale: (_ blockIndex: Int, _ units: Range<Int>) async -> Double
+        /// Whether one item of a block is made of items itself, as a list or code block in a callout: it goes on over the page's
+        /// end, as it does outside the callout, rather than leave much of the page empty.
+        public let isDivisible: (_ blockIndex: Int, _ unit: Int) -> Bool
 
         public init(height: @escaping (_ blockIndex: Int, _ units: Range<Int>) async -> Double,
-                    cutOffsets: @escaping (_ blockIndex: Int, _ units: Range<Int>) async -> [Double]) {
+                    cutOffsets: @escaping (_ blockIndex: Int, _ units: Range<Int>) async -> [Double],
+                    fittingScale: @escaping (_ blockIndex: Int, _ units: Range<Int>) async -> Double = { _, _ in 1 },
+                    isDivisible: @escaping (_ blockIndex: Int, _ unit: Int) -> Bool = { _, _ in false }) {
             self.height = height
             self.cutOffsets = cutOffsets
+            self.fittingScale = fittingScale
+            self.isDivisible = isDivisible
         }
     }
 
@@ -104,11 +114,14 @@ public enum NotePageFlow {
             filledHeight = placement.top + placement.height
         }
 
-        /// What is left of a block to place: its parts from `firstUnit`, the first of them
-        /// already shown down to `shownOffset` when it was cut.
+        /// What is left of a block to place: its parts from `firstUnit`, the first `cutUnitCount` of them drawn in one and
+        /// already shown down to `shownOffset` when they were cut.
         struct Remainder {
             var firstUnit = 0
+            var cutUnitCount = 1
             var shownOffset: Double = 0
+
+            var cutUnits: Range<Int> { firstUnit..<(firstUnit + cutUnitCount) }
         }
 
         /// Places one block, over as many pages as it needs.
@@ -131,7 +144,7 @@ public enum NotePageFlow {
                 startNewPage()
                 return remainder
             }
-            if spacing + remainingHeight - remainder.shownOffset <= availableHeight {
+            if spacing + remainingHeight - remainder.shownOffset <= availableHeight, await continuesTheCutPart(of: blockIndex, remainder) {
                 append(blockIndex, units: remainingUnits, sliceTop: remainder.shownOffset, sliceBottom: remainingHeight)
                 return nil
             }
@@ -143,6 +156,12 @@ public enum NotePageFlow {
                 let fittingCount = await largestFittingUnitCount(blockIndex, from: remainder.firstUnit, availableHeight: availableHeight - spacing)
                 if fittingCount > 0 {
                     let fittingUnits = remainder.firstUnit..<(remainder.firstUnit + fittingCount)
+                    if let cut = await cutInRoom(below: fittingUnits, of: blockIndex, room: availableHeight - spacing) {
+                        let cutUnits = remainder.firstUnit..<(fittingUnits.upperBound + 1)
+                        append(blockIndex, units: cutUnits, sliceTop: 0, sliceBottom: cut)
+                        startNewPage()
+                        return Remainder(firstUnit: remainder.firstUnit, cutUnitCount: cutUnits.count, shownOffset: cut)
+                    }
                     append(blockIndex, units: fittingUnits, sliceTop: 0, sliceBottom: await measurements.height(blockIndex, fittingUnits))
                     startNewPage()
                     return Remainder(firstUnit: fittingUnits.upperBound)
@@ -153,14 +172,34 @@ public enum NotePageFlow {
                     return next
                 }
                 if let cut = await lowestCutInRoomLeft(of: blockIndex, remainder, spacing: spacing) {
-                    append(blockIndex, units: remainder.firstUnit..<(remainder.firstUnit + 1), sliceTop: remainder.shownOffset, sliceBottom: cut)
+                    append(blockIndex, units: remainder.cutUnits, sliceTop: remainder.shownOffset, sliceBottom: cut)
                     startNewPage()
-                    return Remainder(firstUnit: remainder.firstUnit, shownOffset: cut)
+                    return Remainder(firstUnit: remainder.firstUnit, cutUnitCount: remainder.cutUnitCount, shownOffset: cut)
                 }
                 startNewPage()
                 return remainder
             }
             return await placeUnitAloneOnPage(of: blockIndex, remainder)
+        }
+
+        /// Whether the rest of the block, drawn in one, goes on where its first part was cut. Not when another part of it is
+        /// too wide for the column: the rest is drawn smaller than the part alone was, or its lines are broken elsewhere, and
+        /// the place of the cut is then somewhere else in it, past much of the text or before lines already shown.
+        nonisolated(nonsending) func continuesTheCutPart(of blockIndex: Int, _ remainder: Remainder) async -> Bool {
+            guard remainder.shownOffset > 0 else { return true }
+            let part = remainder.cutUnits, rest = remainder.firstUnit..<blocks[blockIndex].unitCount
+            guard part != rest else { return true }
+            guard await measurements.fittingScale(blockIndex, part) == measurements.fittingScale(blockIndex, rest) else { return false }
+            let gapsOfPart = await gaps(of: blockIndex, part, above: remainder.shownOffset)
+            let gapsOfRest = await gaps(of: blockIndex, rest, above: remainder.shownOffset)
+            return gapsOfPart.count == gapsOfRest.count
+                && zip(gapsOfPart, gapsOfRest).allSatisfy { gapOfPart, gapOfRest in abs(gapOfPart - gapOfRest) <= Self.gapTolerance }
+        }
+
+        /// The gaps between the lines of a drawn part above `offset`, without the gap at `offset` itself, whose lower edge can
+        /// be the end of the part.
+        nonisolated(nonsending) private func gaps(of blockIndex: Int, _ units: Range<Int>, above offset: Double) async -> [Double] {
+            await measurements.cutOffsets(blockIndex, units).filter { gap in gap < offset - Self.gapTolerance }
         }
 
         /// On a page of headings only, the block's first part (a diagram, one long paragraph) that would fit a page of its own
@@ -180,20 +219,37 @@ public enum NotePageFlow {
         /// it starts on, can first be cut in the room left on this page: its lowest gap that
         /// fits. Moved to a page of its own, a row of pictures taller than a page left the page
         /// before it empty, and a section dropped on a page, which shows only its first page,
-        /// showed none of its pictures (HUNT-408). Nil when the part fits a page or no gap fits.
+        /// showed none of its pictures (HUNT-408). So is one that fits a page but is made of items itself, when the room left
+        /// is much of the page. Nil for any other part that fits a page, and when no gap fits.
         nonisolated(nonsending) func lowestCutInRoomLeft(of blockIndex: Int, _ remainder: Remainder, spacing: Double) async -> Double? {
-            let unit = remainder.firstUnit..<(remainder.firstUnit + 1)
-            guard await measurements.height(blockIndex, unit) - remainder.shownOffset > pageHeight else { return nil }
+            let unit = remainder.cutUnits
             let room = availableHeight - spacing
+            let mayBeCut = room >= pageHeight * Self.leastShareLeftToCut && measurements.isDivisible(blockIndex, remainder.firstUnit)
+            let height = await measurements.height(blockIndex, unit) - remainder.shownOffset
+            guard mayBeCut || height > pageHeight else { return nil }
             return await measurements.cutOffsets(blockIndex, unit).last { offset in
                 offset > remainder.shownOffset && offset <= remainder.shownOffset + room
             }
         }
 
+        /// Where the part after `fittingUnits`, the last that fit in `room`, is cut to fill the page: the part is made of items
+        /// itself (`Measurements.isDivisible`), as the code block or list that ends a callout, or is taller than a page and so is
+        /// cut anyway, and moved on it would leave much of the page empty. Nil for any other part, and for one that would make the
+        /// parts above it smaller, as a wide table does.
+        nonisolated(nonsending) func cutInRoom(below fittingUnits: Range<Int>, of blockIndex: Int, room: Double) async -> Double? {
+            let filledHeight = await measurements.height(blockIndex, fittingUnits)
+            guard room - filledHeight >= pageHeight * Self.leastShareLeftToCut else { return nil }
+            let isCutAnyway = await measurements.height(blockIndex, fittingUnits.upperBound..<(fittingUnits.upperBound + 1)) > pageHeight
+            guard isCutAnyway || measurements.isDivisible(blockIndex, fittingUnits.upperBound) else { return nil }
+            let cutUnits = fittingUnits.lowerBound..<(fittingUnits.upperBound + 1)
+            guard await measurements.fittingScale(blockIndex, cutUnits) == measurements.fittingScale(blockIndex, fittingUnits) else { return nil }
+            return await measurements.cutOffsets(blockIndex, cutUnits).last { offset in offset > filledHeight && offset <= room }
+        }
+
         /// Alone on a page, the next part is still taller than the page: it is cut where no
         /// line is, as low on the page as it can be.
         nonisolated(nonsending) mutating func placeUnitAloneOnPage(of blockIndex: Int, _ remainder: Remainder) async -> Remainder {
-            let unit = remainder.firstUnit..<(remainder.firstUnit + 1)
+            let unit = remainder.cutUnits
             let unitHeight = await measurements.height(blockIndex, unit)
             if unitHeight - remainder.shownOffset <= pageHeight {
                 append(blockIndex, units: unit, sliceTop: remainder.shownOffset, sliceBottom: unitHeight)
@@ -206,11 +262,17 @@ public enum NotePageFlow {
             let cut = lowestCut ?? remainder.shownOffset + pageHeight
             append(blockIndex, units: unit, sliceTop: remainder.shownOffset, sliceBottom: cut)
             startNewPage()
-            return Remainder(firstUnit: remainder.firstUnit, shownOffset: cut)
+            return Remainder(firstUnit: remainder.firstUnit, cutUnitCount: remainder.cutUnitCount, shownOffset: cut)
         }
 
         /// The least share of a page a picture is scaled into below its heading: with less, it would be too small to read.
         static let leastShareBelowHeading = 0.5
+
+        /// How far apart, in points, the same gap of two drawings can be found: about a pixel of the pictures searched.
+        static let gapTolerance = 0.5
+
+        /// The least share of a page left empty for which a part that would fit the next page is cut.
+        static let leastShareLeftToCut = 0.2
 
         /// Whether nothing but headings is on the page being filled.
         var holdsOnlyHeadings: Bool {

@@ -10,8 +10,8 @@
  * Date: 23/12/2026
  */
 
-import Foundation
 import GraphiteCore
+import SwiftUI
 
 /// The vault's Obsidian appearance settings: fonts, font size and accent, read from and
 /// written to `.obsidian/appearance.json` so the vault looks the same in Obsidian.
@@ -19,11 +19,6 @@ extension WorkspaceModel {
     /// How long a font size change rests before it is written, so a pinch or a run of ⌘+
     /// presses writes the file once.
     static let appearanceSaveDelay = Duration.milliseconds(600)
-
-    /// Whether `location` is a vault's `.obsidian/appearance.json`.
-    nonisolated static func isAppearanceFile(_ location: URL) -> Bool {
-        location.lastPathComponent == "appearance.json" && location.deletingLastPathComponent().lastPathComponent == ".obsidian"
-    }
 
     /// The note text size at the default Dynamic Type size: the vault's font size; for a
     /// vault that sets none, the size this device chose before sizes were kept in the vault,
@@ -35,7 +30,7 @@ extension WorkspaceModel {
     }
 
     /// Shows `appearance`: fonts are resolved again only when a font list changed, and the
-    /// vault's accent is handed to the preferences, which use it when no accent was chosen here.
+    /// vault's accent only when it is another one, so a font size does not redraw all that is drawn in it.
     func applyVaultAppearance(_ appearance: ObsidianAppearance) {
         let fontsChanged = appearance.textFontFamilies != vaultAppearance.textFontFamilies
             || appearance.monospaceFontFamilies != vaultAppearance.monospaceFontFamilies
@@ -47,11 +42,23 @@ extension WorkspaceModel {
             // Notes take the theme and snippets (`WorkspaceTheme.swift`).
             scheduleThemeRefresh()
         }
-        if preferences.vaultAccentHex != appearance.accentHex { preferences.vaultAccentHex = appearance.accentHex }
+        if vaultAccentHex != appearance.accentHex { vaultAccentHex = appearance.accentHex }
         guard fontsChanged else { return }
         resolveNoteTypography()
         activateMissingFonts()
     }
+
+    /// The accent for links, checkboxes, selection and controls, like Obsidian's accent color:
+    /// the accent chosen on this device, else the vault's Obsidian accent, else Graphite's
+    /// default, which is Obsidian's default purple. A choice made on this device wins, because
+    /// it was made in Graphite on purpose; the vault's accent is never written over by it.
+    var accentHex: String { preferences.chosenAccentHex ?? vaultAccentHex ?? GraphiteTheme.defaultAccentHex }
+
+    /// The accent as drawn: the chosen color, lightened in dark appearance to stay readable.
+    var accentColor: Color { GraphitePreferences.accentColor(forHex: accentHex) }
+
+    /// The accent exactly as chosen, for the color picker.
+    var accentColorAsChosen: Color { Color(graphiteHex: accentHex) ?? Color(graphiteHex: GraphiteTheme.defaultAccentHex) ?? .blue }
 
     /// Resolves the vault's font lists to installed families. Only an actual change is
     /// published, so open notes restyle only when a font they draw with changed.

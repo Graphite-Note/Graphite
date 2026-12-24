@@ -6,8 +6,8 @@
  *              a new slide at each thematic break at the top level of the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -57,8 +57,15 @@ public enum NoteSlides {
         }
     }
 
-    /// Whether a slide's text draws anything: not only blank lines and `%%` comments.
+    /// Whether a slide's text draws anything: not only blank lines, comments, and the addresses of links (`[label]: address`),
+    /// as a note keeps them at its end.
     private static func hasSomethingToDraw(_ slideText: String) -> Bool {
-        !ObsidianComments.removingComments(from: slideText).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        var drawsSomething = false
+        // Most slides draw their first line, so the lines after it are not read.
+        ObsidianComments.removing(ObsidianComments.rangesHidingBlocks(in: slideText), from: slideText).enumerateLines { line, stop in
+            drawsSomething = !line.allSatisfy(\.isWhitespace) && !ReferenceLinkDefinitions.isDefinition(line)
+            stop = drawsSomething
+        }
+        return drawsSomething
     }
 }

@@ -45,6 +45,7 @@ final class CoreSemanticsEditorScanningTests: XCTestCase {
         let source = "> ```\n> code\n\nNormal **bold** #tag"
         XCTAssertEqual(context(atLineOf: "> code", in: source), .fencedCode)
         XCTAssertEqual(context(atLineOf: "Normal", in: source), .normal)
+        XCTAssertEqual(context(atLineOf: "right", in: "> ```\n> code\nright below"), .normal)
         XCTAssertEqual(text(styled: .strong, in: source), ["bold"])
         XCTAssertEqual(context(atLineOf: "inside", in: "```\n> ```\ninside\n```\nafter"), .fencedCode, "A quote marker inside code is code.")
     }
@@ -164,7 +165,8 @@ final class CoreSemanticsEditorScanningTests: XCTestCase {
             var lineStart = 0
             while lineStart < source.length {
                 let lineRange = source.lineRange(for: NSRange(location: lineStart, length: 0))
-                XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: lineStart, in: source), expected.context, "\(source) at \(lineStart)")
+                let checkpoint = MarkdownStyleScanner.blockCheckpoint(atLineStart: lineStart, in: source, resumingFrom: nil)
+                XCTAssertEqual(checkpoint.context, expected.context, "\(source) at \(lineStart)")
                 expected = MarkdownStyleScanner.nextState(after: source.substring(with: lineRange), endingAt: NSMaxRange(lineRange), in: source, expected)
                 lineStart = NSMaxRange(lineRange)
             }
@@ -183,7 +185,8 @@ final class CoreSemanticsEditorScanningTests: XCTestCase {
             var lineStart = 0
             while lineStart < source.length {
                 let lineRange = source.lineRange(for: NSRange(location: lineStart, length: 0))
-                XCTAssertEqual(MarkdownStyleScanner.blockContext(atLineContaining: lineStart, in: source), expected.context, "padding \(padding) at \(lineStart)")
+                let checkpoint = MarkdownStyleScanner.blockCheckpoint(atLineStart: lineStart, in: source, resumingFrom: nil)
+                XCTAssertEqual(checkpoint.context, expected.context, "padding \(padding) at \(lineStart)")
                 expected = MarkdownStyleScanner.nextState(after: source.substring(with: lineRange), endingAt: NSMaxRange(lineRange), in: source, expected)
                 lineStart = NSMaxRange(lineRange)
             }

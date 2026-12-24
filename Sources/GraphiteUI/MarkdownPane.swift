@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.07
+ * Version: 1.8
  * Date: 24/12/2026
  */
 
@@ -107,7 +107,7 @@ struct MarkdownPane: View {
                                 navigate: { target, isWiki in follow(target, isWiki: isWiki) },
                                 openPDF: openPDF,
                                 updateProperties: readingViewPropertyUpdate,
-                                baseContext: workspace.baseEmbedContext(for: session.path),
+                                baseContext: workspace.baseEmbedContext(for: session.path, inTab: tabID),
                                 folding: ReadingFolding(foldedKeys: session.foldedKeys) { [session] key in
                                     if session.foldedKeys.contains(key) { session.foldedKeys.remove(key) } else { session.foldedKeys.insert(key) }
                                 },
@@ -122,9 +122,7 @@ struct MarkdownPane: View {
                 .environment(\.readingImageActions, readingImageActions)
                 .environment(\.embeddedFileChanges, workspace.embeddedFileChanges)
                 .environment(\.isReadingVault, !workspace.isIndexUsable)
-                .environment(\.readingNoteLinkOpening, ReadingNoteLinkOpening { target, isWiki, placement in
-                    follow(target, isWiki: isWiki, placement: placement)
-                })
+                .environment(\.readingNoteLinkOpening, noteLinkOpening(from: session.path))
                 .environment(\.readingMediaPlayers, session.mediaPlayers)
                 .environment(\.noteBlockViews, session.blockViews)
                 .environment(\.communityPluginCodeBlocks, workspace.communityPlugins.hostWhilePluginsAreOn)
@@ -261,6 +259,7 @@ struct MarkdownPane: View {
 
     private var readingConfiguration: ReadingConfiguration {
         ReadingConfiguration(usesReadableLineLength: workspace.usesReadableLineLength, usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
+                             runsFromRightToLeft: workspace.vaultSettings.runsFromRightToLeft,
                              colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: paletteHexByName,
                              showsProperties: preferences.isEnabled(.properties), declaredPropertyTypes: session.declaredPropertyTypes, inlineTitle: inlineTitle,
                              textSize: noteTextSize, drawingVersion: workspace.drawingVersion,
@@ -289,8 +288,8 @@ struct MarkdownPane: View {
         EditorConfiguration(mode: viewMode == .source ? .source : .livePreview, usesReadableLineLength: workspace.usesReadableLineLength,
                             textSize: noteTextSize, typography: workspace.noteTypography, theme: workspace.noteTheme, usesSpellChecking: workspace.usesSpellChecking,
                             formatsCodeBlocks: preferences.formatsCodeBlocks, codeColorTheme: preferences.codeColorTheme, colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: paletteHexByName,
-                            editingBehavior: EditingBehavior(settings: workspace.vaultSettings), accentHex: preferences.accentHex,
-                            inlineTitle: inlineTitle, headingGrowth: headingGrowth)
+                            editingBehavior: EditingBehavior(settings: workspace.vaultSettings), accentHex: workspace.accentHex,
+                            inlineTitle: inlineTitle, headingGrowth: headingGrowth, runsFromRightToLeft: workspace.vaultSettings.runsFromRightToLeft)
     }
 
     /// Add Property for the menus and the row under the title, which keep it after the note's tab closes, so it holds the
@@ -410,7 +409,9 @@ struct MarkdownPane: View {
             actions.pluginContextMenuItems = { [workspace] in await workspace.pluginsActingHere().editorMenuItems() }
             #endif
         }
-        actions.followLinkElsewhere = { [workspace, session] target, isWiki, placement in
+        actions.otherSideTitle = { [workspace, tabID] in workspace.otherSideTitle(fromTab: tabID) }
+        actions.followLinkElsewhere = { [workspace, session, tabID] target, isWiki, placement in
+            workspace.activateTab(tabID)
             Task { await workspace.follow(target, from: session.path, isWiki: isWiki, placement: placement) }
         }
         return actions
@@ -455,20 +456,15 @@ struct MarkdownPane: View {
         session.apply(edit)
     }
 
-    /// Wraps the selection in Obsidian's Colors syntax, or a placeholder when nothing is
-    /// selected, so the markup shows. The toolbar's Color menu and the editor's context
-    /// menu write it alike. In an HTML colour span, as Notion's imported colours are, the span takes the colour instead.
+    /// Wraps the selection, or the word at the cursor, in Obsidian's Colors syntax, each line's text of its own, so a list stays a
+    /// list; coloured text takes the new colour. With no word there a placeholder shows the markup, selected for typing over. The
+    /// toolbar's Color menu and the editor's context menu write it alike. In an HTML colour span, as Notion's imported colours are,
+    /// the span takes the colour instead.
     private func insertColor(hex: String, placeholder: String) {
-        let command = EditorCommand.textColor(hex: hex, paletteHexByName: paletteHexByName)
-        if session.runsOnEachSelection(command) { return }
-        if let recolored = HTMLColorSpans.recoloring(in: session.text as NSString, selection: session.selection, hex: hex) { return session.apply(recolored) }
-        // Over several lines each line's text takes the colour, so a list stays a list.
-        if session.selection.length > 0,
-           let colored = MarkdownEditing.edit(for: command, in: session.text as NSString, selection: session.selection,
-                                              indentUnit: workspace.vaultSettings.indentUnit) {
-            return session.apply(colored)
-        }
-        session.insert("~={\(hex)}\(placeholder)=~")
+        if session.runsOnEachSelection(.textColor(hex: hex, paletteHexByName: paletteHexByName)) { return }
+        guard let colored = TextColorEditing.coloring(in: session.text as NSString, selection: session.selection, hex: hex,
+                                                      paletteHexByName: paletteHexByName, placeholder: placeholder) else { return }
+        session.apply(colored)
     }
 
     #if os(macOS)
@@ -585,8 +581,8 @@ struct MarkdownPane: View {
             colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: paletteHexByName, drawingVersion: workspace.drawingVersion,
             embeddedFileChanges: workspace.embeddedFileChanges,
             resolve: { [workspace] target, isWiki in await workspace.resolveLink(target, from: notePath, isWiki: isWiki) },
-            open: { [workspace] path in Task { await workspace.open(path) } },
-            follow: { [workspace] target, isWiki in Task { await workspace.follow(target, from: notePath, isWiki: isWiki) } },
+            open: { [workspace, tabID] path in workspace.open(path, fromTab: tabID) },
+            follow: { target, isWiki in follow(target, isWiki: isWiki) },
             openPDF: openPDF, embeddedPDFSessions: workspace.embeddedPDFSessions, mediaPlayers: session.mediaPlayers,
             transcribeRecording: workspace.transcribeRecordingAction,
             updateProperties: preferences.isEnabled(.properties) ? { [session] properties in session.replaceProperties(properties) } : nil,
@@ -595,9 +591,10 @@ struct MarkdownPane: View {
             renameProperty: { [session] key, newName in session.renameProperty(key, to: newName) },
             propertyEntry: session.propertyEntry, blockViews: session.blockViews,
             noteAdditions: noteAdditions,
-            baseContext: workspace.baseEmbedContext(for: notePath),
+            baseContext: workspace.baseEmbedContext(for: notePath, inTab: tabID),
             viewImage: pictureActions.viewImage, viewVideo: pictureActions.viewVideo, saveImageToPhotos: workspace.savePictureToPhotos,
-            editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage, pictureTabOpening: workspace.pictureTabOpening,
+            editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage,
+            pictureTabOpening: workspace.pictureTabOpening(fromTab: tabID), noteLinkOpening: noteLinkOpening(from: notePath),
             indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.isIndexUsable },
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
             embeddedImageColumnWidth: workspace.usesReadableLineLength ? ReadingConfiguration.readableColumnWidth(forTextSize: noteTextSize) : nil,
@@ -607,11 +604,11 @@ struct MarkdownPane: View {
             pluginCodeBlockLanguages: workspace.communityPlugins.codeBlockLanguages,
             notePath: notePath,
             linksOfNote: { [workspace] embeddedNote in
-                LivePreviewEnvironment.NoteLinks(
-                    resolve: { target, isWiki in await workspace.resolveLink(target, from: embeddedNote, isWiki: isWiki) },
-                    follow: { target, isWiki in Task { await workspace.follow(target, from: embeddedNote, isWiki: isWiki) } })
+                let opening = noteLinkOpening(from: embeddedNote)
+                return .init(resolve: { target, isWiki in await workspace.resolveLink(target, from: embeddedNote, isWiki: isWiki) },
+                             follow: { target, isWiki in opening.open(target, isWiki, .currentTab) }, noteLinkOpening: opening)
             },
-            usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
+            usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks, runsFromRightToLeft: workspace.vaultSettings.runsFromRightToLeft,
             // Read when a callout or table is drawn, never in a view's body, so typing does not draw them again.
             noteText: { [session] in session.text },
             toggleTask: { [session] location in session.toggleTask(at: location) },
@@ -626,10 +623,20 @@ struct MarkdownPane: View {
         }
     }
 
+    /// Opens the links written in the note at `source`, this one or one embedded in it, elsewhere than a plain click does.
+    private func noteLinkOpening(from source: VaultPath) -> ReadingNoteLinkOpening {
+        ReadingNoteLinkOpening(otherSideTitle: { [workspace, tabID] in
+            workspace.otherSideTitle(fromTab: tabID)
+        }) { [workspace, tabID] target, isWiki, placement in
+            workspace.activateTab(tabID)
+            Task { await workspace.follow(target, from: source, isWiki: isWiki, placement: placement) }
+        }
+    }
+
     /// What the reading view's pictures do: zoom, edit a drawing, draw on a picture, open in a tab.
     private var readingImageActions: ReadingImageActions {
         ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: pictureActions.viewImage, editDrawing: pictureActions.editDrawing,
-                            drawOnImage: pictureActions.drawOnImage, tabOpening: workspace.pictureTabOpening, viewVideo: pictureActions.viewVideo,
+                            drawOnImage: pictureActions.drawOnImage, tabOpening: workspace.pictureTabOpening(fromTab: tabID), viewVideo: pictureActions.viewVideo,
                             saveToPhotos: workspace.savePictureToPhotos)
     }
 

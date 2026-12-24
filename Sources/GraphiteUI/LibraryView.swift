@@ -6,7 +6,7 @@
  *              shows them, with whole columns on either side of a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.25
+ * Version: 0.26
  * Date: 24/12/2026
  */
 
@@ -256,6 +256,7 @@ struct LibraryView: View {
                 .contentShape(Rectangle())
                 .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
                 .modifier(LibraryDropRing(isTargeted: isDropTargeted))
+                .modifier(emptySpaceMenu)
                 .transition(Self.listedContentTransition)
         } else {
             grid.transition(Self.listedContentTransition)
@@ -263,6 +264,11 @@ struct LibraryView: View {
     }
 
     private static var listedContentTransition: AnyTransition { .asymmetric(insertion: .opacity, removal: .identity) }
+
+    /// What a right-click beside the tiles offers.
+    var emptySpaceMenu: LibraryEmptySpaceMenu {
+        LibraryEmptySpaceMenu(folder: library.folder, isPluginEnabled: vault.isPluginEnabled, actions: actions)
+    }
 
     private static let unreadableFolderExplanation =
         "Graphite could not list this folder. It may have been moved, or its files may not be available on this device."
@@ -282,6 +288,24 @@ struct LibraryView: View {
         } else {
             actions.openFile(entry.path)
         }
+    }
+}
+
+/// On the Mac a right-click beside the tiles makes something new in the folder shown, as in the Finder and below the file
+/// list's rows. On the iPad and the iPhone a finger held there scrolls.
+struct LibraryEmptySpaceMenu: ViewModifier {
+    let folder: VaultPath
+    let isPluginEnabled: (CorePlugin) -> Bool
+    let actions: LibraryActions
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.contextMenu {
+            FolderCreationMenuItems(directory: folder, isPluginEnabled: isPluginEnabled, requestCreation: actions.requestCreation, newFolder: actions.newFolder)
+        }
+        #else
+        content
+        #endif
     }
 }
 

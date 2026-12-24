@@ -109,9 +109,9 @@ final class CoreBasesColumnSizeTests: XCTestCase {
         try editor.setColumnWidth(9_999, of: .note("author"), forViewAt: 0)
         let output = try editor.yaml()
         XCTAssertEqual(try widths(output), [.file("name"): 40, .note("author"): 2_000])
-        // A comment on a line that is rewritten goes with the line, as for every edit.
+        // The comment beside a value stays, as for a note's properties.
         XCTAssertEqual(output, booksBase.replacingOccurrences(of: "      file.name: 240   # the title\n      note.author: 120\n",
-                                                              with: "      file.name: 40\n      note.author: 2000\n"))
+                                                              with: "      file.name: 40   # the title\n      note.author: 2000\n"))
     }
 
     func testAWidthUnderAnotherSpellingIsReplacedByTheNameObsidianReads() throws {

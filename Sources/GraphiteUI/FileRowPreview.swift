@@ -6,8 +6,8 @@
  *              one: the note as the reading view draws it, a picture, or the file's name and kind for any other file.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -61,6 +61,7 @@ struct FileRowPreview: View {
                         ReadingBlocksView(blocks: page.blocks, root: root, textSize: textSize, navigate: { _, _ in }, scrollToHeading: { _ in },
                                           openPDF: { _, _ in }, updateProperties: nil)
                     }
+                    .laidOutFromTheRight(page.runsFromRightToLeft)
                     .environment(\.webFramePresentation, .placeholder)
                     .padding(Self.padding)
                     .frame(maxWidth: .infinity, alignment: .topLeading)

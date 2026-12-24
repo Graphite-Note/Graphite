@@ -6,7 +6,7 @@
  *              external change under unsaved edits is a conflict.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 24/12/2026
  */
 import XCTest
@@ -461,6 +461,8 @@ final class UiPdfSessionFixTests: XCTestCase {
         var selection = PDFPageSelection()
         selection.toggle(try XCTUnwrap(document.page(at: 1)))
         selection.toggle(try XCTUnwrap(document.page(at: 3)))
+        XCTAssertEqual(selection.pageIndices(forMenuOf: try XCTUnwrap(document.page(at: 3)), in: document), [1, 3], "The menu of a selected page is for all of them.")
+        XCTAssertEqual(selection.pageIndices(forMenuOf: try XCTUnwrap(document.page(at: 0)), in: document), [0], "Another page's menu is for that page.")
 
         for pageIndex in selection.pageIndices(in: document).sorted(by: >) { try session.apply(.duplicate(page: pageIndex)) }
         // A B B' C D D' E: the selected pages B and D are now at 1 and 4.

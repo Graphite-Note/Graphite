@@ -7,8 +7,8 @@
  *              space it is given.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -20,6 +20,8 @@ import GraphiteCore
 struct NoteSlideView: View {
     let content: PresentedSlideContent?
     let root: URL
+    /// Whether the note's vault is set to "Right-to-left".
+    var runsFromRightToLeft = false
     var canvasShape = SlideCanvasShape.widescreen
     /// Which slide of the presentation `content` is: a slide as tall as the one before it is recorded too.
     var slideIndex = 0
@@ -33,7 +35,8 @@ struct NoteSlideView: View {
         GeometryReader { geometry in
             let canvasSize = canvasShape.canvasSize(in: geometry.size)
             let scale = Self.scale(fitting: canvasSize, in: geometry.size)
-            NoteSlideCanvas(content: content, root: root, canvasSize: canvasSize, slideIndex: slideIndex, part: part, recordParts: recordParts)
+            NoteSlideCanvas(content: content, root: root, runsFromRightToLeft: runsFromRightToLeft, canvasSize: canvasSize, slideIndex: slideIndex, part: part,
+                            recordParts: recordParts)
                 .frame(width: canvasSize.width, height: canvasSize.height)
                 .scaleEffect(scale)
                 .frame(width: geometry.size.width, height: geometry.size.height)
@@ -79,6 +82,7 @@ private struct NoteSlideBackground: View {
 struct NoteSlideCanvas: View {
     let content: PresentedSlideContent?
     let root: URL
+    var runsFromRightToLeft = false
     var canvasSize = NotePresentation.canvasSize
     var slideIndex = 0
     /// The part of the blocks shown when they take more than one.
@@ -118,13 +122,20 @@ struct NoteSlideCanvas: View {
         let shownPart = min(max(part, 0), parts.count - 1)
         let isInParts = parts.count > 1
         return VStack(alignment: .leading, spacing: Self.blockSpacing) {
-            ReadingBlocksView(blocks: blocks, root: root, textSize: NotePresentation.slideTextSize,
-                              navigate: { _, _ in }, scrollToHeading: { _ in }, openPDF: { _, _ in }, updateProperties: nil)
+            ForEach(blocks) { block in
+                SlideBlock(columnWidth: columnWidth) {
+                    ReadingBlocksView(blocks: [block], root: root, textSize: NotePresentation.slideTextSize,
+                                      navigate: { _, _ in }, scrollToHeading: { _ in }, openPDF: { _, _ in }, updateProperties: nil)
+                }
+                // The blocks of every slide are numbered from the first: without it, a PDF page showed the last slide's until it was read.
+                .id(slideIndex)
+            }
         }
+        .laidOutFromTheRight(runsFromRightToLeft)
         .frame(width: columnWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in contentHeight = height }
-        .scaleEffect(parts.scale, anchor: .leading)
+        .scaleEffect(parts.scale, anchor: runsFromRightToLeft ? .trailing : .leading)
         .offset(y: -parts.offset(ofPart: shownPart) * parts.scale)
         .frame(width: columnWidth, height: columnHeight, alignment: isInParts ? .top : .center)
         .mask {
@@ -141,6 +152,24 @@ struct NoteSlideCanvas: View {
     private struct LaidOutSlide: Equatable {
         let slideIndex: Int
         let parts: SlideParts
+    }
+}
+
+/// A block of a slide, drawn smaller where it cannot narrow to the column, as a table of many columns: nothing scrolls
+/// during a talk, so what ran past the slide's edge could not be seen. Export to PDF draws such a block the same way.
+private struct SlideBlock<Content: View>: View {
+    let columnWidth: CGFloat
+    @ViewBuilder let content: () -> Content
+    /// The block's size at full size, measured as it is laid out.
+    @State private var size: CGSize = .zero
+
+    private var scale: CGFloat { size.width > columnWidth + ColumnWidthFrame.widthTolerance ? columnWidth / size.width : 1 }
+
+    var body: some View {
+        ColumnWidthFrame(columnWidth: columnWidth) { content() }
+            .onGeometryChange(for: CGSize.self) { geometry in geometry.size } action: { measuredSize in size = measuredSize }
+            .scaleEffect(scale, anchor: .top)
+            .frame(width: columnWidth, height: scale < 1 ? size.height * scale : nil, alignment: scale < 1 ? .top : .topLeading)
     }
 }
 

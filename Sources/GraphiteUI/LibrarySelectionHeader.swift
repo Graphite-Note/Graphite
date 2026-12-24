@@ -112,29 +112,47 @@ struct LibrarySelectionHeader: View {
         }
     }
 
+    private var shareControl: LibrarySelectionShareButton { LibrarySelectionShareButton(content: content, share: actions.share) }
+
     private var actionsMenu: some View {
         Menu {
             Button(selectAllTitle, systemImage: "checkmark.circle", action: actions.toggleSelectAll)
                 .keyboardShortcut(Self.selectAllShortcut)
             Divider()
-            shareControl
-            Button(VaultEntryAction.copyTitle, systemImage: "plus.square.on.square", action: actions.duplicate).disabled(content.chosenCount == 0)
-            Button("Move to…", systemImage: "folder", action: actions.move).disabled(content.chosenCount == 0)
-            Button("Delete", systemImage: "trash", role: .destructive, action: actions.delete).disabled(content.chosenCount == 0)
+            LibrarySelectionMenuItems(content: content, actions: actions)
         } label: {
             Image(systemName: "ellipsis.circle").frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget).contentShape(Rectangle())
         }
         .accessibilityLabel("Actions for the Selection")
     }
+}
+
+/// What can be done with every chosen tile: the bar's menu in a narrow window, and a chosen tile's own menu on the Mac.
+struct LibrarySelectionMenuItems: View {
+    let content: LibrarySelectionBarContent
+    let actions: LibrarySelectionBarActions
+    var deletionTitle = "Delete"
+
+    var body: some View {
+        LibrarySelectionShareButton(content: content, share: actions.share)
+        Button(VaultEntryAction.copyTitle, systemImage: "plus.square.on.square", action: actions.duplicate).disabled(content.chosenCount == 0)
+        Button("Move to…", systemImage: "folder", action: actions.move).disabled(content.chosenCount == 0)
+        Button(deletionTitle, systemImage: "trash", role: .destructive, action: actions.delete).disabled(content.chosenCount == 0)
+    }
+}
+
+/// Share needs files: with a folder chosen it says why it is off.
+private struct LibrarySelectionShareButton: View {
+    let content: LibrarySelectionBarContent
+    let share: () -> Void
 
     private var shareUnavailableReason: String {
         content.chosenCount == 0 ? "Choose files to share." : "Folders cannot be shared. Choose files only."
     }
 
-    /// Share needs files: with a folder chosen it says why it is off.
-    @ViewBuilder private var shareControl: some View {
+    var body: some View {
         if content.canShare {
-            Button("Share…", systemImage: "square.and.arrow.up", action: actions.share)
+            Button("Share…", systemImage: "square.and.arrow.up", action: share)
         } else {
             Button("Share…", systemImage: "square.and.arrow.up") {}
                 .disabled(true)

@@ -5,7 +5,7 @@
  * Description: Obsidian's Vault, DataAdapter and FileManager for plugins, over Graphite's vault bridge.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
+ * Version: 0.16
  * Date: 24/12/2026
  */
 
@@ -846,7 +846,7 @@
             if (useMarkdownLinks) {
                 const markdownPath = isWithinNote ? '' : encodeURI(linktext).replace(/\(/g, '%28').replace(/\)/g, '%29')
                     .replace(/#/g, '%23');
-                return '[' + (alias || file.basename) + '](' + markdownPath + encodeURI(subpathText) + ')';
+                return '[' + (alias || file.basename.replace(/`/g, "\\`")) + '](' + markdownPath + encodeURI(subpathText) + ')';
             }
             const target = isWithinNote ? subpathText : linktext + subpathText;
             // A name that differs from the link by its capitals alone is the link.
@@ -881,13 +881,17 @@
 
         /// Obsidian's `processFrontMatter`: the frontmatter as an object, changed in place by
         /// `transform`, then written back (`yamlWithChanges`). An unchanged object leaves the note untouched, and a file that
-        /// is no note is left alone, as in Obsidian: properties written into a canvas or a base would break it.
+        /// is no note is left alone, as in Obsidian: properties written into a canvas or a base would break it. Sentences or
+        /// a list between two rules at the top of a note are its text: the properties go above them, where Obsidian writes
+        /// over them.
         async processFrontMatter(file, transform, options) {
             if (file.extension !== 'md') return;
             await this.vault.adapter.process(this.vault.pathOf(file), (existingText) => {
-                const information = getFrontMatterInfo(existingText);
+                let information = getFrontMatterInfo(existingText);
                 const written = information.exists ? parseYaml(information.frontmatter) : null;
-                const frontmatter = written && typeof written === 'object' ? written : {};
+                const isTextBetweenRules = Array.isArray(written) || (written !== null && typeof written !== 'object');
+                if (isTextBetweenRules) information = { exists: false, frontmatter: '', from: 0, to: 0, contentStart: 0 };
+                const frontmatter = isTextBetweenRules || !written ? {} : written;
                 const before = JSON.stringify(frontmatter);
                 transform(frontmatter);
                 if (JSON.stringify(frontmatter) === before) return existingText;

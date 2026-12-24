@@ -5,8 +5,8 @@
  * Description: How much a key costs in the note editor: on common lines no key restyles the whole note or scans it for blocks.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -144,11 +144,24 @@ final class NoteEditorWorkCountTests: XCTestCase {
 
     /// A table a comment takes away shows its lines again, however far it is from the edit.
     func testATableTakenIntoACommentIsRestyled() {
-        let (state, after) = textState(typing: "%", atEndOf: "end %", in: "%% start\n\n| a |\n| - |\n| 1 |\n\nMore\n\nend %\n")
+        let (state, after) = textState(typing: ">", atEndOf: "end --", in: "<!-- start\n\n| a |\n| - |\n| 1 |\n\nMore\n\nend --\n")
         XCTAssertEqual(state.blockEntries.count, 0)
         guard case .ranges(let ranges)? = state.takeRestylePlan(revealedRange: nil) else { return XCTFail("Only some lines change.") }
         let tableRange = after.range(of: "| a |\n| - |\n| 1 |\n")
         XCTAssertTrue(ranges.contains { range in NSIntersectionRange(range, tableRange) == tableRange }, "\(ranges)")
+    }
+
+    /// The key that opens or closes a `%%` comment colors every line below it; one in a comment, or a sign in code, its own line.
+    func testOnlyTheKeyThatOpensOrClosesACommentRestylesTheWholeNote() {
+        for (line, note) in [("start %", "Above\n\nstart %\n\nBelow\n"), ("end %", "%% start\n\n| a |\n| - |\n| 1 |\n\nend %\n")] {
+            XCTAssertEqual(textState(typing: "%", atEndOf: line, in: note).state.takeRestylePlan(revealedRange: nil), .everything, line)
+        }
+        for (typed, line, note) in [("x", "in it", "%% start\n\nin it\n\nend %%\n"), ("x", "end %%", "%% start\n\nend %%\n\nBelow\n"),
+                                    ("%", "# %", "```python\n# %\n```\n\nBelow\n")] {
+            guard case .ranges? = textState(typing: typed, atEndOf: line, in: note).state.takeRestylePlan(revealedRange: nil) else {
+                return XCTFail("\(typed) after \(line) restyled the whole note.")
+            }
+        }
     }
 
     // MARK: Table cell drafts: HUNT-055, HUNT-073
@@ -236,6 +249,26 @@ final class NoteEditorWorkCountTests: XCTestCase {
         session.insertBlockFromMenu(EditorContextMenuContent.calloutBlock)
         XCTAssertTrue(session.text.hasPrefix("A paragraph"), session.text)
         XCTAssertTrue(session.text.contains("> [!note]\n> "), session.text)
+    }
+
+    /// The palette's Insert task put the task in the place of the selected word, split its line and left the cursor below it.
+    func testInsertTaskKeepsTheTextAndLeavesTheCursorInTheTask() async throws {
+        let cases: [(text: String, selection: NSRange, expectedText: String, expectedSelection: NSRange)] = [
+            ("Hello world again\n", NSRange(location: 6, length: 5), "- [ ] Hello world again\n", NSRange(location: 12, length: 5)),
+            ("", NSRange(location: 0, length: 0), "- [ ] ", NSRange(location: 6, length: 0)),
+            // A task is not ticked: a new one starts below it, at its depth.
+            ("- [ ] One\n  - [ ] Two\nEnd\n", NSRange(location: 18, length: 0), "- [ ] One\n  - [ ] Two\n  - [ ] \nEnd\n", NSRange(location: 30, length: 0)),
+            ("- [x] One\r\nEnd\r\n", NSRange(location: 9, length: 0), "- [x] One\r\n- [ ] \r\nEnd\r\n", NSRange(location: 17, length: 0)),
+            // The properties are never written in.
+            ("---\na: 1\n---\nText\n", NSRange(location: 0, length: 0), "---\na: 1\n---\n- [ ] \nText\n", NSRange(location: 19, length: 0)),
+        ]
+        for (text, selection, expectedText, expectedSelection) in cases {
+            let session = try await makeSession(text: text)
+            session.selection = selection
+            session.insertTask()
+            XCTAssertEqual(session.text, expectedText)
+            XCTAssertEqual(session.selection, expectedSelection, text)
+        }
     }
 
     func testTheCursorGoesInsideABlockFromAMenu() async throws {

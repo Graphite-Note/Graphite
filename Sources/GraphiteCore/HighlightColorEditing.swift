@@ -75,7 +75,9 @@ public enum HighlightColorEditing {
                                     selectionAfter: NSRange(location: start + shift, length: end - start))
         }
         if let joined = MarkdownEditing.joiningMarkupCutByTheSelection("==", opening: opening, in: text, selection: selection) { return joined }
-        let highlightedRange = selection.length > 0 ? selection : (MarkdownEditing.wordRange(at: selection.location, in: text) ?? selection)
+        // A word of a link's address, a wikilink or code takes all of it.
+        let highlightedRange = selection.length > 0 ? selection : MarkdownEditing.selectionTakingCutElements(
+            "==", in: text, selection: MarkdownEditing.wordRange(at: selection.location, in: text) ?? selection)
         let innerText = textWithHighlightsJoined(in: highlightedRange, of: text, opening: opening)
         let replacement = opening + innerText + "=="
         // A selection stays on its text; a cursor stays where it was in the word, or inside the empty highlight.
@@ -102,10 +104,11 @@ public enum HighlightColorEditing {
     /// selection's end taken whole. When all of them have the colour already, it is taken off.
     private static func highlighting(_ phrases: [NSRange], in text: NSString, selection: NSRange, color: HighlightColor?, opening: String) -> MarkdownTextEdit {
         let highlights = highlights(in: text, range: text.lineRange(for: selection))
-        let wholePhrases = phrases.map { phrase in
+        let wholePhrases = phrases.compactMap { phrase -> NSRange? in
             let (line, phraseInLine) = MarkdownEditing.lineAlone(of: phrase, in: text)
-            let wholePhrase = MarkdownEditing.moved(MarkdownEditing.selectionTakingCutElements("==", in: line, selection: phraseInLine),
-                                                    by: phrase.location - phraseInLine.location)
+            let withoutCuts = MarkdownEditing.selectionTakingCutElements("==", in: line, selection: phraseInLine)
+            guard withoutCuts.length > 0 else { return nil }
+            let wholePhrase = MarkdownEditing.moved(withoutCuts, by: phrase.location - phraseInLine.location)
             return highlights.filter { highlight in NSIntersectionRange(highlight.range, wholePhrase).length > 0 }
                 .reduce(wholePhrase) { whole, highlight in NSUnionRange(whole, highlight.range) }
         }
@@ -136,7 +139,7 @@ public enum HighlightColorEditing {
             case .highlight: contentSpans.append((span.range, element, nil))
             case .coloredHighlight(let color): contentSpans.append((span.range, element, color))
             case .heading, .syntaxMarker, .concealableMarker, .strong, .emphasis, .strikethrough, .inlineCode, .codeBlock, .link, .embed, .tag,
-                 .math, .quote, .calloutTitle, .listMarker, .taskMarker, .subpathSeparator, .frontmatter, .horizontalRule, .footnote:
+                 .math, .quote, .calloutTitle, .listMarker, .taskMarker, .subpathSeparator, .frontmatter, .horizontalRule, .footnote, .comment:
                 continue
             }
         }

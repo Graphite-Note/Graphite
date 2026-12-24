@@ -24,7 +24,7 @@ struct BaseEditStep: Sendable {
         case note(VaultPath)
     }
 
-    let file: File
+    fileprivate(set) var file: File
     let previousText: String
     let savedRevision: FileRevision
 }
@@ -47,6 +47,15 @@ final class BaseEditHistory {
         var heldBytes = steps.reduce(0) { total, heldStep in total + heldStep.previousText.utf8.count }
         while steps.count > Self.maximumStepCount || heldBytes > Self.maximumHeldBytes {
             heldBytes -= steps.removeFirst().previousText.utf8.count
+        }
+    }
+
+    /// The steps of a moved or renamed note, or of those in a moved folder, are undone where the note is now.
+    func followMove(from oldPath: VaultPath, to newPath: VaultPath) {
+        for position in steps.indices {
+            guard case .note(let notePath) = steps[position].file, notePath.isInside(oldPath),
+                  let movedPath = try? notePath.replacingPrefix(oldPath, with: newPath) else { continue } // Cannot be named there: Undo says so.
+            steps[position].file = .note(movedPath)
         }
     }
 

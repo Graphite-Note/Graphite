@@ -8,20 +8,28 @@ import SwiftUI
 //
 // List items can override block spacing with environment-driven list item spacing for consistent
 // spacing within lists regardless of individual block preferences.
+//
+// Graphite patch 65: a list inside others keeps a width its text can be read in. Once its indentation
+// leaves less, it is laid out that wide and reaches back over the indentation of the lists around it, up
+// to the edge its text ends at. Upstream set such lists in letter by letter, and one with no width left
+// took no room at all, which put the lists around it out of place.
 
 extension StructuredText {
   struct BlockVStack<Content: View>: View {
     @Environment(\.multilineTextAlignment) private var textAlignment
 
     private let content: Content
+    /// Graphite patch 65: the width the blocks are laid out in where they are offered less.
+    private let minimumWidth: CGFloat
 
-    init(@ViewBuilder content: () -> Content) {
+    init(minimumWidth: CGFloat = 0, @ViewBuilder content: () -> Content) {
+      self.minimumWidth = minimumWidth
       self.content = content()
     }
 
     var body: some View {
       Group(subviews: content) { children in
-        BlockVStackLayout(textAlignment: textAlignment) {
+        BlockVStackLayout(textAlignment: textAlignment, minimumWidth: minimumWidth) {
           ForEach(children) { child in
             BlockLayoutView(child, requestedBlockSpacing: StructuredText.blockSpacing(of: child))
           }
@@ -31,6 +39,19 @@ extension StructuredText {
         .containerValue(\.textualContainedBlockSpacing, StructuredText.blockSpacing(of: children))
       }
     }
+  }
+}
+
+extension AttributedSubstring {
+  /// Graphite patch 65: the least width the list `intent`, whose text this is, is laid out in, about a word or two of
+  /// text: 0 for a list that is not inside an item of another.
+  func minimumWidth(ofList intent: PresentationIntent.IntentType?, in environment: TextEnvironmentValues) -> CGFloat {
+    // The components go from the innermost to the outermost.
+    guard let intent, let components = runs.first?.presentationIntent?.components,
+      let index = components.firstIndex(where: { component in component.identity == intent.identity }),
+      components[(index + 1)...].contains(where: { component in if case .listItem = component.kind { true } else { false } })
+    else { return 0 }
+    return FontScaled<CGFloat>.fontScaled(8).resolve(in: environment)
   }
 }
 
@@ -84,6 +105,12 @@ extension StructuredText {
     }
 
     let textAlignment: TextAlignment
+    let minimumWidth: CGFloat
+
+    /// The width the blocks are laid out in when offered `width`.
+    private func contentWidth(offered width: CGFloat?) -> CGFloat? {
+      width.map { width in max(width, minimumWidth) }
+    }
 
     func makeCache(subviews: Subviews) -> Cache {
       return Cache(
@@ -109,14 +136,16 @@ extension StructuredText {
       }
 
       var size = CGSize.zero
+      let contentWidth = contentWidth(offered: proposal.width)
 
       for view in subviews {
-        let viewSize = view.sizeThatFits(.init(width: proposal.width, height: nil))
+        let viewSize = view.sizeThatFits(.init(width: contentWidth, height: nil))
         size.height += viewSize.height
         size.width = max(size.width, viewSize.width)
       }
 
       size.height += cache.spacings.reduce(0, +)
+      if let width = proposal.width, width < minimumWidth { size.width = width }
 
       return size
     }
@@ -127,9 +156,12 @@ extension StructuredText {
       subviews: Subviews, cache: inout Cache
     ) {
       var currentY: CGFloat = 0
+      let contentWidth = contentWidth(offered: proposal.width)
+      // Nothing to reach back over in a view that asks how wide the text can get: its infinite offer less itself is no number.
+      let reachBack = proposal.width.map { width in width < minimumWidth ? minimumWidth - width : 0 } ?? 0
 
       for (index, view) in zip(subviews.indices, subviews) {
-        let viewProposal = ProposedViewSize(width: proposal.width, height: nil)
+        let viewProposal = ProposedViewSize(width: contentWidth, height: nil)
         let viewSize = view.sizeThatFits(viewProposal)
 
         var point = bounds.origin
@@ -137,7 +169,7 @@ extension StructuredText {
 
         switch alignment {
         case .leading:
-          break  // do nothing
+          point.x -= reachBack
         case .center:
           point.x += (bounds.width - viewSize.width) / 2
         case .trailing:

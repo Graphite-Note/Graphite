@@ -6,7 +6,7 @@
  *              puts its layer over the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
+ * Version: 0.16
  * Date: 23/12/2026
  */
 
@@ -128,6 +128,8 @@ final class LivePreviewTableEditor {
     /// Where the vault's pictures in the table's cells are, in the block's coordinates: a tap
     /// on one zooms into it rather than editing its cell.
     @ObservationIgnored var pictureFrames: [ZoomablePictureFrame] = []
+    /// The menu of the link at a point of the table, none beside one; the editing layer sets it, which knows the links.
+    @ObservationIgnored var linkMenuItems: ((CGPoint) -> [RenderedBlockMenuItem])?
     /// Where controls in the table's cells, such as an audio player, are, in the block's
     /// coordinates: the tap target leaves them out, so their clicks reach them.
     var controlFrames: [CGRect] = []
@@ -386,7 +388,8 @@ final class LivePreviewTableEditor {
         }
         clearSelection()
         guard let cell = menuCell(at: point) else { return [] }
-        return TableCellCommand.menuItems(at: cell, in: table, perform: commandAction(at: cell, in: table))
+        let linkItems = isOnTable(point) ? linkMenuItems?(CGPoint(x: point.x - tableOriginInBlock.x, y: point.y - tableOriginInBlock.y)) ?? [] : []
+        return linkItems + TableCellCommand.menuItems(at: cell, in: table, runsRightToLeft: runsRightToLeft, perform: commandAction(at: cell, in: table))
     }
 
     private func menuCell(at point: CGPoint) -> TableCellPosition? {
@@ -405,13 +408,15 @@ final class LivePreviewTableEditor {
     /// Whether the command palette's and the Edit menu's `command` applies to the cell they act on.
     func isAvailable(_ command: TableCellCommand) -> Bool {
         guard let table, sourceEditing != nil, let currentCommandCell else { return false }
-        return command.isAvailable(at: currentCommandCell, in: table)
+        return command.acting(inTableThatRunsRightToLeft: runsRightToLeft).isAvailable(at: currentCommandCell, in: table)
     }
+
+    private var runsRightToLeft: Bool { layout?.runsRightToLeft ?? false }
 
     /// Runs `command` from the command palette or the Edit menu on the cell they act on.
     func perform(_ command: TableCellCommand) {
         guard let currentCommandCell else { return }
-        perform(command, at: currentCommandCell)
+        perform(command.acting(inTableThatRunsRightToLeft: runsRightToLeft), at: currentCommandCell)
     }
 
     func perform(_ command: TableCellCommand, at cell: TableCellPosition) {
@@ -451,7 +456,9 @@ extension LivePreviewTableEditor {
             row == 0 || point.y >= (layout.rowBounds(row - 1).maxY + layout.rowBounds(row).minY) / 2
         } ?? 0
         let column = layout.columnIndices.last { column in
-            column == 0 || point.x >= (layout.columnBounds(column - 1).maxX + layout.columnBounds(column).minX) / 2
+            guard column > 0 else { return true }
+            let (previousBounds, bounds) = (layout.columnBounds(column - 1), layout.columnBounds(column))
+            return layout.runsRightToLeft ? point.x <= (previousBounds.minX + bounds.maxX) / 2 : point.x >= (previousBounds.maxX + bounds.minX) / 2
         } ?? 0
         return TableCellPosition(row: row, column: column)
     }

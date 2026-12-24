@@ -5,8 +5,8 @@
  * Description: The menu bar's Go menu: back and forward, the tabs, the daily notes and the other side of a split.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -48,21 +48,18 @@ extension GraphiteCommands {
             Divider()
         }
         Button("Focus the Other Side") {
-            actOnTabs { workspace in
-                guard let other = workspace.layout.otherGroup(than: workspace.layout.focusedGroupID) else { return }
-                workspace.focusGroup(other.id)
-            }
+            actOnTabs { workspace in workspace.focusOtherSide() }
         }
         .keyboardShortcut(shortcut(.focusOtherSide))
         .disabled(workspace?.layout.isSplit != true)
     }
 
     @ViewBuilder private var dailyNoteItems: some View {
-        Button("Today's Daily Note") { actOnTabs { workspace in Task { await workspace.openDailyNote() } } }
+        Button("Today's Daily Note") { actOnTabs { workspace in Task { await workspace.openDailyNoteToType() } } }
             .keyboardShortcut(shortcut(.todaysDailyNote))
-        Button("Previous Daily Note") { actOnTabs { workspace in Task { await workspace.openAdjacentDailyNote(forward: false) } } }
+        Button("Previous Daily Note") { actOnTabs { workspace in Task { await workspace.openAdjacentDailyNoteToType(forward: false) } } }
             .keyboardShortcut(shortcut(.previousDailyNote))
-        Button("Next Daily Note") { actOnTabs { workspace in Task { await workspace.openAdjacentDailyNote(forward: true) } } }
+        Button("Next Daily Note") { actOnTabs { workspace in Task { await workspace.openAdjacentDailyNoteToType(forward: true) } } }
             .keyboardShortcut(shortcut(.nextDailyNote))
     }
 }

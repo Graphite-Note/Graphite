@@ -22,10 +22,10 @@ struct PresentationAppearance {
     /// Light or dark, as the app shows now (decision 4).
     let colorScheme: ColorScheme
 
-    /// The look of a window whose notes take `noteTheme` and `typography`, with the code theme and accent of `preferences`.
+    /// The look of a window whose notes take `noteTheme` and `typography`, with the code theme of `preferences`.
     @MainActor
-    init(noteTheme: NoteThemeStyle?, typography: NoteTypography, preferences: GraphitePreferences, colorScheme: ColorScheme) {
-        self.init(noteTheme: noteTheme, typography: typography, codeColorTheme: preferences.codeColorTheme, accent: preferences.accentColor,
+    init(noteTheme: NoteThemeStyle?, typography: NoteTypography, preferences: GraphitePreferences, accent: Color, colorScheme: ColorScheme) {
+        self.init(noteTheme: noteTheme, typography: typography, codeColorTheme: preferences.codeColorTheme, accent: accent,
                   colorScheme: colorScheme)
     }
 

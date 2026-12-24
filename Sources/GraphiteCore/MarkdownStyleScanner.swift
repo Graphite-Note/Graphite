@@ -5,8 +5,8 @@
  * Description: The line-oriented scanner that finds what the editor styles, and the block state from line to line.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 23/12/2026
+ * Version: 0.21
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -42,6 +42,8 @@ public enum MarkdownStyle: Equatable, Hashable, Sendable {
     case horizontalRule
     /// A footnote reference's label or an inline footnote's text, drawn small and raised.
     case footnote
+    /// An Obsidian comment that ends on its line, `%%` included. What it holds keeps its own styles.
+    case comment
 }
 
 public struct MarkdownStyleSpan: Equatable, Sendable {
@@ -72,7 +74,7 @@ public struct MarkdownStyleSpan: Equatable, Sendable {
         // A bare web address is a link that is its whole element; a link with text of its own has its markup around it.
         case .link: range == inlineElementRange
         case .heading, .strong, .emphasis, .strikethrough, .highlight, .coloredHighlight, .embed, .quote, .calloutTitle, .listMarker, .taskMarker,
-             .subpathSeparator, .horizontalRule, .footnote: false
+             .subpathSeparator, .horizontalRule, .footnote, .comment: false
         }
     }
 }
@@ -162,10 +164,17 @@ public struct DisplayMathLineEffect: Equatable, Sendable {
 /// the block context before the styled lines depends on earlier text, and finding it
 /// reads the earlier lines' characters without building strings for ordinary lines.
 public enum MarkdownStyleScanner {
-    /// The block context in effect at the start of the line containing `location`.
+    /// What the line containing `location` is in.
     public static func blockContext(atLineContaining location: Int, in text: NSString) -> MarkdownBlockContext {
-        let targetLineStart = text.lineRange(for: NSRange(location: min(location, text.length), length: 0)).location
-        return blockState(atLineStart: targetLineStart, in: text, frontmatterEnd: FrontmatterLocator.length(in: text)).context
+        let lineStart = text.lineRange(for: NSRange(location: min(location, text.length), length: 0)).location
+        return blockContext(ofLineAt: blockCheckpoint(atLineStart: lineStart, in: text, resumingFrom: nil), in: text)
+    }
+
+    /// What the line at `checkpoint` is in. The first line below a quote is prose, though code left open in the quote is
+    /// still open at its start: the line itself ends the quote.
+    public static func blockContext(ofLineAt checkpoint: MarkdownBlockCheckpoint, in text: NSString) -> MarkdownBlockContext {
+        guard checkpoint.state.fenceQuoteDepth > 0 else { return checkpoint.context }
+        return stateForStyling(line: text.substring(with: text.lineRange(for: NSRange(location: checkpoint.lineStart, length: 0))), checkpoint.state).context
     }
 
     /// The checkpoint at `lineStart`, which must start a line, scanning from `checkpoint`
@@ -203,6 +212,9 @@ public enum MarkdownStyleScanner {
         }
         var spans: [MarkdownStyleSpan] = []
         var styledEnd = NSMaxRange(wholeLines)
+        // Looked for once, so that a note without comments does not look for them on each line.
+        let scannedLines = NSRange(location: lineStart, length: styledEnd - lineStart)
+        let holdsCommentMarker = text.range(of: "%%", options: .literal, range: scannedLines).location != NSNotFound
         var line = text.substring(with: text.lineRange(for: NSRange(location: lineStart, length: 0)))
         repeat {
             let nextLineStart = lineStart + (line as NSString).length
@@ -220,7 +232,7 @@ public enum MarkdownStyleScanner {
                 let isParagraphText = setextHeadingLevel != nil
                 let neighbors = LineNeighbors(isAfterParagraphText: previousLineIsParagraphText, setextHeadingLevel: setextHeadingLevel)
                 spans.append(contentsOf: lineSpans(line: line as NSString, lineLocation: lineStart, state: state, neighbors: neighbors, in: text))
-                state = nextState(after: line, endingAt: nextLineStart, in: text, state)
+                state = nextState(after: line, endingAt: nextLineStart, in: text, state, readsComments: holdsCommentMarker)
                 previousLineIsParagraphText = isParagraphText
             }
             lineStart = nextLineStart
@@ -270,15 +282,17 @@ public enum MarkdownStyleScanner {
         var fenceQuoteDepth = 0
         /// The current code block, for its lines' spans.
         var fencedCodeBlock: FencedCodeBlock?
+        /// Whether a `%%` comment is open. As in Obsidian, code and math in it are still code and math, whose `%%` is theirs.
+        var isInComment = false
     }
 
-    private static let dollar = UInt16(UInt8(ascii: "$"))
+    static let dollar = UInt16(UInt8(ascii: "$"))
     private static let backslash = UInt16(UInt8(ascii: "\\"))
 
     /// The state at `targetLineStart`, after the frontmatter, found without building a
     /// string for every earlier line: only a line whose first visible character (after
-    /// quote and list markers) is a fence character or `$` can open or close a block, and only a
-    /// line holding `$$` closes display math (`DisplayMathLines.closesOpenBlock`). The
+    /// quote and list markers) is a fence character or `$` can open or close a block, only a
+    /// line holding `$$` closes display math (`DisplayMathLines.closesOpenBlock`), and only one holding `%%` a comment. The
     /// characters are read in chunks, because on the editor's text storage every call goes
     /// through a slow proxy, and a walk line by line would cost each keystroke time in
     /// proportion to the note's length. A code block
@@ -310,82 +324,26 @@ public enum MarkdownStyleScanner {
         return state
     }
 
-    private static let unitsPerChunk = 4_096
-    private static let listMarkerUnits = Set("-*+.)0123456789".utf16)
-    private static let greaterThan = UInt16(UInt8(ascii: ">"))
-    private static let space = UInt16(UInt8(ascii: " "))
-    private static let lineFeed = UInt16(UInt8(ascii: "\n"))
-    private static let carriageReturn = UInt16(UInt8(ascii: "\r"))
-    /// Next line, line separator and paragraph separator, which also end NSString lines.
-    private static let unicodeLineTerminators: [UInt16] = [0x0085, 0x2028, 0x2029]
-
-    /// Where the first line in `range` that may change `state` starts, or nil. `range`
-    /// starts at a line start. A cheap, conservative test before building the line's
-    /// string; the line's string then decides.
-    private static func firstLineThatMayChangeState(_ state: BlockState, in text: NSString, range: NSRange) -> Int? {
-        let isMathBlock = state.context == .mathBlock
-        let significantUnits: [UInt16] = switch state.context {
-        case .normal, .frontmatter: [UInt16(UInt8(ascii: "`")), UInt16(UInt8(ascii: "~")), dollar]
-        case .fencedCode: [state.openFence?.first == "~" ? UInt16(UInt8(ascii: "~")) : UInt16(UInt8(ascii: "`"))]
-        case .mathBlock: [dollar]
-        }
-        var chunk = [UInt16](repeating: 0, count: unitsPerChunk)
-        var lineStart = range.location
-        // A fence may follow a list item's marker, but no line inside a fence is read past one.
-        let passesListMarkers = state.context != .fencedCode
-        // Outside display math: whether the line holds only indentation, quote and list markers so far.
-        var lineIsIndentationSoFar = true
-        // In display math: whether the previous character on the line is `$`.
-        var previousIsDollar = false
-        var chunkStart = range.location
-        while chunkStart < NSMaxRange(range) {
-            let chunkLength = min(unitsPerChunk, NSMaxRange(range) - chunkStart)
-            text.getCharacters(&chunk, range: NSRange(location: chunkStart, length: chunkLength))
-            for offset in 0..<chunkLength {
-                let unit = chunk[offset]
-                if unit == lineFeed || unit == carriageReturn || unicodeLineTerminators.contains(unit) {
-                    lineStart = chunkStart + offset + 1
-                    lineIsIndentationSoFar = true
-                    previousIsDollar = false
-                } else if isMathBlock {
-                    if unit == dollar && previousIsDollar { return lineStart }
-                    previousIsDollar = unit == dollar
-                } else if lineIsIndentationSoFar {
-                    if significantUnits.contains(unit) { return lineStart }
-                    lineIsIndentationSoFar = unit == greaterThan || isWhitespaceOrNewline(unit) || (passesListMarkers && listMarkerUnits.contains(unit))
-                }
-            }
-            chunkStart += chunkLength
-        }
-        return nil
-    }
-
-    private static let whitespaceAndNewlineCharacters = CharacterSet.whitespacesAndNewlines
-
-    private static func isWhitespaceOrNewline(_ unit: UInt16) -> Bool {
-        if unit == space { return true }
-        guard let scalar = Unicode.Scalar(unit) else { return false }
-        return whitespaceAndNewlineCharacters.contains(scalar)
-    }
-
     /// The state that styles `line`: a quoted code block ends at a line outside its quote.
     private static func stateForStyling(line: String, _ state: BlockState) -> BlockState {
         guard state.context == .fencedCode,
               MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: state.fenceQuoteDepth).depth < state.fenceQuoteDepth else { return state }
-        return BlockState()
+        return BlockState(isInComment: state.isInComment)
     }
 
-    /// The state after `line`, which ends (line break included) at `lineEnd` in `text`.
-    static func nextState(after line: String, endingAt lineEnd: Int, in text: NSString, _ state: BlockState) -> BlockState {
+    /// The state after `line`, which ends (line break included) at `lineEnd` in `text`. `readsComments` is false for lines
+    /// known to hold no `%%`.
+    static func nextState(after line: String, endingAt lineEnd: Int, in text: NSString, _ state: BlockState, readsComments: Bool = true) -> BlockState {
+        let stateAfterBlock = BlockState(isInComment: state.isInComment)
         switch state.context {
         case .fencedCode:
             let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: state.fenceQuoteDepth)
             // Leaving the quote ends the code block, and the line is read afresh.
-            if depth < state.fenceQuoteDepth { return nextState(after: line, endingAt: lineEnd, in: text, BlockState()) }
-            guard let codeBlock = state.fencedCodeBlock, !codeBlock.isClosed(by: line, trimmedContent: content) else { return BlockState() }
+            if depth < state.fenceQuoteDepth { return nextState(after: line, endingAt: lineEnd, in: text, stateAfterBlock, readsComments: readsComments) }
+            guard let codeBlock = state.fencedCodeBlock, !codeBlock.isClosed(by: line, trimmedContent: content) else { return stateAfterBlock }
             return state
         case .mathBlock:
-            return DisplayMathLines.closesOpenBlock(line) ? BlockState() : state
+            return DisplayMathLines.closesOpenBlock(line) ? stateAfterBlock : state
         case .normal, .frontmatter:
             let (depth, content) = MarkdownQuoteSyntax.markersAndTrimmedContent(of: line, maximumDepth: .max)
             let lineStart = lineEnd - (line as NSString).length
@@ -393,10 +351,12 @@ public enum MarkdownStyleScanner {
                 let containerColumn = MarkdownFenceSyntax.containerColumn(ofFenceOn: line, startingAt: lineStart, quoteDepth: depth, in: text)
                 let codeBlock = FencedCodeBlock(language: MarkdownFenceSyntax.language(ofInfo: info), codeStart: lineEnd, quoteDepth: depth, fence: fence,
                                                 containerColumn: containerColumn)
-                return BlockState(context: .fencedCode, openFence: fence, fenceQuoteDepth: depth, fencedCodeBlock: codeBlock)
+                return BlockState(context: .fencedCode, openFence: fence, fenceQuoteDepth: depth, fencedCodeBlock: codeBlock,
+                                  isInComment: state.isInComment)
             }
-            if opensDisplayMathBlock(content) { return BlockState(context: .mathBlock) }
-            return BlockState()
+            if opensDisplayMathBlock(content) { return BlockState(context: .mathBlock, isInComment: state.isInComment) }
+            guard readsComments else { return stateAfterBlock }
+            return BlockState(isInComment: ObsidianComments.continuesAfter(line: line as NSString, startsInComment: state.isInComment))
         }
     }
 
@@ -533,7 +493,8 @@ public enum MarkdownStyleScanner {
             spans.append(contentsOf: markers.spans.map { markerSpan in span(markerSpan.range, markerSpan.style) })
             cursor = markers.textStart
         }
-        spans.append(contentsOf: inlineSpans(line: line, range: NSRange(location: cursor, length: contentLength - cursor)).map { inlineSpan in
+        let textRange = NSRange(location: cursor, length: contentLength - cursor)
+        spans.append(contentsOf: inlineSpans(line: line, range: textRange, startsInComment: state.isInComment).map { inlineSpan in
             span(inlineSpan.range, inlineSpan.style, inlineElementRange: inlineSpan.inlineElementRange)
         })
         return spans
@@ -571,7 +532,7 @@ public enum MarkdownStyleScanner {
     /// Inline constructs in priority order; code and math hide everything inside them.
     /// Each span carries the range of its whole element. A block's `^id` and a footnote
     /// definition's label belong to their line.
-    private static func inlineSpans(line: NSString, range: NSRange) -> [MarkdownStyleSpan] {
+    private static func inlineSpans(line: NSString, range: NSRange, startsInComment: Bool) -> [MarkdownStyleSpan] {
         guard range.length > 0 else { return [] }
         var spans: [MarkdownStyleSpan] = []
         // Claimed in priority order, each new match tested by a binary search.
@@ -594,6 +555,10 @@ public enum MarkdownStyleScanner {
             addDelimited(codeSpan.range, style: .inlineCode, delimiterLength: codeSpan.delimiterLength)
             claimedRanges.insert(codeSpan.range)
         }
+        // The comment's color comes first, so a link or a tag in it keeps its own.
+        if startsInComment || characters.contains("%") {
+            spans += ObsidianComments.styleSpans(onLine: line, range: range, startsInComment: startsInComment)
+        }
         // A block's `^id` at the end of its line hides away from the cursor, as in Obsidian.
         for match in characters.matches(Patterns.blockIdentifier, needing: "^", in: lineString, range: range) where isUnclaimed(match.range) {
             spans.append(MarkdownStyleSpan(range: match.range, style: .concealableMarker))
@@ -612,8 +577,10 @@ public enum MarkdownStyleScanner {
             spans.append(MarkdownStyleSpan(range: match.range, style: .syntaxMarker))
             claimedRanges.insert(match.range)
         }
+        // Links and footnotes end with a `]`. On a line without one each `[` was followed to the line's end for nothing.
+        let mayHoldLinks = characters.contains("]")
         // `[^label]` and `^[text]` show their label or text, small and raised.
-        for pattern in [Footnotes.referencePattern, Footnotes.inlinePattern] {
+        for pattern in !mayHoldLinks ? [] : [Footnotes.referencePattern, Footnotes.inlinePattern] {
             for match in characters.matches(pattern, needing: "^", in: lineString, range: range) where isUnclaimed(match.range) {
                 let content = match.range(at: 1)
                 add(NSRange(location: match.range.location, length: content.location - match.range.location), .concealableMarker, in: match.range)
@@ -622,7 +589,7 @@ public enum MarkdownStyleScanner {
                 claimedRanges.insert(match.range)
             }
         }
-        for match in characters.matches(Patterns.wikilink, needing: "[", in: lineString, range: range) where isUnclaimed(match.range) {
+        for match in mayHoldLinks ? characters.matches(Patterns.wikilink, needing: "[", in: lineString, range: range) : [] where isUnclaimed(match.range) {
             let isEmbed = match.range(at: 1).length > 0
             let openingLength = isEmbed ? 3 : 2
             let contentRange = NSRange(location: match.range.location + openingLength, length: match.range.length - openingLength - 2)
@@ -653,7 +620,7 @@ public enum MarkdownStyleScanner {
         }
         // A link's text may hold code, formulas and emphasis of its own.
         var styledLabels: [(range: NSRange, claimedRanges: [NSRange])] = []
-        for match in characters.matches(Patterns.markdownLink, needing: "[", in: lineString, range: range) {
+        for match in mayHoldLinks ? characters.matches(Patterns.markdownLink, needing: "[", in: lineString, range: range) : [] {
             let isEmbed = match.range(at: 1).length > 0
             let labelRange = match.range(at: 2)
             let claimedInLabel = isUnclaimed(match.range) ? []
@@ -802,7 +769,7 @@ enum MarkdownStyleScannerPattern: String, StaticPatternSet {
     case calloutTitle = #"\[![^\[\]|]*[^\[\]|\s][^\[\]|]*(?:\|[^\]]*)?\](?!\()[+-]?"#
     case blockIdentifier = #"(?<=[ \t])\^[A-Za-z0-9-]+[ \t]*$|^\^[A-Za-z0-9-]+[ \t]*$"#
     case inlineDisplayMath = #"(?<![\\$])\$\$(?:[^$\n\\]|\\.)+?\$\$"#
-    case wikilink = #"(!?)\[\[[^\]\n]+\]\]"#
+    case wikilink = #"(!?)\[\[[^\]\n]++\]\]"#
     case footnoteDefinition = #"^ {0,3}\[\^[^\]\s]+\]:"#
     /// The text's brackets pair up (`[text [inner] more](address)`), as in the renderer, and it may hold `![[a.png]]`.
     case markdownLink = #"(!?)\[((?:[^\[\]\\\n]|\\.|\[[^\[\]\n]*\]|(?<=!)\[\[[^\[\]\n]+\]\])*)\]\((?:[^()\n]|\([^()\n]*\))*\)"#

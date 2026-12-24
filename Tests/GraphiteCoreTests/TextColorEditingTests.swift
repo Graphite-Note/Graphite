@@ -6,8 +6,8 @@
  *              Colors syntax, coloured text given another colour, the colour found around the cursor, and taken away.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -50,6 +50,17 @@ final class TextColorEditingTests: XCTestCase {
         XCTAssertEqual(result.selection, NSRange(location: 16, length: 0))
     }
 
+    func testThePlaceholderStandsWhereThereIsNoWordAndIsSelectedForTypingOver() throws {
+        let text = "Some words "
+        let empty = try applied(TextColorEditing.coloring(in: text as NSString, selection: NSRange(location: 11, length: 0), hex: "#086ddd",
+                                                          placeholder: "blue"), to: text)
+        XCTAssertEqual(empty.text, "Some words ~={#086ddd}blue=~")
+        XCTAssertEqual((empty.text as NSString).substring(with: empty.selection), "blue")
+        let word = try applied(TextColorEditing.coloring(in: text as NSString, selection: NSRange(location: 7, length: 0), hex: "#086ddd",
+                                                         placeholder: "blue"), to: text)
+        XCTAssertEqual(word.text, "Some ~={#086ddd}words=~ ", "A word at the cursor is coloured, no other is written into it.")
+    }
+
     func testColouredTextTakesTheNewColourInItsMarkerWithoutNesting() throws {
         let text = "Some ~={#e93147}words=~ here"
         let result = try applied(TextColorEditing.coloring(in: text as NSString, selection: NSRange(location: 18, length: 0), hex: "#086ddd"), to: text)
@@ -67,6 +78,28 @@ final class TextColorEditingTests: XCTestCase {
         let result = try applied(TextColorEditing.coloring(in: text as NSString, selection: cursor, hex: "#086ddd"), to: text)
         XCTAssertTrue(result.text.contains("#086ddd") && !result.text.contains("#e03e3e"), result.text)
         XCTAssertTrue(result.text.hasSuffix(">words</span> here"), "No second colour is nested: \(result.text)")
+    }
+
+    func testALinkTheSelectionCutsIsColouredWhole() throws {
+        let text = "a [[My Note]] b"
+        for selection in [NSRange(location: 0, length: 6), NSRange(location: 5, length: 0)] {
+            let result = try applied(TextColorEditing.coloring(in: text as NSString, selection: selection, hex: "#086ddd"), to: text)
+            XCTAssertTrue(result.text.contains("[[My Note]]=~ b"), result.text)
+        }
+        let lines = try applied(TextColorEditing.coloring(in: "\(text)\nc" as NSString, selection: NSRange(location: 6, length: 11), hex: "#086ddd"), to: "\(text)\nc")
+        XCTAssertEqual(lines.text, "a ~={#086ddd}[[My Note]] b=~\n~={#086ddd}c=~")
+    }
+
+    /// A colour chosen with a colour's own mark selected was written into that mark, and both colours were gone.
+    func testAColourChosenInAColoursMarkRecoloursItsText() throws {
+        let text = "a ~={#e93147}red=~ b"
+        for selection in [NSRange(location: 6, length: 3), NSRange(location: 8, length: 0), NSRange(location: 2, length: 11)] {
+            let result = try applied(TextColorEditing.coloring(in: text as NSString, selection: selection, hex: "#086ddd"), to: text)
+            XCTAssertEqual(result.text, "a ~={#086ddd}red=~ b")
+        }
+        let named = "a ~={berry}red=~ b"
+        let result = try applied(TextColorEditing.coloring(in: named as NSString, selection: NSRange(location: 5, length: 5), hex: "#086ddd"), to: named)
+        XCTAssertEqual(result.text, "a ~={berry}~={#086ddd}red=~=~ b")
     }
 
     func testTheColourAroundTheCursorOrTheWholeSelection() {

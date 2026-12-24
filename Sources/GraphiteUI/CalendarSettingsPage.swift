@@ -6,8 +6,8 @@
  *              event notes, and the Reminders lists tasks are sent to and brought in from.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -18,7 +18,10 @@ import GraphiteApple
 struct CalendarSettingsActions {
     /// Whether a vault is open, whose settings the page shows.
     let hasVault: Bool
-    let settings: @MainActor () async -> CalendarSettings
+    /// The settings in the vault's file; nil while they cannot be read.
+    let settings: @MainActor () async -> CalendarSettings?
+    /// Changes when a settings file of the vault did, as by another window, another app or a sync.
+    let settingsReadingCount: Int
     /// Writes what differs from the settings given second, and tells whether it could.
     let saveSettings: @MainActor (CalendarSettings, CalendarSettings) async -> Bool
     /// Calendar or Reminders access, asking the person when they never answered and the argument is true.
@@ -40,7 +43,8 @@ struct CalendarSettingsPage: View {
     @State private var reminderAccess = CalendarAccess.notAsked
     @State private var calendars: [CalendarList] = []
     @State private var reminderLists: [CalendarList] = []
-    @State private var hasLoaded = false
+    /// The changes being written, which the file is read after.
+    @State private var lastWrite: Task<Void, Never>?
 
     var body: some View {
         Form {
@@ -76,9 +80,11 @@ struct CalendarSettingsPage: View {
         }
         .disabled(!actions.hasVault)
         .navigationTitle("Calendar")
-        .task { await load() }
-        .onChange(of: draft.taskListTitle) { save() }
-        .onChange(of: draft.importedListTitle) { save() }
+        .task(id: actions.settingsReadingCount) { await load() }
+        .task { await readAccess(asking: nil) }
+        // A list chosen here, and not one the file brought (`load()`), which would save a folder's name half typed.
+        .onChange(of: draft.taskListTitle) { if draft.taskListTitle != savedSettings.taskListTitle { save() } }
+        .onChange(of: draft.importedListTitle) { if draft.importedListTitle != savedSettings.importedListTitle { save() } }
         .savesWhatWasTyped(in: actions.typedSettings, with: save)
     }
 
@@ -136,15 +142,20 @@ struct CalendarSettingsPage: View {
     }
 
     private func load() async {
-        // Once per opening of the page: coming back from a folder picker must not read the settings over a choice still being saved.
-        guard !hasLoaded else { return }
-        hasLoaded = true
-        let settingsShownBefore = savedSettings
-        let loaded = await actions.settings()
-        // What was chosen while the file was awaited, as from iCloud, stays, and is written over nothing else.
-        draft = draft.carryingChanges(since: settingsShownBefore, onto: loaded)
-        savedSettings = savedSettings.carryingChanges(since: settingsShownBefore, onto: loaded)
-        await readAccess(asking: nil)
+        var writeBeforeReading: Task<Void, Never>?
+        var loaded: CalendarSettings?
+        // Never read over a choice still being saved, as when the page comes back from a folder picker.
+        repeat {
+            writeBeforeReading = lastWrite
+            await writeBeforeReading?.value
+            loaded = await actions.settings()
+        } while lastWrite != writeBeforeReading
+        guard let loaded, !Task.isCancelled else { return }
+        // What is typed and not saved yet stays, and is written over nothing else. A folder saved without the slash typed at its
+        // end is no change of the page's: kept as one, it went over the folder chosen elsewhere as the page closed.
+        let isSaved = draftAsWritten == savedSettings && loaded != savedSettings
+        draft = isSaved ? loaded : draft.carryingChanges(since: savedSettings, onto: loaded)
+        savedSettings = loaded
     }
 
     private func allow(_ entity: CalendarStoreEntity) async {
@@ -158,17 +169,25 @@ struct CalendarSettingsPage: View {
         reminderLists = actions.lists(.reminders)
     }
 
-    private func save() {
+    /// The page's settings as the file holds them: a folder without slashes at its ends, and none for a calendar without one.
+    private var draftAsWritten: CalendarSettings {
         var settings = draft
         settings.defaultEventNoteFolder = settings.defaultEventNoteFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         settings.eventNoteFolders = settings.eventNoteFolders.mapValues { folder in folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }
             .filter { _, folder in !folder.isEmpty }
+        return settings
+    }
+
+    private func save() {
+        let settings = draftAsWritten
         guard settings != savedSettings else { return }
         let settingsBeforeChange = savedSettings
         savedSettings = settings
-        actions.typedSettings.isBeingWritten(by: Task {
+        let write = Task {
             // Not written: the next save tries it again with its own change.
             if await !actions.saveSettings(settings, settingsBeforeChange) { savedSettings = settingsBeforeChange }
-        })
+        }
+        lastWrite = write
+        actions.typedSettings.isBeingWritten(by: write)
     }
 }

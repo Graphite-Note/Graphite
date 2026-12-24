@@ -3,11 +3,11 @@
  * ------------------------------------
  * Layer: Tests
  * Description: A note's text colours are darkened on a light page and lightened on a dark one just enough to read, and its
- *              backgrounds are drawn as dark tints of their hue on a dark page.
+ *              backgrounds are drawn as dark tints of their hue on a dark page. The app's own warnings read as well.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -35,6 +35,15 @@ final class NoteColorLegibilityTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(AccentLegibility.contrastOnDarkBackground(red: onDark.red, green: onDark.green, blue: onDark.blue), 4.49)
         let blue = try components(of: try XCTUnwrap(NSColor.legibleNoteText(hex: "#0b6e99")), in: .aqua)
         XCTAssertEqual(blue.green, 110.0 / 255, accuracy: 0.02, "A colour that already reads is drawn as written.")
+    }
+
+    /// "These properties are not valid YAML" and the warnings in Settings were in the system's orange, 2.3:1 on white.
+    func testWordsThatWarnReadOnWhiteAndOnADarkPage() throws {
+        let warning = NSColor(GraphiteChrome.warningText)
+        let onLight = try components(of: warning, in: .aqua)
+        XCTAssertGreaterThanOrEqual(AccentLegibility.contrastOnLightBackground(red: onLight.red, green: onLight.green, blue: onLight.blue), 4.49)
+        let onDark = try components(of: warning, in: .darkAqua)
+        XCTAssertGreaterThanOrEqual(AccentLegibility.contrastOnDarkBackground(red: onDark.red, green: onDark.green, blue: onDark.blue), 4.49)
     }
 
     func testABackgroundBecomesADarkTintOfItsHueOnADarkPage() throws {

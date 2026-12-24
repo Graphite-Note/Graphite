@@ -6,8 +6,8 @@
  *              Page Preview's card shows it, or the file's name and kind, so the person sees what the menu acts on.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -74,6 +74,7 @@ struct TabFilePreview: View {
                 ReadingBlocksView(blocks: shown.blocks, root: shown.root, textSize: shown.textSize,
                                   navigate: { _, _ in }, scrollToHeading: { _ in }, openPDF: { _, _ in }, updateProperties: nil)
             }
+            .laidOutFromTheRight(shown.runsFromRightToLeft)
             .environment(\.webFramePresentation, .placeholder)
             .padding(Self.paddingPoints)
             .allowsHitTesting(false)
@@ -88,8 +89,9 @@ struct TabFilePreview: View {
         let target = WikiLinkResolver.markdownTarget(for: path)
         let block = try? await reading.vault.embedPreview(of: target, isWiki: false, from: path, // Unreadable: no content.
                                                           configuration: reading.configuration)
-        guard let content = block.flatMap(LinkPreviewContent.init(embedPreview:)) else { return nil }
-        return TabFilePreviewContent(blocks: content.blocks, root: reading.vault.root, textSize: reading.configuration.textSize)
+        guard let content = block.flatMap({ block in LinkPreviewContent(embedPreview: block) }) else { return nil }
+        return TabFilePreviewContent(blocks: content.blocks, root: reading.vault.root, textSize: reading.configuration.textSize,
+                                     runsFromRightToLeft: reading.configuration.runsFromRightToLeft)
     }
 }
 
@@ -98,4 +100,6 @@ struct TabFilePreviewContent {
     let blocks: [RenderedBlock]
     let root: URL
     let textSize: Double
+    /// Whether the vault is set to "Right-to-left".
+    let runsFromRightToLeft: Bool
 }

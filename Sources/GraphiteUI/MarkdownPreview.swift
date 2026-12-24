@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.144
+ * Version: 0.145
  * Date: 24/12/2026
  */
 
@@ -37,6 +37,8 @@ struct ReadingConfiguration: Equatable, Sendable {
 
     var usesReadableLineLength = true
     var usesStrictLineBreaks = false
+    /// The vault's "Right-to-left": the note is laid out from the right, but for the blocks whose first letter is not.
+    var runsFromRightToLeft = false
     var colorsEnabled = true
     var paletteHexByName: [String: String] = [:]
     var showsProperties = true
@@ -478,7 +480,8 @@ actor ReadingViewBuilder {
         guard !notes.isEmpty else { return nil }
         var renderedNotes: [RenderedFootnote] = []
         for footnote in notes {
-            let text = try await prepared(footnote.text, note: note, root: root, index: index, configuration: configuration)
+            let written = Footnotes.textWithCalloutTitles(footnote.text)
+            let text = try await prepared(written, note: note, root: root, index: index, configuration: configuration)
             renderedNotes.append(RenderedFootnote(number: footnote.number, text: text, embeddedNoteOrdinal: embeddedNoteOrdinal))
         }
         return .footnotes(id: identifier(), notes: renderedNotes)
@@ -1445,6 +1448,7 @@ struct MarkdownPreview: View {
                             .foregroundStyle(theme?.inlineTitleColor.map { color in AnyShapeStyle(Color(color)) } ?? AnyShapeStyle(.primary))
                             .accessibilityAddTraits(.isHeader)
                             .padding(.bottom, 6)
+                            .startingFromTheSide(ofFirstLetterIn: inlineTitle)
                     }
                     let _ = blockActions.update(navigate: navigate, scrollToHeading: { anchor in
                         pendingRestorationOffset = nil
@@ -1458,6 +1462,7 @@ struct MarkdownPreview: View {
                     if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
                 }
                 .modifier(ReadingSelectAll(blocks: blocks, root: root))
+                .laidOutFromTheRight(configuration.runsFromRightToLeft)
                 // One column for the title, the properties, the text and every block, bases
                 // included: the readable column, or the view inside its margins (HUNT-324).
                 .frame(maxWidth: configuration.usesReadableLineLength ? readableColumnWidth : .infinity, alignment: .leading)
@@ -1940,6 +1945,7 @@ struct ReadingBlocksView: View {
         let spacing = headingSpacing.map { spacing in spacing.extraPadding(around: shownBlocks.map(\.block), textSize: CGFloat(textSize)) } ?? [:]
         ForEach(shownBlocks, id: \.block.id) { entry in
             blockView(for: entry)
+                .modifier(LaidOutFromItsSide(side: entry.block.side))
                 .padding(.top, spacing[entry.block.id]?.top ?? 0)
                 .padding(.bottom, spacing[entry.block.id]?.bottom ?? 0)
                 .modifier(ReadingBlockPositionReporter(blockIdentifier: entry.block.id, positions: blockPositions,
@@ -1987,6 +1993,7 @@ struct ReadingBlocksView: View {
                             }
                         }
                 }
+                .startingFromTheSide(ofFirstLetterIn: text)
                 let draggableHeading = heading.sectionDrag(ofBlock: block.id, from: sectionDrags)
                 if let anchor { draggableHeading.id(anchor) } else { draggableHeading }
             case .callout(_, let type, let title, let folding, let body):
@@ -2041,8 +2048,7 @@ struct ReadingBlocksView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Divider().padding(.bottom, 4)
                     ForEach(notes, id: \.number) { footnote in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(footnote.number).").font(.system(size: textSize * 0.9).monospacedDigit()).foregroundStyle(.secondary)
+                        ReadingFootnoteRow(footnote: footnote, textSize: textSize) {
                             ObsidianMarkdownText(markdown: footnote.text, root: root, textSize: textSize * 0.9, navigate: navigate, scrollToHeading: scrollToHeading)
                         }
                         .id(RenderedFootnote.anchor(for: footnote.linkNumber))
@@ -2095,9 +2101,8 @@ private struct ReadingHeadingFoldButton: View {
         Button { withAnimation(GraphiteMotion.animation(for: .control)) { folding.toggle(foldKey) } } label: {
             // Drawn in 28 points, centered where the 22-point chevron was, and taking a finger in 44 on a phone, its
             // minimum (the iPhone review of 2026-12-01).
-            Image(systemName: "chevron.right")
+            FoldChevron(isOpen: !isFolded)
                 .font(.system(size: 11, weight: .semibold))
-                .rotationEffect(.degrees(isFolded ? 0 : 90))
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle().inset(by: PencilToolbarStyle.isPhone ? -8 : 0))
         }
@@ -2278,7 +2283,8 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
                 .tint(accent)
                 .environment(\.openURL, ObsidianMarkdownText.linkAction(root: root, navigate: navigate, scrollToHeading: scrollToHeading,
                                                                         searchTag: tagSearch?.search, zoomImage: imageActions?.viewImage))
-                .textual.linkInteractions(TextLinkInteractions.combining([pictureLinkInteractions, noteLinkOpening?.textLinkInteractions]))
+                .textual.linkInteractions(TextLinkInteractions.combining([pictureLinkInteractions, noteLinkOpening?.textLinkInteractions,
+                                                                                 renderedBlockMenu?.textLinkInteractions]))
                 .textual.copiedLinks { location in TextCopiedLink(GraphiteOpenLink.copiedLink(for: location)) }
                 .textual.selectionMenu(selectionMenu)
         }
@@ -2462,36 +2468,37 @@ extension ReadingWholeNoteCopy {
     }
 }
 
-/// A heading's text in the outline, as written but for its formulas, which are drawn as in the note.
+/// A heading in the outline: its words, and its formulas drawn as in the note.
 struct OutlineHeadingText: View {
-    let text: String
+    let parts: [HeadingShownText.Part]
 
     var body: some View {
-        if HeadingLinkFormulas.ranges(inHeading: text).isEmpty {
+        let text = HeadingShownText.text(of: parts)
+        if parts.allSatisfy({ part in if case .words = part { true } else { false } }) {
             Text(text)
         } else {
-            InlineText(text, parser: OutlineHeadingParser())
+            InlineText(text, parser: OutlineHeadingParser(parts: parts))
         }
     }
 }
 
-/// Reads a heading's text for the outline: only its formulas are markup, so a heading that starts with `1.` is no list.
+/// Gives the outline a heading's parts: only its formulas are markup, so a heading that starts with `1.` is no list.
 struct OutlineHeadingParser: MarkupParser {
-    func attributedString(for headingText: String) throws -> AttributedString {
-        let source = headingText as NSString
+    let parts: [HeadingShownText.Part]
+
+    func attributedString(for _: String) throws -> AttributedString {
         let formulaParser = ObsidianMarkdownParser(baseURL: nil, textSize: GraphitePreferences.smallestNoteTextSize)
-        var heading = AttributedString()
-        var location = 0
-        for formulaRange in HeadingLinkFormulas.ranges(inHeading: headingText) {
-            heading += AttributedString(source.substring(with: NSRange(location: location, length: formulaRange.location - location)))
-            let markdown = ReadingBlockText.readingText(source.substring(with: formulaRange), colorsEnabled: false, paletteHexByName: [:],
-                                                        usesStrictLineBreaks: true)
-            var formula = try formulaParser.attributedString(for: markdown)
-            formula.presentationIntent = nil
-            heading += formula
-            location = NSMaxRange(formulaRange)
+        return try parts.reduce(into: AttributedString()) { heading, part in
+            switch part {
+            case .words(let words):
+                heading += AttributedString(words)
+            case .formula(let latex):
+                let markdown = ReadingBlockText.readingText("$" + latex + "$", colorsEnabled: false, paletteHexByName: [:], usesStrictLineBreaks: true)
+                var formula = try formulaParser.attributedString(for: markdown)
+                formula.presentationIntent = nil
+                heading += formula
+            }
         }
-        return heading + AttributedString(source.substring(from: location))
     }
 }
 
@@ -3352,6 +3359,8 @@ struct CalloutView<Body: View>: View {
                 RoundedRectangle(cornerRadius: calloutRadius).strokeBorder(appearance.color, lineWidth: CGFloat(min(max(borderWidth, 0.5), 6)))
             }
         }
+        // The title decides the side of the whole callout, as in Obsidian.
+        .startingFromTheSide(ofFirstLetterIn: title)
     }
 
     /// The emoji of the title, or the type's glyph in its title colour when the title is hidden (`no-title`), each as wide
@@ -3390,8 +3399,7 @@ struct CalloutView<Body: View>: View {
                     .environment(\.openURL, ObsidianMarkdownText.linkAction(root: root, navigate: navigate, scrollToHeading: scrollToHeading))
                     .allowsHitTesting(Self.containsLink(title))
                 if folding != .notFoldable {
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(appearance.titleColor)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    FoldChevron(isOpen: isExpanded).font(.caption.weight(.semibold)).foregroundStyle(appearance.titleColor)
                 }
                 Spacer(minLength: 0)
             }
@@ -3922,10 +3930,10 @@ extension ReadingImageActions {
 }
 
 extension ReadingNoteLinkOpening {
-    /// What the links of a text do for links to notes: their menu on the Mac, and ⌘-click to a new tab.
+    /// What the links of a text do for links to notes and web pages: their menu on the Mac, and ⌘-click to a new tab.
     @MainActor var textLinkInteractions: TextLinkInteractions {
         TextLinkInteractions(menuItems: { location in
-            menuEntries(for: location).map { item in TextLinkMenuItem(title: item.entry.title, systemImage: item.entry.systemImage, action: item.open) }
+            menuItems(for: location).map { item in TextLinkMenuItem(title: item.title, systemImage: item.systemImage, action: item.perform) }
         }, openWithModifiers: { location, modifiers in open(location, clickedWith: modifiers) })
     }
 }
@@ -3940,6 +3948,16 @@ extension TextLinkInteractions {
             interactions.lazy.map { interaction in interaction.menuItems(location) }.first { items in !items.isEmpty } ?? []
         }, openWithModifiers: { location, modifiers in
             interactions.contains { interaction in interaction.openWithModifiers(location, modifiers) }
+        }, textMenuItems: { interactions.flatMap { interaction in interaction.textMenuItems() } })
+    }
+}
+
+extension RenderedBlockMenuContext {
+    /// Edit Source, at the end of the menu of a text the block draws: on the Mac the text answers the click, not the block.
+    var textLinkInteractions: TextLinkInteractions {
+        TextLinkInteractions(menuItems: { _ in [] }, openWithModifiers: { _, _ in false }, textMenuItems: { [weak self] in
+            guard let revealSource = self?.revealSource else { return [] }
+            return [TextLinkMenuItem(title: RenderedBlockEditSourceMenu.title, systemImage: RenderedBlockEditSourceMenu.symbolName) { revealSource() }]
         })
     }
 }

@@ -6,8 +6,8 @@
  *              link back on the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -28,6 +28,7 @@ extension WorkspaceModel {
             let path = try await store.uniquePath(directory: pdf.parent, stem: name, extension: "md")
             let text = await pdfPageLink(to: pdf, pageIndex: pageIndex, for: path) + "\n\n"
             _ = try await store.save(Data(text.utf8), at: path, expecting: .absent)
+            guard store === self.store else { return nil } // Another vault opened meanwhile: the new note is in the one left.
             refreshIndex(for: [path])
             if let address = sectionLinkAddress(for: SectionLink(notePath: path, subpath: nil)).flatMap(URL.init(string:)) {
                 do {

@@ -146,8 +146,8 @@ final class UiFileManagementFixTests: XCTestCase {
         XCTAssertNil(workspace.errorMessage)
     }
 
-    /// When the move rewrote the note's own links, the typed text is kept as a copy.
-    func testTextTypedDuringMoveOfARewrittenNoteIsKeptAsACopy() async throws {
+    /// When the move rewrites the note's own links, the note keeps the typed text and has the new links.
+    func testTextTypedDuringMoveOfARewrittenNoteStaysInTheNote() async throws {
         var files = ["Doc.md": "[other](Other.md)", "Other.md": "", "Sub/Existing.md": ""]
         for linkerNumber in 1...40 { files["Linker \(linkerNumber).md"] = "[doc](Doc.md)" }
         let (workspace, vault) = try await makeWorkspace(files: files)
@@ -155,9 +155,9 @@ final class UiFileManagementFixTests: XCTestCase {
         let didType = try await typeWhileMoving(workspace: workspace, vault: vault, note: "Doc.md", into: "Sub", typedText: "[other](Other.md) typed")
         try XCTSkipUnless(didType, "The move finished before the test could type into the note.")
 
-        XCTAssertEqual(try text(of: "Sub/Doc.md", in: vault), "[other](../Other.md)")
-        XCTAssertEqual(try text(of: "Sub/Doc Graphite edits.md", in: vault), "[other](Other.md) typed")
-        XCTAssertTrue(workspace.errorMessage?.contains("Doc Graphite edits.md") == true)
+        XCTAssertEqual(try text(of: "Sub/Doc.md", in: vault), "[other](../Other.md) typed")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Sub/Doc Graphite edits.md").path))
+        XCTAssertNil(workspace.errorMessage)
     }
 
     // MARK: Links not updated

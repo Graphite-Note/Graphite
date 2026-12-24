@@ -5,7 +5,7 @@
  * Description: The tiles of the library's folder: a collection view on the iPad and the iPhone, SwiftUI's lazy grid on the Mac.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -19,6 +19,7 @@ extension LibraryView {
             // Each folder scrolls from its top, whatever the folder before it was scrolled to.
             .id(library.folder)
             .modifier(LibraryDropRing(isTargeted: isDropTargeted))
+            .modifier(emptySpaceMenu)
     }
 
     #if os(iOS)
@@ -73,7 +74,7 @@ extension LibraryView {
     private func tile(for entry: VaultEntry) -> some View {
         LibraryTile(entry: entry, library: library, entries: entries, sortOrder: vault.sortOrder, selection: tileSelection(of: entry), open: { open(entry) },
                     choose: { gesture in choose(entry, with: gesture) }, dropActions: dropActions, findPictures: actions.findPictures,
-                    renaming: naming.renamingPath == entry.path ? renaming(of: entry) : nil)
+                    renaming: naming.renamingPath == entry.path ? renaming(of: entry) : nil, chosenItemsMenu: chosenItemsMenu(of: entry))
             .onAppear { library.tileAppeared(entry) }
             .onDisappear { library.tileDisappeared(entry) }
     }

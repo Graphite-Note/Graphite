@@ -93,6 +93,15 @@ final class NoteFrontmatterEditTests: XCTestCase {
         XCTAssertEqual(applying(edit, to: note), "---\n\"true\": 2027-03-14\n---\n")
     }
 
+    func testANameWithEscapedQuotesIsRenamedAndMoved() throws {
+        let note = "---\n# Books\n\"the \\\"best\\\" one\": 007\n'author''s name': Ann\n---\n"
+        let start = NSRange(location: 0, length: 0)
+        XCTAssertEqual(applying(try XCTUnwrap(NoteFrontmatterEdit.renamingProperty("author's name", to: "author", in: note, selection: start)), to: note),
+                       "---\n# Books\n\"the \\\"best\\\" one\": 007\nauthor: Ann\n---\n")
+        XCTAssertEqual(applying(try XCTUnwrap(NoteFrontmatterArrangement.movingProperty("author's name", toPosition: 0, in: note, selection: start)), to: note),
+                       "---\n# Books\n'author''s name': Ann\n\"the \\\"best\\\" one\": 007\n---\n")
+    }
+
     func testARenameToAnEmptyOrTakenNameIsRefused() {
         let note = "---\nstatus: draft\nStage: one\n---\n"
         let selection = NSRange(location: 0, length: 0)

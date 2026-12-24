@@ -35,7 +35,7 @@ extension WorkspaceModel {
         let host = communityPlugins
         let pluginStyles = host.isRuntimeRunning ? host.pluginStyleSheets : ""
         // Obsidian gives its accent to themes as a hue, saturation and lightness.
-        let accentStyle = CommunityPluginHost.hueSaturationLightness(ofHex: preferences.accentHex).map { accent in
+        let accentStyle = CommunityPluginHost.hueSaturationLightness(ofHex: accentHex).map { accent in
             "--accent-h: \(accent.hue); --accent-s: \(accent.saturation)%; --accent-l: \(accent.lightness)%; "
         } ?? ""
         let inputs = ThemeResolverInputs(themeName: appearance.cssTheme,
@@ -47,7 +47,7 @@ extension WorkspaceModel {
         do {
             let tokens = try await themeResolver.tokens(for: inputs)
             guard self.store === store, lastThemeInputs == inputs, preferences.usesVaultTheme else { return }
-            applyNoteTheme(NoteThemeStyle(tokens: tokens, graphiteAccent: PlatformColor.graphiteAccent(hex: preferences.accentHex) ?? .systemBlue))
+            applyNoteTheme(NoteThemeStyle(tokens: tokens, graphiteAccent: PlatformColor.graphiteAccent(hex: accentHex) ?? .systemBlue))
         } catch {
             // The theme was changed again while this one was measured: the newer choice decides the notes' look.
             guard lastThemeInputs == inputs else { return }

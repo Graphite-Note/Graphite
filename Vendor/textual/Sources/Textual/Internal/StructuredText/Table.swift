@@ -19,15 +19,19 @@ extension StructuredText {
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
     private let columns: [PresentationIntent.TableColumn]
+    /// Graphite patch 64: the direction the table runs in; nil where none is decided.
+    private let direction: LayoutDirection?
 
     init(
       intent: PresentationIntent.IntentType?,
       content: AttributedSubstring,
-      columns: [PresentationIntent.TableColumn]
+      columns: [PresentationIntent.TableColumn],
+      direction: LayoutDirection?
     ) {
       self.intent = intent
       self.content = content
       self.columns = columns
+      self.direction = direction
     }
 
     var body: some View {
@@ -69,6 +73,8 @@ extension StructuredText {
               row: rowIndex,
               column: columnIndex,
               alignment: alignment(for: columnIndex),
+              direction: direction.map { direction in cellContent.directionOfFirstLetter ?? direction },
+              tableDirection: direction,
               fitsAttachmentsToColumn: fitsAttachmentsToColumn
             )
             .layoutValue(

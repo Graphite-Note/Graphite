@@ -8,8 +8,8 @@
  *              date, Change and Remove on the icon and the cover, and whether the row is calm or open for editing.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -135,7 +135,7 @@ struct PropertyDateChip: View {
         }
         .buttonStyle(.plain)
         .popover(isPresented: $isPicking) {
-            calendar.presentationCompactAdaptation(.popover)
+            calendar.presentationCompactAdaptation(.popover).laidOutAsAPanel()
         }
     }
 

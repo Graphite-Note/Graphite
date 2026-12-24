@@ -264,6 +264,24 @@ final class MacEditorParityTests: XCTestCase {
         XCTAssertEqual(editor.textView.string, "x(")
     }
 
+    /// Regression: after a click in the note beside the open find bar the note has the keyboard, and Replace with a lone `*`,
+    /// `(` or `"` wrapped the match, which is selected, instead of replacing it.
+    func testTheFindBarReplacesTheSelectedMatchWithAMarkerInsteadOfWrappingIt() async throws {
+        for marker in ["*", "(", "\""] {
+            let editor = try await makeEditor(text: "a word", cursor: 0)
+            let match = NSRange(location: 2, length: 4)
+            editor.textView.setSelectedRange(match)
+            // What the find bar's Replace asks; the bar itself would search the shared find pasteboard.
+            let textView = editor.textView
+            if textView.shouldReplaceFoundText(inRanges: [NSValue(range: match)], withStrings: [marker]) {
+                textView.replaceCharacters(in: match, with: marker)
+                textView.didChangeText()
+            }
+            XCTAssertEqual(editor.textView.string, "a " + marker)
+            XCTAssertEqual(editor.session.text, "a " + marker)
+        }
+    }
+
     // MARK: HUNT-059
 
     private static let foldedNote = "# One\nhidden one\nhidden two\n# Two\nvisible\n"

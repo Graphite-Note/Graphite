@@ -6,8 +6,8 @@
  *              follows, lists and tables divided between items, tall blocks cut only in gaps, pictures scaled.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/10/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -179,7 +179,8 @@ final class NotePageFlowTests: XCTestCase {
     }
 
     func testAnItemTallerThanAPageIsCutInItsGaps() async {
-        let sizes = Sizes(unitHeights: [[100, 800, 100]], cuts: [[300, 450, 700]])
+        // The first item leaves too little room for the tall one to begin below it.
+        let sizes = Sizes(unitHeights: [[420, 800, 100]], cuts: [[300, 450, 700]])
         let placements = await NotePageFlow.placements(of: [block(units: 3)], pageHeight: 500, measurements: sizes.measurements)
         XCTAssertEqual(placements.first?.units, 0..<1)
         XCTAssertTrue(placements.allSatisfy { placement in placement.height <= 500 })
@@ -203,5 +204,69 @@ final class NotePageFlowTests: XCTestCase {
     func testAPageWithNoHeightPlacesNothing() async {
         let placements = await NotePageFlow.placements(of: [block()], pageHeight: 0, measurements: Sizes(unitHeights: [[10]]).measurements)
         XCTAssertEqual(placements, [])
+    }
+
+    /// A part of an embedded note or a callout, cut at a page's end, was gone on with inside the whole rest of the block. With
+    /// a table too wide for the column further down, that rest is drawn smaller: the place of the cut was past most of it,
+    /// and what was in between was on no page.
+    func testThePartsAfterACutPartAreAllPlacedWhenOneOfThemIsDrawnSmaller() async {
+        let heights: [Double] = [900, 200, 300]
+        /// The last part is twice as wide as the column.
+        func scale(_ units: Range<Int>) -> Double { units.contains(2) ? 0.5 : 1 }
+        let measurements = NotePageFlow.Measurements(height: { _, units in heights[units].reduce(0, +) * scale(units) }, cutOffsets: { _, _ in [450] },
+                                                     fittingScale: { _, units in scale(units) })
+        let placements = await NotePageFlow.placements(of: [block(units: 3)], pageHeight: 500, measurements: measurements)
+        XCTAssertEqual(placements.map(\.units), [0..<1, 0..<1, 1..<3])
+        XCTAssertEqual(placements.map(\.sliceTop), [0, 450, 0])
+        XCTAssertEqual(placements.map(\.sliceBottom), [450, 900, 250], "The first part to its end, then the parts after it.")
+        XCTAssertEqual(placements.map(\.pageIndex), [0, 1, 2])
+    }
+
+    /// The rest of a callout, drawn in one, can break the lines above the cut elsewhere, as beside a wide table: gone on with at
+    /// the place of the cut, it showed lines again, or left some out.
+    func testTheRestIsNotDrawnInOneWhenItsLinesStandElsewhere() async {
+        let heights: [Double] = [900, 200]
+        func placements(shiftOfRest: Double) async -> [NotePageFlow.Placement] {
+            let measurements = NotePageFlow.Measurements(height: { _, units in heights[units].reduce(0, +) + (units.count > 1 ? shiftOfRest : 0) },
+                                                         cutOffsets: { _, units in [300, 450, 700].map { gap in gap + (units.count > 1 ? shiftOfRest : 0) } })
+            return await NotePageFlow.placements(of: [block(units: 2)], pageHeight: 700, measurements: measurements)
+        }
+        let same = await placements(shiftOfRest: 0)
+        XCTAssertEqual(same.map(\.units), [0..<1, 0..<2], "The box goes on in one piece.")
+        let shifted = await placements(shiftOfRest: 20)
+        XCTAssertEqual(shifted.map(\.units), [0..<1, 0..<1, 1..<2])
+        XCTAssertEqual(shifted.map(\.sliceTop), [0, 700, 0], "The first part to its end, then the part after it.")
+    }
+
+    /// A part taller than a page, as a callout in an embedded note, is cut wherever it begins: moved to a page of its own below
+    /// parts that fit, it left most of their page empty.
+    func testAPartTallerThanAPageBeginsBelowThePartsAboveIt() async {
+        let heights: [Double] = [100, 900]
+        let measurements = NotePageFlow.Measurements(height: { _, units in heights[units].reduce(0, +) },
+                                                     cutOffsets: { _, units in Array(stride(from: 50, to: heights[units].reduce(0, +), by: 100)) })
+        let placements = await NotePageFlow.placements(of: [block(units: 2)], pageHeight: 600, measurements: measurements)
+        XCTAssertEqual(placements.map(\.units), [0..<2, 0..<2])
+        XCTAssertEqual(placements.map(\.sliceBottom), [550, 1000])
+        XCTAssertEqual(placements.map(\.pageIndex), [0, 1])
+    }
+
+    /// A long code block or list in a callout went to the next page whole, and left much of the page before it empty.
+    func testAPartMadeOfItemsIsCutWhenMuchOfThePageWouldStayEmpty() async {
+        func placements(firstPartHeight: Double, isDivisible: Bool) async -> [NotePageFlow.Placement] {
+            let heights = [firstPartHeight, 400, 50]
+            let measurements = NotePageFlow.Measurements(height: { _, units in heights[units].reduce(0, +) },
+                                                         cutOffsets: { _, units in Array(stride(from: 20, to: heights[units].reduce(0, +), by: 20)) },
+                                                         isDivisible: { _, unit in isDivisible && unit == 1 })
+            return await NotePageFlow.placements(of: [block(units: 3)], pageHeight: 500, measurements: measurements)
+        }
+        let halfFull = await placements(firstPartHeight: 250, isDivisible: true)
+        XCTAssertEqual(halfFull.map(\.pageIndex), [0, 1], "It begins below the first part, in the same box.")
+        XCTAssertEqual(halfFull.map(\.units), [0..<2, 0..<3])
+        XCTAssertEqual(halfFull.map(\.sliceTop), [0, 500], "It goes on where it was cut.")
+        XCTAssertEqual(halfFull.map(\.sliceBottom), [500, 700])
+        let nearlyFull = await placements(firstPartHeight: 420, isDivisible: true)
+        XCTAssertEqual(nearlyFull.map(\.pageIndex), [0, 1], "For little room it is not cut.")
+        let paragraph = await placements(firstPartHeight: 250, isDivisible: false)
+        XCTAssertEqual(paragraph.map(\.pageIndex), [0, 1], "A paragraph or a diagram stays in one piece.")
     }
 }

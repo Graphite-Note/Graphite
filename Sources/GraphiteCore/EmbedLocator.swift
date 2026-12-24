@@ -6,8 +6,8 @@
  *              the pictures of a line or list item that shows images among its text.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 23/12/2026
+ * Version: 0.11
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -52,7 +52,7 @@ public enum EmbedLocator {
     /// address beside it, and words beside it in the link are a link each side of it.
     /// Nil when the line embeds no image, PDF or audio file.
     static func imageLinePieces(onLine line: String) -> [ImageLinePiece]? {
-        guard line.contains("![") else { return nil }
+        guard line.contains("!["), line.contains("]") else { return nil }
         let source = line as NSString
         let wholeLine = NSRange(location: 0, length: source.length)
         let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
@@ -196,8 +196,8 @@ public struct ImageLineListMarker: Equatable, Sendable {
 
 /// The constant patterns of `EmbedLocator`; `StaticPatternTests` compiles every case.
 enum EmbedLocatorPattern: String, StaticPatternSet {
-    case wikiEmbedPattern = #"!\[\[([^\]\n]+)\]\]"#
-    case markdownEmbedPattern = #"!\[([^\]\n]*)\]\((<[^<>\n]*>[^)\n]*|[^()\n]*(?:\([^()\n]*\)[^()\n]*)?)\)"#
+    case wikiEmbedPattern = #"!\[\[([^\]\n]++)\]\]"#
+    case markdownEmbedPattern = #"!\[([^\]\n]*+)\]\((<[^<>\n]*>[^)\n]*|[^()\n]*(?:\([^()\n]*\)[^()\n]*)?)\)"#
     /// A list item's marker (and a task's checkbox) before an embed that is all its text.
     case listItemEmbedPattern = #"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+(?:\[.\][ \t]+)?(!\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:<[^<>\n]*>[^)\n]*|[^()\n]+(?:\([^()\n]*\)[^()\n]*)?)\))[ \t]*$"#
     case standaloneEmbedPattern = #"^[ \t]*(!\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:<[^<>\n]*>[^)\n]*|[^()\n]+(?:\([^()\n]*\)[^()\n]*)?)\))[ \t]*$"#

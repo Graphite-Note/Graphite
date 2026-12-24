@@ -7,8 +7,8 @@
  *              delete or turn one into another kind, as Markdown only.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -54,6 +54,7 @@ public enum BlockHandleEditing {
             let range = noteBlock.identifierRange.map { identifierRange in NSUnionRange(noteBlock.range, identifierRange) } ?? noteBlock.range
             switch noteBlock.kind {
             case .list: listIdentifierRanges[noteBlock.range] = noteBlock.identifierRange
+            case .heading: break // With its section below, which holds the `^id`.
             case .listItem: blocks.append(HandleBlock(kind: .listItem, range: withNestedLines(range, in: source)))
             case .paragraph: blocks.append(HandleBlock(kind: .paragraph, range: range))
             case .table: blocks.append(HandleBlock(kind: .table, range: range))
@@ -135,8 +136,12 @@ public enum BlockHandleEditing {
         let leadingSeparator = touchesText(aboveLineAt: shiftedDestination, in: remaining)
             ? separator("", between: line(at: shiftedDestination - 1, in: remaining), and: firstLine, lineBreak: lineBreak) : ""
         let lastLine = line(at: blockText.utf16.count, in: blockText as NSString)
+        let lineBelow = line(at: shiftedDestination, in: remaining)
+        // An item from a place of its own joins items without blank lines between them as one of them.
+        let joinsTightItems = block.kind == .listItem && leadingSeparator.isEmpty && MarkdownListSyntax.isListItem(lineBelow)
+            && touchesText(aboveLineAt: shiftedDestination, in: remaining)
         let movedText = leadingSeparator + blockText + lineBreak
-            + separator(unit.separator, between: lastLine, and: line(at: shiftedDestination, in: remaining), lineBreak: lineBreak)
+            + separator(joinsTightItems ? "" : unit.separator, between: lastLine, and: lineBelow, lineBreak: lineBreak)
         let result = remaining.replacingCharacters(in: NSRange(location: shiftedDestination, length: 0), with: movedText) as NSString
         let oldPlace = unit.range.location + leftSeparator.utf16.count + (destination > unit.range.location ? 0 : movedText.utf16.count)
         return edit(from: text, to: result, moving: block, from: oldPlace,
@@ -221,7 +226,7 @@ public enum BlockHandleEditing {
         return (NSRange(location: previousContentEnd, length: blockEnd - previousContentEnd), blockText, "")
     }
 
-    // MARK: Duplicating, deleting, callouts
+    // MARK: Duplicating, deleting
 
     /// Every `^id` inside the block, from the end of the text it names, in note order.
     private static func identifierRanges(in block: HandleBlock, of text: NSString) -> [NSRange] {
@@ -280,24 +285,6 @@ public enum BlockHandleEditing {
         let edit = MarkdownTextEdit(range: unit.range, replacement: leftSeparator, selectionAfter: NSRange(location: cursor, length: 0))
         // The items after a deleted one move up a number, as when it is deleted with the keyboard.
         return block.kind == .listItem ? MarkdownEditing.renumberingListsBeside(edit, in: text, tabSize: 4) : edit
-    }
-
-    /// Makes the block's lines a note callout, as Obsidian writes one: `> [!note]` above them,
-    /// each line quoted. A blank line keeps a quote right under the block out of the callout.
-    public static func turningIntoCallout(_ block: HandleBlock, in text: NSString) -> MarkdownTextEdit {
-        let lineBreak = lineBreak(of: text)
-        let range = rangeBeforeIdentifier(of: block, in: text)
-        // Split at the line feed alone, so every line keeps the break it has: a Windows note can hold lines that end in one.
-        let lines = text.substring(with: range).components(separatedBy: "\n")
-        let callout = "> [!note]" + lineBreak + lines.map { line in (line.isEmpty || line == "\r" ? ">" : "> ") + line }.joined(separator: "\n")
-        let end = NSMaxRange(block.range), nextLine = NSMaxRange(text.lineRange(for: block.range))
-        if nextLine < text.length, line(at: nextLine, in: text).hasPrefix(">") {
-            let identifier = text.substring(with: NSRange(location: NSMaxRange(range), length: end - NSMaxRange(range)))
-            return MarkdownTextEdit(range: block.range, replacement: callout + identifier + lineBreak,
-                                    selectionAfter: NSRange(location: range.location + callout.utf16.count, length: 0))
-        }
-        return MarkdownTextEdit(range: range, replacement: callout,
-                                selectionAfter: NSRange(location: range.location + callout.utf16.count, length: 0))
     }
 
     // MARK: Lines

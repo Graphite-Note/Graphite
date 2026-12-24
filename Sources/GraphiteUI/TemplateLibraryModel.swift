@@ -318,7 +318,7 @@ final class TemplateLibraryModel {
     private func ask(_ question: PendingMove, from source: Source) {
         guard source.place == self.source?.place else { return } // Another vault is open now, and the file keeps its name.
         guard isShownInSheet else { return source.fileChanges.askInWindow(question) }
-        if let linkQuestion { linkQuestion.queuedMoves.append(question.path, to: question.destination) } else { linkQuestion = question }
+        if let linkQuestion { linkQuestion.queuedMoves.append(question.request) } else { linkQuestion = question }
     }
 
     private func report(_ problem: String?, from source: Source) {

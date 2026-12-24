@@ -6,8 +6,8 @@
  *              Open, Open in New Tab and Open to the Right, lifting only the link out of the text.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -29,19 +29,22 @@ final class LinkContextMenu: NSObject, UIContextMenuInteractionDelegate {
     private weak var textView: UITextView?
     private let link: (CGPoint) -> PressedNoteLink?
     private let open: (_ target: String, _ isWiki: Bool, _ placement: TabPlacement) -> Void
+    private let otherSideTitle: () -> String
     private let preview: (PressedNoteLink) -> UIViewController?
     private var pressedLink: PressedNoteLink?
 
     /// - Parameters:
     ///   - link: The note link a tap at a point of the text view follows; nil elsewhere.
     ///   - open: Opens the link where the menu's entry says.
+    ///   - otherSideTitle: The window's wording for the side of its split the note is not on.
     ///   - preview: The note's preview, shown above the menu; nil shows the menu alone.
     init(textView: UITextView, link: @escaping (CGPoint) -> PressedNoteLink?,
          open: @escaping (_ target: String, _ isWiki: Bool, _ placement: TabPlacement) -> Void,
-         preview: @escaping (PressedNoteLink) -> UIViewController?) {
+         otherSideTitle: @escaping () -> String, preview: @escaping (PressedNoteLink) -> UIViewController?) {
         self.textView = textView
         self.link = link
         self.open = open
+        self.otherSideTitle = otherSideTitle
         self.preview = preview
         super.init()
         textView.addInteraction(UIContextMenuInteraction(delegate: self))
@@ -50,9 +53,9 @@ final class LinkContextMenu: NSObject, UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         guard let pressed = link(location) else { return nil }
         pressedLink = pressed
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: { [preview] in preview(pressed) }, actionProvider: { [open] _ in
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: { [preview] in preview(pressed) }, actionProvider: { [open, otherSideTitle] _ in
             UIMenu(children: LinkMenuEntry.entries(offersOtherSide: true).map { entry in
-                UIAction(title: entry.title, image: UIImage(systemName: entry.systemImage)) { _ in
+                UIAction(title: entry.title(otherSideTitle: otherSideTitle()), image: UIImage(systemName: entry.systemImage)) { _ in
                     open(pressed.target, pressed.isWiki, entry.placement)
                 }
             })

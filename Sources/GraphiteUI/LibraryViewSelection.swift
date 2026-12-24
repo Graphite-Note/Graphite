@@ -6,8 +6,8 @@
  *              the bar over the grid while choosing, and the Mac's highlight, which a plain click moves as in the Finder.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -44,22 +44,39 @@ extension LibraryView {
     }
 
     var selectionHeader: some View {
+        LibrarySelectionHeader(content: selectionBarContent, actions: selectionBarActions, usesMenu: horizontalSizeClass == .compact)
+    }
+
+    /// The menu of `entry`'s tile when it is one of several chosen or highlighted, for all of them, as the file list's; nil
+    /// for a tile with a menu of its own.
+    func chosenItemsMenu(of entry: VaultEntry) -> LibrarySelectionMenuItems? {
+        #if os(macOS)
+        guard selection.chosenCount > 1, selection.isChosen(entry.path) else { return nil }
+        return LibrarySelectionMenuItems(content: selectionBarContent, actions: selectionBarActions,
+                                         deletionTitle: VaultEntryAction.macDeletionTitle(method: vault.deletionMethod))
+        #else
+        return nil
+        #endif
+    }
+
+    private var selectionBarContent: LibrarySelectionBarContent {
         let chosenEntries = library.items.filter { entry in selection.isChosen(entry.path) }
-        return LibrarySelectionHeader(
-            content: LibrarySelectionBarContent(chosenCount: selection.chosenCount,
-                                                hasChosenAll: selection.hasChosenAll(listedCount: library.items.count),
-                                                canShare: !chosenEntries.isEmpty && !chosenEntries.contains(where: \.isDirectory)),
-            actions: LibrarySelectionBarActions(
-                toggleSelectAll: { toggleSelectAll() },
-                share: { actions.shareFiles(chosenPaths) },
-                duplicate: {
-                    actions.duplicateItems(chosenPaths)
-                    selection.end()
-                },
-                move: { actions.requestMove(chosenPaths) },
-                delete: { requestDeletionOfChosenTiles() },
-                done: { selection.end() }),
-            usesMenu: horizontalSizeClass == .compact)
+        return LibrarySelectionBarContent(chosenCount: selection.chosenCount,
+                                          hasChosenAll: selection.hasChosenAll(listedCount: library.items.count),
+                                          canShare: !chosenEntries.isEmpty && !chosenEntries.contains(where: \.isDirectory))
+    }
+
+    private var selectionBarActions: LibrarySelectionBarActions {
+        LibrarySelectionBarActions(
+            toggleSelectAll: { toggleSelectAll() },
+            share: { actions.shareFiles(chosenPaths) },
+            duplicate: {
+                actions.duplicateItems(chosenPaths)
+                selection.end()
+            },
+            move: { actions.requestMove(chosenPaths) },
+            delete: { requestDeletionOfChosenTiles() },
+            done: { selection.end() })
     }
 
     private func toggleSelectAll() {

@@ -182,10 +182,15 @@ extension WorkspaceModel {
     }
 
     /// The person deleted these files, so their drafts must not come back as copies. What
-    /// they hold goes to File recovery, as the files' own text does.
+    /// they hold goes to File recovery, as the files' own text does. A note or canvas that stays open with words its file did
+    /// not get keeps its draft: it counts on it, and quitting lost those words without asking.
     func forgetDrafts(inside path: VaultPath) async {
         guard let currentVaultIdentifier else { return }
-        for draft in await processServices.unsavedDrafts.drafts(inVault: currentVaultIdentifier) where draft.path.isInside(path) {
+        let fileRecovery = fileRecovery // Another vault, with its own, may open while the drafts are read.
+        let pathsStillWorkedOn = Set(openNotesOfEveryWindow(inside: path).filter(\.hasUnsavedChanges).compactMap(path(ofOpenNote:))
+            + canvasesOfEveryWindow.filter(\.hasUnsavedChanges).map(\.path))
+        for draft in await processServices.unsavedDrafts.drafts(inVault: currentVaultIdentifier)
+        where draft.path.isInside(path) && !pathsStillWorkedOn.contains(draft.path) {
             if preferences.isEnabled(.fileRecovery), let fileRecovery, DocumentKind(path: draft.path) == .markdown,
                let decoded = NoteTextEncoding.decode(draft.contents) {
                 _ = try? fileRecovery.takeSnapshot(of: decoded.text, for: draft.path, minimumInterval: 0) // Best effort: the person deleted the file.

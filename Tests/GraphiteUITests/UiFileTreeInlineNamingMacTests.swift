@@ -6,8 +6,8 @@
  *              sheets stand in when no tree is on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -261,6 +261,22 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Untitled.md").path))
     }
 
+    /// New Note on a folded folder's row: the note was made in the folder left folded, and no name could be typed.
+    func testNewNoteInAFoldedFolderIsNamedInItsRow() async throws {
+        let (workspace, vault) = try makeWorkspace(files: ["Course/Labs/Lab 1.md", "Root.md"])
+        await workspace.refreshDirectory()
+        let outlineView = try await showSidebar(of: workspace)
+        try await waitUntil { outlineView.numberOfRows == 2 }
+
+        XCTAssertNil(workspace.creationSheet(for: CreationRequest(kind: .note, directory: try VaultPath("Course/Labs"))))
+        // Course, Labs, Lab 1, Untitled, Root.
+        try await waitUntil { outlineView.numberOfRows == 5 }
+        try await waitUntil { (outlineView.window?.firstResponder as? NSTextView)?.string == "Untitled" }
+        _ = try typingEditor(in: outlineView)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Course/Labs/Untitled.md").path))
+        XCTAssertNil(workspace.fileSheet)
+    }
+
     /// A folder renamed in its row gave the selection to the open note's row, so the next ⌘⌫ or Return acted on that note:
     /// one beside the folder, and one inside it, which goes with it.
     func testARenamedFolderStaysSelected() async throws {
@@ -351,8 +367,8 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         renameEditor.insertText("Lecture 1", replacementRange: renameEditor.selectedRange())
         try await workspace.openFolderAsVault(vault)
         _ = try await shownOutlineView(besides: otherOutlineView)
-        await ManualClock.letResumedTasksRun()
-        XCTAssertEqual(try names(in: otherVault), ["Lecture 1.md"])
+        // The rename reaches the disk in its own time, which a busy Mac stretches past a few turns.
+        try await waitUntil("the file has its new name") { try names(in: otherVault) == ["Lecture 1.md"] }
         XCTAssertEqual(try names(in: vault), ["Lecture.md", "Plan.canvas"], "The file of the same name keeps its own.")
     }
 

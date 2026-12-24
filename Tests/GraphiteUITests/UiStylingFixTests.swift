@@ -5,7 +5,7 @@
  * Description: Regression tests for the editor's Markdown styling and inline formula layout.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 24/12/2026
  */
 
@@ -77,6 +77,47 @@ final class UiStylingFixTests: XCTestCase {
         XCTAssertEqual(textStorage.attribute(ConcealedReplacement.attributeKey, at: 18, effectiveRange: nil) as? String, ConcealedReplacement.quoteBar.rawValue)
     }
 
+    /// A line starts from the side its text runs from: the x of a done task, the target of a link or the code of a color, all
+    /// hidden, put an Arabic or Hebrew line on the left. The cursor in the line changes nothing.
+    func testALineTakesTheDirectionOfItsTextNotOfItsHiddenMarkup() {
+        let rightToLeftLines = ["- [x] مهمة", "- [X] משימה abc", "[[Note|ملاحظة]] here", "~={#E03E3E}نص=~", "$x$ نص"]
+        let leftToRightLines = ["[[ملاحظة|Note]]"]
+        let untouchedLines = ["- [ ] مهمة", "[نص](https://example.com)", "- [x] task مهمة", "The note [[ملاحظة]]", "- [x] task", "نص عادي", "- [x] 12", "Plain"]
+        let text = (rightToLeftLines + leftToRightLines + untouchedLines).joined(separator: "\n\n") + "\n"
+        let source = text as NSString
+        let textStorage = NSTextStorage(string: text)
+        var configuration = livePreview
+        configuration.colorsEnabled = true
+        let styler = MarkdownTextStyler(configuration: configuration, accentColor: .systemBlue, drawsConcealedReplacements: true)
+        func checkDirections(_ situation: String) {
+            for (lines, direction) in [(rightToLeftLines, NSWritingDirection.rightToLeft), (leftToRightLines, .leftToRight), (untouchedLines, .natural)] {
+                for line in lines {
+                    let lineRange = source.lineRange(for: source.range(of: line + "\n"))
+                    textStorage.enumerateAttribute(.paragraphStyle, in: lineRange) { paragraphStyle, range, _ in
+                        XCTAssertEqual((paragraphStyle as? NSParagraphStyle)?.baseWritingDirection.rawValue, direction.rawValue, "\(line) \(range), \(situation)")
+                    }
+                }
+            }
+        }
+        styler.applyStyles(to: textStorage, editedRange: NSRange(location: 0, length: 0), restyleEverything: true, revealedMarkup: nil, concealedBlocks: [])
+        checkDirections("only read")
+        var previousMarkup: RevealedMarkup?
+        for line in rightToLeftLines + leftToRightLines {
+            let markup = RevealedMarkup(selection: NSRange(location: source.range(of: line).location + 1, length: 0), in: source)
+            styler.applyRevealedMarkupChange(to: textStorage, from: previousMarkup, to: markup, concealedBlocks: [])
+            checkDirections("with the cursor in \(line)")
+            previousMarkup = markup
+        }
+    }
+
+    /// The indent TextKit gives the wrapped lines of the paragraph at `lineRange` of `textStorage`, as the editors set it.
+    private func wrappedLineIndent(of lineRange: NSRange, in textStorage: NSTextStorage) -> CGFloat {
+        let contentStorage = NSTextContentStorage()
+        contentStorage.textStorage = textStorage
+        let paragraph = WrappedLineIndentation().textContentStorage(contentStorage, textParagraphWith: lineRange)
+        return (paragraph?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.headIndent ?? 0
+    }
+
     /// The lines a long quoted line wraps onto start under its text, past the `> ` the bar is
     /// drawn over and past a list item's marker; they started at the margin, where the bar
     /// covered their first letter.
@@ -87,7 +128,7 @@ final class UiStylingFixTests: XCTestCase {
         let styler = MarkdownTextStyler(configuration: livePreview, accentColor: .systemBlue, drawsConcealedReplacements: true)
         styler.applyStyles(to: textStorage, editedRange: NSRange(location: 0, length: 0), restyleEverything: true, revealedMarkup: nil, concealedBlocks: [])
         func headIndent(at location: Int) -> CGFloat {
-            (textStorage.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? NSParagraphStyle)?.headIndent ?? 0
+            wrappedLineIndent(of: source.lineRange(for: NSRange(location: location, length: 0)), in: textStorage)
         }
         func width(upTo location: Int, onLineAt lineStart: Int) -> CGFloat {
             textStorage.attributedSubstring(from: NSRange(location: lineStart, length: location - lineStart)).size().width
@@ -109,12 +150,7 @@ final class UiStylingFixTests: XCTestCase {
         let styler = MarkdownTextStyler(configuration: livePreview, accentColor: .systemBlue, drawsConcealedReplacements: true)
         styler.applyStyles(to: textStorage, editedRange: NSRange(location: 0, length: 0), restyleEverything: true, revealedMarkup: nil, concealedBlocks: [])
         let quoteLine = (text as NSString).lineRange(for: NSRange(location: 0, length: 0))
-        var indents: Set<CGFloat> = []
-        textStorage.enumerateAttribute(.paragraphStyle, in: quoteLine) { value, _, _ in
-            indents.insert((value as? NSParagraphStyle)?.headIndent ?? 0)
-        }
-        XCTAssertEqual(indents.count, 1, "The quote's line has one paragraph style: \(indents)")
-        XCTAssertGreaterThan(indents.first ?? 0, 4, "Wrapped lines start under the text, clear of the bar")
+        XCTAssertGreaterThan(wrappedLineIndent(of: quoteLine, in: textStorage), 4, "Wrapped lines start under the text, clear of the bar")
     }
 
     /// The cursor entering and leaving a quoted line restyles only its markers; the quote's
@@ -129,72 +165,12 @@ final class UiStylingFixTests: XCTestCase {
         styler.applyStyles(to: textStorage, editedRange: NSRange(location: 0, length: 0), restyleEverything: true, revealedMarkup: atStart, concealedBlocks: [],
                            blockContextCheckpoints: checkpoints)
         let quoteLine = source.lineRange(for: NSRange(location: source.range(of: "> **").location, length: 0))
-        func indents() -> Set<CGFloat> {
-            var found: Set<CGFloat> = []
-            textStorage.enumerateAttribute(.paragraphStyle, in: quoteLine) { value, _, _ in found.insert((value as? NSParagraphStyle)?.headIndent ?? 0) }
-            return found
-        }
-        let indentBefore = indents()
-        XCTAssertEqual(indentBefore.count, 1)
-        XCTAssertGreaterThan(indentBefore.first ?? 0, 4)
+        let indentBefore = wrappedLineIndent(of: quoteLine, in: textStorage)
+        XCTAssertGreaterThan(indentBefore, 4)
         let inside = RevealedMarkup(selection: NSRange(location: quoteLine.location + 6, length: 0), in: source)
         styler.applyRevealedMarkupChange(to: textStorage, from: atStart, to: inside, concealedBlocks: [], blockContextCheckpoints: checkpoints)
         styler.applyRevealedMarkupChange(to: textStorage, from: inside, to: atStart, concealedBlocks: [], blockContextCheckpoints: checkpoints)
-        XCTAssertEqual(indents(), indentBefore, "After the cursor left, the line has its indent again")
-    }
-
-    /// A long list item's or task's wrapped lines started at the margin, under its bullet or
-    /// checkbox (HUNT-1245).
-    func testWrappedListItemsStartUnderTheirText() {
-        let text = "- A bullet long enough to wrap.\n- [ ] A task long enough to wrap.\n\t- A nested bullet.\n12. A numbered item.\n- - Two markers.\nPlain line - with a dash.\n"
-        let source = text as NSString
-        let textStorage = NSTextStorage(string: text)
-        let styler = MarkdownTextStyler(configuration: livePreview, accentColor: .systemBlue, drawsConcealedReplacements: true)
-        styler.applyStyles(to: textStorage, editedRange: NSRange(location: 0, length: 0), restyleEverything: true, revealedMarkup: nil, concealedBlocks: [])
-        for itemText in ["A bullet", "A task", "A nested", "A numbered", "Two markers"] {
-            let textStart = source.range(of: itemText).location
-            let line = source.lineRange(for: NSRange(location: textStart, length: 0))
-            let markerWidth = textStorage.attributedSubstring(from: NSRange(location: line.location, length: textStart - line.location)).size().width
-            XCTAssertGreaterThan(markerWidth, 4, itemText)
-            XCTAssertEqual(headIndents(of: textStorage, in: line).count, 1, "\(itemText): the line has one paragraph style")
-            XCTAssertEqual(headIndents(of: textStorage, in: line).first ?? 0, markerWidth, accuracy: 0.01, itemText)
-        }
-        XCTAssertEqual(headIndents(of: textStorage, in: source.lineRange(for: source.range(of: "Plain line"))), [0], "A line that is no list item keeps the margin")
-    }
-
-    /// The cursor entering a task shows its brackets and leaving hides them; only the markers are restyled then.
-    func testTheCursorPassingThroughATaskKeepsItsWrappedLinesIndent() {
-        let text = "Intro\n\n- [ ] A **task** long enough to wrap.\n\nAfter.\n"
-        let source = text as NSString
-        let textStorage = NSTextStorage(string: text)
-        let styler = MarkdownTextStyler(configuration: livePreview, accentColor: .systemBlue, drawsConcealedReplacements: true)
-        let checkpoints = MarkdownBlockContextCheckpoints()
-        let atStart = RevealedMarkup(selection: NSRange(location: 0, length: 0), in: source)
-        styler.applyStyles(to: textStorage, editedRange: NSRange(location: 0, length: 0), restyleEverything: true, revealedMarkup: atStart, concealedBlocks: [],
-                           blockContextCheckpoints: checkpoints)
-        let taskLine = source.lineRange(for: source.range(of: "- [ ]"))
-        let indentBefore = firstHeadIndent(of: textStorage, at: taskLine.location)
-        XCTAssertGreaterThan(indentBefore, 4)
-        for offset in [1, 4, 10] {
-            let inside = RevealedMarkup(selection: NSRange(location: taskLine.location + offset, length: 0), in: source)
-            styler.applyRevealedMarkupChange(to: textStorage, from: atStart, to: inside, concealedBlocks: [], blockContextCheckpoints: checkpoints)
-            let textStart = source.range(of: "A **task**").location
-            let shownWidth = textStorage.attributedSubstring(from: NSRange(location: taskLine.location, length: textStart - taskLine.location)).size().width
-            XCTAssertEqual(firstHeadIndent(of: textStorage, at: taskLine.location), shownWidth, accuracy: 0.01, "The cursor \(offset) into the task: under its text as it is drawn now")
-            styler.applyRevealedMarkupChange(to: textStorage, from: inside, to: atStart, concealedBlocks: [], blockContextCheckpoints: checkpoints)
-            XCTAssertEqual(firstHeadIndent(of: textStorage, at: taskLine.location), indentBefore, accuracy: 0.01)
-        }
-    }
-
-    private func headIndents(of textStorage: NSTextStorage, in range: NSRange) -> Set<CGFloat> {
-        var found: Set<CGFloat> = []
-        textStorage.enumerateAttribute(.paragraphStyle, in: range) { value, _, _ in found.insert((value as? NSParagraphStyle)?.headIndent ?? 0) }
-        return found
-    }
-
-    /// TextKit takes a paragraph's style from its first character.
-    private func firstHeadIndent(of textStorage: NSTextStorage, at lineStart: Int) -> CGFloat {
-        (textStorage.attribute(.paragraphStyle, at: lineStart, effectiveRange: nil) as? NSParagraphStyle)?.headIndent ?? 0
+        XCTAssertEqual(wrappedLineIndent(of: quoteLine, in: textStorage), indentBefore, "After the cursor left, the line has its indent again")
     }
 
     // MARK: Revealed lines

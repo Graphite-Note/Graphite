@@ -19,8 +19,8 @@ extension WorkspaceModel {
     func refreshIndexFollowingMove(_ paths: [VaultPath]) {
         guard let index, let root = folderAccess?.root else { return }
         let uniquePaths = Array(Set(paths))
-        let previousRefresh = indexRefreshFollowingMoves
-        indexRefreshFollowingMoves = Task(priority: .userInitiated) { [weak self] in
+        let previousRefresh = vaultChangesInTurn.indexRefreshFollowingMoves
+        vaultChangesInTurn.indexRefreshFollowingMoves = Task(priority: .userInitiated) { [weak self] in
             await previousRefresh?.value
             do { try await index.refresh(paths: uniquePaths, root: root) } catch { self?.indexingMessage = "Index needs attention" }
             // Everything is read again for the move, so the next save has none of it left to report.
@@ -54,7 +54,7 @@ extension WorkspaceModel {
     /// Graphite's own moves as they are of another app's, so the embeds look their files up again here, once the index
     /// knows the new places.
     func redrawEmbedsOfMovedFiles(_ files: [VaultPath], in store: VaultStore) {
-        let indexRefresh = indexRefreshFollowingMoves
+        let indexRefresh = vaultChangesInTurn.indexRefreshFollowingMoves
         Task {
             await indexRefresh?.value
             guard self.store === store else { return }

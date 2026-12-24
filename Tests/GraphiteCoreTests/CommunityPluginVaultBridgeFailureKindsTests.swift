@@ -55,6 +55,25 @@ final class CommunityPluginVaultBridgeFailureKindsTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Moved.md").path))
     }
 
+    /// `vault.append` and `vault.process` read the text and write it back: every letter that is not ASCII was gone.
+    func testTextReadFromAFileThatIsNotUTF8IsNotWrittenOverIt() async throws {
+        let location = vault.appendingPathComponent("Old.md"), windowsText = try XCTUnwrap("Café für Zoë\n".data(using: .windowsCP1252))
+        try windowsText.write(to: location)
+        let read = try await answer(["operation": "vault.read", "path": "Old.md", "encoding": "text"])
+        let text = try XCTUnwrap(read["text"] as? String)
+        let refused = try await failure(of: ["operation": "vault.write", "path": "Old.md", "text": text + "added\n", "expectation": ["kind": "replace"]])
+        XCTAssertEqual(refused.kind, "notText")
+        XCTAssertEqual(try Data(contentsOf: location), windowsText)
+
+        let ownCharacter: [String: Any] = ["operation": "vault.write", "path": "Note.md", "text": "The sign \u{FFFD}", "expectation": ["kind": "replace"]]
+        for _ in 0..<2 {
+            let written = try await answer(ownCharacter)
+            XCTAssertNil(written["failure"], "A note may hold the character itself.")
+        }
+        let replaced = try await answer(["operation": "vault.write", "path": "Old.md", "text": "New text", "expectation": ["kind": "replace"]])
+        XCTAssertNil(replaced["failure"], "A plugin may still replace the whole file.")
+    }
+
     func testAFailureIsAKindAndAMessageAndEachWayToFailHasItsKind() async throws {
         let unknownOperation = try await failure(of: ["operation": "vault.explode"])
         XCTAssertEqual(unknownOperation.kind, "unknownOperation")

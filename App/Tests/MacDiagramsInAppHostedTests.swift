@@ -169,7 +169,7 @@ final class MacDiagramsInAppHostedTests: XCTestCase {
             workspace.preferences.appearanceMode = .light
             let source = NotePDFSource(text: text, path: try VaultPath(name + ".md"), vault: vault, readingConfiguration: ReadingConfiguration(), title: name,
                                        appearance: NotePDFAppearance(typography: workspace.noteTypography, codeColorTheme: workspace.preferences.codeColorTheme,
-                                                                     accent: workspace.preferences.accentColor))
+                                                                     accent: workspace.accentColor))
             let pdf = try await NotePDFRenderer(source: source, options: NotePDFOptions()).render { _ in }
             let folder = try XCTUnwrap(outputFolder)
             try pdf.data.write(to: folder.appendingPathComponent("\(name).pdf"))

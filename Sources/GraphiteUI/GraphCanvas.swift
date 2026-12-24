@@ -6,8 +6,8 @@
  *              and the pointer's hover.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.21
- * Date: 21/12/2026
+ * Version: 0.22
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -76,6 +76,7 @@ struct GraphCanvas: View {
             TimelineView(.animation(paused: panGlide?.isMoving != true)) { timeline in
                 Canvas { context, size in draw(in: &context, size: size) }
                     .onChange(of: timeline.date) { _, frame in advanceGlide(to: frame) }
+                    .multilineTextAlignment(.center) // A long name's lines, under its node.
             }
                 .contentShape(Rectangle())
                 .dragThatAlwaysEnds(minimumDistance: 4, changed: { drag in continueDrag(drag, in: geometry.size) },

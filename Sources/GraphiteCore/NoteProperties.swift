@@ -520,9 +520,14 @@ public enum NoteProperties {
         // A line that looks like a comment can still be value text, such as `#b"` closing a
         // quoted scalar, and blank lines can belong to a `|+` block scalar: the lines stay
         // with the value unless the entry reads the same without them.
-        guard let entriesWithoutLayout = mappingEntries(ofYAML: lines[entryLines.lowerBound..<end].joined()),
-              entriesWithoutLayout.count == 1, entriesWithoutLayout[0].key == entry.key, entriesWithoutLayout[0].value == entry.value else { return entryLines.upperBound }
-        return end
+        func readsTheSame(upTo end: Int) -> Bool {
+            guard let entries = mappingEntries(ofYAML: lines[entryLines.lowerBound..<end].joined()), entries.count == 1 else { return false }
+            return entries[0].key == entry.key && entries[0].value == entry.value
+        }
+        if readsTheSame(upTo: end) { return end }
+        // The blank lines of a `|+` block are its text, a comment under them is not.
+        while end < entryLines.upperBound, lines[end].allSatisfy(\.isWhitespace) { end += 1 }
+        return end < entryLines.upperBound && readsTheSame(upTo: end) ? end : entryLines.upperBound
     }
 
     /// The comment after a one-line entry (`status: todo # keep me`): the first ` #` whose

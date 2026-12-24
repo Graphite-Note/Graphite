@@ -6,7 +6,7 @@
  *              plugins, and telling the person of a problem.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 23/12/2026
  */
 
@@ -65,6 +65,8 @@ struct EditorActions {
     var textDidChange: (() -> Void)?
     /// Follows a link in a new tab (⌘-tap) or on the other side of the split (⌥⌘-tap).
     var followLinkElsewhere: ((_ target: String, _ isWiki: Bool, _ placement: TabPlacement) -> Void)?
+    /// The window's wording for the side of its split the note is not on, for a link's menu.
+    var otherSideTitle: () -> String = { "Open to the Right" }
     /// Tells community plugins the note changed or the cursor moved, as Obsidian's editor
     /// does; returns the change's revision when plugins suggest as the person types, so the
     /// suggestions list can ask for theirs. Nil while no plugin listens.

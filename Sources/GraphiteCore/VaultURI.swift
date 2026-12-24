@@ -5,8 +5,8 @@
  * Description: graphite:// and obsidian:// links that open Graphite, with Obsidian's actions and parameters.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 23/12/2026
+ * Version: 0.11
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -122,6 +122,11 @@ public struct VaultURI: Equatable, Sendable {
     public static func openingLink(to path: VaultPath, inVaultNamed vaultName: String) -> String {
         let file = path.rawValue.hasSuffix(".md") ? WikiLinkResolver.withoutNoteExtension(path.rawValue) : path.rawValue
         return "\(scheme)://open?vault=\(encoded(vaultName))&file=\(encoded(file))"
+    }
+
+    /// The link that shows the search with `query`, in the vault that is open.
+    public static func searchLink(for query: String) -> URL? {
+        URL(string: "\(scheme)://search?query=\(encoded(query.trimmingCharacters(in: .whitespacesAndNewlines)))")
     }
 
     /// The link that opens the Graphite Guide vault at `file`, or makes a fresh copy of it first; `device` for another

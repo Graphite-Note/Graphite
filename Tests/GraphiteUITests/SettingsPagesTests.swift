@@ -6,7 +6,7 @@
  *              vault and the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.8
  * Date: 24/12/2026
  */
 
@@ -208,7 +208,7 @@ extension SettingsPagesTests {
 
         try await workspace.openFolderAsVault(try makeVault(files: [".obsidian/templates.json": "{\"folder\": \"Second\"}"]))
         let vaultOfTheChange = try XCTUnwrap(source.vaultStore(ofChangeIn: draft))
-        await workspace.updateTemplateSettings(draft, in: vaultOfTheChange)
+        await workspace.updateTemplateSettings(draft, in: vaultOfTheChange, changedFrom: try XCTUnwrap(source.stored))
         let firstVaultsSettings = try await firstVault.templateSettings()
         XCTAssertEqual(firstVaultsSettings.folder, "Typed", "What was typed is saved in the vault it was typed for.")
         let secondVault = try XCTUnwrap(workspace.store)
@@ -236,7 +236,7 @@ extension SettingsPagesTests {
         refresh(from: workspace.dailyNoteSettings)
         draft.folder = "daily/"
         XCTAssertNotNil(source.vaultStore(ofChangeIn: draft))
-        await workspace.updateDailyNoteSettings(DailyNoteSettings(folder: "daily"), in: vaultStore)
+        await workspace.updateDailyNoteSettings(DailyNoteSettings(folder: "daily"), in: vaultStore, changedFrom: DailyNoteSettings())
 
         refresh(from: workspace.dailyNoteSettings)
         XCTAssertEqual(draft.folder, "Daily")
@@ -348,17 +348,131 @@ extension SettingsPagesTests {
         XCTAssertNil(workspace.errorMessage)
     }
 
+    /// Settings as it is open on Calendar, with no question about the person's calendars.
+    private struct OpenCalendarPage: View {
+        let workspace: WorkspaceModel
+
+        var body: some View {
+            let actions = workspace.calendarSettingsActions()
+            CalendarSettingsPage(actions: CalendarSettingsActions(hasVault: actions.hasVault, settings: actions.settings, settingsReadingCount: actions.settingsReadingCount,
+                                                                  saveSettings: actions.saveSettings, access: { _, _ in .refused }, lists: { _ in [] },
+                                                                  typedSettings: actions.typedSettings))
+        }
+    }
+
+    /// The page read its file as it opened and never again, so it went on showing a folder another window or device had changed.
+    func testAnOpenCalendarPageTakesInAChangeMadeElsewhere() async throws {
+        let workspace = device.makeWorkspace()
+        let vault = try makeVault(files: [CalendarSettings.configurationPath: "{\"defaultEventNoteFolder\": \"Old events\"}"])
+        try await workspace.openFolderAsVault(vault)
+        let settingsFile = vault.appendingPathComponent(CalendarSettings.configurationPath)
+        let page = try await typeText("Lect", over: "Old events", in: OpenCalendarPage(workspace: workspace))
+        try Data("{\"defaultEventNoteFolder\": \"Events\", \"taskList\": \"Work\"}".utf8).write(to: settingsFile)
+        await workspace.refreshAfterComingToFront()
+        try await workspace.openWindow.saveOpenDocuments()
+        let settingsOnDisk = try await workspace.store?.calendarSettings()
+        XCTAssertEqual(settingsOnDisk, CalendarSettings(defaultEventNoteFolder: "Lect", taskListTitle: "Work"), "What is being typed stays.")
+
+        page.window?.makeFirstResponder(nil)
+        try Data("{\"defaultEventNoteFolder\": \"Meetings and lectures\"}".utf8).write(to: settingsFile)
+        await workspace.refreshAfterComingToFront()
+        try await waitUntil("the page follows") {
+            page.layoutSubtreeIfNeeded()
+            return self.textFields(in: page).contains { field in field.stringValue == "Meetings and lectures" }
+        }
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    /// "Events/" is saved as "Events". The slash left in the field counted as typed, and the folder of the page went over one
+    /// chosen elsewhere as the page closed.
+    func testAFolderSavedWithoutItsSlashGivesWayToOneChosenElsewhere() async throws {
+        let workspace = device.makeWorkspace()
+        let vault = try makeVault(files: [CalendarSettings.configurationPath: "{\"defaultEventNoteFolder\": \"Old events\"}"])
+        try await workspace.openFolderAsVault(vault)
+        let settingsFile = vault.appendingPathComponent(CalendarSettings.configurationPath)
+        let page = try await typeText("Events/", over: "Old events", in: OpenCalendarPage(workspace: workspace))
+        try await workspace.openWindow.saveOpenDocuments()
+        let savedSettings = try await workspace.store?.calendarSettings()
+        XCTAssertEqual(savedSettings?.defaultEventNoteFolder, "Events")
+        page.window?.makeFirstResponder(nil)
+
+        try Data("{\"defaultEventNoteFolder\": \"Exams\"}".utf8).write(to: settingsFile)
+        await workspace.refreshAfterComingToFront()
+        try await waitUntil("the page follows") {
+            page.layoutSubtreeIfNeeded()
+            return self.textFields(in: page).contains { field in field.stringValue == "Exams" }
+        }
+        try await workspace.openWindow.saveOpenDocuments()
+        let settingsLeft = try await workspace.store?.calendarSettings()
+        XCTAssertEqual(settingsLeft?.defaultEventNoteFolder, "Exams")
+    }
+
+    /// A Reminders list chosen elsewhere came into the page as if chosen there, and saved the folder's name typed so far.
+    func testAListChosenElsewhereSavesNoFolderHalfTyped() async throws {
+        var settingsInFile = CalendarSettings(defaultEventNoteFolder: "Old events")
+        var savedFolders: [String] = []
+        let typedSettings = TypedSettings()
+        func page(settingsReadingCount: Int) -> CalendarSettingsPage {
+            CalendarSettingsPage(actions: CalendarSettingsActions(
+                hasVault: true, settings: { settingsInFile }, settingsReadingCount: settingsReadingCount,
+                saveSettings: { settings, _ in
+                    savedFolders.append(settings.defaultEventNoteFolder)
+                    return true
+                }, access: { _, _ in .granted }, lists: { _ in [CalendarList(id: "exams", title: "Exams")] }, typedSettings: typedSettings))
+        }
+        let shownPage = try await typeText("Lect", over: "Old events", in: page(settingsReadingCount: 0))
+        settingsInFile.taskListTitle = "Work"
+        settingsInFile.eventNoteFolders["Exams"] = "Exam notes"
+        try XCTUnwrap(shownPage as? NSHostingView<CalendarSettingsPage>).rootView = page(settingsReadingCount: 1)
+        try await waitUntil("the page took in the file, the list with it") {
+            shownPage.layoutSubtreeIfNeeded()
+            return self.textFields(in: shownPage).contains { field in field.stringValue == "Exam notes" }
+        }
+        let editor = try XCTUnwrap(textFields(in: shownPage).compactMap { field in field.currentEditor() as? NSTextView }.first, "The folder is still being typed")
+        editor.insertText("ures", replacementRange: editor.selectedRange())
+        await typedSettings.save()
+        XCTAssertEqual(savedFolders, ["Lectures"])
+    }
+
+    /// The folder saved elsewhere took the place of the name being typed over the one before.
+    func testAFolderBeingTypedStaysWhenAnotherDeviceChangesTheSameSetting() async throws {
+        let workspace = device.makeWorkspace()
+        func settingsFile(attachmentFolder: String, newNoteFolder: String) -> String {
+            "{\"attachmentFolderPath\": \"\(attachmentFolder)\", \"newFileLocation\": \"folder\", \"newFileFolderPath\": \"\(newNoteFolder)\"}"
+        }
+        let vault = try makeVault(files: [".obsidian/app.json": settingsFile(attachmentFolder: "Old papers", newNoteFolder: "Inbox")])
+        try await workspace.openFolderAsVault(vault)
+        let page = try await typeText("Pict", over: "Old papers", in: OpenFilesAndLinksPage(workspace: workspace))
+
+        try Data(settingsFile(attachmentFolder: "Media", newNoteFolder: "Ideas").utf8).write(to: vault.appendingPathComponent(".obsidian/app.json"))
+        await workspace.reloadVaultSettings()
+        XCTAssertEqual(workspace.vaultSettings.attachmentLocation, .specifiedFolder("Media"))
+        try await waitUntil("the field nobody types in follows") {
+            page.layoutSubtreeIfNeeded()
+            return self.textFields(in: page).contains { field in field.stringValue == "Ideas" }
+        }
+        try await workspace.openWindow.saveOpenDocuments()
+
+        let vaultSettings = try await workspace.store?.settings()
+        XCTAssertEqual(vaultSettings?.attachmentLocation, .specifiedFolder("Pict"))
+    }
+
+    func testAFoldersFieldFollowsTheVaultUnlessSomethingElseIsTypedInIt() {
+        XCTAssertEqual(SettingsFolderPath.fieldText("Papers", whenSavedFolder: "Papers", changesTo: "Media"), "Media")
+        XCTAssertEqual(SettingsFolderPath.fieldText("Pict", whenSavedFolder: "Papers", changesTo: "Media"), "Pict")
+        XCTAssertEqual(SettingsFolderPath.fieldText("/Media/", whenSavedFolder: "Papers", changesTo: "Media"), "Media", "What was typed is what is saved now.")
+        XCTAssertEqual(SettingsFolderPath.fieldText("Pict", whenSavedFolder: nil, changesTo: "Media"), "Media", "The field was for another kind of place.")
+    }
+
     /// Types into the page's field that shows `oldText`, without Return.
-    private func typeText(_ typedText: String, over oldText: String, in page: some View) async throws {
+    @discardableResult
+    private func typeText(_ typedText: String, over oldText: String, in page: some View) async throws -> NSView {
         let hostingView = NSHostingView(rootView: page)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = hostingView
         window.showInvisibly()
         addTeardownBlock { window.orderOut(nil) }
-        func textFields(in view: NSView) -> [NSTextField] {
-            ((view as? NSTextField).map { field in [field] } ?? []) + view.subviews.flatMap(textFields)
-        }
         var shownField: NSTextField?
         try await waitUntil("the page shows “\(oldText)”") {
             hostingView.layoutSubtreeIfNeeded()
@@ -370,6 +484,11 @@ extension SettingsPagesTests {
         let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
         editor.selectAll(nil)
         editor.insertText(typedText, replacementRange: editor.selectedRange())
+        return hostingView
+    }
+
+    private func textFields(in view: NSView) -> [NSTextField] {
+        ((view as? NSTextField).map { field in [field] } ?? []) + view.subviews.flatMap(textFields)
     }
     #endif
 }

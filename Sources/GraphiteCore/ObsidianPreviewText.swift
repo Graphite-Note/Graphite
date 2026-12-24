@@ -14,21 +14,21 @@ public enum ObsidianPreviewText {
         var outputLines: [String] = []
         outputLines.reserveCapacity(lines.count)
         var fenceTracker = CodeFenceTracker()
-        var mathClosingLineIndex: Int?
+        var lastMathLineIndex: Int?
         for (lineIndex, line) in lines.enumerated() {
             let hasCarriageReturn = line.hasSuffix("\r")
             let content = hasCarriageReturn ? line.dropLast() : Substring(line)
             let unquoted = content.drop { character in character == ">" || character == " " || character == "\t" }
             let isBlockLine: Bool
-            if let closingLineIndex = mathClosingLineIndex {
+            if let lastLineIndex = lastMathLineIndex {
                 isBlockLine = true
-                if lineIndex >= closingLineIndex { mathClosingLineIndex = nil }
+                if lineIndex >= lastLineIndex { lastMathLineIndex = nil }
             } else if fenceTracker.isCodeLine(quotedLine: String(content)) {
                 // Fences and everything between them are left exactly as written.
                 isBlockLine = true
             } else if let opening = mathLines.opening(at: lineIndex) {
                 isBlockLine = true
-                mathClosingLineIndex = opening.closingLineIndex ?? lines.count
+                if opening.lastLineIndex > lineIndex { lastMathLineIndex = opening.lastLineIndex }
             } else {
                 // A formula alone on its line, `$$x$$`.
                 isBlockLine = unquoted.hasPrefix("$$") && unquoted.trimmingCharacters(in: .whitespaces).hasSuffix("$$")

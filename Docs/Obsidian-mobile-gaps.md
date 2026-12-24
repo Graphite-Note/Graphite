@@ -108,7 +108,7 @@ Status: **Missing**, **Partial**, or **Done**. "Desktop only" items are left out
 | Code highlighting while editing | Partial | Highlighted in reading view only; no copy button |
 | Comments `%%` in Live Preview | Partial | Hidden in reading view; not dimmed while editing |
 | Equation numbers (`\tag`) | Done | Numbers where `\tag` asks, at the right edge; nothing numbered automatically, as in Obsidian; no `\eqref` |
-| Editor settings | Partial | No line numbers, indentation guides, right-to-left, fold settings, or "properties shown as source" |
+| Editor settings | Partial | No line numbers, indentation guides, fold settings, or "properties shown as source". "Right-to-left" is followed as the vault has it (it decides for blocks without a letter, and for properties and bases in a note), but has no control of its own |
 
 ### App shell
 

@@ -5,8 +5,8 @@
  * Description: The blocks of a note a link to a block identifier can name, and what an embed of one shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -15,8 +15,8 @@ import Foundation
 /// whole list, table, quote, callout, or code block.
 public struct NoteBlock: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
-        /// `list` is a whole list, which has a block only when an `^id` names it.
-        case paragraph, listItem, list, table, quote, code, math
+        /// `list` is a whole list, and `heading` a heading's own line: each has a block only when an `^id` names it.
+        case paragraph, listItem, list, table, quote, code, math, heading
     }
 
     public let kind: Kind
@@ -52,7 +52,7 @@ public enum NoteBlocks {
     /// Indentation that makes a line indented code outside a list.
     private static let indentedCodeColumns = 4
 
-    /// The blocks of `text`, in order. Frontmatter, headings, and thematic breaks are not blocks.
+    /// The blocks of `text`, in order. Frontmatter, thematic breaks and headings without an `^id` are not blocks.
     public static func blocks(in text: String) -> [NoteBlock] {
         let source = text as NSString
         var lines: [(range: NSRange, content: String)] = []
@@ -89,9 +89,14 @@ public enum NoteBlocks {
                 continue
             }
             // A thematic break such as `***`, `---` or `- - -` is not a block either.
-            if MarkdownHeadingSyntax.level(of: line) != nil || MarkdownListSyntax.isThematicBreak(line) {
+            let isHeading = MarkdownHeadingSyntax.level(of: line) != nil
+            if isHeading || MarkdownListSyntax.isThematicBreak(line) {
                 if !startsIndented { isInsideList = false }
-                lineIndex += 1
+                var headingEndIndex = lineIndex
+                if isHeading, let heading = headingWithIdentifier(lines: lines, from: lineIndex, through: &headingEndIndex, source: source) {
+                    blocks.append(heading)
+                }
+                lineIndex = headingEndIndex + 1
                 continue
             }
             var endIndex = lineIndex
@@ -177,6 +182,7 @@ public enum NoteBlocks {
                 }
                 if isSetextHeading {
                     if !startsIndented { isInsideList = false }
+                    if let heading = headingWithIdentifier(lines: lines, from: lineIndex, through: &endIndex, source: source) { blocks.append(heading) }
                     lineIndex = endIndex + 1
                     continue
                 }
@@ -184,7 +190,8 @@ public enum NoteBlocks {
             }
             if kind == .listItem { isInsideList = true } else if !startsIndented { isInsideList = false }
             let itemEndIndex = endIndex
-            var block = finishedBlock(kind, lines: lines, from: lineIndex, through: &endIndex, source: source)
+            let isTextOfListItem = kind != .listItem && isInsideList
+            var block = finishedBlock(kind, isTextOfListItem: isTextOfListItem, lines: lines, from: lineIndex, through: &endIndex, source: source)
             if kind == .listItem, block.identifier != nil {
                 // An embed of the item shows its nested items too, as Obsidian embeds the item with its sub-list.
                 let nestedEndIndex = endOfNestedLines(afterItemEndingAt: itemEndIndex, parentColumns: ListItemContainers.leadingColumns(of: line), in: lines)
@@ -197,8 +204,10 @@ public enum NoteBlocks {
             }
             blocks.append(block)
             // Obsidian's documented form for a whole list: its `^id` on a line of its own,
-            // after a blank line.
-            if kind == .listItem, block.identifier == nil, let identifierLineIndex = identifierLineAfterBlankLines(following: itemEndIndex, in: lines) {
+            // after a blank line. The last item can end with text or a block of its own, and have an `^id` of its own.
+            if kind == .listItem || isTextOfListItem,
+               let identifierLineIndex = identifierLineAfterBlankLines(following: endIndex, in: lines),
+               block.identifier == nil || ListItemContainers.leadingColumns(of: lines[identifierLineIndex].content) == 0 {
                 let firstRange = lines[listStartLineIndex].range, lastRange = lines[itemEndIndex].range
                 let listRange = NSRange(location: firstRange.location, length: NSMaxRange(lastRange) - firstRange.location)
                 let listIdentifier = MarkdownBlockIdentifierSyntax.identifierOnOwnLine(lines[identifierLineIndex].content)
@@ -230,7 +239,9 @@ public enum NoteBlocks {
 
     /// The block spanning the lines from `firstIndex` through `endIndex`, with its `^id`.
     /// `endIndex` moves past an `^id` line that belongs to the block.
-    private static func finishedBlock(_ kind: NoteBlock.Kind, lines: [(range: NSRange, content: String)], from firstIndex: Int, through endIndex: inout Int, source: NSString) -> NoteBlock {
+    /// `isTextOfListItem` says that it stands indented in a list, which an `^id` that is not indented names as a whole.
+    private static func finishedBlock(_ kind: NoteBlock.Kind, isTextOfListItem: Bool = false, lines: [(range: NSRange, content: String)],
+                                      from firstIndex: Int, through endIndex: inout Int, source: NSString) -> NoteBlock {
         let firstRange = lines[firstIndex].range, lastRange = lines[endIndex].range
         var blockRange = NSRange(location: firstRange.location, length: NSMaxRange(lastRange) - firstRange.location)
         var identifier: String?
@@ -246,14 +257,22 @@ public enum NoteBlocks {
             identifier = lineIdentifier
             identifierRange = lines[endIndex + 1].range
             endIndex += 1
-        } else if kind != .paragraph && kind != .listItem, let identifierLineIndex = identifierLineAfterBlankLines(following: endIndex, in: lines) {
+        } else if kind != .listItem, let identifierLineIndex = identifierLineAfterBlankLines(following: endIndex, in: lines),
+                  !isTextOfListItem || ListItemContainers.leadingColumns(of: lines[identifierLineIndex].content) > 0 {
             // Obsidian's documented form for tables, quotes, and callouts: the `^id` on a
-            // line of its own with a blank line before it.
+            // line of its own with a blank line before it. There it names a paragraph, a picture or a heading above it too.
             identifier = MarkdownBlockIdentifierSyntax.identifierOnOwnLine(lines[identifierLineIndex].content)
             identifierRange = lines[identifierLineIndex].range
             endIndex = identifierLineIndex
         }
         return NoteBlock(kind: kind, range: blockRange, text: source.substring(with: blockRange), identifier: identifier, identifierRange: identifierRange)
+    }
+
+    /// The heading of the lines from `firstIndex` through `endIndex`, when an `^id` on a line of its own names it.
+    private static func headingWithIdentifier(lines: [(range: NSRange, content: String)], from firstIndex: Int, through endIndex: inout Int,
+                                              source: NSString) -> NoteBlock? {
+        let heading = finishedBlock(.heading, lines: lines, from: firstIndex, through: &endIndex, source: source)
+        return heading.identifier == nil ? nil : heading
     }
 
     /// The index of an `^id` line that follows `lineIndex` after one or more blank lines.

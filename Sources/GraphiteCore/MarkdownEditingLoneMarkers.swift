@@ -7,8 +7,8 @@
  *              gives it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -112,8 +112,8 @@ extension MarkdownEditing {
         return isWholePhrase(marker, at: NSRange(location: range.location, length: phrase.utf16.count), in: written)
     }
 
-    /// Where a `markerUnit` in `range` is text: not a marker, not escaped already, and not in code, a formula, a link or an
-    /// HTML tag.
+    /// Where a `markerUnit` in `range` is text: not a marker, not escaped already, and not in code, a formula, a link, an
+    /// HTML tag or the marks of a coloured text.
     private static func placesOfLoneMarkers(_ markerUnit: unichar, in range: NSRange, of text: NSString) -> [Int] {
         var otherPlaces = IndexSet()
         for span in MarkdownStyleScanner.spans(in: text, range: range) {
@@ -123,9 +123,12 @@ extension MarkdownEditing {
                 otherPlaces.insert(integersIn: element.location..<NSMaxRange(element))
             case .concealableMarker, .syntaxMarker, .listMarker, .taskMarker, .horizontalRule:
                 otherPlaces.insert(integersIn: span.range.location..<NSMaxRange(span.range))
-            case .heading, .strong, .emphasis, .strikethrough, .highlight, .coloredHighlight, .tag, .quote, .calloutTitle, .subpathSeparator:
+            case .heading, .strong, .emphasis, .strikethrough, .highlight, .coloredHighlight, .tag, .quote, .calloutTitle, .subpathSeparator, .comment:
                 continue
             }
+        }
+        for mark in colorMarkers(onLineOf: range, in: text).map({ mark in withTildesOutside(mark, in: text) }) {
+            otherPlaces.insert(integersIn: mark.location..<NSMaxRange(mark))
         }
         if text.range(of: "<", options: .literal, range: range).location != NSNotFound {
             for tag in htmlTag.matches(in: text as String, range: range).map(\.range) { otherPlaces.insert(integersIn: tag.location..<NSMaxRange(tag)) }
@@ -137,12 +140,24 @@ extension MarkdownEditing {
 
     // MARK: Selections that cut an element
 
-    /// `selection` with each link, embed, code, formula and phrase it cuts taken in whole: markers written between a link's
+    /// `selection` with each link, embed, tag, code, formula and phrase it cuts taken in whole: markers written between a link's
     /// words, or in a phrase that ends before they do, would show and take the link or the phrase apart. A part of a link's
     /// text, and of a phrase's, is no cut. Phrases in the markup of `marker` are left to `joiningMarkupCutByTheSelection`.
+    /// The marks of a coloured text go as `selectionInsideColorMarkers` says, so of a selection of them alone nothing is left.
+    /// For a colour itself, whose markers no style is written with, and a comment, `marker` is `~={`.
     static func selectionTakingCutElements(_ marker: String, in text: NSString, selection: NSRange) -> NSRange {
-        guard selection.length > 0, NSMaxRange(selection) <= text.length, let style = delimitedStyle(of: marker),
+        guard selection.length > 0 else { return selectionInsideColorMarkers(marker, in: text, selection: selection) }
+        let style = delimitedStyle(of: marker)
+        guard NSMaxRange(selection) <= text.length, style != nil || marker == "~={",
               style != .inlineCode, style != .math else { return selection }
+        // Read alone, as `lineAlone` says: in a long note each of the reads below would begin at its first line.
+        let lineRange = text.lineRange(for: selection)
+        if lineRange.length < text.length {
+            guard !isInCodeOrFrontmatter(lineStart: lineRange.location, in: text) else { return selection }
+            let line = text.substring(with: lineRange) as NSString
+            let taken = selectionTakingCutElements(marker, in: line, selection: moved(selection, by: -lineRange.location))
+            return moved(taken, by: lineRange.location)
+        }
         let spans = MarkdownStyleScanner.spans(in: text, range: selection)
         func isOwnMarkup(_ span: MarkdownStyleSpan) -> Bool {
             guard span.style == style || style == .highlight && HighlightColorEditing.isHighlight(span.style),
@@ -159,24 +174,39 @@ extension MarkdownEditing {
             case .link:
                 // Only a Markdown link's text has markup of its own; a wikilink's and an address's do not.
                 let hasMarkup = span.range != whole && text.character(at: whole.location + 1) != unichar(UInt8(ascii: "["))
-                return (whole, hasMarkup ? span.range : nil)
-            case .embed, .inlineCode, .math: return (whole, nil)
-            case .footnote: return (whole, span.range)
+                return hasMarkup ? (whole, span.range) : (withAngleBrackets(whole, in: text), nil)
+            case .embed, .inlineCode, .math, .tag: return (whole, nil)
+            // `^[text]` has markup of its own, the label of `[^label]` has none.
+            case .footnote: return (whole, text.character(at: whole.location) == unichar(UInt8(ascii: "^")) ? span.range : nil)
             case .strong, .emphasis, .strikethrough, .highlight, .coloredHighlight:
                 return ownElements.contains(whole) ? nil : (whole, span.range)
-            case .heading, .syntaxMarker, .concealableMarker, .codeBlock, .tag, .quote, .calloutTitle, .listMarker, .taskMarker, .subpathSeparator,
-                 .frontmatter, .horizontalRule:
+            case .heading, .syntaxMarker, .concealableMarker, .codeBlock, .quote, .calloutTitle, .listMarker, .taskMarker, .subpathSeparator,
+                 .frontmatter, .horizontalRule, .comment:
                 return nil
             }
         }
         // A backslash and the character after it are one: `\` right before a marker would make the marker text.
         let start = isEscaped(selection.location, in: text) ? selection.location - 1 : selection.location
-        var extended = NSRange(location: start, length: endBesideABackslash(of: selection, in: text) - start)
+        let extended = extending(NSRange(location: start, length: endBesideABackslash(of: selection, in: text) - start), overCut: elements)
+        let phrase = withoutLoneMarkerAtItsEnd(marker, in: text, selection: marker == "==" ? withoutColorEmojiAtItsStart(extended, in: text) : extended)
+        return selectionInsideColorMarkers(marker, in: text, selection: phrase)
+    }
+
+    /// An address with the `<` and `>` around it, which make it a link: a marker between them and the address would end it.
+    private static func withAngleBrackets(_ address: NSRange, in text: NSString) -> NSRange {
+        guard address.location > 0, NSMaxRange(address) < text.length, text.character(at: address.location - 1) == unichar(UInt8(ascii: "<")),
+              text.character(at: NSMaxRange(address)) == unichar(UInt8(ascii: ">")) else { return address }
+        return NSRange(location: address.location - 1, length: address.length + 2)
+    }
+
+    /// `selection` with the whole of each element it cuts; an element whose text holds all of the selection is not cut.
+    private static func extending(_ selection: NSRange, overCut elements: [(whole: NSRange, content: NSRange?)]) -> NSRange {
+        var extended = selection
         while let cut = elements.first(where: { element in
             NSIntersectionRange(element.whole, extended).length > 0 && NSIntersectionRange(element.whole, extended) != element.whole
                 && element.content.map { content in NSIntersectionRange(content, extended) != extended } ?? true
         }) { extended = NSUnionRange(extended, cut.whole) }
-        return withoutLoneMarkerAtItsEnd(marker, in: text, selection: marker == "==" ? withoutColorEmojiAtItsStart(extended, in: text) : extended)
+        return extended
     }
 
     /// Where a phrase made of `selection` ends when a backslash stands at that end, which would make the closing marker text:

@@ -7,21 +7,22 @@
  *              Open in New Tab, Open to the Right and Open in New Window, in Live Preview and in the reading view.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
 
 /// The entries of a link's menu, in order.
 enum LinkMenuEntry: CaseIterable {
-    case open, openInNewTab, openToTheRight, openInNewWindow
+    case open, openInNewTab, openOnOtherSide, openInNewWindow
 
-    var title: String {
+    /// `otherSideTitle` is the window's own wording for the other side of its split, which is on the left of a note on the right.
+    func title(otherSideTitle: String) -> String {
         switch self {
         case .open: Self.openTitle
-        case .openInNewTab: VaultEntryAction.openInNewTab.title(otherSideTitle: "")
-        case .openToTheRight: "Open to the Right"
+        case .openInNewTab: VaultEntryAction.openInNewTab.title(otherSideTitle: otherSideTitle)
+        case .openOnOtherSide: VaultEntryAction.openOnOtherSide.title(otherSideTitle: otherSideTitle)
         case .openInNewWindow: "Open in New Window"
         }
     }
@@ -39,7 +40,7 @@ enum LinkMenuEntry: CaseIterable {
         switch self {
         case .open: "arrow.up.forward.square"
         case .openInNewTab: VaultEntryAction.openInNewTab.systemImage
-        case .openToTheRight: VaultEntryAction.openOnOtherSide.systemImage
+        case .openOnOtherSide: VaultEntryAction.openOnOtherSide.systemImage
         case .openInNewWindow: "macwindow.badge.plus"
         }
     }
@@ -49,7 +50,7 @@ enum LinkMenuEntry: CaseIterable {
         switch self {
         case .open: .currentTab
         case .openInNewTab: .newTab
-        case .openToTheRight: .otherGroup
+        case .openOnOtherSide: .otherGroup
         case .openInNewWindow: .newWindow
         }
     }
@@ -60,7 +61,7 @@ enum LinkMenuEntry: CaseIterable {
         allCases.filter { entry in
             switch entry {
             case .open, .openInNewTab: true
-            case .openToTheRight: offersOtherSide
+            case .openOnOtherSide: offersOtherSide
             case .openInNewWindow: offersNewWindow
             }
         }

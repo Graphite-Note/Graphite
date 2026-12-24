@@ -80,7 +80,7 @@ final class MacSeveralSelectionsTests: XCTestCase {
         fixture.window.makeFirstResponder(textView)
         select(["one ", "1. three\n"])
         textView.deleteBackward(nil)
-        XCTAssertEqual(textView.string, "two\n2. four\n3. five\n")
+        XCTAssertEqual(textView.string, "two\n1. four\n2. five\n", "Right under text a list is one only when it starts at 1.")
     }
 
     private let list = "1. one\n2. two\n3. three\n4. four\n5. five\n"
@@ -184,6 +184,8 @@ final class MacSeveralSelectionsTests: XCTestCase {
         fixture.coordinator.noteUndoManager.undo()
         XCTAssertEqual(textView.string, text)
         XCTAssertEqual(textView.selectedRanges, pieces)
+        fixture.session.applyWhileShown(.bold, indentUnit: "\t", tabSize: 4)
+        XCTAssertEqual(textView.string, "**one** two **three**\nfour", "The color panel's choice, too.")
         fixture.coordinator.suspend(fixture.scrollView)
         XCTAssertFalse(fixture.session.runsOnEachSelection(.bold), "No editor is shown.")
     }

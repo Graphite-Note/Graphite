@@ -5,8 +5,8 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 23/12/2026
+ * Version: 0.19
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -217,7 +217,7 @@ extension WorkspaceModel {
         // A link that names no note changes none, above all not one that is called “Untitled”.
         let mode = name == nil && file == nil ? .unique : requestedMode
         do {
-            var path = try placeOfNoteFromLink(name: name, file: file)
+            var path = try await store.pathInFolderAsStored(placeOfNoteFromLink(name: name, file: file))
             // As in Obsidian, a text for an existing note goes to the note a link of that name opens, in any folder.
             if mode != .unique, !isWholePath, try await !store.fileExists(path), let existingPath = try await noteForAddedText(named: file ?? path.name) {
                 path = existingPath
@@ -248,7 +248,7 @@ extension WorkspaceModel {
                 }
                 guard try await makeNoteFromLink(at: path, content: content, opensNote: opensNote, options: options, in: store) else { return }
             }
-            refreshIndex(for: [path])
+            refreshIndex(for: [storedPath(for: path)]) // A link may name a note that is there in other capitals.
             if opensNote { await open(path, placement: options.pane.placement) }
         } catch is CancellationError {
         } catch { errorMessage.report(error) }
@@ -341,11 +341,20 @@ extension WorkspaceModel {
     /// Changes a note's text through its editor when it is open, so it can be undone, and
     /// otherwise in the file if it has not changed since it was read.
     private func replaceText(of path: VaultPath, in store: VaultStore, keepingCopy: Bool, _ change: (String) throws -> String) async throws {
+        #if os(macOS)
+        // Before a window is chosen: a word being composed in another window is text not saved yet too.
+        if store === self.store { for note in openNotesOfEveryWindow(at: path) { note.finishComposing?() } }
+        #endif
         if store === self.store, let session = openNoteTakingChanges(at: path) {
+            // The link can bring Graphite to the front, where the note still has the text from before another device changed it.
+            await session.checkExternalChange()
+            // The link can come while the person types there: the words after it go where they were typing.
+            session.bringWaitingTextIntoNote()
             if keepingCopy, let fileRecovery { _ = try? fileRecovery.takeSnapshot(of: session.text, for: path, minimumInterval: 0) }
-            let changed = try change(session.text)
-            session.apply(MarkdownTextEdit(range: NSRange(location: 0, length: (session.text as NSString).length), replacement: changed,
-                                           selectionAfter: NSRange(location: (changed as NSString).length, length: 0)))
+            let existing = session.text as NSString, changed = try change(session.text) as NSString
+            guard let changedRanges = TextDifference.changedRanges(from: existing, to: changed) else { return }
+            session.apply(MarkdownTextEdit(range: changedRanges.replacedRange, replacement: changed.substring(with: changedRanges.replacementRange),
+                                           selectionAfter: TextDifference.selection(session.selection, from: existing, to: changed, changedAt: changedRanges)))
             try await saveChange(in: session)
             return
         }
@@ -360,6 +369,8 @@ extension WorkspaceModel {
         }
         _ = try await store.save(NoteTextEncoding.encode(try change(existing.text), hasByteOrderMark: existing.hasByteOrderMark), at: path,
                                  expecting: .revision(snapshot.revision))
+        // Another window can show the note: what is typed there next is typed in this text.
+        if store === self.store { await openNotesOfEveryWindow(at: path).first?.takeInWriteMadeByGraphite() }
     }
 }
 

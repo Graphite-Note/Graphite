@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 23/12/2026
+ * Version: 0.13
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -211,11 +211,12 @@ extension WorkspaceModel {
     /// other notes are written only if they did not change since they were read. Notes
     /// that could not be renamed are reported and left as they were. Nothing is renamed while the vault is still being read.
     func renameProperty(_ key: String, to newKey: String) async {
-        await vaultChangesAskedFor.including { await planPropertyRename(key, to: newKey) }
+        guard let store, let index else { return } // The vault it was asked for: another may be open when its turn comes.
+        await vaultChangesAskedFor.including { await vaultChangesInTurn.inTurn { await planPropertyRename(key, to: newKey, in: store, index: index) } }
     }
 
-    private func planPropertyRename(_ key: String, to newKey: String) async {
-        guard let store, let index else { return }
+    private func planPropertyRename(_ key: String, to newKey: String, in store: VaultStore, index: VaultIndex) async {
+        guard self.store === store else { return sayVaultWasLeft(beforeRenaming: key) }
         // Another vault may open meanwhile: this one's folder stays accessible until its last note is written.
         let folderAccess = folderAccess
         defer { withExtendedLifetime(folderAccess) {} }
@@ -253,6 +254,8 @@ extension WorkspaceModel {
                         let renamedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
                         _ = try await store.save(NoteTextEncoding.encode(renamedText, hasByteOrderMark: decoded.hasByteOrderMark), at: path,
                                                  expecting: .revision(snapshot.revision))
+                        // One opened since, whose tab read it before, goes on with the new name.
+                        if self.store === store { await openNotesOfEveryWindow(at: path).first?.takeInWriteMadeByGraphite() }
                     }
                     renamedPaths.append(path)
                 } catch {
@@ -286,17 +289,22 @@ extension WorkspaceModel {
         // The notes are found through the index: one it has not read would keep the old name, and nobody would hear of it.
         let isIndexComplete = await isIndexCompleteAfterRunningScan()
         guard self.store === store else {
-            errorMessage = "“\(key)” was not renamed, because its vault is no longer open here."
+            sayVaultWasLeft(beforeRenaming: key)
             return nil
         }
         guard isIndexComplete else {
             errorMessage = "Graphite is still reading the vault, so “\(key)” cannot be renamed in every note yet. Try again when reading has finished."
             return nil
         }
+        await vaultChangesInTurn.indexRefreshFollowingMoves?.value // Notes just moved would be looked for at their old places.
         // It reads a saved note a moment later, which is too late for a property just typed.
         let openNotePaths = openNotesOfEveryWindow(in: store)
         if !openNotePaths.isEmpty { try await index.refresh(paths: openNotePaths, root: store.root) }
         return try await index.paths(withPropertyKey: key)
+    }
+
+    private func sayVaultWasLeft(beforeRenaming key: String) {
+        errorMessage = "“\(key)” was not renamed, because its vault is no longer open here."
     }
 
     /// The notes of the vault open in any window.

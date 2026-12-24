@@ -6,8 +6,8 @@
  *              Markdown of each run of parts.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/10/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -20,6 +20,13 @@ final class MarkdownSectionUnitsTests: XCTestCase {
         XCTAssertEqual(units.unitCount, 3)
         XCTAssertEqual(units.markdown(forUnits: 0..<1), "- One\n  - Nested")
         XCTAssertEqual(units.markdown(forUnits: 1..<3), "- Two\n- Three\n  continued")
+    }
+
+    func testAnItemWithItemsNestedInItCanBeDividedFurther() throws {
+        let units = try XCTUnwrap(MarkdownSectionUnits.units(of: "- One\n  - Nested\n- Two\n- Three\n  continued"))
+        XCTAssertEqual((0..<4).map(units.holdsNestedItems(atUnit:)), [true, false, false, false])
+        let code = try XCTUnwrap(MarkdownSectionUnits.units(of: "```\n- a\n- b\n```"))
+        XCTAssertFalse(code.holdsNestedItems(atUnit: 0))
     }
 
     func testARunInsideAnOrderedListCountsOnFromTheRunBefore() throws {

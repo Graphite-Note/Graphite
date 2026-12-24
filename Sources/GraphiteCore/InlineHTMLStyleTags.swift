@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 23/12/2026
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -17,7 +17,7 @@ import Foundation
 /// draws them. A blank line closes every tag, as each paragraph is drawn on its own. A block
 /// tag alone on a line before a blank line is a wrapper around the blocks after it, which
 /// Obsidian draws as a section of its own; a block tag that opens an HTML block over several
-/// lines stays as written, its closing tag too. Tags in code and in HTML comments are text.
+/// lines stays as written, its closing tag too. Tags in code, in HTML comments and after a backslash are text.
 /// The reading view replaces the tags (`ReadingInlineHTML`); Live Preview's editor sizes and
 /// colours the text and hides the tags while the cursor is away (`MarkdownTextStyler`).
 public struct InlineHTMLStyleTags: Equatable, Sendable {
@@ -106,6 +106,7 @@ public struct InlineHTMLStyleTags: Equatable, Sendable {
             for match in matches {
                 if containsBlankLine(in: text, from: previousEnd, to: match.range.location) { pairing.closeAll() }
                 previousEnd = NSMaxRange(match.range)
+                if MarkdownLinkSyntax.isEscaped(match.range.location, in: text) { continue }
                 if match.range(at: 1).location != NSNotFound {
                     let attributes = match.range(at: 2).location == NSNotFound ? "" : text.substring(with: match.range(at: 2))
                     pairing.open(text.substring(with: match.range(at: 1)).lowercased(), attributes: attributes, at: match.range)
@@ -133,7 +134,7 @@ public struct InlineHTMLStyleTags: Equatable, Sendable {
     }
 
     /// Whether a line with only spaces and tabs lies between `start` and `end`.
-    private static func containsBlankLine(in text: NSString, from start: Int, to end: Int) -> Bool {
+    static func containsBlankLine(in text: NSString, from start: Int, to end: Int) -> Bool {
         var lineHasText = true
         for offset in start..<max(start, end) {
             switch text.character(at: offset) {

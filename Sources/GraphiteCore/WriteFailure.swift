@@ -40,3 +40,18 @@ enum WriteFailure {
         }
     }
 }
+
+extension VaultStore {
+    /// What a failed save at `path` is told as. With the folder of an open file deleted or renamed elsewhere, the file is
+    /// gone as when it alone was deleted: a conflict, whose edits can be kept in a copy. The system's own words name the
+    /// staged file, which nobody has seen. With the whole vault away, thrown out or on a disk taken out, the file is no conflict:
+    /// it may come back with the vault, and until then the saves are tried again.
+    nonisolated func saveFailure(_ error: any Error, at path: VaultPath, expecting: WriteExpectation) -> any Error {
+        guard (try? isThere(.root)) != false else { // One that cannot be looked for is not called gone.
+            return error is GraphiteError ? error : VaultFolderProblem.isGoneForSaving(fileName: path.name)
+        }
+        guard (try? isThere(path.parent)) == false else { return error } // As above: the failure stays as it is.
+        if case .revision = expecting { return GraphiteError.conflict }
+        return VaultFolderProblem.innerFolderIsGoneForSaving(file: path)
+    }
+}

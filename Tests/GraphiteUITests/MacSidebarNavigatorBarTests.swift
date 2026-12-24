@@ -3,11 +3,11 @@
  * ---------------------------------------
  * Layer: Tests
  * Description: The Mac sidebar's top: the panels are a navigator bar of plain icons, not a segmented control, its row is a
- *              Mac control's height, and the filter field under it starts and ends where the row does.
+ *              Mac control's height, and the filter field under it starts and ends where the row does. The inspector's links are rows, not push buttons.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -78,6 +78,47 @@ final class MacSidebarNavigatorBarTests: XCTestCase {
         }
         XCTAssertTrue(Self.descendants(of: content).allSatisfy { view in !(view is NSSegmentedControl) },
                       "The inspector's panels are plain icons, not a segmented control wider than the inspector.")
+    }
+
+    /// Each outgoing link was a grey push button as wide as its words, its name cut after a line.
+    func testAnOutgoingLinkIsARowAndNotAPushButton() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacInspectorOutgoingLinks", for: self).root
+        try Data("[[Another note]]\n".utf8).write(to: vault.appendingPathComponent("Note.md"))
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let workspace = device.makeWorkspace()
+        workspace.sidePanels.inspectorPanel = .outgoingLinks
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Note.md"), placement: .currentTab)
+        let session = try XCTUnwrap(workspace.markdownSession)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        let content = NSHostingView(rootView: NoteLinksInspector(session: session, workspace: workspace).environment(\.accent, .blue))
+        window.contentView = content
+        addTeardownBlock { @MainActor in window.contentView = nil; window.close() }
+        var picture: (dark: Int, paleGrey: Int) = (0, 0)
+        try await waitUntil("the link is drawn below the row of panels and the section's title") {
+            window.layoutIfNeeded()
+            picture = try Self.pixelCounts(in: content, belowTop: 60)
+            return picture.dark > 50
+        }
+        XCTAssertLessThan(picture.paleGrey, 600, "Only the letters' edges are grey; a push button's fill is thousands of pixels.")
+    }
+
+    /// How many pixels below the first `belowTop` points are as dark as letters, and how many are a button's pale grey.
+    private static func pixelCounts(in view: NSView, belowTop: CGFloat) throws -> (dark: Int, paleGrey: Int) {
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsHigh) / view.bounds.height
+        var counts = (dark: 0, paleGrey: 0)
+        for row in Int(belowTop * scale)..<bitmap.pixelsHigh {
+            for column in 0..<bitmap.pixelsWide {
+                guard let color = bitmap.colorAt(x: column, y: row)?.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { continue }
+                if color.brightnessComponent < 0.4 { counts.dark += 1 }
+                if (0.85...0.97).contains(color.brightnessComponent) { counts.paleGrey += 1 }
+            }
+        }
+        return counts
     }
 
     private static func filterField(in view: NSView) -> NSTextField? {

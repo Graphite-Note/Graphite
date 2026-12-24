@@ -6,8 +6,8 @@
  *              tap, with a table's summary under each column and a limit typed as a number. Saved at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -77,11 +77,17 @@ struct BaseColumnsSheet: View {
             } label: {
                 Label("Add Column", systemImage: "plus.circle.fill")
             }
+            BaseListExplanation(text: Self.columnsExplanation, place: .row)
         } header: {
             Text(isTable ? "Columns" : "Shown on Each Note")
         } footer: {
-            Text("Touch and hold to drag into order, swipe to hide, tap a name to rename it in every view.").explanatoryFooterText()
+            BaseListExplanation(text: Self.columnsExplanation, place: .footer)
         }
+    }
+
+    private static var columnsExplanation: String {
+        SettingsDevice.current == .mac ? "Drag into order, right-click to hide, click a name to rename it in every view."
+            : "Touch and hold to drag into order, swipe to hide, tap a name to rename it in every view."
     }
 
     private func readView() {

@@ -5,8 +5,8 @@
  * Description: Rewrites the links in a note's text when the files they reach move, in the style they were written in.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -573,9 +573,20 @@ public enum LinkRewriter {
     }
 
     /// Whether a Wikilink can hold this path. `[[photo #2.png]]` means the heading `2.png` of
-    /// `photo `, and no escape exists for it, in Graphite or in Obsidian.
+    /// `photo `, and no escape exists for it, in Graphite or in Obsidian. Two backticks make code of what is between them:
+    /// ``[[the `map` call]]`` is no link here, nor are two links to a name with one.
     public static func canBeWrittenInWikilink(_ pathPart: String) -> Bool {
-        pathPart.rangeOfCharacter(from: FileNameRules.linkBreakingCharacters) == nil
+        pathPart.rangeOfCharacter(from: FileNameRules.linkBreakingCharacters) == nil && !pathPart.contains("`")
+    }
+
+    /// Whether a link can hold this name of a file: a Wikilink, or for its backticks alone a Markdown link, which encodes them.
+    public static func canBeLinked(_ name: String) -> Bool {
+        canBeWrittenInWikilink(name.replacingOccurrences(of: "`", with: ""))
+    }
+
+    /// A file's name as the text of a Markdown link: a backtick in it would open code with the next one of the paragraph.
+    public static func linkText(forName name: String) -> String {
+        name.replacingOccurrences(of: "`", with: "\\`")
     }
 
     /// The link's text with its path replaced; its `!`, `#subpath`, alias, label and title

@@ -24,19 +24,24 @@ enum DateFormatExplanation {
 /// Where a page's draft of a vault's settings came from. A page that kept the draft it opened with wrote one vault's
 /// settings into another when the window in front, or its vault, changed under the Mac's Settings window, and wrote over
 /// what Obsidian had changed meanwhile.
-struct SettingsDraftSource<VaultSettings: Equatable> {
-    private var stored: VaultSettings?
+struct SettingsDraftSource<VaultSettings: SettingsCarryingChanges> {
+    /// The vault's settings as last taken, which the draft was typed over.
+    private(set) var stored: VaultSettings?
     private(set) var vaultStore: VaultStore?
     /// Keeps that vault's folder open to Graphite, so a change can still be saved into it once the window has left it.
     private(set) var folderAccess: FolderAccess?
 
-    /// Takes the vault's settings into `draft`, unless the person changed the draft of this same vault. A change made for
-    /// the vault shown before is saved first, into `vaultStore(ofChangeIn:)`.
+    /// Takes the vault's settings into `draft`, but for those the person changed in the draft of this same vault. A change
+    /// made for the vault shown before is saved first, into `vaultStore(ofChangeIn:)`.
     /// - Parameter isSameChoice: Whether a draft written differently says what the vault's settings say, so nothing is left
     ///   to save in it.
     mutating func refresh(_ draft: inout VaultSettings, from vaultsSettings: VaultSettings, of vaultStore: VaultStore?, folderAccess: FolderAccess? = nil,
                           isSameChoice: (VaultSettings, VaultSettings) -> Bool = { draft, vaultsSettings in draft == vaultsSettings }) {
-        if stored == nil || draft == stored || vaultStore !== self.vaultStore || isSameChoice(draft, vaultsSettings) { draft = vaultsSettings }
+        if let stored, vaultStore === self.vaultStore, !isSameChoice(draft, vaultsSettings) {
+            draft = draft.carryingChanges(since: stored, onto: vaultsSettings)
+        } else {
+            draft = vaultsSettings
+        }
         stored = vaultsSettings
         self.vaultStore = vaultStore
         self.folderAccess = folderAccess
@@ -131,17 +136,16 @@ struct TemplatesSettingsPage: View {
 
     private func refreshDraft() {
         if workspace.store !== source.vaultStore { save() }
-        source.refresh(&draft, from: workspace.templateSettings, of: workspace.store, folderAccess: workspace.folderAccess)
+        source.refresh(&draft, from: workspace.templateSettings, of: workspace.store, folderAccess: workspace.folderAccess) { draft, vaultsSettings in
+            draft.asWritten == vaultsSettings
+        }
     }
 
     private func save() {
-        guard let vaultStore = source.vaultStore(ofChangeIn: draft) else { return }
-        var settings = draft
-        settings.folder = settings.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-        if settings.dateFormat.trimmingCharacters(in: .whitespaces).isEmpty { settings.dateFormat = MomentDateFormat.defaultDateFormat }
-        if settings.timeFormat.trimmingCharacters(in: .whitespaces).isEmpty { settings.timeFormat = MomentDateFormat.defaultTimeFormat }
+        guard let vaultStore = source.vaultStore(ofChangeIn: draft), let settingsBefore = source.stored else { return }
+        let settings = draft.asWritten
         let write = Task { [folderAccess = source.folderAccess] in
-            await workspace.updateTemplateSettings(settings, in: vaultStore)
+            await workspace.updateTemplateSettings(settings, in: vaultStore, changedFrom: settingsBefore)
             withExtendedLifetime(folderAccess) {}
         }
         workspace.typedSettings.isBeingWritten(by: write)
@@ -222,13 +226,10 @@ struct DailyNotesSettingsPage: View {
     }
 
     private func save() {
-        guard let vaultStore = source.vaultStore(ofChangeIn: draft) else { return }
-        var settings = draft
-        if settings.format.trimmingCharacters(in: .whitespaces).isEmpty { settings.format = MomentDateFormat.defaultDateFormat }
-        settings.folder = settings.folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-        settings.template = settings.template.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        guard let vaultStore = source.vaultStore(ofChangeIn: draft), let settingsBefore = source.stored else { return }
+        let settings = draft.asWritten
         let write = Task { [folderAccess = source.folderAccess] in
-            await workspace.updateDailyNoteSettings(settings, in: vaultStore)
+            await workspace.updateDailyNoteSettings(settings, in: vaultStore, changedFrom: settingsBefore)
             // `daily` typed for the vault's `Daily` changes nothing the page would hear of, and would stay a change to save.
             if vaultStore === workspace.store { refreshDraft() }
             withExtendedLifetime(folderAccess) {}

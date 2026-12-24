@@ -5,7 +5,7 @@
  * Description: Fenced code in the editor: each block drawn as one box, its tokens colored, and quoted code inside its quote's bars.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 23/12/2026
  */
 
@@ -106,14 +106,15 @@ extension MarkdownTextStyler {
         }
     }
 
-    /// The unquoted fenced code block whose lines, fences included, `selection` starts or
-    /// ends on. Prose lines are answered from their first character and the block context,
-    /// without scanning them.
-    func fencedCodeBlock(touchedBy selection: NSRange, in textStorage: NSTextStorage, source: NSString,
-                         blockContextCheckpoints: MarkdownBlockContextCheckpoints?) -> FencedCodeBlock? {
-        guard textStorage.length == source.length else { return nil }
+    /// The unquoted fenced code blocks whose lines, fences included, `selection` starts and
+    /// ends on, two when it reaches from one block into another. Prose lines are answered from
+    /// their first character and the block context, without scanning them.
+    func fencedCodeBlocks(touchedBy selection: NSRange, in textStorage: NSTextStorage, source: NSString,
+                          blockContextCheckpoints: MarkdownBlockContextCheckpoints?) -> [FencedCodeBlock] {
+        guard textStorage.length == source.length else { return [] }
+        var blocks: [FencedCodeBlock] = []
         let space = UInt16(UInt8(ascii: " ")), fenceCharacters: Set<UInt16> = [UInt16(UInt8(ascii: "`")), UInt16(UInt8(ascii: "~"))]
-        for location in Set([selection.location, NSMaxRange(selection)]) where location <= source.length {
+        for location in selection.length > 0 ? [selection.location, NSMaxRange(selection)] : [selection.location] where location <= source.length {
             let lineRange = source.lineRange(for: NSRange(location: location, length: 0))
             var firstVisible = lineRange.location
             while firstVisible < NSMaxRange(lineRange), source.character(at: firstVisible) == space { firstVisible += 1 }
@@ -126,9 +127,9 @@ extension MarkdownTextStyler {
             let spans = blockContextCheckpoints?.spans(in: textStorage, source: source, range: lineStart) ?? MarkdownStyleScanner.spans(in: source, range: lineStart)
             let block = spans.first { span in span.fencedCodeBlock != nil && span.range.location >= lineRange.location && span.range.location <= NSMaxRange(lineRange) }?
                 .fencedCodeBlock
-            if let block, block.quoteDepth == 0 { return block }
+            if let block, block.quoteDepth == 0, blocks.last?.codeStart != block.codeStart { blocks.append(block) }
         }
-        return nil
+        return blocks
     }
 
     /// A code block's opening fence's line and its closing one's, when it has one.
@@ -175,8 +176,8 @@ extension MarkdownTextStyler {
     func drawCodeBlocksAsBoxes(in spans: [MarkdownStyleSpan], to textStorage: NSTextStorage, source: NSString, revealedMarkup: RevealedMarkup?,
                                fonts: MarkdownStyleFonts, blockContextCheckpoints: MarkdownBlockContextCheckpoints?) {
         let styles = codeBoxStyles(codeFont: fonts.codeFont)
-        /// The block whose fences show, found once, when a fence is styled.
-        var codeBlockShowingFences: FencedCodeBlock??
+        /// Where the code of the blocks whose fences show starts, found once, when a fence is styled.
+        var codeStartsShowingFences: [Int]?
         for span in spans {
             if let block = span.fencedCodeBlock, block.quoteDepth > 0, span.style == .codeBlock {
                 drawQuoteBars(ofQuotedCodeLine: span, quoteDepth: block.quoteDepth, in: textStorage, source: source, baseFont: fonts.baseFont)
@@ -189,12 +190,12 @@ extension MarkdownTextStyler {
             let isFence = span.style == .syntaxMarker
             var showsFence = true
             if isFence, configuration.mode == .livePreview {
-                if codeBlockShowingFences == nil {
-                    codeBlockShowingFences = .some(revealedMarkup.flatMap { markup in
-                        fencedCodeBlock(touchedBy: markup.selection, in: textStorage, source: source, blockContextCheckpoints: blockContextCheckpoints)
-                    })
-                }
-                showsFence = codeBlockShowingFences??.codeStart == block.codeStart
+                let codeStarts = codeStartsShowingFences ?? revealedMarkup.map { markup in
+                    fencedCodeBlocks(touchedBy: markup.selection, in: textStorage, source: source, blockContextCheckpoints: blockContextCheckpoints)
+                        .map(\.codeStart)
+                } ?? []
+                codeStartsShowingFences = codeStarts
+                showsFence = codeStarts.contains(block.codeStart)
             }
             let line = CodeBoxLine(span: span, block: block, lineRange: lineRange, isFence: isFence,
                                    isOpening: isFence && span.range.location < block.codeStart, showsFence: showsFence)
@@ -219,6 +220,17 @@ extension MarkdownTextStyler {
             return
         }
         replace(markersRange, with: .quoteBar, in: textStorage, baseFont: baseFont)
+        indentWrappedLines(ofQuotedCodeLine: lineRange, in: textStorage, source: source)
+    }
+
+    /// The lines a long line of quoted code wraps onto start under its code, clear of the bars. Text has its indent from
+    /// `WrappedLineIndentation`, which leaves code alone.
+    private func indentWrappedLines(ofQuotedCodeLine lineRange: NSRange, in textStorage: NSTextStorage, source: NSString) {
+        let prefix = NSRange(location: lineRange.location, length: WrappedLineIndentation.prefixLength(ofLine: lineRange, in: source))
+        guard let paragraphStyle = (textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle)?
+            .mutableCopy() as? NSMutableParagraphStyle else { return }
+        paragraphStyle.headIndent = textStorage.attributedSubstring(from: prefix).size().width
+        textStorage.addAttribute(.paragraphStyle, value: paragraphStyle, range: lineRange)
     }
 
     private func codeBoxStyles(codeFont: PlatformFont) -> CodeBoxStyles {
@@ -230,6 +242,7 @@ extension MarkdownTextStyler {
             style.firstLineHeadIndent = padding
             style.headIndent = padding
             style.tailIndent = -padding
+            style.defaultTabInterval = Self.tabInterval
             style.paragraphSpacing = 0
             style.paragraphSpacingBefore = 0
             if let fixedHeight {
@@ -282,14 +295,19 @@ extension MarkdownTextStyler {
     /// restyling, which changes what the scanner's checkpoints say about the text.
     func fenceLinesOfCodeBlocksTouched(by previousMarkup: RevealedMarkup?, and revealedMarkup: RevealedMarkup?, in textStorage: NSTextStorage,
                                        source: NSString, blockContextCheckpoints: MarkdownBlockContextCheckpoints?) -> [NSRange] {
-        let previousCodeBlock = previousMarkup.flatMap { markup in
-            fencedCodeBlock(touchedBy: markup.selection, in: textStorage, source: source, blockContextCheckpoints: blockContextCheckpoints)
+        func blocksTouched(by markup: RevealedMarkup?) -> [FencedCodeBlock] {
+            guard let markup else { return [] }
+            return fencedCodeBlocks(touchedBy: markup.selection, in: textStorage, source: source, blockContextCheckpoints: blockContextCheckpoints)
         }
-        let codeBlock = revealedMarkup.flatMap { markup in
-            fencedCodeBlock(touchedBy: markup.selection, in: textStorage, source: source, blockContextCheckpoints: blockContextCheckpoints)
-        }
-        guard previousCodeBlock?.codeStart != codeBlock?.codeStart else { return [] }
-        return [previousCodeBlock, codeBlock].compactMap { block in block }.flatMap { block in Self.fenceLineRanges(of: block, in: source) }
+        return Self.blocksInOnlyOne(of: blocksTouched(by: previousMarkup), blocksTouched(by: revealedMarkup))
+            .flatMap { block in Self.fenceLineRanges(of: block, in: source) }
+    }
+
+    /// The code blocks of one list that the other has not: those whose fences appear or go.
+    static func blocksInOnlyOne(of previousBlocks: [FencedCodeBlock], _ blocks: [FencedCodeBlock]) -> [FencedCodeBlock] {
+        let previousCodeStarts = previousBlocks.map(\.codeStart), codeStarts = blocks.map(\.codeStart)
+        return previousBlocks.filter { block in !codeStarts.contains(block.codeStart) }
+            + blocks.filter { block in !previousCodeStarts.contains(block.codeStart) }
     }
 
     /// Where a code line's indentation guides go, counted from the line's start: at the

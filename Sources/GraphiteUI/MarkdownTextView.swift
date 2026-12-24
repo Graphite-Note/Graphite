@@ -6,7 +6,7 @@
  *              MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.13
+ * Version: 0.14
  * Date: 24/12/2026
  */
 
@@ -60,6 +60,8 @@ final class MarkdownTextView: UITextView {
             updateInlineTitleView()
         }
     }
+    /// The vault's "Right-to-left": a title without a letter starts from the right.
+    var runsFromRightToLeft = false { didSet { if runsFromRightToLeft != oldValue { updateInlineTitleView() } } }
     /// Makes the inline title a field that renames the note (the phone's Live Preview and Source mode); nil keeps a label.
     var inlineTitleRenaming: InlineTitleRenaming? { didSet { inlineTitleRenamingDidChange(hadRenaming: oldValue != nil) } }
     /// Return in the editable title: the cursor goes to the start of the note's text.

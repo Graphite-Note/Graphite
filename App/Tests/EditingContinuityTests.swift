@@ -588,11 +588,11 @@ final class EditingContinuityTests: XCTestCase {
         workspace.preferences.chosenAccentHex = nil
         try writeAppearance(##"{"accentColor": "#2E8B57"}"##)
         await workspace.reloadVaultAppearance()
-        XCTAssertEqual(workspace.preferences.accentHex, "#2e8b57")
+        XCTAssertEqual(workspace.accentHex, "#2e8b57")
         workspace.preferences.chosenAccentHex = "#e93147"
-        XCTAssertEqual(workspace.preferences.accentHex, "#e93147", "A choice made in Graphite wins.")
+        XCTAssertEqual(workspace.accentHex, "#e93147", "A choice made in Graphite wins.")
         workspace.preferences.chosenAccentHex = nil
-        XCTAssertEqual(workspace.preferences.accentHex, "#2e8b57", "Forgetting it returns to the vault's accent.")
+        XCTAssertEqual(workspace.accentHex, "#2e8b57", "Forgetting it returns to the vault's accent.")
     }
 
     // MARK: The vault's Obsidian theme in notes (theme Phase 1)

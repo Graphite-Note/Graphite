@@ -5,8 +5,8 @@
  * Description: What folds in a note: heading sections and list items, and how their regions follow typing.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -34,7 +34,7 @@ public struct FoldableRegion: Equatable, Sendable {
 
 public enum NoteFolding {
     /// The regions that fold in `text`. A heading or list item with nothing under it does
-    /// not fold. Headings in code blocks and frontmatter are not headings.
+    /// not fold. Headings in code blocks and frontmatter are not headings, and neither is a formula's line above a `=`.
     public static func regions(in text: String) -> [FoldableRegion] {
         let source = text as NSString
         var lines: [(range: NSRange, contentsEnd: Int, content: String, isCode: Bool)] = []
@@ -48,6 +48,8 @@ public enum NoteFolding {
             lines.append((NSRange(location: location, length: lineEnd - location), contentsEnd, content, isCode))
             location = lineEnd
         }
+        // Asked of the whole note once: this runs as the person types, and most notes have no formula.
+        if ASCIIMarkerSearch.contains("$$", inLine: text) { markFormulasAsCode(in: &lines) }
         var regions: [FoldableRegion] = []
         var occurrences: [String: Int] = [:]
         func key(_ base: String) -> String {
@@ -228,6 +230,10 @@ public enum NoteFolding {
                   ListItemContainers.LineStart(of: lineBefore).listItemContentColumn == ListItemContainers.LineStart(of: lineAfter).listItemContentColumn
             else { return nil }
         }
+        // A `$$` that opens or closes a formula changes which lines after it are text.
+        guard ![lineBefore, lineAfter].contains(where: { line in
+            ASCIIMarkerSearch.contains("$$", inLine: line) && (DisplayMathLines.closesOpenBlock(line) || DisplayMathLines.opensBlockAtLineStart(line))
+        }) else { return nil }
         // A line that underlines the one above it (`===`), or is underlined by the one below,
         // is part of a setext heading, so editing it can change a region or its key.
         func nextLineText(_ text: NSString, after range: NSRange) -> String? {
@@ -362,6 +368,21 @@ public enum NoteFolding {
     }
 
     // MARK: Private
+
+    /// Takes the lines of a closed `$$` formula for code: they hold no heading and no list item. A `#` line stays a heading:
+    /// no formula has one, and two `$$` that only just met hold the note between them.
+    private static func markFormulasAsCode(in lines: inout [(range: NSRange, contentsEnd: Int, content: String, isCode: Bool)]) {
+        let mathLines = DisplayMathLines(lines.map(\.content))
+        var index = 0
+        while index < lines.count {
+            defer { index += 1 }
+            guard !lines[index].isCode, let closingIndex = mathLines.closingLineIndex(ofBlockOpenedAt: index) else { continue }
+            for formulaIndex in (index + 1)...closingIndex where headingLevel(ofLine: lines[formulaIndex].content) == nil {
+                lines[formulaIndex].isCode = true
+            }
+            index = closingIndex
+        }
+    }
 
     private static func region(kind: FoldableRegion.Kind, header: (range: NSRange, contentsEnd: Int, content: String, isCode: Bool),
                                last: (range: NSRange, contentsEnd: Int, content: String, isCode: Bool), hasBody: Bool, key: String) -> FoldableRegion? {

@@ -101,7 +101,7 @@ final class SidebarAndTitleBarHostedTests: SettingsHostedTestCase {
     }
 
     /// On the Mac a branch around the inspector kept a hidden sidebar from coming back (2026-12-24); the iPad has that
-    /// branch (`NoteLinksInspectorColumn`).
+    /// branch (`InspectorBesideNotes`).
     func testASidebarPutAwayComesBackAndStays() async throws {
         guard !isPhone else { return }
         let workspace = try await openNote("Week 1")

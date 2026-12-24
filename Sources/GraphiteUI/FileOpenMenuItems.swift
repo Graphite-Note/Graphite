@@ -7,8 +7,8 @@
  *              link listed in the links panel: where to open it and Copy Link.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -62,11 +62,15 @@ struct NoteLinkMenuItems: View {
 }
 
 extension WorkspaceModel {
-    func listedFileMenuActions(for path: VaultPath) -> ListedFileMenuActions {
+    /// - Parameter tabID: The tab the file is listed in, as on a canvas, which its other side is of; nil for a list beside the tabs.
+    func listedFileMenuActions(for path: VaultPath, fromTab tabID: UUID? = nil) -> ListedFileMenuActions {
         let isBookmarked = isBookmarked(path)
         return ListedFileMenuActions(
-            open: { [weak self] placement in Task { await self?.open(path, placement: placement) } },
-            otherSideTitle: otherSideTitleIfOffered,
+            open: { [weak self] placement in
+                if let tabID { self?.activateTab(tabID) }
+                Task { await self?.open(path, placement: placement) }
+            },
+            otherSideTitle: offersOtherSide ? tabID.map(otherSideTitle(fromTab:)) ?? openOnOtherSideTitle : nil,
             revealInSidebar: { [weak self] in self?.revealInSidebar(path) },
             copyURL: { [weak self] in if let self { Pasteboard.copy(openingLink(to: path)) } },
             bookmark: preferences.isEnabled(.bookmarks) ? (isBookmarked, { [weak self] in Task { await self?.toggleBookmark(path) } }) : nil)

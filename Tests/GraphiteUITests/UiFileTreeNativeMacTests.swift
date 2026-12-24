@@ -7,8 +7,8 @@
  *              Reveal in Finder included, and a cut-off name in full on hover.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.9
- * Date: 07/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -269,6 +269,23 @@ final class UiFileTreeNativeMacTests: XCTestCase {
         for title in ["New Note", "Reveal in Finder"] {
             XCTAssertTrue(folderTitles.contains(title), "\(title) in \(folderTitles)")
         }
+    }
+
+    /// The space below the last row stands for the vault's own folder.
+    func testTheSpaceBelowTheRowsHasAMenuThatMakesItemsInTheVaultsFolder() async throws {
+        let workspace = try makeWorkspace(files: ["Inbox.md"])
+        await workspace.refreshDirectory()
+        let outlineView = try await showSidebar(of: workspace)
+        try await waitUntil { outlineView.numberOfRows == 1 }
+        let window = try XCTUnwrap(outlineView.window), rowFrame = outlineView.rect(ofRow: 0)
+        let place = outlineView.convert(CGPoint(x: rowFrame.midX, y: rowFrame.maxY + 40), to: nil)
+        let rightClick = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: place, modifierFlags: [], timestamp: 0,
+                                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let menu = try XCTUnwrap(outlineView.menu(for: rightClick))
+        menu.update()
+        XCTAssertEqual(menu.items.map(\.title), ["New Note", "New Notebook", "New Base", "New Canvas", "New Folder"])
+        menu.performActionForItem(at: 4)
+        try await waitUntil("a row in which the new folder is named") { outlineView.numberOfRows == 2 }
     }
 
     // MARK: Helpers

@@ -97,6 +97,9 @@ extension MarkdownEditing {
         guard markerLength == 1 || !holdsMarker(marker, in: content) else { return nil }
         let isAnotherPhrasesMarker = markedPhrases(marker, in: text, range: text.lineRange(for: selection)).contains { phrase in
             NSMaxRange(phrase.range) == selection.location || phrase.range.location == selectionEnd
+        } || markerLength == 1 && markedPhrases(marker + marker, in: text, range: text.lineRange(for: selection)).contains { phrase in
+            // In `**one *two* three**` the asterisks after "two* three" are the bold phrase's.
+            phrase.contentRange.location == selection.location || NSMaxRange(phrase.contentRange) == selectionEnd
         }
         guard !isAnotherPhrasesMarker else { return nil }
         return MarkdownTextEdit(range: outer, replacement: content, selectionAfter: NSRange(location: outer.location, length: selection.length))

@@ -6,7 +6,7 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 23/12/2026
  */
 
@@ -132,6 +132,8 @@ extension WorkspaceModel {
             await setPlace(previousPlace, ofNoteAt: path)
         case .newNote(let path):
             await takeBackNewNote(at: path)
+        case .bookmarkGroupRemoval(let group, let place):
+            await updateBookmarks { bookmarks in bookmarks.putBack(group, at: place) }
         }
         return []
     }

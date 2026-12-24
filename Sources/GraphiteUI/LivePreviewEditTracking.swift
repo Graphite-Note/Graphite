@@ -5,7 +5,7 @@
  * Description: What Live Preview must restyle and scan again after an edit, and moving blocks past it.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.23
+ * Version: 0.24
  * Date: 23/12/2026
  */
 
@@ -294,6 +294,11 @@ final class LivePreviewTextState {
 
     /// Whether an edit is waiting to be restyled.
     var hasUnstyledEdit: Bool { unstyledEdit != nil }
+    /// Where the edits waiting to be restyled changed the text, once it is taken in. The text storage can report more: in a
+    /// long note an Undo as the whole paragraph, whose words are the same but for the ones typed.
+    var rangeOfUnstyledEdit: NSRange? {
+        unstyledEdit.map { edit in edit.combinedEdit.narrowed(before: edit.sourceBeforeEdit, after: source).editedRange }
+    }
 
     /// Records a character edit reported by the text storage. `revealedRange` is the range
     /// the current styling shows as source. Returns true for the first edit since the
@@ -422,8 +427,12 @@ struct UnstyledEdit {
             let extendedRange = Self.extended(restyledRange, toBlocks: candidateBlocks)
             if !ranges.contains(where: { range in NSIntersectionRange(range, extendedRange) == extendedRange }) { ranges.append(extendedRange) }
         }
-        let documentRange = NSRange(location: 0, length: source.length)
-        return .ranges(ranges.map { range in NSIntersectionRange(range, documentRange) })
+        // Not `NSIntersectionRange`: for the empty line at the note's end it answers the note's start, and the line above, a
+        // heading until the `=` under it was deleted, stayed one.
+        return .ranges(ranges.map { range in
+            let location = min(range.location, source.length)
+            return NSRange(location: location, length: min(range.length, source.length - location))
+        })
     }
 
     /// `range` grown to every block it touches, and to the blocks those touch in turn.

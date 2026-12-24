@@ -7,8 +7,8 @@
  *              meanwhile is left alone (HUNT-093).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/11/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -18,7 +18,7 @@ import GraphiteTestSupport
 
 /// Holds a coordinated move of a file until told to let go, as a file provider that does not answer does.
 /// The lock synchronizes the presenter's queue with the test.
-private final class FileHoldingPresenter: NSObject, NSFilePresenter, @unchecked Sendable {
+final class FileHoldingPresenter: NSObject, NSFilePresenter, @unchecked Sendable {
     let presentedItemURL: URL?
     let presentedItemOperationQueue = OperationQueue()
     private let lock = NSLock()
@@ -159,6 +159,72 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         XCTAssertTrue(exists("Renamed.md", in: vault))
     }
 
+    /// The note shown until then waited for the move, and the one chosen was looked for at its old place afterwards.
+    func testANoteOpenedWhileItsFolderIsRenamedOpensAtItsNewPlace() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Course/First.md": "first", "Course/Second.md": "second"])
+        let firstNote = try await open("Course/First.md", in: workspace)
+        let presenter = FileHoldingPresenter(holding: vault.appendingPathComponent("Course"))
+        defer { presenter.letGo() }
+        let move = Task { @MainActor in await workspace.rename(try VaultPath("Course"), to: "Archive") }
+        try await waitUntil("the move to reach the folder") { presenter.isHoldingAWriter }
+        firstNote.text = "first, typed"
+
+        let opening = Task { @MainActor in await workspace.open(try VaultPath("Course/Second.md")) }
+        try await waitUntil("the tab to wait for the move") { workspace.tabDocuments.values.contains(where: \.isOpening) }
+        presenter.letGo()
+        try await move.value
+        let tabID = try await opening.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertNotNil(tabID)
+        XCTAssertEqual(workspace.selection, try VaultPath("Archive/Second.md"))
+        XCTAssertEqual(workspace.markdownSession?.path, try VaultPath("Archive/Second.md"))
+        XCTAssertEqual(try text(of: "Archive/First.md", in: vault), "first, typed")
+    }
+
+    /// The file has moved, and the links to it are still being rewritten: the file list shows it at its old place.
+    func testANoteOpenedWhileTheLinksToItAreRewrittenOpensAtItsNewPlace() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Lecture.md": "text", "Linker.md": "[[Lecture]]", "Other.md": "other"])
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        _ = try await open("Other.md", in: workspace)
+        let presenter = FileHoldingPresenter(holding: vault.appendingPathComponent("Linker.md"))
+        defer { presenter.letGo() }
+        let move = Task { @MainActor in await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed") }
+        try await waitUntil("the move to reach the linking note") { presenter.isHoldingAWriter }
+        XCTAssertFalse(exists("Lecture.md", in: vault))
+
+        let opening = Task { @MainActor in await workspace.open(try VaultPath("Lecture.md")) }
+        try await waitUntil("the tab to look for the note") { workspace.tabDocuments.values.contains(where: \.isOpening) }
+        presenter.letGo()
+        try await move.value
+        _ = try await opening.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.selection, try VaultPath("Renamed.md"))
+        XCTAssertEqual(workspace.markdownSession?.text, "text")
+    }
+
+    /// The new tab waits behind the one in front for its file. Read again from the new place, it stayed there.
+    func testANoteOpenedInANewTabWhileTheLinksToItAreRewrittenComesToTheFront() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Lecture.md": "text", "Linker.md": "[[Lecture]]", "Other.md": "other"])
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        _ = try await open("Other.md", in: workspace)
+        let presenter = FileHoldingPresenter(holding: vault.appendingPathComponent("Linker.md"))
+        defer { presenter.letGo() }
+        let move = Task { @MainActor in await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed") }
+        try await waitUntil("the move to reach the linking note") { presenter.isHoldingAWriter }
+
+        let opening = Task { @MainActor in await workspace.open(try VaultPath("Lecture.md"), placement: .newTab) }
+        try await waitUntil("the tab to look for the note") { workspace.tabDocuments.values.contains(where: \.isOpening) }
+        presenter.letGo()
+        try await move.value
+        _ = try await opening.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.layout.allTabs.count, 2)
+        XCTAssertEqual(workspace.selection, try VaultPath("Renamed.md"))
+    }
+
     /// Leaving the vault with text a stuck move holds is refused with the reason, and the text is safe.
     func testAVaultSwitchIsRefusedWithAMessageWhileUnsavedTextWaitsForAMove() async throws {
         let (workspace, vault) = try await makeWindowAndVault(files: ["Lecture.md": "saved", "Other.md": ""])
@@ -185,9 +251,9 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         XCTAssertEqual(try text(of: "Renamed.md", in: vault), "typed during the move")
     }
 
-    /// Text typed over a file the move itself rewrote goes to a copy: its draft goes too, and is
-    /// not found when the tab opens the rewritten file, which would show the text a second time.
-    func testADraftOfTextThatWentToACopyDoesNotComeBackInTheNote() async throws {
+    /// Text typed in a note whose own links the move rewrites stays in it, with those links and the undo history: it went to
+    /// a copy, and the tab read the note again. Its draft goes, or the text would be shown a second time later.
+    func testTextTypedWhileTheMoveRewritesTheNotesOwnLinksStaysInTheNote() async throws {
         let (workspace, vault) = try await makeWindowAndVault(files: ["Lecture.md": "[other](Other.md)", "Other.md": "", "Sub/Existing.md": ""])
         workspace.vaultSettings.updatesLinksAutomatically = true
         let note = try await open("Lecture.md", in: workspace)
@@ -204,15 +270,16 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
 
         presenter.letGo()
         try await move.value
-        try await autosave.value
+        _ = try? await autosave.value // Refused when it comes before the new links are taken in; the move saves the text.
 
-        XCTAssertEqual(try text(of: "Sub/Lecture.md", in: vault), "[other](../Other.md)")
-        XCTAssertEqual(try text(of: "Sub/Lecture Graphite edits.md", in: vault), "[other](Other.md) typed")
+        XCTAssertEqual(try text(of: "Sub/Lecture.md", in: vault), "[other](../Other.md) typed")
+        XCTAssertFalse(exists("Sub/Lecture Graphite edits.md", in: vault))
         let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
         XCTAssertTrue(drafts.isEmpty, "Left: \(drafts.map(\.path))")
-        await workspace.loadDocumentIfNeeded(for: workspace.layout.activeTab.id)
-        XCTAssertEqual(workspace.markdownSession?.text, "[other](../Other.md)")
-        XCTAssertEqual(workspace.markdownSession?.hasExternalConflict, false)
+        XCTAssertTrue(workspace.openMarkdownSession(at: try VaultPath("Sub/Lecture.md")) === note)
+        XCTAssertEqual(note.text, "[other](../Other.md) typed")
+        XCTAssertFalse(note.hasExternalConflict)
+        XCTAssertNil(workspace.errorMessage)
     }
 
     // MARK: A note moved to the path of another open note
@@ -298,6 +365,7 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         let moved = try await open("Folder/A.md", in: workspace)
         let stale = try await open("Folder/B.md", in: workspace, placement: .newTab)
         let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        await Task {}.value // The save of the tab the second one covers goes first: it would write what is typed next.
         moved.text = "a typed"
         stale.text = "b typed"
         var isKept = await moved.keepUnsavedTextInDraft()
@@ -343,6 +411,241 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         XCTAssertEqual(workspace.layout.allTabs.filter { tab in tab.path == moved.path }.count, 1)
         XCTAssertFalse(exists("B Graphite edits.md", in: vault))
         XCTAssertEqual(try text(of: "B.md", in: vault), "a typed")
+    }
+
+    // MARK: Two moves at once
+
+    /// Both are linked from the same note: the second waits for the first to have written its links there.
+    func testMovesAskedForAtTheSameTimeBothUpdateTheirLinks() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["A.md": "", "B.md": "", "New/C.md": "", "Linker.md": "[a](A.md) [b](B.md)"])
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        let moves = ["A.md", "B.md"].map { name in
+            Task { @MainActor in await workspace.move(try VaultPath(name), to: try VaultPath("New/" + name)) }
+        }
+        for move in moves {
+            let outcome = try await move.value
+            XCTAssertEqual(outcome, .moved)
+        }
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[a](New/A.md) [b](New/B.md)")
+    }
+
+    /// The first asks whether to update links. The second waits behind the question and moves after its answer.
+    func testAMoveAskedForWithOneThatAsksAboutLinksWaitsForTheAnswer() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["A.md": "", "B.md": "", "New/C.md": "", "Linker.md": "[a](A.md) [b](B.md)"])
+        workspace.vaultSettings.updatesLinksAutomatically = false
+        let moves = ["A.md", "B.md"].map { name in
+            Task { @MainActor in await workspace.move(try VaultPath(name), to: try VaultPath("New/" + name)) }
+        }
+        var outcomes: [FileMoveOutcome] = []
+        for move in moves { outcomes.append(try await move.value) }
+        XCTAssertEqual(outcomes, [.awaitingAnswer, .queued])
+
+        await workspace.resolve(try XCTUnwrap(workspace.pendingMove), updatesLinks: true)
+        await workspace.resolve(try XCTUnwrap(workspace.pendingMove), updatesLinks: true)
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[a](New/A.md) [b](New/B.md)")
+    }
+
+    /// The second was refused as "no longer in the vault": its folder had another name by its turn.
+    func testANoteRenamedWhileItsFolderIsRenamedIsFoundAtItsNewPlace() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Folder/A.md": "a", "Folder/B.md": "b", "Linker.md": "[a](Folder/A.md) [b](Folder/B.md)"])
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        let folderMove = Task { @MainActor in await workspace.move(try VaultPath("Folder"), to: try VaultPath("Work")) }
+        let noteMove = Task { @MainActor in await workspace.move(try VaultPath("Folder/A.md"), to: try VaultPath("Folder/A2.md")) }
+        let outcomes = [try await folderMove.value, try await noteMove.value]
+        XCTAssertEqual(outcomes, [.moved, .moved])
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[a](Work/A2.md) [b](Work/B.md)")
+
+        // The same while the first asks about links.
+        workspace.vaultSettings.updatesLinksAutomatically = false
+        await workspace.rename(try VaultPath("Work"), to: "Home")
+        await workspace.rename(try VaultPath("Work/B.md"), to: "B2")
+        await workspace.resolve(try XCTUnwrap(workspace.pendingMove), updatesLinks: true)
+        await workspace.resolve(try XCTUnwrap(workspace.pendingMove), updatesLinks: true)
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[a](Home/A2.md) [b](Home/B2.md)")
+    }
+
+    func testMovesInTwoWindowsAtTheSameTimeBothUpdateTheirLinks() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["A.md": "", "B.md": "", "New/C.md": "", "Linker.md": "[a](A.md) [b](B.md)"])
+        let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await otherWindow.openFolderAsVault(vault)
+        try await waitUntil { otherWindow.hasCompletedIndexScan }
+        for window in [workspace, otherWindow] { window.vaultSettings.updatesLinksAutomatically = true }
+        let firstMove = Task { @MainActor in await workspace.move(try VaultPath("A.md"), to: try VaultPath("New/A.md")) }
+        let secondMove = Task { @MainActor in await otherWindow.move(try VaultPath("B.md"), to: try VaultPath("New/B.md")) }
+        let outcomes = [try await firstMove.value, try await secondMove.value]
+
+        XCTAssertEqual(outcomes, [.moved, .moved])
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertNil(otherWindow.errorMessage)
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[a](New/A.md) [b](New/B.md)")
+    }
+
+    // MARK: Typing in a note that links to what moves
+
+    /// The links were read before the typing was saved, and stayed on the old name with "it changed elsewhere in the meantime".
+    func testLinksAreUpdatedInANoteTypedInWhileTheMoveRuns() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Lecture.md": "", "Linker.md": "[[Lecture]] "])
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        let linker = try await open("Linker.md", in: workspace)
+        let presenter = FileHoldingPresenter(holding: vault.appendingPathComponent("Lecture.md"))
+        defer { presenter.letGo() }
+        let move = Task { @MainActor in await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed") }
+        try await waitUntil("the move to reach the file") { presenter.isHoldingAWriter }
+        linker.text = "[[Lecture]] typed"
+        let autosave = Task { @MainActor in try? await linker.save() } // Refused by the new link when it comes after it, and made again.
+        presenter.letGo()
+        try await move.value
+        await autosave.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertNil(linker.errorMessage)
+        XCTAssertEqual(linker.text, "[[Renamed]] typed")
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[[Renamed]] typed")
+    }
+
+    func testLinksAreUpdatedInANoteTypedInWhileTheMoveAsksAboutThem() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Lecture.md": "", "Linker.md": "[[Lecture]] ", "Other.md": ""])
+        workspace.vaultSettings.updatesLinksAutomatically = false
+        let linker = try await open("Linker.md", in: workspace)
+        await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed")
+        let question = try XCTUnwrap(workspace.pendingMove)
+        linker.text = "[[Lecture]] and [[Lecture|again]]"
+        try await linker.save()
+        await workspace.resolve(question, updatesLinks: true)
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(linker.text, "[[Renamed]] and [[Renamed|again]]")
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[[Renamed]] and [[Renamed|again]]")
+    }
+
+    /// The other window's note was read anew only a second later, and a word typed until then asked which version to keep.
+    func testAnotherWindowsNoteHasTheNewLinkAsSoonAsTheMoveIsDone() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Lecture.md": "", "Linker.md": "[[Lecture]] "])
+        let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await otherWindow.openFolderAsVault(vault)
+        try await waitUntil { otherWindow.hasCompletedIndexScan }
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        let linker = try await open("Linker.md", in: otherWindow)
+        await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed")
+
+        XCTAssertEqual(linker.text, "[[Renamed]] ")
+        linker.text += "typed"
+        try await linker.save()
+        XCTAssertFalse(linker.hasExternalConflict)
+        XCTAssertEqual(try text(of: "Linker.md", in: vault), "[[Renamed]] typed")
+    }
+
+    // MARK: An open canvas
+
+    /// A deleted card comes back after what it shows, and the canvas itself, were renamed, in this window or another.
+    func testACanvasKeepsItsUndoWhenItOrWhatItShowsIsRenamed() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Folder/A.md": "a", "Folder/B.md": "b", "Board.canvas": """
+            {"nodes":[{"id":"a","type":"file","file":"Folder/A.md","x":0,"y":0,"width":200,"height":100},
+            {"id":"b","type":"file","file":"Folder/B.md","x":300,"y":0,"width":200,"height":100}],"edges":[]}
+            """])
+        let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await otherWindow.openFolderAsVault(vault)
+        try await waitUntil { otherWindow.hasCompletedIndexScan }
+        for window in [workspace, otherWindow] { window.vaultSettings.updatesLinksAutomatically = true }
+        await workspace.open(try VaultPath("Board.canvas"))
+        let canvas = try XCTUnwrap(workspace.canvasSession)
+        canvas.isWriting = true
+        XCTAssertTrue(canvas.perform([.remove(nodeIdentifiers: ["a"], edgeIdentifiers: [])], named: "Delete"))
+
+        await workspace.rename(try VaultPath("Folder/B.md"), to: "B2")
+        await workspace.rename(try VaultPath("Board.canvas"), to: "Map")
+        await otherWindow.rename(try VaultPath("Folder"), to: "Work")
+
+        XCTAssertTrue(workspace.canvasSession === canvas, "The tab goes on with the canvas it showed.")
+        XCTAssertTrue(canvas.isWriting)
+        canvas.undoManager.undo()
+        XCTAssertNil(canvas.errorMessage)
+        XCTAssertEqual(canvas.file.nodes.map(\.content), [.file(path: "Work/A.md", subpath: nil), .file(path: "Work/B2.md", subpath: nil)])
+        try await canvas.save()
+        XCTAssertEqual(try Data(contentsOf: vault.appendingPathComponent("Map.canvas")), canvas.file.data)
+        canvas.undoManager.redo()
+        XCTAssertEqual(canvas.file.nodes.map(\.content), [.file(path: "Work/B2.md", subpath: nil)])
+    }
+
+    // MARK: An open base
+
+    /// Its edits are undone in a note renamed since, and a base renamed itself keeps its view and its edits.
+    /// The cards kept the old path, with "it changed elsewhere in the meantime", when the canvas was saved before the move got to it.
+    func testACanvasTypedInAndSavedWhileTheMoveRunsHasTheNewPathsAndTheText() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Lecture.md": "", "Board.canvas": """
+        {"nodes":[{"id":"a","type":"file","file":"Lecture.md","x":0,"y":0,"width":200,"height":100},\
+        {"id":"t","type":"text","text":"See [[Lecture]]","x":300,"y":0,"width":200,"height":100},\
+        {"id":"g","type":"text","text":"Gone [[Lecture|that one]]","x":600,"y":0,"width":200,"height":100}],"edges":[]}
+        """])
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        await workspace.open(try VaultPath("Board.canvas"))
+        let canvas = try XCTUnwrap(workspace.canvasSession)
+        canvas.isWriting = true
+        XCTAssertTrue(canvas.perform([.remove(nodeIdentifiers: ["g"], edgeIdentifiers: [])], named: "Delete"))
+        let presenter = FileHoldingPresenter(holding: vault.appendingPathComponent("Lecture.md"))
+        defer { presenter.letGo() }
+        let move = Task { @MainActor in await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed") }
+        try await waitUntil("the move to reach the file") { presenter.isHoldingAWriter }
+        canvas.beginEditingText(of: "t")
+        canvas.updateTextEdit("See [[Lecture]] typed")
+        var isSaved = false
+        let autosave = Task { @MainActor in
+            try await canvas.save()
+            isSaved = true
+        }
+        for _ in 0..<50 where !isSaved { await Task.yield() }
+        XCTAssertFalse(isSaved, "The save waits for the move.")
+
+        presenter.letGo()
+        try await move.value
+        try await autosave.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertNil(canvas.errorMessage)
+        XCTAssertFalse(canvas.hasUnsavedChanges)
+        XCTAssertEqual(canvas.file.nodes.map(\.content), [.file(path: "Renamed.md", subpath: nil), .text("See [[Renamed]] typed")])
+        XCTAssertEqual(try Data(contentsOf: vault.appendingPathComponent("Board.canvas")), canvas.file.data)
+        canvas.endEditing()
+        while canvas.undoManager.canUndo { canvas.undoManager.undo() }
+        XCTAssertEqual(canvas.file.nodes.map(\.content), [.file(path: "Renamed.md", subpath: nil), .text("See [[Renamed]]"),
+                                                          .text("Gone [[Renamed|that one]]")], "The card deleted before the move links to the new name.")
+    }
+
+    func testABaseKeepsItsViewAndItsUndoWhenItOrANoteEditedInItIsRenamed() async throws {
+        let note = "---\nstatus: open\n---\n"
+        let (workspace, vault) = try await makeWindowAndVault(files: [
+            "Tasks.base": "views:\n  - type: table\n    name: First\n  - type: table\n    name: Second\n", "Folder/Task.md": note,
+        ])
+        let store = try XCTUnwrap(workspace.store), index = try XCTUnwrap(workspace.index)
+        let modelCache = workspace.document(for: workspace.layout.activeTab.id).baseModelCache
+        func model(ofBaseAt basePath: VaultPath) -> BaseDocumentModel {
+            modelCache.model(for: EmbeddedBaseView.EmbedIdentity(source: .file(basePath), embeddingNote: basePath, viewName: nil)) {
+                BaseDocumentModel(source: .file(basePath), contextPath: basePath, store: store, index: index)
+            }
+        }
+        let base = model(ofBaseAt: try VaultPath("Tasks.base"))
+        await base.reload()
+        await base.selectView(named: "Second")
+        let isEdited = await base.setProperty(.note("status"), of: try VaultPath("Folder/Task.md"), to: .text("done"))
+        XCTAssertTrue(isEdited)
+
+        await workspace.rename(try VaultPath("Folder/Task.md"), to: "Homework")
+        await workspace.rename(try VaultPath("Folder"), to: "Work")
+        await workspace.rename(try VaultPath("Tasks.base"), to: "Jobs")
+
+        let renamedBase = model(ofBaseAt: try VaultPath("Jobs.base"))
+        XCTAssertTrue(renamedBase === base, "The tab goes on with the base it showed.")
+        XCTAssertEqual(renamedBase.selectedView?.name, "Second")
+        let isUndone = await renamedBase.undoNewestEdit()
+        XCTAssertTrue(isUndone, renamedBase.actionErrorMessage ?? "")
+        XCTAssertEqual(try text(of: "Work/Homework.md", in: vault), note)
+        await renamedBase.reload()
+        XCTAssertNil(renamedBase.loadErrorMessage)
     }
 
     // MARK: Another vault opened during a move

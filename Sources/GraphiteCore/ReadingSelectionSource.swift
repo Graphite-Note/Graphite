@@ -136,7 +136,7 @@ public enum ReadingSelectionSource {
     private static func hidesOrGuards(_ style: MarkdownStyle) -> Bool {
         switch style {
         case .syntaxMarker, .concealableMarker, .listMarker, .taskMarker, .subpathSeparator, .horizontalRule, .frontmatter, .embed, .math, .codeBlock,
-             .footnote: true
+             .footnote, .comment: true
         case .heading, .strong, .emphasis, .strikethrough, .highlight, .coloredHighlight, .inlineCode, .link, .tag, .quote, .calloutTitle: false
         }
     }

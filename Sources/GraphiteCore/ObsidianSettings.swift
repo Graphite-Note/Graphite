@@ -5,8 +5,8 @@
  * Description: The subset of the vault's .obsidian/app.json that Graphite reads and writes, kept key by key so Obsidian's other keys and layout survive a save.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -73,10 +73,13 @@ public enum NewNoteLocation: Equatable, Hashable, Sendable {
     init(locationValue: String?, folderPath: String?) {
         switch locationValue {
         case "current": self = .sameFolderAsCurrentFile
-        case "folder": self = .specifiedFolder((folderPath ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ ")))
+        case "folder": self = .specifiedFolder(Self.folder(obsidianValue: folderPath))
         default: self = .vaultFolder
         }
     }
+
+    /// The folder `newFileFolderPath` names, empty for the vault folder.
+    static func folder(obsidianValue: String?) -> String { (obsidianValue ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }
 
     var locationValue: String {
         switch self {
@@ -214,6 +217,7 @@ public struct ObsidianSettings: Equatable, Sendable {
     public static let spellcheckKey = "spellcheck"
     public static let defaultViewModeKey = "defaultViewMode"
     public static let livePreviewKey = "livePreview"
+    public static let rightToLeftKey = "rightToLeft"
 
     public var attachmentLocation: AttachmentLocation
     public var linkFormat: LinkFormat
@@ -228,7 +232,12 @@ public struct ObsidianSettings: Equatable, Sendable {
     /// "Confirm file deletion".
     public var confirmsDeletion = true
     public var fileSortOrder: FileSortOrder = .alphabetical
-    public var newNoteLocation: NewNoteLocation = .vaultFolder
+    public var newNoteLocation: NewNoteLocation = .vaultFolder {
+        didSet { if case .specifiedFolder(let folder) = newNoteLocation { folderForNewNotesLastSpecified = folder } }
+    }
+    /// The folder of `newNoteLocation` when one is specified, and otherwise the one the file still names from before, which
+    /// is offered again when the person goes back to a folder. Only read: `newNoteLocation` is what is written.
+    public private(set) var folderForNewNotesLastSpecified = ""
     /// "Auto pair brackets".
     public var pairsBrackets = true
     /// "Auto pair Markdown syntax": `*`, `=` and the like wrap a selection.
@@ -255,6 +264,9 @@ public struct ObsidianSettings: Equatable, Sendable {
     public var defaultViewMode: DefaultViewMode?
     /// "Live Preview" in "Editing mode": off means Source mode.
     public var usesLivePreview: Bool?
+    /// "Right-to-left": notes are laid out from the right, but for the lines whose first letter is read from the left. Only
+    /// read: Obsidian's settings are where it is changed.
+    public private(set) var runsFromRightToLeft = false
 
     /// What one level of indentation inserts.
     public var indentUnit: String { indentsWithTabs ? "\t" : String(repeating: " ", count: min(max(tabSize, 1), 8)) }
@@ -287,8 +299,9 @@ public struct ObsidianSettings: Equatable, Sendable {
         updatesLinksAutomatically = configuration.value(named: Self.alwaysUpdateLinksKey) as? Bool ?? updatesLinksWhenKeyIsAbsent
         confirmsDeletion = configuration.value(named: Self.promptDeleteKey) as? Bool ?? true
         fileSortOrder = (configuration.value(named: Self.fileSortOrderKey) as? String).flatMap(FileSortOrder.init(rawValue:)) ?? .alphabetical
-        newNoteLocation = NewNoteLocation(locationValue: configuration.value(named: Self.newFileLocationKey) as? String,
-                                          folderPath: configuration.value(named: Self.newFileFolderPathKey) as? String)
+        let folderForNewNotes = configuration.value(named: Self.newFileFolderPathKey) as? String
+        folderForNewNotesLastSpecified = NewNoteLocation.folder(obsidianValue: folderForNewNotes)
+        newNoteLocation = NewNoteLocation(locationValue: configuration.value(named: Self.newFileLocationKey) as? String, folderPath: folderForNewNotes)
         pairsBrackets = configuration.value(named: Self.autoPairBracketsKey) as? Bool ?? true
         pairsMarkdown = configuration.value(named: Self.autoPairMarkdownKey) as? Bool ?? true
         continuesLists = configuration.value(named: Self.smartIndentListKey) as? Bool ?? true
@@ -300,6 +313,7 @@ public struct ObsidianSettings: Equatable, Sendable {
         usesSpellChecking = configuration.value(named: Self.spellcheckKey) as? Bool
         defaultViewMode = (configuration.value(named: Self.defaultViewModeKey) as? String).flatMap(DefaultViewMode.init(rawValue:))
         usesLivePreview = configuration.value(named: Self.livePreviewKey) as? Bool
+        runsFromRightToLeft = configuration.value(named: Self.rightToLeftKey) as? Bool ?? false
     }
 
     /// Returns `existingData` with only the Graphite keys whose value differs from
@@ -406,6 +420,9 @@ struct ApplicationConfigurationObject {
         guard let position = memberPositions[name] else { return nil }
         return try? JSONSerialization.jsonObject(with: Data(members[position].valueText.utf8), options: .fragmentsAllowed)
     }
+
+    /// The member's value as the file writes it, or nil when there is no such member.
+    func valueText(named name: String) -> String? { memberPositions[name].map { position in members[position].valueText } }
 
     /// Replaces the member's value in place, or adds the member at the end.
     mutating func setValueText(_ valueText: String, forName name: String, nameText: String? = nil) {

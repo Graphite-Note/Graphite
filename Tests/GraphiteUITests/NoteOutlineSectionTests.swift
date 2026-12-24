@@ -6,8 +6,8 @@
  *              as Obsidian's outline does (#409).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -52,12 +52,29 @@ final class NoteOutlineSectionTests: XCTestCase {
         XCTAssertEqual(rows.last?.heading.occurrence, 1)
     }
 
-    /// Only a heading's formulas are drawn: the rest is text, a number at its start too, which Markdown reads as a list.
-    @MainActor func testAHeadingsFormulasAreDrawnAndTheRestIsAsWritten() throws {
-        let heading = try OutlineHeadingParser().attributedString(for: #"1. Nombres ($\mathbb{N}$) *a* $5"#)
-        XCTAssertEqual(heading.runs.compactMap { run in run.textual.attachment?.description }, [#"$\mathbb{N}$"#])
-        XCTAssertTrue(String(heading.characters).hasPrefix("1. Nombres ("))
-        XCTAssertTrue(String(heading.characters).hasSuffix(") *a* $5"))
+    /// A heading's formulas are drawn and its markup is gone; the rest is text, a price and a number at its start too,
+    /// which Markdown reads as a list.
+    @MainActor func testAHeadingsFormulasAreDrawnAndItsMarkupIsGone() throws {
+        for (markdown, words, formulas) in [
+            (#"## **Bold** and $\mathbb{N}$"#, ["Bold and "], [#"$\mathbb{N}$"#]),
+            (#"## 1. Nombres ($\mathbb{N}$) *a* $5"#, ["1. Nombres (", ") a $5"], [#"$\mathbb{N}$"#]),
+            (#"## ==Light $x$== and `$y$`"#, ["Light ", " and $y$"], ["$x$"]),
+            ("## Costs $5", ["Costs $5"], []),
+            (#"## Costs \$5 or $6"#, ["Costs $5 or $6"], []),
+        ] {
+            let parts = try XCTUnwrap(NoteLinksInspector.outlineHeadings(in: markdown).first).shownParts
+            let heading = try OutlineHeadingParser(parts: parts).attributedString(for: "")
+            XCTAssertEqual(heading.runs.compactMap { run in run.textual.attachment?.description }, formulas, markdown)
+            let runsOfWords = heading.runs.filter { run in run.textual.attachment == nil }.map { run in String(heading[run.range].characters) }
+            XCTAssertEqual(runsOfWords, words, markdown)
+        }
+    }
+
+    /// The panel listed `**Bold**` and `[[Recipes|my recipes]]` as written, with the stars and the brackets.
+    func testAHeadingIsListedWithoutItsMarkupAndStillReachedByIt() throws {
+        let heading = try XCTUnwrap(NoteLinksInspector.outlineHeadings(in: "## **Bold** and [[Recipes|my recipes]]").first)
+        XCTAssertEqual(heading.shownText, "Bold and my recipes")
+        XCTAssertEqual(heading.text, "**Bold** and [[Recipes|my recipes]]", "Links and bookmarks name the heading as the note writes it.")
     }
 
     /// A heading without nested headings in the set folds nothing.

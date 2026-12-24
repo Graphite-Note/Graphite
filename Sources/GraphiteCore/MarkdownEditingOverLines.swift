@@ -6,8 +6,8 @@
  *              its own markers, after its list, quote or heading marker, since inline markup ends with its paragraph.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -30,6 +30,80 @@ extension MarkdownEditing {
         return withoutSpaces.length > 0 ? withoutSpaces : selection
     }
 
+    /// `selection` without the marks of coloured texts, `~={…}` and `=~`, that markers against them would break: each that
+    /// an end cuts, a closing mark it begins with or an opening one it ends with, whose text is outside, and for `~~` every
+    /// mark at its ends, since beside them it reads as `~~~`, which strikes nothing and opens a code block at the start of
+    /// a line. Of marks alone, such as the name in `~={red}`, a cursor at the coloured text is left. A cursor in such a
+    /// mark or, for `~~`, at its outer side goes to the coloured text too.
+    static func selectionInsideColorMarkers(_ marker: String, in text: NSString, selection: NSRange) -> NSRange {
+        let marks = colorMarkers(onLineOf: selection, in: text).map { mark in marker == "~~" ? withTildesOutside(mark, in: text) : mark }
+        func isOpening(_ mark: NSRange) -> Bool { text.character(at: mark.location) == unichar(UInt8(ascii: "~")) }
+        func cursorAtColoredText(of mark: NSRange) -> NSRange { NSRange(location: isOpening(mark) ? NSMaxRange(mark) : mark.location, length: 0) }
+        if selection.length == 0 {
+            let cursor = selection.location
+            return marks.first { mark in
+                cursor > mark.location && cursor < NSMaxRange(mark)
+                    || marker == "~~" && cursor == (isOpening(mark) ? mark.location : NSMaxRange(mark))
+            }.map(cursorAtColoredText) ?? selection
+        }
+        var start = selection.location, end = NSMaxRange(selection)
+        while start < end, let mark = marks.first(where: { mark in
+            NSLocationInRange(start, mark) && (start > mark.location || marker == "~~" || !isOpening(mark))
+        }) {
+            start = min(NSMaxRange(mark), end)
+            while start < end, isSpace(text.character(at: start)) { start += 1 }
+        }
+        while start < end, let mark = marks.first(where: { mark in
+            NSLocationInRange(end - 1, mark) && (end < NSMaxRange(mark) || marker == "~~" || isOpening(mark))
+        }) {
+            end = max(mark.location, start)
+            while start < end, isSpace(text.character(at: end - 1)) { end -= 1 }
+        }
+        if start == end, let mark = marks.first(where: { mark in NSIntersectionRange(mark, selection).length > 0 }) { return cursorAtColoredText(of: mark) }
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// `mark`, one of a coloured text's, with a strikethrough's `~~` against its outer side, as in `~~~={red}text=~~~`.
+    static func withTildesOutside(_ mark: NSRange, in text: NSString) -> NSRange {
+        let isOpening = text.character(at: mark.location) == unichar(UInt8(ascii: "~"))
+        let tildes = NSRange(location: isOpening ? mark.location - 2 : NSMaxRange(mark), length: 2)
+        guard tildes.location >= 0, NSMaxRange(tildes) <= text.length, text.substring(with: tildes) == "~~" else { return mark }
+        return NSUnionRange(mark, tildes)
+    }
+
+    /// The marks of the coloured texts on the line of `range`, `~={…}` and `=~`, whatever colours they name.
+    static func colorMarkers(onLineOf range: NSRange, in text: NSString) -> [NSRange] {
+        var lineRange = text.lineRange(for: NSRange(location: range.location, length: 0))
+        guard text.range(of: "~={", options: .literal, range: lineRange).location != NSNotFound else { return [] }
+        // Alone, the line of a nested item would read as code.
+        while lineRange.length > 0, isSpace(text.character(at: lineRange.location)) {
+            lineRange = NSRange(location: lineRange.location + 1, length: lineRange.length - 1)
+        }
+        return TextColorMarkup.sectionsOfAnyColorName(in: text.substring(with: lineRange) as NSString).flatMap { section in
+            [section.openingMarkerRange, section.closingMarkerRange].compactMap { mark in mark.map { mark in moved(mark, by: lineRange.location) } }
+        }
+    }
+
+    // MARK: Comments
+
+    /// Comment on a selection the note's comments touch: the markers of the comment it is, or is the text of, go, over several
+    /// lines and with spaces at its ends too. Between two comments the selection becomes a third, as their markers beside it
+    /// are not its own. Nil elsewhere.
+    static func togglingComment(of selection: NSRange, in text: NSString) -> MarkdownTextEdit? {
+        guard selection.length > 0, NSMaxRange(selection) <= text.length else { return nil }
+        let marker = "%%", markerLength = marker.utf16.count
+        let comments = ObsidianComments.commentRanges(inNoteText: text as String)
+        let withMarkers = NSRange(location: selection.location - markerLength, length: selection.length + 2 * markerLength)
+        if let comment = comments.first(where: { comment in comment == selection || comment == withMarkers }) {
+            let content = NSRange(location: comment.location + markerLength, length: max(comment.length - 2 * markerLength, 0))
+            return MarkdownTextEdit(range: comment, replacement: text.substring(with: content),
+                                    selectionAfter: NSRange(location: comment.location, length: content.length))
+        }
+        guard comments.contains(where: { comment in NSMaxRange(comment) == selection.location }) else { return nil }
+        return MarkdownTextEdit(range: selection, replacement: marker + text.substring(with: selection) + marker,
+                                selectionAfter: NSRange(location: selection.location + markerLength, length: selection.length))
+    }
+
     /// `range` without the spaces and tabs at its ends.
     private static func trimmingSpaces(from range: NSRange, in text: NSString) -> NSRange {
         var start = range.location, end = NSMaxRange(range)
@@ -44,9 +118,11 @@ extension MarkdownEditing {
     static func togglingWrapLineByLine(_ marker: String, in text: NSString, selection: NSRange) -> MarkdownTextEdit? {
         guard markersOfOneLine.contains(marker) else { return nil }
         let wrap = LineWrap(marker: marker)
-        guard let phrases = phrases(ofLinesIn: selection, in: text)?.map({ phrase in
+        guard let phrases = phrases(ofLinesIn: selection, in: text)?.compactMap({ phrase -> NSRange? in
             let (line, phraseInLine) = lineAlone(of: phrase, in: text)
-            let wholePhrase = includingCutPhrases(marker, around: selectionTakingCutElements(marker, in: line, selection: phraseInLine), in: line)
+            let withoutCuts = selectionTakingCutElements(marker, in: line, selection: phraseInLine)
+            guard withoutCuts.length > 0 else { return nil }
+            let wholePhrase = includingCutPhrases(marker, around: withoutCuts, in: line)
             return moved(wrap.includingMarkers(around: wholePhrase, in: line), by: phrase.location - phraseInLine.location)
         }) else { return nil }
         let removes = phrases.allSatisfy { phrase in

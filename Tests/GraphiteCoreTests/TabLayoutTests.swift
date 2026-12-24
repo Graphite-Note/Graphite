@@ -6,8 +6,8 @@
  *              one above the other.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -232,6 +232,8 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertEqual(closed.count, 2)
         XCTAssertEqual(layout.focusedGroup.tabs.map { tab in tab.path?.name }, ["Pinned.md", "C.md"])
         XCTAssertEqual(layout.activeTab.id, kept)
+        XCTAssertFalse(layout.focusedGroup.hasOtherTabsToClose(keeping: kept), "Only a pinned tab is left: Close Other Tabs is dimmed.")
+        XCTAssertTrue(layout.focusedGroup.hasOtherTabsToClose(keeping: pinned))
     }
 
     /// Close Other Tabs saves the tabs first; a tab opened meanwhile is not among them and

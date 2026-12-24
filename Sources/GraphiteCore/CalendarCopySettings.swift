@@ -47,7 +47,9 @@ public struct CalendarCopySettings: Equatable, Sendable {
 
     /// The file with this choice, keeping every other key; throws for a file that is not a JSON object.
     public func mergedConfigurationData(existingData: Data?) throws -> Data {
-        try PluginConfiguration.merged(existingData: existingData, values: [Self.key: ["file": basePath?.rawValue ?? "", "view": viewName]])
+        try PluginConfiguration.merged(existingData: existingData, values: [
+            Self.key: .object(["file": .string(basePath?.rawValue ?? ""), "view": .string(viewName)]),
+        ])
     }
 }
 

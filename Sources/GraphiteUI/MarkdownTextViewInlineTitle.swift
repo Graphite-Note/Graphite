@@ -7,11 +7,12 @@
  *              cover and the icon and above the properties, with the text inset below it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
+import GraphiteCore
 import UIKit
 
 extension MarkdownTextView {
@@ -26,12 +27,15 @@ extension MarkdownTextView {
         if let renaming = inlineTitleRenaming {
             let editor = inlineTitleView as? InlineTitleEditor ?? makeInlineTitleEditor()
             editor.renaming = renaming
-            editor.show(name: inlineTitle.text, font: inlineTitle.font, color: inlineTitle.color)
+            editor.show(name: inlineTitle.text, font: inlineTitle.font, color: inlineTitle.color, runsFromRightToLeft: runsFromRightToLeft)
             replaceInlineTitleView(with: editor)
         } else {
             let label = inlineTitleView as? UILabel ?? UILabel()
             label.text = inlineTitle.text
             label.font = inlineTitle.font
+            // A label of the system starts from the app's side whatever its text; the reading view's title does as the note's lines do.
+            let titleDirection = FirstLetterDirection(ofTitle: inlineTitle.text, inVaultFromRightToLeft: runsFromRightToLeft)
+            label.textAlignment = titleDirection == .rightToLeft ? .right : .natural
             label.textColor = inlineTitle.color
             label.numberOfLines = 0
             label.accessibilityTraits = .header

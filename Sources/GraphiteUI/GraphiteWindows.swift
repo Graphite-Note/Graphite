@@ -6,7 +6,7 @@
  *              closing one on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
+ * Version: 0.15
  * Date: 23/12/2026
  */
 
@@ -218,10 +218,9 @@ public struct GraphiteWindowScene: View {
             .modifier(NotePresentationLauncher(isEnabled: workspace.preferences.isEnabled(.slides), focusedNote: workspace.markdownSession,
                 openNote: { [weak workspace] path in workspace?.openMarkdownSession(at: path) },
                 vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
-                readingConfiguration: .presentedSlides(usesStrictLineBreaks: workspace.vaultSettings.usesStrictLineBreaks,
-                                                       preferences: workspace.preferences),
+                readingConfiguration: .paperAndSlides(vaultSettings: workspace.vaultSettings, preferences: workspace.preferences),
                 appearance: PresentationAppearance(noteTheme: workspace.noteTheme, typography: workspace.noteTypography, preferences: workspace.preferences,
-                                                   colorScheme: colorScheme),
+                                                   accent: workspace.accentColor, colorScheme: colorScheme),
                 deviceDefaults: workspace.deviceDefaults, clock: workspace.clock, keepInk: workspace.presentationInkKeeper))
             // A file or tab dragged to the edge of the screen opened this window.
             .onContinueUserActivity(GraphiteWindowContent.activityType) { activity in

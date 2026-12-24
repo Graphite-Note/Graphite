@@ -6,8 +6,8 @@
  *              very large graph, its picture with the open and focused nodes and the names over it.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -89,7 +89,7 @@ struct GraphCanvasRenderer {
             drawNode(at: index, in: &context, at: points[index])
         }
         if let openIndex { drawOpenNote(openIndex, in: &context, at: points[openIndex]) }
-        drawNames(in: &context, indexes: visibleIndexes) { index in points[index] }
+        drawNames(in: &context, size: size, indexes: visibleIndexes) { index in points[index] }
     }
 
     private func visibleRect(in size: CGSize) -> CGRect {
@@ -136,7 +136,7 @@ struct GraphCanvasRenderer {
             }
             nameIndexes = importantIndexes.sorted().filter { index in positions.indices.contains(index) && visible.contains(point(at: index)) }
         }
-        drawNames(in: &context, indexes: nameIndexes, point: point(at:))
+        drawNames(in: &context, size: size, indexes: nameIndexes, point: point(at:))
     }
 
     /// The zoom below which no node shows its name by the zoom alone.
@@ -213,25 +213,28 @@ struct GraphCanvasRenderer {
 
     /// The names at this zoom, over the nodes: fading in as the zoom nears the name zoom, and
     /// whole for the open note, the focused node and its neighbors. A name that would cover
-    /// one placed before it is left out at this zoom (`GraphNamePlacement`).
-    private func drawNames(in context: inout GraphicsContext, indexes: [Int], point: (Int) -> CGPoint) {
+    /// one placed before it is left out at this zoom (`GraphNamePlacement`). A long name goes on in lines under it.
+    private func drawNames(in context: inout GraphicsContext, size: CGSize, indexes: [Int], point: (Int) -> CGPoint) {
+        let widthLimit = GraphViewport.nameWidthLimit(in: size)
         var candidates: [GraphNamePlacement.Candidate] = []
-        var opacities: [Int: Double] = [:]
+        var shownNames: [Int: (frame: CGRect, opacity: Double)] = [:]
         for index in indexes {
             let importance = emphasis.nameImportance(ofNodeAt: index)
             let zoomOpacity = look.alwaysShowsNames ? 1 : look.display.nameOpacity(of: model.graph.nodes[index].kind, atScale: viewport.scale)
             guard importance > 0 || zoomOpacity > 0 else { continue }
-            let nameSize = measuredNameSize(at: index, isOpenNote: index == emphasis.openIndex, in: context)
+            let nameSize = measuredNameSize(at: index, isOpenNote: index == emphasis.openIndex, widthLimit: widthLimit, in: context)
             let top = nameTop(at: index, point: point(index))
             let frame = CGRect(x: top.x - nameSize.width / 2, y: top.y, width: nameSize.width, height: nameSize.height)
             candidates.append(GraphNamePlacement.Candidate(nodeIndex: index, frame: frame.insetBy(dx: -Self.nameMarginPoints, dy: -Self.nameMarginPoints),
                                                            importance: importance, nodeRadius: screenRadius(ofNodeAt: index)))
-            opacities[index] = importance > 0 ? 1 : Self.shownNameOpacity(forZoomOpacity: zoomOpacity)
+            shownNames[index] = (frame, importance > 0 ? 1 : Self.shownNameOpacity(forZoomOpacity: zoomOpacity))
         }
         for index in GraphNamePlacement.placedNames(candidates) {
+            guard let shownName = shownNames[index] else { continue }
             let color = emphasis.isDimmed(index) ? Color.secondary.opacity(Self.dimmedNameOpacity) : Color.primary.opacity(Self.nameOpacity)
-            let name = nameText(of: index, isOpenNote: index == emphasis.openIndex).foregroundStyle(color.opacity(opacities[index] ?? 1))
-            context.draw(name, at: nameTop(at: index, point: point(index)), anchor: .top)
+            let name = nameText(of: index, isOpenNote: index == emphasis.openIndex).foregroundStyle(color.opacity(shownName.opacity))
+            // A point more than it was measured at, so that rounding never breaks a name that fits its line.
+            context.draw(name, in: shownName.frame.insetBy(dx: -0.5, dy: -0.5))
         }
     }
 
@@ -257,10 +260,10 @@ struct GraphCanvasRenderer {
     }
 
     /// A name's size: measured once at the names' font, the open note's at its own.
-    private func measuredNameSize(at index: Int, isOpenNote: Bool, in context: GraphicsContext) -> CGSize {
-        let unbounded = CGSize(width: CGFloat.infinity, height: CGFloat.infinity)
-        guard !isOpenNote else { return context.resolve(nameText(of: index, isOpenNote: true)).measure(in: unbounded) }
-        return model.nameSize(ofNodeAt: index) { context.resolve(nameText(of: index, isOpenNote: false)).measure(in: unbounded) }
+    private func measuredNameSize(at index: Int, isOpenNote: Bool, widthLimit: Double, in context: GraphicsContext) -> CGSize {
+        let room = CGSize(width: widthLimit, height: CGFloat.infinity)
+        guard !isOpenNote else { return context.resolve(nameText(of: index, isOpenNote: true)).measure(in: room) }
+        return model.nameSize(ofNodeAt: index, widthLimit: widthLimit) { context.resolve(nameText(of: index, isOpenNote: false)).measure(in: room) }
     }
 
     private func drawArrows(in context: inout GraphicsContext, points: [CGPoint]) {

@@ -229,12 +229,14 @@
   }
 
   extension TextLayoutCollection {
+    /// The place nearest to `horizontalPosition`, told from the left of the whole text, in one line of one block.
     fileprivate func closestPosition(
-      to x: CGFloat,
+      to horizontalPosition: CGFloat,
       layoutIndex: Int,
       lineIndex: Int
     ) -> TextPosition? {
       let layout = layouts[layoutIndex]
+      let x = horizontalPosition - layout.origin.x
       let line = layout.lines[lineIndex]
       let runIndex = line.runIndex(closestToX: x)
       let run = line.runs[runIndex]

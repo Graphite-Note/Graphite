@@ -6,8 +6,8 @@
  *              view in its own tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.19
- * Date: 22/12/2026
+ * Version: 0.20
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -315,7 +315,7 @@ extension WorkspaceModel {
             return
         }
         let previousTabID = layout.activeTab.id
-        let tabID = layout.tabForOpeningInOtherGroup()
+        let tabID = savingCoveredTabs { layout.tabForOpeningInOtherGroup() }
         show(pluginView: identifier, inTab: tabID)
         if layout.tab(withID: previousTabID) != nil { activateTab(previousTabID) }
     }

@@ -6,8 +6,8 @@
  *              shares.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -281,11 +281,16 @@ public final class VaultIndexRegistry {
         shared.spacingWait?.cancel(); shared.spacingWait = nil
     }
 
-    fileprivate func endLease(_ lease: VaultIndexLease) {
+    fileprivate func endLease(_ lease: VaultIndexLease, leavingUnreadChanges: Bool = false) {
         guard let shared = sharedIndexes[lease.vaultIdentifier],
               let continuation = shared.listeners.removeValue(forKey: lease.identifier) else { return }
         continuation.finish()
-        guard shared.listeners.isEmpty else { return }
+        guard shared.listeners.isEmpty else {
+            guard leavingUnreadChanges else { return }
+            // Read again for the windows that stay.
+            if shared.runningScan != nil { shared.isScanQueued = true } else { startScan(of: shared, index: lease.index) }
+            return
+        }
         shared.spacingWait?.cancel(); shared.spacingWait = nil
         // The last window on the vault: its scan stops and the index closes once the
         // windows let go of it. A stopping scan still holds the database, so the index stays
@@ -357,7 +362,9 @@ public final class VaultIndexLease {
         try await registry?.rebuild(for: self)
     }
 
-    public func end() {
-        registry?.endLease(self)
+    /// - Parameter leavingUnreadChanges: Whether another app changed something the index has not been told of. A window
+    ///   that opened the vault after that change stands on this window's scan, so the vault is scanned again for it.
+    public func end(leavingUnreadChanges: Bool = false) {
+        registry?.endLease(self, leavingUnreadChanges: leavingUnreadChanges)
     }
 }

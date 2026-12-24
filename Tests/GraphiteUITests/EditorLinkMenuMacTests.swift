@@ -6,8 +6,8 @@
  *              follow the link at the cursor, as in Obsidian.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -34,6 +34,7 @@ final class EditorLinkMenuMacTests: XCTestCase {
                                                insertBlock: { _ in }, colors: nil, insertColor: { _, _ in }, linkToNote: {}, template: nil)
         var editorActions = EditorActions()
         editorActions.followLinkElsewhere = { target, _, placement in opened(target, placement) }
+        editorActions.otherSideTitle = { "Open to the Left" }
         guard case .group(let entries)? = EditorContextMenuContent.entries(actions: actions, editorActions: editorActions).first?.content else { return [] }
         return entries
     }
@@ -41,7 +42,8 @@ final class EditorLinkMenuMacTests: XCTestCase {
     func testOnANoteLinkTheMenuOpensItWhereChosenAndAddsNoLink() throws {
         var opened: [(String, TabPlacement)] = []
         let entries = firstGroupEntries(text: "See [[Fourier series|series]] here\n", cursorAfter: "Fourier") { target, placement in opened.append((target, placement)) }
-        XCTAssertEqual(entries.map(\.title), ["Open Link", "Open in New Tab", "Open to the Right", "Open in New Window", "Copy Link"])
+        XCTAssertEqual(entries.map(\.title), ["Open Link", "Open in New Tab", "Open to the Left", "Open in New Window", "Copy Link"],
+                       "From a note on the right.")
         for entry in entries.prefix(4) { if case .action(_, let perform) = entry.content { perform() } }
         XCTAssertEqual(opened.map(\.0), Array(repeating: "Fourier series", count: 4))
         XCTAssertEqual(opened.map(\.1), [.currentTab, .newTab, .otherGroup, .newWindow])

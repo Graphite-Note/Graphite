@@ -6,8 +6,8 @@
  *              lifts the block beside it, a drag moves it, and lifting without moving opens the block's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -178,8 +178,9 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
 
     /// The block's menu: Turn Into its other kinds, then Duplicate and Delete, as on the Mac.
     func menu(for block: HandleBlock) -> UIMenu {
-        let target = BlockHandleMenuTarget(block: block, noteState: noteState())
-        let actions = BlockHandleAction.actions(for: block.kind)
+        let state = noteState()
+        let target = BlockHandleMenuTarget(block: block, noteState: state)
+        let actions = BlockHandleAction.actions(for: block, in: state?.source)
         let turnInto = actions.filter(\.turnsIntoAnotherKind).map { action in element(for: action, target: target) }
         var children: [UIMenuElement] = []
         if !turnInto.isEmpty { children.append(UIMenu(title: "Turn Into", image: UIImage(systemName: "arrow.triangle.2.circlepath"), children: turnInto)) }

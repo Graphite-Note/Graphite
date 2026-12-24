@@ -6,8 +6,8 @@
  *              the views with the shown one checked, New View's layouts with their symbols, and Rename View in place.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -106,6 +106,7 @@ struct BaseViewRenamePopover: View {
                     .disabled(trimmedName.isEmpty)
             }
         }
+        .laidOutAsAPanel()
         .padding()
         .presentationCompactAdaptation(.popover)
         .onAppear {

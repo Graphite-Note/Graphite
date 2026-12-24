@@ -5,8 +5,8 @@
  * Description: Finds notes and YAML nested too deeply for the recursive parsers, before they are parsed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -23,18 +23,30 @@ public enum MarkdownNesting {
     /// Whether some line may sit inside more than `maximumContainerDepth` quotes and
     /// lists. It overestimates on purpose: every two columns of indentation before a
     /// marker count as one level, because list items nest by indentation, in a quote as well.
+    /// A text found too deep that way, as a list of 17 levels set in with tabs is, is looked at
+    /// again with the items counted that each line is really inside.
     public static func exceedsSafeDepth(_ text: String) -> Bool {
+        var noItems: [Int]?
+        var openItems: [Int]? = []
+        return hasLineTooDeep(text, openItemColumns: &noItems) && hasLineTooDeep(text, openItemColumns: &openItems)
+    }
+
+    /// `openItemColumns` are the columns of the list markers a line may be inside, from left to right; nil estimates
+    /// them from the line's indentation.
+    private static func hasLineTooDeep(_ text: String, openItemColumns: inout [Int]?) -> Bool {
         var lineStart = text.utf8.startIndex
         let end = text.utf8.endIndex
         while lineStart < end {
             let lineEnd = text.utf8[lineStart...].firstIndex(where: { byte in byte == UInt8(ascii: "\n") || byte == UInt8(ascii: "\r") }) ?? end
-            if estimatedDepth(of: text.utf8[lineStart..<lineEnd]) > maximumContainerDepth { return true }
+            if estimatedDepth(of: text.utf8[lineStart..<lineEnd], openItemColumns: &openItemColumns) > maximumContainerDepth { return true }
             lineStart = lineEnd < end ? text.utf8.index(after: lineEnd) : end
         }
         return false
     }
 
-    private static func estimatedDepth(of line: Substring.UTF8View) -> Int {
+    /// An item is inside the items above it whose markers stand further left; a marker at its column or further right ends
+    /// theirs. What a line in a quote is inside there is always estimated from its indentation.
+    private static func estimatedDepth(of line: Substring.UTF8View, openItemColumns: inout [Int]?) -> Int {
         var position = line.startIndex
         var indentationColumns = 0
         while position < line.endIndex, line[position] == UInt8(ascii: " ") || line[position] == UInt8(ascii: "\t") {
@@ -42,6 +54,10 @@ public enum MarkdownNesting {
             position = line.index(after: position)
         }
         let contentStart = position
+        let firstMarkerColumn = indentationColumns
+        var column = indentationColumns
+        var itemColumnsOfLine: [Int] = []
+        var isInQuote = false
         var markerCount = 0
         while position < line.endIndex {
             var columnsBeforeMarker = 0
@@ -49,27 +65,31 @@ public enum MarkdownNesting {
                 columnsBeforeMarker += line[position] == UInt8(ascii: "\t") ? 4 : 1
                 position = line.index(after: position)
             }
-            guard position < line.endIndex else { break }
-            let byte = line[position]
-            let next = line.index(after: position)
-            let isFollowedBySpace = next == line.endIndex || line[next] == UInt8(ascii: " ") || line[next] == UInt8(ascii: "\t")
-            if byte == UInt8(ascii: ">") {
-                markerCount += 1
-                position = next
-            } else if (byte == UInt8(ascii: "-") || byte == UInt8(ascii: "+") || byte == UInt8(ascii: "*")) && isFollowedBySpace {
-                markerCount += 1
-                position = next
-            } else if let afterNumber = orderedMarkerEnd(in: line, from: position) {
-                markerCount += 1
-                position = afterNumber
-            } else {
-                break
-            }
+            guard let markerEnd = markerEnd(in: line, from: position) else { break }
+            markerCount += 1
+            isInQuote = isInQuote || line[position] == UInt8(ascii: ">")
+            column += columnsBeforeMarker
+            if openItemColumns != nil, !isInQuote { itemColumnsOfLine.append(column) }
+            column += line.distance(from: position, to: markerEnd)
+            position = markerEnd
             // One column parts a marker from the one before it; the others indent it (`>     - item`).
             indentationColumns += max(columnsBeforeMarker - 1, 0)
         }
         guard markerCount > 0, !isThematicBreak(line[contentStart...]) else { return 0 }
-        return indentationColumns / 2 + markerCount
+        guard let openColumns = openItemColumns else { return indentationColumns / 2 + markerCount }
+        let enclosingItemColumns = openColumns.prefix { itemColumn in itemColumn < firstMarkerColumn }
+        openItemColumns = enclosingItemColumns + itemColumnsOfLine
+        return enclosingItemColumns.count + (indentationColumns - firstMarkerColumn) / 2 + markerCount
+    }
+
+    /// The position after a quote's or a list item's marker at `start`; nil where the line's text begins.
+    private static func markerEnd(in line: Substring.UTF8View, from start: Substring.UTF8View.Index) -> Substring.UTF8View.Index? {
+        guard start < line.endIndex else { return nil }
+        let byte = line[start]
+        let next = line.index(after: start)
+        if byte == UInt8(ascii: ">") { return next }
+        guard byte == UInt8(ascii: "-") || byte == UInt8(ascii: "+") || byte == UInt8(ascii: "*") else { return orderedMarkerEnd(in: line, from: start) }
+        return next == line.endIndex || line[next] == UInt8(ascii: " ") || line[next] == UInt8(ascii: "\t") ? next : nil
     }
 
     /// The position after `1.` or `1)` followed by a space, the ordered list marker.
