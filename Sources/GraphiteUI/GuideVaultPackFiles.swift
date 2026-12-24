@@ -13,7 +13,7 @@
 import GraphiteCore
 
 extension GuideVaultPack {
-    static let revision = "96594f61510c42b50ff613210f3a3954a91aaa7a"
+    static let revision = "33b3cc19a78634770e49b827b97a6526a373dffd"
 
     /// Every file of the guides, those of the same devices together.
     static let fileGroups: [GuideVaultFileGroup] = [
@@ -346,8 +346,8 @@ extension GuideVaultPack {
                       sha256: "32baf817683a5e61f83f73c9daeeab72213a9e565a0f8503676eca7b70bb8488"),
             AddOnFile(name: "3 Handwriting and PDFs/Handwriting and PDFs.md", byteCount: 1067,
                       sha256: "734a6ba582242bf5f1ae1037cdbcfd84316baf491771800e8273299993a87a8b"),
-            AddOnFile(name: "3 Handwriting and PDFs/Writing on slides.md", byteCount: 1648,
-                      sha256: "528b5b9085e08c30593574eb857666f9d07b2b55078b5f2fda94d1ddc406f930"),
+            AddOnFile(name: "3 Handwriting and PDFs/Writing on slides.md", byteCount: 1685,
+                      sha256: "49bfc9312cba85674cc8ca5c5105783514abb296884c48cb8035b9ec8620a966"),
             AddOnFile(name: "6 Everyday examples/Everyday Electronics/Everyday Electronics.md", byteCount: 1283,
                       sha256: "d3d4d14e22578b20351599a5182c30d2297cdb54a58fe3c70f945493388e4727"),
             AddOnFile(name: "Attachments/Every Pencil tool.png", byteCount: 271658,
@@ -578,8 +578,8 @@ extension GuideVaultPack {
                       sha256: "7d32fa5643d3e278c5583691598ecdc38c565767ac7e6cf4f7e4ec220c80fc88"),
             AddOnFile(name: "3 PDFs and recordings/PDFs and recordings.md", byteCount: 483,
                       sha256: "25f411c9dbe58ccda86ced9709ecc89ce72daaaaa93e3dcff4005e3f9dba547c"),
-            AddOnFile(name: "3 PDFs and recordings/Reading and highlighting PDFs.md", byteCount: 1100,
-                      sha256: "9726bdcf97ad10fe05abae60686e89b1b236faeb4bcde061a85de3b801656e7d"),
+            AddOnFile(name: "3 PDFs and recordings/Reading and highlighting PDFs.md", byteCount: 1158,
+                      sha256: "bbe655735b68a85a9c6abadab3583e57897ec7d5a22aff86efc0f23e4cdc18c2"),
             AddOnFile(name: "3 PDFs and recordings/Recording a lecture.md", byteCount: 1106,
                       sha256: "fed44020da8872f54951f486772a24e412a2dbb237808140361b9674c8dec5fb"),
             AddOnFile(name: "3 PDFs and recordings/Slides in your notes.md", byteCount: 1237,
