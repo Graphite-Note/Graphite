@@ -6,8 +6,8 @@
  *              types them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -85,6 +85,15 @@ extension NativeMarkdownEditor.Coordinator {
                 textView.undoManager?.beginStepOfItsOwn()
             },
             perform: { edit in self.perform(edit, in: textView) },
+            placeCursorOnUndo: { cursor in
+                textView.undoManager?.registerUndo(withTarget: textView) { textView in
+                    // UIKit selects the text an Undo brings back once every step of it has run, later than any of them.
+                    DispatchQueue.main.async { [weak textView] in
+                        guard let textView, textView.selectedRange.length > 0, NSMaxRange(textView.selectedRange) == cursor else { return }
+                        textView.selectedRange = NSRange(location: cursor, length: 0)
+                    }
+                }
+            },
             select: { range in
                 textView.selectedRange = range
                 self.keepSelectionVisible(in: textView)

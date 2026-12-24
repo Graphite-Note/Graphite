@@ -5,8 +5,8 @@
  * Description: Math snippets in the Mac's note editor: keys handed to `MathSnippetTyping` before AppKit types them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -64,6 +64,11 @@ extension NativeMarkdownEditor.Coordinator {
                 self.noteUndoManager.beginStepOfItsOwn()
             },
             perform: { edit in self.perform(edit, in: textView) },
+            placeCursorOnUndo: { cursor in
+                self.noteUndoManager.registerUndo(withTarget: textView) { textView in
+                    textView.setSelectedRange(NSRange(location: min(cursor, textView.string.utf16.count), length: 0))
+                }
+            },
             select: { range in
                 textView.setSelectedRange(range)
                 textView.scrollRangeToVisible(range)

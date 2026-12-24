@@ -81,7 +81,7 @@ final class MathSnippetEditorMacTests: XCTestCase {
         type("@a", in: editor)
         XCTAssertEqual(editor.textView.string, "$x+\\alpha$")
         type("↶", in: editor)
-        XCTAssertEqual(editor.textView.string, "$x+@a$")
+        XCTAssertEqual(marked(editor), "$x+@a¦$", "The trigger is not selected: the next letter would replace it.")
         type("↶", in: editor)
         XCTAssertFalse(editor.textView.string.contains("a"), "The trigger's last letter goes next: \(editor.textView.string)")
         XCTAssertFalse(editor.coordinator.mathSnippetTyping.isFillingIn)
