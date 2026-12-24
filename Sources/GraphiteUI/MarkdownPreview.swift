@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.149
+ * Version: 0.150
  * Date: 24/12/2026
  */
 
@@ -1224,6 +1224,19 @@ final class ReadingPosition {
 
     func frame(ofBlock identifier: String) -> CGRect? { blockFrames[identifier] }
 
+    /// Where a jump to a block from far off starts its scroll, nil for a block near enough to scroll to from where the
+    /// view is, or while it is unknown where that is.
+    func approach(toBlock identifier: String) -> ReadingJumpApproach? {
+        guard hasLaidOutBlocks, visibleHeight > 0,
+              let target = blockLocations.first(where: { location in location.blockIdentifier == identifier }) else { return nil }
+        // Every block the stack holds reports at each scroll step. One that did not in the last step was let go, and its
+        // frame is from where the view was then: a jump to a heading 14,000 points up took it for one near by.
+        let isHeld = (blockReportNumbers[identifier] ?? 0) > lastReportNumber - blockFrames.count
+        if isHeld, let frame = blockFrames[identifier],
+           abs(frame.minY - visibleTop) < visibleHeight * ReadingJumpApproach.nearestInScreens { return nil }
+        return target.noteOffset > (topLocation() ?? 0) ? .fromAbove : .fromBelow
+    }
+
     /// The height of the part of the view below `visibleTop`.
     var visibleHeight: CGFloat = 0
     /// The parts of each run of Markdown (its paragraphs, lists and their items, tables), by the note's character each
@@ -1346,6 +1359,23 @@ private struct ReadingViewport: Equatable {
 }
 
 
+/// The side a jump to a row far off comes from, and where the row is shown before the scroll to it begins.
+enum ReadingJumpApproach: Equatable {
+    case fromAbove, fromBelow
+
+    /// How many screens away a row is at least for the jump to begin close to it.
+    static let nearestInScreens: CGFloat = 2
+
+    /// The row at the bottom of the screen, or most of a screen above its top: a point of the row meets the same point of
+    /// the screen, so one as far above both as this puts the row that far above.
+    var anchor: UnitPoint {
+        switch self {
+        case .fromAbove: .bottom
+        case .fromBelow: UnitPoint(x: 0.5, y: -0.9)
+        }
+    }
+}
+
 struct MarkdownPreview: View {
     let source: String
     let path: VaultPath
@@ -1385,6 +1415,9 @@ struct MarkdownPreview: View {
     static let headingScrollSettlingDelay = Duration.milliseconds(80)
     /// How long an animated jump to a heading is left to run before the stack's place is checked.
     static let headingScrollAnimationDuration = Duration.milliseconds(450)
+    /// How long the stack is left to show the place a jump from far off starts its scroll at: a frame, so that the scroll
+    /// follows without a stop.
+    static let headingApproachDelay = Duration.milliseconds(17)
     /// The clock a jump to a heading waits on; a test moves it by hand.
     var headingScrollClock: any ApplicationClock = LiveApplicationClock()
     @State private var scrollPosition = ScrollPosition(y: 0)
@@ -1672,6 +1705,12 @@ struct MarkdownPreview: View {
         // A jump within the note scrolls there on the surface spring instead of cutting; the stack's corrections after it
         // do not animate. Reduce Motion gives no animation, and so no wait.
         let animation = isAnimated ? GraphiteMotion.animation(for: .surface) : nil
+        // From far off, the scroll starts a screen before the row: over the whole way it would build every row it passes.
+        if animation != nil, let approach = savedPosition?.approach(toBlock: rowIdentifier) {
+            scrollProxy.scrollTo(rowIdentifier, anchor: approach.anchor)
+            do { try await headingScrollClock.sleep(for: Self.headingApproachDelay) } catch { return false }
+            guard scrollState.handScrollCount == handScrollCount else { return false }
+        }
         withAnimation(animation) { scrollProxy.scrollTo(rowIdentifier, anchor: .top) }
         if animation != nil {
             do { try await headingScrollClock.sleep(for: Self.headingScrollAnimationDuration) } catch { return false }
