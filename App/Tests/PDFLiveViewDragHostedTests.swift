@@ -6,7 +6,7 @@
  *              carries, and let go over a note it becomes an embed of that part of the page where it was let go.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -106,6 +106,61 @@ final class PDFLiveViewDragHostedTests: XCTestCase {
         XCTAssertNil(drag.part(at: view.convert(CGPoint(x: 700, y: 100), from: page)))
         view.currentSelection = nil
         XCTAssertNil(drag.part(at: onText))
+    }
+
+    /// The handles of a short word reach over all of it, and took the touch before the drag could lift the word.
+    func testTheMiddleOfAShortWordIsTheDragsAndItsEndsTheHandles() async throws {
+        let (session, view) = try await showSlides(isWriting: false)
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        let drag = try XCTUnwrap(view.annotationCoordinator?.liveViewDrag)
+        let selection = try XCTUnwrap(session.document.findString("1", withOptions: []).first)
+        view.currentSelection = selection
+        let frame = view.convert(selection.bounds(for: page), from: page)
+        XCTAssertLessThan(frame.width, 60, "The word is as short as the reach of its two handles.")
+        XCTAssertTrue(drag.isOnSelectedText(CGPoint(x: frame.midX, y: frame.midY)))
+        XCTAssertFalse(drag.isOnSelectedText(CGPoint(x: frame.minX + 1, y: frame.midY)), "The start is its handle's.")
+        XCTAssertFalse(drag.isOnSelectedText(CGPoint(x: frame.maxX - 1, y: frame.midY)), "The end is its handle's.")
+
+        // A touch on the middle is kept from the handles until it ends, and one on an end is theirs.
+        let pages = try XCTUnwrap(view.documentView)
+        XCTAssertTrue(pages.becomeFirstResponder())
+        let handles = try XCTUnwrap(SelectionHandleGuard.handleGesture(of: pages), "PDFKit's pages have the system's selection handles.")
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        let window = try XCTUnwrap(view.window)
+        let touches = SynthesizedTouches(window: window)
+        touches.begin(at: [view.convert(CGPoint(x: frame.midX, y: frame.midY), to: window)])
+        try await waitUntil("the handles are held") { !handles.isEnabled }
+        touches.end()
+        try await waitUntil("the handles are free again") { handles.isEnabled }
+        XCTAssertNotNil(view.currentSelection)
+
+        let lift = try XCTUnwrap(drag.interaction)
+        drag.handleGuard.holdHandles(of: pages)
+        XCTAssertFalse(handles.isEnabled)
+        drag.stop()
+        XCTAssertTrue(handles.isEnabled, "A drag that stops leaves the handles as they were.")
+        XCTAssertFalse(view.gestureRecognizers?.contains(drag.handleGuard) == true)
+        XCTAssertFalse(view.interactions.contains { interaction in interaction === lift })
+    }
+
+    /// With a handle dragged off the text, PDFKit's pages kept an empty selection: its menu stayed and no other word could be selected.
+    func testAnEmptiedSelectionIsEnded() async throws {
+        let (session, view) = try await showSlides(isWriting: false)
+        let pages = try XCTUnwrap(view.documentView)
+        let text = try XCTUnwrap(pages as? any UITextInput)
+        let selection = try XCTUnwrap(session.document.findString("Slide 1", withOptions: []).first)
+        view.currentSelection = selection
+        XCTAssertTrue(pages.becomeFirstResponder())
+        view.endEmptiedSelection()
+        XCTAssertNotNil(view.currentSelection, "Selected text stays selected.")
+        XCTAssertTrue(pages.isFirstResponder)
+
+        view.currentSelection = nil
+        text.selectedTextRange = text.textRange(from: text.beginningOfDocument, to: text.beginningOfDocument)
+        XCTAssertTrue(pages.isFirstResponder)
+        view.endEmptiedSelection()
+        XCTAssertFalse(pages.isFirstResponder)
+        XCTAssertNil(view.currentSelection)
     }
 
     // MARK: Where it lands

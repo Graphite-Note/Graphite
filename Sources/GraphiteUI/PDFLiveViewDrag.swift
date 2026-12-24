@@ -6,7 +6,7 @@
  *              embed of that part of the page, and other apps take the text or a picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -85,6 +85,12 @@ final class PDFLiveViewDrag: NSObject, UIDragInteractionDelegate {
     private var lifted: PDFDraggablePart?
     /// How far beside selected text a finger still holds it, in the view's points.
     private static let textReach: CGFloat = 8
+    /// How much of each end of the selected text is left to the handles that change the selection, and at most how much of its width.
+    private static let handleReach: CGFloat = 20
+    private static let handleShare: CGFloat = 1.0 / 3
+    /// Keeps the handles of the selected text out of a touch on its middle: they reach over all of a short word and took the
+    /// touch first, so a drag changed the selection instead of carrying the text (2026-12-24).
+    let handleGuard = SelectionHandleGuard()
 
     init(pdfView: PDFView, markedArea: @escaping (CGPoint) -> PDFDraggablePart?) {
         self.pdfView = pdfView
@@ -96,11 +102,15 @@ final class PDFLiveViewDrag: NSObject, UIDragInteractionDelegate {
         interaction.isEnabled = true // Off by itself on an iPhone.
         pdfView.addInteraction(interaction)
         self.interaction = interaction
+        handleGuard.delegate = self
+        pdfView.addGestureRecognizer(handleGuard)
     }
 
     func stop() {
         if let interaction { pdfView?.removeInteraction(interaction) }
         interaction = nil
+        pdfView?.removeGestureRecognizer(handleGuard)
+        handleGuard.letHandlesGo()
         for replacedInteraction in replacedInteractions { replacedInteraction.isEnabled = true }
         replacedInteractions = []
     }
@@ -119,9 +129,14 @@ final class PDFLiveViewDrag: NSObject, UIDragInteractionDelegate {
     private func selectedText(at viewPoint: CGPoint) -> PDFDraggablePart? {
         guard let pdfView, let document = pdfView.document, let selection = pdfView.currentSelection,
               let page = pdfView.page(for: viewPoint, nearest: false), selection.pages.contains(page) else { return nil }
-        let isOnText = selection.selectionsByLine().contains { line in
-            line.pages.contains(page)
-                && pdfView.convert(line.bounds(for: page), from: page).insetBy(dx: -Self.textReach, dy: -Self.textReach).contains(viewPoint)
+        let lines = selection.selectionsByLine()
+        let isOnText = lines.enumerated().contains { index, line in
+            guard line.pages.contains(page) else { return false }
+            let bounds = pdfView.convert(line.bounds(for: page), from: page)
+            // The first and the last line end at a handle, on either side: text can run from the right.
+            let hasHandle = index == 0 || index == lines.count - 1
+            let horizontalInset = hasHandle ? min(Self.handleReach, bounds.width * Self.handleShare) : -Self.textReach
+            return bounds.insetBy(dx: horizontalInset, dy: -Self.textReach).contains(viewPoint)
         }
         guard isOnText, let linkedText = PDFLinkedText(selection: selection, in: document), let place = linkedText.place,
               let firstPage = document.page(at: linkedText.pageIndex) else { return nil }
@@ -153,6 +168,61 @@ final class PDFLiveViewDrag: NSObject, UIDragInteractionDelegate {
 
     func dragInteraction(_ interaction: UIDragInteraction, session: any UIDragSession, didEndWith operation: UIDropOperation) {
         lifted = nil
+    }
+}
+
+extension PDFLiveViewDrag: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let pdfView, let pages = pdfView.documentView, isOnSelectedText(touch.location(in: pdfView)) else { return false }
+        // Here and not as the touch begins: the handles take a touch as soon as they get it.
+        handleGuard.holdHandles(of: pages)
+        return true
+    }
+}
+
+/// Recognizes nothing: it turns the gesture of the selection's handles off for as long as a touch lasts.
+final class SelectionHandleGuard: UIGestureRecognizer {
+    /// The name UIKit gives the gesture. Were it to change, a short word would be dragged by its handles again, and nothing else.
+    static let handleGestureName = "UITextInteractionNameRangeAdjustment"
+    private weak var heldGesture: UIGestureRecognizer?
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
+    /// The handles' gesture of PDFKit's pages, made once text is selected.
+    static func handleGesture(of pages: UIView) -> UIGestureRecognizer? {
+        pages.gestureRecognizers?.first { gesture in gesture.name == handleGestureName && gesture.delegate is UITextInteraction }
+    }
+
+    func holdHandles(of pages: UIView) {
+        guard heldGesture == nil, let gesture = Self.handleGesture(of: pages), gesture.isEnabled else { return }
+        gesture.isEnabled = false
+        heldGesture = gesture
+    }
+
+    func letHandlesGo() {
+        heldGesture?.isEnabled = true
+        heldGesture = nil
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if numberOfTouches <= touches.count { state = .failed }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        if numberOfTouches <= touches.count { state = .failed }
+    }
+
+    override func reset() {
+        super.reset()
+        letHandlesGo()
     }
 }
 
