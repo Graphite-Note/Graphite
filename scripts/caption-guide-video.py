@@ -4,7 +4,7 @@
 The words are the `say` of the scene's steps (`Guide/Videos/<topic>.json`): each stands in a bar under the picture from the
 moment its step starts until the next words. When that step is a tap, the picture moves in slowly on the place the finger
 lands, and out again after it. Both come from the times the recorder wrote (`GuideVideoTimes`). The result has the
-recording's length and no sound; it is made to be encoded again, so it is large.
+recording's length, or longer when the last zoom still moves out, and no sound; it is made to be encoded again, so it is large.
 
 It needs ffmpeg and Pillow, which macOS's own /usr/bin/python3 has.
 
@@ -103,9 +103,10 @@ def bar(words, width, height, letter_size, maximum_lines):
     return picture
 
 
-def recording_frames(path):
+def recording_frames(path, end):
     """(picture, how many frames it stays) of the recording. A simulator writes pictures only while the screen changes, and
-    ffmpeg's own filling of the pauses drops some: each is read, and stays from its own time until the next one's."""
+    ffmpeg's own filling of the pauses drops some: each is read, and stays from its own time until the next one's.
+    The last one stays until `end`: a screen that stands still after the last tap writes no more, and the zoom still has to move out."""
     listed = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
                                         "frame=pts_time:stream=width,height:stream_side_data=rotation",
                                         "-of", "json", path], capture_output=True, check=True).stdout)
@@ -121,7 +122,7 @@ def recording_frames(path):
         data = process.stdout.read(width * height * 3)
         if len(data) < width * height * 3:
             break
-        until = times[index + 1] if index + 1 < len(times) else times[index] + 1 / FRAMES_PER_SECOND
+        until = times[index + 1] if index + 1 < len(times) else max(times[index] + 1 / FRAMES_PER_SECOND, end)
         count = max(0, int(until * FRAMES_PER_SECOND + 0.5) - shown)
         if count:
             shown += count
@@ -149,7 +150,7 @@ def main():
                                 "-color_primaries", "bt709", "-color_trc", "bt709", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10",
                                 "-pix_fmt", "yuv420p", output], stdin=subprocess.PIPE)
     frame = 0
-    for picture, count in recording_frames(recording):
+    for picture, count in recording_frames(recording, moves[-1][0] + ZOOM_SECONDS):
         drawn_view, drawn = None, b""
         for _ in range(count):
             second = frame / FRAMES_PER_SECOND
