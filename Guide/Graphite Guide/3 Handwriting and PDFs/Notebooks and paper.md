@@ -37,6 +37,7 @@ A cover of your own fills the first page as it is designed; the notebook's name 
 ## Pages
 
 - **Show Pages** (the grid button) shows every page as a thumbnail. A page's menu bookmarks, turns, duplicates, exports or deletes it, and you can drag pages to put them in another order.
+- **Pull up past the last page** to add one more of the same paper: keep pulling until it says **Release to Add a Page**. With **Draw with Finger** on, pull with two fingers.
 - **Add Page** inserts new paper (the same as the page before, another, or your own from *Templates/Paper*), or pages from another PDF.
 - **Change Template…** in a page's menu puts that page, the pages you selected or every page on other paper (dotted instead of blank, or your own), in its size or another (A3 landscape instead of A4 portrait). What you wrote stays where it is from the page's top-left corner; a page made smaller than its writing grows to hold it, and Graphite tells you which pages did. **Undo** brings the old paper back.
 - **Bookmark This Page** marks a page; the bookmarked filter in **Show Pages** lists only those.

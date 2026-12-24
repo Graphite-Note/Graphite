@@ -22,7 +22,7 @@ Write and draw with Apple Pencil as on paper, inside a typed note or on a page o
 
 Open lecture slides, papers and textbooks and write straight on them. Highlight, underline or strike through text, add text boxes, bookmark pages, and add blank, lined, squared or Cornell pages anywhere. A notebook is simply a PDF with paper on its pages. What you add is saved inside the PDF itself, so every PDF app shows it.
 
-Drag a heading of a note onto a slide, and the slide gets a picture of that section that opens it with a tap.
+Drag a heading of a note onto a slide, and the slide gets a picture of that section that opens it with a tap. Drag a piece of a slide into a note, and the note shows it as it is now, your writing included.
 
 **See it:** [[Everyday Electronics]] · **Learn how:** [[Lesson 7 - Notebooks and PDFs]], [[Writing on slides]], [[Notebooks and paper]], [[Slides in your notes]]
 

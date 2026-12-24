@@ -16,9 +16,11 @@ Coming from Goodnotes, the library will feel familiar: your notebooks as covers,
 
 Several files can be open in tabs. **Split Right** shows two side by side, such as a PDF and the note about it; **Split Down** shows them one above the other, as Obsidian's *Split down* does. Both are in the View menu. Choosing the other one turns a split around and keeps both sides' tabs. Drag the line between the sides to share the space differently, and **Close This Side** ends the split. **More** › **Focus** hides everything but the page.
 
+To open a file beside the one in front of you, right-click it in your files, or a link to it in a note, and choose **Open to the Right**.
+
 ## Pinned tabs, stacked tabs and all your tabs
 
-Right-click a tab to **Pin** it, so it stays first and is not closed by mistake, to move it to the other side of a split. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does. View › **Show All Tabs** (⇧⌘\) shows all your tabs at once.
+Right-click a tab to **Pin** it, so it stays first and is not closed by mistake, to move it to the other side of a split, or to **Open in New Window**. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does. View › **Show All Tabs** (⇧⌘\) shows all your tabs at once.
 
 ## Several windows
 

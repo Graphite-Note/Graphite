@@ -12,6 +12,8 @@ Touch and hold the note in your files and choose **Move to…**. The same menu h
 
 ![[iPad - A file's menu.jpg|360]]
 
+Quicker still: drag the note onto the folder.
+
 ## Oops
 
 Moved or deleted the wrong thing? An **Undo** bar shows at the bottom of your files for a moment. Tap it, and everything is back.
