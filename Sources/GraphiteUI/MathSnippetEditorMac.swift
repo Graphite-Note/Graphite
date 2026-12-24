@@ -5,7 +5,7 @@
  * Description: Math snippets in the Mac's note editor: keys handed to `MathSnippetTyping` before AppKit types them.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 24/12/2026
  */
 
@@ -77,7 +77,7 @@ extension NativeMarkdownEditor.Coordinator {
                 textView.scrollRangeToVisible(range)
             },
             blockCheckpoint: { [styling] lineStart in styling.blockCheckpoint(atLineStart: lineStart, in: textView, source: self.currentSource(of: textView)) },
-            behavior: configuration.editingBehavior, notePath: session.path.rawValue)
+            behavior: configuration.editingBehavior, notePath: session.path.rawValue, capitalizesSentences: false)
     }
 }
 

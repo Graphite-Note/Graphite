@@ -7,7 +7,7 @@
  *              time a key takes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 24/12/2026
  */
 
@@ -65,6 +65,16 @@ final class MathSnippetHostedTests: XCTestCase {
         try type("⇥ be", in: hosted)
         XCTAssertEqual(marked(hosted), "Let ${}\\alpha+\\frac{x}{y}{}$ be¦")
         XCTAssertEqual(hosted.session.text, "Let ${}\\alpha+\\frac{x}{y}{}$ be")
+    }
+
+    /// HUNT-1912: the on-screen keyboard makes the first letter of a line a capital by itself.
+    func testATriggerAtTheStartOfALineExpandsWithTheKeyboardsCapital() async throws {
+        let hosted = try await openNote("Some words\n\n¦")
+        XCTAssertEqual(hosted.editor.autocapitalizationType, .sentences)
+        try type("Mk@a⇥", in: hosted)
+        XCTAssertEqual(marked(hosted), "Some words\n\n${}\\alpha{}$¦")
+        try type(" and Mk", in: hosted)
+        XCTAssertEqual(marked(hosted), "Some words\n\n${}\\alpha{}$ and Mk¦", "Inside a sentence a capital is meant.")
     }
 
     func testMatrixKeysAndBackspace() async throws {
