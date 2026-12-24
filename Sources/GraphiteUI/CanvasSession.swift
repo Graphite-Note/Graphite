@@ -5,7 +5,7 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.12
+ * Version: 0.14
  * Date: 24/12/2026
  */
 
@@ -77,8 +77,8 @@ final class CanvasSession {
     /// A phone opens a board too large to read whole at this magnification: a card's 16-point text at about 10 points.
     static let phoneOpeningScale: CGFloat = 0.6
 
-    let path: VaultPath
-    private let store: VaultStore
+    private(set) var path: VaultPath
+    let store: VaultStore
     /// Times the wait before autosave; tests move it by hand.
     let clock: any ApplicationClock
     private let didSave: @MainActor (VaultPath) -> Void
@@ -104,6 +104,8 @@ final class CanvasSession {
     var errorMessage: String?
     @ObservationIgnored private var failedFileCheck = FailedFileCheck()
     var hasExternalConflict = false
+    /// Set while Graphite moves something and may write its new path into this file, which `takeInMove(of:to:)` reads once that is done.
+    @ObservationIgnored var moveHold: SavesHeldDuringMove?
     /// Read or Write, as for notes and PDFs. Read never changes the file.
     var isWriting = false {
         didSet {
@@ -122,6 +124,8 @@ final class CanvasSession {
         return undoManager
     }()
     @ObservationIgnored let undoAvailability = UndoAvailability()
+    /// What moves and renames changed in the file since the oldest undo step.
+    @ObservationIgnored private var linkHistory = CanvasLinkHistory()
 
     var isSaving: Bool { activeSave != nil }
     var hasUnsavedChanges: Bool { changeVersion != savedVersion || hasUncommittedText }
@@ -279,17 +283,18 @@ final class CanvasSession {
         // While undoing or redoing, the undo manager groups what is registered itself.
         let opensGroup = !undoManager.isUndoing && !undoManager.isRedoing
         if opensGroup { undoManager.beginUndoGrouping() }
-        undoManager.registerUndo(withTarget: self) { session in session.applyFromHistory(patch, named: actionName) }
+        let linkVersion = linkHistory.version
+        undoManager.registerUndo(withTarget: self) { session in session.applyFromHistory(patch, madeIn: linkVersion, named: actionName) }
         undoManager.setActionName(actionName)
         if opensGroup { undoManager.endUndoGrouping() }
         undoAvailability.refresh()
     }
 
-    private func applyFromHistory(_ patch: CanvasPatch, named actionName: String) {
+    private func applyFromHistory(_ patch: CanvasPatch, madeIn linkVersion: Int, named actionName: String) {
         do {
             // Text being typed is set aside: the step may remove the card it is typed in.
             textEdit = nil
-            let result = try file.applying(patch)
+            let result = try linkHistory.applying(patch, madeIn: linkVersion, isRedo: undoManager.isRedoing, to: file)
             releaseItemsKnownByPlace()
             adopt(result.file)
             registerUndo(result.undoPatch, named: actionName)
@@ -401,11 +406,7 @@ final class CanvasSession {
     /// awaited first, so autosave, navigation and "Save Now" never race.
     func save() async throws {
         commitTextEdit()
-        while let previousSave = activeSave {
-            _ = try? await previousSave.value
-            // Whichever waiter resumes first clears the finished save (see `MarkdownSession.save`).
-            if activeSave == previousSave { activeSave = nil }
-        }
+        try await waitForSavesAndMoves()
         guard changeVersion != savedVersion else { return }
         let versionToSave = changeVersion
         let dataToSave = file.data
@@ -425,6 +426,7 @@ final class CanvasSession {
             self.revision = newRevision
             self.savedData = dataToSave
             self.savedVersion = versionToSave
+            self.didSave(path) // Before a move waiting for this save resumes, as for a note.
         }
         activeSave = saveTask
         defer { if activeSave == saveTask { activeSave = nil } }
@@ -434,12 +436,19 @@ final class CanvasSession {
             consecutiveAutosaveFailures = 0
             // Edits made during the save are not in the file yet: the draft stays until they are.
             if !hasUnsavedChanges { discardDraft() }
-            didSave(path)
         } catch {
             if error as? GraphiteError == .conflict { hasExternalConflict = true }
             errorMessage.report(error)
             await keepUnsavedEditsInDraft()
             throw error
+        }
+    }
+
+    func waitForSavesInFlight() async {
+        while let previousSave = activeSave {
+            _ = try? await previousSave.value // A failed save has said so.
+            // Whichever waiter resumes first clears the finished save (see `MarkdownSession.save`).
+            if activeSave == previousSave { activeSave = nil }
         }
     }
 
@@ -454,7 +463,7 @@ final class CanvasSession {
     /// Reads the file again after another app may have changed it. Unsaved edits are
     /// kept, and the conflict is shown instead.
     func checkExternalChange() async {
-        guard !isSaving else { return }
+        guard !isSaving, moveHold == nil else { return }
         do {
             let snapshot = try await store.read(path, maximumBytes: CanvasFile.maximumSourceBytes)
             guard snapshot.revision != revision else {
@@ -517,6 +526,7 @@ final class CanvasSession {
         changeVersion += 1; savedVersion = changeVersion
         // The history's steps are byte changes to the version that was open.
         undoManager.removeAllActions()
+        linkHistory.forgetUpdates()
         undoAvailability.refresh()
         selectedNodeIdentifiers = selectedNodeIdentifiers.filter { identifier in newFile.node(withIdentifier: identifier) != nil }
         selectedEdgeIdentifiers = selectedEdgeIdentifiers.filter { identifier in newFile.edge(withIdentifier: identifier) != nil }
@@ -535,6 +545,7 @@ final class CanvasSession {
         let dataToCopy = file.data
         let separatePath = try await store.separateCopyPath(of: path, fileExtension: "canvas")
         _ = try await store.save(dataToCopy, at: separatePath, expecting: .absent)
+        didSave(separatePath) // Graphite's own writes are not reported back, so the index hears of the copy here.
         guard editState == copiedEditState else {
             showConflict()
             await keepUnsavedEditsInDraft()
@@ -552,6 +563,27 @@ final class CanvasSession {
             errorMessage.report(error)
         }
         return separatePath
+    }
+
+    // MARK: A move or rename
+
+    /// The canvas's file is now at `newPath`: the board goes on there, with its undo history and what is being typed.
+    func followFile(to newPath: VaultPath) {
+        draftKeeper?.moveDraft(to: newPath)
+        draftKeeper = draftKeeper?.following(to: newPath)
+        path = newPath
+    }
+
+    /// Shows the file as Graphite wrote it for a move, with what was changed here and not saved yet.
+    func takeIn(_ update: CanvasLinkUpdate, writtenIn snapshot: FileSnapshot) {
+        let hadUnsavedChanges = changeVersion != savedVersion
+        if !undoManager.canUndo, !undoManager.canRedo { linkHistory.forgetUpdates() }
+        file = linkHistory.makeUpdate(update, in: file)
+        savedData = snapshot.data
+        revision = snapshot.revision
+        changeVersion += 1
+        if !hadUnsavedChanges { savedVersion = changeVersion }
+        updateDetailedNodes()
     }
 
     // MARK: Viewport

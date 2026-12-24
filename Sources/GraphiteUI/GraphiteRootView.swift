@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.100
+ * Version: 0.101
  * Date: 24/12/2026
  */
 
@@ -135,7 +135,7 @@ struct GraphiteRootView: View {
                          isDocumentColumnInFront: !isCompactWidth || preferredCompactColumn == .detail)
                 // The library is the file browser in Library mode: no button opens a sidebar beside it.
                 .toolbar(removing: isLibraryWindow ? .sidebarToggle : nil)
-                .tint(workspace.preferences.accentColor)
+                .tint(workspace.accentColor)
                 // Last: set before `.toolbar(removing:)`, the width does not reach the Mac's split view, whose sidebar
                 // then opens at AppKit's 140-point minimum and cuts the file names.
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 480)
@@ -150,7 +150,7 @@ struct GraphiteRootView: View {
                 .overlay { if isCompactWidth && preferredCompactColumn == .sidebar { workspace.windowActivityCards } }
         } detail: {
             detailColumn
-                .tint(workspace.preferences.accentColor)
+                .tint(workspace.accentColor)
                 #if os(iOS)
                 // Upright the sidebar shows over the documents, which keep the window's width (HUNT-317).
                 .background { SidebarOverDocumentUpright(isWindowTallerThanWide: isWindowTallerThanWide && !isCompactWidth) }
@@ -219,7 +219,7 @@ struct GraphiteRootView: View {
                                         isSidebarUnwanted: focusMode.isActive || showsInspector || sidebarPresentation == .library,
                                         isWindowTallerThanWide: isWindowTallerThanWide, columnVisibility: $columnVisibility,
                                         sidewaysColumnVisibility: $sidewaysColumnVisibility))
-        .environment(\.accent, workspace.preferences.accentColor)
+        .environment(\.accent, workspace.accentColor)
         .environment(\.isSidebarBesideDocuments, isSidebarBesideDocuments)
         .environment(library)
         .environment(tabOverview)
@@ -248,30 +248,30 @@ struct GraphiteRootView: View {
             if opensVaultManagerAfterSettings { opensVaultManagerAfterSettings = false; workspace.isVaultManagerPresented = true }
         }) {
             SettingsView(workspace: workspace) { opensVaultManagerAfterSettings = true }
-                .tint(workspace.preferences.accentColor)
+                .tint(workspace.accentColor)
                 .presentationSizing(.page)
         }
         #endif
         .sheet(isPresented: $workspace.isVaultManagerPresented) {
             NavigationStack { VaultManagerView(workspace: workspace) }
-                .tint(workspace.preferences.accentColor)
+                .tint(workspace.accentColor)
                 .sheetMinimumSize(width: 480, height: 360)
                 .closesSheetWithCommandW()
         }
-        .sheet(item: $creation) { request in creationSheet(for: request).tint(workspace.preferences.accentColor) }
+        .sheet(item: $creation) { request in creationSheet(for: request).tint(workspace.accentColor) }
         .modifier(FileManagementPresentation(workspace: workspace))
         .modifier(LinkClipboardQuestionPresentation(question: $workspace.linkClipboardQuestion))
         .modifier(CommunityPluginPresentation(workspace: workspace) { showSettings() })
         #if canImport(UIKit)
         .fullScreenCover(isPresented: $workspace.isMapPresented) {
-            VaultMapScreen(workspace: workspace).tint(workspace.preferences.accentColor)
+            VaultMapScreen(workspace: workspace).tint(workspace.accentColor)
         }
         #else
         .modifier(MacMapWindowOpening(isMapAskedFor: $workspace.isMapPresented, map: VaultMapScreen(workspace: workspace, isInWindowOfItsOwn: true)))
         #endif
         .sheet(item: $workspace.fileRecoveryRequest) { request in
             FileRecoverySheet(workspace: workspace, request: request)
-                .tint(workspace.preferences.accentColor)
+                .tint(workspace.accentColor)
                 .closesSheetWithCommandW()
         }
         #if canImport(UIKit)
@@ -408,7 +408,7 @@ struct GraphiteRootView: View {
 
     /// Save as Template… in a note's menu, and New Note from Template in a New menu.
     private var noteTemplatePresentation: NoteTemplatePresentation {
-        NoteTemplatePresentation(model: templateLibrary, saveRequest: $workspace.noteTemplateSaveRequest, accentColor: workspace.preferences.accentColor,
+        NoteTemplatePresentation(model: templateLibrary, saveRequest: $workspace.noteTemplateSaveRequest, accentColor: workspace.accentColor,
                                  newNoteFromTemplateRequestCount: { [workspace] in workspace.newNoteFromTemplateRequestCount },
                                  templateSaved: { [workspace] in Task { await workspace.rereadTemplateSettings() } },
                                  showNewNoteTemplatePicker: showNewNoteTemplatePicker)
@@ -430,6 +430,7 @@ struct GraphiteRootView: View {
             .modifier(DocumentTitle(title: titleBinding, isCompactWidth: isCompactWidth,
                                     noteNamedInItsText: workspace.showsInlineTitle ? workspace.markdownSession?.path : nil, openFile: workspace.selection,
                                     isNamedByTabs: showsRowOfTabsBesideSideBars))
+            .modifier(WindowSubtitle())
             #if canImport(UIKit)
             // The app switcher names each window after its document, as it does Files' and Preview's.
             .background { WindowSceneTitle(title: titleBinding.wrappedValue) }
@@ -460,7 +461,8 @@ struct GraphiteRootView: View {
             .environment(\.renameDocument, isCompactWidth || sideBarsEdge != nil ? DocumentRenameAction {
                 if let path = workspace.selection { workspace.fileSheet = .rename(path) }
             } : nil)
-            .modifier(NoteLinksInspectorColumn(note: { workspace.markdownSession }, showsInspector: $showsInspector) { note, isShown in
+            .modifier(InspectorBesideNotes(isAskedFor: $showsInspector, isNoteInFront: { workspace.isNoteInFront },
+                                           note: { workspace.markdownSession }) { note, isShown in
                 NoteLinksInspector(session: note, workspace: workspace, isShown: isShown)
             })
     }
@@ -499,6 +501,19 @@ struct GraphiteRootView: View {
         library.isShownAsHome && workspace.preferences.library.presentation == .library && !isCompactWidth
     }
 
+    /// What the window is called while it shows no file. A Mac window keeps its last title when it is given an empty one,
+    /// so over the graph or an empty tab it went on naming the file shown before: there it names the view in front of
+    /// it, or the vault. Elsewhere the bar stays empty, and the app switcher shows the app's name alone.
+    private var titleWithoutDocument: String {
+        #if os(macOS)
+        let activeTab = workspace.layout.activeTab
+        let showsView = activeTab.coreView != nil || workspace.tabDocuments[activeTab.id]?.pluginViewIdentifier != nil
+        return showsView && !isLibraryHomeShown ? workspace.title(ofTab: activeTab) : workspace.title
+        #else
+        ""
+        #endif
+    }
+
     /// Whether the library covers the document the window's title would name; a note in use beside the library keeps its name.
     private var isDocumentInUseUnderLibrary: Bool {
         isLibraryHomeShown && (!workspace.layout.isSplit || workspace.isFocusedSideUnderLibrary)
@@ -509,7 +524,10 @@ struct GraphiteRootView: View {
     private var isFrontFileBeingRestored: Bool { isCompactWidth && workspace.documentsOnTheirWay.isRestoringFile(ofTab: workspace.activeTabID) }
 
     private var titleBinding: Binding<String> {
-        Binding(get: { isDocumentInUseUnderLibrary || isFrontFileBeingRestored ? "" : workspace.selection.map(windowTitle(for:)) ?? "" }, set: { newTitle in
+        Binding(get: {
+            isDocumentInUseUnderLibrary || isFrontFileBeingRestored
+                ? titleWithoutDocument : workspace.selection.map(windowTitle(for:)) ?? titleWithoutDocument
+        }, set: { newTitle in
             guard let path = workspace.selection else { return }
             let fileExtension = (path.name as NSString).pathExtension
             var newName = newTitle.trimmingCharacters(in: .whitespaces)
@@ -626,7 +644,7 @@ struct GraphiteRootView: View {
     @ViewBuilder private var phoneBottomBar: some View {
         if usesPhoneBottomBar && sideBarsEdge == nil {
             PhoneBottomBar(tabCount: workspace.openTabCount, isShown: !isTypingOnPhone && !documentNeedsPhoneBottomEdge,
-                           documentIdentity: workspace.selection?.rawValue, accent: workspace.preferences.accentColor,
+                           documentIdentity: workspace.selection?.rawValue, accent: workspace.accentColor,
                            actions: phoneBottomBarActions)
                 .modifier(ShownOnceNoteIsAtRest(isWaitingForFile: isWaitingForFrontFile))
         }
@@ -636,7 +654,7 @@ struct GraphiteRootView: View {
     /// screen leaves them: the column is beside it.
     private var phoneSideBar: PhoneSideBar {
         PhoneSideBar(isShown: usesPhoneBottomBar && sideBarsEdge != nil && !isTypingOnPhone && !isWaitingForFrontFile, tabCount: workspace.openTabCount,
-                     accent: workspace.preferences.accentColor, actions: phoneBottomBarActions)
+                     accent: workspace.accentColor, actions: phoneBottomBarActions)
     }
 
     /// A launch that has not reached its note yet: the bar's buttons come with the note.
@@ -971,13 +989,6 @@ struct GraphiteRootView: View {
         #endif
     }
 
-    /// Whether the inspector is asked for once SwiftUI reports it shown or hidden. It hides the inspector while no note is
-    /// in front (an empty tab, a PDF), and that is not a request: the inspector closed for good and stayed closed when a
-    /// note came back (seen 2026-12-14). Only a change while a note is in front, its own close, is.
-    static func inspectorRequest(afterPresentation isPresented: Bool, showsNote: Bool, current: Bool) -> Bool {
-        showsNote ? isPresented : current
-    }
-
     #if os(iOS)
     /// Upright on an iPad: the sidebar is over the documents until it is put away.
     private var isSidebarOverDocuments: Bool {
@@ -1254,64 +1265,3 @@ private final class BackgroundTaskAssertion {
     }
 }
 #endif
-
-// MARK: Creation
-
-/// Naming a new note, base or canvas. Notebooks have `NewNotebookSheet`.
-private struct CreateDocumentSheet: View {
-    let kind: CreationKind
-    /// Where the new file goes, as the sheet describes it.
-    let folderDescription: String
-    let create: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @FocusState private var isNameFocused: Bool
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField(kind.untitledName, text: $name)
-                        .focused($isNameFocused)
-                        .submitLabel(.done)
-                        .onSubmit(createIfNamed)
-                } footer: {
-                    Group {
-                        if let problem = nameProblem, !name.isEmpty { Text(problem).foregroundStyle(.red) }
-                        else { Text("In “\(folderDescription)”") }
-                    }
-                    .explanatoryFooterText()
-                }
-            }
-            .formStyle(.grouped)
-            .navigationTitle(kind.title)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Create", action: createIfNamed).disabled(nameProblem != nil)
-                }
-            }
-        }
-        // The Mac's sheet takes its form's height rather than leaving half of it empty.
-        #if os(macOS)
-        .frame(minWidth: 380, minHeight: 180)
-        #else
-        // No minimum width: Slide Over is 320 points wide, and a phone's sheet takes the screen's width.
-        .frame(minHeight: 320)
-        #endif
-        .onAppear { isNameFocused = true }
-    }
-
-    /// An empty name is allowed: the file is then called "Untitled", as in Obsidian.
-    private var chosenName: String { kind.chosenName(typed: name) }
-
-    private var nameProblem: String? {
-        FileNameRules.problem(with: chosenName, isNote: kind == .note)
-    }
-
-    private func createIfNamed() {
-        guard nameProblem == nil else { return }
-        create(chosenName)
-        dismiss()
-    }
-}

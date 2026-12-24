@@ -117,8 +117,8 @@ final class UiBasesColumnResizeTests: XCTestCase {
         let isSaved = await model.setColumnWidth(183, of: .note("author"))
         XCTAssertTrue(isSaved)
         XCTAssertNil(model.actionErrorMessage)
-        XCTAssertEqual(try text(at: "Books.base"), booksBase.replacingOccurrences(of: "      note.author: 120   # narrow\n", with: "      note.author: 183\n"),
-                       "Only the resized column's line changes.")
+        XCTAssertEqual(try text(at: "Books.base"), booksBase.replacingOccurrences(of: "      note.author: 120   # narrow\n", with: "      note.author: 183   # narrow\n"),
+                       "Only the width changes, and the comment beside it stays.")
         XCTAssertEqual(try shownWidths(model), [240, 183, 170])
         XCTAssertEqual(model.selectedView?.name, "Books")
     }

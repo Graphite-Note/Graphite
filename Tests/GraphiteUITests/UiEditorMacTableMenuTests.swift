@@ -7,7 +7,7 @@
  *              Settings › Keyboard Shortcuts gives them; the pointer over a table draws its strips.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 23/12/2026
  */
 
@@ -105,6 +105,28 @@ final class UiEditorMacTableMenuTests: XCTestCase {
         XCTAssertNotNil(session.blockViews.tableCellCommandTarget, "As in Obsidian, the cell the menu was opened on stays edited after its command.")
         textView.undoManager?.undo()
         XCTAssertEqual(textView.string, Self.tableNote, "The sort is one edit.")
+    }
+
+    /// A command from the table's menu leaves its cell being edited: the next right-click there is the cell's text's.
+    func testTheCellBeingEditedOffersTheTablesCommandsAboveThoseOfItsText() async throws {
+        let (coordinator, textView, session) = try await makeEditor(text: Self.tableNote)
+        defer { withExtendedLifetime(coordinator) {} }
+        try await awaitConditionAfterLayout("The table is drawn") { self.tableView(in: textView) != nil }
+        let tableView = try XCTUnwrap(tableView(in: textView) as? RenderedBlockHostingView)
+        let point = tableView.convert(pointInFirstBodyCell(of: tableView), to: nil)
+        let rightClick = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                          windowNumber: tableView.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        try XCTUnwrap(tableView.menu(for: rightClick)).performActionForItem(at: 3)
+        XCTAssertNotNil(session.blockViews.tableCellCommandTarget)
+        var fieldEditor: NSTextView?
+        try await awaitConditionAfterLayout("The cell is edited") {
+            fieldEditor = self.cellField(in: textView)?.currentEditor() as? NSTextView
+            return fieldEditor != nil
+        }
+        let menu = try XCTUnwrap(fieldEditor?.menu(for: rightClick))
+        XCTAssertEqual(menu.items.prefix(5).map(\.title), ["Row", "Column", "Sort by column (A to Z)", "Sort by column (Z to A)", ""])
+        XCTAssertGreaterThan(menu.items.count, 5, "The text's own commands follow.")
+        XCTAssertEqual(menu.items[1].submenu?.items.first { item in item.title == "Move column left" }?.isEnabled, false)
     }
 
     /// Half a second after the last letter the cell is written into the note and the table drawn from it. The table was built

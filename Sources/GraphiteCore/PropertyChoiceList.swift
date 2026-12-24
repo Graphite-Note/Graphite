@@ -159,9 +159,13 @@ public struct PropertyChoiceSet: Hashable, Sendable {
 }
 
 /// Why the choices file is refused rather than read; the file is then left as it is, never overwritten.
-public enum PropertyChoiceListError: Error, Equatable {
+public enum PropertyChoiceListError: Error, LocalizedError, Equatable {
     case notAJSONObject
     case propertiesNotAnObject
+
+    public var errorDescription: String? {
+        "“\(PropertyChoiceList.configurationPath)” does not hold choices Graphite can read, so it was left as it is."
+    }
 }
 
 /// Graphite's optional `.obsidian/graphite-property-choices.json`: for each property shown as a Select or a Status, its

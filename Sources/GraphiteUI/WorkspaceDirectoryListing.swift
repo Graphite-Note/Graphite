@@ -71,9 +71,22 @@ extension WorkspaceModel {
         checkConflictVersions(ofListedFiles: entries.lazy.filter { entry in !entry.isDirectory }.map(\.path))
     }
 
-    /// A file or folder Graphite just made at `path`: it shows in the listings of the folders
-    /// above it, which may be new as well.
+    /// A file or folder Graphite just made or deleted at `path`: the listings of the folders above it, which may be new as
+    /// well, follow, in every window. Another window otherwise hears of it only from the disk, whose reports can be missed.
     func showInListings(_ path: VaultPath) async {
+        if let root = folderAccess?.root, let location = try? path.url(in: root) { // Else it was found in no folder.
+            for window in processServices.openWindows.all where window !== openWindow { window.showInListings(location) }
+        }
+        await refreshListingsAbove(path)
+    }
+
+    /// Another window made or deleted the item. That window does not wait for this one's lists.
+    func showItemOfAnotherWindowInListings(at location: URL) {
+        guard let path = vaultPath(for: location) else { return } // It is of another vault.
+        Task { await refreshListingsAbove(path) }
+    }
+
+    private func refreshListingsAbove(_ path: VaultPath) async {
         var foldersAbove: Set<VaultPath> = []
         var folder = path.parent
         while !folder.rawValue.isEmpty {
@@ -353,16 +366,17 @@ enum EmbeddedNoteNames {
     }
 }
 
-/// Whether a batch of changes reported by other apps touches how the vault looks: Obsidian's
-/// appearance settings, a theme or snippet file, or the folders' looks. Worked out with the refresh, off the main thread.
+/// Whether a batch of changes reported by other apps, devices or windows touches the vault's settings or how it looks:
+/// Obsidian's settings files, a theme or snippet file, or the folders' looks. Worked out with the refresh, off the main thread.
 struct ExternalStyleChanges: Equatable {
-    let changesAppearance: Bool
+    /// One of the settings files a window keeps read (`VaultStore.settingsFilePaths`), the appearance settings among them.
+    let changesSettings: Bool
     let changesThemesOrSnippets: Bool
     /// A folder's style or picture came, as from another device or window: the library reads them with a listing.
     let changesFolderLooks: Bool
 
     init(changedLocations: Set<URL>) {
-        changesAppearance = changedLocations.contains(where: WorkspaceModel.isAppearanceFile)
+        changesSettings = changedLocations.contains(where: VaultStore.isSettingsFile)
         changesThemesOrSnippets = changedLocations.contains(where: ObsidianStyleFiles.isStyleFile)
         changesFolderLooks = changedLocations.contains { location in
             location.path.hasSuffix("/" + FolderStyleList.configurationPath) || location.path.contains("/" + FolderPicture.directory + "/")

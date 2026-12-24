@@ -134,6 +134,6 @@ enum ParagraphEditing {
 
 /// The constant patterns of `ParagraphEditing`; `StaticPatternTests` compiles every case.
 enum ParagraphEditingPattern: String, StaticPatternSet {
-    case headingMarksPattern = #"^( {0,3})#{1,6}(?:[ \t]+|$)"#
+    case headingMarksPattern = #"^( {0,3})#{1,6}(?:[ \t](?=[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t])|[ \t]+|$)"#
     case quoteMarkPattern = "^( {0,3})> ?"
 }

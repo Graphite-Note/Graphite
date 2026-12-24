@@ -99,6 +99,7 @@ extension TextualNamespace where Base: View {
       GeometryReader { geometry in
         content(.init(values, geometry: geometry))
       }
+      .placedFromTheLeft()
       .allowsHitTesting(false)
     }
   }
@@ -114,6 +115,7 @@ extension TextualNamespace where Base: View {
       GeometryReader { geometry in
         content(.init(values, geometry: geometry))
       }
+      .placedFromTheLeft()
       .allowsHitTesting(false)
     }
   }
@@ -140,6 +142,7 @@ extension TextualNamespace where Base: View {
         GeometryReader { _ in
           content(value.layout ?? .init(), value.links ?? .none)
         }
+        .placedFromTheLeft()
       }
   }
 

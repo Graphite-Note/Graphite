@@ -15,10 +15,13 @@ extension StructuredText {
 
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
+    /// Graphite patch 64: the direction the list runs in; nil where none is decided.
+    private let direction: LayoutDirection?
 
-    init(intent: PresentationIntent.IntentType?, content: AttributedSubstring) {
+    init(intent: PresentationIntent.IntentType?, content: AttributedSubstring, direction: LayoutDirection?) {
       self.intent = intent
       self.content = content
+      self.direction = direction
     }
 
     var body: some View {
@@ -32,16 +35,19 @@ extension StructuredText {
         return ordinal
       }.max() ?? 0
 
-      BlockVStack {
+      BlockVStack(minimumWidth: content.minimumWidth(ofList: intent, in: textEnvironment)) {
         ForEach(runs.indices, id: \.self) { index in
           let run = runs[index]
+          let itemDirection = direction.map { direction in content[run.range].directionOfFirstLetter ?? direction }
 
           OrderedListItem(
             intent: run.intent,
             content: content[run.range],
+            direction: itemDirection,
             sizingOrdinal: sizingOrdinal,
             markerWidth: markerWidth
           )
+          .blockDirection(itemDirection, inside: direction)
         }
       }
       .onPreferenceChange(MarkerWidthKey.self) { @MainActor widths in
@@ -63,17 +69,21 @@ extension StructuredText {
 
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
+    /// Graphite patch 64: the direction the item runs in; nil where none is decided.
+    private let direction: LayoutDirection?
     private let sizingOrdinal: Int
     private let markerWidth: CGFloat?
 
     init(
       intent: PresentationIntent.IntentType?,
       content: AttributedSubstring,
+      direction: LayoutDirection?,
       sizingOrdinal: Int,
       markerWidth: CGFloat?
     ) {
       self.intent = intent
       self.content = content
+      self.direction = direction
       self.sizingOrdinal = sizingOrdinal
       self.markerWidth = markerWidth
     }
@@ -81,7 +91,7 @@ extension StructuredText {
     var body: some View {
       // Graphite patch: the item's blocks are read as subviews, whose spacing the item passes
       // on to the list, and the list to the block stack around it (patch 36).
-      Group(subviews: BlockContent(parent: intent, content: content)) { blocks in
+      Group(subviews: BlockContent(parent: intent, content: content, containerDirection: direction)) { blocks in
         let configuration = ListItemStyleConfiguration(
           marker: .init(marker),
           block: .init(blocks),
@@ -125,6 +135,7 @@ extension StructuredText {
             ordinal: ordinal
           )
         )
+        .markerDirection(direction)
       )
     }
 

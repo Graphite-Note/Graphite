@@ -89,7 +89,7 @@ struct TabMenuActions {
     var closeTab: (() -> Void)?
     /// Nil while no tab closed in this window can come back.
     var reopenClosedTab: (() -> Void)?
-    /// Nil while the tab is the side's only one.
+    /// Nil while the tab is the side's only one, and, as the two below, while the library covers it.
     var closeOtherTabs: (() -> Void)?
     var togglePin: (() -> Void)?
     var isPinned = false
@@ -286,17 +286,15 @@ extension WorkspaceModel {
     }
 
     /// The tab items for the tab in front, as the command palette offers them. None acts on a tab behind a sheet, and
-    /// Close Tab closes the zoomed picture or the palette in front of the tabs first.
+    /// Close Tab closes the zoomed picture or the palette in front of the tabs first. A tab the library covers stays as it
+    /// is: the row of tabs marks none then, so nobody could tell which one would go.
     func tabMenuActions(window: WindowActions? = nil) -> TabMenuActions {
         let tab = layout.activeTab
         guard window?.cover?.hasSheet != true else { return TabMenuActions(isPinned: tab.isPinned) }
         let tabCount = layout.focusedGroup.tabs.count
-        var actions = TabMenuActions(togglePin: { [weak self] in
-            guard window?.cover?.leavesTabsInFront() != false else { return }
-            self?.togglePin(tab.id)
-        }, isPinned: tab.isPinned)
+        var actions = TabMenuActions(isPinned: tab.isPinned)
         actions.closeTab = { [weak self] in
-            guard let self, window?.cover?.leavesTabsToClose() != false, window?.closeOverlay?() != true else { return }
+            guard let self, window?.cover?.leavesTabsToClose() != false, window?.closeOverlay?() != true, !isFocusedSideUnderLibrary else { return }
             Task { await self.closeTab(tab.id) }
         }
         if layout.canReopenClosedTab {
@@ -305,7 +303,12 @@ extension WorkspaceModel {
                 Task { await self.reopenClosedTab() }
             }
         }
-        if tabCount > 1 {
+        guard !isFocusedSideUnderLibrary else { return actions }
+        actions.togglePin = { [weak self] in
+            guard window?.cover?.leavesTabsInFront() != false else { return }
+            self?.togglePin(tab.id)
+        }
+        if layout.focusedGroup.hasOtherTabsToClose(keeping: tab.id) {
             actions.closeOtherTabs = { [weak self] in
                 guard let self, window?.cover?.leavesTabsToClose() != false else { return }
                 Task { await self.closeOtherTabs(keeping: tab.id) }

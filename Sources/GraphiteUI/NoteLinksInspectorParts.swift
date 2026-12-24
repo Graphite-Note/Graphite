@@ -6,8 +6,8 @@
  *              read the same, and its outgoing links; and what an empty list of mentions says.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -33,7 +33,8 @@ extension NoteLinksInspector {
         return NotePreviewDocument.outline(of: body).enumerated().map { headingIndex, heading in
             let occurrence = occurrencesByAnchor[heading.anchor, default: 0]
             occurrencesByAnchor[heading.anchor] = occurrence + 1
-            return OutlineHeading(id: headingIndex, level: heading.level, text: heading.text, anchor: heading.anchor, occurrence: occurrence)
+            return OutlineHeading(id: headingIndex, level: heading.level, text: heading.text, shownText: HeadingShownText.text(of: heading.text),
+                                  anchor: heading.anchor, occurrence: occurrence)
         }
     }
 

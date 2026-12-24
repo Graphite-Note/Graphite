@@ -6,8 +6,8 @@
  *              as Obsidian's outline does (#409).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -49,6 +49,13 @@ final class NoteOutlineSectionTests: XCTestCase {
         let rows = NoteLinksInspector.visibleOutlineHeadings(of: outline, collapsed: [try key("Part A")])
         XCTAssertEqual(rows.last?.heading.text, "Part A")
         XCTAssertEqual(rows.last?.heading.occurrence, 1)
+    }
+
+    /// The panel listed `**Bold**` and `[[Recipes|my recipes]]` as written, with the stars and the brackets.
+    func testAHeadingIsListedWithoutItsMarkupAndStillReachedByIt() throws {
+        let heading = try XCTUnwrap(NoteLinksInspector.outlineHeadings(in: "## **Bold** and [[Recipes|my recipes]]").first)
+        XCTAssertEqual(heading.shownText, "Bold and my recipes")
+        XCTAssertEqual(heading.text, "**Bold** and [[Recipes|my recipes]]", "Links and bookmarks name the heading as the note writes it.")
     }
 
     /// A heading without nested headings in the set folds nothing.

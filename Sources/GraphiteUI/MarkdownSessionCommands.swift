@@ -5,8 +5,8 @@
  * Description: What commands ask of an open note: insertions, ticking a task, its properties, and the find bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -16,8 +16,9 @@ extension MarkdownSession {
     /// Runs a command that a window beside the note asks for later, as the Mac's colour panel does: only while an editor
     /// shows the note, never on one out of sight.
     func applyWhileShown(_ command: EditorCommand, indentUnit: String, tabSize: Int) {
-        guard isEditorAttached, let edit = MarkdownEditing.edit(for: command, in: text as NSString, selection: selection,
-                                                               indentUnit: indentUnit, tabSize: tabSize) else { return }
+        guard isEditorAttached, !runsOnEachSelection(command),
+              let edit = MarkdownEditing.edit(for: command, in: text as NSString, selection: selection,
+                                             indentUnit: indentUnit, tabSize: tabSize) else { return }
         apply(edit)
     }
 

@@ -55,7 +55,7 @@ struct TablePlacementInBlock: Equatable {
 /// the block's edge, over the cells' padding: it never reaches past the block, so it never
 /// covers the next line of the note.
 struct TableAddStripsGeometry: Equatable {
-    /// Along the right edge: "Add column to the right".
+    /// Along the right edge: "Add column to the right"; along the left one in a table whose last column is there.
     let columnStrip: CGRect
     /// Along the bottom edge: "Add row below".
     let rowStrip: CGRect
@@ -63,9 +63,15 @@ struct TableAddStripsGeometry: Equatable {
     static let thickness: CGFloat = 14
     static let gap: CGFloat = 2
 
+    /// Whether the column strip is at the left edge.
+    let runsRightToLeft: Bool
+
     /// - Parameter blockBounds: The block's view, in the table's coordinates.
-    init(tableBounds: CGRect, blockBounds: CGRect, thickness: CGFloat = Self.thickness, gap: CGFloat = Self.gap) {
-        let columnStripMinX = Self.stripStart(edge: tableBounds.maxX, room: blockBounds.maxX - tableBounds.maxX, thickness: thickness, gap: gap)
+    init(tableBounds: CGRect, blockBounds: CGRect, runsRightToLeft: Bool = false, thickness: CGFloat = Self.thickness, gap: CGFloat = Self.gap) {
+        self.runsRightToLeft = runsRightToLeft
+        let columnStripMinX = runsRightToLeft
+            ? -Self.stripStart(edge: -tableBounds.minX, room: tableBounds.minX - blockBounds.minX, thickness: thickness, gap: gap) - thickness
+            : Self.stripStart(edge: tableBounds.maxX, room: blockBounds.maxX - tableBounds.maxX, thickness: thickness, gap: gap)
         let rowStripMinY = Self.stripStart(edge: tableBounds.maxY, room: blockBounds.maxY - tableBounds.maxY, thickness: thickness, gap: gap)
         columnStrip = CGRect(x: columnStripMinX, y: tableBounds.minY, width: thickness, height: tableBounds.height)
         rowStrip = CGRect(x: tableBounds.minX, y: rowStripMinY, width: tableBounds.width, height: thickness)
@@ -94,7 +100,8 @@ struct LivePreviewTableAddStrips: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            AddStrip(title: "Add column to the right", frame: geometry.columnStrip, isPointerOverStrip: $isPointerOverStrip) {
+            AddStrip(title: geometry.runsRightToLeft ? "Add column to the left" : "Add column to the right",
+                     frame: geometry.columnStrip, isPointerOverStrip: $isPointerOverStrip) {
                 editor.addColumnAtTheEnd()
             }
             AddStrip(title: "Add row below", frame: geometry.rowStrip, isPointerOverStrip: $isPointerOverStrip) {

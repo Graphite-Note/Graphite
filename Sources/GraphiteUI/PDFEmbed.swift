@@ -6,8 +6,8 @@
  *              of that part of the page, which opens the PDF there.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import GraphiteApple
@@ -39,6 +39,7 @@ struct PDFEmbed: View {
 
     @Environment(\.embeddedFileChangeCounts) private var embeddedFileChangeCounts
     @Environment(\.embeddedFileChanges) private var embeddedFileChanges
+    @Environment(\.readingIsPrinted) private var isPrinted
     @State private var picture: PDFRegionPicture?
     @State private var isPictureUnavailable = false
 
@@ -47,6 +48,8 @@ struct PDFEmbed: View {
             if let area, !isPictureUnavailable {
                 regionPicture(of: area)
                     .preference(key: LivePreviewEmbedLoadingKey.self, value: picture == nil)
+            } else if isPrinted {
+                PDFPageOnSlide(location: location, pageNumber: options.startPageNumber ?? 1, height: options.height.map { height in CGFloat(height) })
             } else {
                 EmbeddedPDFViewer(location: location, startPageNumber: options.startPageNumber, height: options.height.map { height in CGFloat(height) },
                                   drawingVersion: fileVersion, openInPane: openInPane)
@@ -104,6 +107,46 @@ struct PDFEmbed: View {
     }
 
     private func caption(of place: PDFLinkPlace) -> String { "\(path.stem), p.\(place.pageNumber)" }
+}
+
+/// The page of an embedded PDF on a slide, whole and without the viewer's bar, as a picture is shown there: the viewer is as
+/// tall as an upright page at the slide's width, so the slide showed the page in parts.
+private struct PDFPageOnSlide: View {
+    let location: URL
+    let pageNumber: Int
+    /// The height the note gives the viewer, which the page is no higher than.
+    let height: CGFloat?
+    @Environment(\.embeddedImageMaximumHeight) private var maximumHeight
+    @State private var picture: ReadingThumbnail?
+    @State private var isUnreadable = false
+
+    private struct Page: Equatable {
+        let location: URL
+        let number: Int
+    }
+
+    private func width(of picture: ReadingThumbnail) -> CGFloat? {
+        EmbeddedImageDisplayWidth.width(ofAspectRatio: picture.aspectRatio, displaySize: nil,
+                                        maximumHeight: [height, maximumHeight].compactMap { height in height }.min())
+    }
+
+    var body: some View {
+        Group {
+            if let picture {
+                EmbeddedImageView(image: picture.image, aspectRatio: picture.aspectRatio, displayWidth: width(of: picture), edit: nil, view: nil)
+            } else if isUnreadable {
+                Label(location.lastPathComponent, systemImage: "doc.richtext").foregroundStyle(.secondary)
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .task(id: Page(location: location, number: pageNumber)) {
+            let drawnPicture = await PrintedNestedEmbeds.picture(ofPage: max(0, pageNumber - 1), of: location)
+            guard !Task.isCancelled else { return }
+            picture = drawnPicture
+            isUnreadable = drawnPicture == nil
+        }
+    }
 }
 
 /// Gives the picture of a part of a page the size it has with its whole page at the column's

@@ -6,8 +6,8 @@
  *              callout make of it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -249,6 +249,67 @@ final class BlockHandleEditingTests: XCTestCase {
                        "Intro\n\n- a\n- d\n\nAfter\n\n- b\n    - c\n")
     }
 
+    /// Dropped above a deeper item, the moved one took that item and the ones after it as its own nested items.
+    func testAnItemDroppedAboveADeeperOneStandsBesideIt() throws {
+        func moving(_ fragment: String, before target: String, in note: String) throws -> String {
+            try applying(BlockHandleEditing.moving(try block(at: fragment, in: note), to: (note as NSString).range(of: target).location, in: note as NSString), to: note)
+        }
+        XCTAssertEqual(try moving("- q", before: "\t- a", in: "- p\n\t- a\n\t- b\n- q\n"), "- p\n\t- q\n\t- a\n\t- b\n")
+        XCTAssertEqual(try moving("- c", before: "\t- a", in: "- p\n\t- a\n\t\t- c\n\t- b\n"), "- p\n\t- c\n\t- a\n\t- b\n")
+        XCTAssertEqual(try moving("- c", before: "\t- a", in: "- p\n\ttext\n\t- a\n\t\t- c\n"), "- p\n\ttext\n\t- c\n\t- a\n",
+                       "As deep as it was, it would go on with the text above it.")
+        XCTAssertEqual(try moving("- q", before: "\ttext", in: "- p\n\n\ttext\n- q\n"), "- p\n\n\t- q\n\n\ttext\n", "The text stays the first item's.")
+        XCTAssertEqual(try moving("- c", before: "- q", in: "- p\n\t- a\n- q\n\t- c\n"), "- p\n\t- a\n\t- c\n- q\n", "Above a shallower item it keeps its depth.")
+    }
+
+    /// Markdown starts a list right under a line of text only at 1, so the items became part of that text.
+    func testANumberedListRightUnderTextStartsAtOne() throws {
+        let note = "Shopping:\n1. milk\n2. bread\n3. eggs\n\nEnd\n", milk = try block(at: "1. milk", in: note)
+        XCTAssertEqual(try applying(BlockHandleEditing.deleting(milk, in: note as NSString), to: note), "Shopping:\n1. bread\n2. eggs\n\nEnd\n")
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(milk, to: 0, in: note as NSString), to: note), "1. milk\n\nShopping:\n1. bread\n2. eggs\n\nEnd\n")
+        let nested = "- a\n\ttext\n\t- b\n\n5. x\n6. y\n"
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(try block(at: "6. y", in: nested), to: (nested as NSString).range(of: "\t- b").location, in: nested as NSString), to: nested),
+                       "- a\n\ttext\n\t1. y\n\t- b\n\n5. x\n")
+    }
+
+    /// The list went on from 2 without its first item.
+    func testANumberedListLeftByItsFirstItemStartsWithItsNumber() throws {
+        let note = "Text\n\n1. milk\n2. bread\n3. eggs\n\nEnd\n", milk = try block(at: "1. milk", in: note)
+        XCTAssertEqual(try applying(BlockHandleEditing.deleting(milk, in: note as NSString), to: note), "Text\n\n1. bread\n2. eggs\n\nEnd\n")
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(milk, to: 0, in: note as NSString), to: note), "1. milk\n\nText\n\n1. bread\n2. eggs\n\nEnd\n")
+        let alike = "1. a\n1. b\n1. c\n\nEnd\n"
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(try block(at: "1. a", in: alike), to: (alike as NSString).length, in: alike as NSString), to: alike),
+                       "1. b\n1. c\n\nEnd\n\n1. a\n")
+    }
+
+    /// Code written by its indentation was taken for text of a list: a nested item dropped under it became a line of that code.
+    func testANestedItemDroppedUnderIndentedCodeIsAnItem() throws {
+        let note = "    code\n\n- p\n\t- a\n\t\t- b\n"
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(try block(at: "- b", in: note), to: (note as NSString).range(of: "- p").location, in: note as NSString), to: note),
+                       "    code\n\n- b\n- p\n\t- a\n")
+    }
+
+    /// The outer item's text ends the item nested in it: a paragraph dropped under that text as deep as before became code.
+    func testAParagraphDroppedUnderAnOuterItemsTextIsNoCode() throws {
+        let note = "- p\n    - a\n\n        text\n\n    outer\n\nEnd\n"
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(try block(at: "text", in: note), to: (note as NSString).range(of: "End").location, in: note as NSString), to: note),
+                       "- p\n    - a\n\n    outer\n\ntext\n\nEnd\n")
+    }
+
+    /// Text right under an item that ends with code went on with the item above, once that item was gone.
+    func testTextUnderAnItemThatEndsWithCodeStaysOnItsOwn() throws {
+        let note = "- a\n- b\n\t```\n\tcode\n\t```\nEnd\n", item = try block(at: "- b", in: note)
+        XCTAssertEqual(try applying(BlockHandleEditing.deleting(item, in: note as NSString), to: note), "- a\n\nEnd\n")
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(item, to: 0, in: note as NSString), to: note), "- b\n\t```\n\tcode\n\t```\n- a\n\nEnd\n")
+    }
+
+    /// An item that stood alone brought its blank line into a list whose items have none between them.
+    func testAnItemFromAPlaceOfItsOwnJoinsAListWithoutABlankLine() throws {
+        let note = "- alone\n\nText\n\n- a\n- b\n"
+        XCTAssertEqual(try applying(BlockHandleEditing.moving(try block(at: "- alone", in: note), to: (note as NSString).range(of: "- b").location, in: note as NSString), to: note),
+                       "Text\n\n- a\n- alone\n- b\n")
+    }
+
     func testOnlyAListItemGoesBeforeANestedItem() throws {
         let note = "- a\n    - b\n- c\n\nAfter\n"
         let blocks = BlockHandleEditing.blocks(in: note), length = (note as NSString).length
@@ -257,6 +318,18 @@ final class BlockHandleEditingTests: XCTestCase {
         }
         XCTAssertEqual(try starts(for: "After"), [0, (note as NSString).range(of: "- c").location, length], "Before \"b\" it would end the list, and \"b\" be code.")
         XCTAssertTrue(try starts(for: "- c").contains((note as NSString).range(of: "    - b").location))
+    }
+
+    /// The quote marks stood at the margin, which ended the list: the items after the block became code or its text.
+    func testAQuoteOrCalloutMadeInAListItemStaysInIt() throws {
+        let note = "- a\n\ttext\n\t- b\n\t\tmore\n\n\t\tlast\n\t- c\n", item = try block(at: "- b", in: note)
+        XCTAssertEqual(try applying(BlockHandleEditing.turningIntoCallout(item, in: note as NSString), to: note),
+                       "- a\n\ttext\n\t> [!note]\n\t> - b\n\t> \tmore\n\t>\n\t> \tlast\n\t- c\n")
+        XCTAssertEqual(try applying(BlockHandleEditing.turningIntoQuote(item, in: note as NSString), to: note),
+                       "- a\n\ttext\n\t> - b\n\t> \tmore\n\t>\n\t> \tlast\n\t- c\n", "One quote, also over a blank line.")
+        let paragraph = "- a\n\n  text\n  > other\n"
+        XCTAssertEqual(try applying(BlockHandleEditing.turningIntoQuote(try block(at: "text", in: paragraph), in: paragraph as NSString), to: paragraph),
+                       "- a\n\n  > text\n\n  > other\n")
     }
 
     func testAParagraphBecomesANoteCallout() throws {
@@ -387,7 +460,7 @@ final class BlockHandleEditingTests: XCTestCase {
         XCTAssertEqual(try moving("Text", before: "- one", in: note), "Text\n\n- one\n- two\n\n\(fenced)End\n")
         let deleted = BlockHandleEditing.deleting(try block(at: "Text", in: note), in: note as NSString)
         XCTAssertEqual(try applying(deleted, to: note), "- one\n- two\n\n\(fenced)End\n")
-        XCTAssertEqual(try moving("- two", before: "    more", in: "- one\n\n    more\n- two\n"), "- one\n\n- two\n\n    more\n", "The text of an item is no code.")
+        XCTAssertEqual(try moving("- two", before: "    more", in: "- one\n\n    more\n- two\n"), "- one\n\n    - two\n\n    more\n", "The text of an item is no code, and stays its text.")
     }
 
     func testABlockLetGoAmongTheTextOfAListItemStaysInIt() throws {

@@ -6,8 +6,8 @@
  *              are, and saving a new one.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -23,12 +23,16 @@ final class StickerCollection {
     private let stickerWasAdded: (VaultPath) async -> Void
     /// Shows a message in the window, for a save that failed after its form closed.
     private let showProblem: (String) -> Void
+    /// The accent of the window's vault, for the form a sticker is named in, which is outside the window's views.
+    let accentColor: () -> Color
 
     init(store: VaultStore, preferences: StickerPreferences, showProblem: @escaping (String) -> Void,
+         accentColor: @escaping () -> Color = { .accentColor },
          stickerWasAdded: @escaping (VaultPath) async -> Void) {
         self.store = store
         self.preferences = preferences
         self.showProblem = showProblem
+        self.accentColor = accentColor
         self.stickerWasAdded = stickerWasAdded
     }
 

@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -30,6 +30,7 @@ extension NativeMarkdownEditor {
         }
         textView.offerPasteToPlugins = coordinator.actions.pluginPaste
         textView.convertsPastedHTML = configuration.editingBehavior.convertsPastedHTML
+        textView.runsFromRightToLeft = configuration.runsFromRightToLeft
         textView.inlineTitle = inlineTitle
         coordinator.updatePageHeader(of: textView, additions: noteAdditions)
         textView.updateAddPropertyRow(session: session, addProperty: actions.addProperty)

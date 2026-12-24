@@ -38,7 +38,7 @@ extension WorkspaceModel {
     var notePDFExportSource: WindowNotePDFExport.Source {
         WindowNotePDFExport.Source(note: markdownSession, openNote: { [weak self] path in self?.openMarkdownSession(at: path) },
                                    vault: ReadingVault(folderAccess?.root, index, store: store), preferences: preferences,
-                                   usesStrictLineBreaks: vaultSettings.usesStrictLineBreaks, appearance: notePDFAppearance)
+                                   vaultSettings: vaultSettings, appearance: notePDFAppearance)
     }
 }
 
@@ -78,7 +78,7 @@ struct WindowNotePDFExport: ViewModifier {
         let openNote: @MainActor (VaultPath) -> MarkdownSession?
         let vault: ReadingVault?
         let preferences: GraphitePreferences
-        let usesStrictLineBreaks: Bool
+        let vaultSettings: ObsidianSettings
         let appearance: NotePDFAppearance
     }
 
@@ -88,6 +88,6 @@ struct WindowNotePDFExport: ViewModifier {
     func body(content: Content) -> some View {
         let source = source()
         content.notePDFExport(note: source.note, openNote: source.openNote, vault: source.vault, preferences: source.preferences,
-                              usesStrictLineBreaks: source.usesStrictLineBreaks, appearance: source.appearance, cover: cover)
+                              vaultSettings: source.vaultSettings, appearance: source.appearance, cover: cover)
     }
 }

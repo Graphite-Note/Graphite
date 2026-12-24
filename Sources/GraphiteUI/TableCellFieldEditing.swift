@@ -7,8 +7,8 @@
  *              items and a fourth click to the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -57,6 +57,26 @@ final class TableCellMacTextFieldCell: NSTextFieldCell {
         tableFieldEditor.tableField = controlView as? TableCellMacTextField
         return tableFieldEditor
     }
+
+    /// How far in from each side the text of a cell being edited is laid out, which is what AppKit's field reaches beyond the
+    /// width it is given.
+    static let fieldEditorTextInset: CGFloat = 2
+
+    /// AppKit lays out centred text twice as far in: a word that made its column as wide as it is, such as "Name" in the
+    /// header, was broken in two as its cell was clicked, and the table grew by a line.
+    private func layOutTextToTheEdges(of editor: NSText) {
+        (editor as? NSTextView)?.textContainer?.lineFragmentPadding = Self.fieldEditorTextInset
+    }
+
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor: NSText, delegate: Any?, start: Int, length: Int) {
+        super.select(withFrame: rect, in: controlView, editor: editor, delegate: delegate, start: start, length: length)
+        layOutTextToTheEdges(of: editor)
+    }
+
+    override func edit(withFrame rect: NSRect, in controlView: NSView, editor: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: rect, in: controlView, editor: editor, delegate: delegate, event: event)
+        layOutTextToTheEdges(of: editor)
+    }
 }
 
 /// The field editor of a table cell's field on the Mac. AppKit sends the Edit menu's Copy, Cut
@@ -74,6 +94,18 @@ final class TableCellFieldEditor: NSTextView {
             return
         }
         super.mouseDown(with: event)
+    }
+
+    /// The table's row and column commands first, as on a cell not being edited: a command from that menu leaves its cell
+    /// being edited, and the next right-click there offered the text's commands only.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let menu = super.menu(for: event) else { return nil }
+        var ancestor = superview
+        while let view = ancestor, !(view is RenderedBlockHostingView) { ancestor = view.superview }
+        let tableItems = (ancestor as? RenderedBlockHostingView)?.contentMenuItems(for: event) ?? []
+        guard !tableItems.isEmpty else { return menu }
+        for (index, item) in (tableItems + [.separator()]).enumerated() { menu.insertItem(item, at: index) }
+        return menu
     }
 
     override func copy(_ sender: Any?) {
@@ -162,13 +194,11 @@ extension TableCellTextEditor {
         return true
     }
 
-    /// Writes the cell's text in a palette colour, or the colour's name when no text is selected, as the note's Color menu does.
-    func insertColorInCell(hex: String, placeholder: String) {
-        let text = cellText, selection = cellSelection
-        if let recolored = HTMLColorSpans.recoloring(in: text, selection: selection, hex: hex) { return applyInCell(recolored) }
-        let replacement = "~={\(hex)}\(selection.length > 0 ? text.substring(with: selection) : placeholder)=~"
-        applyInCell(MarkdownTextEdit(range: selection, replacement: replacement,
-                                     selectionAfter: NSRange(location: selection.location + replacement.utf16.count, length: 0)))
+    /// Writes the cell's selected text, or the word at its cursor, in a palette colour, as the note's Color menu does.
+    func insertColorInCell(hex: String, placeholder: String, paletteHexByName: [String: String]) {
+        guard let colored = TextColorEditing.coloring(in: cellText, selection: cellSelection, hex: hex, paletteHexByName: paletteHexByName,
+                                                      placeholder: placeholder) else { return }
+        applyInCell(colored)
     }
 }
 
@@ -218,7 +248,7 @@ extension EditorContextMenuActions {
             colors: colors,
             insertColor: { hex, placeholder in
                 guard let cell = editedCell() else { return noteActions.insertColor(hex, placeholder) }
-                cell.text.insertColorInCell(hex: hex, placeholder: placeholder)
+                cell.text.insertColorInCell(hex: hex, placeholder: placeholder, paletteHexByName: paletteHexByName)
             },
             linkToNote: {
                 leaveCell()

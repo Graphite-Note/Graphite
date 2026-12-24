@@ -74,7 +74,7 @@ extension VaultStore {
         try saveConfiguration(at: Self.propertyTypesPath) { existingData in
             var configuration: [String: Any] = [:]
             if let existingData, !existingData.isEmpty {
-                guard let existing = try JSONSerialization.jsonObject(with: existingData) as? [String: Any] else {
+                guard let existing = try? JSONSerialization.jsonObject(with: existingData) as? [String: Any] else { // The message below says why.
                     throw GraphiteError.invalidFile("“.obsidian/types.json” is not a JSON object, so Graphite leaves it unchanged.")
                 }
                 configuration = existing
@@ -88,8 +88,8 @@ extension VaultStore {
             update(&assignments)
             // Unchanged assignments leave the file as it was, formatting included.
             if let existingData, original.isEqual(to: assignments) { return existingData }
-            configuration["types"] = assignments
-            return try JSONSerialization.data(withJSONObject: configuration, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+            let types = try JSONDecoder().decode(JSONValue.self, from: JSONSerialization.data(withJSONObject: assignments))
+            return try PluginConfiguration.merged(existingData: existingData, values: ["types": types])
         }
     }
 
@@ -116,7 +116,7 @@ extension VaultStore {
             change(&updated)
             // Unchanged bookmarks leave the file as it was, formatting included.
             if updated == existing, let existingData { return existingData }
-            return try updated.configurationData()
+            return updated.configurationData()
         }
         return updated
     }
@@ -124,24 +124,34 @@ extension VaultStore {
     /// Obsidian's Templates settings (`.obsidian/templates.json`); defaults when missing, an
     /// error when the file exists and cannot be read.
     public nonisolated func templateSettings() async throws -> TemplateSettings {
-        try await readSettingsFile(at: TemplateSettings.configurationPath, as: TemplateSettings.init(configurationData:))
+        try await readSettingsFile(at: TemplateSettings.configurationPath, as: Self.templateSettings(in:))
     }
 
     /// The same, read in turn with the store's other work: for a step on the actor that goes on to write by them.
     func templateSettingsInTurn() throws -> TemplateSettings {
-        try TemplateSettings(configurationData: configurationData(at: TemplateSettings.configurationPath))
+        try Self.templateSettings(in: configurationData(at: TemplateSettings.configurationPath))
     }
 
-    public func saveTemplateSettings(_ settings: TemplateSettings) throws {
-        try saveConfiguration(at: TemplateSettings.configurationPath) { existingData in try settings.mergedConfigurationData(existingData: existingData) }
+    private static func templateSettings(in configurationData: Data?) throws -> TemplateSettings {
+        try PluginConfiguration.settings(in: configurationData, ofFileAt: TemplateSettings.configurationPath, as: TemplateSettings.init(configurationData:))
+    }
+
+    /// Writes what differs from `previous`, the settings the caller changed; the rest stays as the file has it now.
+    public func saveTemplateSettings(_ settings: TemplateSettings, changedFrom previous: TemplateSettings) throws {
+        try saveConfiguration(at: TemplateSettings.configurationPath) { existingData in
+            try settings.carryingChanges(since: previous, onto: TemplateSettings(configurationData: existingData))
+                .mergedConfigurationData(existingData: existingData)
+        }
     }
 
     /// Obsidian's Daily notes settings (`.obsidian/daily-notes.json`); defaults when missing,
     /// an error when the file exists and cannot be read. The folder for new notes stands in for a folder of their own
     /// only while the vault has it, as in Obsidian.
     public nonisolated func dailyNoteSettings() async throws -> DailyNoteSettings {
-        var settings = try await readSettingsFile(at: DailyNoteSettings.configurationPath, as: DailyNoteSettings.init(configurationData:))
-        settings.folder = folderAsStored(settings.folder) ?? settings.folder
+        var settings = try await readSettingsFile(at: DailyNoteSettings.configurationPath, as: { data in
+            try PluginConfiguration.settings(in: data, ofFileAt: DailyNoteSettings.configurationPath, as: DailyNoteSettings.init(configurationData:))
+        })
+        settings.folder = (try? folderAsStored(VaultPath(settings.folder)).rawValue) ?? settings.folder // No path of the vault: as written.
         let applicationSettings = try? await readSettingsFile(at: Self.applicationConfigurationPath, as: { data in // Told of by `settings()`.
             try data.map { data in try ObsidianSettings(applicationConfigurationData: data) }
         })
@@ -166,8 +176,26 @@ extension VaultStore {
         return storedFolder
     }
 
-    public func saveDailyNoteSettings(_ settings: DailyNoteSettings) throws {
-        try saveConfiguration(at: DailyNoteSettings.configurationPath) { existingData in try settings.mergedConfigurationData(existingData: existingData) }
+    /// `folder` as the file system spells it. Of one that is still to be made, as `media/2026` in a folder called `Media`,
+    /// the folders the vault has already.
+    nonisolated func folderAsStored(_ folder: VaultPath) throws -> VaultPath {
+        guard !folder.rawValue.isEmpty else { return folder }
+        if let storedFolder = folderAsStored(folder.rawValue) { return try VaultPath(storedFolder) }
+        return try folderAsStored(folder.parent).appending(folder.name)
+    }
+
+    /// The path of a file to be made, with its folder as the file system spells it: a file made at `inbox/New.md` in a
+    /// folder called `Inbox` is known to the index as `Inbox/New.md` only.
+    public func pathInFolderAsStored(_ path: VaultPath) throws -> VaultPath {
+        try folderAsStored(path.parent).appending(path.name)
+    }
+
+    /// As `saveTemplateSettings(_:changedFrom:)`.
+    public func saveDailyNoteSettings(_ settings: DailyNoteSettings, changedFrom previous: DailyNoteSettings) throws {
+        try saveConfiguration(at: DailyNoteSettings.configurationPath) { existingData in
+            try settings.carryingChanges(since: previous, onto: DailyNoteSettings(configurationData: existingData))
+                .mergedConfigurationData(existingData: existingData)
+        }
     }
 
     /// Obsidian's appearance settings (`.obsidian/appearance.json`); Obsidian's defaults

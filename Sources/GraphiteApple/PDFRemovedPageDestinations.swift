@@ -3,11 +3,11 @@
  * --------------------------------------
  * Layer: Apple
  * Description: The outline entries and links a deletion of pages takes from a PDF, kept as plain values so that undoing
- *              the deletion gives them back.
+ *              the deletion gives them back; and the outline entries removed by themselves.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
@@ -44,7 +44,9 @@ public struct PDFRemovedPageDestinations: Sendable {
         let isOpen: Bool
         /// Whether the deletion removes the entry; one that keeps children stays without its destination.
         let isRemoved: Bool
-        let target: Target
+        /// Nil for an entry that opens no page, as one that only holds others or opens `address`.
+        let target: Target?
+        var address: URL?
     }
 
     private struct Link: Sendable {
@@ -81,6 +83,15 @@ public struct PDFRemovedPageDestinations: Sendable {
         links = []
     }
 
+    /// The outline entry at `path` with all entries under it, about to be removed (`PDFEdit.removeOutlineItem`).
+    public init(removingOutlineItemAt path: [Int], from document: PDFDocument) {
+        outlineEntries = Self.outlineItems(of: document).filter { _, itemPath in itemPath.starts(with: path) }.map { item, itemPath in
+            OutlineEntry(path: itemPath, label: item.label, isOpen: item.isOpen, isRemoved: true, target: Target(item.destination, in: document),
+                         address: (item.action as? PDFActionURL)?.url)
+        }
+        links = []
+    }
+
     private init(outlineEntries: [OutlineEntry], links: [Link]) {
         self.outlineEntries = outlineEntries
         self.links = links
@@ -91,7 +102,8 @@ public struct PDFRemovedPageDestinations: Sendable {
         PDFRemovedPageDestinations(outlineEntries: laterDeletion.outlineEntries, links: links)
     }
 
-    private static func outlineEntries(openingPagesAt removedIndices: Set<Int>, in document: PDFDocument) -> [OutlineEntry] {
+    /// Every entry of the outline, each before those under it, with its path of child indices.
+    private static func outlineItems(of document: PDFDocument) -> [(item: PDFOutline, path: [Int])] {
         guard let root = document.outlineRoot else { return [] }
         var items: [(item: PDFOutline, path: [Int])] = []
         var pendingItems: [(item: PDFOutline, path: [Int])] = (0..<root.numberOfChildren).reversed().compactMap { childIndex in
@@ -103,6 +115,11 @@ public struct PDFRemovedPageDestinations: Sendable {
                 if let child = item.child(at: childIndex) { pendingItems.append((child, path + [childIndex])) }
             }
         }
+        return items
+    }
+
+    private static func outlineEntries(openingPagesAt removedIndices: Set<Int>, in document: PDFDocument) -> [OutlineEntry] {
+        let items = outlineItems(of: document)
         var entries: [OutlineEntry] = []
         var removedChildCounts: [[Int]: Int] = [:]
         // Children first: the deletion removes a parent only when all its children went.
@@ -141,12 +158,14 @@ public struct PDFRemovedPageDestinations: Sendable {
         let root = document.outlineRoot ?? PDFOutline()
         var restoredItems: [(item: PDFOutline, isOpen: Bool)] = []
         for entry in outlineEntries {
-            guard let destination = entry.target.destination(in: document), let childIndex = entry.path.last,
+            let destination = entry.target?.destination(in: document)
+            guard destination != nil || entry.target == nil, let childIndex = entry.path.last,
                   let parent = Self.item(at: entry.path.dropLast(), below: root) else { continue }
             if entry.isRemoved {
                 let item = PDFOutline()
                 item.label = entry.label
-                item.destination = destination
+                if let destination { item.destination = destination }
+                if let address = entry.address { item.action = PDFActionURL(url: address) }
                 parent.insertChild(item, at: min(childIndex, parent.numberOfChildren))
                 restoredItems.append((item, entry.isOpen))
             } else if childIndex < parent.numberOfChildren, let item = parent.child(at: childIndex), item.label == entry.label,

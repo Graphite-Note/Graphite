@@ -6,8 +6,8 @@
  *              note's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -45,7 +45,7 @@ public enum DraggedTextMove {
         guard movedText.contains(where: \.isNewline) else { return plainMove }
         let moved = text.replacingCharacters(in: plainMove.range, with: plainMove.replacement) as NSString
         return counted(moved, movedTo: plainMove.selectionAfter, from: [location > range.location ? range.location : NSMaxRange(range)],
-                       in: text, tabSize: tabSize)
+                       takenOutOf: [range], in: text, tabSize: tabSize)
     }
 
     /// The edit that moves the pieces of a selection, in the text's order, to `location` as `droppedText`, which is their text
@@ -70,16 +70,21 @@ public enum DraggedTextMove {
         let movedRange = NSRange(location: place, length: droppedText.utf16.count)
         let changesLines = droppedText.contains(where: \.isNewline) || ranges.contains { range in text.substring(with: range).contains(where: \.isNewline) }
         guard let tabSize, changesLines else { return MarkdownEditing.edit(turning: text, into: moved, prefixLimit: .max, selectionAfter: movedRange) }
-        return counted(moved, movedTo: movedRange, from: oldPlaces, in: text, tabSize: tabSize)
+        return counted(moved, movedTo: movedRange, from: oldPlaces, takenOutOf: ranges, in: text, tabSize: tabSize)
     }
 
-    /// The edit from `text` to `moved`, in which lines moved from `oldPlaces` to `movedRange`, with the lists there counted again.
-    private static func counted(_ moved: NSString, movedTo movedRange: NSRange, from oldPlaces: [Int], in text: NSString, tabSize: Int) -> MarkdownTextEdit {
+    /// The edit from `text` to `moved`, in which lines moved from `oldPlaces`, where `ranges` of `text` were, to `movedRange`,
+    /// with the lists there counted again.
+    private static func counted(_ moved: NSString, movedTo movedRange: NSRange, from oldPlaces: [Int], takenOutOf ranges: [NSRange], in text: NSString,
+                                tabSize: Int) -> MarkdownTextEdit {
         let movesNumberedItem = moved.substring(with: movedRange).components(separatedBy: .newlines).contains { line in
             MarkdownListSyntax.listLine(line)?.orderedNumber != nil
         }
-        let places = oldPlaces.map { place in ListCountingPlace(range: NSRange(location: place, length: 0), countsItemBelow: movesNumberedItem) }
-            + [ListCountingPlace(range: movedRange)]
+        let places = zip(oldPlaces, ranges).map { place, range in
+            ListCountingPlace(range: NSRange(location: place, length: 0), countsItemBelow: movesNumberedItem,
+                              listStart: MarkdownEditing.listStart(losingItemsIn: range, of: text, tabSize: tabSize))
+        }
+            + [ListCountingPlace(range: movedRange, holdsMovedItems: movesNumberedItem)]
         let counted = MarkdownEditing.countingLists(at: places, in: moved, selection: movedRange, tabSize: tabSize)
         return MarkdownEditing.edit(turning: text, into: counted.text, prefixLimit: .max, selectionAfter: counted.selection)
     }

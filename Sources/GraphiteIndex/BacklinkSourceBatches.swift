@@ -6,7 +6,7 @@
  *              that one file's backlinks share with it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 23/12/2026
  */
 
@@ -179,8 +179,11 @@ extension VaultIndex {
     /// The rows of links, and of property links when asked, whose target is among the candidates or is a relative path
     /// with one of the endings.
     static func linkRowsQuery(candidateTargets: [String], relativeEndings: [String], includesPropertyLinks: Bool) -> (String, StatementArguments) {
-        let targetCondition = "folded_target IN (\(databaseQuestionMarks(count: candidateTargets.count)))"
-            + " OR (folded_target >= '.' AND folded_target < '/' AND (" + relativeEndings.map { _ in "folded_target LIKE ? ESCAPE '\\'" }.joined(separator: " OR ") + "))"
+        var targetCondition = "folded_target IN (\(databaseQuestionMarks(count: candidateTargets.count)))"
+        if !relativeEndings.isEmpty {
+            targetCondition += " OR (folded_target >= '.' AND folded_target < '/' AND ("
+                + relativeEndings.map { _ in "folded_target LIKE ? ESCAPE '\\'" }.joined(separator: " OR ") + "))"
+        }
         let targetArguments = StatementArguments(candidateTargets) + StatementArguments(relativeEndings)
         var sql = "SELECT DISTINCT source, target, isWiki FROM links WHERE \(targetCondition)"
         var arguments = targetArguments

@@ -57,6 +57,29 @@ final class VaultStoreConfigurationReadingTests: XCTestCase {
         }
     }
 
+    /// Half of a settings file, as a sync leaves it for a moment, says nothing of the folders the whole file names.
+    func testTemplateDailyNoteAndCalendarSettingsThrowForAFileHalfWritten() async throws {
+        let store = VaultStore(root: vault)
+        for name in ["templates.json", "daily-notes.json", "graphite-calendar.json"] {
+            try Data(#"{"folder": "Jour"#.utf8).write(to: vault.appendingPathComponent(".obsidian/" + name))
+        }
+        do {
+            _ = try await store.templateSettings()
+            XCTFail("Half a templates file must not read as the defaults.")
+        } catch { XCTAssertEqual(error as? SettingsFileProblem, .notAJSONObject(path: ".obsidian/templates.json")) }
+        do {
+            _ = try await store.dailyNoteSettings()
+            XCTFail("Half a daily notes file must not read as the defaults.")
+        } catch { XCTAssertEqual(error as? SettingsFileProblem, .notAJSONObject(path: ".obsidian/daily-notes.json")) }
+        do {
+            _ = try await store.calendarSettings()
+            XCTFail("Half a calendar file must not read as the defaults.")
+        } catch { XCTAssertEqual(error as? SettingsFileProblem, .notAJSONObject(path: ".obsidian/graphite-calendar.json")) }
+        try Data().write(to: vault.appendingPathComponent(".obsidian/daily-notes.json"))
+        let settings = try await store.dailyNoteSettings()
+        XCTAssertEqual(settings, DailyNoteSettings(), "A file without content reads as the defaults.")
+    }
+
     func testUpdatingBookmarksFailsForAFileOverTheSizeLimitAndLeavesItAsItWas() async throws {
         try writeOversizedConfiguration(named: "bookmarks.json")
         let location = vault.appendingPathComponent(".obsidian/bookmarks.json")

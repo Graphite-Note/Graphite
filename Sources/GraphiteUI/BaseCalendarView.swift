@@ -6,8 +6,8 @@
  *              and what every entry does when tapped, dragged, held or read by VoiceOver.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -194,11 +194,11 @@ struct BaseCalendarView: View {
             .labelsHidden()
             .fixedSize()
             ControlGroup {
-                Button("Previous", systemImage: "chevron.left") { place.move(by: -1, scope: scope, today: today, calendar: calendar) }
+                Button("Previous", systemImage: "chevron.backward") { place.move(by: -1, scope: scope, today: today, calendar: calendar) }
                     .help(scope == .month ? "Previous month" : "Previous week")
                 Button("Today") { place.showToday() }
                     .help("Show today")
-                Button("Next", systemImage: "chevron.right") { place.move(by: 1, scope: scope, today: today, calendar: calendar) }
+                Button("Next", systemImage: "chevron.forward") { place.move(by: 1, scope: scope, today: today, calendar: calendar) }
                     .help(scope == .month ? "Next month" : "Next week")
             }
             .fixedSize()

@@ -7,8 +7,8 @@
  *              keyboard, and the right-click menu of a row or of several chosen together.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -72,14 +72,32 @@ extension FileTreeController {
             let paths = WorkspaceModel.outermost(nodes.map(\.path))
             let menuContent = FileTreeChosenItemsMenu(
                 itemCount: paths.count, deletionTitle: VaultEntryAction.macDeletionTitle(method: workspace.vaultSettings.deletionMethod),
-                perform: { [workspace] action in workspace.performOnChosenItems(action, paths: paths, undoIsVisible: true) },
+                perform: { [weak self, workspace] action in
+                    self?.takeKeyboardFromNoteForUndo(of: action)
+                    workspace.performOnChosenItems(action, paths: paths, undoIsVisible: true)
+                },
                 copy: { [weak self] in self?.copyChosenItems(to: .general) },
                 revealInFinder: { [workspace] in RevealInFinderButton.reveal(paths, in: workspace.folderAccess?.root) })
             return NSHostingMenu(rootView: menuContent)
         }
         guard let node = nodes.first else { return nil }
-        let menuContent = VaultEntryMenu(entry: node.entry, workspace: workspace, requestCreation: requestCreation)
+        let menuContent = VaultEntryMenu(entry: node.entry, workspace: workspace, requestCreation: requestCreation,
+                                         actionWillRun: { [weak self] action in self?.takeKeyboardFromNoteForUndo(of: action) })
         return NSHostingMenu(rootView: menuContent)
+    }
+
+    /// The menu of the space below the last row, where Finder's and Obsidian's file lists make a new item in the folder shown.
+    func menuOfEmptySpace() -> NSMenu {
+        NSHostingMenu(rootView: FolderCreationMenuItems(directory: .root, isPluginEnabled: workspace.preferences.isEnabled, requestCreation: requestCreation,
+                                                        newFolder: { [workspace] directory in workspace.requestNewFolder(in: directory) }))
+    }
+
+    /// As `WorkspaceModel.takeKeyboardFromNote(forUndoOf:)`, from whatever has the keyboard beside the tree: a PDF and a
+    /// drawing have an Undo of their own too.
+    private func takeKeyboardFromNoteForUndo(of action: VaultEntryAction) {
+        guard action == .delete || action == .moveTo, !treeHasKeyboard else { return }
+        // To the window, not to the tree: a ⌘⌫ meant for a line of the note would delete a file there.
+        outlineView?.window?.makeFirstResponder(nil)
     }
 }
 

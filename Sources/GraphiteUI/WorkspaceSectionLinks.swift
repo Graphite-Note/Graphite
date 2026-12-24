@@ -6,8 +6,8 @@
  *              from the note as it is now, and opening the section from the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -52,11 +52,8 @@ extension WorkspaceModel {
         guard let vault = ReadingVault(folderAccess?.root, index, store: store) else {
             throw SectionLinkError.noteNotInVault(link.note)
         }
-        var configuration = ReadingConfiguration()
-        configuration.usesStrictLineBreaks = vaultSettings.usesStrictLineBreaks
-        configuration.colorsEnabled = preferences.isEnabled(.colors)
-        configuration.paletteHexByName = preferences.colorPaletteHexByName
-        let appearance = NotePDFAppearance(typography: noteTypography, codeColorTheme: preferences.codeColorTheme, accent: preferences.accentColor)
+        let configuration = ReadingConfiguration.paperAndSlides(vaultSettings: vaultSettings, preferences: preferences)
+        let appearance = NotePDFAppearance(typography: noteTypography, codeColorTheme: preferences.codeColorTheme, accent: accentColor)
         return try await SectionPictureRendering.picture(of: SectionPictureSource(link: link, notePath: notePath, noteText: noteText, vault: vault,
                                                                                       readingConfiguration: configuration, appearance: appearance))
     }

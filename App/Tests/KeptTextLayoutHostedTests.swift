@@ -7,7 +7,7 @@
  *              drawn as one shape from the same layout (Textual patch 61).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -72,31 +72,44 @@ final class KeptTextLayoutHostedTests: XCTestCase {
 
     /// Each formula was a view of its own, with six more in it, that SwiftUI placed again in every frame of a scroll.
     func testPlainFormulasAreDrawnTogetherAsTheyWereAlone() async throws {
+        try await checkFormulasDrawnTogether { formulas in
+            let sentence = formulas.map { formula in "the value of $\(formula)$ and" }.joined(separator: " ")
+            return "# A heading with $\(formulas[0])$\n\n\(sentence) then \(sentence) the end.\n\n- A point with $\(formulas[1])$ in it"
+        }
+    }
+
+    /// A text's layout tells its places from the left. In a text that runs from right to left SwiftUI mirrors what is drawn
+    /// over it, so the one shape of the formulas stood beside the room they have among the words.
+    func testPlainFormulasStandInTheirRoomInTextFromRightToLeft() async throws {
+        try await checkFormulasDrawnTogether { formulas in
+            let sentence = formulas.map { formula in "القيمة $\(formula)$ ثم" }.joined(separator: " ")
+            return "# عنوان مع $\(formulas[0])$\n\n\(sentence) وبعدها \(sentence) النهاية.\n\n- عنصر فيه $\(formulas[1])$ هنا"
+        }
+    }
+
+    // MARK: Helpers
+
+    /// Checks that a note's formulas, drawn as one shape, look as they do when each is a view of its own.
+    private func checkFormulasDrawnTogether(in markdown: ([String]) -> String) async throws {
         let root = try TemporaryVault.make(prefix: "KeptTextLayout", for: self).root
         // A formula that names a color is a view of its own, and black by name is the text's color.
         let formulas = ["x_1^2", "\\frac{a}{b}", "\\sqrt{y_n}", "\\sum_{i=0}^{n}", "\\hat{\\beta}"]
-        func markdown(_ written: (String) -> String) -> String {
-            let sentence = formulas.map { formula in "the value of $\(written(formula))$ and" }.joined(separator: " ")
-            return "# A heading with $\(written(formulas[0]))$\n\n\(sentence) then \(sentence) the end.\n\n- A point with $\(written(formulas[1]))$ in it"
-        }
-        func picture(of markdown: String, isDark: Bool) async throws -> Data {
+        func picture(isDark: Bool, _ written: (String) -> String) async throws -> Data {
             let shown = ChangingText()
-            shown.markdown = markdown
+            shown.markdown = markdown(formulas.map(written))
             _ = try show(ChangingTextView(shown: shown, root: root))
             window?.overrideUserInterfaceStyle = isDark ? .dark : .light
             return try await settledPicture()
         }
         for isDark in [false, true] {
-            let together = try await picture(of: markdown { formula in formula }, isDark: isDark)
-            let alone = try await picture(of: markdown { formula in "\\textcolor{black}{\(formula)}" }, isDark: isDark)
-            let nothing = try await picture(of: markdown { formula in "\\phantom{\(formula)}" }, isDark: isDark)
+            let together = try await picture(isDark: isDark) { formula in formula }
+            let alone = try await picture(isDark: isDark) { formula in "\\textcolor{black}{\(formula)}" }
+            let nothing = try await picture(isDark: isDark) { formula in "\\phantom{\(formula)}" }
             let difference = try Self.differingShare(together, alone), ink = try Self.differingShare(alone, nothing)
             XCTAssertGreaterThan(ink, 0.001, "The formulas are drawn.")
             XCTAssertLessThan(difference, ink * 0.1, "Drawn together the formulas look as they do alone.")
         }
     }
-
-    // MARK: Helpers
 
     /// The share of pixels that differ by more than a quarter of the grey scale.
     private static func differingShare(_ first: Data, _ second: Data) throws -> Double {

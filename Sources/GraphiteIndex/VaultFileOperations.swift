@@ -5,8 +5,8 @@
  * Description: Moves and renames that keep links working: plans the link changes, moves, then writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -340,10 +340,11 @@ public struct VaultFileOperations: Sendable {
     ///
     /// - Parameter plan: The planned updates, or nil to move without changing links.
     ///   The report lists every moved file either way, so the index can follow them.
-    public func move(_ path: VaultPath, to destination: VaultPath, applying plan: LinkUpdatePlan?) async throws -> MoveReport {
-        let moves: [VaultPath: VaultPath]
-        if let plan { moves = plan.moves } else { moves = try await movedFiles(forMoving: path, to: destination) }
+    /// - Parameter didMove: Called once the item is at its new place, before the notes are written.
+    public func move(_ path: VaultPath, to destination: VaultPath, applying plan: LinkUpdatePlan?, didMove: () -> Void = {}) async throws -> MoveReport {
+        let moves = if let plan { plan.moves } else { try await movedFiles(forMoving: path, to: destination) }
         try await store.move(path, to: destination)
+        didMove()
         var updatedNotes: [VaultPath] = []
         var failures = plan?.notesNotUpdated ?? [:]
         let updates = plan?.updates ?? []
@@ -490,11 +491,11 @@ public struct VaultFileOperations: Sendable {
     }
 
     /// `pathPart`, or for a Wikilink that cannot hold one of its folders (`C#`) a path without that folder that reaches
-    /// `target`; nil when there is none, and only a Markdown link can name the file.
+    /// `target`; nil when there is none, or when its name holds backticks, and only a Markdown link can name the file.
     private func pathPartALinkCanHold(_ pathPart: String, of link: NoteLink, to target: VaultPath, context: LinkRewritingContext) async throws -> String? {
-        guard link.isWiki, !LinkRewriter.canBeWrittenInWikilink(pathPart), LinkRewriter.canBeWrittenInWikilink(target.name) else { return pathPart }
-        let writtenPath = LinkRewriter.writtenPath(of: link)
-        for candidate in LinkRewriter.pathPartsAroundUnwritableFolders(linkingTo: target, from: context.newSource, writtenPath: writtenPath)
+        let written = LinkRewriter.writtenPath(of: link)
+        guard link.isWiki, pathPart != written, !LinkRewriter.canBeWrittenInWikilink(pathPart), LinkRewriter.canBeLinked(target.name) else { return pathPart }
+        for candidate in LinkRewriter.pathPartsAroundUnwritableFolders(linkingTo: target, from: context.newSource, writtenPath: written)
         where try await index.resolve(candidate, from: context.newSource, isWiki: true, among: context.filesAfterMoves) == target { return candidate }
         return nil
     }

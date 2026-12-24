@@ -47,9 +47,7 @@ extension WorkspaceModel {
     /// Asks a question the library's sheet left. One already asked goes first, and this move is planned again after it.
     private func askInTurn(_ question: PendingMove) {
         guard let pendingMove else { return pendingMove = question }
-        for request in [(question.path, question.destination)] + question.queuedMoves.removeAll() {
-            pendingMove.queuedMoves.append(request.0, to: request.1)
-        }
+        for request in [question.request] + question.queuedMoves.removeAll() { pendingMove.queuedMoves.append(request) }
     }
 
     /// Makes a change the library asked for, in the vault it was asked in, and gives what the window would say of it: the

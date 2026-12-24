@@ -5,8 +5,8 @@
  * Description: Whether a file or folder is bookmarked is read from the bookmarks alone, never from the disk.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 18/11/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -38,6 +38,28 @@ final class WorkspaceBookmarkLookupTests: XCTestCase {
         XCTAssertTrue(workspace.isBookmarked(try VaultPath("Courses/Week 1.md")))
         XCTAssertFalse(workspace.isBookmarked(try VaultPath("Courses")))
         XCTAssertFalse(workspace.isBookmarked(try VaultPath("Courses/Week 2.md")))
+    }
+
+    /// Remove Group took every bookmark in it, and nothing brought them back (seen 2026-12-23).
+    func testUndoPutsARemovedGroupBackWithItsBookmarks() async throws {
+        let vault = try TemporaryVault.make(prefix: "BookmarkGroup", for: self).root
+        let workspace = WorkspaceModel()
+        workspace.folderAccess = FolderAccess(root: vault)
+        workspace.store = VaultStore(root: vault)
+        var group = Bookmark.group("Exam")
+        group.children = [.file(try VaultPath("Week 1.md")), .search("tag:#exam")]
+        let bookmarks = BookmarkList(items: [.file(try VaultPath("A.md")), group, .file(try VaultPath("B.md"))])
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)
+        try bookmarks.configurationData().write(to: vault.appendingPathComponent(".obsidian/bookmarks.json"))
+        await workspace.reloadBookmarks()
+
+        await workspace.removeBookmark(group)
+        XCTAssertEqual(workspace.bookmarks.items.count, 2)
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Removed the group “Exam”")
+        await workspace.undoLastFileAction()
+
+        XCTAssertEqual(workspace.bookmarks.items, bookmarks.items)
+        XCTAssertNil(workspace.errorMessage)
     }
 
     /// A library tile's star is a bookmark of Obsidian's: bookmarking a notebook writes it into `.obsidian/bookmarks.json`, as a

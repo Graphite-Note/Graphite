@@ -1069,7 +1069,7 @@
     }
 
     /// What ends a Wikilink's path or the link (`LinkRewriter.canBeWrittenInWikilink`).
-    const unwritableInWikilink = /[#^[\]|]/;
+    const unwritableInWikilink = /[#^[\]|`]/;
     runtime.isWritableInWikilink = (linktext) => !unwritableInWikilink.test(linktext);
 
     function normalizeLinkTarget(linkpath) {

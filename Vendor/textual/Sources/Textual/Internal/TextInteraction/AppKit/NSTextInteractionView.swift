@@ -272,7 +272,16 @@
       model.selectedRange = model.wordRange(for: position)
     }
 
+    /// Graphite patch 66: the link's and the text's items, then those of the view around the text.
     private func makeContextMenu(linkItems: [TextLinkMenuItem] = []) -> NSMenu {
+      let contextMenu = makeTextContextMenu(linkItems: linkItems)
+      let surroundingItems = linkInteractions?.textMenuItems() ?? []
+      if !surroundingItems.isEmpty, contextMenu.numberOfItems > 0 { contextMenu.addItem(.separator()) }
+      for item in surroundingItems { contextMenu.addItem(TextLinkMenuItemTarget.menuItem(for: item)) }
+      return contextMenu
+    }
+
+    private func makeTextContextMenu(linkItems: [TextLinkMenuItem]) -> NSMenu {
       let contextMenu = NSMenu()
       // Graphite addition: a link's own items come first, and with them the menu is only
       // theirs while no text is selected.

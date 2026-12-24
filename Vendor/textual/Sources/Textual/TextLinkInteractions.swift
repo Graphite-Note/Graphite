@@ -23,13 +23,18 @@ public struct TextLinkInteractions {
   /// A link tapped or clicked with modifier keys held, such as Command: true when the host
   /// handled it, which then is not followed.
   public let openWithModifiers: @MainActor (URL, EventModifiers) -> Bool
+  /// What the menu of a secondary click on the Mac ends with, on a link or beside one: the text answers the click, so
+  /// a view around it cannot offer its own menu there.
+  public let textMenuItems: @MainActor () -> [TextLinkMenuItem]
 
   public init(
     menuItems: @escaping @MainActor (URL) -> [TextLinkMenuItem],
-    openWithModifiers: @escaping @MainActor (URL, EventModifiers) -> Bool
+    openWithModifiers: @escaping @MainActor (URL, EventModifiers) -> Bool,
+    textMenuItems: @escaping @MainActor () -> [TextLinkMenuItem] = { [] }
   ) {
     self.menuItems = menuItems
     self.openWithModifiers = openWithModifiers
+    self.textMenuItems = textMenuItems
   }
 }
 

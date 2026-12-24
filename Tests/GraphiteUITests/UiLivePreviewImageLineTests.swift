@@ -348,6 +348,31 @@ final class UiLivePreviewImageLineTests: XCTestCase {
         XCTAssertNotNil(picture(at: badge, in: textView), "Leaving the task draws its picture again.")
     }
 
+    /// The lines of a task start under its text: a picture as wide as the column ran out of it by the checkbox's width.
+    func testAPictureWithoutAWidthFillsTheColumnBesideAQuotesBarOrATasksCheckbox() async throws {
+        try writeRedImage(named: "Wide.png", width: 1200, height: 400)
+        let note = "Intro\n\n> ![[Wide.png]]\n\n\t- [ ] A task with a picture ![[Wide.png]]\n\nAfter\n"
+        let (coordinator, textView, _) = try await makeEditor(text: note)
+        defer { withExtendedLifetime(coordinator) {} }
+        let source = note as NSString, columnWidth = textView.renderedBlockColumnWidth
+        let quoted = source.range(of: "![[Wide.png]]"), inTask = source.range(of: "![[Wide.png]]", options: .backwards)
+        try await awaitConditionAfterLayout { self.picture(at: quoted, in: textView) != nil && self.picture(at: inTask, in: textView) != nil }
+        let textLayoutManager = try XCTUnwrap(textView.textLayoutManager)
+        for embed in [quoted, inTask] {
+            let documentStart = textLayoutManager.documentRange.location
+            let location = try XCTUnwrap(textLayoutManager.location(documentStart, offsetBy: embed.location))
+            let pictureWidth = try XCTUnwrap(picture(at: embed, in: textView)).size.width
+            XCTAssertGreaterThan(pictureWidth, columnWidth * 0.7, "It is as wide as the line has room for.")
+            textLayoutManager.enumerateTextLayoutFragments(from: location, options: [.ensuresLayout]) { paragraph in
+                let embedEnd = NSMaxRange(embed) - textLayoutManager.offset(from: documentStart, to: paragraph.rangeInElement.location)
+                let line = paragraph.textLineFragments.first { line in NSLocationInRange(embedEnd - 1, line.characterRange) }
+                XCTAssertTrue(line.map { line in NSLocationInRange(embedEnd - 2, line.characterRange) } ?? false, "The picture is on the line of its room.")
+                XCTAssertLessThanOrEqual((line?.typographicBounds.minX ?? 0) + pictureWidth, columnWidth, "The picture ends inside the column.")
+                return false
+            }
+        }
+    }
+
     func testOnlyQuotesAndTasksKeepTheirPicturesAsText() {
         XCTAssertEqual(LivePreviewBlockScanner.pictureEmbedsKeptAsText(onLine: "> ![[a.png|90]]").map(\.target), ["a.png"])
         XCTAssertEqual(LivePreviewBlockScanner.pictureEmbedsKeptAsText(onLine: "- [ ] Task ![[a.png|32]] and ![b|20](b.jpg)").map(\.target), ["a.png", "b.jpg"])

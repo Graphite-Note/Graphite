@@ -5,8 +5,8 @@
  * Description: Inserting a block chosen from a menu into a note, with the cursor where it is filled in.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 26/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -26,6 +26,37 @@ extension MarkdownSession {
         let fillsInPlace = EditorContextMenuContent.typingPlace(inBlock: block) != nil
         request(EditorInsertion(text: edit.replacement, range: edit.range, selectionAfter: fillsInPlace ? edit.selectionAfter : nil))
         startsEditingWhenShown = edit == blockEdit
+    }
+
+    /// The palette's Insert task: makes the line a task, as the menus' Task does, with the cursor still in its text. A line
+    /// that is a task already is not ticked: a new task starts below it, as it does below the properties for a cursor in them.
+    func insertTask() {
+        let source = text as NSString
+        guard let newTask = Self.newTaskEdit(in: source, selection: selection) else {
+            if runsOnEachSelection(.task) { return }
+            guard let edit = MarkdownEditing.edit(for: .task, in: source, selection: selection, indentUnit: "") else { return }
+            return apply(edit)
+        }
+        apply(newTask)
+    }
+
+    /// The edit that starts a new task below the task at the end of `selection`, or below the properties for a cursor in
+    /// them; nil elsewhere, where the line itself becomes the task.
+    private static func newTaskEdit(in source: NSString, selection: NSRange) -> MarkdownTextEdit? {
+        let frontmatterLength = FrontmatterLocator.length(in: source)
+        var location = frontmatterLength, block = "- [ ] "
+        if selection.location >= frontmatterLength {
+            var lineStart = 0
+            source.getLineStart(&lineStart, end: nil, contentsEnd: &location, for: NSRange(location: min(NSMaxRange(selection), source.length), length: 0))
+            let line = source.substring(with: NSRange(location: lineStart, length: location - lineStart))
+            guard let task = MarkdownListSyntax.listLine(line), task.taskStatus != nil else { return nil }
+            block = task.quotePrefix + task.indentation + block
+        }
+        let range = NSRange(location: location, length: 0)
+        let insertion = MarkdownBlockInsertion.text(inserting: block, into: source, replacing: range)
+        let endOfBlock = MarkdownBlockInsertion.place(NSRange(location: block.utf16.count, length: 0), inBlock: block, inInsertion: insertion)
+        return MarkdownTextEdit(range: range, replacement: insertion,
+                                selectionAfter: endOfBlock?.shifted(by: location) ?? NSRange(location: location + insertion.utf16.count, length: 0))
     }
 
     /// The edit that puts a menu's block on lines of its own at `location` of `source`, after

@@ -98,6 +98,15 @@ final class TagsAndPropertiesTests: XCTestCase {
                        "A name YAML would read as a number is quoted.")
     }
 
+    func testRenamesATextToANameWhoseTypeIsAListAndBack() throws {
+        let note = "---\ntopic: physics, waves\n---\n"
+        let edit = try XCTUnwrap(PropertyRenaming.edit(renaming: "topic", to: "tags", in: note))
+        let renamed = (note as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+        XCTAssertEqual(renamed, "---\ntags: physics, waves\n---\n", "Only the name changes, although `tags` reads the text as a list.")
+        let editBack = try XCTUnwrap(PropertyRenaming.edit(renaming: "tags", to: "topic", in: renamed))
+        XCTAssertEqual((renamed as NSString).replacingCharacters(in: editBack.range, with: editBack.replacement), note)
+    }
+
     func testRefusesRenamesThatWouldLoseOrMergeProperties() {
         XCTAssertThrowsError(try renamed("status", to: "Mood", in: "---\nstatus: a\nmood: b\n---\n"), "The note already has that name.")
         XCTAssertThrowsError(try renamed("status", to: "state", in: "---\nstatus: [unclosed\n---\n"), "Invalid YAML is left alone.")
@@ -140,6 +149,8 @@ final class TagsAndPropertiesTests: XCTestCase {
         XCTAssertEqual(types, ["score": .text, "tags": .tags])
         let configuration = try JSONSerialization.jsonObject(with: Data(contentsOf: typesLocation)) as? [String: Any]
         XCTAssertEqual(configuration?["other"] as? Int, 1, "Keys Graphite does not know stay.")
+        XCTAssertEqual(try String(contentsOf: typesLocation, encoding: .utf8),
+                       "{\n  \"types\": {\n    \"score\": \"text\",\n    \"tags\": \"tags\"\n  },\n  \"other\": 1\n}", "Laid out as Obsidian lays it out.")
 
         try await store.setPropertyType(.date, forKey: "Deadline")
         try await store.movePropertyType(from: "score", to: "deadline")
@@ -156,5 +167,15 @@ final class TagsAndPropertiesTests: XCTestCase {
             XCTFail("A types.json that is not an object is not overwritten.")
         } catch {}
         XCTAssertEqual(try Data(contentsOf: typesLocation), Data("[1, 2]".utf8))
+
+        // A sync's half, which is no JSON at all: the message said only that "the data" could not be read.
+        try Data("{\"typ".utf8).write(to: typesLocation)
+        do {
+            try await store.setPropertyType(.number, forKey: "x")
+            XCTFail("Nor is one that is only half there.")
+        } catch {
+            XCTAssertEqual(error as? GraphiteError, .invalidFile("“.obsidian/types.json” is not a JSON object, so Graphite leaves it unchanged."))
+        }
+        XCTAssertEqual(try Data(contentsOf: typesLocation), Data("{\"typ".utf8))
     }
 }

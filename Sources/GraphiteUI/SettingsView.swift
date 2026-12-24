@@ -5,7 +5,7 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.67
+ * Version: 0.68
  * Date: 24/12/2026
  */
 
@@ -265,9 +265,9 @@ struct SettingsView: View {
         case .plugin(.dailyNotes): DailyNotesSettingsPage(workspace: workspace)
         case .plugin(.properties):
             PropertiesSettingsPage(book: workspace.propertySetBook, store: workspace.store, vaultIdentifier: workspace.currentVaultIdentifier,
-                                   accentColor: workspace.preferences.accentColor)
+                                   accentColor: workspace.accentColor)
         case .plugin(.calendar): CalendarSettingsPage(actions: workspace.calendarSettingsActions(), vaultRoot: workspace.folderAccess?.root)
-        case .plugin(.calendarCopy): CalendarCopySettingsPage(controller: workspace.calendarCopy, choice: workspace.calendarCopyChoice())
+        case .plugin(.calendarCopy): workspace.calendarCopySettingsPage()
         case .plugin(.fileRecovery): FileRecoverySettingsPage(workspace: workspace, preferences: workspace.preferences) { dismiss() }
         case .plugin(.postgreSQLMirror):
             PostgreSQLMirrorSettingsPage(mirror: workspace.postgreSQLMirror, preferences: workspace.preferences, copyNow: workspace.copyToPostgreSQLMirrorNow)
@@ -391,13 +391,13 @@ private struct AppearanceSettingsPage: View {
                 }
             }
             Section {
-                AccentColorGrid(selectedHex: Binding(get: { preferences.accentHex }, set: { hex in preferences.chosenAccentHex = hex }))
-                ColorPicker("Custom Color", selection: Binding(get: { preferences.chosenAccentColor }, set: { color in
+                AccentColorGrid(selectedHex: Binding(get: { workspace.accentHex }, set: { hex in preferences.chosenAccentHex = hex }))
+                ColorPicker("Custom Color", selection: Binding(get: { workspace.accentColorAsChosen }, set: { color in
                     if let hex = color.sRGBHex { preferences.chosenAccentHex = hex }
                 }), supportsOpacity: false)
                 if preferences.chosenAccentHex != nil {
                     // Forgetting the choice made here returns to the vault's Obsidian accent, if it has one.
-                    Button(preferences.vaultAccentHex == nil ? "Restore Default Accent" : "Use the Vault's Obsidian Accent",
+                    Button(workspace.vaultAccentHex == nil ? "Restore Default Accent" : "Use the Vault's Obsidian Accent",
                            systemImage: "arrow.uturn.backward") { preferences.chosenAccentHex = nil }
                 }
             } header: {
@@ -417,9 +417,8 @@ private struct AppearanceSettingsPage: View {
                     Text("Interface")
                 } footer: {
                     SettingsExplanation("Shows the file name as a large title above the note.",
-                                        detail: "The title has its extension when Files and Links › Show File Extensions is on. Stored in the vault's "
-                                                + ".obsidian/app.json, as Obsidian does; before a vault sets it, and while no vault is open, the choice made "
-                                                + "on this device applies.")
+                                        detail: "Stored in the vault's .obsidian/app.json, as Obsidian does; before a vault sets it, and while no "
+                                                + "vault is open, the choice made on this device applies.")
                 }
             }
             if workspace.store != nil {

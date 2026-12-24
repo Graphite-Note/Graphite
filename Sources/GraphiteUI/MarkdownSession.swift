@@ -274,7 +274,8 @@ final class MarkdownSession {
         savedText = session.savedText
         hasByteOrderMark = session.hasByteOrderMark
         revision = session.revision
-        if !session.hasExternalConflict { hasExternalConflict = false }
+        // Settled in one pane or window, the question goes from the others, with its message.
+        if hasExternalConflict, !session.hasExternalConflict { hasExternalConflict = false; errorMessage = nil }
     }
 
     /// Saves the current text. A save already in flight is awaited first, so autosave,
@@ -308,6 +309,8 @@ final class MarkdownSession {
             // waiting for this one, must expect the new revision.
             self.shareSavedState()
             if hasLostFileToMove { try self.goOnInCopy(at: target) }
+            // A move waiting for this save plans the note's links again only if it knows of it.
+            self.didSave(self.path)
         }
         activeSave = saveTask
         defer { if activeSave == saveTask { activeSave = nil } }
@@ -317,7 +320,6 @@ final class MarkdownSession {
             errorMessage = dataToSave.count > Self.maximumEditableBytes ? Self.grownTooLargeMessage : nil
             // Text typed during the save is not in the file yet: its draft stays until it is.
             if !hasUnsavedChanges { discardDraft() }
-            didSave(path)
         } catch {
             if error as? GraphiteError == .conflict, !hasLostFileToMove { hasExternalConflict = true }
             errorMessage = hasLostFileToMove ? Self.lostFileMessage : error.localizedDescription
@@ -437,9 +439,7 @@ final class MarkdownSession {
     @ObservationIgnored var filePathAfterMove: VaultPath?
     /// The move of the note's file that its saves wait for.
     @ObservationIgnored var moveHold: SavesHeldDuringMove?
-    /// How long a save waits for a move of the note's file. A big folder's links can take
-    /// longer, and the save then fails with the text kept, which costs nothing but a message.
-    @ObservationIgnored var longestWaitForMove = Duration.seconds(30)
+    @ObservationIgnored var longestWaitForMove = SavesHeldDuringMove.longestWaitOfSave
     /// Set when another note's move took this session's path. What it holds is another text,
     /// which is never written there: its next save starts a file beside it (`save`).
     @ObservationIgnored var hasLostFileToMove = false
@@ -515,6 +515,7 @@ final class MarkdownSession {
         let versionToCopy = editVersion
         let separatePath = try await store.separateCopyPath(of: path, fileExtension: "md")
         _ = try await store.save(bytesToCopy, at: separatePath, expecting: .absent)
+        didSave(separatePath) // Graphite's own writes are not reported back, so the index hears of the copy here.
         guard editVersion == versionToCopy else {
             showConflict()
             await keepUnsavedTextInDraft()
@@ -528,10 +529,13 @@ final class MarkdownSession {
             guard editVersion == versionToCopy else { return separatePath }
             text = savedText
             hasExternalConflict = false
+            shareSavedState()
             discardDraft()
             // The other version exists but cannot be shown, such as a file too large or
             // no longer UTF-8; the note says so when the person comes back to it.
             errorMessage = isRemoved ? nil : error.localizedDescription
+            // This one's tab goes on in the copy. The others would show the text of a file that is gone, and not say so.
+            if isRemoved { for sibling in siblings { await sibling.checkExternalChange() } }
         }
         return separatePath
     }
@@ -560,6 +564,10 @@ final class MarkdownSession {
     /// A shown editor applies its waiting insertions through native undo before a save
     /// captures the text. Without an editor, the same work is applied to the model.
     @ObservationIgnored var applyPendingInsertionsBeforeSaving: (() -> Void)?
+    #if os(macOS)
+    /// Puts the word an input method is composing in the shown editor into `text`, which has it only once it is finished.
+    @ObservationIgnored var finishComposing: (() -> Void)?
+    #endif
     /// The shown editor takes the session's text at once, not with its next update: a plugin's next change, or the
     /// next keystroke, is made in that text.
     @ObservationIgnored var showTextFromElsewhere: (() -> Void)?
@@ -643,8 +651,34 @@ final class MarkdownSession {
     }
 
     func request(_ insertion: EditorInsertion) {
-        if isEditorAttached { pendingInsertions.append(insertion); editVersion += 1 } else { applyWithoutEditor(insertion) }
+        guard isEditorAttached else { return applyWithoutEditor(insertion) }
+        #if os(macOS)
+        pendingInsertions.append(finishingComposition(before: insertion))
+        #else
+        pendingInsertions.append(insertion)
+        #endif
+        editVersion += 1
     }
+
+    #if os(macOS)
+    /// An insertion that comes while a word is composed, as from a link, was made for the text without that word: it goes
+    /// where it was meant, past the word, and the cursor stays behind the word. A paste's place is followed by the editor.
+    private func finishingComposition(before insertion: EditorInsertion) -> EditorInsertion {
+        guard insertion.selectionAfter != nil else { return insertion }
+        let textBefore = text as NSString
+        finishComposing?()
+        guard !text.isExactly(textBefore as String),
+              let composed = TextDifference.changedRanges(from: textBefore, to: text as NSString) else { return insertion }
+        func movedPastWord(_ location: Int) -> Int {
+            Self.moved(location, pastReplacing: composed.replacedRange, insertedLength: composed.replacementRange.length)
+        }
+        let start = movedPastWord(insertion.range.location), end = movedPastWord(NSMaxRange(insertion.range))
+        let range = NSRange(location: start, length: end - start)
+        let cursor = selection.location <= start ? selection.location
+            : Self.moved(selection.location, pastReplacing: range, insertedLength: (insertion.text as NSString).length)
+        return EditorInsertion(text: insertion.text, range: range, selectionAfter: NSRange(location: cursor, length: 0))
+    }
+    #endif
 
     /// The text a new insertion goes into, which already includes the insertions still
     /// waiting for the editor, and `range` of the current text moved past them; without a

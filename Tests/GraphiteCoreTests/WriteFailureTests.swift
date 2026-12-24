@@ -3,10 +3,10 @@
  * -----------------------------
  * Layer: Tests
  * Description: A write refused by a full disk or a folder without write rights names the person's file, not the made-up
- *              name it was written under first, and leaves nothing behind.
+ *              name it was written under first, and leaves nothing behind; nor does a save in a folder or a vault that is gone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 23/12/2026
  */
 
@@ -53,6 +53,52 @@ final class WriteFailureTests: XCTestCase {
             XCTAssertEqual(nameTold(by: error), "Week 1")
         }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
+    /// The vault deleted in the Finder while a note is typed in: the banner told of a “.8AF77F19-….tmp” that doesn't exist.
+    func testASaveInAVaultWhoseFolderIsGoneNamesTheNoteAndMakesNothing() async throws {
+        let vault = try TemporaryVault.make(prefix: "WriteFailure", for: self)
+        let store = VaultStore(root: vault.root)
+        let note = try VaultPath("Lecture.md")
+        let revision = try await store.save(Data("text".utf8), at: note, expecting: .absent)
+        try FileManager.default.removeItem(at: vault.root)
+
+        for expecting in [WriteExpectation.revision(revision), .absent] {
+            do {
+                _ = try await store.save(Data("more text".utf8), at: note, expecting: expecting)
+                XCTFail("There is no folder to save in.")
+            } catch {
+                XCTAssertEqual(error as? VaultFolderProblem, .isGoneForSaving(fileName: "Lecture.md"))
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.root.path))
+    }
+
+    /// The same with the note's folder alone gone, thrown out in the Finder or in another window. The open note is then gone as
+    /// when it alone was deleted, a conflict, whose banner offers to keep the text in a copy.
+    func testASaveInAFolderThatIsGoneIsAConflictWithTheOpenNoteAndNamesTheFolderToANewOne() async throws {
+        let vault = try TemporaryVault.make(prefix: "WriteFailure", for: self)
+        let store = VaultStore(root: vault.root)
+        let note = try VaultPath("Course/Lecture.md")
+        try await store.createDirectory(note.parent)
+        let revision = try await store.save(Data("text".utf8), at: note, expecting: .absent)
+        try FileManager.default.removeItem(at: vault.location(of: "Course"))
+
+        do {
+            _ = try await store.save(Data("more text".utf8), at: note, expecting: .revision(revision))
+            XCTFail("There is no folder to save in.")
+        } catch { XCTAssertEqual(error as? GraphiteError, .conflict) }
+        do {
+            _ = try await store.save(Data("more text".utf8), at: note, expecting: .absent)
+            XCTFail("There is no folder to save in.")
+        } catch {
+            XCTAssertEqual(error as? VaultFolderProblem, .innerFolderIsGoneForSaving(file: note))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.location(of: "Course").path))
+
+        let copy = try await store.separateCopyPath(of: note, fileExtension: "md")
+        _ = try await store.save(Data("more text".utf8), at: copy, expecting: .absent)
+        XCTAssertEqual(try String(contentsOf: vault.location(of: copy.rawValue), encoding: .utf8), "more text", "The copy has its folder made again.")
     }
 
     func testAnyOtherFailureStaysAsItIs() throws {

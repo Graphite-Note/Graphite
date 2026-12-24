@@ -3,11 +3,12 @@
  * -----------------------------------
  * Layer: Tests
  * Description: What is typed in a base's sheets on the Mac is kept: a filter's value when the popover closes around it,
- *              straight quotes and hyphens in a text editor, and Return between the values of a list.
+ *              straight quotes and hyphens in a text editor, and Return between the values of a list. The pages fit
+ *              the popover.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -67,6 +68,23 @@ final class BaseSheetTypingMacTests: XCTestCase {
     private func views<Wanted: NSView>(_ type: Wanted.Type, in view: NSView?) -> [Wanted] {
         guard let view else { return [] }
         return ((view as? Wanted).map { found in [found] } ?? []) + view.subviews.flatMap { subview in views(type, in: subview) }
+    }
+
+    /// The Filter and Group popovers cut their text off at both sides, and filters below the popover's edge could not be
+    /// reached: the form was wider than the popover and did not scroll.
+    func testTheFilterAndGroupPagesFitThePopoverAndScroll() async throws {
+        let (model, _) = try await loadedModel()
+        let choices = model.vaultChoices(services: nil)
+        for sheet in [AnyView(BaseFilterSheet(model: model, controls: BaseControls(), vaultChoices: choices)),
+                      AnyView(BaseGroupSheet(model: model, controls: BaseControls(), vaultChoices: choices))] {
+            let window = showInWindow(sheet.frame(width: 380, height: 480))
+            try await waitUntil("the form fills the popover and scrolls") {
+                window.layoutIfNeeded()
+                return self.views(NSScrollView.self, in: window.contentView).contains { scrollView in
+                    scrollView.frame.width <= 380 && (scrollView.documentView?.frame.width ?? .infinity) <= 380
+                }
+            }
+        }
     }
 
     /// The value typed on a filter's page was lost when a click outside closed the popover: the sheet goes before its

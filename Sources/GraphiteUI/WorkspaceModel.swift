@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.169
+ * Version: 0.172
  * Date: 24/12/2026
  */
 
@@ -63,6 +63,8 @@ final class WorkspaceModel {
     @ObservationIgnored var timeLeftFront: Duration?
     /// The vault's settings files when they were last read.
     @ObservationIgnored var settingsFilesRevisionAtLastReading: [String: SettingsFileStamp]?
+    /// How often they were read: an open Settings page whose settings are kept nowhere else reads its file again.
+    var settingsReadingCount = 0
     /// What the person was last told about each settings file the vault could not read, so
     /// the same problem is not reported again each time the window comes to the front.
     @ObservationIgnored var reportedSettingsProblems: [SettingsProblem: String] = [:]
@@ -125,8 +127,6 @@ final class WorkspaceModel {
     /// Files and folders with a move or rename under way; a second request for one is
     /// ignored (the title bar can report the same rename twice).
     var pathsBeingMoved: Set<VaultPath> = []
-    /// The index learning where the last moves put things, which the next move waits for.
-    @ObservationIgnored var indexRefreshFollowingMoves: Task<Void, Never>?
     /// How each move that waited for the person's "Update links?" answer ended, by the moved
     /// path, until whoever waited for it (a plugin's rename) takes it.
     @ObservationIgnored var answeredMoveOutcomes: [VaultPath: FileMoveOutcome] = [:]
@@ -139,6 +139,8 @@ final class WorkspaceModel {
     /// Those of them that change files now. An item that has moved while the notes linking to it still name its old place
     /// must not be left so: Graphite stays open until they are written.
     @ObservationIgnored let vaultChangesUnderWay = WorkUnderWay()
+    /// Those of them that plan or write links now, one after another, shared with the other windows on the vault.
+    @ObservationIgnored private(set) var vaultChangesInTurn = VaultChangesInTurn()
     /// The open tabs and the split, remembered per vault.
     var layout = TabLayout() {
         didSet {
@@ -323,6 +325,8 @@ final class WorkspaceModel {
     /// Changed through `applyVaultAppearance` and `updateVaultAppearance` only, which keep
     /// the resolved fonts and the accent in step (`WorkspaceAppearance.swift`).
     var vaultAppearance = ObsidianAppearance()
+    /// The open vault's Obsidian accent (`accentColor` in `appearance.json`). Each window has its own: another can show another vault.
+    var vaultAccentHex: String?
     /// The fonts `vaultAppearance` names, resolved once per change.
     var noteTypography = NoteTypography.standard
     /// The vault's Obsidian theme as notes draw it (`WorkspaceTheme.swift`), or nil for Graphite's look.
@@ -471,7 +475,11 @@ final class WorkspaceModel {
         follow: { [weak self] url in await self?.followFromAnotherWindow(url) },
         corePluginDidSwitch: { [weak self] plugin, isEnabled in self?.runCorePlugin(plugin, isEnabled) },
         saveCanvases: { [weak self] folder in await self?.saveCanvasesWithUnsavedEdits(inside: folder) ?? [] },
-        saveEdits: { [weak self] item in try await self?.saveEdits(ofItemAt: item) })
+        saveEdits: { [weak self] item in try await self?.saveEdits(ofItemAt: item) },
+        closeTabsOfDeletedItem: { [weak self] item in self?.closeTabsOfItemDeletedInAnotherWindow(at: item) },
+        showInListings: { [weak self] item in self?.showItemOfAnotherWindowInListings(at: item) },
+        openCanvases: { [weak self] in self?.tabDocuments.values.compactMap(\.canvasSession) ?? [] },
+        openPDFs: { [weak self] in self?.openPDFSessions ?? [] })
     /// Set by indexing when a scan of the whole vault finishes; tests that fill the index
     /// themselves set it too.
     var hasCompletedIndexScan = false
@@ -493,6 +501,8 @@ final class WorkspaceModel {
     private var pendingContentFileCount = 0
     private var externalChangeTask: Task<Void, Never>?
     private var pendingExternalChanges: Set<URL> = []
+    /// How many batches of reported changes are being looked at, which the index may not have yet.
+    @ObservationIgnored private var externalChangeBatchesUnderWay = 0
     let resolver = AttachmentResolver()
     /// What the delays of the workspace and of the sessions it opens are counted on: the
     /// settling of external changes and canvas autosave.
@@ -721,12 +731,13 @@ final class WorkspaceModel {
     private func useVault(_ vaultIdentifier: UUID, access: FolderAccess, store vaultStore: VaultStore, monitor vaultMonitor: VaultMonitor,
                           settings: ObsidianSettings, appearance: ObsidianAppearance) {
         folderAccess = access; store = vaultStore; monitor = vaultMonitor
-        embeddedPDFSessions.useVault(root: access.root, saving: embeddedPDFSaving(writer: vaultStore.writer))
+        embeddedPDFSessions.useVault(root: access.root, saving: embeddedPDFSaving(of: vaultStore))
         hasCompletedIndexScan = false
         indexFinishedAnEarlierScan = false
         vaultSettings = settings
         applyVaultAppearance(appearance)
         currentVaultIdentifier = vaultIdentifier
+        vaultChangesInTurn = processServices.vaultChangesInTurn(forVault: vaultIdentifier)
         // Folders renamed or deleted in the meantime simply stay closed.
         let savedFolders = deviceDefaults.stringArray(forKey: Self.expandedFoldersKey(for: vaultIdentifier)) ?? []
         expandedFolders = Set(savedFolders.compactMap { folder in try? VaultPath(folder) })
@@ -1004,6 +1015,10 @@ final class WorkspaceModel {
         fileBeingOpened = path
         // Also when it could not be opened; another file asked for meanwhile keeps its mark.
         defer { if fileBeingOpened == path { fileBeingOpened = nil } }
+        #if os(macOS)
+        let noteTypedIn = noteTypedIn
+        defer { passKeyboardOn(from: noteTypedIn) }
+        #endif
         // A file opened as the phone's Home leaves another for the file list goes after it is closed (HUNT-401).
         await closeDocumentLeftForFileList()
         if placement == .newWindow {
@@ -1040,9 +1055,9 @@ final class WorkspaceModel {
         case .currentTab: tabID = layout.tabForOpeningHere(becomesActive: false)
         // A new window was asked for above; the scene opens a tab where it cannot open one.
         case .newTab, .newWindow: tabID = layout.addTab(becomesActive: false)
-        case .otherGroup: tabID = layout.tabForOpeningInOtherGroup()
+        case .otherGroup: tabID = savingCoveredTabs { layout.tabForOpeningInOtherGroup() }
         case .besideTab(let keptTabID):
-            tabID = layout.tabForOpening(besideTab: keptTabID)
+            tabID = savingCoveredTabs { layout.tabForOpening(besideTab: keptTabID) }
             layout.focus(tabID: tabID)
         }
         // Before the first wait: a tab chosen while the note in front is saved stays in front.
@@ -1176,7 +1191,8 @@ final class WorkspaceModel {
         endRunningScanWaits()
         indexEventsTask?.cancel(); indexEventsTask = nil
         cloudNoteReading?.cancel(); cloudNoteReading = nil
-        indexLease?.end(); indexLease = nil
+        indexLease?.end(leavingUnreadChanges: firstPendingExternalChangeTime != nil || externalChangeBatchesUnderWay > 0)
+        indexLease = nil
         isIndexing = false
     }
 
@@ -1261,6 +1277,7 @@ final class WorkspaceModel {
     /// Updates only the given files, for Graphite's own saves.
     func refreshIndex(for paths: [VaultPath]) {
         placeSavedFiles(paths)
+        vaultChangesInTurn.filesWereWritten(paths)
         guard index != nil, folderAccess?.root != nil, !paths.isEmpty else { return }
         Task(priority: .utility) { await refreshIndexAndRecordChange(for: paths) }
     }
@@ -1459,7 +1476,7 @@ final class WorkspaceModel {
                     switch focus {
                     case .text: session.startsEditingWhenShown = true
                     case .title: session.beginNamingInTitle()
-                    case .none: break
+                    case .none: session.startsEditingWhenShown = false // Not the keyboard of the note left (`passKeyboardOn(from:)`).
                     }
                 }
             }
@@ -1503,8 +1520,9 @@ final class WorkspaceModel {
             else if folderText.isEmpty { directory = newFileDirectory(nil) }
             else { directory = try VaultPath(folderText) }
             try await store.createDirectory(directory)
-            let path = try directory.appending(stem + ".md")
-            _ = try await store.save(Data(), at: path, expecting: .absent)
+            let path = try await store.pathInFolderAsStored(directory.appending(stem + ".md"))
+            // Made a moment ago, as by the first click of a double click, before the index has it: that note opens.
+            do { _ = try await store.save(Data(), at: path, expecting: .absent) } catch GraphiteError.conflict {}
             guard store === self.store else { return } // Another vault opened meanwhile: the new file is in the one left.
             refreshIndex(for: [path])
             await open(path, placement: placement)
@@ -1521,11 +1539,16 @@ final class WorkspaceModel {
     /// Files Graphite saved outside their editor tab, such as a property set from a base.
     /// Graphite's own coordinated writes send no external-change notice, so open tabs of
     /// those notes adopt the saved text here; otherwise their next save would conflict.
+    /// What was typed or pasted in one while its file was written stays with that change. A note that
+    /// was closed when its change began can have opened meanwhile, or show in another window.
     @discardableResult
     func filesSavedOutsideEditors(_ paths: [VaultPath]) -> Task<Void, Never> {
         refreshIndex(for: paths)
         let savedPaths = Set(paths)
-        return Task { await checkOpenDocumentsForExternalChanges(limitedTo: savedPaths) }
+        return Task {
+            for session in openNotesOfEveryWindow(among: savedPaths) { await session.takeInWriteMadeByGraphite() }
+            await checkOpenDocumentsForExternalChanges(limitedTo: savedPaths)
+        }
     }
 
     func createNotebook(named name: String, options: NewNotebookOptions, in directory: VaultPath? = nil) async {
@@ -1552,18 +1575,19 @@ final class WorkspaceModel {
         let hasAccess = source.startAccessingSecurityScopedResource()
         defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
         if let vaultFile = Self.vaultFile(at: source, inVaultAt: store.root) {
-            insertEmbed(await linkText(for: vaultFile, in: session.path), of: vaultFile, into: session, at: range, chosenIn: textWhenChosen)
+            await insertEmbed(linkText(for: vaultFile, in: session.path), of: vaultFile, into: session, at: range, chosenIn: textWhenChosen)
             return true
         }
         do {
             let settings = try await store.settings()
             let directory = try resolver.directory(for: settings.attachmentLocation, note: await session.pathOnceMoved())
             try await store.createDirectory(directory)
-            let path = try await store.uniquePath(directory: directory, stem: source.deletingPathExtension().lastPathComponent, extension: source.pathExtension)
+            let path = try await freeAttachmentPath(in: directory, stem: source.deletingPathExtension().lastPathComponent,
+                                                    fileExtension: source.pathExtension, store: store)
             let destination = try path.url(in: store.root)
             let writer = store.writer
             _ = try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
-            insertEmbed(await embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen)
+            await insertEmbed(embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen)
             guard self.store?.root == store.root else { return true }
             refreshIndex(for: [path])
             await showInListings(path)
@@ -1589,7 +1613,7 @@ final class WorkspaceModel {
             let directory = try resolver.directory(for: settings.attachmentLocation, note: await session.pathOnceMoved())
             try await store.createDirectory(directory)
             let path = try await saveUnderFreeName(data, in: directory, stem: stem, fileExtension: fileExtension, store: store)
-            insertEmbed(await embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen,
+            await insertEmbed(embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen,
                         placedByTheEditor: placedByTheEditor)
             guard self.store?.root == store.root else { return true }
             refreshIndex(for: [path])
@@ -1603,9 +1627,10 @@ final class WorkspaceModel {
 
     /// Inserts the embed of an attachment just written into its note. Writing a large file
     /// takes a while, and the note may have closed or changed in another app meanwhile; the
-    /// file then stays in the vault, and the person is told no embed was inserted.
+    /// file then stays in the vault, and the person is told no embed was inserted. A note
+    /// covered by another tab by now has no editor to save what comes in.
     func insertEmbed(_ embedText: String, of attachment: VaultPath, into session: MarkdownSession, at range: NSRange?, chosenIn textWhenChosen: String,
-                     placedByTheEditor: Bool = false) {
+                     placedByTheEditor: Bool = false) async {
         // Another vault opened meanwhile can have a note of the same path.
         guard let openSession = openMarkdownSession(at: session.path), openSession.vaultRoot == session.vaultRoot else {
             errorMessage = "“\(attachment.rawValue)” was saved, but its note is no longer open, so no embed was inserted."
@@ -1619,11 +1644,13 @@ final class WorkspaceModel {
         // A note opened again has a cursor of its own; a range chosen in the old one means nothing there.
         guard openSession === session, let range else {
             openSession.insertBlock(embedText)
+            await saveInsertion(in: openSession)
             return
         }
         openSession.insertBlock(embedText, at: Self.insertionRange(range, chosenIn: textWhenChosen, in: session),
                                 placedByTheEditor: placedByTheEditor && openSession.isEditorAttached)
         session.rememberLateInsertion(askedAt: range, chosenIn: textWhenChosen)
+        await saveInsertion(in: openSession)
     }
 
     /// How often a new attachment looks for another free name when its first one was taken
@@ -1637,7 +1664,7 @@ final class WorkspaceModel {
     func saveUnderFreeName(_ data: Data, in directory: VaultPath, stem: String, fileExtension: String, store: VaultStore) async throws -> VaultPath {
         var attemptCount = 0
         while true {
-            let path = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension)
+            let path = try await freeAttachmentPath(in: directory, stem: stem, fileExtension: fileExtension, store: store)
             do {
                 _ = try await store.save(data, at: path, expecting: .absent)
                 return path
@@ -1645,6 +1672,21 @@ final class WorkspaceModel {
                 attemptCount += 1
             }
         }
+    }
+
+    /// The name a new attachment gets in `directory`: `stem`, with a number when the folder has that name, or when a note
+    /// that shows another folder's file of the name would show the new one instead.
+    func freeAttachmentPath(in directory: VaultPath, stem: String, fileExtension: String, store: VaultStore) async throws -> VaultPath {
+        let firstPath = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension)
+        guard self.store === store, let index else { return firstPath }
+        await vaultChangesInTurn.indexRefreshFollowingMoves?.value // A note moved a moment ago is asked at its new place.
+        var path = firstPath
+        for number in 1...Self.maximumAttachmentNameAttempts {
+            // Without an answer the name is the one Obsidian gives, too.
+            guard (try? await index.wouldTakeLinks(aFileMadeAt: path)) == true else { return path }
+            path = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension, firstNumber: number)
+        }
+        return firstPath
     }
 
     /// Obsidian's name for a pasted image: "Pasted image 20260923221800".
@@ -1765,6 +1807,7 @@ final class WorkspaceModel {
                 } else {
                     session.insertBlock(embedText, at: insertionRange)
                 }
+                if !session.hasExternalConflict { await saveInsertion(in: session) }
             } else {
                 errorMessage = "The drawing was saved as “\(path.rawValue)”, but its note is no longer open, so no embed was inserted."
             }
@@ -1939,8 +1982,7 @@ final class WorkspaceModel {
         followMoveInFolds(from: oldPath, to: newPath)
         followMoveInNoteViews(from: oldPath, to: newPath)
         followMoveInPlaces(from: oldPath, to: newPath)
-        followMoveInBookmarks(from: oldPath, to: newPath)
-        followMoveInFolderStyles(from: oldPath, to: newPath)
+        followMoveInSettings(from: oldPath, to: newPath)
         videoDownloads.followMove(from: oldPath, to: newPath)
         recordingTranscripts.followMove(from: oldPath, to: newPath)
         // A lecture's note often gets its title while the lecture is recorded; the recording is still embedded in it.
@@ -1995,6 +2037,8 @@ final class WorkspaceModel {
             externalChangeTask = nil
             let changedLocations = pendingExternalChanges
             pendingExternalChanges.removeAll(); firstPendingExternalChangeTime = nil
+            externalChangeBatchesUnderWay += 1
+            defer { externalChangeBatchesUnderWay -= 1 }
             guard let root = folderAccess?.root, let refreshedStore = store else { return }
             let maximumFileCount = Self.maximumIncrementalRefreshCount
             // Resolving thousands of reported paths takes a noticeable time, and so does looking
@@ -2006,8 +2050,9 @@ final class WorkspaceModel {
             }.value
             // Another vault may have opened meanwhile; these paths name files of the old one.
             guard store === refreshedStore else { return }
-            // Obsidian changed its fonts, font size or accent.
-            if styleChanges.changesAppearance { await reloadVaultAppearance() }
+            // Obsidian, another device or another window changed a setting. The next one written here goes over that file.
+            // Not waited for: a settings file iCloud has still to download would hold back the notes that changed with it.
+            if styleChanges.changesSettings { _ = startReadingVaultSettings() }
             readMathSnippetsIfChanged()
             await communityPlugins.pluginFilesMayHaveChanged(changedLocations)
             // A theme or snippet file was added, changed or removed; theme settings list these hidden folders.
@@ -2061,8 +2106,8 @@ final class WorkspaceModel {
     /// keeps its own writes from coming back as external changes, so the index learns of
     /// each file it writes (the PDF, or a separate copy beside it) from `didSave`.
     func openPDFSession(at location: URL, password: String?) async throws -> PDFSession {
-        let session = try await PDFSession.open(location, password: password, writer: store?.writer ?? AtomicFileWriter(),
-                                                    inkCopyTurns: processServices.pdfInkCopyTurns)
+        let session = try await PDFSession.open(location, inVaultFolder: store?.root, password: password, writer: store?.writer ?? AtomicFileWriter(),
+                                                inkCopyTurns: processServices.pdfInkCopyTurns)
         session.didSave = { [weak self] savedLocation in
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
             embeddedFileChanges.recordSave(of: savedPath)
@@ -2074,8 +2119,8 @@ final class WorkspaceModel {
 
     /// How PDFs embedded in the vault's notes save. An embed's save is not the tab's own,
     /// so an open tab of that PDF is checked as for a change made elsewhere.
-    func embeddedPDFSaving(writer: AtomicFileWriter) -> EmbeddedPDFSessions.VaultSaving {
-        EmbeddedPDFSessions.VaultSaving(writer: writer, openNeighbour: { [weak self] address, pdf in
+    func embeddedPDFSaving(of store: VaultStore) -> EmbeddedPDFSessions.VaultSaving {
+        EmbeddedPDFSessions.VaultSaving(vaultFolder: store.root, writer: store.writer, openNeighbour: { [weak self] address, pdf in
             guard let self, let path = vaultPath(for: pdf) else { return }
             Task { await self.openNeighbour(at: address, ofPDF: path) }
         }, writingFollower: pdfWritingFollower) { [weak self] savedLocation in

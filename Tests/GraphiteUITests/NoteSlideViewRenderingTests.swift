@@ -8,8 +8,8 @@
  *              a folder, the pictures are also written there to look at.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -90,13 +90,7 @@ final class NoteSlideViewRenderingTests: XCTestCase {
     /// several drawings).
     private func picture(of content: PresentedSlideContent, root: URL, colorScheme: ColorScheme, part: Int = 0,
                          recordParts: ((SlideParts) -> Void)? = nil) async throws -> SlidePicture {
-        let appearance = PresentationAppearance(noteTheme: nil, typography: .standard, codeColorTheme: .obsidian, accent: .blue, colorScheme: colorScheme)
-        let canvasSize = NotePresentation.canvasSize
-        let renderer = ImageRenderer(content: NoteSlideView(content: content, root: root, part: part, recordParts: recordParts)
-            .frame(width: canvasSize.width, height: canvasSize.height)
-            .presentationEnvironment(appearance))
-        renderer.proposedSize = ProposedViewSize(canvasSize)
-        renderer.scale = 1
+        let renderer = renderer(of: content, root: root, colorScheme: colorScheme, part: part, recordParts: recordParts)
         var previous: SlidePicture?
         for drawing in 1...40 {
             let image = try XCTUnwrap(renderer.cgImage)
@@ -106,6 +100,18 @@ final class NoteSlideViewRenderingTests: XCTestCase {
             await Task.yield()
         }
         return try XCTUnwrap(previous)
+    }
+
+    private func renderer(of content: PresentedSlideContent, root: URL, colorScheme: ColorScheme, part: Int = 0,
+                          recordParts: ((SlideParts) -> Void)? = nil) -> ImageRenderer<some View> {
+        let appearance = PresentationAppearance(noteTheme: nil, typography: .standard, codeColorTheme: .obsidian, accent: .blue, colorScheme: colorScheme)
+        let canvasSize = NotePresentation.canvasSize
+        let renderer = ImageRenderer(content: NoteSlideView(content: content, root: root, part: part, recordParts: recordParts)
+            .frame(width: canvasSize.width, height: canvasSize.height)
+            .presentationEnvironment(appearance))
+        renderer.proposedSize = ProposedViewSize(canvasSize)
+        renderer.scale = 1
+        return renderer
     }
 
     private func keep(_ picture: SlidePicture, named name: String) throws {
@@ -177,6 +183,97 @@ final class NoteSlideViewRenderingTests: XCTestCase {
         XCTAssertGreaterThan(picture.blueFraction, 0.1, "The picture is drawn.")
         let ink = try XCTUnwrap(picture.inkBounds)
         XCTAssertLessThanOrEqual(ink.maxY, NotePresentation.canvasSize.height - NoteSlideCanvas.verticalMargin + 2, "Its foot is on the slide: \(ink)")
+    }
+
+    /// A table of many columns ran past the slide's right edge, and nothing on a slide scrolls: its last columns could
+    /// not be seen. It is drawn smaller, as in Export to PDF, and the title over it at its own size.
+    func testATableTooWideForTheSlideIsDrawnSmallerWithItsLastColumn() async throws {
+        let columnCount = 18
+        func row(_ cells: (Int) -> String) -> String { "| " + (1...columnCount).map(cells).joined(separator: " | ") + " |\n" }
+        let table = row { column in "Column\(column)" } + row { _ in "---" }
+            + row { column in column == columnCount ? "<span style=\"color:#1020ee\">█████</span>" : "Value\(column)" }
+        let presentation = try await builtSlides(of: "# The table\n\n" + table)
+        let picture = try await picture(of: try XCTUnwrap(presentation.currentSlide), root: vault.root, colorScheme: .light)
+        try keep(picture, named: "Wide table")
+        XCTAssertGreaterThan(picture.blueFraction, 0, "The last column is on the slide.")
+        let ink = try XCTUnwrap(picture.inkBounds)
+        XCTAssertLessThanOrEqual(ink.maxX, NotePresentation.canvasSize.width - NoteSlideCanvas.horizontalMargin + 2, "Inside the margins: \(ink)")
+    }
+
+    /// The paragraphs beside a wide table were drawn as small as the table, too small to read.
+    func testTheTextBesideAWideTableKeepsItsSize() async throws {
+        let columnCount = 18
+        func row(_ cells: (Int) -> String) -> String { "| " + (1...columnCount).map(cells).joined(separator: " | ") + " |\n" }
+        let text = "<span style=\"color:#1020ee\">█████</span> before the table\n\n"
+        let table = row { column in "Column\(column)" } + row { _ in "---" } + row { column in "Value\(column)" }
+        let withoutTable = try await builtSlides(of: text + "After\n"), withTable = try await builtSlides(of: text + table + "\nAfter\n")
+        let alone = try await picture(of: try XCTUnwrap(withoutTable.currentSlide), root: vault.root, colorScheme: .light)
+        let beside = try await picture(of: try XCTUnwrap(withTable.currentSlide), root: vault.root, colorScheme: .light)
+        try keep(beside, named: "Text beside a wide table")
+        XCTAssertGreaterThan(alone.blueFraction, 0)
+        XCTAssertEqual(beside.blueFraction, alone.blueFraction, accuracy: alone.blueFraction * 0.05)
+    }
+
+    /// An upright page of a PDF was shown in the viewer of a note, bar and buttons included: taller than the slide, so in parts.
+    func testAnUprightPageOfAPDFIsShownWhole() async throws {
+        var mediaBox = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let context = try XCTUnwrap(CGContext(vault.root.appendingPathComponent("Paper.pdf") as CFURL, mediaBox: &mediaBox, nil))
+        for _ in 1...2 {
+            context.beginPDFPage(nil)
+            context.setFillColor(CGColor(red: 0.06, green: 0.12, blue: 0.93, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 595, height: 30))
+            context.fill(CGRect(x: 0, y: 812, width: 595, height: 30))
+            context.endPDFPage()
+        }
+        context.closePDF()
+        let presentation = try await builtSlides(of: "![[Paper.pdf#page=2]]")
+        var recorded: SlideParts?
+        let renderer = renderer(of: try XCTUnwrap(presentation.currentSlide), root: vault.root, colorScheme: .light,
+                                recordParts: { parts in recorded = parts })
+        var drawnPicture: SlidePicture?
+        try await waitUntil("the page is read") {
+            drawnPicture = renderer.cgImage.flatMap(SlidePicture.init)
+            return (drawnPicture?.blueFraction ?? 0) > 0
+        }
+        let picture = try XCTUnwrap(drawnPicture)
+        try keep(picture, named: "Upright PDF page")
+        XCTAssertEqual(recorded?.count, 1, "On one slide.")
+        let ink = try XCTUnwrap(picture.inkBounds)
+        XCTAssertEqual(ink.height, NoteSlideCanvas.columnHeight, accuracy: 4, "From the page's top edge to its bottom one: \(ink)")
+        XCTAssertEqual(ink.width, NoteSlideCanvas.columnHeight * 595 / 842, accuracy: 4, "In its shape, with no bar over it: \(ink)")
+    }
+
+    /// A slide of a PDF page after another one showed the page of the slide before it until its own was read.
+    func testAPDFPageDoesNotShowThePageOfTheSlideBeforeIt() async throws {
+        var mediaBox = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let context = try XCTUnwrap(CGContext(vault.root.appendingPathComponent("Paper.pdf") as CFURL, mediaBox: &mediaBox, nil))
+        for color in [CGColor(red: 0.06, green: 0.12, blue: 0.93, alpha: 1), CGColor(gray: 0.5, alpha: 1)] {
+            context.beginPDFPage(nil)
+            context.setFillColor(color)
+            context.fill(mediaBox)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        let presentation = try await builtSlides(of: "![[Paper.pdf#page=1]]\n\n---\n\n![[Paper.pdf#page=2]]\n\nText under the page.")
+        let appearance = PresentationAppearance(noteTheme: nil, typography: .standard, codeColorTheme: .obsidian, accent: .blue, colorScheme: .light)
+        let canvasSize = NotePresentation.canvasSize
+        let renderer = ImageRenderer(content: AudienceSlideView(presentation: presentation).frame(width: canvasSize.width, height: canvasSize.height)
+            .presentationEnvironment(appearance))
+        renderer.proposedSize = ProposedViewSize(canvasSize)
+        renderer.scale = 1
+        var firstSlide: SlidePicture?
+        try await waitUntil("the first page is read") {
+            firstSlide = renderer.cgImage.flatMap(SlidePicture.init)
+            return (firstSlide?.blueFraction ?? 0) > 0
+        }
+        presentation.move(.next)
+        XCTAssertEqual(presentation.position.index, 1)
+        var secondSlide: SlidePicture?
+        try await waitUntil("the second slide is drawn, its page read or not") {
+            secondSlide = renderer.cgImage.flatMap(SlidePicture.init)
+            return secondSlide?.inkBounds != firstSlide?.inkBounds
+        }
+        XCTAssertEqual(secondSlide?.blueFraction, 0, "Nothing of the first page is left.")
     }
 
     /// A note with no separator, one long slide, as a recipe or a lecture written without slides in mind: it is

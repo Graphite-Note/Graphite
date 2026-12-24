@@ -6,8 +6,8 @@
  *              rollup, and the relation picker's reads and writes for a property sheet.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -39,7 +39,7 @@ struct BaseNoteSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content.sheet(item: $sheet) { shownSheet in
-            sheetContent(shownSheet).tint(accent)
+            sheetContent(shownSheet).tint(accent).laidOutAsAPanel()
         }
     }
 
@@ -127,6 +127,7 @@ struct BaseNewItemButton: View {
             .help("New note in this view")
             .popover(item: $request, arrowEdge: .bottom) { request in
                 BaseNewItemSheet(model: model, services: services, request: request, presentation: .popover)
+                    .laidOutAsAPanel()
             }
     }
 }

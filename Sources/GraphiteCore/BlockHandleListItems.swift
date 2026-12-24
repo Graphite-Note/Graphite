@@ -6,33 +6,38 @@
  *              an item there and links still name it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
 
 extension BlockHandleEditing {
     /// A moved list item's lines with an indentation that keeps it an item at `location`, a line's start: its own where
-    /// that fits, otherwise that of the item above or below it, and none outside a list, where Markdown reads lines
-    /// indented by four columns as code.
+    /// that fits, otherwise that of the item above it, and none outside a list, where Markdown reads lines indented by
+    /// four columns as code. Above a deeper item, or deeper text of an item, it takes that line's: any less, and the item
+    /// would take the ones below it from the item they are in.
     static func reindented(_ itemText: String, at location: Int, in text: NSString) -> String {
         let indentation = indentation(of: itemText)
         var itemText = itemText
         let columns = ListItemContainers.leadingColumns(of: itemText)
         let textAbove = trimmed(NSRange(location: 0, length: location), in: text)
-        let lineAbove = textAbove.length == 0 ? "" : line(at: textAbove.length, in: text), lineBelow = line(at: location, in: text)
+        let itemAbove = textAbove.length == 0 ? nil : itemHolding(lineAt: textAbove.length, in: text), lineBelow = line(at: location, in: text)
         var newIndentation = indentation
-        if let columnsAbove = listColumns(of: lineAbove) {
-            if columns > columnsAbove + maximumNestingColumns { newIndentation = Self.indentation(of: lineAbove) }
+        if let itemAbove {
+            let lineAbove = line(at: textAbove.length, in: text)
+            let deepestColumns = ListItemContainers.leadingColumns(of: itemAbove) + maximumNestingColumns
+            if columns > deepestColumns {
+                newIndentation = Self.indentation(of: ListItemContainers.leadingColumns(of: lineAbove) > deepestColumns ? itemAbove : lineAbove)
+            }
         } else {
             newIndentation = ""
         }
-        if listColumns(of: lineAbove) != nil || (location < text.length && MarkdownListSyntax.isListItem(lineBelow) && !lineBelow.hasPrefix(">")) {
+        if itemAbove != nil || (location < text.length && MarkdownListSyntax.isListItem(lineBelow) && !lineBelow.hasPrefix(">")) {
             itemText = withListIdentifierOnItem(itemText)
         }
-        if location < text.length, let columnsBelow = listColumns(of: lineBelow),
-           columnsBelow > ListItemContainers.leadingColumns(of: newIndentation) + maximumNestingColumns {
+        if location < text.length, let columnsBelow = listColumns(of: lineBelow), columnsBelow > ListItemContainers.leadingColumns(of: newIndentation),
+           MarkdownListSyntax.isListItem(lineBelow) || isTextOfListItem(columns: columnsBelow, above: location, in: text) {
             newIndentation = Self.indentation(of: lineBelow)
         }
         return withIndentation(newIndentation, itemText)
@@ -76,6 +81,14 @@ extension BlockHandleEditing {
         let columns = ListItemContainers.leadingColumns(of: line)
         guard columns > 0 || (MarkdownListSyntax.isListItem(line) && !line.hasPrefix(">")) else { return nil }
         return columns
+    }
+
+    /// The line of the list item that the line at `location` starts, or is indented text or code of; nil outside a list.
+    private static func itemHolding(lineAt location: Int, in text: NSString) -> String? {
+        let line = line(at: location, in: text)
+        if let listLine = MarkdownListSyntax.listLine(line), listLine.isListItem { return listLine.quotePrefix.isEmpty ? line : nil }
+        return item(holdingLineIndentedBy: ListItemContainers.leadingColumns(of: line),
+                    above: text.lineRange(for: NSRange(location: location, length: 0)).location, in: text)
     }
 
     static func indentation(of line: String) -> String {

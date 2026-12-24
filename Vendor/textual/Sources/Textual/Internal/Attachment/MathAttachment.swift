@@ -251,6 +251,9 @@ extension Math.TypesettingStyle {
 }
 
 extension AnyAttachment {
+  /// Graphite patch 63: whether this is a formula, rather than an image (`FormulaDirectionIsolate`).
+  var isMathematics: Bool { base is MathAttachment }
+
   /// Graphite patch: whether this draws a later piece of the formula drawn by the attachment
   /// before it; a formula a line may break inside is drawn in pieces.
   public var continuesFormula: Bool { (base as? MathAttachment)?.continuesFormula ?? false }

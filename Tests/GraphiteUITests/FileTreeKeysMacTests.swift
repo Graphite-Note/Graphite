@@ -9,8 +9,8 @@
  *              the chosen rows while the tree has the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 07/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -297,6 +297,32 @@ final class FileTreeKeysMacTests: XCTestCase {
         let copiedFiles = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
         XCTAssertEqual(copiedFiles?.map(\.lastPathComponent), ["Lecture.md", "Notes.md"], "Edit › Copy gives Finder both files.")
         XCTAssertEqual(MacPastedAttachment.attachments(on: pasteboard).count, 2, "A note pastes a link to each.")
+    }
+
+    /// A right-click leaves the keyboard with the note typed in, whose own Undo then took back typing while the file stayed in
+    /// the trash.
+    func testUndoTakesBackADeletionFromTheRowsMenuWhileANoteIsTypedIn() async throws {
+        let (workspace, vault, outlineView) = try await showTree(files: ["Lecture.md", "Notes.md", "Summary.md"])
+        workspace.vaultSettings.deletionMethod = .vaultTrash
+        let window = try XCTUnwrap(outlineView.window), controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
+        let noteText = MarkdownMacTextView(usingTextLayoutManager: true)
+        window.contentView?.addSubview(noteText)
+
+        for (rows, names) in [([1], ["Notes.md"]), ([0, 2], ["Lecture.md", "Summary.md"])] {
+            let files = names.map { name in vault.appendingPathComponent(name) }
+            if rows.count > 1 { outlineView.selectRowIndexes(IndexSet(rows), byExtendingSelection: false) }
+            XCTAssertTrue(window.makeFirstResponder(noteText))
+            let menu = try XCTUnwrap(controller.menu(forRow: rows[0]))
+            menu.update()
+            menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { item in item.title == "Move to Trash" }))
+            try await waitUntil("\(names) in the trash") { !files.contains { file in FileManager.default.fileExists(atPath: file.path) } }
+            XCTAssertTrue(window.firstResponder === window, "Neither the note nor the tree, where a ⌘⌫ meant for the note deletes a file.")
+            let history = try XCTUnwrap(window.firstResponder?.undoManager)
+            try await waitUntil("Edit › Undo names the deletion") { history.canUndo }
+            history.undo()
+            try await waitUntil("one Undo puts \(names) back") { files.allSatisfy { file in FileManager.default.fileExists(atPath: file.path) } }
+            try await waitUntil("the tree lists them again") { outlineView.numberOfRows == 3 }
+        }
     }
 
     func testAnItemInsideAChosenFolderGoesWithItsFolder() throws {

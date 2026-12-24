@@ -41,15 +41,33 @@ final class BookmarkTests: XCTestCase {
     func testWritingKeepsUnknownKindsKeysAndWholeNumbers() throws {
         var bookmarks = try list()
         bookmarks.add(.search("line:(exam date)", at: Date(timeIntervalSince1970: 1_800_000_000)))
-        let written = try bookmarks.configurationData()
+        let written = bookmarks.configurationData()
         let reread = try BookmarkList(configurationData: written)
         XCTAssertEqual(reread, bookmarks)
         let text = String(decoding: written, as: UTF8.self)
-        XCTAssertTrue(text.contains("\"futureSetting\" : true"), text)
+        XCTAssertTrue(text.contains("\"futureSetting\": true"), text)
         XCTAssertTrue(text.contains("1727164800123"), "Milliseconds stay whole numbers.")
         XCTAssertFalse(text.contains("1727164800123.0"))
-        XCTAssertTrue(text.contains("\"showTags\" : false"), "A graph's options stay.")
+        XCTAssertTrue(text.contains("\"showTags\": false"), "A graph's options stay.")
         XCTAssertEqual(reread.items.last?.creationTime, 1_800_000_000_000)
+    }
+
+    func testARemovedBookmarkIsPutBackAtItsPlaceOrAtTheEndWithoutItsGroup() throws {
+        let original = try list()
+        for bookmark in original.allBookmarks {
+            var changed = original
+            let place = try XCTUnwrap(original.place(of: bookmark.id))
+            changed.putBack(bookmark, at: place)
+            XCTAssertEqual(changed, original, "There already.")
+            changed.remove(id: bookmark.id)
+            changed.putBack(bookmark, at: place)
+            XCTAssertEqual(changed, original, bookmark.displayTitle)
+        }
+        var withoutGroup = original
+        let group = original.items[2], member = group.children[1]
+        withoutGroup.remove(id: group.id)
+        withoutGroup.putBack(member, at: try XCTUnwrap(original.place(of: member.id)))
+        XCTAssertEqual(withoutGroup.items.last, member)
     }
 
     func testAddsRenamesAndRemovesInsideGroups() throws {

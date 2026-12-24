@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash, Félix Chevalier
  * Version: 0.30
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -276,7 +276,7 @@ public struct GraphiteCommands: Commands {
         // The three modes the window's view control shows, the current one checked.
         NoteViewModeMenuItems(currentMode: note?.viewMode, shortcut: shortcut) { chosenMode in
             guard let workspace, let note else { return }
-            note.viewMode = NoteViewModeMenuChoice.resulting(from: note.viewMode, choosing: chosenMode, editingMode: workspace.defaultEditingMode)
+            workspace.showNote(note, in: NoteViewModeMenuChoice.resulting(from: note.viewMode, choosing: chosenMode, editingMode: workspace.defaultEditingMode))
         }
         #if os(macOS)
         PDFMarkupToolbarMenuItem(actions: pdfMarkupActions, shortcut: shortcut(.toggleMarkupToolbar))

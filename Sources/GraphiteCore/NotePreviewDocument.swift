@@ -5,8 +5,8 @@
  * Description: Splits a note into the blocks of its reading view, and finds headings by the text a link names.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.24
- * Date: 22/12/2026
+ * Version: 0.25
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -172,9 +172,8 @@ public enum NotePreviewDocument {
                 let opening = mathLines.opening(at: lineIndex)
                 if let opening, opening.isAtLineStart {
                     flushMarkdown()
-                    let lastIndex = opening.closingLineIndex ?? lines.count - 1
-                    append(.displayMath(lines[lineIndex...lastIndex].joined(separator: "\n")), startingAtLine: lineIndex)
-                    lineIndex = lastIndex + 1
+                    append(.displayMath(lines[lineIndex...opening.lastLineIndex].joined(separator: "\n")), startingAtLine: lineIndex)
+                    lineIndex = opening.lastLineIndex + 1
                     continue
                 }
                 // A closed `$$…$$` alone on its line is display math too. With text after
@@ -350,7 +349,7 @@ public enum NotePreviewDocument {
     }
 
     /// Headings of a note body in order, for the outline. Headings in code or in comments (`%%`, or
-    /// `<!-- -->` over several lines) are not headings.
+    /// `<!-- -->` over several lines) are not headings, and neither is a formula's line above a `=`.
     public static func outline(of body: String) -> [(level: Int, text: String, anchor: String)] {
         headingLines(in: body.components(separatedBy: "\n"), of: body).map { heading in (heading.level, heading.text, heading.anchor) }
     }
@@ -414,6 +413,10 @@ public enum NotePreviewDocument {
         var headings: [HeadingLine] = []
         var nextLineStart = 0
         var commentIndex = 0
+        // Made at the first line that holds a `$$`; most notes have none, which is asked once of the whole text.
+        let mayHoldFormulas = ASCIIMarkerSearch.contains("$$", inLine: body)
+        lazy var mathLines = DisplayMathLines(lines)
+        var lastFormulaLineIndex = -1
         for (lineIndex, line) in lines.enumerated() {
             var visibleLine = line
             // Offsets matter only while a comment lies ahead; most notes have none.
@@ -425,18 +428,19 @@ public enum NotePreviewDocument {
                 // `## Title %%note%%` is the heading "Title", as reading view shows it.
                 let commentsOnLine = commentRanges[commentIndex...].prefix { commentRange in commentRange.location < NSMaxRange(lineRange) }
                 if !commentsOnLine.isEmpty {
-                    let uncommentedLine = NSMutableString(string: line)
-                    for commentRange in commentsOnLine.reversed() {
+                    visibleLine = ObsidianComments.removing(commentsOnLine.map { commentRange in
                         let rangeOnLine = NSIntersectionRange(commentRange, lineRange)
-                        uncommentedLine.deleteCharacters(in: NSRange(location: rangeOnLine.location - lineRange.location, length: rangeOnLine.length))
-                    }
-                    visibleLine = uncommentedLine as String
+                        return NSRange(location: rangeOnLine.location - lineRange.location, length: rangeOnLine.length)
+                    }, from: line)
                 }
             }
-            guard !fenceTracker.isCodeLine(untrimmedLine: line) else { continue }
+            let isInFormula = lineIndex <= lastFormulaLineIndex
+            guard isInFormula || !fenceTracker.isCodeLine(untrimmedLine: line) else { continue }
+            if mayHoldFormulas, !isInFormula, ASCIIMarkerSearch.contains("$$", inLine: line),
+               let closingIndex = mathLines.closingLineIndex(ofBlockOpenedAt: lineIndex) { lastFormulaLineIndex = closingIndex }
             if let heading = MarkdownHeadingSyntax.titledHeading(in: visibleLine) {
                 headings.append(HeadingLine(lineIndex: lineIndex, level: heading.level, text: heading.text, anchor: anchor(forHeading: heading.text)))
-            } else if let setextLevel = MarkdownHeadingSyntax.setextHeadingLevel(ofLine: visibleLine,
+            } else if !isInFormula, let setextLevel = MarkdownHeadingSyntax.setextHeadingLevel(ofLine: visibleLine,
                                                                                  nextLine: lineIndex + 1 < lines.count ? lines[lineIndex + 1] : nil) {
                 let text = visibleLine.trimmingCharacters(in: .whitespacesAndNewlines)
                 headings.append(HeadingLine(lineIndex: lineIndex, level: setextLevel, text: text, anchor: anchor(forHeading: text)))
@@ -505,8 +509,8 @@ extension NotePreviewDocument {
         let lines = markdown.components(separatedBy: "\n")
         guard lines.count > 1, lines.count == located.lineStartOffsets.count,
               referenceDefinitionPattern.firstMatch(in: markdown, range: NSRange(location: 0, length: (markdown as NSString).length)) == nil else { return [located] }
-        // A run nested too deeply to parse stays whole.
-        guard let document = BoundedMarkdownParser.document(parsing: markdown) else { return [located] }
+        // A run nested too deeply to parse, or whose lines the parser counts otherwise, stays whole.
+        guard let document = BoundedMarkdownParser.document(parsingLinesOf: markdown) else { return [located] }
         var sections: [LocatedBlock] = []
         for child in document.children {
             guard let range = child.range else { return [located] }

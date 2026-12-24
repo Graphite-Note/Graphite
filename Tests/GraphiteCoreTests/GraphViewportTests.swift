@@ -89,6 +89,23 @@ final class GraphViewportTests: XCTestCase {
         XCTAssertGreaterThan(withoutNames.scale, withNames.scale, "Names that do not show at that zoom take no room.")
     }
 
+    /// One neighbor with a name of a lecture's or a paper's title shrank a note's graph in the sidebar until every other
+    /// node was behind the note's own.
+    func testALongNameLeavesTheNodesApartInTheSidebar() throws {
+        let sidebar = CGSize(width: 300, height: 500)
+        let positions: [SIMD2<Double>] = [SIMD2(0, 0), SIMD2(-40, 40), SIMD2(40, 50)]
+        for characterCount in [45, 200] {
+            let names = [5, characterCount, 6].map { count in GraphViewport.NameRoom(characterCount: count, shownFromScale: 0) }
+            let fitted = try XCTUnwrap(GraphViewport.fitting(positions, names: names, in: sidebar))
+            let points = positions.map { position in fitted.screenPoint(position, in: sidebar) }
+            XCTAssertGreaterThan(points[2].x - points[1].x, 100, "The nodes keep their distance beside a name of \(characterCount) characters.")
+            let halfNameWidth = GraphViewport.nameWidthLimit(in: sidebar) / 2
+            XCTAssertGreaterThanOrEqual(points[1].x - halfNameWidth, GraphViewport.fitMarginPoints - 1, "The name goes on in lines inside the view.")
+        }
+        XCTAssertEqual(GraphViewport.nameWidthLimit(in: sidebar), 134)
+        XCTAssertEqual(GraphViewport.nameWidthLimit(in: viewSize), GraphViewport.widestNamePoints, "In a wide view, a name is as wide as in any other.")
+    }
+
     func testASmallGraphIsNotBlownUp() throws {
         let fitted = try XCTUnwrap(GraphViewport.fitting([SIMD2(0, 0), SIMD2(10, 5)],
                                                          names: Array(repeating: GraphViewport.NameRoom(characterCount: 3, shownFromScale: 0), count: 2),

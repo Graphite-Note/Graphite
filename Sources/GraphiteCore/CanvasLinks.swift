@@ -2,7 +2,7 @@ import Foundation
 
 /// Something in a canvas that names another file of the vault: a file card's `file`, a
 /// group's background image, or the Markdown of a text card, which may hold links.
-public struct CanvasLinkSource: Sendable {
+public struct CanvasLinkSource: Equatable, Sendable {
     public enum Kind: Sendable {
         /// A whole path from the vault's root, as file cards and backgrounds write it.
         case filePath
@@ -46,6 +46,12 @@ extension CanvasFile {
     /// The canvas with new values for some of its `linkSources`, as after a file they
     /// name moved. Only those values change; every other byte stays as written.
     public func replacing(_ replacements: [(source: CanvasLinkSource, newValue: String)]) throws -> CanvasFile {
+        let splices = try splices(replacing: replacements)
+        return splices.isEmpty ? self : try applying(CanvasPatch(steps: [splices])).file
+    }
+
+    /// The byte replacements that write new values for some of `linkSources`, in ascending order.
+    func splices(replacing replacements: [(source: CanvasLinkSource, newValue: String)]) throws -> [CanvasSplice] {
         let values = nodeValues
         var splices: [CanvasSplice] = []
         for replacement in replacements {
@@ -58,10 +64,7 @@ extension CanvasFile {
             }
             splices += edit.splices()
         }
-        guard !splices.isEmpty else { return self }
-        let orderedSplices = splices.sorted { firstSplice, secondSplice in firstSplice.range.lowerBound < secondSplice.range.lowerBound }
-        guard let result = CanvasPatch(steps: [orderedSplices]).applying(to: bytes) else { throw CanvasFileError.editNotApplied }
-        do { return try CanvasFile(validatedBytes: result.bytes) } catch { throw CanvasFileError.editNotApplied }
+        return splices.sorted { firstSplice, secondSplice in firstSplice.range.lowerBound < secondSplice.range.lowerBound }
     }
 }
 

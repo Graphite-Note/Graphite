@@ -39,7 +39,16 @@ final class RenderedBlockHostingView: NSHostingView<AnyView> {
         if blockMenu?.context.ownsMenuPress?(isFlipped ? point : CGPoint(x: point.x, y: bounds.height - point.y)) == true {
             return super.menu(for: event)
         }
+        if blockMenu?.context.hasContentMenu(at: isFlipped ? point : CGPoint(x: point.x, y: bounds.height - point.y)) == true,
+           let contentMenu = super.menu(for: event) {
+            return contentMenu
+        }
         return blockMenu?.makeMenu(at: point, isFlipped: isFlipped, height: bounds.height) ?? super.menu(for: event)
+    }
+
+    /// What the block's content adds to the block's menu where `event` is, such as a table's row and column commands.
+    func contentMenuItems(for event: NSEvent) -> [NSMenuItem] {
+        blockMenu?.contentItems(at: convert(event.locationInWindow, from: nil), isFlipped: isFlipped, height: bounds.height) ?? []
     }
 
     /// The pointer over the block, for a view that follows it (a table's strips and grips): SwiftUI's own hover does not
@@ -842,6 +851,7 @@ final class LivePreviewRenderedBlocks {
                                            drawOnImage: environment.drawOnImage, tabOpening: environment.pictureTabOpening,
                                            viewVideo: environment.viewVideo, saveToPhotos: environment.saveImageToPhotos)
             })
+            .environment(\.readingNoteLinkOpening, environment.noteLinkOpening)
             .environment(\.communityPluginCodeBlocks, environment.pluginCodeBlocks)
             .environment(\.communityPluginsTurnOnOffer, environment.pluginsTurnOnOffer)
             .environment(\.noteTypography, environment.typography)
@@ -877,6 +887,8 @@ struct RenderedBlockMenuItem {
 /// environment, so the view fills it in once and it stays across new root views.
 @MainActor
 final class RenderedBlockMenuContext {
+    /// Shows the block's Markdown, as the menu's Edit Source does (`RenderedBlockEditSourceMenu`).
+    fileprivate(set) var revealSource: (() -> Void)?
     var itemsAtPoint: ((CGPoint) -> [RenderedBlockMenuItem])?
     /// The commands of a picture at the point, before the view's own (`RenderedBlockPictureMenu`).
     var pictureItemsAtPoint: ((CGPoint) -> [RenderedBlockMenuItem])?
@@ -892,6 +904,9 @@ final class RenderedBlockMenuContext {
     /// True at a point (top-down, in the block) whose secondary click on the Mac belongs to the block's content, as a
     /// base's map, which answers it with New Note Here; the block's menu does not open there.
     var ownsMenuPress: ((CGPoint) -> Bool)?
+    /// Where the block draws bases, whose rows, cards and column headers have menus of their own: there the Mac opens theirs,
+    /// and the block's menu where the base has none.
+    var contentMenuFrames: [UUID: CGRect] = [:]
     /// Takes a long press (iOS) at a point the block's content owns, as a base's map drops New Note Here's pin; true when
     /// it did, and neither the block's menu opens nor the embed is lifted (`TouchEmbedMoving`).
     var takeLongPress: ((CGPoint) -> Bool)?
@@ -900,6 +915,8 @@ final class RenderedBlockMenuContext {
     /// Moves the block's embed past the block after it (true) or before it, as VoiceOver's Move Down and Move Up do;
     /// set on the iPhone and the iPad by `TouchEmbedMoving`.
     var moveEmbed: ((Bool) -> Void)?
+
+    func hasContentMenu(at point: CGPoint) -> Bool { contentMenuFrames.values.contains { frame in frame.contains(point) } }
 
     /// Everything the view adds to its menu at `point`.
     func items(at point: CGPoint) -> [RenderedBlockMenuItem] {
@@ -926,6 +943,8 @@ final class RenderedBlockEditSourceMenu: NSObject {
 
     init(revealSource: @escaping () -> Void) {
         self.revealSource = revealSource
+        super.init()
+        context.revealSource = { [weak self] in self?.revealSource() }
     }
 
     #if canImport(UIKit)
@@ -960,13 +979,17 @@ final class RenderedBlockEditSourceMenu: NSObject {
         // Items say themselves whether they can be chosen (a header row cannot be deleted).
         menu.autoenablesItems = false
         if let point {
-            let topDownPoint = isFlipped ? point : CGPoint(x: point.x, y: height - point.y)
-            let items = context.items(at: topDownPoint)
-            for item in items { menu.addItem(menuItem(for: item)) }
+            let items = contentItems(at: point, isFlipped: isFlipped, height: height)
+            for item in items { menu.addItem(item) }
             if !items.isEmpty { menu.addItem(.separator()) }
         }
         menu.addItem(menuItem(for: RenderedBlockMenuItem(title: Self.title, symbolName: Self.symbolName, action: { [weak self] in self?.revealSource() })))
         return menu
+    }
+
+    /// The view's own items for a point, as `makeMenu` puts them first.
+    func contentItems(at point: CGPoint, isFlipped: Bool, height: CGFloat) -> [NSMenuItem] {
+        context.items(at: isFlipped ? point : CGPoint(x: point.x, y: height - point.y)).map(menuItem(for:))
     }
 
     private func menuItem(for item: RenderedBlockMenuItem) -> NSMenuItem {
@@ -1067,6 +1090,7 @@ struct LivePreviewWidgetSignature: Equatable {
         let codeColorTheme: CodeColorTheme
         let drawsCalloutLayouts: Bool
         let usesStrictLineBreaks: Bool
+        let runsFromRightToLeft: Bool
         let embeddedImageColumnWidth: CGFloat?
         /// Whether pictures offer to be drawn on, and drawings to be edited.
         let editsDrawings: Bool
@@ -1112,7 +1136,8 @@ struct LivePreviewWidgetSignature: Equatable {
                                 paletteHexByName: environment.paletteHexByName, accentHex: accentHex,
                                 updatesProperties: environment.updateProperties != nil, declaredPropertyTypes: environment.declaredPropertyTypes,
                                 notePath: notePath, codeColorTheme: environment.codeColorTheme, drawsCalloutLayouts: environment.drawsCalloutLayouts,
-                                usesStrictLineBreaks: environment.usesStrictLineBreaks, embeddedImageColumnWidth: environment.embeddedImageColumnWidth,
+                                usesStrictLineBreaks: environment.usesStrictLineBreaks, runsFromRightToLeft: environment.runsFromRightToLeft,
+                                embeddedImageColumnWidth: environment.embeddedImageColumnWidth,
                                 editsDrawings: environment.editDrawing != nil,
                                 communityPlugins: CommunityPluginsState(host: environment.pluginCodeBlocks,
                                                                         offersToTurnOn: environment.pluginsTurnOnOffer != nil))

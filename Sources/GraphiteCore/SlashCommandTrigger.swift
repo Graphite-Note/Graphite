@@ -6,8 +6,8 @@
  *              Slash commands core plugin reads them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -53,7 +53,7 @@ public enum SlashCommandTrigger {
     /// The query typed before `cursor`, the block context read from the top of the text.
     public static func query(in text: NSString, cursor: Int) -> SlashCommandQuery? {
         query(in: text, cursor: cursor) { lineStart in
-            MarkdownStyleScanner.blockCheckpoint(atLineStart: lineStart, in: text, resumingFrom: nil).context
+            MarkdownStyleScanner.blockContext(atLineContaining: lineStart, in: text)
         }
     }
 

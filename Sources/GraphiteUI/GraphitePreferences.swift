@@ -263,19 +263,13 @@ final class GraphitePreferences {
     var embedsRecordingsInNote: Bool { didSet { defaults.set(embedsRecordingsInNote, forKey: Key.embedsRecordingsInNote) } }
     /// The camera a video recording starts with.
     var recordingCamera: CameraPosition { didSet { defaults.set(recordingCamera.rawValue, forKey: Key.recordingCamera) } }
-    /// The accent chosen on this device in Settings › Appearance, or nil when none was chosen.
+    /// The accent chosen on this device in Settings › Appearance, or nil when none was chosen. What is drawn with is
+    /// `WorkspaceModel.accentHex`, which knows the vault's own.
     var chosenAccentHex: String? {
         didSet {
             if let chosenAccentHex { defaults.set(chosenAccentHex, forKey: Key.accentHex) } else { defaults.removeObject(forKey: Key.accentHex) }
         }
     }
-    /// The open vault's Obsidian accent (`accentColor` in `appearance.json`), set by the workspace.
-    var vaultAccentHex: String?
-    /// The accent for links, checkboxes, selection and controls, like Obsidian's accent color:
-    /// the accent chosen on this device, else the vault's Obsidian accent, else Graphite's
-    /// default, which is Obsidian's default purple. A choice made on this device wins, because
-    /// it was made in Graphite on purpose; the vault's accent is never written over by it.
-    var accentHex: String { chosenAccentHex ?? vaultAccentHex ?? GraphiteTheme.defaultAccentHex }
     /// Shows the note's name as a large title above its content, like Obsidian's inline title.
     var showsInlineTitle: Bool { didSet { defaults.set(showsInlineTitle, forKey: Key.showsInlineTitle) } }
     /// Settings › Appearance › Use the Vault's Obsidian Theme: notes take the colors, sizes and
@@ -293,8 +287,6 @@ final class GraphitePreferences {
     var recentCommandIdentifiers: [String] { didSet { defaults.set(recentCommandIdentifiers, forKey: Key.recentCommandIdentifiers) } }
     /// The order of search results, as in Obsidian's search.
     var searchSortOrder: SearchSortOrder { didSet { defaults.set(searchSortOrder.rawValue, forKey: Key.searchSortOrder) } }
-    /// The accent as drawn: the chosen color, lightened in dark appearance to stay readable.
-    var accentColor: Color { Self.accentColor(forHex: accentHex) }
 
     /// One color per accent. The accent follows the appearance through a dynamic platform
     /// color, a new object each time it is made, and SwiftUI compares colors by that object:
@@ -311,8 +303,6 @@ final class GraphitePreferences {
         accentColorsByHex[hex] = accentColor
         return accentColor
     }
-    /// The accent exactly as chosen, for the color picker.
-    var chosenAccentColor: Color { Color(graphiteHex: accentHex) ?? Color(graphiteHex: GraphiteTheme.defaultAccentHex) ?? .blue }
     /// File recovery's "Snapshot Interval": at most one copy of a note per this many minutes.
     var snapshotIntervalMinutes: Int { didSet { defaults.set(snapshotIntervalMinutes, forKey: Key.snapshotIntervalMinutes) } }
     /// File recovery's "History Length": copies older than this many days are removed.

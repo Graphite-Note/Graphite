@@ -6,8 +6,8 @@
  *              note made first from the template, the Daily Notes folder and name format, and a note that changed meanwhile.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -176,5 +176,13 @@ final class DailyNoteCaptureTests: XCTestCase {
         try await DailyNoteCapture.append("x", to: store, date: date, dailyNotes: DailyNoteSettings(template: "T"), templates: TemplateSettings(),
                                           timeZone: timeZone) { rendered, _ in CalendarTemplateVariable.filled(rendered, eventList: "- 09:00 Lecture\n") }
         XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("2026-12-03.md"), encoding: .utf8), "- 09:00 Lecture\n- 14:32 x\n")
+    }
+
+    /// The index knows a note by the spelling its folder has on the disk.
+    func testANoteMadeInAFolderTheSettingsSpellInOtherCapitalsHasTheFoldersSpelling() async throws {
+        let (store, _) = try makeStore(files: ["Journal/Here.md": "text"])
+        let path = try await DailyNoteCapture.append("Read chapter 4", to: store, date: date, dailyNotes: DailyNoteSettings(folder: "journal/2026"),
+                                                     templates: TemplateSettings(), timeZone: timeZone)
+        XCTAssertEqual(path, try VaultPath("Journal/2026/2026-12-03.md"))
     }
 }

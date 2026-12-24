@@ -7,11 +7,12 @@
  *              the start of the note's text. A name that cannot be used is said under the title, never in an alert.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
+import GraphiteCore
 import UIKit
 
 /// The title's text view. Its typing has an undo history of its own, emptied once the name is used, so the note's Undo
@@ -48,6 +49,8 @@ final class InlineTitleEditor: UIView, UITextViewDelegate, NameBeingTyped {
     var heightDidChange: (() -> Void)?
     /// True while the field gives up the keyboard after Return, whose edit was already used.
     private var isHandingOverToText = false
+    /// Whether the note's vault is set to "Right-to-left".
+    private var runsFromRightToLeft = false
     private var measuredHeight: (width: CGFloat, height: CGFloat)?
     /// Renaming the note to the name typed last.
     private var latestRename: Task<Void, Never>?
@@ -84,7 +87,8 @@ final class InlineTitleEditor: UIView, UITextViewDelegate, NameBeingTyped {
 
     /// Shows the note's name in its title font. Once something is typed only the font changes, so a rename made elsewhere
     /// does not overwrite the typing.
-    func show(name: String, font: UIFont, color: UIColor) {
+    func show(name: String, font: UIFont, color: UIColor, runsFromRightToLeft: Bool = false) {
+        self.runsFromRightToLeft = runsFromRightToLeft
         var changed = false
         if field.font != font { field.font = font; changed = true }
         if field.textColor != color { field.textColor = color }
@@ -96,6 +100,16 @@ final class InlineTitleEditor: UIView, UITextViewDelegate, NameBeingTyped {
             if takesName, field.text != name { replaceText(with: name); changed = true }
         }
         if changed { invalidateHeight() }
+        alignField()
+    }
+
+    /// Puts the name on the side the title that is only shown has (`MarkdownTextView.updateInlineTitleView`), also while it is
+    /// typed. Text an input method is still composing is left alone until it is written.
+    private func alignField() {
+        guard field.markedTextRange == nil else { return }
+        let direction = FirstLetterDirection(ofTitle: field.text, inVaultFromRightToLeft: runsFromRightToLeft)
+        let alignment: NSTextAlignment = direction == .rightToLeft ? .right : .natural
+        if field.textAlignment != alignment { field.textAlignment = alignment }
     }
 
     /// Puts `name` in the field. A name selected whole (New Note) stays selected whole; a cursor stays where it was.
@@ -177,6 +191,7 @@ final class InlineTitleEditor: UIView, UITextViewDelegate, NameBeingTyped {
     func textViewDidChange(_ textView: UITextView) {
         setMessage(nil)
         invalidateHeight()
+        alignField()
     }
 
     func textViewDidEndEditing(_ textView: UITextView) {
@@ -204,6 +219,7 @@ final class InlineTitleEditor: UIView, UITextViewDelegate, NameBeingTyped {
         }
         field.undoManager?.removeAllActions()
         invalidateHeight()
+        alignField()
         guard movesToText else { return }
         isHandingOverToText = true
         defer { isHandingOverToText = false }
@@ -221,6 +237,7 @@ final class InlineTitleEditor: UIView, UITextViewDelegate, NameBeingTyped {
             self.noteName = nameAfterwards
             self.field.text = nameAfterwards
             self.invalidateHeight()
+            self.alignField()
         }
     }
 }

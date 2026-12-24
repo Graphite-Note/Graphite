@@ -6,8 +6,8 @@
  *              and italic beside them open and close as beside the Obsidian syntax they stand for.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -36,12 +36,20 @@ package enum ReadingMarkerPunctuation {
         ReadingMarkers.fontScaleStartMarker, ReadingMarkers.fontScaleEndMarker, ReadingMarkers.emphasisJoinMarker,
     ].compactMap { marker in marker.unicodeScalars.first })
 
-    /// `markdown` with `frame` before and after each inline marker.
-    package static func framing(_ markdown: String) -> String {
-        guard markdown.unicodeScalars.contains(where: inlineMarkers.contains) else { return markdown }
+    /// Whether `scalar` is one of `inlineMarkers`. Every character of a note is asked, and all but the private-use ones are
+    /// ruled out without a look in the set.
+    static func isInlineMarker(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value >= 0xE000 && inlineMarkers.contains(scalar)
+    }
+
+    /// `markdown` with `frame` before and after each inline marker, and what only the parser takes for markup kept text: a
+    /// `^` before a link and a `~` that stands alone.
+    package static func framing(_ writtenMarkdown: String) -> String {
+        let markdown = ReadingEmphasisDelimiters.escapingSingleTildes(in: keepingCaretsBeforeLinks(in: writtenMarkdown))
+        guard markdown.unicodeScalars.contains(where: isInlineMarker) else { return markdown }
         var framed = String.UnicodeScalarView()
         for scalar in markdown.unicodeScalars {
-            if inlineMarkers.contains(scalar) {
+            if isInlineMarker(scalar) {
                 framed.append(frame)
                 framed.append(scalar)
                 framed.append(frame)
@@ -50,6 +58,14 @@ package enum ReadingMarkerPunctuation {
             }
         }
         return String(framed)
+    }
+
+    /// `markdown` with every `^` before a `[` kept apart from it. Foundation reads `^[text](…)` as text with attributes of
+    /// its own and gives nothing at all for a whole text whose attributes it cannot read, which an address is not. An
+    /// inline footnote is no longer in the text here, so what is left is a caret before a link, as in `[a]^[b](address)`.
+    private static func keepingCaretsBeforeLinks(in markdown: String) -> String {
+        guard ASCIIMarkerSearch.contains("^[", inLine: markdown), ASCIIMarkerSearch.contains("](", inLine: markdown) else { return markdown }
+        return markdown.replacingOccurrences(of: "^[", with: "^" + String(ReadingMarkers.emphasisJoinMarker) + "[")
     }
 
     private static let emphasisJoin: Unicode.Scalar = "\u{E011}"

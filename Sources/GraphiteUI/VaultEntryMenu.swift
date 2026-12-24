@@ -6,8 +6,8 @@
  *              delete. A phone's file menu is short enough to show without scrolling and copies a link, not a path.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -21,6 +21,8 @@ struct VaultEntryMenu: View {
     let requestCreation: (CreationKind, VaultPath) -> Void
     /// Whether the Undo bar is on screen where the menu is shown (`FileDeletionPolicy`): the file list's, not the iPad's library.
     var undoIsVisible = true
+    /// Told of one of the shared actions before it runs.
+    var actionWillRun: (VaultEntryAction) -> Void = { _ in }
 
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
@@ -123,15 +125,8 @@ struct VaultEntryMenu: View {
     }
 
     private var creationItems: [VaultEntryMenuItem] {
-        var items = [creationItem(.note, "New Note", systemImage: "doc.text"), creationItem(.notebook, "New Notebook", systemImage: "book.closed")]
-        if workspace.preferences.isEnabled(.bases) { items.append(creationItem(.base, "New Base", systemImage: "tablecells")) }
-        if workspace.preferences.isEnabled(.canvas) { items.append(creationItem(.canvas, "New Canvas", systemImage: "rectangle.3.group")) }
-        items.append(VaultEntryMenuItem(.newFolder, "New Folder", systemImage: "folder.badge.plus") { workspace.requestNewFolder(in: entry.path) })
-        return items
-    }
-
-    private func creationItem(_ kind: CreationKind, _ title: String, systemImage: String) -> VaultEntryMenuItem {
-        VaultEntryMenuItem(.create(kind), title, systemImage: systemImage) { requestCreation(kind, entry.path) }
+        FolderCreationMenuItems(directory: entry.path, isPluginEnabled: workspace.preferences.isEnabled, requestCreation: requestCreation,
+                                newFolder: { [workspace] directory in workspace.requestNewFolder(in: directory) }).items
     }
 
     private var graphItems: [VaultEntryMenuItem] {
@@ -177,6 +172,7 @@ struct VaultEntryMenu: View {
     /// One of the shared actions, which VoiceOver offers as well.
     private func actionItem(_ action: VaultEntryAction) -> VaultEntryMenuItem {
         VaultEntryMenuItem(.entryAction(action), title(of: action), systemImage: action.systemImage, isDestructive: action.isDestructive) {
+            actionWillRun(action)
             workspace.perform(action, on: entry.path, fromFileList: undoIsVisible)
         }
     }
@@ -186,6 +182,31 @@ struct VaultEntryMenu: View {
         if action == .delete { return VaultEntryAction.macDeletionTitle(method: workspace.vaultSettings.deletionMethod) }
         #endif
         return action.title(otherSideTitle: workspace.openOnOtherSideTitle)
+    }
+}
+
+/// What can be made in a folder: the top of its menu, and the whole menu of the space below the Mac's file list, which
+/// stands for the vault's own folder.
+struct FolderCreationMenuItems: View {
+    let directory: VaultPath
+    let isPluginEnabled: (CorePlugin) -> Bool
+    let requestCreation: (CreationKind, VaultPath) -> Void
+    let newFolder: (VaultPath) -> Void
+
+    var body: some View {
+        ForEach(items) { item in VaultEntryMenuButton(item: item) }
+    }
+
+    var items: [VaultEntryMenuItem] {
+        var items = [creationItem(.note, "New Note", systemImage: "doc.text"), creationItem(.notebook, "New Notebook", systemImage: "book.closed")]
+        if isPluginEnabled(.bases) { items.append(creationItem(.base, "New Base", systemImage: "tablecells")) }
+        if isPluginEnabled(.canvas) { items.append(creationItem(.canvas, "New Canvas", systemImage: "rectangle.3.group")) }
+        items.append(VaultEntryMenuItem(.newFolder, "New Folder", systemImage: "folder.badge.plus") { newFolder(directory) })
+        return items
+    }
+
+    private func creationItem(_ kind: CreationKind, _ title: String, systemImage: String) -> VaultEntryMenuItem {
+        VaultEntryMenuItem(.create(kind), title, systemImage: systemImage) { requestCreation(kind, directory) }
     }
 }
 

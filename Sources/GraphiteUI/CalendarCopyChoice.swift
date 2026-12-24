@@ -6,8 +6,8 @@
  *              that of quick choices the last one stays, whichever base is read first.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -42,7 +42,7 @@ final class CalendarCopyChoice {
         await lastSave?.value // The page may come back while its last choice is being saved.
         let formerSaveCount = saveCount
         let savedSettings = await actions.settings()
-        if saveCount == formerSaveCount, savedSettings != settings {
+        if saveCount == formerSaveCount, let savedSettings, savedSettings != settings {
             if savedSettings.basePath != settings.basePath { viewNames = [] }
             settings = savedSettings
         }

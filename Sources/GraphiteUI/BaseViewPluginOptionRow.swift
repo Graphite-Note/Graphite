@@ -46,6 +46,7 @@ struct BaseViewPluginOptionRow: View {
             // Labelled apart: a form's text field shows its label only while it is empty.
             LabeledContent(option.displayName) {
                 TextField(option.displayName, text: Binding(get: { text }, set: { newText in value = Self.value(ofText: newText, defaultValue: option.defaultValue) }))
+                    .labelsHidden() // A Mac form writes the field's own label beside the row's.
                     .multilineTextAlignment(.trailing)
             }
         case .toggle:

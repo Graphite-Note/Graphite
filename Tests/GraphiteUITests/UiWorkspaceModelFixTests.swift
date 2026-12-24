@@ -639,6 +639,21 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Homework 2.1.md").path))
     }
 
+    /// The second click of a double click comes before the index knows the note the first one made: that note opens, and no
+    /// message says that the file changed.
+    func testFollowingAMissingLinkTwiceAtOnceOpensTheNoteItMade() async throws {
+        let vault = try makeVault(files: ["Source.md": "[[New one]]"])
+        let workspace = try await openedWorkspace(vault)
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        let source = try VaultPath("Source.md")
+
+        let clicks = (1...2).map { _ in Task { @MainActor in await workspace.follow("New one", from: source) } }
+        for click in clicks { await click.value }
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.selection, try VaultPath("New one.md"))
+    }
+
     /// `[[./New]]` and `[[../Other/New]]` are read from the note's own folder, so the note is made where the link then finds it.
     func testFollowingAMissingLinkWrittenFromTheNotesFolderMakesTheNoteWhereTheLinkFindsIt() async throws {
         let vault = try makeVault(files: ["Course/Source.md": "[[./Summary]] [[../Labs/Lab 1]]"])

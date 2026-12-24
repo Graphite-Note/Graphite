@@ -7,8 +7,8 @@
  *              removes it, each one step undone and redone; a note's icon clicked with Text Selection opens it too.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -18,6 +18,7 @@ import PDFKit
 @testable import GraphiteUI
 @testable import GraphiteApple
 import GraphiteCore
+import GraphiteTestSupport
 
 @MainActor
 final class MacPDFNoteToolTests: XCTestCase {
@@ -197,6 +198,36 @@ final class MacPDFNoteToolTests: XCTestCase {
         textView.insertText(" units", replacementRange: NSRange(location: 9, length: 0))
         try editor(harness).close()
         XCTAssertEqual(notes(harness).map(\.contents), ["Check the units"], "One note, with what was typed since.")
+    }
+
+    /// The PDF is renamed, here or in another window, while a note on it is being written: the note stays open, what is typed
+    /// after the rename is in the file at its new place, and nothing is left at the old one.
+    func testTypingInAnOpenNoteGoesOnWhenThePDFIsRenamed() async throws {
+        let harness = try await MacPDFPageToolHarness.open(for: self, prefix: "MacPDFNoteTool")
+        harness.choose(.note)
+        try harness.drag(through: [CGPoint(x: 100, y: 500)])
+        let textView = try XCTUnwrap(try editor(harness).textView)
+        textView.insertText("Check the", replacementRange: NSRange(location: 0, length: 0))
+        harness.session.undoManager.groupsByEvent = true
+
+        // As `WorkspaceModel.completeMove` does: the saves wait, the file moves, the session follows and the saves go on.
+        let heldSaves = SavesHeldDuringMove(sessions: [], pdfs: [harness.session], clock: ManualClock())
+        let renamedLocation = harness.location.deletingLastPathComponent().appendingPathComponent("Answers.pdf")
+        try FileManager.default.moveItem(at: harness.location, to: renamedLocation)
+        let saving = Task { try await harness.session.save() }
+        for _ in 0..<100 { await Task.yield() }
+        textView.insertText(" units", replacementRange: NSRange(location: 9, length: 0))
+        harness.session.followFile(to: renamedLocation)
+        heldSaves.release()
+        try await saving.value
+        XCTAssertTrue(try editor(harness).isOpen, "The note stays open.")
+        textView.insertText(" again", replacementRange: NSRange(location: 15, length: 0))
+        try editor(harness).close()
+        try await harness.session.save()
+
+        let saved = try XCTUnwrap(PDFDocument(url: renamedLocation)?.page(at: 0))
+        XCTAssertEqual(saved.annotations.compactMap(PDFNote.init(annotation:)).map(\.contents), ["Check the units again"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: renamedLocation.deletingLastPathComponent().path), ["Answers.pdf"])
     }
 
     /// A save that could not place the note took its text for kept, and closing the note did not try again (HUNT-490).

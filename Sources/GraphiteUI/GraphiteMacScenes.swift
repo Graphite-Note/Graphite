@@ -5,7 +5,7 @@
  * Description: The Mac's scenes, menus and the saving that quitting waits for.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.19
+ * Version: 0.20
  * Date: 23/12/2026
  */
 
@@ -57,7 +57,7 @@ public struct GraphiteMacScenes: Scene {
         Window("Graphite Guide", id: GraphiteMacScenes.guideWindowIdentifier) {
             GuideView(showsDoneButton: false)
                 .environment(processServices.addOns)
-                .environment(\.accent, processServices.preferences.accentColor)
+                .environment(\.accent, frontmostWindow.settingsWorkspace.accentColor)
                 .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
                 .closesWindowWithCommandW("Close Guide")
         }
@@ -69,8 +69,8 @@ public struct GraphiteMacScenes: Scene {
             MacSettingsWindow(frontmostWindow: frontmostWindow)
                 .defaultAppStorage(processServices.defaults)
                 .environment(processServices.addOns)
-                .tint(processServices.preferences.accentColor)
-                .environment(\.accent, processServices.preferences.accentColor)
+                .tint(frontmostWindow.settingsWorkspace.accentColor)
+                .environment(\.accent, frontmostWindow.settingsWorkspace.accentColor)
                 .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
         }
     }
@@ -79,7 +79,7 @@ public struct GraphiteMacScenes: Scene {
     private var whatsNewWindow: some Scene {
         Window("What’s New in Graphite", id: GraphiteMacScenes.whatsNewWindowIdentifier) {
             WhatsNewPage(history: .bundledForThisDevice, newSince: nil, showsDoneButton: false)
-                .environment(\.accent, processServices.preferences.accentColor)
+                .environment(\.accent, frontmostWindow.settingsWorkspace.accentColor)
                 .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
                 .closesWindowWithCommandW("Close What’s New")
         }

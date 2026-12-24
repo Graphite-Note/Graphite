@@ -6,8 +6,8 @@
  *              direction in words, and the property a view groups by. Each change is saved at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -41,12 +41,9 @@ struct BaseSortSheet: View {
                     } label: {
                         Label("Add Sort", systemImage: "plus.circle.fill")
                     }
+                    BaseListExplanation(text: sortExplanation, place: .row)
                 } footer: {
-                    Group {
-                        Text(sortKeys.count > 1 ? "Notes are sorted by the first, then by the next where the first is the same. Touch and hold to reorder."
-                                                : "Tapping a column's title also sorts the table for a while.")
-                    }
-                    .explanatoryFooterText()
+                    BaseListExplanation(text: sortExplanation, place: .footer)
                 }
                 headerSortSection
             }
@@ -55,6 +52,12 @@ struct BaseSortSheet: View {
         .task { choices = await vaultChoices.properties() }
         .onAppear { sortKeys = model.selectedView?.sort ?? [] }
         .onChange(of: model.selectedView?.sort) { _, savedKeys in sortKeys = savedKeys ?? [] }
+    }
+
+    private var sortExplanation: String {
+        let isMac = SettingsDevice.current == .mac
+        guard sortKeys.count > 1 else { return (isMac ? "Clicking" : "Tapping") + " a column's title also sorts the table for a while." }
+        return "Notes are sorted by the first, then by the next where the first is the same. " + (isMac ? "Drag to reorder." : "Touch and hold to reorder.")
     }
 
     /// Shown while a column's title sorts the table instead of the view's own sort.

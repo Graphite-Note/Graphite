@@ -39,6 +39,7 @@ struct KeptTextLayoutReader<Drawn: View>: View {
         lineSpacing: lineSpacing, alignment: alignment, layoutDirection: layoutDirection, displayScale: displayScale)
       if let placed = keptLayout.placedLayout(for: state) {
         drawn(placed.layout, placed.origin)
+          .placedFromTheLeft()
       } else {
         layouts._force { layouts in reading(of: layouts.first, state: state, readingCount: readingCount) }
       }
@@ -53,6 +54,8 @@ struct KeptTextLayoutReader<Drawn: View>: View {
         let _ = keptLayout.take(anchoredLayout.layout, at: origin, state: state)
         drawn(anchoredLayout.layout, origin)
       }
+      // Graphite patch 64: the layout tells its places from the left, in a text that runs from the right too.
+      .placedFromTheLeft()
     }
   }
 }

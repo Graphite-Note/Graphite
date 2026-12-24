@@ -7,8 +7,8 @@
  *              through another coordinator, or from another process.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -104,6 +104,27 @@ final class VaultMonitorOwnWriteTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: location, encoding: .utf8), "Them 2")
         try await waitUntil("another process's write is reported", timeoutSeconds: 5) { reported.total > reportsBefore }
         #endif
+    }
+
+    /// A note Graphite has just saved is thrown away in the Finder and put back at once: the same file, with its date and size.
+    func testANoteDeletedAndPutBackRightAfterGraphitesOwnWriteIsReported() throws {
+        let vault = try TemporaryVault.make(prefix: "VaultMonitorPutBack", for: self), elsewhere = try TemporaryVault.make(prefix: "VaultMonitorTrash", for: self)
+        let location = vault.location(of: "Note.md"), trashed = elsewhere.location(of: "Note.md")
+        let reported = ReportedChanges()
+        let monitor = VaultMonitor(root: vault.root) { changedLocation in
+            if changedLocation?.lastPathComponent == "Note.md" { _ = reported.add() }
+        }
+        monitor.stop() // The reports are made below.
+        _ = try AtomicFileWriter(filePresenter: monitor).write(Data("Mine".utf8), to: location, expecting: .absent)
+        monitor.presentedSubitemDidChange(at: location)
+        XCTAssertEqual(reported.total, 0)
+
+        try FileManager.default.moveItem(at: location, to: trashed)
+        monitor.presentedSubitemDidChange(at: location)
+        XCTAssertEqual(reported.total, 1, "It is gone.")
+        try FileManager.default.moveItem(at: trashed, to: location)
+        monitor.presentedSubitemDidChange(at: location)
+        XCTAssertEqual(reported.total, 2, "It is back.")
     }
 
     func testTheFingerprintChangesWithTheFileAndNotWithAReadingOfIt() throws {

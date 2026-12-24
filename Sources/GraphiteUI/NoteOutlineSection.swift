@@ -6,8 +6,8 @@
  *              them, and Collapse All and Expand All in the section's header, as Obsidian's outline has.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -114,7 +114,7 @@ struct NoteOutlineSection<HeadingMenu: View>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(HTMLColorSpans.textWithoutTags(heading.text))
+                .accessibilityLabel(heading.shownText)
                 .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
                 .accessibilityHint("Shows or hides the headings under this heading")
             } else {
@@ -122,10 +122,10 @@ struct NoteOutlineSection<HeadingMenu: View>: View {
                 Color.clear.frame(width: Self.chevronWidth, height: 1)
             }
             InspectorPlainRow(action: { jumpToHeading(heading) }) {
-                // Headings read as text, as in Obsidian's outline, not as tinted links, and a coloured heading without its tags.
-                Text(HTMLColorSpans.textWithoutTags(heading.text)).lineLimit(2)
+                // Headings read as text, as in Obsidian's outline, not as tinted links, and without their Markdown.
+                Text(heading.shownText).lineLimit(2)
                     .interfaceFont(.callout, weight: heading.level == 1 ? .semibold : nil)
-                    .foregroundStyle(heading.level <= 2 ? .primary : .secondary)
+                    .foregroundStyle(heading.level <= 2 ? Color.primary : GraphiteChrome.explanatoryText)
             }
             .contextMenu { headingMenu(heading) }
         }

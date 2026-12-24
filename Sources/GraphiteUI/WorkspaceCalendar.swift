@@ -6,8 +6,8 @@
  *              as a Markdown list at the cursor or in a template's `{{events}}`, and the note made from an event.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -76,7 +76,7 @@ extension WorkspaceModel {
         var links: [String: String] = [:]
         if let vaultStore = store, let note {
             for event in events {
-                let path = try await eventNotePath(for: event, store: vaultStore)
+                guard let path = try? await eventNotePath(for: event, store: vaultStore) else { continue } // Unreadable settings name no folder: no link.
                 if try await vaultStore.fileExists(path) { links[event.id] = await linkText(for: path, in: note) }
             }
         }
@@ -121,11 +121,12 @@ extension WorkspaceModel {
     // MARK: Event notes
 
     /// Where the note of `event` is: its calendar's folder, else the plugin's default folder, else the vault's location
-    /// for new notes; named by day and title.
+    /// for new notes; named by day and title. Throws while the settings cannot be read, as of a file a sync has written half
+    /// of: by the defaults the note was made in another folder than its calendar's.
     func eventNotePath(for event: CalendarEvent, store vaultStore: VaultStore) async throws -> VaultPath {
-        let settings = (try? await vaultStore.calendarSettings()) ?? CalendarSettings() // An unreadable file: the defaults.
+        let settings = try await vaultStore.calendarSettings()
         let folder = settings.eventNoteFolder(forCalendarTitled: event.calendarTitle) ?? newFileDirectory(nil)
-        return try folder.appending(EventNote.fileStem(for: event, calendar: personalCalendar) + ".md")
+        return try await vaultStore.pathInFolderAsStored(folder.appending(EventNote.fileStem(for: event, calendar: personalCalendar) + ".md"))
     }
 
     /// Opens the note of `event`, making it first, with the event's properties, when it does not exist yet.
@@ -181,9 +182,9 @@ extension WorkspaceModel {
 
     // MARK: Settings
 
-    /// The vault's Calendar settings; the defaults when no vault is open or the file cannot be read.
-    func calendarSettings() async -> CalendarSettings {
-        (try? await store?.calendarSettings()) ?? CalendarSettings() // An unreadable file: the defaults, and it is left as it is.
+    /// The vault's Calendar settings; nil when no vault is open or the file cannot be read, which is left as it is.
+    func calendarSettings() async -> CalendarSettings? {
+        try? await store?.calendarSettings() // Unreadable: the page goes on showing what it has.
     }
 
     /// `vaultStore` is of the vault the settings were read from, which may have been left since. False, with the reason
@@ -206,7 +207,8 @@ extension WorkspaceModel {
         let folderAccess = folderAccess
         return CalendarSettingsActions(
             hasVault: store != nil,
-            settings: { [weak self] in await self?.calendarSettings() ?? CalendarSettings() },
+            settings: { [weak self] in await self?.calendarSettings() },
+            settingsReadingCount: settingsReadingCount,
             saveSettings: { [weak self] settings, previous in
                 let isSaved = await self?.updateCalendarSettings(settings, changedFrom: previous, in: vaultStore) ?? false
                 withExtendedLifetime(folderAccess) {}

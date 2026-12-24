@@ -212,6 +212,30 @@ final class LivePreviewTableInWindowTests: XCTestCase {
                      "Over a cell, the text's I-beam stays.")
     }
 
+    /// A table that begins with an Arabic word has its first column at the right (Textual patch 64): a click, the grips, the
+    /// "+" strip and the commands named after a side go by what is seen.
+    func testATableFromRightToLeftIsEditedWhereItsCellsAreDrawn() async throws {
+        source = "| الاسم | العدد |\n| --- | --- |\n| أحمد | 12 |\n"
+        let editor = try showTable()
+        try await laidOut({ layout in layout.numberOfRows == 2 }, "the table is laid out")
+        let layout = try XCTUnwrap(editor.layout)
+        XCTAssertTrue(layout.runsRightToLeft)
+        for column in 0...1 {
+            let middle = CGPoint(x: layout.columnBounds(column).midX, y: layout.rowBounds(1).midY)
+            XCTAssertEqual(LivePreviewTableEditor.cell(at: middle, in: layout), TableCellPosition(row: 1, column: column))
+        }
+        let strips = TableAddStripsGeometry(tableBounds: layout.bounds, blockBounds: layout.bounds.insetBy(dx: -30, dy: -30), runsRightToLeft: layout.runsRightToLeft)
+        XCTAssertLessThan(strips.columnStrip.maxX, layout.bounds.minX, "The strip that adds a column is beside the last one, at the left.")
+        let grip = TableGripsGeometry(layout: layout, placement: editor.tablePlacement).rowGrip(for: layout.rowBounds(1))
+        XCTAssertGreaterThan(grip.midX, layout.columnBounds(0).midX, "A row's grip is beside the first column.")
+
+        editor.beginEditing(TableCellPosition(row: 1, column: 0))
+        XCTAssertFalse(editor.isAvailable(.moveColumnRight), "It is the rightmost.")
+        XCTAssertTrue(editor.isAvailable(.moveColumnLeft))
+        editor.perform(.moveColumnLeft)
+        XCTAssertEqual(source, "| العدد | الاسم |\n| --- | --- |\n| 12 | أحمد |\n")
+    }
+
     private var showsScrollView: Bool {
         guard let root = window?.contentView else { return false }
         var views: [NSView] = [root]

@@ -7,8 +7,8 @@
  *              Insert menu; and the kind a new property is added with.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -62,6 +62,25 @@ final class MacNoteAddPropertyRowTests: XCTestCase {
         XCTAssertEqual(editor.textView.textContainerInset.height, insetWithoutRow, accuracy: 0.5)
         editor.session.text = "Hello\n"
         try await waitUntil("The row comes back") { editor.textView.layoutSubtreeIfNeeded(); return editor.textView.addPropertyRowHeight > 0 }
+    }
+
+    /// Obsidian's "Right-to-left" setting puts a note's properties at the right, and with them the row that starts them.
+    func testTheRowStandsAtTheRightInAVaultFromRightToLeft() async throws {
+        let editor = try await editor(text: "Hello\n")
+        for runsFromRightToLeft in [false, true] {
+            editor.textView.runsFromRightToLeft = runsFromRightToLeft
+            editor.textView.updateAddPropertyRow(session: editor.session, addProperty: {})
+            try await waitUntil("The row stands at the \(runsFromRightToLeft ? "right" : "left")") {
+                editor.textView.layoutSubtreeIfNeeded()
+                guard let row = editor.textView.addPropertyRowHost, let picture = row.bitmapImageRepForCachingDisplay(in: row.bounds) else { return false }
+                row.cacheDisplay(in: row.bounds, to: picture)
+                func isDrawn(_ columns: Range<Int>) -> Bool {
+                    columns.contains { column in (0..<picture.pixelsHigh).contains { line in (picture.colorAt(x: column, y: line)?.alphaComponent ?? 0) > 0.3 } }
+                }
+                let isAtTheLeft = isDrawn(0..<picture.pixelsWide / 2), isAtTheRight = isDrawn(picture.pixelsWide / 2..<picture.pixelsWide)
+                return runsFromRightToLeft ? isAtTheRight && !isAtTheLeft : isAtTheLeft && !isAtTheRight
+            }
+        }
     }
 
     func testNoActionTakesTheRowAwayAndItsRoomWithIt() async throws {

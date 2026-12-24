@@ -6,8 +6,8 @@
  *              cursor staying in its text.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -21,6 +21,21 @@ final class TextMergingTests: XCTestCase {
         XCTAssertEqual(TextDifference.merging(edit: "- [[Old#A]]\n- [[Old#B]] typed\n- [[Old#C]]", with: "- [[New#A]]\n- [[New#B]]\n- [[New#C]]",
                                               bothMadeFrom: "- [[Old#A]]\n- [[Old#B]]\n- [[Old#C]]"),
                        "- [[New#A]]\n- [[New#B]] typed\n- [[New#C]]")
+    }
+
+    /// The same in one paragraph, which is one line. The cursor of another window stays between them too.
+    func testTypingBetweenTwoUpdatedLinksOfAParagraphStays() throws {
+        let base = "See [[Old]] and [b](Old.md) or [[Old|c]]\n", updated = "See [[Newer]] and [b](Newer.md) or [[Newer|c]]\n"
+        XCTAssertEqual(TextDifference.merging(edit: base.replacingOccurrences(of: "and", with: "and typed"), with: updated, bothMadeFrom: base),
+                       updated.replacingOccurrences(of: "and", with: "and typed"))
+        XCTAssertEqual(TextDifference.merging(edit: base.replacingOccurrences(of: "|c", with: "|cd"), with: updated, bothMadeFrom: base),
+                       updated.replacingOccurrences(of: "|c", with: "|cd"), "Typed in a link, beside the name that changed.")
+        XCTAssertNil(TextDifference.merging(edit: base.replacingOccurrences(of: "(Old", with: "(Oxld"), with: updated, bothMadeFrom: base),
+                     "Typed in the name itself.")
+        let cursor = NSRange(location: (base as NSString).range(of: "and").location, length: 3)
+        let change = try XCTUnwrap(TextDifference.changedRanges(from: base as NSString, to: updated as NSString))
+        let movedCursor = TextDifference.selection(cursor, from: base as NSString, to: updated as NSString, changedAt: change)
+        XCTAssertEqual((updated as NSString).substring(with: movedCursor), "and")
     }
 
     /// A plugin that dates a note and ends it with a new line, while its last sentence gets its full stop.
@@ -38,7 +53,7 @@ final class TextMergingTests: XCTestCase {
     }
 
     func testChangedPlacesRebuildTheNewText() {
-        let texts = ["", "a", "a\nb\nc", "a\r\nb\r\n", "x\na\nb\nb\nc\n", "é\nb", "e\u{301}\nb", "👩‍👩‍👧\nc", "a\nb\nc\nd\ne", "c\nb\na\n"]
+        let texts = ["", "a", "a\nb\nc", "a\r\nb\r\n", "x\na\nb\nb\nc\n", "é\nb", "e\u{301}\nb", "👩‍👩‍👧\nc", "a\nb\nc\nd\ne", "c\nb\na\n", "[[a]] b [c](d) [[", "[[ab]] b [c](e) [["]
         for oldText in texts {
             for newText in texts {
                 let rebuiltText = NSMutableString(string: oldText)

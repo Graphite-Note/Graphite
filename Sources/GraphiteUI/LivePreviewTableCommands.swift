@@ -71,6 +71,20 @@ enum TableCellCommand: CaseIterable {
         }
     }
 
+    /// What the command does in a table whose first column is the rightmost: there the column to the left of another is
+    /// the one after it. A command's name says what is seen, its edit goes by the order the columns are written in.
+    func acting(inTableThatRunsRightToLeft runsRightToLeft: Bool) -> TableCellCommand {
+        guard runsRightToLeft else { return self }
+        switch self {
+        case .addColumnToTheLeft: return .addColumnToTheRight
+        case .addColumnToTheRight: return .addColumnToTheLeft
+        case .moveColumnLeft: return .moveColumnRight
+        case .moveColumnRight: return .moveColumnLeft
+        case .addRowAbove, .addRowBelow, .moveRowUp, .moveRowDown, .duplicateRow, .deleteRow, .alignLeft, .alignCenter, .alignRight, .duplicateColumn,
+             .deleteColumn, .sortAscending, .sortDescending: return self
+        }
+    }
+
     var placement: Placement {
         switch self {
         case .addRowAbove, .addRowBelow, .moveRowUp, .moveRowDown, .duplicateRow, .deleteRow: .rowMenu
@@ -182,11 +196,12 @@ enum TableCellCommand: CaseIterable {
     /// The cell menu for `cell`: Row ›, Column ›, then the sorts. Commands that cannot apply are
     /// shown dimmed, the column's alignment is marked.
     @MainActor
-    static func menuItems(at cell: TableCellPosition, in table: MarkdownTable,
+    static func menuItems(at cell: TableCellPosition, in table: MarkdownTable, runsRightToLeft: Bool = false,
                           perform: @escaping (TableCellCommand) -> Void) -> [RenderedBlockMenuItem] {
         func item(_ command: TableCellCommand) -> RenderedBlockMenuItem {
-            RenderedBlockMenuItem(title: command.title, symbolName: command.symbolName, isEnabled: command.isAvailable(at: cell, in: table),
-                                  isChosen: command.isChosen(at: cell, in: table), action: { perform(command) })
+            let actingCommand = command.acting(inTableThatRunsRightToLeft: runsRightToLeft)
+            return RenderedBlockMenuItem(title: command.title, symbolName: command.symbolName, isEnabled: actingCommand.isAvailable(at: cell, in: table),
+                                         isChosen: command.isChosen(at: cell, in: table), action: { perform(actingCommand) })
         }
         func commands(_ placement: Placement) -> [TableCellCommand] { allCases.filter { command in command.placement == placement } }
         return [

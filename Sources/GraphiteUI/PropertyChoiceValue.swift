@@ -8,8 +8,8 @@
  *              the value as plain text.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -62,6 +62,7 @@ struct PropertyChoiceValue: View {
                 isPicking = false
             }
             .presentationCompactAdaptation(.popover)
+            .laidOutAsAPanel()
         }
     }
 }

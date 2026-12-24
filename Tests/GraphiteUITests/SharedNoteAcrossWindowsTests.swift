@@ -88,6 +88,71 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         XCTAssertFalse(secondNote.hasExternalConflict)
     }
 
+    /// The other window went on asking, or saying that the file had changed, about a question already answered. Where the
+    /// file is gone, it says that at once.
+    func testAQuestionAboutAnotherVersionAnsweredInOneWindowIsAnsweredInTheOther() async throws {
+        let location = vault.appendingPathComponent("Lecture.md")
+        for isFileGone in [false, true] {
+            let (_, firstNote) = try await windowShowingTheNote()
+            let (_, secondNote) = try await windowShowingTheNote()
+            firstNote.text += " Typed."
+            if isFileGone { try FileManager.default.removeItem(at: location) } else { try Data("Changed in another app.".utf8).write(to: location) }
+            for note in [firstNote, secondNote] {
+                try? await note.save() // Refused: the file is another one.
+                XCTAssertTrue(note.hasExternalConflict)
+            }
+
+            if isFileGone { _ = try await firstNote.saveSeparateCopy() } else { try await firstNote.reload() }
+
+            for note in [firstNote, secondNote] {
+                XCTAssertFalse(note.hasExternalConflict)
+                XCTAssertFalse(note.hasUnsavedChanges)
+            }
+            XCTAssertNil(firstNote.errorMessage)
+            XCTAssertEqual(secondNote.errorMessage != nil, isFileGone, secondNote.errorMessage ?? "")
+        }
+    }
+
+    // MARK: Deleted in another window
+
+    /// The other window went on showing a note that was in no file any more, and asked about a version of another app once
+    /// something was typed in it.
+    func testANoteDeletedInOneWindowClosesItsTabsInTheOther() async throws {
+        let settingsFolder = vault.appendingPathComponent(".obsidian")
+        try FileManager.default.createDirectory(at: settingsFolder, withIntermediateDirectories: true)
+        try Data(#"{"trashOption":"local"}"#.utf8).write(to: settingsFolder.appendingPathComponent("app.json"))
+        try Data("Kept.".utf8).write(to: vault.appendingPathComponent("Summary.md"))
+        let deletingWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await deletingWindow.openFolderAsVault(vault)
+        XCTAssertEqual(deletingWindow.vaultSettings.deletionMethod, .vaultTrash)
+        let (otherWindow, note) = try await windowShowingTheNote()
+        await otherWindow.open(try VaultPath("Summary.md"), placement: .newTab)
+        note.text += " Typed."
+
+        await deletingWindow.delete(notePath)
+
+        XCTAssertNil(deletingWindow.errorMessage)
+        XCTAssertEqual(otherWindow.layout.allTabs.map(\.path), [try VaultPath("Summary.md")])
+        let deletedText = try String(contentsOf: vault.appendingPathComponent(".trash/Lecture.md"), encoding: .utf8)
+        XCTAssertEqual(deletedText, "Notes from the lecture. Typed.")
+    }
+
+    /// A window heard of what another one made from the disk only, whose reports can be missed.
+    func testWhatOneWindowMakesShowsInTheOthersFileList() async throws {
+        let (firstWindow, _) = try await windowShowingTheNote()
+        let otherWindow = WorkspaceModel(processServices: processServices, clock: ManualClock()) // Reports of the disk wait for ever.
+        try await otherWindow.openFolderAsVault(vault)
+        try await waitUntil { otherWindow.rootEntries.contains { entry in entry.path == self.notePath } }
+
+        await firstWindow.createFolder(named: "Week 1", in: .root)
+        let folderPath = try VaultPath("Week 1")
+        try await waitUntil("the folder in the other list") { otherWindow.rootEntries.contains { entry in entry.path == folderPath } }
+        let versionBefore = otherWindow.folderListingVersions[folderPath, default: 0]
+        let newPath = await firstWindow.createNote(named: "New", in: folderPath)
+        XCTAssertNotNil(newPath)
+        try await waitUntil("the folder lists its files again") { otherWindow.folderListingVersions[folderPath, default: 0] > versionBefore }
+    }
+
     // MARK: Written from another window
 
     /// Two windows on the vault, one with `rawPath` open and its editor shown, holding text not saved yet, and one without it.
@@ -216,6 +281,39 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         XCTAssertTrue(isTicked)
         try await assertBothKept("- [x] Pay rent\nTyped just now.\n", in: note)
         withExtendedLifetime(owner) {}
+    }
+
+    /// With nothing unsaved the note is written in its file, and the window that shows it heard of that from the disk alone:
+    /// words typed there before that were a question about two versions.
+    func testANoteWrittenFromAnotherWindowWithNothingUnsavedShowsTheChangeAtOnce() async throws {
+        let mention = SearchMatch(excerpt: "I wrote Lecture here.", highlightedRanges: [8..<15], location: 8, length: 7)
+        let writes: [(savedText: String, newText: String, write: @MainActor (WorkspaceModel, MarkdownSession) async throws -> Void)] = [
+            ("I wrote Lecture here.\n", "I wrote [[Lecture]] here.\n", { [notePath] window, note in
+                _ = await window.linkMention(mention, in: note.path, to: notePath)
+            }),
+            ("- [ ] Pay rent\n", "- [x] Pay rent\n", { [notePath] window, note in
+                await window.open(notePath)
+                let location = try XCTUnwrap(ReadingTasks.location(ofTaskStartingAt: 0, status: " ", in: "- [ ] Pay rent\n"))
+                _ = await window.toggleReadingTask(at: location, in: note.path, shownBy: try XCTUnwrap(window.openMarkdownSession(at: notePath)))
+            }),
+            ("A paragraph\n", "A paragraph ^abc123\n", { window, note in
+                let block = try XCTUnwrap(NoteBlocks.blocks(in: note.text).first)
+                try await window.addBlockIdentifier(NoteBlocks.addingIdentifier("abc123", to: block, in: note.text), to: note.path, expectingText: note.text)
+            }),
+            ("---\nrating: 4\n---\n", "---\nrating: 4\ncoordinates:\n  - \"46.5\"\n  - \"6.6\"\n---\n", { window, note in
+                _ = await window.setPlace(try XCTUnwrap(BaseCoordinate(latitude: 46.5, longitude: 6.6)), ofNoteAt: note.path)
+            })
+        ]
+        for (number, (savedText, newText, write)) in writes.enumerated() {
+            let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Note \(number).md", containing: savedText, thenTyping: "")
+
+            try await write(otherWindow, note)
+
+            XCTAssertEqual(note.text, newText)
+            note.text += "Typed then.\n"
+            try await assertBothKept(newText + "Typed then.\n", in: note)
+            withExtendedLifetime(owner) {}
+        }
     }
 
     func testALinkThatAppendsFromAnotherWindowKeepsWhatIsBeingTyped() async throws {

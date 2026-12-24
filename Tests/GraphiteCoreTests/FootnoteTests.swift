@@ -176,6 +176,13 @@ final class FootnoteTests: XCTestCase {
         XCTAssertEqual(try links(above: table, "Text [r]\n\n[r]: Paper.pdf"), ["Paper.pdf [r]", "Z.md [z](Z.md)"], "A link's definition still counts.")
     }
 
+    /// A callout in a footnote stood there with its `[!note]`: a footnote is drawn as one piece of Markdown.
+    func testACalloutInAFootnoteIsAQuoteWithABoldTitle() {
+        XCTAssertEqual(Footnotes.textWithCalloutTitles("See\n\n> [!note]- Read *this*\n> body\n\n> [!tip]\n> more"), "See\n\n> **Read *this***\n> body\n\n> **Tip**\n> more")
+        XCTAssertEqual(Footnotes.textWithCalloutTitles("> [!note] One **two**"), "> One **two**")
+        for text in ["plain [!note] text", "```\n> [!note] code\n```", "> a quote"] { XCTAssertEqual(Footnotes.textWithCalloutTitles(text), text) }
+    }
+
     /// A divider right under a footnote is no underline of it: the footnote was a heading then, and the note's title.
     func testADividerUnderAFootnoteMakesItNoHeading() throws {
         for (divider, lineBreak) in [("---", "\n"), ("===", "\n"), ("  -- ", "\r\n"), ("-", "\n")] {

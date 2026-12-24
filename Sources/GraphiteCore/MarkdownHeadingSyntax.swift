@@ -20,6 +20,17 @@ public enum MarkdownHeadingSyntax {
         return atxMarker(in: source, range: NSRange(location: 0, length: source.length)).map { marker in NSMaxRange(marker.spacing) } ?? 0
     }
 
+    /// `markerLength(of:)`, but in front of a list item, as in `# \t- item`, only the one space the marker needs: the rest is
+    /// the item's indentation, and without it a nested item would leave the item it is in.
+    static func markerLengthKeepingListIndentation(of line: String) -> Int {
+        let source = line as NSString
+        guard let marker = atxMarker(in: source, range: NSRange(location: 0, length: source.length)) else { return 0 }
+        guard marker.spacing.length > 1, MarkdownListSyntax.listLine(source.substring(from: NSMaxRange(marker.spacing)))?.isListItem == true else {
+            return NSMaxRange(marker.spacing)
+        }
+        return marker.spacing.location + 1
+    }
+
     /// `level(of:)` for the part `range` of `line`, which holds no line ending, read without
     /// copying it: the ranges of the `#` run and of the spaces after it, which are empty when
     /// the run ends the line; nil when the part is no ATX heading.

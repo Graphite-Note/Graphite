@@ -6,8 +6,8 @@
  *              following a renamed note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -86,6 +86,23 @@ final class PDFLinkedNoteTests: XCTestCase {
         XCTAssertEqual(boxes.count, 2)
         XCTAssertEqual(boxes.map(\.plainText), [first, second].compactMap { path in path?.stem })
         XCTAssertFalse(boxes[0].annotationBounds.intersects(boxes[1].annotationBounds), "One under the other: \(boxes.map(\.annotationBounds))")
+    }
+
+    /// The next vault was asked to open a note it does not have, or its own note of the same name.
+    func testANoteMadeAsAnotherVaultOpensIsNotOpenedThere() async throws {
+        let (workspace, vault, session) = try await workspaceWithNotebook()
+        let nextVault = try testBed.makeVault(files: ["Welcome.md": "Welcome."])
+        let pdf = try VaultPath("Course/Notebook.pdf")
+
+        // Runs at once, up to its first wait for the first vault's files.
+        let making = Task.immediate { @MainActor in await workspace.createLinkedNote(for: pdf, pageIndex: 0, in: session) }
+        workspace.store = VaultStore(root: nextVault)
+        let made = await making.value
+
+        XCTAssertNil(made)
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Course/Notebook, p.1.md").path), "It is in the vault left.")
+        XCTAssertNil(workspace.layout.tabID(showing: try VaultPath("Course/Notebook, p.1.md")))
     }
 
     /// Renamed within the second the PDF takes to save itself, the page kept a link to a note that was gone.

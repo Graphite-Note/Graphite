@@ -7,8 +7,8 @@
  *              device. A phone picks folders from the vault.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -43,8 +43,8 @@ struct FilesAndLinksSettingsPage: View {
             } footer: {
                 Text(SettingsDevice.current.text(
                     onPhone: "Shows names such as “Lecture.md” in the file list, search, links and the title. When off, notes are shown without “.md”.",
-                    elsewhere: "Shows names such as “Lecture.md” in the sidebar, search, links and the title bar. When off, notes are shown "
-                        + "without “.md”."))
+                    elsewhere: "Shows names such as “Lecture.md” in the sidebar, search, links and "
+                        + (SettingsDevice.current == .mac ? "tabs" : "the title bar") + ". When off, notes are shown without “.md”."))
                     .formFooterAlignment()
             }
             if workspace.store == nil {
@@ -65,13 +65,7 @@ struct FilesAndLinksSettingsPage: View {
             rememberVault()
             loadTypedFolders()
         }
-        // Only a field whose saved value changed is reloaded, so a folder name still being
-        // typed survives another setting's change.
-        .onChange(of: workspace.vaultSettings) { oldSettings, newSettings in
-            rememberVault()
-            if oldSettings.newNoteLocation != newSettings.newNoteLocation { loadNewNoteFolder() }
-            if oldSettings.attachmentLocation != newSettings.attachmentLocation { loadAttachmentLocation() }
-        }
+        .onChange(of: workspace.vaultSettings) { oldSettings, newSettings in followSettings(changedFrom: oldSettings, to: newSettings) }
         .onChange(of: locationChoice) { _, newChoice in
             if !newChoice.needsFolderName || !folderName.isEmpty { commitAttachmentLocation() }
         }
@@ -235,16 +229,38 @@ struct FilesAndLinksSettingsPage: View {
         stickerFolder.show(workspace.preferences.stickers)
     }
 
-    private func loadNewNoteFolder() {
-        if case .specifiedFolder(let folder) = workspace.vaultSettings.newNoteLocation { newNoteFolder = folder }
+    /// Only a field whose saved value changed is reloaded, so a folder name still being typed survives another setting's
+    /// change.
+    private func followSettings(changedFrom oldSettings: ObsidianSettings, to newSettings: ObsidianSettings) {
+        rememberVault()
+        if oldSettings.newNoteLocation != newSettings.newNoteLocation
+            || oldSettings.folderForNewNotesLastSpecified != newSettings.folderForNewNotesLastSpecified {
+            loadNewNoteFolder(changedFrom: oldSettings.folderForNewNotesLastSpecified)
+        }
+        if oldSettings.attachmentLocation != newSettings.attachmentLocation { loadAttachmentLocation(changedFrom: oldSettings.attachmentLocation) }
     }
 
-    private func loadAttachmentLocation() {
+    /// With another place chosen the field is not shown, and holds the folder the vault's file still names, for when a folder
+    /// is chosen again.
+    /// - Parameter previousFolder: The folder the vault named before, or nil as the page opens.
+    private func loadNewNoteFolder(changedFrom previousFolder: String? = nil) {
+        newNoteFolder = SettingsFolderPath.fieldText(newNoteFolder, whenSavedFolder: previousFolder,
+                                                     changesTo: workspace.vaultSettings.folderForNewNotesLastSpecified)
+    }
+
+    private func loadAttachmentLocation(changedFrom previousLocation: AttachmentLocation? = nil) {
         switch workspace.vaultSettings.attachmentLocation {
         case .vaultFolder: locationChoice = .vaultFolder
-        case .specifiedFolder(let folder): locationChoice = .specifiedFolder; folderName = folder
+        case .specifiedFolder(let folder):
+            locationChoice = .specifiedFolder
+            // Another kind of place takes the field with it: what was typed for the one before would be saved for this one.
+            let previousFolder: String? = if case .specifiedFolder(let folder) = previousLocation { folder } else { nil }
+            folderName = SettingsFolderPath.fieldText(folderName, whenSavedFolder: previousFolder, changesTo: folder)
         case .sameFolderAsNote: locationChoice = .sameFolderAsNote
-        case .subfolderUnderNote(let folder): locationChoice = .subfolderUnderNote; folderName = folder
+        case .subfolderUnderNote(let folder):
+            locationChoice = .subfolderUnderNote
+            let previousFolder: String? = if case .subfolderUnderNote(let folder) = previousLocation { folder } else { nil }
+            folderName = SettingsFolderPath.fieldText(folderName, whenSavedFolder: previousFolder, changesTo: folder)
         }
     }
 
@@ -354,6 +370,14 @@ enum SettingsFolderPath {
         let folder = typedText.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "/")))
         guard !folder.contains("\\") else { return nil }
         return (try? VaultPath(folder))?.rawValue
+    }
+
+    /// What a folder's field shows once the folder saved in the vault changes, here or on another device: the new one, but
+    /// for a name that is being typed over the one before.
+    /// - Parameter previousFolder: The folder that was saved before, or nil when the field showed none of the vault's.
+    static func fieldText(_ typedText: String, whenSavedFolder previousFolder: String?, changesTo folder: String) -> String {
+        guard let previousFolder, typedText != previousFolder, normalizedFolder(fromTypedText: typedText) != folder else { return folder }
+        return typedText
     }
 
     /// What choosing `folder` from the vault's folders stores for new attachments: the vault folder itself is Obsidian's

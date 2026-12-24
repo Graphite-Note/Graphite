@@ -77,6 +77,8 @@ struct LivePreviewEnvironment {
     var drawOnImage: ((VaultPath) -> Void)? = nil
     /// Opens a picture in a tab of its own; nil where there are no tabs.
     var pictureTabOpening: PictureTabOpening? = nil
+    /// Opens a link of a block elsewhere than a click does: its right-click menu on the Mac, and ⌘-click.
+    var noteLinkOpening: ReadingNoteLinkOpening? = nil
     /// Changes when the index takes in new files, so embeds not found yet look again.
     var indexVersion = 0
     /// Whether the vault's files are not all known yet. Asked in a view's body, which is drawn again once they are.
@@ -89,6 +91,7 @@ struct LivePreviewEnvironment {
     struct NoteLinks {
         let resolve: (String, Bool) async -> VaultPath?
         let follow: (String, Bool) -> Void
+        var noteLinkOpening: ReadingNoteLinkOpening? = nil
     }
 
     /// What the blocks of the note at `path`, embedded in this one, are drawn with. Its links are written for where it is:
@@ -100,6 +103,7 @@ struct LivePreviewEnvironment {
         embeddedNoteEnvironment.notePath = path
         embeddedNoteEnvironment.baseContext = baseContext?.context(ofNoteEmbeddedAt: path)
         embeddedNoteEnvironment.resolve = links.resolve
+        embeddedNoteEnvironment.noteLinkOpening = links.noteLinkOpening
         embeddedNoteEnvironment.follow = { target, isWiki in
             if target.hasPrefix("#") {
                 links.follow(WikiLinkResolver.markdownTarget(for: path, fragment: String(target.dropFirst())), false)
@@ -157,6 +161,8 @@ struct LivePreviewEnvironment {
     /// Whether the vault keeps Obsidian's "Strict line breaks": a single line break in a
     /// callout or table is then not a line break, as in the reading view.
     var usesStrictLineBreaks = false
+    /// Whether the vault is set to "Right-to-left": blocks are laid out from the right, as in the reading view.
+    var runsFromRightToLeft = false
     /// The note's text as it is now, which a callout or table reads its footnote numbers,
     /// reference links and tasks from. Call it outside a view's body only, so typing
     /// does not draw the block again.
@@ -247,8 +253,9 @@ struct LivePreviewWidgetView: View {
         // the block's menu (a long press, or a secondary click on the Mac) rather than a button
         // beside every block, so blocks are as wide as in reading view. It is the way to the
         // source where a tap does something else, as on a base's rows, a plugin's view or a rule.
-        VStack(alignment: .leading, spacing: 0) { content }
+        VStack(alignment: .leading, spacing: 0) { content.modifier(LaidOutFromItsSide(side: block.kind.side)) }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .laidOutFromTheRight(environment.runsFromRightToLeft)
         // The block's view itself carries the "Edit Source" menu (`RenderedBlockEditSourceMenu`).
         .modifier(RenderedBlockAccessibilityActions(block: block, menuContext: menuContext, revealSource: revealSource))
         // The reserved space follows the view's natural height, not the frame it was given.
@@ -339,7 +346,7 @@ struct LivePreviewWidgetView: View {
                 }
             } else {
                 Label("These properties are not valid YAML. Edit the source to fix them.", systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.orange).onTapGesture(perform: revealSource)
+                    .font(.callout).foregroundStyle(GraphiteChrome.warningText).onTapGesture(perform: revealSource)
             }
         case .table:
             if let sourceEditing {
@@ -769,6 +776,7 @@ struct LivePreviewEmbedView: View {
                 .buttonStyle(.pressedFeedback)
             }
         }
+        .modifier(LaidOutFromItsSide(side: side))
         // Combined with what the embed inside says, so a base still loading counts too.
         .transformPreference(LivePreviewEmbedLoadingKey.self) { isLoadingEmbed in isLoadingEmbed = isLoadingEmbed || isLoading }
         .task(id: resolutionKey) {
@@ -796,6 +804,15 @@ struct LivePreviewEmbedView: View {
     private var isMissing: Bool {
         if case .missing = resolution { return true }
         return false
+    }
+
+    /// What decides the side of what is shown, as for the reading view's blocks (`RenderedBlock.side`).
+    private var side: NoteBlockSide {
+        switch shownResolution {
+        case .note, .missing, .unreadable, .missingSection: .text
+        case .file(let path) where DocumentKind(path: path) == .base: .vault
+        case .loading, .image, .video, .audio, .pdf, .file: .left
+        }
     }
 
     private var isLoading: Bool {

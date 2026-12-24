@@ -7,7 +7,7 @@
  *              task's pictures are drawn among their text at all times.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 23/12/2026
  */
 
@@ -55,9 +55,12 @@ enum LivePreviewInlinePictures {
     /// picture no view has decoded yet keeps its text, as before the line showed pictures.
     /// - Parameters:
     ///   - zoomScale: How much the note's text is zoomed (`NoteFontSize.zoomScale`), which a `|width` follows.
+    ///   - indentation: The room the line of a location loses to its markers (`WrappedLineIndentation`), which a picture as
+    ///     wide as the column leaves free: on a line below them it ran out of the column.
     ///   - thumbnail: The decoded picture of an embed, nil when there is none at hand.
     static func pictures(in entries: [LivePreviewBlockEntry], revealedMarkup: RevealedMarkup, source: NSString, columnWidth: CGFloat,
-                         zoomScale: Double = 1, thumbnail: (EmbedReference) -> ReadingThumbnail?) -> [InlinePicture] {
+                         zoomScale: Double = 1, indentation: (Int) -> CGFloat = { _ in 0 },
+                         thumbnail: (EmbedReference) -> ReadingThumbnail?) -> [InlinePicture] {
         guard columnWidth > 0 else { return [] }
         let selection = revealedMarkup.selection
         var pictures: [InlinePicture] = []
@@ -69,7 +72,7 @@ enum LivePreviewInlinePictures {
                 let range = NSRange(location: entry.range.location + embed.range.location, length: embed.range.length)
                 guard !revealedMarkup.showsInlineElement(at: range), isEmbed(embed, at: range, in: source),
                       let found = thumbnail(embed) else { continue }
-                let pictureSize = size(of: embed, aspectRatio: found.aspectRatio, columnWidth: columnWidth, zoomScale: zoomScale)
+                let pictureSize = size(of: embed, aspectRatio: found.aspectRatio, columnWidth: columnWidth - indentation(range.location), zoomScale: zoomScale)
                 pictures.append(InlinePicture(range: range, layout: InlinePictureLayout(picture: found, size: pictureSize)))
             }
         }
@@ -102,12 +105,14 @@ enum LivePreviewInlinePictures {
     /// The pictures of `embeds`, from `embedsKeptAsText`, but for those whose source the selection shows and those no
     /// picture is decoded for yet, which `missing` is told of.
     static func pictures(keptAsTextFor embeds: [EmbedReference], revealedMarkup: RevealedMarkup?, source: NSString, columnWidth: CGFloat,
-                         zoomScale: Double = 1, thumbnail: (EmbedReference) -> ReadingThumbnail?, missing: (EmbedReference) -> Void) -> [InlinePicture] {
+                         zoomScale: Double = 1, indentation: (Int) -> CGFloat = { _ in 0 },
+                         thumbnail: (EmbedReference) -> ReadingThumbnail?, missing: (EmbedReference) -> Void) -> [InlinePicture] {
         guard columnWidth > 0 else { return [] }
         return embeds.compactMap { embed in
             guard revealedMarkup?.showsInlineElement(at: embed.range) != true, isEmbed(embed, at: embed.range, in: source) else { return nil }
             guard let found = thumbnail(embed) else { missing(embed); return nil }
-            let pictureSize = size(of: embed, aspectRatio: found.aspectRatio, columnWidth: columnWidth, zoomScale: zoomScale)
+            let roomForPicture = columnWidth - indentation(embed.range.location)
+            let pictureSize = size(of: embed, aspectRatio: found.aspectRatio, columnWidth: roomForPicture, zoomScale: zoomScale)
             return InlinePicture(range: embed.range, layout: InlinePictureLayout(picture: found, size: pictureSize))
         }
     }
@@ -134,7 +139,10 @@ enum LivePreviewInlinePictures {
     static func size(of embed: EmbedReference, aspectRatio: CGFloat, columnWidth: CGFloat, zoomScale: Double = 1) -> CGSize {
         let shownSize = embed.displaySize?.scaled(by: zoomScale)
         let givenWidth = shownSize.map { displaySize in CGFloat(displaySize.fittedWidth(aspectRatio: Double(aspectRatio))) } ?? columnWidth
-        let width = max(1, min(givenWidth, columnWidth - 2 * InlinePictureLayout.horizontalPadding))
+        // The hidden source is on the picture's line, up to a hundredth of a point a character (`MarkdownTextStyler.conceal`): without
+        // room for it the line broke inside the source, above the picture.
+        let hiddenSourceWidth = CGFloat(embed.range.length) * 0.01
+        let width = max(1, min(givenWidth, columnWidth - 2 * InlinePictureLayout.horizontalPadding - hiddenSourceWidth))
         return CGSize(width: width, height: aspectRatio > 0 ? width / aspectRatio : width)
     }
 

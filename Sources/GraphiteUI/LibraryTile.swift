@@ -6,8 +6,8 @@
  *              its date.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -34,6 +34,8 @@ struct LibraryTile: View {
     let findPictures: (String) async -> [VaultPath]
     /// Set while the tile's name is renamed in place.
     var renaming: LibraryTileRenaming?
+    /// On the Mac, the menu for every chosen tile while this one is among several.
+    var chosenItemsMenu: LibrarySelectionMenuItems?
     @State private var isDropTargeted = false
 
     @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
@@ -70,11 +72,16 @@ struct LibraryTile: View {
         .modifier(MacTileClicks(isSelecting: selection.isSelecting, open: open, choose: choose))
         .draggable(containerItemID: entry.path.rawValue)
         .modifier(FolderTileDropTarget(entry: entry, actions: dropActions, isTargeted: $isDropTargeted))
-        .modifier(LibraryTileMenu(entry: entry, library: library, entries: entries, isMenuAvailable: !selection.isSelecting, findPictures: findPictures))
+        .modifier(LibraryTileMenu(entry: entry, library: library, entries: entries, isMenuAvailable: offersOwnMenu,
+                                  chosenItemsMenu: chosenItemsMenu, findPictures: findPictures))
         // On the name's line, outside the tile's button, drag and double-click, which would take the field's clicks; the
         // hidden date below keeps it there.
         .overlay(alignment: .bottom) { nameField }
     }
+
+    /// On the iPad and the iPhone the bar over the grid holds the actions while tiles are chosen. On the Mac a right-click
+    /// works on a tile then too, as in the Finder.
+    private var offersOwnMenu: Bool { SettingsDevice.current == .mac || !selection.isSelecting }
 
     /// The picture and the caption under it, on the mark of a chosen tile.
     private func card(isBookmarked: Bool) -> some View {
@@ -198,12 +205,14 @@ private struct MacTileClicks: ViewModifier {
 }
 
 /// A tile's menu, the file tree's own, with Customize Folder… for a folder, which opens Finder's folder popover over the
-/// tile. While several tiles are being chosen the selection bar holds the actions and the tile has no menu.
+/// tile. While several tiles are being chosen the selection bar holds the actions and the tile has no menu, except on the
+/// Mac, where a chosen tile's menu is for every chosen one.
 private struct LibraryTileMenu: ViewModifier {
     let entry: VaultEntry
     let library: LibraryModel
     let entries: LibraryEntryPresentation
     let isMenuAvailable: Bool
+    let chosenItemsMenu: LibrarySelectionMenuItems?
     let findPictures: (String) async -> [VaultPath]
     @State private var isCustomizing = false
 
@@ -223,7 +232,9 @@ private struct LibraryTileMenu: ViewModifier {
     }
 
     @ViewBuilder private var menuItems: some View {
-        if isMenuAvailable {
+        if let chosenItemsMenu {
+            chosenItemsMenu
+        } else if isMenuAvailable {
             if entry.isDirectory {
                 Button("Customize Folder…", systemImage: "paintpalette") { isCustomizing = true }
                 Divider()

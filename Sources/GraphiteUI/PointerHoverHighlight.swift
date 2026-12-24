@@ -3,11 +3,12 @@
  * ---------------------------------
  * Layer: UI
  * Description: The pointer's highlight on Graphite's own bar buttons, tabs and panel rows, which the system gives its own
- *              controls but not ones Graphite draws: the iPad pointer's hover effect, and a quiet fill under the Mac's pointer.
+ *              controls but not ones Graphite draws (the iPad pointer's hover effect, and a quiet fill under the Mac's
+ *              pointer), and the look of a button that is a whole row of a list.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -38,6 +39,16 @@ extension View {
         self
         #else
         modifier(MacRowHoverHighlight())
+        #endif
+    }
+
+    /// A button that is a whole row of a list, drawn as the row. The Mac otherwise draws it as a grey push button as wide
+    /// as its words, which puts the words in its middle. Nothing changes on iOS, whose lists draw such a button as a row.
+    func listRowButton() -> some View {
+        #if os(iOS)
+        self
+        #else
+        buttonStyle(.plain)
         #endif
     }
 }

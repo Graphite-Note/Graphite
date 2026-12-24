@@ -6,8 +6,8 @@
  *              it unfolds, and draws pictures and ink at the screen's resolution.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -81,9 +81,11 @@ final class GraphiteMacPDFView: PDFView {
     /// Ends PDFKit's drag loop when the button is up but the loop never read the mouse-up.
     lazy var dragLoopRelease = MacPDFDragLoopRelease()
 
-    override func rightMouseDown(with event: NSEvent) {
+    /// A right-click takes the keyboard as a click does, and as AppKit's text does: left with a note being typed in, ⌘Z took
+    /// back its typing instead of the mark the menu had just removed.
+    func takeKeyboard() {
         focusSide?()
-        super.rightMouseDown(with: event)
+        if window?.firstResponder !== self { window?.makeFirstResponder(self) }
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -122,7 +124,9 @@ final class GraphiteMacPDFView: PDFView {
         super.keyDown(with: event)
     }
 
+    /// PDFKit's view inside this one takes the right-click itself and asks here for the menu.
     override func menu(for event: NSEvent) -> NSMenu? {
+        takeKeyboard()
         let defaultMenu = super.menu(for: event)
         return markupInteraction.map { interaction in interaction.menu(for: event, defaultMenu: defaultMenu) } ?? defaultMenu
     }

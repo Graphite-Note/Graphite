@@ -5,8 +5,8 @@
  * Description: The Mac file tree's outline view and its rows, with the field a row shows while its name is typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -57,7 +57,7 @@ final class FileTreeOutlineView: NSOutlineView {
     override func menu(for event: NSEvent) -> NSMenu? {
         // The outline view records the clicked row, and draws its outline, while finding its own menu.
         _ = super.menu(for: event)
-        guard clickedRow >= 0 else { return nil }
+        guard clickedRow >= 0 else { return controller?.menuOfEmptySpace() }
         return controller?.menu(forRow: clickedRow)
     }
 }

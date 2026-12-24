@@ -6,7 +6,7 @@ import XCTest
 final class MarkdownStyleScannerCheckpointTests: XCTestCase {
     /// A note with every construct that carries block state from one line to the next:
     /// frontmatter, backtick and tilde fences, an unclosed-looking fence marker inside
-    /// another fence, display math, quoted code, setext underlines and a rule.
+    /// another fence, display math, quoted code, comments, setext underlines and a rule.
     private static let corpus = """
     ---
     title: Checkpoints
@@ -38,6 +38,15 @@ final class MarkdownStyleScannerCheckpointTests: XCTestCase {
     ---
     - [ ] task with #tag
     1. numbered
+    a comment %% opens
+    # in the comment
+    ```c
+    printf("%%");
+    ```
+    > $$
+    > x %% y $$
+    and `closes %%` here %% again
+    ends %% there
     ```
     unclosed fence runs to the end
     """

@@ -20,6 +20,7 @@ struct TextSelectionBackground: ViewModifier {
                 origin: geometry[anchoredLayout.origin]
               )
             }
+            .placedFromTheLeft()
           }
         }
     #else

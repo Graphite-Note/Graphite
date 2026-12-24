@@ -3,10 +3,10 @@
  * -------------------------------------
  * Layer: Tests
  * Description: What a selection in the reading view takes and what a copy of it writes: text that runs from right to
- *              left, empty lines, tables with empty cells and formulas drawn in pieces (Textual patches 53 to 55).
+ *              left, empty lines, tables with empty cells and formulas drawn in pieces (Textual patches 53 to 55 and 58).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 23/12/2026
  */
 
@@ -22,6 +22,12 @@ final class ReadingSelectionTextTests: XCTestCase {
     /// Keeps the layouts a hosted text is selected with.
     private final class LayoutReceiver {
         var layoutCollection: (any TextLayoutCollection)?
+
+        func receive(_ layoutCollection: any TextLayoutCollection) -> Color {
+            (layoutCollection as? LiveTextLayoutCollection)?.resolvePlaces()
+            self.layoutCollection = layoutCollection
+            return .clear
+        }
     }
 
     private struct SelectableTexts: View {
@@ -33,14 +39,8 @@ final class ReadingSelectionTextTests: XCTestCase {
                 ForEach(texts.indices, id: \.self) { index in Text(texts[index]).customAttribute(TextFragmentAttribute()) }
             }
             .overlayTextLayoutCollection { layoutCollection in
-                receive(layoutCollection)
+                receiver.receive(layoutCollection)
             }
-        }
-
-        private func receive(_ layoutCollection: any TextLayoutCollection) -> Color {
-            (layoutCollection as? LiveTextLayoutCollection)?.resolvePlaces()
-            receiver.layoutCollection = layoutCollection
-            return .clear
         }
     }
 
@@ -163,6 +163,36 @@ final class ReadingSelectionTextTests: XCTestCase {
             let text = try parser.attributedString(for: prepared)
             XCTAssertTrue(text.runs.contains { run in run.textual.attachment != nil }, "Drawn: \(formula)")
             XCTAssertEqual(Formatter(text).plainText().replacingOccurrences(of: " ", with: ""), "So\(formula)holds.".replacingOccurrences(of: " ", with: ""))
+        }
+    }
+
+    /// `$x^2 + 1 = y$` was drawn as "y 1 = x² +" among Arabic or Hebrew words, whose order its pieces took.
+    func testAFormulaAmongWordsFromRightToLeftIsDrawnFromLeftToRight() throws {
+        let parser = AttributedStringMarkdownParser(baseURL: nil, syntaxExtensions: [.math])
+        for (text, width) in [("نص $x^2 + 1 = y$ نص", CGFloat(400)), ("טקסט $x^2 + 1 = y$ ואז $a = b$.", 400), ("see שלום $x^2 + 1 = y$", 400), ("نص قبل المعادلة $x^2 + 1 = y$ نص", 120)] {
+            let receiver = LayoutReceiver()
+            let fragment = TextFragment(try parser.attributedString(for: text)).overlayTextLayoutCollection { layoutCollection in
+                receiver.receive(layoutCollection)
+            }
+            let hostingView = NSHostingView(rootView: fragment.frame(width: width, alignment: .leading))
+            hostingView.frame = CGRect(x: 0, y: 0, width: width, height: 400)
+            hostingView.layoutSubtreeIfNeeded()
+            let layoutCollection = try XCTUnwrap(receiver.layoutCollection)
+
+            let lines = try XCTUnwrap(layoutCollection.layouts.first as? LiveTextLayout).base
+            var pieceIndexesOfLines: [[Int]] = []
+            for line in lines {
+                let pieces = line.filter { run in run.attachment != nil }.sorted { leftRun, rightRun in leftRun.typographicBounds.rect.minX < rightRun.typographicBounds.rect.minX }
+                pieceIndexesOfLines.append(pieces.compactMap { run in (run.attachment?.base as? MathAttachment)?.pieceIndex })
+            }
+            let formulaInOneLine = pieceIndexesOfLines.first { pieceIndexes in pieceIndexes.count >= 3 }
+            if width == 400 {
+                XCTAssertTrue(try XCTUnwrap(formulaInOneLine).contains([0, 1, 2]), "\(text): \(pieceIndexesOfLines)")
+            } else {
+                XCTAssertEqual(pieceIndexesOfLines.flatMap { pieceIndexes in pieceIndexes }, [0, 1, 2], text)
+            }
+            let range = TextRange(start: layoutCollection.startPosition, end: layoutCollection.endPosition)
+            XCTAssertEqual(Formatter(layoutCollection.attributedText(in: range)).plainText(), text, "A copy has no direction marks in it.")
         }
     }
 }

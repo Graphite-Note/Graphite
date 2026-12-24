@@ -7,8 +7,8 @@
  *              below it. Both modes show it, so a line keeps its place when the mode changes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -25,7 +25,8 @@ extension MarkdownMacTextView {
             addPropertyRowHeight = 0
             return
         }
-        let row = NoteTitleAddProperty(session: session, addProperty: addProperty, isOfferedUnderEveryTitle: true) { [weak self] height in
+        let row = NoteTitleAddProperty(session: session, addProperty: addProperty, isOfferedUnderEveryTitle: true,
+                                       runsFromRightToLeft: runsFromRightToLeft) { [weak self] height in
             self?.addPropertyRowHeight = height
         }
         if let addPropertyRowHost {

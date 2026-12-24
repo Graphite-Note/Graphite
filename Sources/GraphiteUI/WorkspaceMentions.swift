@@ -5,8 +5,8 @@
  * Description: Linked and unlinked mentions of a note, turning a mention into a link, and the notes a link can be made to.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -107,7 +107,10 @@ extension WorkspaceModel {
         do {
             if let session = openNoteTakingChanges(at: source) {
                 guard Self.mentionIsStill(at: range, in: session.text, matching: match) else { throw Self.mentionChanged }
-                session.apply(Mentions.linkingEdit(mention: range, in: session.text, linkTarget: linkTarget, usesWikilinks: settings.usesWikilinks, markdownDestination: destination))
+                let edit = Mentions.linkingEdit(mention: range, in: session.text, linkTarget: linkTarget, usesWikilinks: settings.usesWikilinks,
+                                                markdownDestination: destination)
+                // The note may be open beside this one: its cursor and its page stay where they are.
+                session.apply(edit.keepingSelection(session.selection))
                 // An editor autosaves the edit like typing; a tab out of sight has none.
                 try await saveChange(in: session)
                 return true
@@ -120,7 +123,7 @@ extension WorkspaceModel {
             let edit = Mentions.linkingEdit(mention: range, in: text, linkTarget: linkTarget, usesWikilinks: settings.usesWikilinks, markdownDestination: destination)
             let updated = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
             _ = try await store.save(NoteTextEncoding.encode(updated, hasByteOrderMark: decoded.hasByteOrderMark), at: source, expecting: .revision(snapshot.revision))
-            refreshIndex(for: [source])
+            await filesSavedOutsideEditors([source]).value
             return true
         } catch {
             errorMessage.report(error)

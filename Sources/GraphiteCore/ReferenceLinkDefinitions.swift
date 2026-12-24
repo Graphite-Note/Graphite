@@ -5,8 +5,8 @@
  * Description: Reference-style link definitions found anywhere in a note and given to the blocks that use them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -38,6 +38,11 @@ package enum ReferenceLinkDefinitions {
                 line: line.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
         return definitions
+    }
+
+    /// Whether `line`, outside code, is a definition, which draws nothing.
+    static func isDefinition(_ line: String) -> Bool {
+        line.contains("]:") && definitionPattern.firstMatch(in: line, range: NSRange(location: 0, length: line.utf16.count)) != nil
     }
 
     /// `run` followed by the definitions it needs and lacks: those of `definitions` whose label

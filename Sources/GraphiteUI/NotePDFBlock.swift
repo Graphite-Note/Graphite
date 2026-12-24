@@ -8,8 +8,8 @@
  *              web links the finished PDF needs.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -72,6 +72,18 @@ struct NotePDFBlock: Sendable {
         case .base(let base): base.unitCount
         case .title, .reading, .picture, .pdfPage, .fileName: 1
         }
+    }
+
+    /// Whether the part at `unit` is a list, table or code block in a callout or an embedded note, which outside of one would
+    /// be printed by runs of its items (`MarkdownSectionUnits`), or a list item with items nested in it.
+    func isDivisible(atUnit unit: Int) -> Bool {
+        if case .section(let units) = content { return units.holdsNestedItems(atUnit: unit) }
+        let body: [RenderedBlock] = switch content {
+        case .callout(_, _, let body), .transclusion(_, _, let body), .reading(.callout(_, _, _, _, let body)): body
+        case .title, .reading, .section, .footnotes, .picture, .pdfPage, .base, .fileName: []
+        }
+        guard body.indices.contains(unit), case .markdown(_, let text) = body[unit] else { return false }
+        return MarkdownSectionUnits.units(of: text) != nil
     }
 
     /// A heading or the title, which a page never ends with.

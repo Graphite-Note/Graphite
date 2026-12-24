@@ -6,8 +6,8 @@
  *              the Markdown of any run of them, so a printed page can end between two of them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/10/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -42,7 +42,7 @@ public struct MarkdownSectionUnits: Equatable, Sendable {
     /// least two parts.
     public static func units(of markdown: String) -> MarkdownSectionUnits? {
         let lines = markdown.components(separatedBy: "\n")
-        guard lines.count > 1, let document = BoundedMarkdownParser.document(parsing: markdown), document.childCount == 1,
+        guard lines.count > 1, let document = BoundedMarkdownParser.document(parsingLinesOf: markdown), document.childCount == 1,
               let child = document.child(at: 0) else { return nil }
         let sectionEnd = ReferenceLinkDefinitions.firstLineOfDefinitions(endingLines: lines)
         let units: MarkdownSectionUnits?
@@ -58,6 +58,12 @@ public struct MarkdownSectionUnits: Equatable, Sendable {
         }
         guard let units, units.unitCount > 1 else { return nil }
         return units
+    }
+
+    /// Whether the part at `unit` is a list item with items nested in it, which a page may end between too.
+    public func holdsNestedItems(atUnit unit: Int) -> Bool {
+        guard kind == .listItems, unitLines.indices.contains(unit) else { return false }
+        return unitLines[unit].dropFirst().contains { line in MarkdownListSyntax.isListItem(lines[line]) }
     }
 
     /// The Markdown that draws the parts in `units`, with what every run repeats.

@@ -3,10 +3,10 @@
  * ----------------------------------
  * Layer: UI
  * Description: Whether an edit changes how the lines below its own are styled: code it opens or closes, by a fence, by the
- *              quote or list item a fence is in, or by a line break beside a fence.
+ *              quote or list item a fence is in, or by a line break beside a fence; or a comment, by a `%%`.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 23/12/2026
  */
 
@@ -22,6 +22,8 @@ extension UnstyledEdit {
             || Self.displayMathEffects(sourceBeforeEdit, in: linesBefore) != Self.displayMathEffects(source, in: linesNow) {
             return true
         }
+        let textBefore = sourceBeforeEdit.substring(with: linesBefore) as NSString, textNow = source.substring(with: linesNow) as NSString
+        if MarkdownStyleScanner.changesCommentBelow(from: textBefore, to: textNow, editedLines: linesNow, in: source) { return true }
         // What the edit wrote inside its lines leaves their quote and list item as they were, as nearly every key does.
         guard Self.lineStarts(in: linesBefore, of: sourceBeforeEdit) != Self.lineStarts(in: linesNow, of: source) else { return false }
         return endsOrTakesUpQuotedCode(from: linesBefore, to: linesNow, in: source) || changesIndentedFence(below: linesNow, in: source)

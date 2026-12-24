@@ -50,6 +50,9 @@ enum GraphiteChrome {
     /// the grouped background in light appearance, and 4.2:1 on a grouped cell (#2C2C2E) in dark appearance, under
     /// WCAG's 4.5:1 for text. These reach 4.5:1 on every surface text sits on, and 7:1 with Increase Contrast.
     static let explanatoryText = Color(PlatformColor.explanatoryText)
+    /// Words that warn, and the symbol beside them: the system's orange, darkened in light appearance, where it is only
+    /// 2.3:1 on white, until it reads there, on Settings' grey and on a faint orange tint.
+    static let warningText = Color(PlatformColor.legibleOnOwnTint(.systemOrange, tintOpacity: 0.15))
     /// The page's background, which the bars share so a document and its controls read
     /// as one surface.
     #if canImport(UIKit)
