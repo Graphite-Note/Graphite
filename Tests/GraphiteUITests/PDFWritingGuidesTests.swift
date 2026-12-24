@@ -76,13 +76,18 @@ final class PDFWritingGuidesTests: XCTestCase {
         try vault.writeFile("Course/Notebook.pdf", data: paper)
         let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await workspace.openFolderAsVault(vault.root)
+        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
         await workspace.open(try VaultPath("Course/Notebook.pdf"))
         let session = try XCTUnwrap(workspace.pdfSession)
         session.writingGuides.chosen = squared
         await workspace.rename(try VaultPath("Course/Notebook.pdf"), to: "Exercises")
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(session.location.lastPathComponent, "Exercises.pdf")
         XCTAssertTrue(workspace.pdfSession === session, "The PDF stays open.")
         XCTAssertEqual(session.writingGuides.chosen, squared)
         await workspace.rename(try VaultPath("Course"), to: "Archive")
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.vaultPath(for: session.location), try VaultPath("Archive/Exercises.pdf"))
         XCTAssertEqual(session.writingGuides.chosen, squared)
 
         let ruled = WritingGuides(pattern: .ruled, spacing: .standard)
