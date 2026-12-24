@@ -154,7 +154,7 @@ When: now. The person names the app. It serves everyone Siri AI leaves out: Germ
   - What it does badly: a question over many notes ("What did I spend in November?") can get the part of the answer that one note holds. The sheet says that it cannot add up or count across notes, until the next item is built. Words of a note can be muddled inside a right-looking sentence, so the note's own line stands under every answer.
 - [ ] Totals and counts are computed in code from properties and table columns, not by the language model. The answer names the property or column, the dates and the number of notes used, and how many were skipped. Different currencies are never added together, numbers are read in the note's format (`1.234,50 €`), and Graphite asks when more than one property could be meant.
 - [ ] Optional, last: larger answers through Private Cloud Compute. Request the entitlement and check the Small Business Program first. The person turns it on, and reaching the daily limit or being offline falls back to the device.
-- [ ] Check whether the on-device model may run when Siri starts Graphite in the background, where Apple may limit it.
+- [ ] Check whether the on-device model may run when Siri starts Graphite in the background, where Apple may limit it. In an iPad simulator it ran on 2026-12-24, with Graphite closed before Shortcuts started the action; a simulator uses the Mac's model, so a device is still to be tried.
 - [ ] Tests, and the same vaults, questions and pass marks as Siri, so the two can be compared.
 
 ## 4. Every vault, and updates while Graphite is closed
