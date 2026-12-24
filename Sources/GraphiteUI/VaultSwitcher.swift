@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.20
- * Date: 22/12/2026
+ * Version: 0.22
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -107,7 +107,6 @@ struct VaultManagerView: View {
     @Environment(\.accent) private var accent
     @State private var showsFolderPicker = false
     @State private var showsNewVaultForm = false
-    @State private var showsWelcomeTour = false
     @State private var showsGuide = false
     @State private var errorMessage: String?
     /// A vault to take off the list that keeps text its files could not take, asked about first.
@@ -177,14 +176,13 @@ struct VaultManagerView: View {
             Text(welcomeSummary)
                 .font(.title3).foregroundStyle(GraphiteChrome.explanatoryText).multilineTextAlignment(.center)
             HStack(spacing: 12) {
-                Button("Take the Tour", systemImage: "sparkles") { showsWelcomeTour = true }
+                Button("Take the Tour", systemImage: "sparkles") { workspace.isWelcomeTourAskedFor = true }
                 Button("Guide", systemImage: "book") { showsGuide = true }
             }
             .buttonStyle(.bordered)
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
-        .welcomeTour(isPresented: $showsWelcomeTour, vaultActions: workspace.welcomeTourVaultActions)
         .guide(isPresented: $showsGuide)
     }
 
@@ -461,14 +459,29 @@ extension VaultManagerView {
     /// The vault manager in a window with no vault open: 600 points wide in the middle, with the list's grouped
     /// grey reaching the window's edges on iOS instead of stopping at the list's sides.
     func centredInEmptyWindow() -> some View {
-        let centred = frame(maxWidth: 600).frame(maxWidth: .infinity)
         #if os(iOS)
-        return centred.background(Color(uiColor: .systemGroupedBackground))
+        modifier(CentredInEmptyWindow())
         #else
-        return centred
+        frame(maxWidth: 600).frame(maxWidth: .infinity)
         #endif
     }
 }
+
+#if os(iOS)
+/// A list has margins of its own only in a compact window. Beside the open sidebar of iPhone Duo's inner display the room is
+/// narrower than 600 points and the window regular: the list's cards stood against the sidebar (seen 2026-12-24).
+private struct CentredInEmptyWindow: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: 600)
+            .padding(.horizontal, horizontalSizeClass == .regular ? 20 : 0)
+            .frame(maxWidth: .infinity)
+            .background(Color(uiColor: .systemGroupedBackground))
+    }
+}
+#endif
 
 extension View {
     /// An alert for an error that belongs to this view, such as one inside a sheet.

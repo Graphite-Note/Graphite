@@ -6,8 +6,8 @@
  *              note, the Properties rows calm until tapped, and the headings held back at the accessibility text sizes.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -185,6 +185,10 @@ final class PhoneNoteHeaderTests: XCTestCase {
         }
         XCTAssertTrue(opens("---\ncover: x.png\n---\n\n# balcony garden \n\nText", withName: "Balcony Garden"))
         XCTAssertTrue(opens("# Recipes", withName: "Recipes"))
+        XCTAssertTrue(opens("# Week 1: Sampling", withName: "Week 1 - Sampling"), "A file's name cannot hold the heading's colon.")
+        XCTAssertTrue(opens("# Week 1 - Sampling", withName: "Week 1 - Sampling"))
+        XCTAssertFalse(opens("# Week 1: Sampling", withName: "Week 2 - Sampling"))
+        XCTAssertFalse(opens("# Week 1", withName: "Week 1 - Sampling"))
         XCTAssertFalse(opens("# Welcome to the Graphite Guide\n", withName: "Start here"))
         XCTAssertFalse(opens("Intro\n# Recipes", withName: "Recipes"))
         XCTAssertFalse(opens("## Recipes", withName: "Recipes"))

@@ -360,6 +360,8 @@ final class WorkspaceModel {
     var mapFocusPath: VaultPath?
     /// Whether the vault list is on screen. Settings asks for it too, from its own window on the Mac.
     var isVaultManagerPresented = false
+    /// Whether the welcome screen's Take the Tour has the tour open over this window.
+    var isWelcomeTourAskedFor = false
     /// An unfinished recording offered back, one at a time.
     var recordingRecoveryOffer: RecoverableRecording?
     /// Unfinished recordings whose saving just failed: not offered again until the next launch, so the alert does not

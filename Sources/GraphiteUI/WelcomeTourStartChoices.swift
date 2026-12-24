@@ -7,8 +7,8 @@
  *              tour; a vault opened from any of them closes the tour.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -20,24 +20,26 @@ import UniformTypeIdentifiers
 struct WelcomeTourStartChoices: View {
     let vaultActions: WelcomeTourVaultActions?
     let closeTour: () -> Void
+    /// Whether the page is short, as on iPhone Duo's outer display: less room between the choices, so the last one's line is seen.
+    var isShort = false
     @Environment(\.accent) private var accent
     @State private var showsNewVaultForm = false
     @State private var showsFolderPicker = false
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: isShort ? 10 : 16) {
             GuideVaultButton(title: "Try the Guide Vault", note: nil, fillsWidth: true, didOpen: closeTour)
                 .buttonStyle(.borderedProminent)
             if vaultActions != nil {
                 choice("Create New Vault", systemImage: "plus.rectangle.on.folder",
-                       detail: "On this iPhone, or in iCloud Drive to have it on your other devices.") { showsNewVaultForm = true }
+                       detail: "On this iPhone, or in iCloud Drive for all your devices.") { showsNewVaultForm = true }
                 choice("Open Folder as Vault", systemImage: "folder",
                        detail: "Such as an Obsidian vault in iCloud Drive.") { showsFolderPicker = true }
             }
         }
         .controlSize(.large)
-        .padding(.top, 4)
+        .padding(.top, isShort ? 0 : 4)
         .sheet(isPresented: $showsNewVaultForm) {
             if let vaultActions { vaultActions.newVaultForm(closeTour).tint(accent) }
         }
@@ -51,7 +53,7 @@ struct WelcomeTourStartChoices: View {
     }
 
     private func choice(_ title: String, systemImage: String, detail: String, action: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: isShort ? 4 : 6) {
             Button(action: action) {
                 Label(title, systemImage: systemImage).frame(maxWidth: .infinity)
             }

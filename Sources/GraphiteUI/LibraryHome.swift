@@ -6,8 +6,8 @@
  *              and what the library's top row offers of the window.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -67,7 +67,11 @@ struct LibraryModeSidebarVisibility: ViewModifier {
             }
             // A window opened as narrow as a phone was not answered above, and shows its sidebar by itself once wide.
             .onChange(of: isCompactWidth) { _, isCompactWidth in
-                if !isCompactWidth, presentation == .library { columnVisibility = .detailOnly }
+                guard !isCompactWidth, presentation == .library else { return }
+                columnVisibility = .detailOnly
+                // The split view shows its sidebar in the same update as it gets its columns back, over what was just asked
+                // (logged on iPhone Duo as it is unfolded, 2026-12-24), so it is asked again after that update.
+                DispatchQueue.main.async { columnVisibility = .detailOnly }
             }
     }
 

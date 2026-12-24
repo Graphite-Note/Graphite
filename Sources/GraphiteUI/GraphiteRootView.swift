@@ -198,7 +198,7 @@ struct GraphiteRootView: View {
                 showsInspector = true
             }
         }
-        .modifier(LibraryModeSidebarVisibility(presentation: workspace.preferences.library.presentation, isCompactWidth: isCompactWidth,
+        .modifier(LibraryModeSidebarVisibility(presentation: sidebarPresentation, isCompactWidth: isCompactWidth,
                                                columnVisibility: $columnVisibility, sidewaysColumnVisibility: $sidewaysColumnVisibility))
         .environment(\.accent, workspace.preferences.accentColor)
         .environment(\.isSidebarBesideDocuments, isSidebarBesideDocuments)
@@ -661,7 +661,7 @@ struct GraphiteRootView: View {
 
     private var firstLaunchWelcomeTour: FirstLaunchWelcomeTour {
         FirstLaunchWelcomeTour(isReadyToShow: presentsWelcomeTour && !isRestoringVault, fetchesPicturesAtLaunch: presentsWelcomeTour,
-                               vaultActions: workspace.welcomeTourVaultActions)
+                               isAskedFor: $workspace.isWelcomeTourAskedFor, vaultActions: workspace.welcomeTourVaultActions)
     }
 
     /// What the phone's `>` ranks its commands for: the document in front, or the file list when that is in front or nothing is open.
@@ -980,6 +980,18 @@ struct GraphiteRootView: View {
     }
     #endif
 
+    /// What the sidebar follows: the vault's List or Library mode. A phone with no vault open folds the sidebar away as
+    /// Library mode does, so iPhone Duo's inner display shows the welcome screen alone, not beside an empty file list; the
+    /// list comes with the vault.
+    static func sidebarPresentation(chosen: LibraryPresentation, device: SettingsDevice, showsWelcomeScreen: Bool) -> LibraryPresentation {
+        device == .phone && showsWelcomeScreen ? .library : chosen
+    }
+
+    private var sidebarPresentation: LibraryPresentation {
+        Self.sidebarPresentation(chosen: workspace.preferences.library.presentation, device: .current,
+                                 showsWelcomeScreen: workspace.store == nil && vaultNameBeingRestored == nil)
+    }
+
     private func windowShapeMeasured(_ measuredShape: Bool?) {
         guard let isTallerThanWide = measuredShape else { return }
         #if os(iOS)
@@ -987,11 +999,11 @@ struct GraphiteRootView: View {
             if !hasMeasuredWindowShape {
                 // The window's first shape decides the sidebar as an explicit choice.
                 columnVisibility = Self.sidebarVisibility(forFirstShapeTallerThanWide: isTallerThanWide, from: columnVisibility,
-                                                          presentation: workspace.preferences.library.presentation)
+                                                          presentation: sidebarPresentation)
             } else if isTallerThanWide != isWindowTallerThanWide, !focusMode.isActive {
                 // Focus keeps the documents alone in either shape.
                 let turned = Self.sidebarVisibility(afterTurningUpright: isTallerThanWide, from: columnVisibility, keptSideways: sidewaysColumnVisibility,
-                                                    presentation: workspace.preferences.library.presentation)
+                                                    presentation: sidebarPresentation)
                 // With the turn, which is still under way: set without motion, the documents jumped by the sidebar's width in it.
                 withAnimation(GraphiteMotion.animation(for: .surface)) { columnVisibility = turned.shown }
                 sidewaysColumnVisibility = turned.keptSideways
