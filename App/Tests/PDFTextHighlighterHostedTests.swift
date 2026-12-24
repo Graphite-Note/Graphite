@@ -5,11 +5,11 @@
  * Description: The fixed bar's text highlighter on a PDF page in the hosted app: a drag over the text, of a finger
  *              where fingers draw or of touches typed as Apple Pencil's, marks it once in the chosen style as one undo
  *              step, shown in the style's colour as it is covered, a finger's long press marks it on lift, no ink is
- *              drawn, and the eraser removes a mark it passes over.
+ *              drawn, and the eraser removes a mark it passes over; text selected while reading is marked from its menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -250,6 +250,27 @@ final class PDFTextHighlighterHostedTests: XCTestCase {
         try await waitUntil("the line is selected") { !(fixture.pdfView.currentSelection?.string ?? "").isEmpty }
         try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 300)
         XCTAssertTrue(marks(on: fixture.page).isEmpty, "Only the menu marks text selected with a pen chosen.")
+    }
+
+    /// The menu of text selected while reading marks it, as one undo step, and the PDF stays in reading. An iPhone's finger
+    /// draws while writing, so without this a word there could not be highlighted by holding it (2026-12-24).
+    func testTextSelectedWhileReadingIsHighlightedFromItsMenu() async throws {
+        let fixture = try await openTextPDF()
+        fixture.session.isWriting = false
+        let line = (try XCTUnwrap(fixture.page.string) as NSString).range(of: Self.pageText)
+        fixture.pdfView.setCurrentSelection(try XCTUnwrap(fixture.page.selection(for: line)), animate: false)
+        let coordinator = try XCTUnwrap((fixture.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator)
+
+        let items = coordinator.textMarkingItems
+        XCTAssertEqual(items.map(\.title), ["Highlight", "Underline", "Strikethrough"])
+        let highlight = try XCTUnwrap(items.first as? UIMenu)
+        try XCTUnwrap(highlight.children.first as? UIAction).performWithSender(nil, target: nil)
+
+        XCTAssertEqual(marks(on: fixture.page).map(\.kind), [.highlight])
+        XCTAssertEqual(markedStrings(on: fixture.page), [Self.pageText])
+        XCTAssertNil(fixture.pdfView.currentSelection, "The mark is seen without the selection over it.")
+        XCTAssertEqual(fixture.session.undoManager.undoActionName, PDFMarkupKind.highlight.title)
+        XCTAssertFalse(fixture.session.isWriting)
     }
 
     /// A Pencil stroke given to PencilKit's own drawing recognizer draws nothing while the text highlighter is chosen,

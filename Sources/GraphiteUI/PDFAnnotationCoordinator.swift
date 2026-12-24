@@ -6,7 +6,7 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.79
+ * Version: 0.80
  * Date: 24/12/2026
  */
 
@@ -1315,13 +1315,18 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private func selectionMenu() -> UIMenu? {
         guard let selection = pdfView?.currentSelection, let selectedText = selection.string, !selectedText.isEmpty else { return nil }
         let copy = UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.string = selectedText }
-        let markingItems = PDFMarkMenus.markingItems(savedColors: savedTextMarkColors, mark: { [weak self] style in self?.markSelection(as: style) },
-                                                     pickColor: { [weak self] color, choose in self?.pickMarkColor(color, choose: choose) },
-                                                     removeSavedColor: { [weak self] color in self?.removeSavedTextMarkColor(color) })
-        var children: [UIMenuElement] = [copy] + markingItems
+        var children: [UIMenuElement] = [copy] + textMarkingItems
         let linkElements = linkActions?.menuElements(for: selection, in: session.document) ?? []
         if !linkElements.isEmpty { children.append(UIMenu(options: .displayInline, children: linkElements)) }
         return UIMenu(children: children)
+    }
+
+    /// Highlight, Underline and Strikethrough for the text selected, while writing and while reading; none in a protected PDF.
+    var textMarkingItems: [UIMenuElement] {
+        guard !session.isProtected else { return [] }
+        return PDFMarkMenus.markingItems(savedColors: savedTextMarkColors, mark: { [weak self] style in self?.markSelection(as: style) },
+                                         pickColor: { [weak self] color, choose in self?.pickMarkColor(color, choose: choose) },
+                                         removeSavedColor: { [weak self] color in self?.removeSavedTextMarkColor(color) })
     }
 
     private func markSelection(as style: PDFMarkupStyle) {
