@@ -2,12 +2,12 @@
  * File: CorePluginSwitchesTests.swift
  * -----------------------------------
  * Layer: Tests
- * Description: Which core plugins are on: each plugin's default, what the person turned off or on, and the one-time Read
- *              Aloud migration.
+ * Description: Which core plugins are on: each plugin's default, what the person turned off or on, and lists that name a
+ *              plugin Graphite no longer has.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -78,6 +78,13 @@ final class CorePluginSwitchesTests: XCTestCase {
         XCTAssertEqual(device.defaults.stringArray(forKey: "GraphiteDisabledCorePlugins"), ["graph"])
         XCTAssertEqual(device.defaults.stringArray(forKey: "GraphiteEnabledCorePlugins"), [])
         XCTAssertFalse(GraphitePreferences(defaults: device.defaults).isEnabled(.graph))
+    }
+
+    /// A heading of the iPhone's Settings still named reading aloud after Read Aloud had left Graphite (2026-12-24).
+    func testSettingsNamesNothingOfReadingAloud() {
+        let groupTitles = CorePluginGroup.allCases.map(\.title)
+        let pluginTexts = CorePlugin.allCases.flatMap { plugin in [plugin.title, plugin.summary, plugin.phoneTitle, plugin.phoneSummary] }
+        XCTAssertEqual((groupTitles + pluginTexts).filter { text in text.localizedCaseInsensitiveContains("aloud") }, [])
     }
 
     /// Read Aloud left Graphite on 2026-12-22; a device that had it on still lists it.
