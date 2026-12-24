@@ -2,7 +2,7 @@
 
 Created: 2026-11-26.
 
-Status: 2026-11-27, sections 1, 2, 4 and 5 built and checked, section 3 checked except the Mac's menu bar (the open item says why), section 6 left for later. Planned the same day. Issues: [#246](https://github.com/Graphite-Note/Graphite/issues/246) to [#251](https://github.com/Graphite-Note/Graphite/issues/251), one per section.
+Status: 2026-11-27, sections 1, 2, 4 and 5 built and checked, section 3 checked except the Mac's menu bar (the open item says why), section 6 built 2026-12-22 (the ink of a talk, kept only when asked). Planned the same day. Issues: [#246](https://github.com/Graphite-Note/Graphite/issues/246) to [#251](https://github.com/Graphite-Note/Graphite/issues/251), one per section.
 
 ## Request
 
@@ -39,7 +39,7 @@ Read in Obsidian 1.15.1's own code (`obsidian-1.15.1.asar`, the `slides` core pl
 7. **The command** is "Start Presentation", Obsidian's `slides:start`. On the Mac, View › Start Presentation with ⌥⌘P (Keynote's Play Slideshow). On the iPad and the iPhone, in the File submenu of the note's More menu beside Export to PDF, and in the file list's menu of a note, where Obsidian puts it. The command palette lists it while a note is in front. It belongs to a new Slides core plugin, on by default.
 8. **External display:** with a second display (AirPlay, a cable, or the Mac's second screen), the slide fills that display and the device shows the presenter's view: this slide large, the next slide, the slide number and the time since the presentation started. Without one, the device shows the slide alone. A display connected or disconnected during a talk switches between the two without stopping it.
 9. **The Pencil on the iPad** points with the laser by default, Graphite's own laser of pages and drawings, or writes with ink that fades a moment after the Pencil lifts. Both show on the external display at the same place on the slide. Changing slides clears them.
-10. **Nothing is saved.** The laser and the fading ink leave nothing behind. Keeping ink would be a later, separate choice that saves a drawing through the existing drawing embed, only when asked (section 6).
+10. **Nothing is saved unless asked.** The laser and the fading ink leave nothing behind. Changed 2026-12-22: Keep Ink in Note, in the pen's menu once something was written, saves the ink of each slide as a drawing embedded under it (section 6). The laser is never kept.
 
 ## 1. What a slide is
 
@@ -94,4 +94,5 @@ Issue: [#250](https://github.com/Graphite-Note/Graphite/issues/250)
 
 Issue: [#251](https://github.com/Graphite-Note/Graphite/issues/251)
 
-- [ ] Only when asked, at the end of a talk: the ink of a slide kept as a drawing, saved through the existing drawing embed (`![[…png]]` in the attachment folder) under the slide's last line, as an ordinary edit of the note with its own undo. Not built: fading ink is meant to go, and a saved drawing changes the note, so this waits for a request.
+- [x] Only when asked: the ink of a talk kept in the note, saved through the existing drawing embed (`![[…png]]` in the attachment folder) under the last line of each slide written on, as an ordinary edit of the note with its own undo.
+  Done 2026-12-22: Keep Ink in Note, in the pen's menu once something was written, saves the ink of each slide as a drawing without paper, as wide as the slide, and embeds all of them in one edit, so one undo takes them out again (`PresentationInk`, `WorkspaceModel.keepPresentationInk`, `NoteSlides.edit(placing:ofSlidesIn:into:selection:)`). A slide's end is found again in a note edited since; when it cannot be, the drawing goes at the note's end. A note that is not open is opened. Ink that cannot be saved stays with the talk, to try again, and drawings that cannot be embedded stay in the folder with a message that names them. The laser is never kept, and without Keep Ink in Note nothing is saved. Tests: `NoteSlideBlocksTests` (6), and in the simulator `PresentationInkKeptHostedTests` (5). `NoteSlideBlocksTests` pass on macOS, and `PresentationInkKeptHostedTests` on an iPad simulator (iOS 27.2, 2026-12-23). The menu shows Keep Ink in Note once fading ink is chosen; the ink itself was not tried by hand, as a finger writes nothing on a slide.

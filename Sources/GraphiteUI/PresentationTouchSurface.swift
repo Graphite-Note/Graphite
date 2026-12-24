@@ -7,8 +7,8 @@
  *              controls drawn over the slide keep their touches.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -142,10 +142,11 @@ final class PresentationTouchSurfaceView: UIView, UIGestureRecognizerDelegate {
         let mapping = mapping
         let point = mapping.canvasPoint(fromViewPoint: recognizer.location(in: self))
         let width = recognizer.lineWidth / max(mapping.scale, 0.01)
+        let slideWidth = canvasShape.canvasSize(in: bounds.size).width
         switch recognizer.state {
-        case .began: presentation.marks.draw(.begin(point: point, width: width))
-        case .changed: presentation.marks.draw(.extend(point: point, width: width))
-        default: presentation.marks.draw(.end)
+        case .began: presentation.draw(.begin(point: point, width: width), slideWidth: slideWidth)
+        case .changed: presentation.draw(.extend(point: point, width: width), slideWidth: slideWidth)
+        default: presentation.draw(.end, slideWidth: slideWidth)
         }
     }
 
