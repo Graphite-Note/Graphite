@@ -61,7 +61,7 @@ Issue: [#456](https://github.com/Graphite-Note/Graphite/issues/456)
 - [x] A frame in a folded callout loads nothing until the callout is opened, so a lesson starts no web view and downloads no clip for the two other devices (checked on the iPad and iPhone simulators and on the Mac). Done 2026-12-23: a folded callout builds no body, so its frame makes no web view and asks for nothing, and opening it loads the page. `WebFrameInFoldedCalloutHostedTests` (2 tests, reading view and Live Preview, on an iPad and an iPhone simulator, iOS 27.2) and `WebFrameInFoldedCalloutTests` (2, on the Mac) pass, with pages of a server in the test
 - [ ] Offline: the frame's "You're offline" and the lesson's text, checked in a simulator with the network off. Looked at 2026-12-23: the frame says "You're offline" for the errors of a missing connection (`WebFrameWebViews`). Missing: the check with the network off, which a simulator shares with the Mac.
 - [ ] Obsidian shows the same lessons with the clips, the device callouts drawn as its plain callouts (checked in Obsidian on the Mac).
-- [ ] The guide pack pinned again with the lessons' embeds (`scripts/make-guide-vault.py --pack-revision`), together with the guide's own pins, and `GuideVaultTests` passing.
+- [x] The guide pack pinned again with the lessons' embeds (`scripts/make-guide-vault.py --pack-revision`), together with the guide's own pins, and `GuideVaultTests` passing. Done 2026-12-24: pinned at 9e79c39a; `GuideVaultTests` pass.
 
 ## 4. The first videos, one per lesson
 
