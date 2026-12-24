@@ -86,4 +86,16 @@ A sync that only marks files, without changing them, no longer has the sidebars,
 ## Not established
 
 - Any of this on an iPhone or an iPad itself, or in a vault kept in iCloud.
-- Whether plain typing and scrolling on the Mac are as fast in 5387b288 as in the version before. Under load a frame took 6.6 ms (5.6 to 11.4) against 5.9 (3.8 to 22.7), which decides nothing.
+- The time of a typing frame on a quiet Mac in 5387b288.
+
+## Checked and level
+
+Typing and scrolling on the Mac in 5387b288 against 33e2b039, the version before the 164 repairs of the Mac bug hunt. Under load a typing frame had looked slower, 6.6 ms (5.6 to 11.4) against 5.9 (3.8 to 22.7). The instructions, which the load hardly changes, show the same work. Millions of instructions in `testOpeningScrollingAndTypingInALongNote`, Release, medians of three passages, one run of each version on 2026-12-24:
+
+| What | 33e2b039 | 5387b288 |
+| --- | --- | --- |
+| Typing in plain text | 3,388 | 3,395 |
+| Typing in a list item | 1,713 | 1,686 |
+| Typing in a callout | 926 | 919 |
+| Scrolling down a long note | 14,305 | 14,496 |
+| Scrolling back up | 10,216 | 10,352 |
