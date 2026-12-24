@@ -6,8 +6,8 @@
  *              entries the slash commands list, drawn from the same entries.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -363,7 +363,7 @@ extension EditorContextMenuContent {
     }
 }
 
-private extension EditorContextMenuEntry {
+extension EditorContextMenuEntry {
     @MainActor
     func menuElement() -> UIMenuElement {
         let image = highlightSwatch?.swatchImage ?? swatchHex.flatMap(ColorSwatch.uiImage(hex:)) ?? systemImage.flatMap { name in UIImage(systemName: name) }
@@ -426,7 +426,7 @@ extension NSMenu {
         }
     }
 
-    private static func menuItems(for entries: [EditorContextMenuEntry]) -> [NSMenuItem] {
+    static func menuItems(for entries: [EditorContextMenuEntry]) -> [NSMenuItem] {
         var items: [NSMenuItem] = []
         for entry in entries {
             if case .group(let groupEntries) = entry.content {

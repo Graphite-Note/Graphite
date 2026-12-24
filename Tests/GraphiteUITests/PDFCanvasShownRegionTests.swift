@@ -6,8 +6,8 @@
  *              while it fits its bound of pixels and otherwise the part around what is on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import XCTest
 import CoreGraphics
@@ -69,6 +69,41 @@ final class PDFCanvasShownRegionTests: XCTestCase {
         let tight = PDFCanvasShownRegion.region(pageSize: fourA, visibleRegion: CGRect(x: 0, y: 0, width: 300, height: 400), currentRegion: nil,
                                                 scale: 8, screenScale: 2, pixelBudget: 1_000_000)
         XCTAssertTrue(tight.contains(CGRect(x: 0, y: 0, width: 300, height: 400)), "What is on screen is drawn even over the bound")
+    }
+
+    /// HUNT-1247. A web page saved as one sheet, across an iPhone: 7 megapixels fewer than the bound, and 24,000 pixels long.
+    func testALongPageIsDrawnInPartsNoLongerThanTheGraphicsProcessorDraws() {
+        let long = CGSize(width: 300, height: 6_000)
+        let sideLimit = PDFCanvasShownRegion.maximumCanvasSidePixelCount
+        let scale: CGFloat = 1.34, screenScale: CGFloat = 3
+        XCTAssertLessThan(long.width * long.height * scale * scale * 9, PDFCanvasShownRegion.maximumCanvasPixelCount, "Within the bound of pixels")
+        var current: CGRect?
+        for top in stride(from: CGFloat(0), through: 5_400, by: 150) {
+            let visible = CGRect(x: 0, y: top, width: 300, height: 600)
+            let region = PDFCanvasShownRegion.region(pageSize: long, visibleRegion: visible, currentRegion: current, scale: scale, screenScale: screenScale,
+                                                     pixelBudget: PDFCanvasShownRegion.maximumCanvasPixelCount)
+            XCTAssertLessThanOrEqual(region.height * scale * screenScale, sideLimit, "At \(top)")
+            XCTAssertEqual(region.width, long.width, "The page's whole width")
+            XCTAssertTrue(region.contains(visible), "What is on screen is drawn at \(top)")
+            XCTAssertTrue(CGRect(origin: .zero, size: long).contains(region), "Within the page at \(top)")
+            current = region
+        }
+        let wide = PDFCanvasShownRegion.region(pageSize: CGSize(width: 6_000, height: 300), visibleRegion: CGRect(x: 2_000, y: 0, width: 300, height: 300),
+                                               currentRegion: nil, scale: scale, screenScale: screenScale, pixelBudget: PDFCanvasShownRegion.maximumCanvasPixelCount)
+        XCTAssertLessThanOrEqual(wide.width * scale * screenScale, sideLimit, "A wide page likewise")
+        XCTAssertEqual(wide.height, 300)
+    }
+
+    /// A4 on an iPhone at 3.27 times is 8,260 pixels high, which the simulator refused.
+    func testAnA4PageZoomedInOnAnIPhoneStaysUnderTheLimitOfASide() {
+        for zoom in stride(from: CGFloat(3), through: 8, by: 0.25) {
+            let visible = CGRect(x: 100, y: 200, width: 402 / zoom, height: 874 / zoom)
+            let region = PDFCanvasShownRegion.region(pageSize: fourA, visibleRegion: visible, currentRegion: nil, scale: zoom, screenScale: 3,
+                                                     pixelBudget: PDFCanvasShownRegion.maximumCanvasPixelCount)
+            XCTAssertLessThanOrEqual(max(region.width, region.height) * zoom * 3, PDFCanvasShownRegion.maximumCanvasSidePixelCount, "At \(zoom)")
+            XCTAssertLessThanOrEqual(region.width * region.height * zoom * zoom * 9, PDFCanvasShownRegion.maximumCanvasPixelCount * 1.01, "At \(zoom)")
+            XCTAssertTrue(region.contains(visible), "At \(zoom)")
+        }
     }
 
     func testAPageNotYetOnScreenIsDrawnFromItsTop() {

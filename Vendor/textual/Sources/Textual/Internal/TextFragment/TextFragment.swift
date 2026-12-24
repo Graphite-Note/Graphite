@@ -50,16 +50,18 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       environment: textEnvironment
     )
     let attachments = content.attachments()
-    textBuilder.text
+    let text = textBuilder.text
+    let mark = TextFragmentMark(builder: textBuilder, buildCount: textBuilder.buildCount)
+    text
       .customAttribute(TextFragmentAttribute())
       .modifier(TextFragmentAttachmentSizing(isNeeded: !attachments.isEmpty, builderHolder: builderHolder,
                                  attachmentContainerWidth: attachmentContainerWidth, textEnvironment: textEnvironment))
       // Graphite patch: each overlay reads the text's layout only where the text has what it
       // draws or takes, so a plain line of text makes none of their geometry readers.
-      .modifier(RoundedRunBackgrounds(isNeeded: content.runs.contains { run in run[RoundedRunBackgroundAttribute.self] != nil }))
+      .modifier(RoundedRunBackgrounds(isNeeded: content.runs.contains { run in run[RoundedRunBackgroundAttribute.self] != nil }, mark: mark))
       .modifier(TextSelectionBackground())
-      .modifier(AttachmentOverlay(attachments: attachments))
-      .modifier(TextLinkInteraction(isNeeded: content.runs.contains { run in run.link != nil } || attachments.contains(where: \.hasLinks)))
+      .modifier(AttachmentOverlay(attachments: attachments, mark: mark))
+      .modifier(TextLinkInteraction(isNeeded: content.runs.contains { run in run.link != nil } || attachments.contains(where: \.hasLinks), mark: mark))
   }
 }
 

@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.168
+ * Version: 0.169
  * Date: 24/12/2026
  */
 
@@ -58,8 +58,8 @@ final class WorkspaceModel {
     @ObservationIgnored var folderListingsAfterSaves = FolderListingsAfterSaves()
     /// The file another app opened last, being shown or imported: the next one waits for it (`importOpenedFile`).
     @ObservationIgnored var lastOpenedFile: Task<Void, Never>?
-    /// Another app changed what cannot be named, and the next scan says whether it shows.
-    @ObservationIgnored var isRefreshWaitingForScan = false
+    /// What waits for a scan to say whether something another app reported without naming it did change.
+    @ObservationIgnored var scanFollowUp = WorkspaceScanFollowUp()
     @ObservationIgnored var timeLeftFront: Duration?
     /// The vault's settings files when they were last read.
     @ObservationIgnored var settingsFilesRevisionAtLastReading: [String: SettingsFileStamp]?
@@ -885,7 +885,7 @@ final class WorkspaceModel {
         vaultShownAtFirst = nil
         rootEntries = []; hasListedRoot = false; folderListingVersions = [:]; folderListingsAfterSaves.forgetAll()
         rootListingNumber += 1; rootListingInFlight = nil; rootDateAtLastListing = nil; settingsFilesRevisionAtLastReading = nil
-        isRefreshWaitingForScan = false
+        scanFollowUp = WorkspaceScanFollowUp()
         reportedSettingsProblems = [:]
         forgetSettingsOfVaultBeingLeft()
         calloutFolds.forgetEveryNote()
@@ -1150,7 +1150,7 @@ final class WorkspaceModel {
             describeIndex(fileCount: report.discoveredFiles)
             // Everything keyed on the index runs again for this, so a scan that found the
             // vault as the index has it changes nothing shown.
-            if report.changedAnything { await indexScanFoundChanges() }
+            if report.changedAnything { await indexScanFoundChanges(isAnotherScanQueued: isAnotherScanQueued) }
             isIndexing = isAnotherScanQueued
             if !isAnotherScanQueued { startReadingNotesInTheCloud() }
             indexingProgress = nil

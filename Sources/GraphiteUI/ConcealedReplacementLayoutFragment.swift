@@ -6,8 +6,8 @@
  *              inline formulas, and the pictures of an image line shown among its text.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.10
- * Date: 12/11/2026
+ * Version: 0.12
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -37,46 +37,27 @@ private extension NSBezierPath {
 /// embed's source, `LivePreviewInlinePictures`) over the invisible markup they stand for. The
 /// note's text is never changed, so saving and undo stay exact. Both editors install it.
 final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
-    /// Whether the paragraph holds inline math. TextKit makes a new element and fragment
-    /// when the paragraph's attributes change, so this is decided once, when it is made.
-    private let containsInlineMath: Bool
-    /// A theme's text before the heading, drawn in the left margin, which the surface must reach.
-    private let headingPrefixWidth: CGFloat
-    /// What the paragraph has besides its text, decided once, when it is made: most
-    /// paragraphs have nothing, and drawing them set up two drawing contexts and a surface
-    /// as wide as the column for nothing, on every paragraph scrolled into view.
-    private let drawsBehindText: Bool
-    private let drawsOverText: Bool
-    /// A theme's quote or heading background or underline, which spans the column.
-    private let reachesAcrossColumn: Bool
-    /// A quoted paragraph, whose bars reach into the spacing above and below it.
-    private let containsQuoteBar: Bool
-    /// The paragraph's slice of a code block's box, when it is a line of a fenced code
-    /// block. Each line of a block is a paragraph, so its first character says.
-    private let codeBlockDecoration: CodeBlockLineDecoration?
-
-    /// What a paragraph needs drawn besides its text, found from its attributes.
+    /// What a paragraph needs drawn besides its text, found from its attributes. Most paragraphs need nothing, and drawing
+    /// them set up two drawing contexts and a surface as wide as the column for nothing, on every paragraph scrolled into view.
     private struct DrawingNeeds {
         var containsInlineMath = false
+        /// A theme's text before the heading, drawn in the left margin, which the surface must reach.
         var headingPrefixWidth: CGFloat = 0
         var drawsBehindText = false
         var drawsOverText = false
+        /// A theme's quote or heading background or underline, which spans the column.
         var reachesAcrossColumn = false
+        /// A quoted paragraph, whose bars reach into the spacing above and below it.
         var containsQuoteBar = false
+        /// The paragraph's slice of a code block's box, when it is a line of a fenced code block. Each line of a block is
+        /// a paragraph, so its first character says.
         var codeBlockDecoration: CodeBlockLineDecoration?
     }
 
-    override init(textElement: NSTextElement, range rangeInElement: NSTextRange?) {
-        let needs = (textElement as? NSTextParagraph).map { paragraph in Self.drawingNeeds(of: paragraph.attributedString) } ?? DrawingNeeds()
-        containsInlineMath = needs.containsInlineMath
-        headingPrefixWidth = needs.headingPrefixWidth
-        codeBlockDecoration = needs.codeBlockDecoration
-        drawsBehindText = needs.drawsBehindText || needs.codeBlockDecoration != nil
-        drawsOverText = needs.drawsOverText
-        reachesAcrossColumn = needs.reachesAcrossColumn
-        containsQuoteBar = needs.containsQuoteBar
-        super.init(textElement: textElement, range: rangeInElement)
-    }
+    /// Found once, when the paragraph is first drawn or asked how far its drawing reaches: TextKit makes a new element and
+    /// fragment when the paragraph's attributes change. Not when the fragment is made, since TextKit makes one for every
+    /// paragraph above the screen at the first key after the whole note was restyled, and draws none of them.
+    private lazy var needs = (textElement as? NSTextParagraph).map { paragraph in Self.drawingNeeds(of: paragraph.attributedString) } ?? DrawingNeeds()
 
     private static func drawingNeeds(of attributedString: NSAttributedString) -> DrawingNeeds {
         var needs = DrawingNeeds()
@@ -98,6 +79,7 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
         }
         if attributedString.length > 0 {
             needs.codeBlockDecoration = attributedString.attribute(ConcealedReplacement.codeBlockKey, at: 0, effectiveRange: nil) as? CodeBlockLineDecoration
+            if needs.codeBlockDecoration != nil { needs.drawsBehindText = true }
         }
         attributedString.enumerateAttribute(ConcealedReplacement.headingOrnamentKey, in: wholeString) { value, range, stop in
             guard let ornament = value as? ThemedHeadingOrnament, let prefix = ornament.prefix else { return }
@@ -106,17 +88,6 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
             stop.pointee = true
         }
         return needs
-    }
-
-    required init?(coder: NSCoder) {
-        containsInlineMath = false
-        headingPrefixWidth = 0
-        codeBlockDecoration = nil
-        drawsBehindText = true
-        drawsOverText = true
-        reachesAcrossColumn = true
-        containsQuoteBar = true
-        super.init(coder: coder)
     }
 
     /// A heading's prefix is set smaller than the heading, as themes set level markers.
@@ -153,19 +124,19 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
     /// than the `[ ]` it covers, so every paragraph keeps a narrow margin at the sides; only
     /// paragraphs with formulas get the taller surface, which is more memory to back.
     override var renderingSurfaceBounds: CGRect {
-        var bounds = super.renderingSurfaceBounds.insetBy(dx: -2, dy: containsInlineMath ? -12 : 0)
+        var bounds = super.renderingSurfaceBounds.insetBy(dx: -2, dy: needs.containsInlineMath ? -12 : 0)
         // A theme's heading background and underline reach across the column, and its prefix into the margin.
-        if headingPrefixWidth > 0 { bounds.origin.x -= headingPrefixWidth; bounds.size.width += headingPrefixWidth }
-        if reachesAcrossColumn { bounds.size.width = max(bounds.width, columnWidth + 4) }
+        if needs.headingPrefixWidth > 0 { bounds.origin.x -= needs.headingPrefixWidth; bounds.size.width += needs.headingPrefixWidth }
+        if needs.reachesAcrossColumn { bounds.size.width = max(bounds.width, columnWidth + 4) }
         // A quote's bars run through the spacing above and below its lines.
-        if containsQuoteBar {
+        if needs.containsQuoteBar {
             let bottom = max(bounds.maxY, layoutFragmentFrame.height)
             bounds.origin.y = min(bounds.minY, 0)
             bounds.size.height = bottom - bounds.minY
         }
         // A code block's box fills the whole line, from the column's left edge, the space
         // between its lines included.
-        if codeBlockDecoration != nil {
+        if needs.codeBlockDecoration != nil {
             bounds = bounds.union(CGRect(x: -indentationFromColumn, y: 0, width: columnWidth + indentationFromColumn, height: layoutFragmentFrame.height + 1))
         }
         return bounds
@@ -187,9 +158,9 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
-        if drawsBehindText { Self.drawing(in: context) { drawThemeShapesBehindText(at: point) } }
+        if needs.drawsBehindText { Self.drawing(in: context) { drawThemeShapesBehindText(at: point) } }
         super.draw(at: point, in: context)
-        if drawsOverText { Self.drawing(in: context) { drawReplacementsOverText(at: point) } }
+        if needs.drawsOverText { Self.drawing(in: context) { drawReplacementsOverText(at: point) } }
     }
 
     private func drawReplacementsOverText(at point: CGPoint) {
@@ -297,7 +268,7 @@ final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
     /// Rounded backgrounds behind tag pills and highlights, quote boxes, and heading
     /// backgrounds, under the text.
     private func drawThemeShapesBehindText(at point: CGPoint) {
-        if let codeBlockDecoration {
+        if let codeBlockDecoration = needs.codeBlockDecoration {
             CodeBlockBoxDrawing.draw(codeBlockDecoration, at: point, columnWidth: columnWidth, indentationFromColumn: indentationFromColumn,
                                      height: layoutFragmentFrame.height, firstLine: textLineFragments.first)
         }
@@ -472,12 +443,7 @@ enum InlineMathImageCache {
         color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         let key = "\(layout.fontSize)|\(scale)|\(red),\(green),\(blue),\(alpha)|\(layout.latex)" as NSString
         if let image = imagesByKey.object(forKey: key) { return image }
-        #if canImport(UIKit)
-        let formulaColor = Color(uiColor: color)
-        #else
-        let formulaColor = Color(nsColor: color)
-        #endif
-        guard let image = InlineMathRendering.image(for: layout.latex, fontSize: layout.fontSize, color: formulaColor, scale: scale) else { return nil }
+        guard let image = InlineMathRendering.image(for: layout.latex, fontSize: layout.fontSize, color: color.cgColor, scale: scale) else { return nil }
         imagesByKey.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
         return image
     }

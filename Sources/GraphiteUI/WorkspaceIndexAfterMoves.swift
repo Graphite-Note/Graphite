@@ -6,8 +6,8 @@
  *              open notes that show one of the files are drawn again.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -36,7 +36,7 @@ extension WorkspaceModel {
     func refreshIndexAfterFileChanges(_ paths: [VaultPath]) {
         let uniquePaths = Array(Set(paths))
         guard uniquePaths.count <= Self.maximumIncrementalRefreshCount || isIndexing else {
-            isRefreshWaitingForScan = true // Open notes that show one of the files are drawn again once it is found gone.
+            scanFollowUp.isRefreshWaiting = true // Open notes that show one of the files are drawn again once it is found gone.
             startIndexing()
             return
         }
@@ -45,7 +45,7 @@ extension WorkspaceModel {
             await refreshIndexAndRecordChange(for: uniquePaths)
             // An open note went on showing a picture that was deleted.
             guard self.store === store else { return }
-            await redrawWhatTheChangesShow(files: uniquePaths, folders: [])
+            await redrawWhatTheChangesShow(uniquePaths)
         }
     }
 
@@ -58,7 +58,7 @@ extension WorkspaceModel {
         Task {
             await indexRefresh?.value
             guard self.store === store else { return }
-            if files.count > Self.maximumIncrementalRefreshCount { drawingVersion += 1 } else { await redrawWhatTheChangesShow(files: files, folders: []) }
+            if files.count > Self.maximumIncrementalRefreshCount { drawingVersion += 1 } else { await redrawWhatTheChangesShow(files) }
         }
     }
 }

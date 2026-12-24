@@ -27,6 +27,7 @@
       )
       view.linkHoverAction = context.environment.textLinkHoverAction
       view.linkInteractions = context.environment.textLinkInteractions
+      view.selectionMenu = context.environment.textSelectionMenu
       view.copiedLinkResolver = context.environment.textCopiedLinkResolver
       return view
     }
@@ -37,6 +38,7 @@
       nsView.openURL = context.environment.openURL
       nsView.linkHoverAction = context.environment.textLinkHoverAction
       nsView.linkInteractions = context.environment.textLinkInteractions
+      nsView.selectionMenu = context.environment.textSelectionMenu
       nsView.copiedLinkResolver = context.environment.textCopiedLinkResolver
     }
   }

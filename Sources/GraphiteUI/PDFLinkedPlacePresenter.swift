@@ -6,8 +6,8 @@
  *              moment, as a search hit opened in a note is marked, once the PDF's view has its size.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import GraphiteApple
@@ -140,13 +140,11 @@ final class PDFLinkedPlacePresenter {
     /// Moves the pages without changing the zoom. A finger already on them wins.
     private func scroll(_ view: GraphitePlatformPDFView, showing frame: CGRect, on page: PDFPage, roomAbove: CGFloat) {
         guard let scrollView = view.pagesScrollView, !view.isMovedByPerson else { return }
-        let visibleFrame = Self.visibleFrame(of: view), insets = scrollView.adjustedContentInset
+        let visibleFrame = Self.visibleFrame(of: view)
         var offset = scrollView.contentOffset
         offset.x += sidewaysDistance(to: frame, in: visibleFrame)
         offset.y += frame.minY - visibleFrame.minY - roomAbove
-        offset.x = min(max(offset.x, -insets.left), max(-insets.left, scrollView.contentSize.width - scrollView.bounds.width + insets.right))
-        offset.y = min(max(offset.y, -insets.top), max(-insets.top, scrollView.contentSize.height - scrollView.bounds.height + insets.bottom))
-        scrollView.setContentOffset(offset, animated: false)
+        scrollView.setContentOffset(scrollView.reachableOffset(offset), animated: false)
     }
     #else
     private static func visibleFrame(of view: GraphitePlatformPDFView) -> CGRect { view.bounds }

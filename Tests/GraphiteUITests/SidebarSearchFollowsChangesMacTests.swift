@@ -108,7 +108,7 @@ final class SidebarSearchFollowsChangesMacTests: XCTestCase {
         await workspace.search()
         XCTAssertEqual(workspace.searchedIndexVersion, workspace.indexVersion)
 
-        await workspace.indexScanFoundChanges()
+        await workspace.indexScanFoundChanges(isAnotherScanQueued: false)
         XCTAssertEqual(workspace.searchedIndexVersion, workspace.indexVersion)
         try "flour and yeast".write(to: vault.appendingPathComponent("Bread.md"), atomically: true, encoding: .utf8)
         await workspace.refreshIndexAndRecordChange(for: [try VaultPath("Bread.md")])

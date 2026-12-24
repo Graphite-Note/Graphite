@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.38
- * Date: 23/12/2026
+ * Version: 0.39
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -191,6 +191,8 @@ final class MarkdownSession {
     /// The last reading-view build of this note, so switching from editing back to reading shows it at once.
     @ObservationIgnored let readingBlocksCache = ReadingBlocksCache()
     @ObservationIgnored let readingPosition = ReadingPosition()
+    /// The colour the reading view's Highlight writes: the one chosen last there, nil for the theme's own.
+    @ObservationIgnored var readingHighlightColor: HighlightColor?
     /// Whether the note's editor can undo or redo. It follows the text view's own history
     /// while an editor shows the note, and nothing otherwise.
     @ObservationIgnored let undoAvailability = UndoAvailability()

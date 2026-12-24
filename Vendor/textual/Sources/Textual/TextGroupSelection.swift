@@ -9,7 +9,7 @@ import SwiftUI
 // them then selects them all, those not made yet too, and a copy asks the host for the whole text. The texts of a group
 // share one `TextSelectionCoordinator`, so a new selection in one of them ends any other.
 //
-// iOS offers no Select All for these texts (`UITextInteractionView`), so there the modifiers do nothing.
+// iOS offers no Select All for these texts (`UITextInteractionView`): there they only share the coordinator.
 
 /// What a copy puts on the pasteboard.
 public struct CopiedText: Hashable, Sendable {
@@ -40,6 +40,8 @@ extension TextualNamespace where Base: View {
   @MainActor public func selectsAllTexts(copying: @escaping @MainActor () async -> CopiedText) -> some View {
     #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit) && !targetEnvironment(macCatalyst)
       base.modifier(TextGroupSelection(copying: copying))
+    #elseif TEXTUAL_ENABLE_TEXT_SELECTION
+      base.modifier(SharedTextSelection())
     #else
       base
     #endif
@@ -66,6 +68,15 @@ extension TextualNamespace where Base: View {
 }
 
 #if TEXTUAL_ENABLE_TEXT_SELECTION
+  /// Gives the texts of a view one coordinator, so a selection in one of them ends any other.
+  private struct SharedTextSelection: ViewModifier {
+    @State private var coordinator = TextSelectionCoordinator()
+
+    func body(content: Content) -> some View {
+      content.environment(\.textGroupCoordinator, coordinator)
+    }
+  }
+
   extension EnvironmentValues {
     /// The coordinator of the group of texts a view is in; nil gives each text one of its own.
     @Entry var textGroupCoordinator: TextSelectionCoordinator? = nil

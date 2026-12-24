@@ -5,7 +5,7 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 24/12/2026
  */
 
@@ -403,6 +403,27 @@ final class WorkspaceListingWorkTests: XCTestCase {
         XCTAssertEqual(store.directoryListingCount, listingsBefore)
         XCTAssertEqual(workspace.folderListingVersions[try VaultPath("Synced")], 1)
         XCTAssertEqual(workspace.folderListingVersions[.root], 1, "Its entry in the folder above may be new.")
+    }
+
+    /// A sync, or a copy that changes no file, reports folders again and again. Each report rebuilt every open document and
+    /// drew all its pictures again.
+    func testAFolderReportedRebuildsOpenDocumentsOnlyOnceItsScanFindsAChange() async throws {
+        let (workspace, vault, _) = try await opened(files: ["Open.md": "![[Picture.png]]", "Synced/Old.md": "text"])
+        await workspace.open(try VaultPath("Open.md"))
+        func reportTheFolder() async throws {
+            await workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: [vault.appendingPathComponent("Synced")], root: vault, maximumFileCount: 200))
+            try await waitUntil { !workspace.isIndexing }
+        }
+        // What the vault's first scan found came before any report.
+        try await reportTheFolder()
+        let versionBefore = workspace.drawingVersion
+
+        for _ in 0..<3 { try await reportTheFolder() }
+        XCTAssertEqual(workspace.drawingVersion, versionBefore, "Was three rebuilds of the open documents.")
+
+        try Data("not really a picture".utf8).write(to: vault.appendingPathComponent("Synced/Picture.png"))
+        try await reportTheFolder()
+        try await waitUntil { workspace.drawingVersion == versionBefore + 1 }
     }
 
     private func reportOnlyTheVaultFolder(_ workspace: WorkspaceModel, vault: URL) async {

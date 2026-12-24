@@ -5,8 +5,8 @@
  * Description: Canvases in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 21/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -103,6 +103,8 @@ final class CanvasTests: XCTestCase {
             session.file.nodes.allSatisfy { node in CGRect(origin: .zero, size: session.viewSize).contains(session.viewport.viewFrame(forBoardFrame: node.frame)) }
         }
         XCTAssertLessThanOrEqual(session.viewport.scale, 1)
+        // The cards show their content a few a frame.
+        try await waitUntil { session.detailedNodes.count == 5 }
         XCTAssertEqual(Set(session.detailedNodes.map(\.id)), ["1000000000000001", "1000000000000002", "1000000000000003", "1000000000000004", "1000000000000005"])
     }
 
@@ -339,6 +341,8 @@ final class CanvasTests: XCTestCase {
         let controller = try host(workspace)
         _ = try await boardView(in: controller)
         try await waitUntil { session.viewSize.width > 0 }
+        // A phone opens a board this large at a size to read it at.
+        session.zoomToFit(animated: false)
         XCTAssertTrue(session.detailedNodes.isEmpty, "Zoomed out to show all 5,000 cards, they are drawn as shapes.")
         attachScreenshot(named: "5,000 cards zoomed out")
 

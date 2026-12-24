@@ -6,7 +6,7 @@
  *              duplicating, copying and deleting what is selected; and page shapes with the lasso and the object eraser.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
+ * Version: 0.24
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -350,7 +350,9 @@ final class InkSelectionTests: XCTestCase {
         pdfView.autoScales = false
         pdfView.scaleFactor = 1.4
         try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 500)
-        pdfView.go(to: CGRect(x: 100, y: page.bounds(for: .cropBox).height - 400, width: 300, height: 200), on: page)
+        // The stroke is 200 points of the screen below the top, clear of the bar an iPhone's page goes under.
+        let aboveTheStroke = 200 / pdfView.scaleFactor
+        pdfView.go(to: CGRect(x: 100, y: page.bounds(for: .cropBox).height - 400, width: 300, height: 100 + aboveTheStroke), on: page)
         try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 300)
         try await SynthesizedStrokes.waitForCanvasToDrawAtTheZoom(of: canvas, in: pdfView)
         canvas.selectsInk = true
@@ -609,6 +611,7 @@ final class InkSelectionTests: XCTestCase {
         try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank)).write(to: location)
         locations.append(location)
         let session = try await PDFSession.open(location)
+        session.isWriting = true // An iPhone opens a PDF for reading, where its pages take no tool.
         let controller = UIHostingController(rootView: AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -1277,7 +1280,8 @@ extension InkSelectionTests {
         let coordinator = try XCTUnwrap((session.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator)
         coordinator.pasteFromPasteboard()
         try await waitUntil { session.pictures(on: page).count == 1 }
-        XCTAssertEqual(try XCTUnwrap(canvas.lassoPictures().first).frame.width, area.width, accuracy: 2)
+        // On whole pixels of a page shown at a fraction of its size, and on whole points: an iPhone's is 182.02.
+        XCTAssertEqual(try XCTUnwrap(canvas.lassoPictures().first).frame.width, area.width, accuracy: 3)
         XCTAssertNil(session.errorMessage)
 
         // A photo copied in another app, as JPEG alone, is pasted the same way.
