@@ -6,7 +6,7 @@
  *              link to a heading of the note goes there.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 24/12/2026
  */
 
@@ -256,6 +256,34 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
             let span = try XCTUnwrap(position.shownSpans().first { span in span.location == 20 })
             XCTAssertEqual(span.top + (try XCTUnwrap(span.firstBaseline)), 64.25, accuracy: 0.01, "The text's own line, attempt \(attempt)")
         }
+    }
+
+    /// With Reduce Motion a jump to the next heading and back shows the first heading at the very place it had. The stack
+    /// had let its row go and kept the view, whose unchanged frame is reported no second time: the note's place was the
+    /// paragraph under the heading (HUNT-1191).
+    func testABlockLetGoAndShownAgainWithoutAReportIsWhereItWas() {
+        let position = ReadingPosition()
+        position.blockLocations = [("first", 0), ("heading", 100), ("text", 120)].map { identifier, noteOffset in
+            ReadingBlockLocation(blockIdentifier: identifier, noteOffset: noteOffset, lineNoteOffsets: [])
+        }
+        position.shownVerticalOffset = 900
+        let heading = CGRect(x: 0, y: 0, width: 300, height: 40), text = CGRect(x: 0, y: 40, width: 300, height: 80)
+        position.record(heading, roomAbove: 12, ofBlock: "heading")
+        position.record(text, ofBlock: "text")
+        XCTAssertEqual(position.topLocation(), 100)
+
+        position.forget("heading")
+        XCTAssertNil(position.frame(ofBlock: "heading"), "A block let go is not on screen.")
+        position.takeBack("heading")
+        XCTAssertEqual(position.frame(ofBlock: "heading"), heading)
+        XCTAssertEqual(position.topLocation(), 100)
+        XCTAssertEqual(position.shownSpans().first { span in span.location == 100 }?.top, 12, "Its text, below the room above it.")
+
+        // Its own report wins, whether it comes before or after the block is said to be shown again.
+        position.forget("heading")
+        position.record(text, ofBlock: "heading")
+        position.takeBack("heading")
+        XCTAssertEqual(position.frame(ofBlock: "heading"), text)
     }
 
     /// As a picture took its height above the text, the view scrolled from 2,721 back to 2,708, and the last offset was
