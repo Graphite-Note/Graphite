@@ -205,7 +205,7 @@ Formulas broken into lines: accents are drawn by `makeAccent` there too (their s
 
 Where the lines stand: a line is moved clear of everything above it when it has ended (`moveEndedLineClearOfPreviousLines`, in place of `adjustPositionToAvoidOverlap`, which moved nested lists twice and knew only some displays), and the next baseline is the line's descent, 0.2 em and 0.75 em below it, where the line's whole ascent was counted as well. Large operators, `\underline` and `\overline` go to the next line when they do not fit, and scripts count in the width of what carries them. A `\left … \right` pair that fits a line of its own is not broken, and one that does not leaves an em and a half for its delimiters and has its lines around the axis, as an array has (they hung below it in delimiters twice too tall). A line that holds only a space is empty (`currentLineHoldsAnything`): a narrow `cases` had an empty line above its rows.
 
-Still refused: `\lmoustache`, `\rmoustache`. Latin Modern Math has no glyph for either, and the font's tables no pieces to build one of.
+Latin Modern Math has no glyph for `\lmoustache` and `\rmoustache`; patch 31 builds them.
 
 Regression tests: `FormulasDrawnAsMathJaxTests`, `LaTeXCompatibilityTests.testOperatorNamesAreLeftForTheTypesetter`, `testCommandsKnownUnderAnotherNameAreRenamed`.
 
@@ -236,3 +236,9 @@ Regression test: `AppProjectTextualPatchTests.testAFormulaDrawnOnTheProcessorIsT
 ## 30. A formula's outline for a host that draws several as one shape
 
 `Sources/SwiftUIMath/Math+Outline.swift` (new): `Math.outline(of:font:style:)` (`@_spi(Textual)`) gives the outline `Math` fills for a formula at its natural size, all in one color, and `outlineThickening(of:)` the line it strokes around it on the Mac. Textual draws a text's inline formulas with them (its patch 61).
+
+## 31. `\lmoustache` and `\rmoustache`
+
+`Internal/Display/Typesetter+Moustaches.swift` (new), `Internal/Display/Typesetter.swift` (`findGlyphForBoundary`), `Internal/Syntax/AtomFactory.swift`. The font has no glyph for either and MathJax has both. Each is built as TeX's own fonts build it: the lower hook of one brace, the straight piece that lengthens braces, and the upper hook of the other brace, joined by `constructGlyphWithParts` as a tall brace is. They grow with `\left`, `\right`, `\middle` and `\big` to `\Bigg`. The hooks are made for the tallest braces, so a moustache shorter than the two hooks together takes them from a smaller size of the font, and its line is thinner. Without one of those commands it is one em tall, and an opening or a closing bracket. `⎰` and `⎱` are read as the commands.
+
+Regression tests: `FormulasDrawnAsMathJaxTests.testMoustachesGrowAsOtherDelimitersDo`, `testAMoustacheHasTheUpperHookOfOneBraceAndTheLowerOfTheOther`.

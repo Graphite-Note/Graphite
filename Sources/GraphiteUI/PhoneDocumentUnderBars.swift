@@ -6,7 +6,7 @@
  *              reading view's scroll view does, so the space a hidden bottom bar leaves shows the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -67,18 +67,22 @@ import UIKit
 
 /// Lets a document hosted from UIKit run under the phone's bars and tells it, through the environment, the heights the
 /// bars cover. Elsewhere it changes nothing.
+///
+/// The heights are read in the layout that places the document, never kept: as iPhone Duo opens they pass through zero, and a
+/// copy taken with `onGeometryChange` stayed at that zero. The note then began under the sidebar button and could not be
+/// pulled clear of it (seen in the simulator, iOS 27.2, 2026-12-24).
 private struct RunningUnderPhoneBars: ViewModifier {
     let edges: Edge.Set
-    @State private var coveredInsets = EdgeInsets()
 
     /// One chain whatever the edges, so nothing here can make the editor again.
     func body(content: Content) -> some View {
-        content
-            .environment(\.phoneBarsCoveredInsets, edges.isEmpty ? EdgeInsets() : coveredInsets)
-            // Under the keyboard too: a view that ended above it took its smaller height at once, before the keyboard had
-            // risen, and the text below was blank until it covered that part.
-            .ignoresSafeArea(.all, edges: edges)
-            .onGeometryChange(for: EdgeInsets.self) { geometry in geometry.safeAreaInsets } action: { insets in coveredInsets = insets }
+        GeometryReader { geometry in
+            content
+                .environment(\.phoneBarsCoveredInsets, edges.isEmpty ? EdgeInsets() : geometry.safeAreaInsets)
+                // Under the keyboard too: a view that ended above it took its smaller height at once, before the keyboard had
+                // risen, and the text below was blank until it covered that part.
+                .ignoresSafeArea(.all, edges: edges)
+        }
     }
 }
 

@@ -7,8 +7,8 @@
  *              over a page are refused with the reason in the banner.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/11/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -114,6 +114,8 @@ final class PDFPictureDropInteraction: NSObject, UIDropInteractionDelegate {
     // MARK: UIDropInteractionDelegate
 
     func dropInteraction(_ interaction: UIDropInteraction, canHandle dropSession: any UIDropSession) -> Bool {
+        // An area dragged out of these pages is on its way to a note.
+        if DraggedPDFPlace.places(in: dropSession).contains(where: { dragged in dragged.sourceView === pdfView }) { return false }
         let providers = dropSession.items.map(\.itemProvider)
         return takesDrop(of: providers) || isRefusedWithReason(providers)
     }

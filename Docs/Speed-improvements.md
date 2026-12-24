@@ -1,0 +1,109 @@
+# Speed improvements
+
+What got faster or lighter since 2026-12-21, with the figures from before and after. Each row was measured in the work it links to, where the method, the load of the Mac and every other figure are. The README's speed section shows a few of these rows.
+
+A change that makes Graphite faster or lighter adds its row here in the commit that ticks its item, once it is on `main`. The README is changed with it when the change moves a figure the README shows.
+
+Last updated: 2026-12-24, for main 5387b288. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
+
+How to read the figures:
+
+- Before and after ran in turns on the same Mac, mostly with other builds running, so the differences hold better than the times themselves. Two figures joined by "and" are two runs, a range is all of them.
+- The iPhone and iPad figures come from simulators on that Mac, not from devices.
+- The vaults are made up: 1,400 notes with 31,400 pictures for the apps, 8,000 to 100,000 notes for the index.
+
+## iPhone and iPad
+
+| What | Before | Now |
+| --- | --- | --- |
+| Starting Graphite until the last note is there, iPhone ([section 5](Snappiness-iPhone-and-iPad-todo.md)) | 1,607 ms | 1,236 ms |
+| The same, iPad | 2,092 ms | 1,670 ms |
+| Opening a short note until everything rests, iPhone ([section 1](Snappiness-iPhone-and-iPad-todo.md)) | 867 to 1,043 ms | 311 to 342 ms |
+| Scrolling tables in the reading view, main thread per frame, iPhone ([section 3](Snappiness-iPhone-and-iPad-todo.md)) | 13.6 to 19.2 ms | 2.2 to 2.5 ms |
+| The same, iPad | 16.9 to 20.2 ms | 2.4 to 2.5 ms |
+| Scrolling a long note in the reading view, iPhone and iPad | 6.1 to 7.8 ms | 2.1 to 2.7 ms |
+| Scrolling text with links, tags and code, iPhone and iPad ([section 9](Snappiness-iPhone-and-iPad-todo.md)) | 13.8 to 19.7 ms | 3.4 to 4.4 ms |
+| Scrolling a note full of formulas, iPhone and iPad ([section 10](Snappiness-iPhone-and-iPad-todo.md)) | 9.4 to 15.6 ms | 3.0 to 5.7 ms |
+| First letter in the Files filter over 30,000 files, longest wait, iPhone ([section 7](Snappiness-iPhone-and-iPad-todo.md)) | 1,522 ms | 200 ms |
+| The same, iPad | 1,801 ms | 304 ms |
+| Zooming a canvas of 60 text cards, longest stop, iPhone ([section 8](Snappiness-iPhone-and-iPad-todo.md)) | 267 and 283 ms | 50 and 50 ms |
+| The same, iPad | 567 and 617 ms | 83 and 117 ms |
+| A key at the end of a long note with accents, iPad ([section 4](Vault-index-speed-todo.md)) | 51 to 76 ms | 9 to 13 ms |
+| A key in a long note scrolled through to its end and back, iPad ([section 7](Vault-index-speed-todo.md)) | 14.6 ms | 5.9 ms |
+
+The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
+
+## Mac
+
+| What | Before | Now |
+| --- | --- | --- |
+| The first window, with a vault and a note open ([section 5](Snappiness-iPhone-and-iPad-todo.md)) | 499 ms | 460 ms |
+| From the first window to the last note, first launch ([section 1](Snappiness-Mac-todo.md)) | 701 ms | 536 ms |
+| Opening a PDF ([section 5](Snappiness-Mac-todo.md)) | 257 ms | 112 ms |
+| Opening a canvas | 163 ms | 107 ms |
+| Opening a note with formulas | 118 ms | 91 ms |
+| Opening a split ([section 2](Snappiness-Mac-todo.md)) | 142 ms | 99 ms |
+| Closing a split | 186 ms | 122 ms |
+| Laying out the first key after a switch of the view, 5,000 lines ([section 7](Vault-index-speed-todo.md)) | 33 to 39 ms | 16 to 18 ms |
+| Memory at rest, a vault and a note open: menus made after the window ([section 4](Snappiness-Mac-todo.md)) | 104.0 MB | 95.6 MB |
+| The same: formulas without the graphics renderer ([section 6](Snappiness-Mac-todo.md)) | 92.8 MB | 79.5 MB |
+| Highest memory while starting with a note of formulas | 295.0 MB | 83.9 MB |
+| Installed size of the app ([App size](App-size-todo.md)) | 63 MB | 57.8 MB |
+
+## Every device: the index, search and typing
+
+Measured on the Mac. The iPhone and the iPad run the same code.
+
+| What | Before | Now |
+| --- | --- | --- |
+| Reading 8,000 notes for the first time, first step ([section 3](Vault-index-speed-todo.md)) | 9.6 and 10.1 s | 3.1 and 3.3 s |
+| The same, second step, timed on another day's load | 2.9 to 3.3 s | 2.2 to 2.4 s |
+| Search in 100,000 notes, a word no note has ([section 5](Vault-index-speed-todo.md)) | 20.7 ms | 4.0 ms |
+| A phrase few notes have | 29.6 ms | 5.4 ms |
+| `line:` with two words | 34.4 to 34.6 ms | 10.1 to 10.5 ms |
+| A regular expression with a fixed run of letters, such as `/Lecture 9\d+/` | 721 ms | 102 ms |
+| Quick switcher in 100,000 notes, one letter | 29.3 ms | 12.9 ms |
+| Links into a note, 32,000 notes ([section 1](Vault-index-speed-todo.md)) | 17 and 24 ms | 0.2 ms |
+| Every nested tag with its count | 108 and 127 ms | 25 and 27 ms |
+| The graph's links read ([sections 1 and 3](Vault-index-speed-todo.md)) | 1,632 and 2,010 ms | 280 and 330 ms |
+| The graph shown with its tags | 175 to 197 ms | 1 ms |
+| A folder of 32,000 notes sorted by name | 180 ms | 24 ms |
+| A note's 14 bases loaded for the first time ([Bases, section 2](Bases-speed-todo.md)) | 1,471 and 2,406 ms | 781 and 789 ms |
+| A base filtered by a part of the file's name, 32,000 notes | 622 and 642 ms | 8 ms |
+| A letter in a list item with math or code, 112,000 characters, the scan of the note ([section 2](Vault-index-speed-todo.md)) | 5.8 ms | 0.02 ms |
+
+A sync that only marks files, without changing them, no longer has the sidebars, bases and search panels read again ([section 8](Vault-index-speed-todo.md)). The panels of a closed right sidebar no longer read the note at each letter ([section 6](Snappiness-iPhone-and-iPad-todo.md)).
+
+## What got slower with it
+
+- The first frame of a start comes 0.1 to 0.3 seconds later on the iPhone and the iPad in five of six cases. It now holds the vault, where it was an empty window before.
+- Emptying the Files filter after a name that kept few files or none takes 0.08 to 0.17 seconds, before 0.05 to 0.10. How much of that is the Mac's load is not known.
+- On a canvas of text cards more frames come one or two sixtieths of a second late, in place of one long stop.
+- An `OR` search with one word that every note has takes 10.9 ms, before 7.9.
+- A regular expression without a fixed run of letters, such as `/\d+/`, takes as long as before.
+- The Mac app was 53.4 MB on 2026-12-23 and has grown since with what was added.
+
+## Not established
+
+- Any of this on an iPhone or an iPad itself, or in a vault kept in iCloud.
+
+## Checked and level
+
+Typing and scrolling on the Mac in 5387b288 against 33e2b039, the version before the 164 repairs of the Mac bug hunt. Under load a typing frame had looked slower, 6.6 ms (5.6 to 11.4) against 5.9 (3.8 to 22.7). The instructions, which the load hardly changes, show the same work. Millions of instructions in `testOpeningScrollingAndTypingInALongNote`, Release, medians of three passages, one run of each version on 2026-12-24:
+
+| What | 33e2b039 | 5387b288 |
+| --- | --- | --- |
+| Typing in plain text | 3,388 | 3,395 |
+| Typing in a list item | 1,713 | 1,686 |
+| Typing in a callout | 926 | 919 |
+| Scrolling down a long note | 14,305 | 14,496 |
+| Scrolling back up | 10,216 | 10,352 |
+
+Timed on a quiet Mac the same day (load 7 to 14, nine passages of each in turns), the median frame and its range:
+
+| What | 33e2b039 | 5387b288 |
+| --- | --- | --- |
+| Typing in plain text | 3.8 ms (3.2 to 4.4) | 3.6 ms (3.1 to 4.1) |
+| Typing in a list item | 5.2 ms (4.3 to 5.9) | 5.0 ms (4.5 to 5.4) |
+| Typing in a callout | 4.9 ms (4.4 to 5.7) | 5.1 ms (4.2 to 5.7) |
+| Scrolling a long note | 12.1 ms (11.2 to 13.7) | 12.3 ms (11.3 to 13.7) |

@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.173
+ * Version: 0.176
  * Date: 24/12/2026
  */
 
@@ -20,6 +20,9 @@ final class WorkspaceModel {
     /// Beyond this many changed paths, one reconciling scan is cheaper than refreshing each.
     static let maximumIncrementalRefreshCount = 200
 
+    /// Whether the window's width is regular, told by the window (`GraphiteRootView`): a phone offers the other side of a
+    /// split only then (`offersOtherSide`).
+    var isWindowWideEnoughForSplit = false
     var folderAccess: FolderAccess?
     /// The open vault's entry in `vaultLibrary`.
     private(set) var currentVaultIdentifier: UUID? {
@@ -1203,7 +1206,7 @@ final class WorkspaceModel {
         isIndexing = false
     }
 
-    /// The window closed: it stops reading aloud, hearing the vault and what it does again after a while, and lets go of
+    /// The window closed: it stops hearing the vault and what it does again after a while, and lets go of
     /// the vault's index, which closes unless another window has the vault open.
     func windowDidClose() {
         closedDuringVaultOpening = vaultSwitches.isBusy
@@ -2122,6 +2125,7 @@ final class WorkspaceModel {
             refreshIndex(for: [savedPath])
         }
         session.recordedWriting.follower = pdfWritingFollower
+        session.writingGuides.place = writingGuidesPlace(ofPDFAt: vaultPath(for: location))
         return session
     }
 
@@ -2131,7 +2135,9 @@ final class WorkspaceModel {
         EmbeddedPDFSessions.VaultSaving(vaultFolder: store.root, writer: store.writer, openNeighbour: { [weak self] address, pdf in
             guard let self, let path = vaultPath(for: pdf) else { return }
             Task { await self.openNeighbour(at: address, ofPDF: path) }
-        }, writingFollower: pdfWritingFollower) { [weak self] savedLocation in
+        }, writingFollower: pdfWritingFollower, writingGuidesPlace: { [weak self] pdf in
+            self.flatMap { workspace in workspace.writingGuidesPlace(ofPDFAt: workspace.vaultPath(for: pdf)) }
+        }) { [weak self] savedLocation in
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
             embeddedFileChanges.recordSave(of: savedPath)
             filesSavedOutsideEditors([savedPath])

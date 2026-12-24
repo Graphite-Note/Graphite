@@ -7,7 +7,7 @@
  *              EmbeddedPDFViewer.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 24/12/2026
  */
 
@@ -52,6 +52,8 @@ final class EmbeddedPDFSessions {
         /// Opens a file that a page of the PDF at `pdf` links to by `address` (`PDFSectionLinkActions.openNeighbour`).
         let openNeighbour: @MainActor (_ address: String, _ pdf: URL) -> Void
         let writingFollower: PDFWritingFollower
+        /// Where the guides of the PDF at a place are remembered, those its tab shows.
+        let writingGuidesPlace: @MainActor (_ pdf: URL) -> PDFWritingGuides.Place?
         let didSave: @MainActor (URL) -> Void
     }
 
@@ -87,6 +89,7 @@ final class EmbeddedPDFSessions {
                                                 inkCopyTurns: inkCopyTurns)
         session.didSave = saving?.didSave
         session.recordedWriting.follower = saving?.writingFollower
+        session.writingGuides.place = saving?.writingGuidesPlace(location)
         if let saving { session.openNeighbour = { address in saving.openNeighbour(address, location) } }
         return session
     }

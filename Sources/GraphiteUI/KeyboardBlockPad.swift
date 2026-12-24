@@ -7,8 +7,8 @@
  *              pads move a selection's edges; inside a table its row and column commands take the blocks' place.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -223,10 +223,11 @@ final class KeyboardBlockPad: UIView {
 
     /// The grid: four rows of key-sized cells with the rows' gap between them, three cells to a pad, the pads at the
     /// sides and the blocks centred, the whole centred in the page. A short page (a phone turned sideways) makes the
-    /// cells smaller rather than cutting rows.
+    /// cells smaller rather than cutting rows; a page wider than a phone keeps the grid in its middle.
     override func layoutSubviews() {
         super.layoutSubviews()
-        let area = bounds.insetBy(dx: KeyboardPanelMetrics.sideInset, dy: 2)
+        let margin = max(0, bounds.width - KeyboardPanelArrangement.widestPageAlone) / 2
+        let area = bounds.insetBy(dx: margin + KeyboardPanelMetrics.sideInset, dy: 2)
         guard area.width > 0, area.height > 0 else { return }
         let gap = min(KeyboardPanelMetrics.rowGap, area.height * 0.05)
         let cell = min(KeyboardPanelMetrics.keyHeight, (area.height - 3 * gap) / 4, (area.width - 2 * gap) / 9).rounded(.down)

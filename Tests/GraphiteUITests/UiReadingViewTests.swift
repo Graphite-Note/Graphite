@@ -194,6 +194,38 @@ final class UiReadingViewTests: XCTestCase {
         XCTAssertTrue(String(attributed.characters).contains("$HOME/bin:$PATH"))
     }
 
+    /// A table of contents showed the source of its headings' formulas, `($\mathbb{N}$)`, in Reading and in drawn blocks.
+    func testALinkToAHeadingDrawsTheHeadingsFormulas() async throws {
+        func drawnFormulas(in markdown: String) throws -> [(latex: String, target: String?)] {
+            let attributed = try ObsidianMarkdownParser(baseURL: vault, textSize: 17).attributedString(for: markdown)
+            // A formula a line may break in is drawn in pieces, of which the first has the whole formula's text.
+            return attributed.runs.compactMap { run in
+                guard let attachment = run.textual.attachment, !attachment.continuesFormula else { return nil }
+                return (attachment.description, run.link.flatMap(GraphiteOpenLink.target(of:))?.target)
+            }
+        }
+        let heading = #"0.2 Nombres ($\mathbb{N}$, $a_1*b_2$) & *co*"#
+        let interval = "Intervalle $[0,1[$ et $x$"
+        let source = "- [[#\(heading)]]\n- [[Sets#\(interval)]]\n"
+        let build = try await build(source + "\n# \(heading)\nText\n", note: "Note.md")
+        let inReading = markdownTexts(build.blocks).first ?? ""
+        let inDrawnBlock = LivePreviewText.prepared(source, colorsEnabled: false, paletteHexByName: [:])
+        for markdown in [inReading, inDrawnBlock] {
+            let formulas = try drawnFormulas(in: markdown)
+            XCTAssertEqual(formulas.map(\.latex), [#"$\mathbb{N}$"#, "$a_1*b_2$", "$[0,1[$", "$x$"], markdown)
+            XCTAssertEqual(formulas.map(\.target), ["#" + heading, "#" + heading, "Sets#" + interval, "Sets#" + interval], "Each follows its link.")
+            let text = String(try ObsidianMarkdownParser(baseURL: vault, textSize: 17).attributedString(for: markdown).characters)
+            XCTAssertTrue(text.contains("& *co*"), "The rest of the heading is shown as written: " + text)
+            XCTAssertTrue(text.contains("Sets > Intervalle"), text)
+        }
+        XCTAssertTrue(build.blocks.contains { block in
+            if case .heading(_, _, _, NotePreviewDocument.anchor(forHeading: heading)) = block { return true }
+            return false
+        }, "The link's target is the heading's anchor.")
+        let asWritten = LivePreviewText.prepared("[[Cost $x$]], [[#A|costs $5$ now]] and [[#From $5 to $6]]", colorsEnabled: false, paletteHexByName: [:])
+        XCTAssertEqual(try links(in: asWritten).map(\.text), ["Cost $x$", "costs $5$ now", "From $5 to $6"])
+    }
+
     /// The Markdown parser drops the styles inside a link's text.
     func testAMarkdownLinksTextKeepsItsStyles() async throws {
         let build = try await build("See [**Bold** and *it*, ~~old~~ `sort(*)` text](https://example.com/a_b_c) and `[a *b*](c)`\n", note: "Note.md")

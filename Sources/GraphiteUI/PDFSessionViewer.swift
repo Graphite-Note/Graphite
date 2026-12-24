@@ -6,8 +6,8 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -32,6 +32,8 @@ import GraphiteCore
 final class PDFSessionViewer {
     /// The page PDFKit counts as current in this view.
     var pageIndex = 0
+    /// Whether the list of pages shows here: beside the pages, or in a sheet in a narrow window.
+    var showsPagesList = false
     /// The view showing the PDF here, while there is one.
     weak var view: PDFView? {
         didSet { handLinkedPlaceToView() }
@@ -77,6 +79,7 @@ final class PDFSessionViewer {
     func begin(showing session: PDFSession, at place: PDFPagePlace?, pageIndex: Int) {
         shownSession = session
         self.pageIndex = pageIndex
+        showsPagesList = false
         keptPlace = place
         keptZoom = nil
         view = nil

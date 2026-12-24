@@ -7,8 +7,8 @@
  *              the selected text box.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -90,6 +90,9 @@ final class MacPDFToolSurface: NSView {
     override func magnify(with event: NSEvent) {
         if let pdfView = superview as? PDFView { pdfView.magnify(with: event) } else { super.magnify(with: event) }
     }
+
+    /// The objects of the visible pages, which VoiceOver finds as the PDF view's own: the surface is no element itself.
+    override func accessibilityChildren() -> [Any]? { tools?.accessibility?.currentElements() ?? [] }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

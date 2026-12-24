@@ -7,8 +7,8 @@
  *              reading that address back.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -90,6 +90,27 @@ public struct SectionLink: Equatable, Hashable, Sendable {
         let note = String(parts[0])
         guard !note.isEmpty else { return nil }
         self.init(note: note.hasSuffix(".md") ? WikiLinkResolver.withoutNoteExtension(note) : note, subpath: parts.count > 1 ? String(parts[1]) : nil)
+    }
+
+    /// The other notes this link may name, the longest name first. An address written before `openingURL(inVaultNamed:)`
+    /// named the note once more says only `C#/Topic#Pointers` for the section "Pointers" of `C#/Topic`, and is read as a
+    /// section of `C`: only the vault's files tell where the note's name ends. None for a link whose note is certain: one
+    /// without a `#`, and one whose note already holds one.
+    public var otherReadings: [SectionLink] {
+        guard let subpath, !note.contains("#") else { return [] }
+        let text = note + "#" + subpath
+        let laterNumberSigns = subpath.indices.filter { position in subpath[position] == "#" }.prefix(Self.mostOtherReadings - 1)
+        return [SectionLink(note: text, subpath: nil)] + laterNumberSigns.reversed().map { position in
+            SectionLink(note: note + "#" + subpath[..<position], subpath: String(subpath[subpath.index(after: position)...]))
+        }
+    }
+
+    /// A made-up address can hold any number of `#`; each other reading is looked up as a file.
+    private static let mostOtherReadings = 16
+
+    /// The file of the link's note, when `note` is its whole path; nil for a path no vault can hold.
+    public var wholeNotePath: VaultPath? {
+        try? VaultPath(note.hasSuffix(".md") ? note : note + ".md") // A path no vault can hold names no note.
     }
 
     /// The vault an address names, for checking it is the vault that is open.

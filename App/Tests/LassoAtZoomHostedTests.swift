@@ -6,7 +6,7 @@
  *              zoomed far in over part of the page, each taken by loops through the lasso's recognizer.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.6
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -28,15 +28,20 @@ import GraphiteCore
 @MainActor
 final class LassoAtZoomHostedTests: XCTestCase {
     private var windows: [UIWindow] = []
+    private var toolBefore = PencilToolKind.ink
 
     override func setUp() async throws {
         putAwayPaletteToolsInEveryWindow()
+        // The words are written with a pen, whatever tool the device last had.
+        toolBefore = PencilToolbox.shared.toolInUse
+        PencilToolbox.shared.use(.ink)
     }
 
     override func tearDown() async throws {
         for window in windows { window.isHidden = true; window.rootViewController = nil }
         windows = []
         putAwayPaletteToolsInEveryWindow()
+        PencilToolbox.shared.use(toolBefore)
     }
 
     /// Each window keeps its palette's modes; the tests' windows share the app's scene.
@@ -83,8 +88,9 @@ final class LassoAtZoomHostedTests: XCTestCase {
             let intended = InkLasso.bounds(of: written)
             XCTAssertEqual(placed.midX, intended.midX, accuracy: 3, "The word written at zoom \(zoom) is where it was written, across")
             XCTAssertEqual(placed.midY, intended.midY, accuracy: 3, "and down")
-            // PencilKit rounds a stroke's ends off by a few points of the screen, which are more of a page shown small.
-            XCTAssertEqual(placed.width, intended.width, accuracy: max(4, 9 / zoom), "and as long")
+            // PencilKit rounds a stroke's ends off by a few points of the screen each, which are more of a page shown small:
+            // on an iPhone, where the word is 40 points long at the fitted zoom, by up to 12 points in all.
+            XCTAssertEqual(placed.width, intended.width, accuracy: max(4, 14 / zoom), "and as long")
         }
         XCTAssertEqual(canvas.drawing.strokes.count, words.count)
 

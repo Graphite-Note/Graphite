@@ -74,6 +74,16 @@ final class PDFHighlightLinkTests: XCTestCase {
         XCTAssertFalse(opened.session.hasUnsavedChanges, "Neither copying nor following a link changes the PDF.")
     }
 
+    /// Dragged out of the PDF or added from its menu (issue #403): the embed names the part of the page, and no text.
+    func testALiveViewIsAnEmbedOfThatPartOfThePage() async throws {
+        let workspace = try await makeWorkspace()
+        let place = try XCTUnwrap(PDFLinkPlace(pageNumber: 2, region: CGRect(x: 72, y: 520, width: 228, height: 20)))
+        let embed = await workspace.pdfLiveViewEmbed(of: lecture, place, for: notes)
+        XCTAssertEqual(embed, "![[Lecture 1.pdf#page=2&offset=72,560,0&rect=72,520,300,540|Lecture 1, p.2]]")
+        let written = PDFLinkPlace.links(in: embed)
+        XCTAssertEqual(written.map(\.place), [place])
+    }
+
     func testALinkWhosePlaceIsNotOnThePageOpensThePage() async throws {
         let workspace = try await makeWorkspace()
         let opened = try await followedSession("Lecture 1.pdf#page=3&rect=900,900,950,950&annotation=9999R", in: workspace)

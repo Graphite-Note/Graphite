@@ -7,8 +7,8 @@
  *              the markup items of the right-click menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -58,6 +58,8 @@ final class MacPDFMarkupInteraction: NSObject {
     var linkActions: PDFLinkActions?
     /// The vault's stickers, for Save as Sticker… of the Images tool.
     var stickers: StickerCollection? { didSet { pageTools?.stickers = stickers } }
+    /// The device's signatures, the newest of which Return places with the Sign tool.
+    var savedSignatures: PDFSignatureStore? { didSet { pageTools?.savedSignatures = savedSignatures } }
     /// The mark a click selected, until the next click or the end of the text selection.
     private(set) var selectedMark: PDFSelectedMark? {
         didSet { if selectedMark != oldValue { toolbar?.selectedMarkChanged(selectedMark) } }
@@ -95,6 +97,11 @@ final class MacPDFMarkupInteraction: NSObject {
             pageTools = MacPDFPageTools(session: session, view: view, preferences: pageToolPreferences, currentDate: currentDate)
             pageTools?.toolbar = toolbar
             pageTools?.stickers = stickers
+            pageTools?.savedSignatures = savedSignatures
+            pageTools?.toolRequested = { [weak self] tool in
+                self?.toolbar?.choose(tool)
+                self?.input.markupTool = tool
+            }
         }
         pageTools?.use(tool)
     }

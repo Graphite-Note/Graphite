@@ -112,7 +112,7 @@ public struct FinderFolderAttributes: Sendable {
 
     /// A folder picture's file; nil while sync has not brought it.
     private func pictureData(_ picture: FolderPicture) -> Data? {
-        try? Data(contentsOf: picture.path.url(in: root), options: .mappedIfSafe) // Not there or not readable: waited for.
+        try? SteadyFileBytes.read(picture.path.url(in: root)) // Not there or not readable: waited for.
     }
 
     /// Writes or removes Finder's custom icon file; returns whether the folder has one after.

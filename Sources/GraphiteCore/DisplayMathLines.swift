@@ -11,6 +11,7 @@ import Foundation
 public struct DisplayMathLines {
     /// A line outside math that opens a formula continuing on later lines.
     public struct Opening: Equatable, Sendable {
+        public let openingLineIndex: Int
         /// UTF-16 offset in the line of the `$$` that opens the block.
         public let delimiterOffset: Int
         /// Whether only indentation and `>` quote markers come before that `$$`. A block
@@ -67,13 +68,14 @@ public struct DisplayMathLines {
             if endsBlocksWithQuotes, textBefore.contains(">") {
                 lastLineIndex = self.lastLineIndex(ofQuoteHoldingLineAt: lineIndex, through: lastLineIndex)
             }
-            return Opening(delimiterOffset: delimiterOffset, isAtLineStart: true,
+            return Opening(openingLineIndex: lineIndex, delimiterOffset: delimiterOffset, isAtLineStart: true,
                            closingLineIndex: closingLineIndex == lastLineIndex ? closingLineIndex : nil, lastLineIndex: lastLineIndex)
         }
         // The lines checked here end at the next line with an odd count, so the ranges of
         // successive openers do not overlap and the checks stay linear in the note.
         guard let closingLineIndex, !lines[(lineIndex + 1)..<closingLineIndex].contains(where: Self.endsParagraph) else { return nil }
-        return Opening(delimiterOffset: delimiterOffset, isAtLineStart: false, closingLineIndex: closingLineIndex, lastLineIndex: closingLineIndex)
+        return Opening(openingLineIndex: lineIndex, delimiterOffset: delimiterOffset, isAtLineStart: false, closingLineIndex: closingLineIndex,
+                       lastLineIndex: closingLineIndex)
     }
 
     /// The last line, up to `lastLineIndex`, of the quote that holds the line at `lineIndex`. As where a quote is drawn, text

@@ -8,8 +8,8 @@
  *              picture and a protected PDF take no drop.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -199,7 +199,9 @@ final class PDFPageListDropHostedTests: XCTestCase {
         var heldColors: [(red: CGFloat, green: CGFloat, blue: CGFloat)] = []
         // Looked for left of the thumbnails and of the tint behind the row in view, where the line still runs, and away
         // from the row's page number, which is in the accent for the page in view.
-        let probes = stride(from: 300.0, through: 360.0, by: 1.0).map { y in CGPoint(x: 18, y: y) }
+        // An iPhone's status bar is taller than the 24 points these places are measured under.
+        let tallerStatusBar = max(0, list.window.safeAreaInsets.top - 24)
+        let probes = stride(from: 300.0, through: 360.0 + tallerStatusBar, by: 1.0).map { y in CGPoint(x: 18, y: y) }
         let before = try probes.map { probe in try color(at: probe, in: list.window) }
         try await drop([try filesPDF(pageWidths: [500])], at: CGPoint(x: 105, y: 300), on: list) {
             heldColors = try probes.map { probe in try color(at: probe, in: list.window) }

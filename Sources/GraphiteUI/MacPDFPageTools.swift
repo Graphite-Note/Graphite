@@ -6,8 +6,8 @@
  *              the pointer from PDFKit through a surface over the view while one of them is chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -33,11 +33,21 @@ final class MacPDFPageTools {
     private(set) var pictures: MacPDFPictureTool?
     /// The vault's stickers, for Save as Sticker… in a picture's menu.
     var stickers: StickerCollection? { didSet { pictures?.stickers = stickers } }
+    /// The device's signatures, the newest of which Return places with the Sign tool.
+    var savedSignatures: PDFSignatureStore? { didSet { signatures?.savedSignatures = savedSignatures } }
+    /// Set by the PDF view's markup handling: puts another tool in hand, as the row does, for an object of another kind that
+    /// the keyboard or VoiceOver chooses.
+    var toolRequested: ((PDFMarkupTool) -> Void)?
+    /// The keys every object tool answers alike, and the objects for VoiceOver; made with the surface.
+    private(set) var objectKeyboard: MacPDFObjectKeyboard?
+    private(set) var accessibility: MacPDFObjectAccessibility?
     /// The pane's markup row: the colour and width the next stroke takes, the next shape's
     /// look, and the signature chosen in its Sign menu.
     weak var toolbar: PDFMarkupToolbar? {
         didSet {
             shapes?.toolbar = toolbar
+            signatures?.toolbar = toolbar
+            pictures?.toolbar = toolbar
             toolbar?.signaturePlacementRequested = { [weak self] in self?.placeChosenSignature() }
             toolbar?.shapeStyleChosen = { [weak self] style in self?.shapes?.applyStyle(style) }
             toolbar?.pictureFileChosen = { [weak self] location in self?.pictures?.addPicture(fromFileAt: location) }
@@ -61,6 +71,7 @@ final class MacPDFPageTools {
         session.registerPageObjectsChangeObserver(for: self) { [weak self] in
             self?.signatures?.pagesDidChange()
             self?.updateArrangeableSelection()
+            self?.accessibility?.objectsMayHaveChanged()
         }
     }
 
@@ -73,35 +84,60 @@ final class MacPDFPageTools {
         if tool == .sign { signatures?.toolWasPutDown() }
         if tool == .pictures { pictures?.toolWasPutDown() }
         pointerInk?.cancelStroke()
+        objectKeyboard?.endMoves()
         tool = newTool
         defer { updateArrangeableSelection() }
         guard let view, let session else { return }
         if newTool.takesPagePresses {
-            let surface = surface ?? MacPDFToolSurface(tools: self, frame: view.bounds)
-            self.surface = surface
+            let surface = surface ?? makeSurface(over: view, session: session)
             if surface.superview !== view {
                 surface.frame = view.bounds
                 view.addSubview(surface)
             }
-            if newTool == .textBox, textBoxes == nil { textBoxes = MacPDFTextBoxTool(session: session, view: view, surface: surface, preferences: preferences) }
-            if newTool == .draw || newTool == .eraseInk, pointerInk == nil { pointerInk = MacPDFPointerInkTool(session: session, view: view, surface: surface) }
-            if newTool == .note, notes == nil { notes = MacPDFNoteTool(session: session, view: view, surface: surface) }
-            if newTool == .shapes, shapes == nil {
-                shapes = MacPDFShapeTool(session: session, view: view, surface: surface)
-                shapes?.toolbar = toolbar
-            }
-            if newTool == .sign, signatures == nil {
-                signatures = MacPDFSignatureTool(session: session, view: view, surface: surface, currentDate: currentDate)
-            }
-            if newTool == .pictures, pictures == nil {
-                pictures = MacPDFPictureTool(session: session, view: view, surface: surface)
-                pictures?.stickers = stickers
-            }
+            makeHandler(of: newTool, over: view, surface: surface, session: session)
             surface.needsDisplay = true
             view.window?.invalidateCursorRects(for: surface)
             if newTool == .sign { placeChosenSignature() }
         } else {
             surface?.removeFromSuperview()
+        }
+    }
+
+    /// The surface, with what the keyboard and VoiceOver find the pages' objects through.
+    private func makeSurface(over view: PDFView, session: PDFSession) -> MacPDFToolSurface {
+        let surface = MacPDFToolSurface(tools: self, frame: view.bounds)
+        self.surface = surface
+        let reader = MacPDFPageObjectReader(session: session)
+        reader.knownSignatureDates = { [weak self] in self?.signatures?.knownDates ?? [] }
+        objectKeyboard = MacPDFObjectKeyboard(tools: self, session: session, view: view, reader: reader)
+        accessibility = MacPDFObjectAccessibility(tools: self, view: view, surface: surface, reader: reader)
+        return surface
+    }
+
+    /// Makes what handles a tool's events when the tool is first chosen.
+    private func makeHandler(of newTool: PDFMarkupTool, over view: PDFView, surface: MacPDFToolSurface, session: PDFSession) {
+        switch newTool {
+        case .draw, .eraseInk:
+            if pointerInk == nil { pointerInk = MacPDFPointerInkTool(session: session, view: view, surface: surface) }
+        case .textBox:
+            if textBoxes == nil { textBoxes = MacPDFTextBoxTool(session: session, view: view, surface: surface, preferences: preferences) }
+        case .note:
+            if notes == nil { notes = MacPDFNoteTool(session: session, view: view, surface: surface) }
+        case .shapes:
+            guard shapes == nil else { return }
+            shapes = MacPDFShapeTool(session: session, view: view, surface: surface)
+            shapes?.toolbar = toolbar
+        case .sign:
+            guard signatures == nil else { return }
+            signatures = MacPDFSignatureTool(session: session, view: view, surface: surface, currentDate: currentDate)
+            signatures?.savedSignatures = savedSignatures
+            signatures?.toolbar = toolbar
+        case .pictures:
+            guard pictures == nil else { return }
+            pictures = MacPDFPictureTool(session: session, view: view, surface: surface)
+            pictures?.stickers = stickers
+            pictures?.toolbar = toolbar
+        case .textSelection, .highlight: return
         }
     }
 
@@ -156,7 +192,8 @@ final class MacPDFPageTools {
 
     func mouseDown(_ event: NSEvent) {
         guard let view else { return }
-        defer { updateArrangeableSelection() }
+        defer { selectionDidChange() }
+        objectKeyboard?.endMoves()
         // The surface takes the press before the PDF view, whose own press focuses its side of a split.
         (view as? GraphiteMacPDFView)?.focusSide?()
         // Delete, Escape and ⌘D reach the tools through the PDF view's keyboard handling.
@@ -205,11 +242,11 @@ final class MacPDFPageTools {
         }
     }
 
-    /// Takes the keys of the chosen tool: Delete, Escape, Return and ⌘D for a text box;
-    /// Delete and Escape for a shape or a signature; those and the arrow keys for a picture.
+    /// Takes the keys of the chosen tool: Tab, Return and the arrow keys for every tool that chooses objects
+    /// (`MacPDFObjectKeyboard`), Delete and Escape for the chosen object, and ⌘D for a text box.
     func handleKeyDown(_ event: NSEvent) -> Bool {
-        defer { updateArrangeableSelection() }
-        return switch tool {
+        if objectKeyboard?.handleKeyDown(event) == true { return true }
+        let isTaken = switch tool {
         case .textBox: textBoxes?.handleKeyDown(event) ?? false
         case .note: notes?.handleKeyDown(event) ?? false
         case .shapes: shapes?.handleKeyDown(event) ?? false
@@ -217,12 +254,15 @@ final class MacPDFPageTools {
         case .pictures: pictures?.handleKeyDown(event) ?? false
         case .textSelection, .highlight, .draw, .eraseInk: false
         }
+        if isTaken { selectionDidChange() }
+        return isTaken
     }
 
     func menu(for event: NSEvent) -> NSMenu? {
         guard let view else { return nil }
-        (view as? GraphiteMacPDFView)?.takeKeyboard()
-        defer { updateArrangeableSelection() }
+        takeKeyboard()
+        objectKeyboard?.endMoves()
+        defer { selectionDidChange() }
         let viewPoint = view.convert(event.locationInWindow, from: nil)
         switch tool {
         case .textBox: return textBoxes?.menu(atViewPoint: viewPoint)
@@ -232,6 +272,43 @@ final class MacPDFPageTools {
         case .pictures: return pictures?.menu(atViewPoint: viewPoint)
         case .textSelection, .highlight, .draw, .eraseInk: return nil
         }
+    }
+
+    // MARK: Objects
+
+    /// The chosen tool, when it chooses objects on the page.
+    var objectTool: (any MacPDFObjectTool)? {
+        switch tool {
+        case .textBox: textBoxes
+        case .note: notes
+        case .shapes: shapes
+        case .sign: signatures
+        case .pictures: pictures
+        case .textSelection, .highlight, .draw, .eraseInk: nil
+        }
+    }
+
+    /// The chosen tool, when text is typed in its objects.
+    var textObjectTool: (any MacPDFTextObjectTool)? {
+        switch tool {
+        case .textBox: textBoxes
+        case .note: notes
+        case .textSelection, .highlight, .draw, .eraseInk, .shapes, .sign, .pictures: nil
+        }
+    }
+
+    /// Puts a tool in hand and shows it in the row.
+    func takeUp(_ newTool: PDFMarkupTool) {
+        if newTool != tool { toolRequested?(newTool) }
+    }
+
+    func takeKeyboard() { (view as? GraphiteMacPDFView)?.takeKeyboard() }
+
+    /// Another object is chosen, or the chosen one was moved, opened or deleted, not with the pointer.
+    func selectionDidChange() {
+        surface?.needsDisplay = true
+        updateArrangeableSelection()
+        accessibility?.objectsMayHaveChanged()
     }
 
     // MARK: Arrange

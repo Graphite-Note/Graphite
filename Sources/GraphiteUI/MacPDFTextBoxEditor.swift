@@ -6,8 +6,8 @@
  *              text the document takes as the box when typing ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -278,6 +278,16 @@ struct MacPDFTextBoxGeometry {
         let degrees = -clockwiseRotation * 180 / .pi
         let remainder = degrees.truncatingRemainder(dividingBy: 360)
         return abs(remainder) < 0.01 || abs(abs(remainder) - 360) < 0.01 ? 0 : remainder
+    }
+
+    /// The middles of the box's sides along its text, turned with it, in the PDF view's coordinates.
+    var handleCenters: (leading: CGPoint, trailing: CGPoint) {
+        let middle = CGPoint(x: unrotatedFrame.midX, y: unrotatedFrame.midY)
+        // The view's coordinates rise upward, so a clockwise turn on screen is a negative angle in them.
+        let angle = -clockwiseRotation
+        let halfWidth = unrotatedFrame.width / 2
+        let along = CGVector(dx: cos(angle) * halfWidth, dy: sin(angle) * halfWidth)
+        return (CGPoint(x: middle.x - along.dx, y: middle.y - along.dy), CGPoint(x: middle.x + along.dx, y: middle.y + along.dy))
     }
 }
 #endif

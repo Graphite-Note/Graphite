@@ -8,7 +8,7 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.7
+ * Version: 1.8
  * Date: 24/12/2026
  */
 
@@ -169,11 +169,15 @@ enum DocumentToolbarLayout {
     ///   - verticalSizeClass: The window's vertical size class, nil when unknown.
     ///   - barsStandOnSide: Whether the system stands the bars on the side (`sideBarsEdge`): their length is then the
     ///     window's height, not the documents' width, and a row would take height from a display 669 points high.
+    ///   - showsBothSides: Whether two documents show at once. On the iPad each side then has its own controls at any
+    ///     width: the window's toolbar serves only the side in use, so changing the other side's tool took two taps, one
+    ///     of them at the top of the screen (issue #403).
     ///   - toolbar: The toolbar the controls would be in, this platform's unless asked.
     static func usesControlRow(detailWidth: CGFloat?, horizontalSizeClass: UserInterfaceSizeClass?,
                                verticalSizeClass: UserInterfaceSizeClass? = nil, barsStandOnSide: Bool = false,
-                               toolbar: Toolbar = .current) -> Bool {
+                               showsBothSides: Bool = false, toolbar: Toolbar = .current) -> Bool {
         if horizontalSizeClass == .compact || verticalSizeClass == .compact || barsStandOnSide { return false }
+        if showsBothSides && toolbar == .iPad { return true }
         guard let detailWidth else { return false }
         return detailWidth < toolbar.minimumDetailWidthForControls
     }
@@ -258,6 +262,9 @@ extension EnvironmentValues {
     /// True where the window shows two sides at once, so the system's Pencil palette, which
     /// hangs from the window, gives way to the fixed bar (`PencilToolbarStyle.inEffect`).
     @Entry var sharesWindowWithOtherSide = false
+    /// True on the side that is not focused while the focused side's file is still on its way, such as after Split Right:
+    /// this side's document keeps its toolbar until the other one brings its own.
+    @Entry var keepsToolbarForSideStillLoading = false
     /// False for the panes of a stacked side that are not its active tab, which share the
     /// side's controls and show no row of their own for them. A side's panes show the row
     /// whether or not the side is focused, so tapping the other side moves nothing.
@@ -311,6 +318,7 @@ struct TabBarDocumentControls: View {
                                                                 horizontalSizeClass: horizontalSizeClass, isFocused: isFocused) {
                             UndoRedoButtons(availability: session.undoAvailability)
                         }
+                        if PDFPagesListButton.isBesidePen(usesDocumentControlRow: true) { PDFPagesListButton(viewer: document.pdfViewer) }
                     }
                 }
                 #endif

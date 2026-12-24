@@ -6,7 +6,7 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.78
+ * Version: 0.79
  * Date: 24/12/2026
  */
 
@@ -49,6 +49,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private func passSectionLinks() {
         if let pdfView, pdfView.delegate !== linkClicks { pdfView.delegate = linkClicks }
         pictureDrops?.sectionLinks = linkActions?.sectionLinks
+        liveViewDrag?.actions = linkActions?.liveView
         linkClicks.sectionLinks = linkActions?.sectionLinks
         pictureSelection?.toolbar?.openSection = linkActions?.sectionLinks?.open
     }
@@ -121,6 +122,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private var textBoxInteraction: PDFTextBoxInteraction?
     /// Takes pictures dropped onto the pages; a PDF embedded in a note leaves drops to the note.
     private(set) var pictureDrops: PDFPictureDropInteraction?
+    /// Drags what is selected on the pages out to a note; a PDF embedded in a note leaves drags to the note.
+    private(set) var liveViewDrag: PDFLiveViewDrag?
     private var toolboxObserver: NSObjectProtocol?
     private var zoomObserver: NSObjectProtocol?
     /// Draws the canvases at the zoom once it has settled, not at every step of a pinch.
@@ -259,7 +262,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         self.pictureSelection = pictureSelection
         viewer.visiblePageCenter = { [weak pictureSelection] in pictureSelection?.visiblePageCenter() }
         textBoxInteraction = PDFTextBoxInteraction(session: session, pdfView: view)
-        if !isEmbedded { pictureDrops = PDFPictureDropInteraction(session: session, pdfView: view) }
+        if !isEmbedded { installDragsAndDrops(on: view) }
         textHighlighter = PDFTextHighlighterInteraction(session: session, pdfView: view)
         pageEraser = PDFPageEraser(session: session, pdfView: view) { [weak self] canvas in self?.recordErasingPass(of: canvas) }
         followInkOfOtherSides()
@@ -270,6 +273,15 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         session.versionWaitingForInk.register(self)
         followZoomAndScrolling(of: view)
         observeMemoryWarnings()
+    }
+
+    /// Pictures and sections come in, and parts of the pages go out to notes; an embed leaves both to the note around it.
+    private func installDragsAndDrops(on view: GraphitePDFDisplayView) {
+        pictureDrops = PDFPictureDropInteraction(session: session, pdfView: view)
+        liveViewDrag = PDFLiveViewDrag(pdfView: view) { [weak self, weak view] viewPoint in
+            guard let self, let view else { return nil }
+            return canvasesByPage.values.lazy.compactMap { canvas in canvas.markedArea(at: viewPoint, in: view) }.first
+        }
     }
 
     private func followZoomAndScrolling(of view: GraphitePDFDisplayView) {
@@ -450,6 +462,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         textBoxInteraction?.stop()
         pictureDrops?.stop()
         pictureDrops = nil
+        liveViewDrag?.stop()
+        liveViewDrag = nil
         textBoxInteraction = nil
         textHighlighter = nil
         tapeInteraction?.stop()
@@ -536,8 +550,11 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         input = newInput
         PencilToolPalette.updateShapesButton(paletteAccessoryItem, isOn: newInput.drawsShapes)
         if wasEnabled != newInput.isEnabled {
-            // Reading is not typing in a box or arranging one.
-            if !newInput.isEnabled { session.textBoxActivity = .idle }
+            // Reading is not typing in a box or arranging one, and nothing there could end what the lasso marked.
+            if !newInput.isEnabled {
+                session.textBoxActivity = .idle
+                for canvas in canvasesByPage.values where canvas.hasInkSelection { canvas.inkSelection.clearSelection() }
+            }
             editMenuInteraction?.dismissMenu()
             tappedMarkup = nil
             selectionDrag = nil
@@ -1396,7 +1413,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         }
         if gestureRecognizer === textSelectionRecognizer {
             let viewPoint = gestureRecognizer.location(in: pdfView)
-            guard let page = pdfView.page(for: viewPoint, nearest: false) else { return false }
+            // Held, the text selected is dragged out rather than selected anew.
+            guard let page = pdfView.page(for: viewPoint, nearest: false), liveViewDrag?.isOnSelectedText(viewPoint) != true else { return false }
             return !(page.selectionForWord(at: pdfView.convert(viewPoint, to: page))?.string ?? "").isEmpty
         }
         return true

@@ -7,8 +7,8 @@
  *              colors past nine scrolling inside a strip that keeps the bar's width (Docs/PDF-annotation-todo.md 3).
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -142,6 +142,28 @@ final class PencilBarFitTests: XCTestCase {
     func testSixPresetsBesideTheSidebarScrollTheColorsRatherThanHideThem() {
         XCTAssertEqual(Layout.arrangement(forWidth: 514, holding: pensBar(presetCount: 6)), .compactWithScrollingColors(visibleSwatchCount: 6))
         XCTAssertEqual(Layout.arrangement(forWidth: 834, holding: pensBar(presetCount: 6)), .whole(.tightest))
+    }
+
+    /// Choosing a pen in a split built every form of both sides' bars, most of them far too wide for a side.
+    func testOnlyTheFormsThatMayFitAreBuilt() {
+        let contents = pensBar()
+        XCTAssertEqual(Layout.arrangementsThatMayFit(0, holding: contents), Layout.preferredArrangements, "The width is not known yet.")
+        for width in stride(from: 300.0, through: 1_200, by: 10) {
+            let candidates = Layout.arrangementsThatMayFit(width, holding: contents)
+            let shown = Layout.arrangement(forWidth: width, holding: contents)
+            if Layout.preferredArrangements.contains(shown) {
+                XCTAssertEqual(candidates.first, shown, "At \(width) points the form shown is the first one built.")
+            } else {
+                XCTAssertEqual(candidates, [], "At \(width) points none of the wide forms is built.")
+            }
+        }
+    }
+
+    func testAFormWhoseToolChoicesOnlyTheBarMeasuresIsStillBuilt() {
+        var contents = pensBar()
+        contents.toolInUse = .eraser
+        let widthWithoutChoices = 883.0 // `testEveryColorAndTheRulerAreOnTheBarAtEveryWidthOfTheElevenInchIPad`.
+        XCTAssertEqual(Layout.arrangementsThatMayFit(widthWithoutChoices, holding: contents).first, .whole(.regular))
     }
 
     func testABarTooNarrowForThreeColorsIsCondensed() {

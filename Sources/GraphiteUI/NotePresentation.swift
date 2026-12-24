@@ -7,7 +7,7 @@
  *              the presentation started, and the Pencil's tool on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 24/12/2026
  */
 
@@ -198,9 +198,11 @@ final class NotePresentation: Identifiable {
 
     /// Builds each slide as the reading view builds a note, in order, off the main actor (`ReadingViewBuilder`).
     private func startBuilding(_ noteSlides: [NoteSlide], of source: NotePresentationSource) {
-        let configuration = Self.slideConfiguration(from: source.configuration)
+        let noteConfiguration = Self.slideConfiguration(from: source.configuration)
         buildTask = Task { [weak self] in
             for (slideIndex, noteSlide) in noteSlides.enumerated() {
+                var configuration = noteConfiguration
+                configuration.formulaMacros = noteSlide.formulaMacros
                 let content: PresentedSlideContent
                 do {
                     let build = try await source.vault.build(noteSlide.markdown, note: source.path, configuration: configuration)

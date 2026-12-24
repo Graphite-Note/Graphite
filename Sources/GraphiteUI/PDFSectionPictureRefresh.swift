@@ -6,8 +6,8 @@
  *              view, or a note changes while it is in view, a section whose text changed is drawn again.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -42,6 +42,9 @@ extension PDFSession {
                 var refreshed = current
                 refreshed.imageData = pagePicture.imageData
                 refreshed.sectionTextDigest = prepared.textDigest
+                // An earlier version's address that was read as another note's (`WorkspaceModel.sectionLinkAsPlaced`) is
+                // written so that it can be read in one way only, and follows the note when that moves. Any other stays.
+                if URL(string: prepared.address).flatMap(SectionLink.init(openingURL:)) != link { refreshed.sectionLinkAddress = prepared.address }
                 let cropBox = page.bounds(for: .cropBox)
                 let shownSize = Self.shownSize(ofPixelSize: size, width: current.bounds.width,
                                                maximumHeight: cropBox.height * Self.maximumPictureHeightFraction)

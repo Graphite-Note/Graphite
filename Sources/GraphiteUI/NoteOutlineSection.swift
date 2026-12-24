@@ -6,8 +6,8 @@
  *              them, and Collapse All and Expand All in the section's header, as Obsidian's outline has.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -122,11 +122,15 @@ struct NoteOutlineSection<HeadingMenu: View>: View {
                 Color.clear.frame(width: Self.chevronWidth, height: 1)
             }
             InspectorPlainRow(action: { jumpToHeading(heading) }) {
-                // Headings read as text, as in Obsidian's outline, not as tinted links, and without their Markdown.
-                Text(heading.shownText).lineLimit(2)
+                // Headings read as text, as in Obsidian's outline, not as tinted links, without their Markdown and with
+                // their formulas drawn.
+                OutlineHeadingText(parts: heading.shownParts).lineLimit(2)
                     .interfaceFont(.callout, weight: heading.level == 1 ? .semibold : nil)
-                    .foregroundStyle(heading.level <= 2 ? Color.primary : GraphiteChrome.explanatoryText)
+                    // Not `Color.primary`: on the panel's glass a formula in it, which is a shape, came out far darker than text.
+                    .foregroundStyle(heading.level <= 2 ? Color(MarkdownTextStyler.primaryTextColor) : GraphiteChrome.explanatoryText)
             }
+            // A drawn formula has no words: VoiceOver reads its source, as before it was drawn.
+            .accessibilityLabel(heading.shownText)
             .contextMenu { headingMenu(heading) }
         }
         .padding(.leading, CGFloat(heading.level - 1) * Self.indentWidth)

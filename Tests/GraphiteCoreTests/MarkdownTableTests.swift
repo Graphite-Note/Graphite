@@ -5,8 +5,8 @@
  * Description: Reading a Markdown table from its source and editing it, every other character left as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -679,6 +679,31 @@ final class MarkdownTableTests: XCTestCase {
         XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 0, column: 1, with: "B", in: source), "%%c%% | a | B | %%d%%\n| - | - |\n")
         XCTAssertEqual(MarkdownTableEditing.insertingRow(atBodyIndex: 0, in: source), source + "|  |  |\n", "A new row does not repeat the comment.")
         XCTAssertEqual(MarkdownTableEditing.insertingColumn(at: 2, in: source), "%%c%% | a | b |  | %%d%%\n| - | - | --- |\n")
+    }
+
+    /// `one %%d%%` at the edge of a line without a pipe there is one cell: the comment stayed behind when its column was moved or
+    /// taken out, and the cell editor did not show it.
+    func testACommentBesideTheTextAtTheEdgeOfALineWithoutOuterPipesIsInItsCell() throws {
+        let source = "a | b %%n%%\n--- | ---\n%%c%% one | two %%d%%\n"
+        XCTAssertEqual(MarkdownTable.parse(source)?.rows.map { row in row.map(\.source) }, [["a", "b %%n%%"], ["%%c%% one", "two %%d%%"]])
+        XCTAssertEqual(MarkdownTableEditing.movingColumn(at: 1, by: -1, in: source), "b %%n%% | a\n--- | ---\ntwo %%d%% | %%c%% one\n")
+        XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 0, in: source), "| b %%n%% |\n| --- |\n| two %%d%%\n")
+        XCTAssertEqual(MarkdownTableEditing.insertingColumn(at: 2, in: source), "| a | b %%n%% |  |\n| --- | --- | --- |\n| %%c%% one | two %%d%%\n")
+        XCTAssertEqual(MarkdownTableEditing.replacingCell(row: 1, column: 1, with: "2 %%d%%", in: source), "a | b %%n%%\n--- | ---\n%%c%% one | 2 %%d%%\n")
+    }
+
+    /// A row of one cell needs no pipe, a header does: with such a row in its place the table was a line of text or a heading.
+    func testARowWithoutPipesThatBecomesTheHeaderOfOneColumnKeepsTheTable() throws {
+        let edits: [(source: String, row: Int, target: Int, expected: String, cells: [[String]])] = [
+            ("| a |\n---\nb\nc\n", 1, 0, "| b |\n---\n| a |\nc\n", [["b"], ["a"], ["c"]]),
+            ("| a |\n|---|\nb\nc\n", 0, 2, "| b |\n|---|\nc\n| a |\n", [["b"], ["c"], ["a"]]),
+            ("| a\n---\nb %%c%%\n", 1, 0, "| b %%c%% |\n---\n| a\n", [["b %%c%%"], ["a"]])
+        ]
+        for (source, row, target, expected, cells) in edits {
+            let moved = MarkdownTableEditing.movingRow(row, to: target, in: source)
+            XCTAssertEqual(moved, expected)
+            XCTAssertEqual(MarkdownTable.parse(expected)?.rows.map { row in row.map(\.source) }, cells)
+        }
     }
 
     func testACommentInTheDelimiterRowIsLeftByAChangeOfAlignment() throws {

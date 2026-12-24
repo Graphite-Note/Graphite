@@ -6,8 +6,8 @@
  *              page it adds.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import CoreGraphics
@@ -17,26 +17,40 @@ import GraphiteApple
 
 /// How far the pages are pulled up past their end, in points of the screen.
 struct PDFPullPastEnd: Equatable {
-    /// Letting go from here on adds a page. The pages give way to about half of what the finger moves past their end, so
-    /// this is a pull of some 200 points, more than the end of a scroll goes by itself.
-    static let addingDistance: CGFloat = 90
+    /// Letting go from here on adds a page when the pull began in the middle of a scroll. The pages give way to about half
+    /// of what the finger moves past their end, so this is a pull of some 200 points, more than the end of a scroll goes
+    /// by itself.
+    static let addingDistanceAfterScroll: CGFloat = 90
+    /// The same for a pull that began with the pages at their end, which can only be meant: some 125 points of the
+    /// finger. At 90, pulls of 190 points did nothing, and the pull seemed not to work (issue #403).
+    static let addingDistanceFromEnd: CGFloat = 60
     /// The hint shows from here on, so the small give at the end of every scroll shows nothing.
     static let showingDistance: CGFloat = 16
+    /// How far from their end the pages still count as at it: a finger moves a little before it is known to scroll.
+    private static let endTolerance: CGFloat = 12
 
     let distance: CGFloat
+    /// Whether the pages are at their end or past it.
+    let isAtEnd: Bool
+    /// The distance from which letting go adds a page.
+    let addingDistance: CGFloat
 
     /// The place of the pages in their scroll view, whose insets are those of the bars and the palette over it.
-    init(contentOffset: CGFloat, contentHeight: CGFloat, viewHeight: CGFloat, topInset: CGFloat, bottomInset: CGFloat) {
+    /// - Parameter addingDistance: `addingDistanceFromEnd` for a pull that began at the end of the pages.
+    init(contentOffset: CGFloat, contentHeight: CGFloat, viewHeight: CGFloat, topInset: CGFloat, bottomInset: CGFloat,
+         addingDistance: CGFloat = addingDistanceAfterScroll) {
         // Pages shorter than the view rest at its top.
         let restingOffset = max(-topInset, contentHeight - viewHeight + bottomInset)
         distance = max(0, contentOffset - restingOffset)
+        isAtEnd = contentOffset >= restingOffset - Self.endTolerance
+        self.addingDistance = addingDistance
     }
 
     var isShown: Bool { distance >= Self.showingDistance }
-    var addsPage: Bool { distance >= Self.addingDistance }
+    var addsPage: Bool { distance >= addingDistance }
     /// From 0, where the hint begins to show, to 1, where letting go adds a page.
     var progress: CGFloat {
-        min(max((distance - Self.showingDistance) / (Self.addingDistance - Self.showingDistance), 0), 1)
+        min(max((distance - Self.showingDistance) / (addingDistance - Self.showingDistance), 0), 1)
     }
 }
 

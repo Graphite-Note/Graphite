@@ -69,6 +69,18 @@ final class MarkdownInlineElementTests: XCTestCase {
         XCTAssertEqual(styledText(.strong, in: "**a [b** c](d)"), [], "Emphasis does not cross a link's edge.")
     }
 
+    /// A table of contents showed the source of its headings' formulas. Drawn in the link, they show their source with it.
+    func testAFormulaInTheHeadingALinkNamesIsStyledInTheLink() {
+        let link = #"[[#0.2 Nombres ($\mathbb{N}$, $\mathbb{Z}$)]]"#
+        XCTAssertEqual(styledText(.math, in: "- " + link), [#"$\mathbb{N}$"#, #"$\mathbb{Z}$"#])
+        XCTAssertEqual(elements(of: .math, in: "- " + link), [link, link], "They belong to the whole link.")
+        XCTAssertEqual(styledText(.link, in: "- " + link), [#"0.2 Nombres ($\mathbb{N}$, $\mathbb{Z}$)"#])
+        XCTAssertEqual(styledText(.math, in: "[[Sets#The $x$ law#Of $y$]]"), ["$x$", "$y$"])
+        for line in ["[[Cost $x$]]", "[[Plan#The $x$ law|costs $5$ now]]", "[[US$#A]] and [[A$#B]]", "[[#From $5 to $6]]", "![[Sets#The $x$ law]]"] {
+            XCTAssertEqual(styledText(.math, in: line), [], line)
+        }
+    }
+
     func testSubpathSeparatorBelongsToItsLink() {
         XCTAssertEqual(elements(of: .subpathSeparator, in: "See [[Logic design#Saturation]] here"), ["[[Logic design#Saturation]]"])
         XCTAssertEqual(elements(of: .link, in: "See [[#Heading]]"), ["[[#Heading]]"])

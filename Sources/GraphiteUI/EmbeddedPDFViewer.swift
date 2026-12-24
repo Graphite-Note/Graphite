@@ -5,7 +5,7 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.26
+ * Version: 0.27
  * Date: 24/12/2026
  */
 
@@ -82,8 +82,6 @@ struct EmbeddedPDFViewer: View {
     @FocusState private var isEditingPageNumber: Bool
     @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = PageWritingInput.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.drawsShapes) private var drawsShapes = false
-    @AppStorage(PDFAnnotationPreferenceKey.writingGuidePattern) private var writingGuidePattern = DrawingPaperPattern.plain
-    @AppStorage(PDFAnnotationPreferenceKey.writingGuideSpacing) private var writingGuideSpacing = DrawingPaperSpacing.standard
     /// The mark the iPad's text highlighter makes (`PDFTextHighlighterStyleChoices`).
     @AppStorage(PDFAnnotationPreferenceKey.markupStyle) private var markupStyle = PDFMarkupStyle.default
     #if canImport(UIKit)
@@ -380,7 +378,7 @@ struct EmbeddedPDFViewer: View {
                                   showsToolPicker: isEnabled && !usesFixedToolbar && session.selectedPicture == nil && session.textBoxActivity == .idle,
                                   drawsShapes: drawsShapes,
                                   isFocused: isEnabled, fixedTool: usesFixedToolbar ? toolbox.selection : nil,
-                                  writingGuides: PDFAnnotationPreferenceKey.writingGuides(pattern: writingGuidePattern, spacing: writingGuideSpacing),
+                                  writingGuides: session.writingGuides.chosen.paper,
                                   markupStyle: markupStyle)
         #else
         return PDFAnnotationInput(isEnabled: isEnabled, drawsWithFinger: drawsWithFinger, showsToolPicker: false, drawsShapes: drawsShapes)

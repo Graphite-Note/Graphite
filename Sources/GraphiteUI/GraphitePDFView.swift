@@ -6,7 +6,7 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.68
+ * Version: 0.69
  * Date: 24/12/2026
  */
 
@@ -38,8 +38,8 @@ struct GraphitePDFView: UIViewRepresentable {
     /// switches to writing, as Apple asks that a Pencil can mark without a mode being chosen
     /// first. Nil where reading stays reading (a protected PDF, an embed).
     var beginWritingWithPencil: (() -> Void)?
-    /// Adds a page after the last one, when the pages are pulled up past their end; nil where a pull does nothing, as
-    /// while reading.
+    /// Adds a page after the last one, when the pages are pulled up past their end; nil where a pull does nothing, as in
+    /// a protected PDF and an embed.
     var addPageAtEnd: (() -> Void)?
     /// The note a PDF embedded in a note belongs to, for the lasso's pictures; a PDF pane's
     /// is the note beside it, from `linkActions`.
@@ -131,6 +131,7 @@ struct GraphitePDFView: UIViewRepresentable {
         context.coordinator.noteDestination = noteDestination ?? linkActions?.noteDestination
         context.coordinator.beginWritingWithPencil = beginWritingWithPencil
         view.pullToAddPage.addPage = addPageAtEnd
+        view.pullToAddPage.isWriting = input.isEnabled
         context.coordinator.update(input: input)
     }
 
@@ -252,6 +253,7 @@ struct GraphitePDFView: NSViewRepresentable {
             markupInteraction.input = input
             markupInteraction.linkActions = linkActions
             markupInteraction.stickers = context.environment.stickers
+            markupInteraction.savedSignatures = context.environment.pdfSignatureStore
             (view as? GraphiteMacPDFView)?.pictureDrops?.sectionLinks = linkActions?.sectionLinks
             context.coordinator.linkClicks?.sectionLinks = linkActions?.sectionLinks
             if markupInteraction.toolbar !== context.environment.pdfMarkupToolbar { markupInteraction.toolbar = context.environment.pdfMarkupToolbar }

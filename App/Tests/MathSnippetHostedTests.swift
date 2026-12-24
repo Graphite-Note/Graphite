@@ -7,8 +7,8 @@
  *              time a key takes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -84,7 +84,31 @@ final class MathSnippetHostedTests: XCTestCase {
         try type("@a", in: undone)
         XCTAssertEqual(undone.editor.text, "$x+\\alpha$")
         try type("↶", in: undone)
-        XCTAssertEqual(undone.editor.text, "$x+@a$")
+        // The trigger is not selected: the next letter would replace it.
+        try await waitUntil("the cursor stands after the trigger") { self.marked(undone) == "$x+@a¦$" }
+    }
+
+    /// HUNT-1250: the colors of a formula's brackets stayed on screen after the cursor had left it.
+    func testTheBracketsOnScreenFollowTheCursor() async throws {
+        let hosted = try await openNote("Let $\\frac{x¦}{y}$ be"), editor = hosted.editor
+        editor.tintColor = .clear // No blinking cursor in the pictures.
+        let formula = editor.convert(editor.bounds, to: nil), window = try XCTUnwrap(editor.window)
+        func picture() async throws -> Data {
+            try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 200)
+            let renderer = UIGraphicsImageRenderer(bounds: formula)
+            return try XCTUnwrap(renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }.pngData())
+        }
+        func isDrawnAsItIs(_ what: String) async throws {
+            hosted.coordinator?.mathSnippetTyping.formulaHelp.preview.hide()
+            let onScreen = try await picture()
+            editor.setNeedsDisplay()
+            let drawnAgain = try await picture()
+            XCTAssertEqual(onScreen, drawnAgain, what)
+        }
+        editor.selectedRange = NSRange(location: 14, length: 0)
+        try await isDrawnAsItIs("In the second pair")
+        editor.selectedRange = NSRange(location: 17, length: 0)
+        try await isDrawnAsItIs("Past the formula, with no brackets in color")
     }
 
     func testTheBarAboveTheKeyboardHasATabKeyInAFormulaOnly() async throws {

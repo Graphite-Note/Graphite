@@ -376,6 +376,9 @@ final class MarkdownTextView: UITextView {
     /// Where a drop from outside the note is let go (UTF-16), from the drop delegate's `willPerformDrop` until the drop
     /// ends: its pictures and files land there, not at the cursor.
     var incomingDropLocation: Int?
+    /// Set as `incomingDropLocation` is while what is dropped is parts of a PDF's pages: the editor puts in live views of
+    /// them, and UIKit nothing.
+    var takesDropAsLiveViews = false
     /// Set as `incomingDropLocation` is while that place is beside a table, a diagram or another block Live Preview draws:
     /// puts the drop's text there on lines of its own, as its first or last line would otherwise join the block.
     var insertTextBesideDrawnBlock: ((String, InsertionRequest) -> Void)?

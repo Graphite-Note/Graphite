@@ -3,10 +3,11 @@
  * -----------------------------------------
  * Layer: Tests
  * Description: Hosted tests of an iPad window in Library mode: the sidebar is folded away however the window opens and
- *              turns, and a window in List mode still shows its sidebar beside the documents sideways.
+ *              turns and is not seen on the way, and a window in List mode still shows its sidebar beside the documents
+ *              sideways.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -72,6 +73,20 @@ final class LibraryModeSidebarHostedTests: SettingsHostedTestCase {
         XCTAssertFalse(isShown, "The library is the window's file browser: no sidebar beside it")
     }
 
+    /// Every launch in Library mode showed the sidebar with its tags beside the library for a good part of a second, then
+    /// slid it away (HUNT-1254).
+    func testALibraryWindowShowsNoSidebarWhileItOpens() async throws {
+        guard !isPhone else { return }
+        let workspace = try await makeWorkspace(showingFilesAs: .library)
+        let controller = try host(GraphiteRootView(workspace: workspace), size: Self.sideways, horizontalSizeClass: .regular)
+        var shownModes: [UISplitViewController.DisplayMode] = []
+        try await waitUntil("the window has been watched while it opens", timeoutSeconds: 15, pollingIntervalSeconds: 0.005) {
+            if let splitViewController = self.splitViewController(in: controller) { shownModes.append(splitViewController.displayMode) }
+            return shownModes.count >= 120
+        }
+        XCTAssertEqual(shownModes.filter { mode in mode != .secondaryOnly }.count, 0, "of \(shownModes.count) looks saw the sidebar")
+    }
+
     func testALibraryWindowOpenedUprightHasNoSidebarOnceSideways() async throws {
         guard !isPhone else { return }
         let workspace = try await makeWorkspace(showingFilesAs: .library)
@@ -100,6 +115,30 @@ final class LibraryModeSidebarHostedTests: SettingsHostedTestCase {
         try turn(controller, to: Self.sideways)
         let isShownInLibrary = try await showsSidebar(in: controller, "Switched to Library, turned sideways")
         XCTAssertFalse(isShownInLibrary, "The sidebar List mode had sideways does not come back beside the library")
+    }
+
+    /// Graph View from the sidebar over the documents opened under it, and so did the open note chosen again (HUNT-1256).
+    func testTheGraphAndTheOpenNoteChosenAgainPutTheUprightSidebarAway() async throws {
+        guard !isPhone else { return }
+        let workspace = try await makeWorkspace(showingFilesAs: .list)
+        let welcome = try VaultPath("Welcome.md")
+        await workspace.open(welcome)
+        let controller = try host(GraphiteRootView(workspace: workspace), size: Self.upright, horizontalSizeClass: .regular)
+        _ = try await showsSidebar(in: controller, "List opened upright on a note")
+
+        try await showSidebar(in: controller)
+        let isShownOverNote = try await showsSidebar(in: controller, "Sidebar over the note")
+        XCTAssertTrue(isShownOverNote)
+        await workspace.open(welcome)
+        let isShownOverNoteChosenAgain = try await showsSidebar(in: controller, "The open note chosen again")
+        XCTAssertFalse(isShownOverNoteChosenAgain, "The note chosen is in front, not under the sidebar")
+
+        try await showSidebar(in: controller)
+        let isShownBeforeGraph = try await showsSidebar(in: controller, "Sidebar before the graph")
+        XCTAssertTrue(isShownBeforeGraph)
+        workspace.showGraph()
+        let isShownOverGraph = try await showsSidebar(in: controller, "Graph opened")
+        XCTAssertFalse(isShownOverGraph, "The graph is in front, not under the sidebar")
     }
 
     func testAListWindowOpenedUprightShowsItsSidebarOnceSideways() async throws {

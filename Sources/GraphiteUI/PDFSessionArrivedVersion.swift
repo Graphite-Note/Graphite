@@ -129,6 +129,7 @@ extension WorkspaceModel {
             reloadedSession.keptPlace = placeOnPage.pageIndex < reloadedSession.pageCount ? placeOnPage : nil
             // The file may have moved since its new version was read: saved at the old place, it would be there again.
             reloadedSession.followFile(to: pdfSession.location)
+            reloadedSession.writingGuides.place = pdfSession.writingGuides.place
             replace(pdfSession, with: reloadedSession)
         })
     }

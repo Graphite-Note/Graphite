@@ -5,7 +5,7 @@
  * Description: Finds the regions of note source that Live Preview draws as rendered blocks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.24
+ * Version: 0.25
  * Date: 24/12/2026
  */
 
@@ -68,6 +68,20 @@ public struct LivePreviewBlock: Equatable, Sendable {
     /// Whether the block's lines are text of a list item, indented under it.
     private let isInListItem: Bool
 
+    /// What the names stand for that the block uses and formulas before it define (`NoteFormulaDefinitions`).
+    package private(set) var formulaMacros = LaTeXMacros.none
+    /// The same as text, for the block's key, which is made again at each key typed in a callout.
+    package private(set) var formulaMacrosSignature = ""
+
+    /// The same block, drawn with `macros`.
+    package func drawn(with macros: LaTeXMacros) -> LivePreviewBlock {
+        guard macros != formulaMacros else { return self }
+        var block = self
+        block.formulaMacros = macros
+        block.formulaMacrosSignature = macros.signature
+        return block
+    }
+
     /// What a table or a formula is drawn from: `markdown`, without the indentation of the list item it is in, which would
     /// make it code when drawn on its own.
     public var drawnMarkdown: String {
@@ -110,6 +124,7 @@ public struct LivePreviewBlock: Equatable, Sendable {
     public func offset(by distance: Int) -> LivePreviewBlock {
         LivePreviewBlock(kind: kind, range: NSRange(location: range.location + distance, length: range.length), markdown: markdown,
                          writtenLines: writtenLines, isCutByComment: isCutByComment, isInListItem: isInListItem)
+            .drawn(with: formulaMacros)
     }
 }
 
@@ -326,7 +341,7 @@ public enum LivePreviewBlockScanner {
     /// `text` with its comments written over by spaces, line breaks kept, so every offset is where it
     /// was and nothing in a comment is read as a block. A comment opened in a quote leaves the markers of
     /// that quote on its other lines, or a callout would end at the comment. Most notes have none.
-    private static func commentsBlankedOut(of text: NSString, commentRanges: [NSRange]) -> NSString {
+    static func commentsBlankedOut(of text: NSString, commentRanges: [NSRange]) -> NSString {
         guard !commentRanges.isEmpty else { return text }
         let blanked = NSMutableString(string: text)
         for commentRange in commentRanges {

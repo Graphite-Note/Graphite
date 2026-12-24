@@ -186,7 +186,7 @@ public enum NoteProperties {
     /// when the YAML is invalid or not a mapping.
     static func mappingEntries(ofYAML yaml: String) -> [(key: Node, value: Node)]? {
         if yaml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [] }
-        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml) else { return nil }
+        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.mayChainTooDeeply(yaml) else { return nil }
         let rootNode: Node?
         do { rootNode = try BoundedYAML.composed(yaml) } catch { return nil }
         // Yams composes no document at all from YAML that holds only comments.
@@ -210,7 +210,8 @@ public enum NoteProperties {
     }
 
     private static func unsupportedValue(of node: Node) -> PropertyValue {
-        .unsupported((try? Yams.serialize(node: withTextThatNeedsThemInQuotes(node)).trimmingCharacters(in: .newlines)) ?? "")
+        // As a base writes it: letters with accents, emoji and long lines as they are, not as `\xE9` in quotes.
+        .unsupported((try? BaseDefinitionEditor.serializedYAML(of: withTextThatNeedsThemInQuotes(node)).trimmingCharacters(in: .newlines)) ?? "")
     }
 
     /// The type Obsidian gives a property across the vault: the one assigned in
@@ -415,17 +416,18 @@ public enum NoteProperties {
     /// `yaml` with each changed property's lines replaced, each removed property's lines
     /// dropped, and new properties appended, or nil when the entries cannot be matched to
     /// their lines or the result would not read back as `properties`.
+    ///
+    /// The indented comments and the empty lines under a property that goes away would be lines of the text above, if that
+    /// is one over several lines. Where they are, the comments go without their indentation, and the empty lines go.
     static func splicedYAML(_ yaml: String, with properties: [NoteProperty], declaredTypes: [String: PropertyType], lineEnding: String) -> String? {
-        guard let entries = mappingEntries(ofYAML: yaml) else { return nil }
-        let lines = yamlLines(of: yaml)
-        var entryStartLineIndices: [Int] = []
-        for entry in entries {
-            guard let keyLine = entry.key.mark?.line, keyLine - 1 < lines.count, keyLine - 1 > (entryStartLineIndices.last ?? -1) else { return nil }
-            // In a block mapping at the left margin every entry starts its line. Flow mappings
-            // (`{a: 1}`) and indented roots are left to the full rewrite.
-            guard let firstScalar = lines[keyLine - 1].unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(firstScalar), firstScalar != "{" else { return nil }
-            entryStartLineIndices.append(keyLine - 1)
-        }
+        splicedYAML(yaml, with: properties, declaredTypes: declaredTypes, lineEnding: lineEnding, writesRemainingLinesApart: false)
+            ?? splicedYAML(yaml, with: properties, declaredTypes: declaredTypes, lineEnding: lineEnding, writesRemainingLinesApart: true)
+    }
+
+    private static func splicedYAML(_ yaml: String, with properties: [NoteProperty], declaredTypes: [String: PropertyType], lineEnding: String,
+                                    writesRemainingLinesApart: Bool) -> String? {
+        let lines = NotePropertyYAMLLines.lines(of: yaml)
+        guard let entries = mappingEntries(ofYAML: yaml), let entryStartLineIndices = startLineIndices(of: entries, in: lines) else { return nil }
         var newPropertiesByKey: [String: NoteProperty] = [:]
         for property in properties {
             guard newPropertiesByKey.updateValue(property, forKey: property.key) == nil else { return nil }
@@ -438,9 +440,13 @@ public enum NoteProperties {
         // Callers read the YAML without its last line break, and a block scalar at the end
         // (`desc: >`) then has no final newline, so either reading counts as unchanged.
         let valuesWithoutLastLineBreak = Dictionary(
-            (parse(textWithoutLastLineBreak(yaml), declaredTypes: declaredTypes) ?? []).map { property in (property.key, property.value) },
+            (parse(NotePropertyYAMLLines.textWithoutLastLineBreak(yaml), declaredTypes: declaredTypes) ?? [])
+                .map { property in (property.key, property.value) },
             uniquingKeysWith: { firstValue, _ in firstValue })
 
+        func remainingLines(_ range: Range<Int>) -> [String] {
+            writesRemainingLinesApart ? NotePropertyYAMLLines.apartFromTextAbove(lines[range]) : Array(lines[range])
+        }
         var splicedLines = Array(lines[0..<(entryStartLineIndices.first ?? lines.count)])
         var unchangedOriginalValues: [String: PropertyValue] = [:]
         var linesWithKeptDigits: [String: String] = [:]
@@ -453,7 +459,7 @@ public enum NoteProperties {
             }
             guard let property = newPropertiesByKey[key] else {
                 // Comment lines after a removed value may describe the next property.
-                splicedLines += lines[valueLinesEnd(of: entryLines, in: lines, entry: entry)..<entryLines.upperBound]
+                splicedLines += remainingLines(valueLinesEnd(of: entryLines, in: lines, entry: entry)..<entryLines.upperBound)
                 continue
             }
             let originalValue = value(of: entry.value, declaredType: type(declaredFor: key, in: declaredTypes))
@@ -472,14 +478,14 @@ public enum NoteProperties {
                 replacementLines = editedLines
             }
             if valueEnd - entryLines.lowerBound == 1, replacementLines.count == 1 || replacementLines[0].hasSuffix(":"),
-               let comment = trailingComment(of: lineContent(lines[entryLines.lowerBound]), entry: entry) {
+               let comment = trailingComment(of: NotePropertyYAMLLines.content(lines[entryLines.lowerBound]), entry: entry) {
                 replacementLines[0] += " " + comment
             }
             splicedLines += replacementLines.map { line in line + lineEnding }
-            splicedLines += lines[valueEnd..<entryLines.upperBound]
+            splicedLines += remainingLines(valueEnd..<entryLines.upperBound)
         }
         let addedProperties = properties.filter { property in !originalKeySet.contains(property.key) }
-        if !addedProperties.isEmpty, let lastLine = splicedLines.last, lineContent(lastLine) == lastLine {
+        if !addedProperties.isEmpty, let lastLine = splicedLines.last, NotePropertyYAMLLines.content(lastLine) == lastLine {
             splicedLines[splicedLines.count - 1] += lineEnding
         }
         splicedLines += addedProperties.flatMap(serializedLines).map { line in line + lineEnding }
@@ -499,13 +505,27 @@ public enum NoteProperties {
         return splicedText
     }
 
+    /// The index of each entry's first line; nil where one does not start its line.
+    private static func startLineIndices(of entries: [(key: Node, value: Node)], in lines: [String]) -> [Int]? {
+        var startLineIndices: [Int] = []
+        for entry in entries {
+            guard let keyLine = entry.key.mark?.line, keyLine - 1 < lines.count, keyLine - 1 > (startLineIndices.last ?? -1) else { return nil }
+            // In a block mapping at the left margin every entry starts its line. Flow mappings
+            // (`{a: 1}`) and indented roots are left to the full rewrite.
+            guard let firstScalar = lines[keyLine - 1].unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(firstScalar),
+                  firstScalar != "{" else { return nil }
+            startLineIndices.append(keyLine - 1)
+        }
+        return startLineIndices
+    }
+
     /// A changed list with the lines of the items it keeps as they are written; nil for any other value, and where lines put
     /// together so do not read as the list, which is then written anew, not every property.
     private static func editedListLines(of property: NoteProperty, entry: (key: Node, value: Node), writtenLines: ArraySlice<String>,
                                         firstLineNumber: Int) -> [String]? {
         guard case .list(let items) = property.value, case .sequence(let sequence) = entry.value else { return nil }
         let editedLines = NotePropertyListLines.lines(of: items, key: quotedIfNeeded(property.key), replacing: sequence,
-                                                      writtenLines: writtenLines.map(lineContent), firstLineNumber: firstLineNumber)
+                                                      writtenLines: writtenLines.map(NotePropertyYAMLLines.content), firstLineNumber: firstLineNumber)
         guard let editedList = mappingEntries(ofYAML: editedLines.joined(separator: "\n"))?.first,
               value(of: editedList.value, declaredType: nil) == property.value else { return nil }
         return editedLines
@@ -515,7 +535,7 @@ public enum NoteProperties {
     /// value are layout rather than value and survive when the value is rewritten or removed.
     private static func valueLinesEnd(of entryLines: Range<Int>, in lines: [String], entry: (key: Node, value: Node)) -> Int {
         var end = entryLines.upperBound
-        while end > entryLines.lowerBound + 1 && isCommentOrBlank(lines[end - 1]) { end -= 1 }
+        while end > entryLines.lowerBound + 1 && NotePropertyYAMLLines.isCommentOrBlank(lines[end - 1]) { end -= 1 }
         guard end < entryLines.upperBound else { return end }
         // A line that looks like a comment can still be value text, such as `#b"` closing a
         // quoted scalar, and blank lines can belong to a `|+` block scalar: the lines stay
@@ -524,10 +544,13 @@ public enum NoteProperties {
             guard let entries = mappingEntries(ofYAML: lines[entryLines.lowerBound..<end].joined()), entries.count == 1 else { return false }
             return entries[0].key == entry.key && entries[0].value == entry.value
         }
-        if readsTheSame(upTo: end) { return end }
-        // The blank lines of a `|+` block are its text, a comment under them is not.
-        while end < entryLines.upperBound, lines[end].allSatisfy(\.isWhitespace) { end += 1 }
-        return end < entryLines.upperBound && readsTheSame(upTo: end) ? end : entryLines.upperBound
+        // The first line from which nothing is missing. All of the value's lines come before all that is none, so halving finds it.
+        var laterEnd = entryLines.upperBound
+        while end < laterEnd {
+            let middle = (end + laterEnd) / 2
+            if readsTheSame(upTo: middle) { laterEnd = middle } else { end = middle + 1 }
+        }
+        return end
     }
 
     /// The comment after a one-line entry (`status: todo # keep me`): the first ` #` whose
@@ -544,52 +567,6 @@ public enum NoteProperties {
             return String(comment)
         }
         return nil
-    }
-
-    private static func isCommentOrBlank(_ line: String) -> Bool {
-        let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedLine.isEmpty || trimmedLine.hasPrefix("#")
-    }
-
-    /// The lines of `yaml`, each with its own line break, split wherever libyaml starts a
-    /// new line (LF, CR LF, CR, NEL, LS, PS) so that Yams' line marks index this array.
-    private static func yamlLines(of yaml: String) -> [String] {
-        let scalars = Array(yaml.unicodeScalars)
-        var lines: [String] = []
-        var line = String.UnicodeScalarView()
-        var index = 0
-        while index < scalars.count {
-            let scalar = scalars[index]
-            line.append(scalar)
-            index += 1
-            if scalar == "\r", index < scalars.count, scalars[index] == "\n" {
-                line.append(scalars[index])
-                index += 1
-            }
-            if isYAMLLineBreak(scalar) {
-                lines.append(String(line))
-                line = String.UnicodeScalarView()
-            }
-        }
-        if !line.isEmpty { lines.append(String(line)) }
-        return lines
-    }
-
-    private static func isYAMLLineBreak(_ scalar: Unicode.Scalar) -> Bool {
-        ["\n", "\r", "\u{85}", "\u{2028}", "\u{2029}"].contains(scalar)
-    }
-
-    private static func lineContent(_ line: String) -> String {
-        var content = line.unicodeScalars
-        while let lastScalar = content.last, isYAMLLineBreak(lastScalar) { content.removeLast() }
-        return String(content)
-    }
-
-    private static func textWithoutLastLineBreak(_ text: String) -> String {
-        var scalars = text.unicodeScalars
-        if scalars.last == "\n" { scalars.removeLast() }
-        if scalars.last == "\r" { scalars.removeLast() }
-        return String(scalars)
     }
 
     /// The first line ending in `text`, which a new frontmatter block follows.

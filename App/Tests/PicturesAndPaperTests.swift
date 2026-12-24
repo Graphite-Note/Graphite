@@ -6,8 +6,8 @@
  *              a row of its own centered over the PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -518,9 +518,8 @@ final class PicturesAndPaperTests: XCTestCase {
     }
 
     func testWritingGuidesShowOnPDFPagesWhileWritingAndAreNeverSaved() async throws {
-        UserDefaults.standard.set(DrawingPaperPattern.squared.rawValue, forKey: PDFAnnotationPreferenceKey.writingGuidePattern)
-        defer { UserDefaults.standard.removeObject(forKey: PDFAnnotationPreferenceKey.writingGuidePattern) }
         let session = try await openNotebook(pageCount: 1)
+        session.writingGuides.chosen = WritingGuides(pattern: .squared)
         _ = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
         let page = try XCTUnwrap(session.document.page(at: 0))
         let canvas = try await editingCanvas(for: page, in: session)
@@ -543,7 +542,7 @@ final class PicturesAndPaperTests: XCTestCase {
         XCTAssertEqual(try color(of: savedPage, atPagePoint: CGPoint(x: 300, y: 500)).red, 1, accuracy: 0.02)
         XCTAssertEqual(try color(of: savedPage, atPagePoint: CGPoint(x: 24, y: 24)).blue, 1, accuracy: 0.02)
 
-        UserDefaults.standard.set(DrawingPaperPattern.plain.rawValue, forKey: PDFAnnotationPreferenceKey.writingGuidePattern)
+        session.writingGuides.chosen = .plain
         try await waitUntil { canvas.writingGuides.pattern == .plain }
         XCTAssertTrue(paperView.isHidden)
     }

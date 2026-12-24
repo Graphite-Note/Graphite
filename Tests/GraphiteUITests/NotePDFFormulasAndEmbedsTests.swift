@@ -7,8 +7,8 @@
  *              printed as their names, bases inside callouts and embedded notes, and the pictures of a base's cells.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -57,6 +57,20 @@ final class NotePDFFormulasAndEmbedsTests: XCTestCase {
         let printedLineHeight = (natural.ascent + natural.descent) * options.layoutWidth / natural.width * options.layoutScale
         XCTAssertLessThan(ink.height, printedLineHeight * 1.3, "One line, scaled as a whole (\(printedLineHeight) points), not two: \(ink)")
         attachPages(of: document, named: "Wide formula")
+    }
+
+    /// Macros that a formula at the top of the note defines, which print nothing themselves.
+    func testAPrintedFormulaIsTheOneTheMacrosOfTheNoteStandFor() async throws {
+        var options = NotePDFOptions()
+        options.includesFileNameAsTitle = false
+        var printedInk: [CGRect] = []
+        for note in ["$$\\newcommand{\\R}{\\mathbb{R}}$$\n\n$$x \\in \\R^2$$", "$$x \\in \\mathbb{R}^2$$"] {
+            let document = try await render(note, options: options)
+            let pixels = try XCTUnwrap(PrintedPagePixels(try XCTUnwrap(document.page(at: 0)), pixelsPerPoint: 2))
+            printedInk.append(try XCTUnwrap(pixels.inkBounds, note))
+        }
+        XCTAssertEqual(printedInk[0].width, printedInk[1].width, accuracy: 1, "The definitions print nothing, and the formula prints what it stands for.")
+        XCTAssertEqual(printedInk[0].height, printedInk[1].height, accuracy: 1)
     }
 
     func testGraphiteDrawingsPrintAsTheirPicturesInSVGAndPNG() async throws {

@@ -8,7 +8,7 @@
  *              replaces the system's edit menu, to which iOS adds Ask Siri (Docs/Lasso-todo.md section 4).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -195,7 +195,7 @@ extension InkSelectionController {
             let commands = LassoToolbarCommands(items: toolbarItems(colors: colors, layout: layout),
                                                 moreMenuElements: Self.colorMenu(of: Array(colors.dropFirst(layout.swatchCount))) { [weak self] color in
                                                     self?.recolorSelection(color)
-                                                })
+                                                } + liveViewElements())
             if Self.width(of: commands) <= availableWidth || !layout.narrow() { return commands }
         }
     }
@@ -231,6 +231,11 @@ extension InkSelectionController {
         items += arrangementItems(onBar: !layout.inMoreMenu.contains(.arrange))
         items.append(FloatingToolbarItem(title: "Delete", systemImageName: "trash", isDestructive: true, group: 4) { [weak self] in self?.deleteSelection() })
         return items + tidyingItems() + stickerItems()
+    }
+
+    /// The live view of what is selected, for a note, in "…".
+    private func liveViewElements() -> [UIMenuElement] {
+        captureRegion.flatMap { region in content?.lassoLiveViewElement(of: region) }.map { element in [element] } ?? []
     }
 
     /// Bring Items to Front and Send Items to Back (on the bar unless it is too narrow), Bring

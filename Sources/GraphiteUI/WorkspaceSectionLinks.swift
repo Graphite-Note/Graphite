@@ -6,8 +6,8 @@
  *              from the note as it is now, and opening the section from the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -28,8 +28,29 @@ extension WorkspaceModel {
         return await resolveLink(target.text, from: topLevelSource, isWiki: target.isWiki)
     }
 
-    /// The section's picture and address, for a page it is dropped on.
-    func preparedSectionPicture(for link: SectionLink) async throws -> PreparedSectionPicture {
+    /// The section a link on a page was made for. An address of an earlier version may be read as a section of `C` where it
+    /// was made for the note `C#/Topic` (`SectionLink.otherReadings`): the longest reading that is a note's whole path is
+    /// taken, but only where the link as it is read names no note, or a note without such a section. A link that leads
+    /// somewhere stays as it is.
+    func sectionLinkAsPlaced(_ link: SectionLink) async -> SectionLink {
+        guard let otherReading = await firstOtherReadingThatIsANote(of: link) else { return link }
+        guard let notePath = await notePath(of: link) else { return otherReading }
+        guard let noteText = await currentText(of: notePath) else { return link } // Unread, the note may have the section.
+        return link.sectionText(inNoteText: noteText) == nil ? otherReading : link
+    }
+
+    private func firstOtherReadingThatIsANote(of link: SectionLink) async -> SectionLink? {
+        guard let store else { return nil }
+        for reading in link.otherReadings {
+            guard let path = reading.wholeNotePath else { continue }
+            if (try? await store.regularFileExists(path)) == true { return reading } // A path that cannot be asked about names no note.
+        }
+        return nil
+    }
+
+    /// The section's picture and address, for a page it is dropped on or drawn again on.
+    func preparedSectionPicture(for writtenLink: SectionLink) async throws -> PreparedSectionPicture {
+        let link = await sectionLinkAsPlaced(writtenLink)
         guard let address = sectionLinkAddress(for: link) else { throw SectionLinkError.vaultNotNamed }
         guard let notePath = await notePath(of: link), let noteText = await currentText(of: notePath) else {
             throw SectionLinkError.noteNotInVault(link.note)
@@ -41,7 +62,8 @@ extension WorkspaceModel {
 
     /// The digest of the section's text as it is now (`SectionLink.textDigest`); nil when its
     /// note is not in the vault, whose picture is then left as it is.
-    func currentSectionTextDigest(for link: SectionLink) async -> String? {
+    func currentSectionTextDigest(for writtenLink: SectionLink) async -> String? {
+        let link = await sectionLinkAsPlaced(writtenLink)
         guard let notePath = await notePath(of: link), let noteText = await currentText(of: notePath) else { return nil }
         return SectionLink.textDigest(of: link.sectionText(inNoteText: noteText))
     }
@@ -69,8 +91,9 @@ extension WorkspaceModel {
     }
 
     /// Opens the section a page links to beside the PDF, which keeps its own tab.
-    func openSection(_ link: SectionLink) async {
+    func openSection(_ writtenLink: SectionLink) async {
         guard let topLevelSource = try? VaultPath("Link.md") else { return } // A constant, valid path.
+        let link = await sectionLinkAsPlaced(writtenLink)
         await follow(link.target.text, from: topLevelSource, isWiki: link.target.isWiki, placement: placementBeside)
     }
 }
