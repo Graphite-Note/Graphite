@@ -6,8 +6,8 @@
  *              and decodes images, drawings and SVG files for display (ImageFileService).
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 import Foundation
 import ImageIO
@@ -346,7 +346,12 @@ public actor DrawingFileService {
 #endif
 
 public actor ImageFileService {
-    public init() {}
+    private let cloudFileArrival: CloudFileArrival
+
+    public init() { cloudFileArrival = .live }
+
+    /// - Parameter cloudFileArrival: How a file only in the cloud is waited for, which a test stands in for.
+    init(cloudFileArrival: CloudFileArrival) { self.cloudFileArrival = cloudFileArrival }
 
     /// Downsampled display pixels as PNG data, rather than a potentially enormous source
     /// image. PDF and SVG drawings created by Graphite are rendered from their vector content.
@@ -371,22 +376,33 @@ public actor ImageFileService {
 
     /// How wide, in points, an SVG or the first page of a PDF says it is: both are drawn at any number of pixels, so their
     /// pictures do not tell. Nil for any other file, and for an SVG that states no width.
-    public func statedWidth(ofVectorPictureAt location: URL) -> CGFloat? {
-        switch location.pathExtension.lowercased() {
+    public func statedWidth(ofVectorPictureAt location: URL) async -> CGFloat? {
+        let fileExtension = location.pathExtension.lowercased()
+        guard ["svg", "pdf"].contains(fileExtension) else { return nil }
+        do { try await cloudFileArrival.wait(for: location) } catch { return nil } // Not here: its picture says so.
+        switch fileExtension {
         case "svg": return SVGStatedWidth.points(ofFileAt: location).map { points in CGFloat(points) }
-        case "pdf": return CGPDFDocument(location as CFURL)?.page(at: 1).map { page in Self.displayedSize(of: page).width }
-        default: return nil
+        default: return CGPDFDocument(location as CFURL)?.page(at: 1).map { page in Self.displayedSize(of: page).width }
         }
     }
 
-    /// Whether a PDF is a Graphite drawing (and so should be shown inline like an image).
-    public func isEditableDrawingPDF(at location: URL) -> Bool {
-        PDFDrawingFile.readMetadata(at: location).payload != nil
+    /// Whether a PDF is a Graphite drawing (and so should be shown inline like an image). One only in the cloud is waited for.
+    public func isEditableDrawingPDF(at location: URL) async -> Bool {
+        do { try await cloudFileArrival.wait(for: location) } catch { return false } // Not here: opened as any PDF, which says so.
+        return PDFDrawingFile.readMetadata(at: location).payload != nil
     }
 
-    /// Decodes a preview and makes `Output` from it while its slot is held. An SVG that takes long to draw gives the shared
-    /// slot back at once, and is read again when the one for large SVGs is free, so that none waits in memory.
+    /// `isEditableDrawingPDF(at:)` for a PDF embedded in a note, which is not kept waiting for it: a PDF only in the cloud
+    /// is embedded as any PDF, and drawn as what it is once it has arrived, when the vault reports it changed.
+    public func isEmbeddedDrawingPDF(at location: URL) -> Bool {
+        !cloudFileArrival.isOnlyInTheCloud(location) && PDFDrawingFile.readMetadata(at: location).payload != nil
+    }
+
+    /// Decodes a preview and makes `Output` from it while its slot is held. A file only in the cloud is waited for first,
+    /// without a slot. An SVG that takes long to draw gives the shared slot back at once, and is read again when the one for
+    /// large SVGs is free, so that none waits in memory.
     private func withPreviewImage<Output>(at location: URL, limit: PreviewPixelLimit, _ makeOutput: (CGImage) throws -> Output) async throws -> Output {
+        try await cloudFileArrival.wait(for: location)
         do {
             return try await withDecodingSlot(of: .shared) {
                 try makeOutput(previewImage(at: location, limit: limit, maximumSVGElements: SVGImageRenderer.maximumElementsInSharedSlot))

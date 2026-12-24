@@ -5,8 +5,8 @@
  * Description: A path inside a vault, the kinds of file a vault holds, and the errors that name what went wrong with one.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -150,6 +150,12 @@ public struct VaultPath: Hashable, Codable, Sendable, Comparable, Identifiable {
     /// new note or attachment) and would leave a symbolic link in its parents unchecked.
     public func url(in root: URL) throws -> URL {
         let base = root.standardizedFileURL.resolvingSymlinksInPath()
+        if let location = locationWithoutSymbolicLinks(inResolved: base) { return location }
+        return try walkedLocation(inResolved: base)
+    }
+
+    /// The location found by following every symbolic link on the way.
+    func walkedLocation(inResolved base: URL) throws -> URL {
         var resolvedLocation = base
         // Components still to visit, last one first.
         var pendingComponents = Array(Self.components(of: rawValue).reversed())

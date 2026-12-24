@@ -5,8 +5,8 @@
  * Description: The results of a search left open in the sidebar follow the vault: a renamed note under its new name, a deleted one gone, an edited one with its lines where they are now.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -103,13 +103,14 @@ final class SidebarSearchFollowsChangesMacTests: XCTestCase {
 
     /// A change that comes while the search runs is not lost, and a scan's own search is not followed by a second one.
     func testASearchKnowsWhichChangeItTookIn() async throws {
-        let (workspace, _) = try await openedWorkspace(files: ["Bread.md": "flour"])
+        let (workspace, vault) = try await openedWorkspace(files: ["Bread.md": "flour"])
         workspace.searchQuery = "flour"
         await workspace.search()
         XCTAssertEqual(workspace.searchedIndexVersion, workspace.indexVersion)
 
         await workspace.indexScanFoundChanges()
         XCTAssertEqual(workspace.searchedIndexVersion, workspace.indexVersion)
+        try "flour and yeast".write(to: vault.appendingPathComponent("Bread.md"), atomically: true, encoding: .utf8)
         await workspace.refreshIndexAndRecordChange(for: [try VaultPath("Bread.md")])
         XCTAssertNotEqual(workspace.searchedIndexVersion, workspace.indexVersion)
     }

@@ -6,8 +6,8 @@
  *              vault left while its plugins start.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -90,7 +90,8 @@ final class CommunityPluginHostRuntimeTests: XCTestCase {
         let host = workspace.communityPlugins
         let root = try XCTUnwrap(workspace.folderAccess?.root)
 
-        // Every look reports the note again, long before 300 ms have passed since the last report.
+        // Another app changed the note; every look reports it again, long before 300 ms have passed since the last report.
+        try Data("changed by another app".utf8).write(to: root.appendingPathComponent("Note.md"))
         try await waitUntil("the plugin hears of the change", timeoutSeconds: 10) {
             host.vaultItemsDidChange([root.appendingPathComponent("Note.md")], root: root)
             return host.commands.contains { command in command.id == "listening-plugin:heard" }

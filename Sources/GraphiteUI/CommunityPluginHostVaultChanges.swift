@@ -6,8 +6,8 @@
  *              paths in the vault, and how the notes open in Graphite follow what plugins write.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -25,6 +25,12 @@ extension CommunityPluginHost {
             let isHidden = path.hasPrefix(".") || path.contains("/.")
             return isHidden && !path.hasPrefix(".obsidian/") ? nil : path
         }.sorted()
+    }
+
+    /// The changes the plugins' runtime is told of, each with the file's size and dates: asked for one by one, a sync's
+    /// thousand files took a thousand messages, each answered on the main thread.
+    nonisolated static func changesPluginsHearOf(_ changedLocations: Set<URL>, root: URL) -> [CommunityPluginReportedChange] {
+        pathsPluginsHearOf(changedLocations, root: root).map { path in CommunityPluginReportedChange(path: path, root: root) }
     }
 
     /// A file or folder of the vault got another place, in Graphite or another app. The plugins are told at once and as

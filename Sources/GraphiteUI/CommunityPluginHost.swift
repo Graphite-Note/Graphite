@@ -6,8 +6,8 @@
  *              Graphite.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.44
- * Date: 22/12/2026
+ * Version: 0.45
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -1010,11 +1010,10 @@ final class CommunityPluginHost {
             let changedLocations = pendingVaultChanges
             pendingVaultChanges = []
             // Finding where thousands of reported files are touches the disk for each folder of each path.
-            let changedPaths = await Task.detached(priority: .utility) { Self.pathsPluginsHearOf(changedLocations, root: root) }.value
-            guard isRuntimeRunning, !changedPaths.isEmpty else { return }
-            let changes = changedPaths.map { path -> [String: Any] in ["path": path, "isReloadNeeded": true] }
-            _ = try? await send(["operation": "vault.changes", "changes": changes]) // Plugins that stopped meanwhile hear nothing.
-            if changedPaths.contains(".obsidian/app.json") {
+            let changes = await Task.detached(priority: .utility) { Self.changesPluginsHearOf(changedLocations, root: root) }.value
+            guard isRuntimeRunning, !changes.isEmpty else { return }
+            _ = try? await send(["operation": "vault.changes", "changes": changes.map(\.message)]) // Plugins that stopped meanwhile hear nothing.
+            if changes.contains(where: { change in change.path == ".obsidian/app.json" }) {
                 _ = try? await send(["operation": "vault.configuration", "configuration": await applicationConfiguration()]) // The same.
             }
         }

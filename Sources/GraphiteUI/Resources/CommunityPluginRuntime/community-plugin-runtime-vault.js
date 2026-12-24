@@ -5,8 +5,8 @@
  * Description: Obsidian's Vault, DataAdapter and FileManager for plugins, over Graphite's vault bridge.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 23/12/2026
+ * Version: 0.15
+ * Date: 24/12/2026
  */
 
 // Obsidian's vault for plugins: the file tree (`TFile`, `TFolder`), `Vault`, the low-level
@@ -612,8 +612,13 @@
                 if (!hostStat) hostStat = (await hostBridge.send('vault.stat', { path })).stat;
                 if (!hostStat) { if (existing) this.removeAbstractFile(existing, true); continue; }
                 if (existing instanceof TFile && !hostStat.isFolder) {
+                    const isOnlyTouched = existing.stat.mtime === hostStat.modified && existing.stat.size === hostStat.size;
                     existing.stat = statFromHost(hostStat);
-                    this.trigger('modify', existing);
+                    // A sync reports every file it uploads, downloads or sets an attribute of. Obsidian tells
+                    // plugins of a change when a file's size or date moved; a plugin that reads a file at
+                    // each `modify` would otherwise read a whole folder again for nothing.
+                    if (isOnlyTouched) runtime.app.metadataCache.readIfItWasInTheCloud(existing);
+                    else this.trigger('modify', existing);
                 } else if (existing && Boolean(hostStat.isFolder) !== (existing instanceof TFolder)) {
                     this.removeAbstractFile(existing, true);
                     this.addAbstractFile(path, hostStat.isFolder, statFromHost(hostStat), true);

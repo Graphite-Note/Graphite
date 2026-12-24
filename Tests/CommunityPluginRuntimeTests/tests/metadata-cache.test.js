@@ -5,8 +5,8 @@
  * Description: The plugin runtime's metadata cache against a vault on disk, in jsdom.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 'use strict';
@@ -237,7 +237,8 @@ test('a note\'s metadata is not replaced by an older read that answers after a p
         };
         const changes = [];
         harness.app.metadataCache.on('changed', (file, text, cache) => changes.push(cache.links.map((link) => link.link)));
-        // Graphite reports a change to the note: the cache reads it, and that read is held.
+        // Another app changes the note and Graphite reports it: the cache reads it, and that read is held.
+        harness.writeVaultFile('Note.md', 'Changed elsewhere [[Old]]');
         await harness.send({ operation: 'vault.changes', changes: [{ path: 'Note.md', stat: null, isReloadNeeded: true }] });
         await waitUntil(() => releaseHeldRead !== null);
         // A plugin writes the note; its own read of the written text answers at once.
