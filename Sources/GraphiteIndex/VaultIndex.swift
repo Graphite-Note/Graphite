@@ -5,7 +5,7 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
+ * Version: 0.21
  * Date: 24/12/2026
  */
 
@@ -289,6 +289,7 @@ public actor VaultIndex {
         ScriptsWrittenTogetherSearch.registerMigration(in: &migrator)
         Self.registerLinksInFootnotesMigration(in: &migrator)
         Self.registerPicturesInLinksMigration(in: &migrator)
+        Self.registerUnreadNotesMigration(in: &migrator)
         return migrator
     }
 
@@ -800,9 +801,7 @@ public actor VaultIndex {
     /// which are what a window says.
     private func partialReport(of state: ScanState) throws -> IndexingReport {
         let (fileCount, pendingFileCount) = try readThroughTheWriter { database in
-            (try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM files") ?? 0,
-             try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM files WHERE contentIndexed != ? AND path LIKE '%.md'",
-                 arguments: [IndexedContentState.indexed.rawValue]) ?? 0)
+            (try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM files") ?? 0, try Int.fetchOne(database, sql: Self.unreadNoteCountQuery) ?? 0)
         }
         return IndexingReport(discoveredFiles: fileCount, examinedFiles: state.discoveredFiles, updatedFiles: state.updatedFiles,
             pendingContentFiles: pendingFileCount,
