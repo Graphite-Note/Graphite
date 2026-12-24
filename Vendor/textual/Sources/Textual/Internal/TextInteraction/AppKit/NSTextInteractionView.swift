@@ -26,6 +26,8 @@
     /// keys on a link does.
     var linkInteractions: TextLinkInteractions?
 
+    /// Graphite patch 59: the host's items of the menu of selected text.
+    var selectionMenu: TextSelectionMenu?
     /// Graphite addition: what a copy or a share writes for a link; its address when nil.
     var copiedLinkResolver: TextCopiedLink.Resolver?
 
@@ -320,6 +322,14 @@
       // Graphite patch 49: Share and Copy are of this text, wherever the keyboard is. A right click does not move it, and
       // without a target the items went to the view that has it, whose own selection has just ended.
       for item in contextMenu.items where item.target == nil && !item.isSeparatorItem { item.target = self }
+
+      // Graphite patch 59: a host's own items for the selection come after Copy; none for a selection of every text, which
+      // reaches beyond this one.
+      if !selectsAllTexts, let selectionMenu, let selection = model.selectionInText() {
+        let hostItems = selectionMenu.items(selection)
+        if !hostItems.isEmpty { contextMenu.addItem(.separator()) }
+        for hostItem in hostItems { contextMenu.addItem(hostItem) }
+      }
 
       return contextMenu
     }

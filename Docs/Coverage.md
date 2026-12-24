@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-24.
 
+## Highlighting and formatting selected text in the reading view: 2026-12-24
+
+[Reading-view-formatting-todo.md](Reading-view-formatting-todo.md) section 1 ([#548](https://github.com/Graphite-Note/Graphite/issues/548)).
+
+- **Built:** the menu of text selected in the reading view has Highlight (Remove Highlight inside one), Highlight Color and Format with Bold, Italic, Strikethrough and Code, on the iPhone, the iPad and the Mac (`ReadingSelectionSource`, `ReadingSelectionFormatting`, Textual patch 59).
+- **Automated tests:** `ReadingSelectionSourceTests` (13: links, tags, tables, lists, callouts, the same words at two places, formulas and code declined), `ReadingSelectionFormattingTests` (6), and `ReadingTasksAndEquationsTests.testSelectedTextIsHighlightedAndFormattedFromItsMenu`, which picks the menu's entries in a paragraph, a callout and a list in Graphite's reading view and reads the file, on the iPhone and iPad simulators. `ReadingSelectionMenuMacTests` does the same on the Mac with a double click and the right-click menu.
+- **Seen:** in Graphite on an iPhone simulator (iOS 27.2), with a paragraph, a callout and a list.
+- **Not established:** how the menu looks on the iPad and the Mac, a selection made with the Apple Pencil or a trackpad, and VoiceOver's way to the menu.
+
 ## iPhone Duo in every pose: 2026-12-24
 
 [iPhone-Duo-layout-todo.md](iPhone-Duo-layout-todo.md) sections 5 to 9 ([#541](https://github.com/Graphite-Note/Graphite/issues/541), [#540](https://github.com/Graphite-Note/Graphite/issues/540), [#542](https://github.com/Graphite-Note/Graphite/issues/542), [#543](https://github.com/Graphite-Note/Graphite/issues/543), [#545](https://github.com/Graphite-Note/Graphite/issues/545)).

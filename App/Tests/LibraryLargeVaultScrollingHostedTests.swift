@@ -6,8 +6,8 @@
  *              finger scrolls it, each frame's gap measured, the app's memory and the previews kept for the tiles shown.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -120,7 +120,9 @@ final class LibraryLargeVaultScrollingHostedTests: SettingsHostedTestCase {
         print("LibraryLargeVaultScrollingHostedTests the folder of \(shownNoteCount) notes listed and laid out in \(ContinuousClock.now - opening)")
         let scrolledGrid = try XCTUnwrap(grid)
         // Folders come first, and may fill the screen: theirs are counted instead.
-        try await waitUntil("the first tiles are drawn", timeoutSeconds: 30) { library.visiblePreviews.count + library.folderItemCounts.counts.count >= 10 }
+        // An iPhone's screen holds fewer than ten tiles.
+        let tileCount = min(10, max(1, ((scrolledGrid as? UICollectionView)?.visibleCells.count ?? 20) / 2))
+        try await waitUntil("the first tiles are drawn", timeoutSeconds: 30) { library.visiblePreviews.count + library.folderItemCounts.counts.count >= tileCount }
         attachWhatIsOnScreen(in: controller, named: "The folder of \(shownNoteCount) notes")
 
         let (gaps, mainThreadWork) = await FrameGapRecorder(scrollView: scrolledGrid, step: Self.step, framesEachWay: Self.framesEachWay).run()
