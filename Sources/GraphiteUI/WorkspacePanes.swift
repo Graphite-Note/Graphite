@@ -7,7 +7,7 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.70
+ * Version: 0.71
  * Date: 24/12/2026
  */
 
@@ -234,6 +234,15 @@ private struct TabGroupPane: View {
         library.leaveHome()
         Task { await workspace.open(path, placement: placement) }
     }
+    /// Whether the focused side has a file and nothing of it to show yet. Without a toolbar from this side, Split Right took
+    /// Draw, the view control and Inspector out of the bar until the new side had read its note.
+    private var keepsToolbarForSideStillLoading: Bool {
+        guard showsBothGroups, !isFocused else { return false }
+        let focusedTab = workspace.layout.focusedGroup.activeTab
+        guard focusedTab.path != nil else { return false }
+        let document = workspace.document(for: focusedTab.id)
+        return document.loadedPath == nil && document.loadFailure == nil
+    }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.sideBarsEdge) private var sideBarsEdge
     /// This side's width, which decides whether its tab bar has room for Write, Undo and
@@ -260,6 +269,7 @@ private struct TabGroupPane: View {
                 ConflictVersionsBanner(workspace: workspace, path: tab.path)
                 tabDocuments(activeTab: tab, showsTabBar: showsOwnTabBar)
                 .environment(\.showsDocumentControlsInTabBar, showsDocumentControlsInTabBar)
+                .environment(\.keepsToolbarForSideStillLoading, keepsToolbarForSideStillLoading)
                 // The area the tab overview's thumbnail of this side is captured from.
                 .background {
                     if let tabOverview { TabThumbnailArea(groupID: group.id, thumbnails: tabOverview.thumbnails) }

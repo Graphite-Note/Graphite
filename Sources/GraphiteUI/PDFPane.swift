@@ -6,7 +6,7 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.48
+ * Version: 0.49
  * Date: 24/12/2026
  */
 
@@ -84,6 +84,7 @@ private struct PDFPaneContent: View {
     @State private var replay = InkReplayModel()
     @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = PageWritingInput.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.showsToolPicker) private var showsToolPicker = true
+    @Environment(\.keepsToolbarForSideStillLoading) private var keepsToolbarForSideStillLoading
     @Environment(\.renameDocument) private var renameDocument
     /// The window's registry of embedded PDFs; nil outside a window's workspace.
     @Environment(\.embeddedPDFSessions) private var embeddedPDFSessions
@@ -285,7 +286,7 @@ private struct PDFPaneContent: View {
             textFinder.endSearch()
             #endif
         }
-        .toolbar { if isFocused { toolbarContent } }
+        .toolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } }
         .sheet(isPresented: Binding(get: { showsPages && presentsPagesAsSheet }, set: { isShown in if !isShown { showsPages = false } })) {
             NavigationStack {
                 pagesSidebar(didChoosePage: { showsPages = false })
