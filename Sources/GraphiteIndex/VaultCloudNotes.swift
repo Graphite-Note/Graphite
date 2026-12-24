@@ -6,8 +6,8 @@
  *              is on this device, so bases, search and backlinks know a note without it being opened first.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -22,8 +22,7 @@ extension VaultIndex {
     /// a picture or a canvas stays in the cloud until it is opened.
     public nonisolated func notesInTheCloud(limit: Int = VaultIndex.maximumCloudNotesPerPass) async throws -> [VaultPath] {
         try await readOnAReader { database in
-            try String.fetchAll(database, sql: "SELECT path FROM files WHERE contentIndexed = ? AND size <= ? AND (path LIKE '%.md' OR path LIKE '%.markdown')"
-                                + " ORDER BY path LIMIT ?",
+            try String.fetchAll(database, sql: Self.notesInTheCloudQuery,
                                 arguments: [IndexedContentState.notDownloaded.rawValue, Self.maximumIndexedNoteBytes, max(limit, 0)])
                 .compactMap { path in try? VaultPath(path) } // A stored path is valid; one that is not names no note.
         }

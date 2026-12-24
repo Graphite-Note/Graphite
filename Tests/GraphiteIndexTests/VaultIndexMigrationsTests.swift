@@ -35,7 +35,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "capitalized-tags-and-aliases-15", "empty-frontmatter-16", "property-links-to-escaped-names-17",
         "trimmed-link-targets-18", "properties-by-note-and-name-19", "links-above-tables-20",
         "links-above-tables-21", "aliases-and-tags-as-written-22", "words-of-two-scripts-23",
-        "links-in-footnotes-24", "pictures-in-links-25",
+        "links-in-footnotes-24", "pictures-in-links-25", "unread-notes-26",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {
@@ -126,7 +126,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         ])
         XCTAssertEqual(schema.indexNames, [
             "aliases_folded_alias", "aliases_name", "aliases_path", "files_basename", "files_folded_name", "files_folded_path", "files_sort_name",
-            "headings_path", "links_folded_target", "links_source", "links_target", "properties_key_path_node",
+            "files_unread_notes", "headings_path", "links_folded_target", "links_source", "links_target", "properties_key_path_node",
             "property_links_folded_target", "property_links_path", "property_links_target", "tags_name", "tags_path",
         ])
     }

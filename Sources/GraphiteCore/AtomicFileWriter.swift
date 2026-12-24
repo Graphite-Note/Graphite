@@ -7,8 +7,8 @@
  *              and every new name written in Unicode's composed form (NFC).
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 23/12/2026
+ * Version: 0.15
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -88,19 +88,26 @@ public struct AtomicFileWriter: Sendable {
     /// Reads a coordinated file's bytes. A file still in the cloud is downloaded by its read, which
     /// waits; a test gives a file provider of its own, whose downloads take as long as it says.
     private let readContents: @Sendable (URL) throws -> Data
+    /// Flushes the folder a replaced file is in (`flushToPermanentStorage(directoryOf:)`); a test looks at what is
+    /// recorded by then.
+    private let flushFolder: @Sendable (_ location: URL) -> Void
 
     public init(filePresenter: (any NSFilePresenter & Sendable)? = nil) {
         self.init(filePresenter: filePresenter, readContents: { location in try Data(contentsOf: location) })
     }
 
-    init(filePresenter: (any NSFilePresenter & Sendable)?, readContents: @escaping @Sendable (URL) throws -> Data) {
+    init(filePresenter: (any NSFilePresenter & Sendable)?, readContents: @escaping @Sendable (URL) throws -> Data,
+         flushFolder: @escaping @Sendable (_ location: URL) -> Void = { location in flushToPermanentStorage(directoryOf: location) }) {
         self.filePresenter = filePresenter
         self.readContents = readContents
+        self.flushFolder = flushFolder
     }
 
     public func makeCoordinator() -> NSFileCoordinator { NSFileCoordinator(filePresenter: filePresenter) }
 
-    /// Tells Graphite's presenter what a write coordinated with it left at `location`.
+    /// Tells Graphite's presenter what a write coordinated with it left at `location`. Called as soon as the file is in
+    /// place, before the drive's cache is flushed: on a busy device the flush takes long enough for macOS to report the
+    /// file meanwhile, and a report of a write not recorded yet passed for another app's change (HUNT-368).
     private func recordOwnWrite(at location: URL) {
         (filePresenter as? any OwnWriteRecording)?.recordOwnWrite(at: location)
     }
@@ -255,8 +262,8 @@ public struct AtomicFileWriter: Sendable {
                 } else {
                     try ComposedFileNames.moveItem(at: staging, to: destination)
                 }
-                if flushesDriveCache { Self.flushToPermanentStorage(directoryOf: destination) }
                 recordOwnWrite(at: destination)
+                if flushesDriveCache { flushFolder(destination) }
             }
         }
         if let coordinationError { throw coordinationError }
@@ -345,8 +352,8 @@ public extension AtomicFileWriter {
             moveResult = Result {
                 guard !FileManager.default.fileExists(atPath: location.path) else { throw GraphiteError.conflict }
                 try ComposedFileNames.moveItem(at: staging, to: location)
-                Self.flushToPermanentStorage(directoryOf: location)
                 recordOwnWrite(at: location)
+                flushFolder(location)
             }
         }
         if let coordinationError { throw coordinationError }
