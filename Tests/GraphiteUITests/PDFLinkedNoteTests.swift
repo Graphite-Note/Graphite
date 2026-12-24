@@ -6,13 +6,14 @@
  *              following a renamed note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
 import XCTest
 import PDFKit
 import GraphiteCore
+import GraphiteTestSupport
 import GraphiteApple
 @testable import GraphiteUI
 
@@ -39,6 +40,8 @@ final class PDFLinkedNoteTests: XCTestCase {
         try XCTUnwrap(document.page(at: 1)).rotation = 90
         try XCTUnwrap(document.dataRepresentation()).write(to: vault.appendingPathComponent("Course/Notebook.pdf"))
         let tabID = try await testBed.open("Course/Notebook.pdf", in: workspace)
+        // Before that a rename is refused, as links to the item may be missed.
+        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan }
         return (workspace, vault, try XCTUnwrap(workspace.document(for: tabID).pdfSession))
     }
 
