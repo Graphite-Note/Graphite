@@ -2,7 +2,7 @@
 
 Created: 2026-10-19. Rewritten 2026-12-22 after three independent reviews: Apple's rules, fit for any vault, and Graphite's code.
 
-Status: the search action of section 2 is built (2026-12-24, `SearchNotesIntent`); answers from the notes are not. Graphite has no App Entities or Core Spotlight code, and no use of the Foundation Models framework.
+Status: the search action of section 2 is built (2026-12-24, `SearchNotesIntent`); Siri's answers from the notes are not. Section 3, a question feature of Graphite's own, was dropped. Graphite has no App Entities or Core Spotlight code, and no use of the Foundation Models framework.
 
 Each section says when it can reach everyone who has Graphite: *now*, or in *spring*, when Apple opens the App Store to custom Siri actions. The issues carry the labels `now` and `spring`. Recording by voice and transcripts have their own plan, [Recordings-todo.md](Recordings-todo.md).
 
@@ -37,9 +37,9 @@ Other sources: [WWDC26 session 240](https://developer.apple.com/videos/play/wwdc
 - The result that decides comes from an external TestFlight install, under an Apple Account that is not an internal tester. An Xcode or internal build is only a first look.
 - Only made-up vaults are used for tests.
 - Everything is off until the person turns it on, for each vault separately.
-- What is excluded is never sent, by any route: an embed, a transcript, the note on screen, or Graphite's own answers.
+- What is excluded is never sent, by any route: an embed, a transcript, or the note on screen.
 - What was sent to the system index is a disposable copy outside the vault (as IX-01 for Graphite's own index). Losing it costs only search, never content.
-- Graphite itself sends nothing off the device, unless the person chose Private Cloud Compute for Graphite's own answers. Siri may send parts of notes to Apple's Private Cloud Compute, and the settings say so before the switch is turned on.
+- Graphite itself sends nothing off the device. Siri may send parts of notes to Apple's Private Cloud Compute, and the settings say so before the switch is turned on.
 - Cloud files are never downloaded without a limit (OBJECTIVE.md).
 
 ## 1. Device test
@@ -88,9 +88,9 @@ When: now. Everything after this section depends on the result.
 - [ ] The pass marks are written here after the first look and before the deciding run: the share of right answers with a link that every vault has to reach, the share of wrong ones allowed, and none given as coming from the notes when the notes do not hold the answer.
 - [ ] The deciding run, from an external TestFlight install on an iPad, an iPhone that supports Siri AI, and a Mac. On a Mac with macOS 27.2.1 it cannot pass, by the result of 2026-12-23: there it needs a later macOS, or a release in the App Store.
 - [ ] The decision is recorded here:
-  - Siri passes: section 2, then section 3.
-  - Siri passes for some vaults only: both, and the settings say what Siri does not answer well.
-  - Siri ignores the text of notes: section 2 is reduced to finding and opening notes, and section 3 comes first. Section 3 needs the app's name, so it is less than what was requested.
+  - Siri passes: section 2, then section 4.
+  - Siri passes for some vaults only: the same, and the settings say what Siri does not answer well.
+  - Siri ignores the text of notes: section 2 is reduced to finding and opening notes until Siri reads them.
 
 ## 2. First release: notes, properties and tables
 
@@ -142,16 +142,16 @@ Checks:
 
 Issue: [#46](https://github.com/Graphite-Note/Graphite/issues/46)
 
-When: now. The person names the app. It serves everyone Siri AI leaves out: German and Italian speakers, iPhones and iPads in the EU, and older devices. It can also quote its sources and add up numbers.
+Dropped 2026-12-24 (Decisions): answers come from Siri itself when Siri is asked, and Graphite gets no question feature of its own. A first version was built and tested, and is in no release. It stays unmerged on the branch `ask-graphite` (7b58ae99), with its measurements.
 
-- [ ] First version, on every device: `AskVaultIntent` with the phrase "Ask Graphite", which then asks "What do you want to know?". It shows the matching passages with their notes, without a written answer. Also reachable in Graphite itself.
-- [ ] Finding passages works in languages written without spaces. Today's search index uses SQLite's `unicode61`, which does not separate the words of Japanese, Chinese or Thai.
-- [ ] Try Apple's `SpotlightSearchTool` over the index of section 2 first. A passages table of Graphite's own (split as in section 2, ranked with BM25 and `NLContextualEmbedding`) is built only if the tool falls short or is missing on macOS 26.
-- [ ] Written answers from the on-device model, where it is available and speaks the language: only from the passages found, each statement with its note, or a clear statement that the vault does not hold the answer. The size of the context is read from `SystemLanguageModel.contextSize`, not assumed.
-- [ ] Totals and counts are computed in code from properties and table columns, not by the language model. The answer names the property or column, the dates and the number of notes used, and how many were skipped. Different currencies are never added together, numbers are read in the note's format (`1.234,50 €`), and Graphite asks when more than one property could be meant.
-- [ ] Optional, last: larger answers through Private Cloud Compute. Request the entitlement and check the Small Business Program first. The person turns it on, and reaching the daily limit or being offline falls back to the device.
-- [ ] Check whether the on-device model may run when Siri starts Graphite in the background, where Apple may limit it.
-- [ ] Tests, and the same vaults, questions and pass marks as Siri, so the two can be compared.
+- ~~First version, on every device: `AskVaultIntent` with the phrase "Ask Graphite", which then asks "What do you want to know?". It shows the matching passages with their notes, without a written answer. Also reachable in Graphite itself.~~
+- ~~Finding passages works in languages written without spaces. Today's search index uses SQLite's `unicode61`, which does not separate the words of Japanese, Chinese or Thai.~~
+- ~~Try Apple's `SpotlightSearchTool` over the index of section 2 first. A passages table of Graphite's own (split as in section 2, ranked with BM25 and `NLContextualEmbedding`) is built only if the tool falls short or is missing on macOS 26.~~
+- ~~Written answers from the on-device model, where it is available and speaks the language: only from the passages found, each statement with its note, or a clear statement that the vault does not hold the answer. The size of the context is read from `SystemLanguageModel.contextSize`, not assumed.~~
+- ~~Totals and counts are computed in code from properties and table columns, not by the language model. The answer names the property or column, the dates and the number of notes used, and how many were skipped. Different currencies are never added together, numbers are read in the note's format (`1.234,50 €`), and Graphite asks when more than one property could be meant.~~
+- ~~Optional, last: larger answers through Private Cloud Compute. Request the entitlement and check the Small Business Program first. The person turns it on, and reaching the daily limit or being offline falls back to the device.~~
+- ~~Check whether the on-device model may run when Siri starts Graphite in the background, where Apple may limit it.~~
+- ~~Tests, and the same vaults, questions and pass marks as Siri, so the two can be compared.~~
 
 ## 4. Every vault, and updates while Graphite is closed
 
@@ -212,7 +212,7 @@ Issue: [#478](https://github.com/Graphite-Note/Graphite/issues/478)
 When: spring. No schema domain that Siri AI reads describes a PDF's page (Files is for Shortcuts only), and freer wording for Graphite's own actions needs custom actions. Requests have to name the app while it is in the background.
 
 - [ ] A `PDFPageEntity` (file, page, text) from the text of section 5, with the same switches and exclusions: "in Graphite, which page of the washing machine manual covers the drain filter?" opens the PDF at that page.
-- [ ] Graphite's own actions (Ask Graphite, Add to Today's Note, recording) also become custom actions (`@AppIntent(.tool)`), all in the same release: adding one makes the app's App Shortcuts [unavailable to Siri](https://developer.apple.com/documentation/appintents/bringing-custom-actions-and-content-to-siri). `GraphiteShortcuts` stays for Spotlight and the Action button.
+- [ ] Graphite's own actions (Add to Today's Note, recording) also become custom actions (`@AppIntent(.tool)`), all in the same release: adding one makes the app's App Shortcuts [unavailable to Siri](https://developer.apple.com/documentation/appintents/bringing-custom-actions-and-content-to-siri). `GraphiteShortcuts` stays for Spotlight and the Action button.
 - [ ] Before that release, one external TestFlight build shows that its testers keep the App Shortcuts in Siri.
 - [ ] Tests: a changed, renamed or deleted PDF updates its pages. On a device: the right page for a manual, a contract, a scan and a slide deck.
 
@@ -220,7 +220,8 @@ When: spring. No schema domain that Siri AI reads describes a PDF's page (Files 
 
 - 2026-12-22: the plan is for any vault. "Quiz me" ([#479](https://github.com/Graphite-Note/Graphite/issues/479)) was dropped because it serves studying only, and "Read a note aloud by voice" ([#480](https://github.com/Graphite-Note/Graphite/issues/480)) because Read Aloud itself is not planned for now.
 - 2026-12-22: "Start a lecture by voice" became starting a recording for anything, and moved with the transcripts to [Recordings-todo.md](Recordings-todo.md). Neither is needed for answers from notes.
-- 2026-12-22: the order is the device test, notes, Graphite's own answers, every vault, then other files.
+- 2026-12-22: the order is the device test, notes, every vault, then other files.
+- 2026-12-24: no "Ask Graphite". The answers have to come from Siri itself, asked as Siri is always asked; a sheet, a command or a phrase of Graphite's own is not wanted. Section 3 is dropped.
 
 ## Open questions
 
