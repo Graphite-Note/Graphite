@@ -2,11 +2,7 @@
   "schemaVersion": 1,
   "comment": "Counts of what the rules forbid; they only go down. Lower them with `python3 scripts/check-rules.py --record`. See Docs/solid/rewrite-foundations.md section 12.2.",
   "recordedOn": "2026-12-24",
-<<<<<<< 218686089c4494044762988a24ed4bcc594e2f55
-  "recordedAtRevision": "c6378328",
-=======
   "recordedAtRevision": "a2a70717 plus the working tree",
->>>>>>> 860ee2d495cf57936fc6e7830a8062f90fbb9834
   "gates": {
     "ambient-time-and-randomness": 45,
     "app-storage-literals": 1,
@@ -26,11 +22,7 @@
     "graphite-error-prose": 269,
     "haptics-past-system-setting": 0,
     "hash-value-identity": 2,
-<<<<<<< 218686089c4494044762988a24ed4bcc594e2f55
-    "lines-over-160-characters": 687,
-=======
     "lines-over-160-characters": 686,
->>>>>>> 860ee2d495cf57936fc6e7830a8062f90fbb9834
     "localized-description-in-tests": 39,
     "localized-description-in-ui": 56,
     "mutable-statics": 0,
