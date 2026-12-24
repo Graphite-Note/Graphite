@@ -2,12 +2,12 @@
  * File: MarkdownTextViewKeyboardRoom.swift
  * ----------------------------------------
  * Layer: UI
- * Description: Keeps the place being written in sight as the phone's keyboard covers the bottom of the note: the
- *              cursor, or a field inside a rendered block such as a property's value.
+ * Description: Keeps the place being written in sight as the keyboard covers the bottom of the note: the cursor, or on
+ *              the phone a field inside a rendered block such as a property's value.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import CoreGraphics
@@ -40,10 +40,10 @@ import UIKit
 
 extension MarkdownTextView {
     /// Once the keyboard is up the system scrolls the cursor's line into sight, and with it, when that line is the last, all
-    /// the room kept below the text (`EditorRoomBelowText`): a note of two lines went up under the navigation bar.
+    /// the room kept below the text (`EditorRoomBelowText`): a note of two lines went up under the iPhone's navigation bar,
+    /// and on the iPad a tap on the last line of a note that fits scrolled its heading away (HUNT-1911).
     override func scrollRectToVisible(_ place: CGRect, animated: Bool) {
-        let shownPlace = phoneBars.covered == .zero ? place
-            : KeyboardRoom.withoutRoomBelowText(place, textBottom: contentSize.height - textContainerInset.bottom)
+        let shownPlace = KeyboardRoom.withoutRoomBelowText(place, textBottom: contentSize.height - textContainerInset.bottom)
         super.scrollRectToVisible(shownPlace, animated: animated)
     }
 

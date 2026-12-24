@@ -7,8 +7,8 @@
  *              step, and the editor stays where it is scrolled.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -58,6 +58,48 @@ final class PropertyFrontmatterEditHostedTests: XCTestCase {
         try session.setCover(try VaultPath("Attachments/Beach.png"))
         try await waitUntil("the cover is written") { editor.text == "---\nbanner: \"[[Attachments/Beach.png]]\"\n---\nBody.\n" }
         XCTAssertFalse(editor.text.contains("—"))
+    }
+
+    /// A note that fits on the screen, with the cursor at its end, stays at its top as Add Property makes its frontmatter
+    /// and as the cursor is put on the last line again; one longer than the screen still scrolls to a cursor put at its end
+    /// (HUNT-1911).
+    func testAddPropertyLeavesAShortNoteAtItsTopWithTheCursorAtItsEnd() async throws {
+        let noteText = "# Shopping\n\nFlour, eggs and blueberries.\n\n#recipe\n"
+        let (session, editor) = try await openEditor(on: noteText)
+        editor.beginEditing()
+        XCTAssertTrue(editor.isFirstResponder)
+        editor.selectedRange = NSRange(location: (noteText as NSString).length - 1, length: 0)
+        try await waitUntil("the session has the cursor") { session.selection == editor.selectedRange }
+        editor.resignFirstResponder()
+        let top = -editor.adjustedContentInset.top
+        editor.setContentOffset(CGPoint(x: 0, y: top), animated: false)
+
+        session.beginAddingPropertyInPanel()
+        try await waitUntil("the editor shows the new frontmatter") { editor.text == "---\n---\n" + noteText && session.selectionRequest == nil }
+        XCTAssertEqual(editor.selectedRange.location, (editor.text as NSString).length - 1, "the cursor stays at the end")
+        XCTAssertEqual(editor.contentOffset.y, -editor.adjustedContentInset.top, accuracy: 0.5, "the note's start stays below the bar")
+    }
+
+    /// The system scrolls to the last line together with the room kept below the text, as a tap on that line brings the
+    /// keyboard: a note that fits stays where it is on the iPhone and the iPad (HUNT-1911).
+    func testTheSystemsScrollToTheLastLineLeavesAShortNoteAtItsTop() async throws {
+        let noteText = "# Breakfast\n\nSunday, for two.\n\nWith blueberries on top.\n"
+        let (_, editor) = try await openEditor(on: noteText)
+        let top = -editor.adjustedContentInset.top
+        editor.setContentOffset(CGPoint(x: 0, y: top), animated: false)
+        let end = try XCTUnwrap(editor.position(from: editor.beginningOfDocument, offset: (noteText as NSString).length - 1))
+        let caret = editor.caretRect(for: end)
+        editor.scrollRectToVisible(CGRect(x: caret.minX, y: caret.minY, width: caret.width, height: editor.contentSize.height - caret.minY), animated: false)
+        XCTAssertEqual(editor.contentOffset.y, top, accuracy: 0.5)
+    }
+
+    func testACursorPutOutOfSightIsScrolledTo() async throws {
+        let noteText = (1...120).map { number in "Paragraph \(number).\n\n" }.joined()
+        let (session, editor) = try await openEditor(on: noteText)
+        let top = editor.contentOffset.y
+        session.requestSelection(NSRange(location: (noteText as NSString).length - 2, length: 0))
+        try await waitUntil("the cursor is put") { session.selectionRequest == nil }
+        try await waitUntil("the note scrolls to it") { editor.contentOffset.y > top + editor.bounds.height }
     }
 
     // MARK: Helpers
