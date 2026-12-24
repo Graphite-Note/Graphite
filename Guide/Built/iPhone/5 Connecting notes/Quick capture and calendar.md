@@ -15,7 +15,7 @@ It needs a vault opened once in Graphite, and the **Daily Notes** feature on (Se
 
 ## Capture from the calendar
 
-The **Calendar** tab above your files shows a month, with a dot on each day that has a daily note. Tap **Capture** at its top: a field opens, **Add to today's note**. Type a line and send it; the field stays open for the next one. **Done** closes it.
+**•••** above your files › **Calendar** shows a month, with a dot on each day that has a daily note. Tap **Capture** at its top: a field opens, **Add to today's note**. Type a line and send it; the field stays open for the next one. **Done** closes it.
 
 ## Your calendar and reminders in your notes
 

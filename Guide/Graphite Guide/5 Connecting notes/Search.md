@@ -17,7 +17,7 @@ A few words narrow it down. The search field suggests them as you type.
 | `soup -tomato` | *soup* but not *tomato* |
 | `soup OR cake` | either word |
 
-**Bookmark This Search** keeps a search you use often in the **Bookmarks** panel.
+**Bookmark This Search** keeps a search you use often in ⟦iphone: **Bookmarks**, at the top of your files⟧⟦ipad mac duo: the **Bookmarks** panel⟧.
 
 ## The other ways to find things
 

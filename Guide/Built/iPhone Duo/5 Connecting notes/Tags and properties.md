@@ -14,7 +14,7 @@ Quick to make on a weeknight. #quick #vegetarian
 
 Quick to make on a weeknight. #quick #vegetarian
 
-Tap a tag to search for every note that has it. Tags can be nested, as in `#recipe/dessert`. The **Tags** tab above your files lists every tag with how many notes have it.
+Tap a tag to search for every note that has it. Tags can be nested, as in `#recipe/dessert`. The **Tags** tab above your files (**•••** › **Tags** while your iPhone Duo is closed) lists every tag with how many notes have it.
 
 ## Properties
 
@@ -45,7 +45,7 @@ A property has a type, which decides how it is shown and edited:
 | List | `tags: [restaurant, lisbon]` |
 | A link | `recipe: "[[Tomato soup]]"` |
 
-The **Properties** tab above your files lists every property in the vault. Search finds notes by property: `[cuisine:Portuguese]`.
+The **Properties** tab above your files (**•••** › **Properties** while your iPhone Duo is closed) lists every property in the vault. Search finds notes by property: `[cuisine:Portuguese]`.
 
 ## Why bother
 

@@ -3,12 +3,12 @@
  * ----------------------------------------
  * Layer: UI
  * Description: The settings a phone's owner changes most, at the top of Settings: the notes' text size, a step
- *              from the system's text size, and the view notes open in, which on a phone is one setting in place of
- *              three. Light and dark follow the system.
+ *              from the system's text size, the view notes open in, which on a phone is one setting in place of
+ *              three, and the note a vault opens on. Light and dark follow the system.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -23,11 +23,14 @@ struct PhoneFrequentSettingsSection: View {
     /// Stores a size in points, as Settings › Appearance › Font Size does.
     let setTextSize: (Int) -> Void
     @Binding var noteOpeningView: NoteViewMode
+    /// The vault's opening note; nil while no vault is open, as each vault has its own.
+    let openingNote: OpeningNoteSetting?
 
     var body: some View {
         Section {
             if let textSize { NoteTextSizePicker(fontSize: textSize, setFontSize: setTextSize) }
             NoteOpeningViewPicker(selection: $noteOpeningView)
+            if let openingNote { OpeningNoteRow(setting: openingNote) }
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if textSize != nil {
@@ -36,6 +39,7 @@ struct PhoneFrequentSettingsSection: View {
                 }
                 // Live Preview and Source are Obsidian's words, which a first-time reader of this row has not met.
                 Text(NoteOpeningViewPicker.explanation)
+                if openingNote != nil { Text(OpeningNoteSetting.explanation) }
             }
             .formFooterAlignment()
         }
@@ -111,6 +115,51 @@ struct NoteOpeningViewPicker: View {
     }
 }
 
+/// The opening note as the setting's row and its list of notes read and write it.
+struct OpeningNoteSetting {
+    /// The opening note chosen; nil opens the vault on the note opened last.
+    let openingNote: VaultPath?
+    /// Whether the note is still in the vault. One that is not is passed over for the last note, and the row says so.
+    let isInVault: Bool
+    let displayName: (VaultPath) -> String
+    /// The notes a query finds, the best first.
+    let search: (String) async throws -> [VaultPath]
+    let choose: (VaultPath?) -> Void
+    let reportError: (any Error) -> Void
+
+    static let lastNoteTitle = "Last Opened Note"
+    static let explanation = "Graphite opens where you left it. With no note left open, it shows the opening note."
+
+    /// What the row shows for the setting.
+    var valueText: String {
+        guard let openingNote else { return Self.lastNoteTitle }
+        return isInVault ? displayName(openingNote) : "Not Found"
+    }
+}
+
+/// The opening note's row: its name, and a tap for the vault's notes to choose one from.
+struct OpeningNoteRow: View {
+    let setting: OpeningNoteSetting
+    @State private var isChoosing = false
+
+    var body: some View {
+        Button { isChoosing = true } label: {
+            LabeledContent {
+                Text(setting.valueText).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
+            } label: {
+                Text("Opening Note").foregroundStyle(Color.primary)
+            }
+        }
+        .sheet(isPresented: $isChoosing) {
+            NoteLinkPicker(search: setting.search, displayName: setting.displayName, choose: { path in setting.choose(path) }, reportError: setting.reportError,
+                           title: "Opening Note",
+                           otherChoice: NoteLinkPicker.OtherChoice(title: OpeningNoteSetting.lastNoteTitle, isChosen: setting.openingNote == nil,
+                                                                   choose: { setting.choose(nil) }),
+                           chosenPath: setting.openingNote)
+        }
+    }
+}
+
 /// A picker's style for the text size: at the accessibility sizes a menu's value under its name was cut short
 /// ("Live…review"), so the choices open as a list of their own there, each written out in full.
 private struct SettingsPickerTextSizeStyle: ViewModifier {
@@ -150,6 +199,17 @@ struct PhoneSettingsPagesPickerStyle: ViewModifier {
 }
 
 extension WorkspaceModel {
+    /// The opening note as Settings shows it; nil while no vault is open.
+    var openingNoteSetting: OpeningNoteSetting? {
+        guard store != nil else { return nil }
+        let openingNote = self.openingNote
+        return OpeningNoteSetting(openingNote: openingNote, isInVault: openingNote.map(fileExistsInVault) ?? false,
+                                  displayName: { [preferences] path in preferences.displayName(for: path) },
+                                  search: { [weak self] query in try await self?.notesToLink(matching: query, from: nil) ?? [] },
+                                  choose: { [weak self] path in self?.openingNote = path },
+                                  reportError: { [weak self] error in self?.errorMessage.report(error) })
+    }
+
     /// The view a note opens in when none was remembered for it, chosen as one setting: Reading sets Obsidian's
     /// "Default view for new tabs" to reading; Live Preview and Source set it to editing and choose the editing mode.
     /// Both keys stay in the vault's `app.json`, as Obsidian keeps them, or on this device while no vault is open.

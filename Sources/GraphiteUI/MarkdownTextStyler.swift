@@ -45,7 +45,7 @@ struct EditorConfiguration: Equatable {
     var accentHex = GraphiteTheme.defaultAccentHex
     /// The note's name shown as a large title above the text, or nil.
     var inlineTitle: String?
-    /// How far headings and the inline title grow past the text (held back on a phone at the accessibility sizes).
+    /// How far headings and the inline title grow past the text (less on a phone: `HeadingGrowth`).
     var headingGrowth = HeadingGrowth.full
     /// The vault's "Right-to-left": a line without a letter starts from the right.
     var runsFromRightToLeft = false
@@ -70,18 +70,23 @@ enum InlineTitleStyle {
     /// The theme's inline title size, else Graphite's, as a multiple of the text size.
     static func fontScale(theme: NoteThemeStyle?) -> Double { theme?.inlineTitleScale ?? fontScale }
 
+    /// The title's size as a multiple of the text size, as `growth` draws it.
+    static func shownScale(theme: NoteThemeStyle?, growth: HeadingGrowth) -> CGFloat {
+        growth.scale(CGFloat(fontScale(theme: theme)), isSetByTheme: theme?.inlineTitleScale != nil)
+    }
+
     /// The theme's inline title font where `appearance.json` names no text font, else the
     /// text font; the theme's weight, else semibold.
     @MainActor
     static func font(textSize: Double, typography: NoteTypography, theme: NoteThemeStyle?, growth: HeadingGrowth = .full) -> PlatformFont {
-        let size = CGFloat(textSize) * growth.scale(CGFloat(fontScale(theme: theme)))
+        let size = CGFloat(textSize) * shownScale(theme: theme, growth: growth)
         let weight = theme?.inlineTitleWeight ?? .semibold
         if !typography.usesAppearanceTextFont, let family = theme?.inlineTitleFamily { return NoteTypography.font(family, size: size, weight: weight) }
         return typography.textFont(ofSize: size, weight: weight)
     }
 
     static func swiftUIFont(textSize: Double, typography: NoteTypography, theme: NoteThemeStyle?, growth: HeadingGrowth = .full) -> Font {
-        let size = textSize * Double(growth.scale(CGFloat(fontScale(theme: theme))))
+        let size = textSize * Double(shownScale(theme: theme, growth: growth))
         let weight = ObsidianHeadingStyle.swiftUIWeight(theme?.inlineTitleWeight ?? .semibold)
         if !typography.usesAppearanceTextFont, let family = theme?.inlineTitleFamily { return NoteTypography.swiftUIFont(family, size: size).weight(weight) }
         return typography.textSwiftUIFont(size: size).weight(weight)
@@ -105,6 +110,11 @@ enum HeadingTypography {
         theme?.headingScales[min(max(level, 1), 6) - 1].map { scale in CGFloat(min(max(scale, 0.75), 3)) } ?? fontScale(level: level)
     }
 
+    /// A heading's size as a multiple of the text size, as `growth` draws it.
+    static func shownScale(level: Int, theme: NoteThemeStyle?, growth: HeadingGrowth) -> CGFloat {
+        growth.scale(fontScale(level: level, theme: theme), isSetByTheme: theme?.headingScales[min(max(level, 1), 6) - 1] != nil)
+    }
+
     static func weight(level: Int, theme: NoteThemeStyle?) -> PlatformFont.Weight {
         theme?.headingWeights[min(max(level, 1), 6) - 1] ?? .semibold
     }
@@ -114,7 +124,7 @@ enum HeadingTypography {
     @MainActor
     static func font(level: Int, textSize: CGFloat, typography: NoteTypography, theme: NoteThemeStyle?, growth: HeadingGrowth = .full) -> PlatformFont {
         let index = min(max(level, 1), 6) - 1
-        let size = textSize * growth.scale(fontScale(level: level, theme: theme))
+        let size = textSize * shownScale(level: level, theme: theme, growth: growth)
         let weight = weight(level: level, theme: theme)
         var font: PlatformFont
         if !typography.usesAppearanceTextFont, let family = theme?.headingFamilies[index] {

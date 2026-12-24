@@ -3,11 +3,11 @@
  * --------------------------
  * Layer: UI
  * Description: The Link to Note sheet: a search field ready to type in, the vault's notes under it, and the note chosen
- *              written as a link into the note being edited.
+ *              written as a link into the note being edited. The Opening Note setting chooses its note in the same sheet.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -44,11 +44,23 @@ struct NoteLinkPickerResults: Equatable {
 }
 
 struct NoteLinkPicker: View {
+    /// A choice that is no note, listed before the notes until something is typed, as Last Opened Note is for the opening note.
+    struct OtherChoice {
+        let title: String
+        let isChosen: Bool
+        let choose: () -> Void
+    }
+
     /// The notes a query finds, the best first.
     let search: (String) async throws -> [VaultPath]
     let displayName: (VaultPath) -> String
     let choose: (VaultPath) -> Void
     let reportError: (any Error) -> Void
+    var title = "Link to Note"
+    /// Nil for a link, which needs a note. With it the sheet opens on its list, the search field without the keyboard.
+    var otherChoice: OtherChoice?
+    /// The note chosen now, marked in the list.
+    var chosenPath: VaultPath?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var results = NoteLinkPickerResults()
@@ -56,32 +68,50 @@ struct NoteLinkPicker: View {
 
     var body: some View {
         NavigationStack {
-            List(results.paths) { path in
-                Button {
-                    // The sheet leaves with the tap; the link is written meanwhile.
-                    dismiss()
-                    choose(path)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(displayName(path))
-                        if !path.parent.rawValue.isEmpty { Text(path.parent.rawValue).font(.caption).foregroundStyle(.secondary) }
+            List {
+                if let otherChoice, query.isEmpty { row(isChosen: otherChoice.isChosen, choose: otherChoice.choose) { Text(otherChoice.title) } }
+                ForEach(results.paths) { path in
+                    row(isChosen: path == chosenPath, choose: { choose(path) }) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(displayName(path))
+                            if !path.parent.rawValue.isEmpty { Text(path.parent.rawValue).font(.caption).foregroundStyle(.secondary) }
+                        }
                     }
                 }
             }
             .overlay { emptyState }
             .searchable(text: $query, prompt: "Find a note")
             .searchFocused($isSearchFieldFocused)
-            .onAppear { isSearchFieldFocused = true }
-            .navigationTitle("Link to Note")
+            .onAppear { isSearchFieldFocused = otherChoice == nil }
+            .navigationTitle(title)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .task(id: query) { await searchNotes() }
         }
         .sheetMinimumSize(width: 340, height: 450)
     }
 
+    private func row(isChosen: Bool, choose: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+        Button {
+            // The sheet leaves with the tap; the link is written meanwhile.
+            dismiss()
+            choose()
+        } label: {
+            HStack {
+                label()
+                if isChosen {
+                    Spacer(minLength: 8)
+                    Image(systemName: "checkmark").accessibilityHidden(true)
+                }
+            }
+        }
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
     @ViewBuilder private var emptyState: some View {
         switch results.emptyState {
         case .searching: ProgressView().appearsAfterDelay()
+        // The list has the choice that is no note.
+        case .noNotes where otherChoice != nil: EmptyView()
         case .noNotes: ContentUnavailableView("No Notes", systemImage: "doc.text", description: Text("This vault has no notes to link to yet."))
         case .noMatches(let searchedQuery): ContentUnavailableView.search(text: searchedQuery)
         case nil: EmptyView()

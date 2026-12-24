@@ -5,7 +5,7 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
+ * Version: 0.20
  * Date: 24/12/2026
  */
 
@@ -317,7 +317,7 @@ extension WorkspaceModel {
         guard let file else {
             let noteName = name ?? "Untitled"
             if let problem = FileNameRules.problem(with: noteName, isNote: true) { throw GraphiteError.unavailable(problem) }
-            return try newFileDirectory(nil).appending(noteName + ".md")
+            return try directoryForFilesAskedForFromOutside.appending(noteName + ".md")
         }
         let path = try VaultPath(file.lowercased().hasSuffix(".md") ? file : file + ".md")
         if let problem = FileNameRules.problem(with: path.stem, isNote: true) { throw GraphiteError.unavailable(problem) }

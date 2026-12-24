@@ -6,8 +6,8 @@
  *              where its shortcut is listened for.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.17
- * Date: 21/12/2026
+ * Version: 0.18
+ * Date: 24/12/2026
  */
 import Foundation
 import GraphiteCore
@@ -71,7 +71,7 @@ enum GraphiteCommand: String, CaseIterable {
     case splitDown = "workspace:split-horizontal", toggleFocusMode = "graphite:toggle-focus-mode"
     case increaseFontSize = "graphite:increase-font-size", decreaseFontSize = "graphite:decrease-font-size", resetFontSize = "graphite:reset-font-size"
     case showBookmarks = "bookmarks:open", bookmarkCurrentFile = "bookmarks:bookmark-current-view", bookmarkCurrentSearch = "bookmarks:bookmark-current-search"
-    case showCalendar = "graphite:calendar-show"
+    case showCalendar = "graphite:calendar-show", showTags = "tag-pane:open", showProperties = "properties:open"
     case startPresentation = "slides:start"
     // Go
     case searchAllFiles = "global-search:open", goBack = "app:go-back", goForward = "app:go-forward"
@@ -298,6 +298,8 @@ extension GraphiteCommand {
             return Descriptor(title: "Bookmarks: Show bookmarks", group: .view, binding: .menuBar, corePlugin: .bookmarks, macMenuTitles: ["Show Bookmarks"])
         case .showCalendar:
             return Descriptor(title: "Calendar: Show calendar", group: .view, binding: .menuBar, corePlugin: .calendar, macMenuTitles: ["Show Calendar"])
+        case .showTags: return Descriptor(title: "Tags: Show tags", group: .view, corePlugin: .tags)
+        case .showProperties: return Descriptor(title: "Properties: Show properties", group: .view, corePlugin: .properties)
         // Obsidian's Slides has no default; ⌥⌘P is Keynote's Play Slideshow, and free on the Mac and the iPad.
         case .startPresentation:
             return Descriptor(title: "Slides: Start presentation", group: .view, defaultCombinations: command("P", [.command, .option]),

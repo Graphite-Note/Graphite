@@ -7,8 +7,8 @@
  *              it closed stays.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -105,7 +105,7 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         XCTAssertEqual(workspace.expandedFolders, foldersBeforeHome, "Home opens and closes no folder.")
     }
 
-    func testHomeShowsTheFilesTabWithNoSearchAndNoPluginView() async throws {
+    func testHomeShowsTheFilesWithNoSearchAndNoPluginView() async throws {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
         await workspace.open(try VaultPath("Welcome.md"))
@@ -116,7 +116,7 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
 
         workspace.showVaultRootForPhoneHome()
 
-        XCTAssertEqual(workspace.sidePanels.sidebarPanel, .files, "The Files tab.")
+        XCTAssertEqual(workspace.sidePanels.sidebarPanel, .files, "The vault's files.")
         XCTAssertEqual(workspace.searchQuery, "")
         XCTAssertNil(workspace.sidePanels.pluginView)
         XCTAssertEqual(workspace.fileListHomeRequest, requestBefore + 1, "The list is asked to scroll to its top.")
@@ -170,20 +170,50 @@ final class PhoneBackLeavesDocumentTests: XCTestCase {
         XCTAssertEqual(workspace.history.entries.map(\.name), ["Welcome.md", "Diagram notes.md"])
     }
 
-    func testALaunchAfterHomeOpensNothing() async throws {
+    /// Looks at a note, then at a picture, and leaves the picture for the file list as Home does.
+    private func leaveAPictureForTheFileList() async throws {
         let vault = try makeVault()
+        try Data("Not read as a picture here.".utf8).write(to: vault.appendingPathComponent("assets/Diagram.png"))
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
         await workspace.open(try VaultPath("Welcome.md"))
-        await workspace.open(try VaultPath("assets/Diagram notes.md"))
+        await workspace.open(try VaultPath("assets/Diagram.png"))
         workspace.showVaultRootForPhoneHome()
         await workspace.closeDocumentLeftForFileList()
+        XCTAssertNil(workspace.selection)
+    }
 
+    /// The phone's launch, through opening the vault used last (2026-12-24): it started on the file list until then.
+    func testAPhonesLaunchAfterHomeOpensTheLastNoteAndNotThePictureLeftForTheList() async throws {
+        try await leaveAPictureForTheFileList()
         let relaunched = device.makeWorkspace()
+        relaunched.landsOnNote = true
         await relaunched.restoreVault()
 
         XCTAssertNotNil(relaunched.store)
-        XCTAssertNil(relaunched.selection, "The list comes to the front, not the file left (it was a picture on #220).")
+        XCTAssertEqual(relaunched.selection?.rawValue, "Welcome.md", "The note, not the picture that came back on #220.")
+        XCTAssertEqual(relaunched.openTabCount, 1)
+    }
+
+    func testAPhonesLaunchAfterHomeOpensTheOpeningNoteChosen() async throws {
+        try await leaveAPictureForTheFileList()
+        let relaunched = device.makeWorkspace()
+        relaunched.landsOnNote = true
+        let vaultIdentifier = try XCTUnwrap(relaunched.vaultLibrary.list.mostRecentlyOpened?.id)
+        relaunched.processServices.openingNoteStore.setOpeningNote(try VaultPath("Later.md"), forVault: vaultIdentifier)
+        await relaunched.restoreVault()
+        XCTAssertEqual(relaunched.selection?.rawValue, "Later.md")
+    }
+
+    /// The iPad and the Mac, which have the file list beside the empty tab.
+    func testALaunchWithTheListBesideTheTabOpensNothing() async throws {
+        try await leaveAPictureForTheFileList()
+        let relaunched = device.makeWorkspace()
+        relaunched.landsOnNote = false
+        await relaunched.restoreVault()
+
+        XCTAssertNotNil(relaunched.store)
+        XCTAssertNil(relaunched.selection)
         XCTAssertNil(relaunched.layout.allTabs.first { tab in tab.path != nil }, "Nor any file of the history the empty tab went on with.")
     }
 }

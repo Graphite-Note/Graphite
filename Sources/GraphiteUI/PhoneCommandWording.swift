@@ -7,8 +7,8 @@
  *              iPad and the Mac keep as Obsidian names them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -27,6 +27,7 @@ enum PhoneCommandWording {
         "graph-open": "Graph View", "graph-local": "Local Graph", "map-open": "Map View", "map-local": "Local Map",
         "bookmarks-show": "Show Bookmarks", "bookmarks-search": "Bookmark This Search", "daily-today": "Today’s Daily Note",
         "daily-previous": "Previous Daily Note", "daily-next": "Next Daily Note", "calendar-show": "Show Calendar",
+        "tags-show": "Show Tags", "properties-show": "Show Properties",
         "calendar-event-note": "Note for the Current Event", "rename": "Rename Note", "move": "Move Note", "copy": "Duplicate Note",
         "delete": "Delete Note", "reveal": "Show in File List", "review-versions": "Review Other Versions",
         "toggle-reading": "Toggle Reading View", "toggle-source": "Switch Between Live Preview and Source",

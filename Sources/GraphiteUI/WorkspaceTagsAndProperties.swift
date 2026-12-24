@@ -5,7 +5,7 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
+ * Version: 0.14
  * Date: 24/12/2026
  */
 
@@ -188,7 +188,7 @@ extension WorkspaceModel {
     }
 
     /// The values a property takes in the vault with how many notes give each, most used first, for the phone's
-    /// Properties tab (`VaultPropertyValuesList`).
+    /// list of properties (`VaultPropertyValuesList`).
     func propertyValueTallies(of key: String) async -> [PropertyValueTally] {
         await propertySuggestions.vaultValues(key, "", VaultIndex.maximumPropertyValuesKeptForSuggestions).map { value in
             PropertyValueTally(value: value.value, fileCount: value.fileCount)

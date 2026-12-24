@@ -24,7 +24,7 @@ One screen without scrolling at the default text size, one level of submenus (`P
 | 2 | Format › · Insert › · Emoji (one row of three; Format's Color and Paragraph are sections of Format; while reading, Format and Insert hold one greyed line) | 2 | D (also in the keyboard bar and the selection menu) |
 | 3 | View › Line Width (Narrow, Wide), Fold All, Unfold All, Graph | 2 | M |
 | 5 | Rename · Move · Delete (one row of three) | 1 | W |
-| 6 | File › Make a Copy, Export to PDF…, Print…, Start Presentation, File Recovery…, Save Now, Plugin Actions… | 2 | M |
+| 6 | File › Set as Opening Note (or Remove as Opening Note), Make a Copy, Export to PDF…, Print…, Start Presentation, File Recovery…, Save Now, Plugin Actions… | 2 | M |
 | 7 | Settings | 1 | W |
 
 Links and Outline left the menu: the bottom bar's Links opens it in one tap.
@@ -48,10 +48,10 @@ Links and Outline left the menu: the bottom bar's Links opens it in one tap.
 | Long press, base cell (a base file) | Open, Edit "column"… (table); Open (cards, list); Open, Move To › (kanban) | 2 | W |
 | Long press, file or folder row | file: Open in New Tab, Rename…, Move to…, Make a Copy, Share…, Copy Link, Export to PDF…, Start Presentation, Bookmark, Plugin Actions…, Delete; folder: New Note, Notebook, Base, Course, Canvas, Folder, Rename…, Move to…, Make a Copy, Copy Vault Path, Show in Graph, Bookmark, Delete | 1 | W |
 | Back button, long press | earlier notes, Forward section | 1 | W |
-| Home button (house, beside Back) | no menu: the file list at the vault's root, Files tab, scrolled to the top | 0 | W |
+| Home button (house, beside Back) | no menu: the file list at the vault's root, scrolled to the top | 0 | W |
 | Tab overview | card: Close, Close Other Tabs, Close All, Pin; Done: Close All Tabs | 1 | W |
 | File list title | the vaults, Manage Vaults… | 1 | M |
-| File list ••• | Files tab: New…, the sort orders (inline), Reveal Current File, Collapse All; Tags: Sort Order ›, Show Nested Tags; Properties: Sort Order ›; Bookmarks: New Group…; Daily Notes: Today (since 2026-12-02 the sort button beside the name filter left with the filter, and the top bar's New moved here) | 2 | M |
+| File list ••• | Files: Calendar, Tags, Properties and community plugins' views as one group, New…, New Bookmark Group…, the sort orders (inline), Reveal Current File, Collapse All; Tags: Sort Order ›, Show Nested Tags; Properties: Sort Order ›; Calendar: Today; each of the last three ends with New… (the tabs above the list left on 2026-12-24; since 2026-12-02 the sort button beside the name filter left with the filter, and the top bar's New moved here) | 2 | M |
 | File list ••• › New… | Notebook, Note, Canvas, Base, Today's Daily Note, Scan, Photos, Camera, Import, Import from Notion, Folder | 1 | W |
 | Search results | header: Sort, Bookmark This Search; row: Open in New Tab | 1 | W |
 | Base, view title | the base's views | 1 | W |

@@ -2,12 +2,12 @@
  * File: VaultPropertyValuesList.swift
  * -----------------------------------
  * Layer: UI
- * Description: The phone's Properties tab opens a property as the list of its values, each with how many notes give it,
- *              as the Tags tab lists tags; a value shows its notes in the search, and a row goes back to the properties.
+ * Description: The phone's list of properties opens a property as the list of its values, each with how many notes give it,
+ *              as the list of tags does; a value shows its notes in the search, and the bar goes back to the properties.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -31,7 +31,7 @@ struct PropertyValueTally: Identifiable, Equatable {
     }
 }
 
-/// What the phone's Properties tab shows: every property, or the values of the one opened (iPhone review, 2026-12-02: a
+/// What the phone's list of properties shows: every property, or the values of the one opened (iPhone review, 2026-12-02: a
 /// tap ran a search for `[icon]`, which showed search syntax and none of the values, and lit no tab).
 enum PropertiesTabContent: Equatable {
     case properties
@@ -42,9 +42,9 @@ enum PropertiesTabContent: Equatable {
     }
 }
 
-/// The values of `property`, most used first: a row back to the properties, then a row per value with its note count.
+/// The values of `property`, most used first, a row each with its note count. The bar over the list has the property's name and
+/// the way back to the properties (`FileListPhonePage`): a second one stood here, over the first row, until 2026-12-24.
 struct VaultPropertyValuesList: View {
-    let overview: VaultOverviewModel
     let property: PropertySummary
     /// Changes when the vault's notes change, so the values are read again.
     let valuesVersion: String
@@ -61,20 +61,6 @@ struct VaultPropertyValuesList: View {
             } else {
                 ProgressView().frame(maxWidth: .infinity)
             }
-        } header: {
-            // Back to the properties where a navigation bar has its back button, and the property's name across from it.
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(GraphiteMotion.animation(for: .control)) { overview.openedProperty = nil }
-                } label: {
-                    Label("Properties", systemImage: "chevron.backward").font(.body).frame(minHeight: GraphiteChrome.minimumTarget).contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Back to Properties")
-                Spacer(minLength: 8)
-                Label(property.key, systemImage: property.type.systemImage).font(.headline).foregroundStyle(.primary).lineLimit(1)
-            }
-            .textCase(nil)
         }
         .task(id: property.key + "|" + valuesVersion) {
             values = await loadValues(property.key)

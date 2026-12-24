@@ -2,11 +2,11 @@
  * File: FileListPhoneTests.swift
  * ------------------------------
  * Layer: Tests
- * Description: The iPhone's file list: names without .md, the delete policy and Undo bar, the pull-down's stages, the widths of the tabs and the
+ * Description: The iPhone's file list: names without .md, the delete policy and Undo bar, the pull-down's stages and the
  *              shared New flow.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 24/12/2026
  */
 
@@ -187,17 +187,6 @@ final class FileListPhoneTests: XCTestCase {
         model.isUndoing = true
         model.present(.move(from: try VaultPath("A.md"), to: try VaultPath("B.md")))
         XCTAssertNil(model.offer)
-    }
-
-    // MARK: Tabs
-
-    /// iPhone Duo's sidebar (2026-12-24): the wide names get their room, the others share what is left, and the row ends
-    /// where it should.
-    func testTabsAreAsWideAsTheirNamesAndOtherwiseEven() {
-        let narrow = FileListPhoneTabLayout.tabWidths(needed: [48, 48, 64, 68, 56], available: 287)
-        XCTAssertEqual(narrow, [49.5, 49.5, 64, 68, 56])
-        XCTAssertEqual(FileListPhoneTabLayout.tabWidths(needed: [48, 48, 64, 68, 56], available: 370), [74, 74, 74, 74, 74])
-        XCTAssertEqual(FileListPhoneTabLayout.tabWidths(needed: [], available: 370), [])
     }
 
     // MARK: Icons

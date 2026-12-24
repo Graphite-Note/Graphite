@@ -463,7 +463,8 @@ final class EditingContinuityTests: XCTestCase {
         XCTAssertEqual(Double(bodyFont.pointSize), expectedBodySize, accuracy: 0.01, "20 is the size at the default text size, grown with Dynamic Type.")
         let headingFont = try font(at: source.range(of: "Lecture").location, in: editor)
         XCTAssertEqual(headingFont.familyName, "Georgia", "Headings are in the text font…")
-        XCTAssertEqual(Double(headingFont.pointSize), expectedBodySize * Double(HeadingTypography.fontScale(level: 1)), accuracy: 0.01, "…at the same multiple of the text size.")
+        let growth = HeadingGrowth.shown(isPhone: UIDevice.current.userInterfaceIdiom == .phone, dynamicTypeSize: DynamicTypeSize(controller.traitCollection.preferredContentSizeCategory) ?? .large)
+        XCTAssertEqual(Double(headingFont.pointSize), expectedBodySize * Double(growth.scale(HeadingTypography.fontScale(level: 1))), accuracy: 0.01, "…at the multiple of the text size its device draws.")
         XCTAssertEqual(try font(at: source.range(of: "inline code").location, in: editor).familyName, "Courier New")
         XCTAssertEqual(try font(at: source.range(of: "let answer").location, in: editor).familyName, "Courier New")
 

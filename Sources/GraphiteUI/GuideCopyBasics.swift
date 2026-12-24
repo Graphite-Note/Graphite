@@ -6,8 +6,8 @@
  *              formatting, links, embeds, lists, tables, callouts, pictures, properties and tags.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -222,7 +222,9 @@ enum GuideBasicsCopy {
             GuideStep("Once a note has them, they show as a panel. **Add Property** adds one; the menu of the symbol before a property's name " +
                       "changes its type and has **Rename** and **Remove**."),
             GuideStep("Tag a note by writing #tag anywhere in its text, or by listing tags in its tags property."),
-            GuideStep("The left sidebar's **Tags** and **Properties** panels list every tag and property in the vault. " +
+            GuideStep(forPlatform(touch: "The left sidebar's **Tags** and **Properties** panels list every tag and property in the vault. " +
+                                         "On an iPhone, choose **Tags** or **Properties** in the **•••** menu above your files. ",
+                                  mac: "The left sidebar's **Tags** and **Properties** panels list every tag and property in the vault. ") +
                       "Choose one to find the notes that have it.")
         ],
         tips: ["Bases and the Map use properties: a base can show them as columns, and a location property puts a note on the map."])

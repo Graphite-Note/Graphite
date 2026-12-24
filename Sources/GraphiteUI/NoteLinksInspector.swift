@@ -155,7 +155,7 @@ struct NoteLinksInspector: View {
             } else if DocumentToolbarLayout.Toolbar.current == .mac {
                 // The sidebar's row of icons: seven segments ran past the inspector's edge (2026-12-12).
                 SidebarNavigatorBar(tabs: availablePanels.map { panel in
-                    FileListPhoneTab(choice: panel, title: panel.tabTitle, systemImage: panel.plugin.systemImage)
+                    SidebarNavigatorTab(choice: panel, title: panel.tabTitle, systemImage: panel.plugin.systemImage)
                 }, selection: Bindable(workspace.sidePanels).inspectorPanel, accessibilityName: "Inspector")
                 panelBody
             } else {

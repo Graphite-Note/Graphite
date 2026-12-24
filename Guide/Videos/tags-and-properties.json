@@ -2,7 +2,7 @@
  "topic": "tags-and-properties",
  "title": "Tags and properties",
  "notes": ["1 Learn Graphite/Lesson 10 - Tags and properties.md"],
- "sources": ["Sources/GraphiteUI/PropertiesPanel.swift", "Sources/GraphiteUI/PropertyAddSheet.swift", "Sources/GraphiteUI/NoteTitleAddProperty.swift", "Sources/GraphiteUI/VaultSidebarPanels.swift", "Sources/GraphiteUI/FileListPhoneTabs.swift"],
+ "sources": ["Sources/GraphiteUI/PropertiesPanel.swift", "Sources/GraphiteUI/PropertyAddSheet.swift", "Sources/GraphiteUI/NoteTitleAddProperty.swift", "Sources/GraphiteUI/VaultSidebarPanels.swift", "Sources/GraphiteUI/FileListPhoneNavigation.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/FileListPhoneBookmarks.swift"],
  "ipad": {
   "opens": "My first note.md",
   "notes": {"My first note.md": "---\nmeal: breakfast\n---\n# My first note\n\nShopping for Sunday: flour, eggs and blueberries\n"},
@@ -62,6 +62,8 @@
    {"key": "return"},
    {"wait": 1.6},
    {"tap": {"label": "Home"}, "say": "Go Home"},
+   {"wait": 1.2},
+   {"tap": {"label": "Files Options"}, "say": "Tap the dots"},
    {"wait": 1.2},
    {"tap": {"label": "Tags"}, "say": "Your tags are in here"},
    {"wait": 1.6},

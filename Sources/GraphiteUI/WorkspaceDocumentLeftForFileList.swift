@@ -3,12 +3,11 @@
  * --------------------------------------------
  * Layer: UI
  * Description: The iPhone's Home: the file list comes to the front at the vault's root, and the file left for it
- *              closes, as leaving a note in Notes does, with an empty tab in its place that keeps the tab's history; a
- *              launch with the list in front shows the list.
+ *              closes, as leaving a note in Notes does, with an empty tab in its place that keeps the tab's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -16,13 +15,14 @@ import GraphiteCore
 
 /// On a phone, Home (its button beside Back, or the swipe from the left edge) takes the file in front to the file list.
 /// Until HUNT-401 the file stayed in the tab behind the list, and a launch with the list in front opened it again
-/// (reported on #220: a picture opened once came back at every launch). The file is now closed once the list is in
+/// (reported on #220: a picture opened once came back at every launch). The next launch opens on a note again since 2026-12-24,
+/// the opening note or the last one, never a picture (`WorkspaceModel.landingNote`). The file is closed once the list is in
 /// front, with an empty tab in its place: the other tabs stay, and Reopen Closed Tab brings it back. The empty tab goes
 /// on with the closed tab's history (decided 2026-12-04, when Back became the previous note): the next file opened from
 /// the list is added after the closed one, so Back from it goes to it, as Back goes to the previous note anywhere else.
 extension WorkspaceModel {
     /// The phone's Home: the file in front leaves for the file list (`leaveDocumentForFileList`), and the list shows the
-    /// vault's root, the Files tab with no search and no plugin's view (`showFileTree`), scrolled to its top
+    /// vault's root, the files with no search and no plugin's view (`showFileTree`), scrolled to its top
     /// (`fileListHomeRequest`). The folders stay as they were: opening a note opens none of them (asked 2026-12-07; Home's
     /// Show in File List shows the way down to it), and Home closes none, so the folder a note was opened from is still
     /// open when the list comes back (asked 2026-12-09, #220). The root view brings the list to the front.

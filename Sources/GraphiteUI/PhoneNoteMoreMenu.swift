@@ -7,8 +7,8 @@
  *              and Settings, and Delete alone at the end.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -32,6 +32,9 @@ struct PhoneNoteMenuCommands {
     let rename: () -> Void
     let move: () -> Void
     let makeCopy: () -> Void
+    /// Whether a phone opens the vault on this note when nothing was left open (`WorkspaceModel.openingNote`).
+    let isOpeningNote: Bool
+    let toggleOpeningNote: () -> Void
     let saveNow: () -> Void
     /// Save All Images to Photos; nil where Graphite does not save to the photo library.
     let saveImagesToPhotos: SaveNoteImagesCommand?
@@ -60,6 +63,7 @@ extension WorkspaceModel {
             showOnMap: preferences.isEnabled(.map) ? { self.showOnMap(path) } : nil,
             rename: { if let rename { rename.rename() } else { self.perform(.rename, on: path) } },
             move: { self.perform(.moveTo, on: path) }, makeCopy: { self.perform(.makeCopy, on: path) },
+            isOpeningNote: openingNote == path, toggleOpeningNote: { self.toggleOpeningNote(path) },
             saveNow: { Task { try? await session.save() } }, // A failed save says so through the session and keeps the text.
             saveImagesToPhotos: saveNoteImagesCommand(for: session),
             showFileRecovery: preferences.isEnabled(.fileRecovery) ? { self.fileRecoveryRequest = FileRecoveryRequest(path: path) } : nil,
@@ -198,6 +202,9 @@ struct PhoneNoteMoreMenu: View {
             if let saveImagesToPhotos = commands.saveImagesToPhotos { SaveNoteImagesButton(command: saveImagesToPhotos) }
             NoteSaveAsTemplateButton()
             NotePresentationButton()
+            // Chosen once in a while, so it is here with the file's rarer commands and not in the menu itself.
+            Button(commands.isOpeningNote ? "Remove as Opening Note" : "Set as Opening Note",
+                   menuSymbol: commands.isOpeningNote ? "door.left.hand.closed" : "door.left.hand.open", action: commands.toggleOpeningNote)
             if let showFileRecovery = commands.showFileRecovery {
                 Button("File Recovery…", menuSymbol: "clock.arrow.circlepath", action: showFileRecovery)
             }

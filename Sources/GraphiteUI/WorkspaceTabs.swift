@@ -721,18 +721,20 @@ extension WorkspaceModel {
     /// Before tabs existed Graphite remembered one document, which becomes the only tab.
     /// - Parameter windowLayout: The tabs this window had, kept with the window by the
     ///   system; nil for the vault's tabs as last left on this device, in any window.
-    func restoreTabLayout(_ windowLayout: SavedTabLayout? = nil) {
+    /// - Parameter isVaultReopened: The vault was open in this window until now, so an empty tab stays empty (`landsOnNote`).
+    func restoreTabLayout(_ windowLayout: SavedTabLayout? = nil, isVaultReopened: Bool = false) {
         guard let currentVaultIdentifier, folderAccess != nil else { return }
-        let fileExists = fileExistsInVault
         if let saved = windowLayout ?? deviceDefaults.data(forKey: Self.tabLayoutKey(for: currentVaultIdentifier))
             .flatMap({ data in try? JSONDecoder().decode(SavedTabLayout.self, from: data) }) { // tabs saved by another build start the vault afresh
-            layout = TabLayout(saved: saved, fileExists: fileExists)
+            layout = TabLayout(saved: saved, fileExists: fileExistsInVault)
             takePluginViewsToRestore(from: saved)
-        } else if let document = vaultLibrary.vault(withIdentifier: currentVaultIdentifier)?.lastOpenedDocument, fileExists(document) {
+        } else if let document = vaultLibrary.vault(withIdentifier: currentVaultIdentifier)?.lastOpenedDocument, fileExistsInVault(document) {
             var restoredLayout = TabLayout()
             restoredLayout.show(document, inTab: restoredLayout.activeTab.id, recordsHistory: true)
             layout = restoredLayout
         }
+        // Before the tab waits for its file, so the note loads and shows as one left open does, with no empty tab first.
+        if !isVaultReopened { landOnNoteIfNothingIsOpen() }
         documentsOnTheirWay.waitForFile(ofRestoredTab: layout.activeTab.path == nil ? nil : layout.activeTab.id)
         layoutVaultIdentifier = currentVaultIdentifier
         saveTabLayout()
