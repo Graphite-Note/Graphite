@@ -5,11 +5,12 @@
  * Description: The welcome tour that shows once on a device, and the pictures it asks for at launch.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 21/12/2026
+ * Version: 0.12
+ * Date: 24/12/2026
  */
 
 import SwiftUI
+import GraphiteCore
 
 /// Whether this device has seen the welcome tour. It shows once, the first time Graphite
 /// starts; Settings › General › Welcome Tour and the welcome screen show it again.
@@ -81,6 +82,10 @@ struct WelcomeTour: View {
     @State private var visiblePage: WelcomeTourPage?
     /// Set as Done or Get Started ends the tour, which is felt.
     @State private var isFinished = false
+    /// The part of the pages' width that ends at the fold of a partly folded display, for a page of two columns to keep a
+    /// column on each side; nil while no fold runs down the pages.
+    @State private var foldFraction: Double?
+    @Environment(\.standInDisplayFoldDivisions) private var standInDivisions
 
     /// - Parameter firstPage: The page shown first; the first of `pages` when nil.
     init(pages: [WelcomeTourPage], isPhoneLayout: Bool = PencilToolbarStyle.isPhone, firstPage: WelcomeTourPage? = nil,
@@ -110,7 +115,8 @@ struct WelcomeTour: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(pages) { page in
-                        WelcomeTourPageView(content: page.content, vaultActions: vaultActions, closeTourForVault: page == pages.last ? { dismiss() } : nil)
+                        WelcomeTourPageView(content: page.content, vaultActions: vaultActions, closeTourForVault: page == pages.last ? { dismiss() } : nil,
+                                            foldFraction: foldFraction)
                             .containerRelativeFrame(.horizontal)
                     }
                 }
@@ -120,6 +126,14 @@ struct WelcomeTour: View {
             .scrollPosition(id: $visiblePage)
             // `.hidden` still shows a scroller on a Mac set to always show scroll bars.
             .scrollIndicators(.never)
+            // A scroll view draws its pages on under the side of the screen the system keeps for itself. On iPhone Duo that
+            // is a strip beside the page, under the clock and the camera, where the next page's first letters showed
+            // (2026-12-24): the pages end where the page in view does.
+            .clipped()
+            .onGeometryChange(for: Double?.self) { [standInDivisions] geometry in
+                WelcomeTourPhonePageLayout.foldFraction(dividingAt: standInDivisions ?? DisplayFolds.activeDivisions(in: geometry),
+                                                        pageWidth: geometry.size.width)
+            } action: { fraction in foldFraction = fraction }
             footer
         }
         .overlay(alignment: .topTrailing) {

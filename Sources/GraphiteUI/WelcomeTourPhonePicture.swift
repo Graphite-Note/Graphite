@@ -7,8 +7,8 @@
  *              share (the note's top bar, the bottom bar, the view buttons).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 10/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -34,8 +34,10 @@ enum WelcomeTourPhonePicture: CaseIterable {
 /// Display Zoom is 320 points wide). VoiceOver reads its description instead of its parts.
 struct WelcomeTourPhonePictureView: View {
     let picture: WelcomeTourPhonePicture
+    /// The largest width on the page: the size the picture is drawn at, or a column's width beside the words.
+    var maximumWidth = Self.size.width
 
-    /// The size the picture is drawn at, and its largest size on the page.
+    /// The size the picture is drawn at.
     static let size = CGSize(width: 300, height: 200)
     /// The room between the card's edge and its drawing.
     static let inset: CGFloat = 12
@@ -43,12 +45,12 @@ struct WelcomeTourPhonePictureView: View {
     var body: some View {
         Color.clear
             .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
-            .frame(maxWidth: Self.size.width)
             .overlay(alignment: .topLeading) {
                 GeometryReader { geometry in
                     card.scaleEffect(geometry.size.width / Self.size.width, anchor: .topLeading)
                 }
             }
+            .frame(maxWidth: maximumWidth)
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(picture.accessibilityDescription)
