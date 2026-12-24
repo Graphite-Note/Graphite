@@ -4,7 +4,7 @@ What got faster or lighter since 2026-12-21, with the figures from before and af
 
 A change that makes Graphite faster or lighter adds its row here in the commit that ticks its item, once it is on `main`. The README is changed with it when the change moves a figure the README shows.
 
-Last updated: 2026-12-24, for main 5387b288.
+Last updated: 2026-12-24, for main 5387b288. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
 
 How to read the figures:
 
@@ -86,7 +86,6 @@ A sync that only marks files, without changing them, no longer has the sidebars,
 ## Not established
 
 - Any of this on an iPhone or an iPad itself, or in a vault kept in iCloud.
-- The time of a typing frame on a quiet Mac in 5387b288.
 
 ## Checked and level
 
@@ -99,3 +98,12 @@ Typing and scrolling on the Mac in 5387b288 against 33e2b039, the version before
 | Typing in a callout | 926 | 919 |
 | Scrolling down a long note | 14,305 | 14,496 |
 | Scrolling back up | 10,216 | 10,352 |
+
+Timed on a quiet Mac the same day (load 7 to 14, nine passages of each in turns), the median frame and its range:
+
+| What | 33e2b039 | 5387b288 |
+| --- | --- | --- |
+| Typing in plain text | 3.8 ms (3.2 to 4.4) | 3.6 ms (3.1 to 4.1) |
+| Typing in a list item | 5.2 ms (4.3 to 5.9) | 5.0 ms (4.5 to 5.4) |
+| Typing in a callout | 4.9 ms (4.4 to 5.7) | 5.1 ms (4.2 to 5.7) |
+| Scrolling a long note | 12.1 ms (11.2 to 13.7) | 12.3 ms (11.3 to 13.7) |

@@ -6,14 +6,16 @@ Last updated: 2026-12-24.
 
 ## The README's speed figures: 2026-12-24
 
-The README's table for the Mac, with the build and the load of each figure. [Speed improvements](Speed-improvements.md) lists what got faster on every device.
+The README's table for the Mac, all of main 5387b288, in Release, with made-up vaults. [Speed improvements](Speed-improvements.md) lists what got faster on every device.
 
-- **App size:** 57.8 MB installed and 25.9 MB to download, as App Store Connect gives them for the Mac build 20261224.1611 (main 5387b288).
-- **Launch to the first window, a vault and a note open:** medians of 366, 368 and 372 ms on main 1bd16866 at a load average of about 40, 460 ms after 14 starts on the version of [Snappiness-iPhone-and-iPad-todo.md](Snappiness-iPhone-and-iPad-todo.md) section 5 (load 20 to 72), and 511 ms (364 to 884) with the formulas change of [Snappiness-Mac-todo.md](Snappiness-Mac-todo.md) section 6 (load 58 to 122). Without a vault 352, 405 and 412 ms on 1bd16866.
-- **Memory at rest:** 79.5 MB (78.7 to 81.3) after ten starts with the 28-file vault and a note with formulas and a drawing, the formulas change of section 6 included. Without a vault 48.2, 49.8 and 48.4 MB on 1bd16866.
-- **Processor time at rest:** 0.006 to 0.008 s over 30 s on 1bd16866.
-- **Older rows, not changed:** typing in a list item, search in 100,000 notes and the vault of 36,392 files. Typing measured 9.0 ms (7.2 to 17.2) on 5387b288 at a load of 35 to 79 and 9.1 (5.1 to 12.3) on the version before, too busy a Mac to replace 7.6 ms.
-- **Not established:** launch, memory and processor time on 5387b288 itself, any figure on a quiet Mac, and any on an iPhone or iPad.
+- **App size:** 57.8 MB installed and 25.9 MB to download, as App Store Connect gives them for the Mac build 20261224.1611.
+- **Launch to the first window** (load average 6.3 to 9.7): with a vault and a note open 353 ms (351 to 402, five starts), without a vault 380 ms (361 to 392, five starts). The app had been started before; the first start of a fresh copy takes about a second longer while macOS checks it, measured on an earlier build.
+- **Memory at rest** (load 7.1 to 8.8, three starts each): 79.6 MB (79.5 to 79.6) with the 28-file vault and a note open, 48.7 MB without a vault.
+- **Processor time over 30 s at rest** (the same starts): 0.006 to 0.008 s with a vault and a note, 0.007 to 0.008 s without.
+- **Typing in a list item:** 5.0 ms for the median frame (4.5 to 5.4, nine passages in three runs, load 7 to 11, `testOpeningScrollingAndTypingInALongNote`). Main 33e2b039, in turns with it, 5.2 ms (4.3 to 5.9).
+- **Search in 100,000 made-up notes** (`GraphiteBenchmarks 100000`, three runs, load 7 to 13): the medians of the ten searches for words, phrases, names, paths and lines are 2.9 to 10.1 ms, of the quick switcher's three 5.1 to 14.3 ms, and of `/Lecture 9\d+/` 37 ms. The slowest single one took 19.8 ms, a regular expression 42.7 ms. A regular expression without a fixed run of letters takes longer ([Vault-index-speed-todo.md](Vault-index-speed-todo.md), section 5).
+- **The vault of 36,392 files:** the main thread is idle 4.4 s (4.2 to 6.2, three openings) after the start when Graphite has no index of the vault yet, 2.1 s (2.1 to 2.3, five openings) later on, load 6.4 to 10.3. Idle is the last step of 100 ms in which the main thread worked 5 ms or more. The first window comes after 345 and 357 ms, and the memory at rest is 80 MB. The 7 s the README gave before came from one opening of a Debug build and another way of telling when the thread is idle, so the two do not compare.
+- **Not established:** any of these on an iPhone or iPad, on another Mac, or with a vault in iCloud, and a first opening whose files the Mac has not read before.
 
 ## A PDF on each side of a split, and parts of a page in a note: 2026-12-24
 
