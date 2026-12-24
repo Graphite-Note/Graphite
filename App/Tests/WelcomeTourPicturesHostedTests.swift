@@ -7,8 +7,8 @@
  *              again.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -83,6 +83,9 @@ final class WelcomeTourPicturesHostedTests: XCTestCase {
         XCTAssertFalse(picture.path.hasPrefix(try downloadedCopies.path), "Read from the tag, not from a download: \(picture.path)")
         XCTAssertNotNil(UIImage(contentsOfFile: picture.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: try downloadedCopies.path), "Graphite downloaded nothing.")
+
+        // A phone's page draws its own picture (`WelcomeTourPhonePageLayout`).
+        guard SettingsDevice.current == .pad else { return }
 
         // The first page as the tour shows it, beside the same page while the pictures are not here.
         let firstPage = try XCTUnwrap(WelcomeTourPage.pagesOnThisPlatform.first)
