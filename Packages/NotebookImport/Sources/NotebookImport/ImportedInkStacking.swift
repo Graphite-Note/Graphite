@@ -2,17 +2,17 @@
  * File: ImportedInkStacking.swift
  * -------------------------------
  * Layer: Planning
- * Description: Sorts a page's pictures and shapes into those under its ink and those over it, with the least ink on the
- *              wrong side.
+ * Description: Sorts a page's pictures, shapes and text boxes into those under its ink and those over it, with the least
+ *              ink on the wrong side.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
 
-/// Gathers a page's strokes, pictures and shapes in drawing order and stacks them as Graphite does, where all of a
+/// Gathers a page's strokes, pictures, shapes and text boxes in drawing order and stacks them as Graphite does, where all of a
 /// page's ink is one layer with objects under it and over it (`PDFStackingOrder`).
 ///
 /// The rule: an object goes to the side that leaves the least ink wrong, measured as the length of ink inside the area
@@ -32,7 +32,7 @@ struct ImportedInkStacking {
         var countedPositionsUnderInk: Set<Int> = []
         var countedPositionsOverInk: Set<Int> = []
 
-        /// Every picture and shape of the page, those under the ink first.
+        /// Every picture, shape and text box of the page, those under the ink first.
         var objects: [ImportedPageObject] { objectsUnderInk + objectsOverInk }
     }
 

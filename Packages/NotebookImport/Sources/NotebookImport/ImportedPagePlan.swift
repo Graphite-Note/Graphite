@@ -5,8 +5,8 @@
  * Description: One page of an imported notebook as plain values, as Graphite will write it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -25,17 +25,15 @@ public struct ImportedPagePlan: Sendable, Equatable {
     public let recordedPaperColor: NotebookImportColor?
     /// In drawing order.
     public let strokes: [ImportedStroke]
-    /// The pictures and shapes under the ink, in drawing order (the first drawn first).
+    /// The pictures, shapes and text boxes under the ink, in drawing order (the first drawn first).
     public let objectsUnderInk: [ImportedPageObject]
-    /// The pictures and shapes over the ink, in drawing order. All of a page's ink is one layer in Graphite.
+    /// The pictures, shapes and text boxes over the ink, in drawing order. All of a page's ink is one layer in Graphite.
     public let objectsOverInk: [ImportedPageObject]
     /// The positions in `objectsUnderInk` of the objects the report counts as `stackedUnderInk`, so that a picture that
     /// cannot be written is not counted there as well.
     public let countedPositionsUnderInk: Set<Int>
     /// The same for `objectsOverInk` and `stackedOverInk`.
     public let countedPositionsOverInk: Set<Int>
-    /// Over everything else, in drawing order.
-    public let textBoxes: [ImportedTextBox]
     /// Typed text that starts on this page and flows onto the next ones (Notability's body text).
     public let flowingText: ImportedFlowingText?
     /// Web links over parts of the page.
@@ -51,7 +49,7 @@ public struct ImportedPagePlan: Sendable, Equatable {
     public init(sourcePageNumber: Int, sizeInPoints: CGSize, background: ImportedPageBackground,
                 recordedPaperColor: NotebookImportColor? = nil, strokes: [ImportedStroke],
                 objectsUnderInk: [ImportedPageObject] = [], objectsOverInk: [ImportedPageObject] = [],
-                countedPositionsUnderInk: Set<Int> = [], countedPositionsOverInk: Set<Int> = [], textBoxes: [ImportedTextBox] = [],
+                countedPositionsUnderInk: Set<Int> = [], countedPositionsOverInk: Set<Int> = [],
                 flowingText: ImportedFlowingText? = nil, links: [ImportedLink] = [], tapes: [ImportedTape] = [], isBookmarked: Bool = false,
                 report: [ImportReportEntry]) {
         self.sourcePageNumber = sourcePageNumber
@@ -63,7 +61,6 @@ public struct ImportedPagePlan: Sendable, Equatable {
         self.objectsOverInk = objectsOverInk
         self.countedPositionsUnderInk = countedPositionsUnderInk
         self.countedPositionsOverInk = countedPositionsOverInk
-        self.textBoxes = textBoxes
         self.flowingText = flowingText
         self.links = links
         self.tapes = tapes
@@ -71,7 +68,7 @@ public struct ImportedPagePlan: Sendable, Equatable {
         self.report = report
     }
 
-    /// Every picture and shape of the page, those under the ink first.
+    /// Every picture, shape and text box of the page, those under the ink first.
     public var objects: [ImportedPageObject] { objectsUnderInk + objectsOverInk }
 
     /// Every picture of the page, those under the ink first.
@@ -82,6 +79,11 @@ public struct ImportedPagePlan: Sendable, Equatable {
     /// Every editable shape of the page, those under the ink first.
     public var shapes: [ImportedShape] {
         objects.compactMap { object in if case .shape(let shape) = object { shape } else { nil } }
+    }
+
+    /// Every text box of the page, those under the ink first.
+    public var textBoxes: [ImportedTextBox] {
+        objects.compactMap { object in if case .textBox(let textBox) = object { textBox } else { nil } }
     }
 }
 

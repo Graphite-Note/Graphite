@@ -6,8 +6,8 @@
  *              out or folded into menus) and its Sign menu of the device's signatures, with Create Signature.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -24,6 +24,8 @@ extension PDFShapeKind {
         case .oval: "oval"
         case .line: "line.diagonal"
         case .arrow: "arrow.up.right"
+        case .polygon: "pentagon"
+        case .polyline: "point.topleft.down.to.point.bottomright.curvepath"
         }
     }
 }
@@ -74,7 +76,7 @@ struct PDFMarkupShapeOptions: View {
                     widthMenu(style)
                 }
             } else {
-                ForEach(PDFShapeKind.allCases) { kind in kindButton(kind, isInUse: !style.isTape && style.kind == kind) }
+                ForEach(PDFShapeKind.drawnByDragging) { kind in kindButton(kind, isInUse: !style.isTape && style.kind == kind) }
                 tapeButton(isInUse: style.isTape)
                 divider
                 if style.isTape { tapeColorButtons(style) } else { shapeLookButtons(style) }
@@ -225,7 +227,7 @@ struct PDFMarkupShapeOptions: View {
 
     private func kindMenu(_ style: PDFMarkupShapeStyle) -> some View {
         Menu {
-            ForEach(PDFShapeKind.allCases) { kind in
+            ForEach(PDFShapeKind.drawnByDragging) { kind in
                 Button(kind.title, systemImage: kind.symbolName) { choose { changed in (changed.kind, changed.isTape) = (kind, false) } }
             }
             Button("Tape", systemImage: Self.tapeSymbolName) { choose { changed in changed.isTape = true } }

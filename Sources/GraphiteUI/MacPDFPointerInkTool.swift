@@ -3,11 +3,12 @@
  * --------------------------------
  * Layer: UI
  * Description: The Mac's Draw tool and stroke eraser in one PDF view: the pointer's places while dragging, the
- *              stroke under way drawn over the page, and the strokes written to and removed from the page's ink.
+ *              stroke under way drawn over the page, the strokes written to and removed from the page's ink, and the
+ *              page shapes the eraser removes with them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -19,7 +20,8 @@ import GraphiteApple
 /// The Draw tool and the stroke eraser of the Mac's markup row in one PDF view. A stroke
 /// is drawn over the page while the mouse is down and written to the page's ink when it
 /// is let go, one step of the history; the eraser removes each stroke it passes over and
-/// records the whole pass as one step.
+/// records the whole pass as one step. A page shape whose outline the
+/// eraser passes over is hidden at once and removed in that step (`PDFShapeEraserPass`).
 @MainActor
 final class MacPDFPointerInkTool {
     private weak var session: PDFSession?
@@ -30,6 +32,9 @@ final class MacPDFPointerInkTool {
     /// The eraser's pass under way: its page, the page's drawing when the pass began, and
     /// the pointer's last place in the page's drawing space.
     private var erasing: (page: PDFPage, drawingBefore: PKDrawing, lastDrawingPoint: CGPoint?)?
+    /// The shapes the pass under way may take, on the page they were read from, and the pointer's last place there; nil
+    /// for a protected PDF, and while another device's version of the PDF waits for the ink.
+    private var erasingShapes: (page: PDFPage, pass: PDFShapeEraserPass, lastPagePoint: CGPoint?)?
     /// The last page's ink as this tool left it, so a stroke reads the page's record again
     /// only after the page changed otherwise (`PDFSession.pointerInk(on:cached:)`).
     private var lastPageInk: (page: PDFPage, ink: PDFPointerPageInk)?
@@ -97,6 +102,7 @@ final class MacPDFPointerInkTool {
             let ink = try session.pointerInk(on: page, cached: cachedInk(on: page))
             lastPageInk = (page, ink)
             erasing = (page, ink.drawing, nil)
+            erasingShapes = shapesToErase(on: page, after: nil)
             // Undo chosen with the mouse still down takes back what the pass erased so far, before any earlier step.
             session.registerUnrecordedInkRecorder(for: self) { [weak self] in self?.recordErasedStrokes() }
             erase(at: viewPoint)
@@ -115,14 +121,66 @@ final class MacPDFPointerInkTool {
         guard let session, erasing != nil else { return }
         recordErasedStrokes()
         erasing = nil
+        erasingShapes = nil
         session.unregisterPendingInkRecordWriter(for: self)
     }
 
     /// Records what the pass erased since it began, or since it was last recorded, as a step of its own.
     private func recordErasedStrokes() {
-        guard let session, let erasing, erasing.page.document === session.document, let ink = cachedInk(on: erasing.page) else { return }
-        session.registerPointerInkStep(from: erasing.drawingBefore, to: ink.drawing, on: erasing.page)
-        self.erasing?.drawingBefore = ink.drawing
+        guard let session, let erasing, erasing.page.document === session.document else { return }
+        var recordedInk = false
+        if let ink = cachedInk(on: erasing.page) {
+            recordedInk = session.registerPointerInkStep(from: erasing.drawingBefore, to: ink.drawing, on: erasing.page)
+            self.erasing?.drawingBefore = ink.drawing
+        }
+        removeTouchedShapes(sharingAStepWithInk: recordedInk)
+    }
+
+    // MARK: Shapes under the eraser
+
+    private func shapesToErase(on page: PDFPage, after lastPagePoint: CGPoint?) -> (page: PDFPage, pass: PDFShapeEraserPass, lastPagePoint: CGPoint?)? {
+        guard let session, !session.isProtected, session.versionWaitingForInk.version == nil else { return nil }
+        return (page, PDFShapeEraserPass(page: page) { annotation in annotation.shouldDisplay }, lastPagePoint)
+    }
+
+    /// Hides the shapes on the pointer's way from its last place to this one; they are removed when the pass is recorded.
+    private func eraseShapes(at pagePoint: CGPoint) {
+        guard var shapes = erasingShapes else { return }
+        let start = shapes.lastPagePoint ?? pagePoint
+        let reach = PDFPointerInk.eraserReachPoints
+        let stepCount = max(1, Int((hypot(pagePoint.x - start.x, pagePoint.y - start.y) / reach).rounded(.up)))
+        var newlyTouched: [PDFAnnotation] = []
+        for step in 0...stepCount {
+            let fraction = CGFloat(step) / CGFloat(stepCount)
+            let point = CGPoint(x: start.x + (pagePoint.x - start.x) * fraction, y: start.y + (pagePoint.y - start.y) * fraction)
+            newlyTouched += shapes.pass.touch(at: point, reach: reach)
+        }
+        shapes.lastPagePoint = pagePoint
+        erasingShapes = shapes
+        guard !newlyTouched.isEmpty else { return }
+        for annotation in newlyTouched { annotation.shouldDisplay = false }
+        view?.annotationsChanged(on: shapes.page)
+    }
+
+    /// Removes the shapes the pass has touched, in the turn of the run loop its strokes are recorded in, which the history
+    /// makes one step of both.
+    private func removeTouchedShapes(sharingAStepWithInk: Bool) {
+        guard let session, let shapes = erasingShapes, !shapes.pass.touched.isEmpty else { return }
+        let touched = shapes.pass.touched
+        for annotation in touched { annotation.shouldDisplay = true }
+        defer {
+            erasingShapes = shapesToErase(on: shapes.page, after: shapes.lastPagePoint)
+            view?.annotationsChanged(on: shapes.page)
+        }
+        guard session.versionWaitingForInk.version == nil else { return }
+        do {
+            for annotation in touched {
+                try session.changeShape(annotation, on: shapes.page, to: nil, actionName: touched.count == 1 ? "Delete Shape" : "Delete Shapes")
+            }
+            if sharingAStepWithInk { session.undoManager.setActionName("Erase") }
+        } catch {
+            session.reportFailedChange(error)
+        }
     }
 
     private func erase(at viewPoint: CGPoint) {
@@ -137,9 +195,13 @@ final class MacPDFPointerInkTool {
                 lastPageInk = (page, ink)
                 erasing = (page, ink.drawing, erasing.lastDrawingPoint)
                 self.erasing = erasing
+                // The shapes too are read again from the page as it is now.
+                erasingShapes = shapesToErase(on: page, after: nil)
             }
             let coordinates = try PDFPointerInk.coordinates(of: page.bounds(for: .cropBox))
-            let drawingPoint = coordinates.overlayPoint(fromPDF: view.convert(viewPoint, to: page))
+            let pagePoint = view.convert(viewPoint, to: page)
+            eraseShapes(at: pagePoint)
+            let drawingPoint = coordinates.overlayPoint(fromPDF: pagePoint)
             self.erasing?.lastDrawingPoint = drawingPoint
             let touched = PDFPointerInk.indicesOfStrokes(in: ink.drawing, alongSegmentFrom: erasing.lastDrawingPoint ?? drawingPoint, to: drawingPoint)
             guard !touched.isEmpty else { return }

@@ -5,8 +5,8 @@
  * Description: Plans a page of a Notability note: its paper, ink, shapes, pictures and text.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -57,7 +57,7 @@ public enum NotabilityPagePlanner {
         if isWithoutItsPDFFile(page.pageNumber, note: note) {
             // The ink was written on the PDF's page: the note's own paper stays only where that ink shows on it.
             let visiblePaperColor = ImportedReplacementPaper.color(recordedPaperColor: recordedPaperColor, strokes: stacked.strokes, objects: stacked.objects,
-                                                                   textBoxes: [], flowingText: flowingText?.runs ?? [])
+                                                                   flowingText: flowingText?.runs ?? [])
             if visiblePaperColor != recordedPaperColor { background = .plainColor(visiblePaperColor) }
         }
         return .planned(ImportedPagePlan(sourcePageNumber: page.pageNumber, sizeInPoints: pageSize, background: background,

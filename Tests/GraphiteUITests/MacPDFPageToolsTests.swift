@@ -7,8 +7,8 @@
  *              step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -179,6 +179,33 @@ final class MacPDFPageToolsTests: XCTestCase {
 
         fixture.session.undoAvailability.undo()
         XCTAssertEqual(inkAnnotations(on: fixture.page).count, 3, "One undo puts back both strokes of the pass.")
+    }
+
+    func testTheEraserRemovesAShapeWithTheStrokesOfItsPassAsOneStep() throws {
+        let fixture = try makeFixture(tool: .draw)
+        try drag(through: [CGPoint(x: 50, y: 400), CGPoint(x: 350, y: 400)], in: fixture)
+        let box = PDFShape(name: "box", kind: .rectangle, start: CGPoint(x: 100, y: 250), end: CGPoint(x: 300, y: 320),
+                           borderColor: PDFTextColor(red: 0, green: 0, blue: 1), lineWidth: 2)
+        let history = fixture.session.undoManager
+        history.beginUndoGrouping()
+        try fixture.session.addShape(box, on: fixture.page)
+        history.endUndoGrouping()
+        func shapeCount() -> Int { fixture.page.annotations.compactMap(PDFShape.init(annotation:)).count }
+
+        fixture.interaction.input.markupTool = .eraseInk
+        // Down across the stroke and the box's upper line.
+        try drag(through: [CGPoint(x: 200, y: 450), CGPoint(x: 200, y: 350), CGPoint(x: 200, y: 300)], in: fixture)
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 0)
+        XCTAssertEqual(shapeCount(), 0)
+        XCTAssertEqual(fixture.session.undoAvailability.undoActionName, "Erase")
+        fixture.session.undoAvailability.undo()
+        XCTAssertEqual(try storedStrokeCount(on: fixture.page), 1)
+        XCTAssertEqual(shapeCount(), 1, "One undo puts back the stroke and the box.")
+
+        // Inside the hollow box, clear of its lines and of the stroke.
+        try drag(through: [CGPoint(x: 150, y: 285), CGPoint(x: 250, y: 285)], in: fixture)
+        XCTAssertEqual(shapeCount(), 1, "Writing in a drawn box is erased without the box.")
+        XCTAssertNil(fixture.session.errorMessage)
     }
 
     /// Choosing another tool with the mouse still down left what was erased out of Undo (HUNT-643).

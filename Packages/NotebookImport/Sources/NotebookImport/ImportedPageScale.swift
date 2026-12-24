@@ -6,8 +6,8 @@
  *              boxes scaled as much as the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -59,6 +59,9 @@ struct ImportedPageScale: Equatable {
     func shape(_ shape: ImportedShape) -> ImportedShape {
         let appearance = ImportedShape.Appearance(lineColor: shape.lineColor, lineWidth: shape.lineWidth * factor, fillColor: shape.fillColor,
                                                   dashLengths: shape.dashLengths.map { length in length * factor })
+        if shape.kind == .polygon || shape.kind == .polyline {
+            return ImportedShape(vertices: shape.vertices.map(point), isClosed: shape.kind == .polygon, appearance: appearance)
+        }
         return ImportedShape(kind: shape.kind, start: point(shape.start), end: point(shape.end), appearance: appearance)
     }
 
@@ -71,6 +74,7 @@ struct ImportedPageScale: Equatable {
             switch object {
             case .picture(let placedPicture): .picture(picture(placedPicture))
             case .shape(let placedShape): .shape(shape(placedShape))
+            case .textBox(let placedBox): .textBox(textBox(placedBox))
             }
         }
         var scaledStacking = stacking
@@ -91,6 +95,7 @@ struct ImportedPageScale: Equatable {
         }
         return ImportedTextBox(content: content, origin: point(textBox.origin), width: textBox.width * factor,
                                height: textBox.height.map { height in height * factor }, rotationRadiansClockwise: textBox.rotationRadiansClockwise,
-                               padding: textBox.padding * factor, fillColor: textBox.fillColor)
+                               padding: textBox.padding * factor, fillColor: textBox.fillColor,
+                               heightInSource: textBox.heightInSource.map { height in height * factor })
     }
 }

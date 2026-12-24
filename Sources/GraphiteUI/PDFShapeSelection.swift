@@ -2,14 +2,14 @@
  * File: PDFShapeSelection.swift
  * -----------------------------
  * Layer: UI
- * Description: Rectangles, ovals, lines and arrows on an iPad PDF page, the Mac's Shapes tool's or another application's:
+ * Description: Rectangles, ovals, lines, arrows, polygons and polylines on an iPad PDF page, Graphite's or another application's:
  *              a tap selects one, a drag moves it, a handle reshapes it, its menu changes its border, fill (any colour
  *              through Other Color…) and width or deletes it, each one step of the PDF's history with the Mac's names. A
  *              strip of tape is one of them: its menu uncovers or covers it and changes its colour.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -269,7 +269,7 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
 
     // MARK: The menu
 
-    /// Border, Fill (a rectangle's or an oval's) and Line Width, each ticking the shape's own, then Delete Shape; for tape,
+    /// Border, Fill (a rectangle's, an oval's or a polygon's) and Line Width, each ticking the shape's own, then Delete Shape; for tape,
     /// Uncover Tape or Cover Tape, Color and Delete Tape.
     func menu() -> UIMenu? {
         guard let selected = selectedAnnotation(), let shape = PDFShape(annotation: selected.annotation) else { return nil }
@@ -371,6 +371,14 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
             let path = UIBezierPath()
             path.move(to: shown(shape.start))
             path.addLine(to: shown(shape.end))
+            return path
+        case .polygon, .polyline:
+            let path = UIBezierPath()
+            let points = shape.vertices.map(shown)
+            guard let first = points.first else { return path }
+            path.move(to: first)
+            for point in points.dropFirst() { path.addLine(to: point) }
+            if shape.kind == .polygon { path.close() }
             return path
         }
     }

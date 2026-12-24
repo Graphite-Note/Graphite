@@ -5,8 +5,8 @@
  * Description: Imported tape written as Graphite's own tape over a page's ink and text, and read back with PDFKit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -36,7 +36,8 @@ final class NotebookImportTapeWriterTests: XCTestCase {
                                       fillColor: nil)
         let seeThroughRed = NotebookImportColor(red: 1, green: 0, blue: 0, alpha: 0.5)
         let plan = ImportedPagePlan(sourcePageNumber: 1, sizeInPoints: Self.pageSize, background: .plainColor(Self.white),
-                                    strokes: [ImportedStroke(ink: .monoline, color: Self.black, samples: samples, outline: nil)], textBoxes: [textBox],
+                                    strokes: [ImportedStroke(ink: .monoline, color: Self.black, samples: samples, outline: nil)],
+                                    objectsOverInk: [.textBox(textBox)],
                                     tapes: [ImportedTape(start: CGPoint(x: 10, y: 110), end: CGPoint(x: 130, y: 110), thickness: 24, color: seeThroughRed),
                                             ImportedTape(start: CGPoint(x: 10, y: 200), end: CGPoint(x: 130, y: 260), thickness: 24, color: seeThroughRed)],
                                     report: [])

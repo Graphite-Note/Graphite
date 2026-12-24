@@ -5,8 +5,8 @@
  * Description: The key names Graphite writes into PDF annotations.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 import XCTest
 import PDFKit
@@ -40,6 +40,7 @@ final class PDFAnnotationKeyRegistryTests: XCTestCase {
         XCTAssertEqual(Set(keysByName.map(\.name)).count, 17)
         XCTAssertEqual(PDFPageManager.defaultStyleKey.rawValue, "/DS", "The standard keys of a text box PDFKit keeps but does not read.")
         XCTAssertEqual(PDFPageManager.rotateKey.rawValue, "/Rotate")
+        XCTAssertEqual(PDFPageManager.verticesKey.rawValue, "/Vertices", "The standard key of a polygon's and a polyline's points.")
         XCTAssertEqual(PDFPageManager.storedPictureKeys.map(\.rawValue), ["GraphitePictureV2", "GraphitePictureV1"],
                        "A turned picture's key is read first.")
     }

@@ -5,8 +5,8 @@
  * Description: The shape tool, pen presets, Pencil double-tap in notes, and drawing on images.
  *
  * Authors: Bahey Shalash
- * Version: 0.25
- * Date: 18/12/2026
+ * Version: 0.27
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -176,18 +176,19 @@ final class PencilToolsTests: XCTestCase {
         XCTAssertEqual(canvas.drawing.strokes.first?.path.count, drawnStroke.path.count)
     }
 
+    /// A drawing keeps every shape as a stroke; on a PDF page it is a shape of the page instead
+    /// (`testAHeldStrokeOnAPDFPageBecomesAShapeOfThePageAsOneUndoStep`).
     func testHoldingAtTheEndOfAStrokeShowsItsShapeWhichTakesTheStrokesPlaceOnLift() async throws {
         UserDefaults.standard.set(false, forKey: PDFAnnotationPreferenceKey.drawsShapes)
-        let location = FileManager.default.temporaryDirectory.appendingPathComponent("Hold-\(UUID().uuidString).pdf")
-        try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank)).write(to: location)
-        temporaryLocations.append(location)
-        let session = try await PDFSession.open(location)
-        _ = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
-        let page = try XCTUnwrap(session.document.page(at: 0))
-        func coordinator() -> PDFAnnotationCoordinator? { (session.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator }
-        try await waitUntil { coordinator()?.editingCanvas(for: page) != nil }
-        let canvas = try XCTUnwrap(coordinator()?.editingCanvas(for: page))
-        func inkAnnotationCount() -> Int { page.annotations.filter { annotation in annotation.type == "Ink" }.count }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 600, height: 700)
+        windows.append(window)
+        let canvas = HistoryCanvasView(frame: window.bounds)
+        window.addSubview(canvas)
+        window.makeKeyAndVisible()
+        /// What the canvas's owner does with each change the canvas reports.
+        func record() { canvas.recordedDrawing = canvas.drawingAfterShapeRecognition(shapeToolIsOn: false) }
 
         // The canvas watches its strokes without coming between PencilKit and the touch.
         let holdRecognizer = try XCTUnwrap(canvas.gestureRecognizers?.compactMap { recognizer in recognizer as? StrokeHoldRecognizer }.first)
@@ -198,20 +199,19 @@ final class PencilToolsTests: XCTestCase {
 
         // A hold at the end of handwriting shows nothing, and the writing stays as drawn.
         let cursivePoints = (0...60).map { pointIndex in CGPoint(x: 40 + Double(pointIndex) * 5, y: 420 + 22 * sin(Double(pointIndex) * 0.4)) }
+        canvas.tool = PKInkingTool(.pen, color: .purple, width: 7.7)
         canvas.strokeTouchDidRest(afterStrokeThrough: cursivePoints)
         XCTAssertFalse(canvas.isShowingShapePreview)
         canvas.strokeTouchDidEnd(wasCancelled: false)
         let cursive = stroke(through: cursivePoints, color: .purple, width: 3.3)
-        canvas.tool = PKInkingTool(.pen, color: .purple, width: 7.7)
         XCTAssertNil(HistoryCanvasView.footprint(of: PKInkingTool(.pen, color: .purple, width: 7.7)), "No stroke has been drawn with this tool yet.")
         canvas.drawing = PKDrawing(strokes: [cursive])
-        try await waitUntil { inkAnnotationCount() == 1 }
+        record()
         XCTAssertEqual(canvas.drawing.strokes.first?.path.count, cursive.path.count)
-        endEvent(of: session.undoManager)
 
         // With a tool that has not drawn yet, a hold at the end of a round stroke shows the
         // circle over the stroke PencilKit is still drawing.
-        canvas.tool = PKInkingTool(.pen, color: .purple, width: 9.9)
+        canvas.tool = PKInkingTool(.pen, color: .purple, width: 8.8)
         let roundPoints = circlePoints(center: CGPoint(x: 200, y: 200), radius: 60)
         canvas.strokeTouchDidRest(afterStrokeThrough: roundPoints)
         XCTAssertTrue(canvas.isShowingShapePreview)
@@ -220,41 +220,35 @@ final class PencilToolsTests: XCTestCase {
         XCTAssertFalse(canvas.isShowingShapePreview)
         canvas.strokeTouchDidEnd(wasCancelled: false)
 
-        // Lifting while it shows replaces the stroke with the circle, as one undo step.
+        // Lifting while it shows replaces the stroke with the circle.
         canvas.strokeTouchDidRest(afterStrokeThrough: roundPoints)
         canvas.strokeTouchDidMove(to: CGPoint(x: 261, y: 216), leftRestingPlace: false)
         canvas.strokeTouchDidEnd(wasCancelled: false)
         XCTAssertTrue(canvas.isShowingShapePreview, "The shape stays until the stroke arrives.")
         let roundStroke = stroke(through: roundPoints, color: .purple, width: 3.3)
         canvas.drawing = PKDrawing(strokes: [cursive, roundStroke])
-        try await waitUntil { canvas.drawing.strokes.count == 2 && !canvas.isShowingShapePreview }
+        record()
+        XCTAssertFalse(canvas.isShowingShapePreview)
         let circle = try XCTUnwrap(canvas.drawing.strokes.last)
         XCTAssertNotEqual(circle.path.count, roundStroke.path.count, "The canvas shows the circle, not the wobbly stroke.")
         for point in circle.path.interpolatedPoints(by: .distance(10)) {
             XCTAssertEqual(hypot(point.location.x - 200, point.location.y - 200), 60, accuracy: 6)
         }
-        endEvent(of: session.undoManager)
-        session.undoAvailability.undo()
-        try await waitUntil { canvas.drawing.strokes.count == 1 }
-        XCTAssertEqual(canvas.drawing.strokes.first?.path.count, cursive.path.count, "One undo removes the circle; the wobbly stroke does not come back.")
 
         // The hold is used up: the same stroke, not held, stays as drawn.
         canvas.drawing = PKDrawing(strokes: [cursive, roundStroke])
-        try await waitUntil { inkAnnotationCount() == 2 }
+        record()
         XCTAssertEqual(canvas.drawing.strokes.last?.path.count, roundStroke.path.count)
-        endEvent(of: session.undoManager)
 
         // That stroke told the canvas how the tool marks the page. From then on the hand can
         // move on after a hold to stretch the shape: PencilKit's own stroke is discarded, so
         // none arrives, and the canvas adds the shape when the touch lifts.
-        let footprint = try XCTUnwrap(HistoryCanvasView.footprint(of: PKInkingTool(.pen, color: .purple, width: 9.9)))
+        canvas.drawing = PKDrawing(strokes: [cursive, roundStroke, stroke(through: roundPoints, color: .purple, width: 3.3)])
+        record()
+        let footprint = try XCTUnwrap(HistoryCanvasView.footprint(of: PKInkingTool(.pen, color: .purple, width: 8.8)))
         XCTAssertEqual(footprint.size.width, 3.3, accuracy: 0.01, "A tool's width setting is not what it draws.")
-        let squarePoints = [CGPoint(x: 300, y: 500), CGPoint(x: 400, y: 500), CGPoint(x: 400, y: 600), CGPoint(x: 300, y: 600), CGPoint(x: 300, y: 503)]
-            .reduce(into: [CGPoint]()) { points, corner in
-                guard let last = points.last else { return points.append(corner) }
-                points += (1...20).map { step in CGPoint(x: last.x + (corner.x - last.x) * Double(step) / 20, y: last.y + (corner.y - last.y) * Double(step) / 20) }
-            }
-        canvas.strokeTouchDidRest(afterStrokeThrough: squarePoints)
+        let outlineOfSquare = squarePoints()
+        canvas.strokeTouchDidRest(afterStrokeThrough: outlineOfSquare)
         XCTAssertTrue(canvas.isShowingShapePreview)
         // A resting hand trembles without moving the shape; leaving the rest drags it, here
         // to twice the distance from the square's middle.
@@ -263,7 +257,8 @@ final class PencilToolsTests: XCTestCase {
         canvas.strokeTouchDidMove(to: CGPoint(x: 250, y: 450), leftRestingPlace: false)
         canvas.strokeTouchDidEnd(wasCancelled: false)
         XCTAssertFalse(canvas.isShowingShapePreview)
-        try await waitUntil { inkAnnotationCount() == 3 }
+        record()
+        XCTAssertEqual(canvas.drawing.strokes.count, 4)
         let square = try XCTUnwrap(canvas.drawing.strokes.last)
         XCTAssertEqual(square.ink.inkType, .pen)
         XCTAssertEqual(square.path.first?.size.width ?? 0, 3.3, accuracy: 0.01, "The shape is drawn as the tool draws.")
@@ -272,17 +267,14 @@ final class PencilToolsTests: XCTestCase {
         XCTAssertEqual(squareBounds.midY, 550, accuracy: 3)
         XCTAssertEqual(squareBounds.width, 200, accuracy: 8, "Dragged to twice its size about its middle.")
         XCTAssertEqual(squareBounds.height, 200, accuracy: 8)
-        endEvent(of: session.undoManager)
-        session.undoAvailability.undo()
-        try await waitUntil { canvas.drawing.strokes.count == 2 }
 
         // A cancelled touch leaves neither the stroke, which was discarded, nor a shape.
-        canvas.strokeTouchDidRest(afterStrokeThrough: squarePoints)
+        canvas.strokeTouchDidRest(afterStrokeThrough: outlineOfSquare)
         canvas.strokeTouchDidMove(to: CGPoint(x: 250, y: 450), leftRestingPlace: true)
         canvas.strokeTouchDidEnd(wasCancelled: true)
         XCTAssertFalse(canvas.isShowingShapePreview)
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(canvas.drawing.strokes.count, 2)
+        XCTAssertEqual(canvas.drawing.strokes.count, 4)
 
         // Turned off in Settings, no touch is watched.
         let drawingTouch = UITouch()
@@ -290,6 +282,93 @@ final class PencilToolsTests: XCTestCase {
         UserDefaults.standard.set(false, forKey: StrokeHoldPreference.key)
         defer { UserDefaults.standard.removeObject(forKey: StrokeHoldPreference.key) }
         XCTAssertFalse(holdRecognizer.tracksTouch(drawingTouch))
+    }
+
+    func testAHeldStrokeOnAPDFPageBecomesAShapeOfThePageAsOneUndoStep() async throws {
+        let location = FileManager.default.temporaryDirectory.appendingPathComponent("Hold-\(UUID().uuidString).pdf")
+        try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank)).write(to: location)
+        temporaryLocations.append(location)
+        let session = try await PDFSession.open(location)
+        _ = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        func coordinator() -> PDFAnnotationCoordinator? { (session.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator }
+        try await waitUntil { coordinator()?.editingCanvas(for: page) != nil }
+        let canvas = try XCTUnwrap(coordinator()?.editingCanvas(for: page))
+        func shapes() -> [PDFShape] { page.annotations.compactMap(PDFShape.init(annotation:)) }
+        let coordinates = try PageCoordinates(cropBox: page.bounds(for: .cropBox), overlaySize: canvas.drawingSize)
+        /// A point the canvas was touched at, in the page's coordinates.
+        func onPage(_ canvasPoint: CGPoint) -> CGPoint {
+            coordinates.pdfPoint(fromOverlay: CGPoint(x: canvasPoint.x / canvas.zoomScale, y: canvasPoint.y / canvas.zoomScale))
+        }
+
+        // The hand rests and lifts: the circle is a shape of the page in the pen's colour, and no stroke joins the drawing,
+        // also with a tool that has not drawn yet.
+        canvas.tool = PKInkingTool(.pen, color: .purple, width: 6.6)
+        canvas.strokeTouchDidRest(afterStrokeThrough: circlePoints(center: CGPoint(x: 200, y: 200), radius: 60))
+        XCTAssertTrue(canvas.isShowingShapePreview)
+        XCTAssertTrue(canvas.isDraggingHeldShape, "PencilKit's stroke is discarded, so the canvas holds the ink in hand.")
+        canvas.strokeTouchDidEnd(wasCancelled: false)
+        let circle = try XCTUnwrap(shapes().first)
+        XCTAssertEqual(circle.kind, .oval)
+        XCTAssertEqual(circle.boxRectangle.midX, onPage(CGPoint(x: 200, y: 200)).x, accuracy: 3)
+        XCTAssertEqual(circle.boxRectangle.midY, onPage(CGPoint(x: 200, y: 200)).y, accuracy: 3)
+        XCTAssertEqual(circle.borderColor.red, circle.borderColor.blue, accuracy: 0.05, "Purple")
+        XCTAssertGreaterThan(circle.borderColor.red, circle.borderColor.green + 0.2)
+        XCTAssertEqual(circle.lineWidth, 6.6 * coordinates.cropBox.width / coordinates.overlaySize.width, accuracy: 0.5)
+        XCTAssertTrue(canvas.drawing.strokes.isEmpty)
+        try await waitUntil { !canvas.isShowingShapePreview }
+        endEvent(of: session.undoManager)
+        session.undoAvailability.undo()
+        try await waitUntil { shapes().isEmpty }
+        XCTAssertFalse(session.undoAvailability.canUndo, "One step: the stroke the circle was drawn with does not come back.")
+
+        // PencilKit reports a longer stroke it was told to discard all the same, right after the lift.
+        let roughStroke = stroke(through: circlePoints(center: CGPoint(x: 200, y: 200), radius: 60), color: .purple, width: 6.6)
+        canvas.strokeTouchDidRest(afterStrokeThrough: circlePoints(center: CGPoint(x: 200, y: 200), radius: 60))
+        canvas.strokeTouchDidEnd(wasCancelled: false)
+        canvas.drawing = PKDrawing(strokes: [roughStroke])
+        try await waitUntil { canvas.drawing.strokes.isEmpty }
+        XCTAssertEqual(shapes().count, 1, "The circle alone, without the rough stroke beside it.")
+        // The next stroke, drawn at once, stays.
+        canvas.drawing = PKDrawing(strokes: [stroke(through: squarePoints(), color: .purple, width: 6.6)])
+        try await waitUntil { page.annotations.contains { annotation in annotation.type == "Ink" } }
+        XCTAssertEqual(canvas.drawing.strokes.count, 1)
+        endEvent(of: session.undoManager)
+        session.undoAvailability.undo()
+        try await waitUntil { canvas.drawing.strokes.isEmpty }
+        endEvent(of: session.undoManager)
+        session.undoAvailability.undo()
+        try await waitUntil { shapes().isEmpty }
+        XCTAssertFalse(session.undoAvailability.canUndo, "The rough stroke took no undo step.")
+
+        // A square stretched before the lift is a rectangle of the page at its final size.
+        canvas.strokeTouchDidRest(afterStrokeThrough: squarePoints())
+        canvas.strokeTouchDidMove(to: CGPoint(x: 280, y: 480), leftRestingPlace: true)
+        canvas.strokeTouchDidMove(to: CGPoint(x: 250, y: 450), leftRestingPlace: false)
+        canvas.strokeTouchDidEnd(wasCancelled: false)
+        let rectangle = try XCTUnwrap(shapes().first)
+        XCTAssertEqual(rectangle.kind, .rectangle)
+        XCTAssertEqual(rectangle.boxRectangle.width, 200 / canvas.zoomScale * coordinates.cropBox.width / coordinates.overlaySize.width, accuracy: 10)
+        XCTAssertTrue(canvas.drawing.strokes.isEmpty)
+
+        // While Graphite records, a held stroke stays ink, which has the date a replay needs.
+        session.recordedWriting.follower = PDFWritingFollower(inkWasWritten: { _ in }, isRecorded: { _ in true })
+        canvas.strokeTouchDidRest(afterStrokeThrough: circlePoints(center: CGPoint(x: 200, y: 200), radius: 60))
+        XCTAssertEqual(coordinator()?.canKeepApart(.ellipse(center: .zero, horizontalRadius: 5, verticalRadius: 5, rotation: 0), from: canvas), false)
+        canvas.strokeTouchDidEnd(wasCancelled: true)
+        XCTAssertEqual(shapes().count, 1)
+        session.recordedWriting.follower = nil
+
+        // A highlighter's shape stays ink, and so does a cancelled touch leave nothing.
+        canvas.tool = PKInkingTool(.marker, color: .yellow, width: 20)
+        canvas.strokeTouchDidRest(afterStrokeThrough: circlePoints(center: CGPoint(x: 200, y: 200), radius: 60))
+        XCTAssertFalse(canvas.isDraggingHeldShape)
+        canvas.strokeTouchDidEnd(wasCancelled: true)
+        canvas.tool = PKInkingTool(.pen, color: .purple, width: 6.6)
+        canvas.strokeTouchDidRest(afterStrokeThrough: circlePoints(center: CGPoint(x: 200, y: 200), radius: 60))
+        canvas.strokeTouchDidEnd(wasCancelled: true)
+        XCTAssertEqual(shapes().count, 1)
+        XCTAssertFalse(canvas.isShowingShapePreview)
     }
 
     /// The hold recognizer follows every stroke of a sequence: with a hand resting on the
@@ -1257,6 +1336,17 @@ final class PencilToolsTests: XCTestCase {
         controller.view.layoutIfNeeded()
         windows.append(window)
         return controller
+    }
+
+    /// A square of 100 points a side from (300, 500), ending just short of its start.
+    private func squarePoints() -> [CGPoint] {
+        [CGPoint(x: 300, y: 500), CGPoint(x: 400, y: 500), CGPoint(x: 400, y: 600), CGPoint(x: 300, y: 600), CGPoint(x: 300, y: 503)]
+            .reduce(into: [CGPoint]()) { points, corner in
+                guard let last = points.last else { return points.append(corner) }
+                points += (1...20).map { step in
+                    CGPoint(x: last.x + (corner.x - last.x) * Double(step) / 20, y: last.y + (corner.y - last.y) * Double(step) / 20)
+                }
+            }
     }
 
     private func circlePoints(center: CGPoint, radius: Double) -> [CGPoint] {

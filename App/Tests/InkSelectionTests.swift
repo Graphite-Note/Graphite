@@ -3,11 +3,11 @@
  * -----------------------------
  * Layer: Tests
  * Description: Graphite's lasso on a hosted PDF page: selecting ink, and moving, resizing, recoloring,
- *              duplicating, copying and deleting what is selected.
+ *              duplicating, copying and deleting what is selected; and page shapes with the lasso and the object eraser.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 23/12/2026
+ * Version: 0.23
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -1414,6 +1414,131 @@ extension InkSelectionTests {
         renderer.scale = 3
         let image = try XCTUnwrap(renderer.uiImage)
         attach(image, named: "laser-icon-options")
+    }
+}
+// MARK: Page shapes with the lasso and the object eraser
+
+extension InkSelectionTests {
+    private func shapes(on page: PDFPage) -> [PDFShape] {
+        page.annotations.compactMap(PDFShape.init(annotation:))
+    }
+
+    /// A hollow box between two points of the drawing, added to the page as a held stroke's shape is.
+    private func addBox(from start: CGPoint, to end: CGPoint, on canvas: PDFPageCanvasView, page: PDFPage, session: PDFSession) throws -> PDFShape {
+        let coordinates = try XCTUnwrap(canvas.pageCoordinates)
+        let box = PDFShape(name: "box", kind: .rectangle, start: coordinates.pdfPoint(fromOverlay: start), end: coordinates.pdfPoint(fromOverlay: end),
+                           borderColor: PDFTextColor(red: 0, green: 0, blue: 1), lineWidth: 2)
+        try session.addShape(box, on: page)
+        endEvent(of: session.undoManager)
+        return box
+    }
+
+    func testInkAndAShapeSelectedTogetherMoveDuplicateAndDeleteAsOneUndoStep() async throws {
+        let (session, canvas, page) = try await openPageWithCanvas()
+        let box = try addBox(from: CGPoint(x: 100, y: 150), to: CGPoint(x: 220, y: 230), on: canvas, page: page, session: session)
+        let writing = stroke(from: CGPoint(x: 100, y: 120), to: CGPoint(x: 220, y: 120))
+        try await draw([writing], on: canvas, page: page, session: session)
+        canvas.selectsInk = true
+        let selection = canvas.inkSelection
+        selection.selectContents(enclosedBy: loop(around: CGRect(x: 70, y: 90, width: 190, height: 170)).map { point in canvasPoint(point, on: canvas) })
+        XCTAssertEqual(selection.selectedStrokeIndices, [0])
+        let identifiers = selection.selectedShapeIdentifiers
+        XCTAssertEqual(identifiers.count, 1)
+        let titles = selection.selectionToolbarCommands(palette: []).items.map(\.title)
+        XCTAssertEqual(titles.filter { title in ["Cut", "Copy", "Duplicate", "Delete"].contains(title) }, ["Cut", "Copy", "Duplicate", "Delete"])
+
+        // Moved by (40, 60) of the drawing, which counts downward, the page's coordinates upward.
+        let frame = try XCTUnwrap(selection.selectionFrame)
+        let versionBefore = session.changeVersion
+        selection.moveSelection(in: canvas.drawing, from: frame, to: frame.offsetBy(dx: 40 * canvas.zoomScale, dy: 60 * canvas.zoomScale))
+        try await waitUntil { session.changeVersion > versionBefore }
+        let moved = try XCTUnwrap(shapes(on: page).first)
+        XCTAssertEqual(moved.boxRectangle.minX, box.boxRectangle.minX + 40, accuracy: 0.5)
+        XCTAssertEqual(moved.boxRectangle.minY, box.boxRectangle.minY - 60, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(canvas.drawing.strokes.first).renderBounds.midY, writing.renderBounds.midY + 60, accuracy: 0.5)
+        endEvent(of: session.undoManager)
+
+        // One undo puts both back.
+        session.undoAvailability.undo()
+        try await waitUntil { canvas.drawing.strokes.first?.path.first?.location == writing.path.first?.location }
+        XCTAssertEqual(try XCTUnwrap(shapes(on: page).first).boxRectangle.minY, box.boxRectangle.minY, accuracy: 0.01)
+        endEvent(of: session.undoManager)
+
+        selection.select([0], pictures: identifiers)
+        selection.duplicateSelection()
+        try await waitUntil { canvas.drawing.strokes.count == 2 && self.shapes(on: page).count == 2 }
+        endEvent(of: session.undoManager)
+        session.undoAvailability.undo()
+        try await waitUntil { canvas.drawing.strokes.count == 1 && self.shapes(on: page).count == 1 }
+        endEvent(of: session.undoManager)
+
+        selection.select([0], pictures: identifiers)
+        selection.deleteSelection()
+        try await waitUntil { canvas.drawing.strokes.isEmpty && self.shapes(on: page).isEmpty }
+        endEvent(of: session.undoManager)
+        session.undoAvailability.undo()
+        try await waitUntil { canvas.drawing.strokes.count == 1 && self.shapes(on: page).count == 1 }
+        XCTAssertNil(session.errorMessage)
+    }
+
+    func testCopiedShapesArePastedAsShapesAndAreStrokesForEverythingElse() async throws {
+        let (session, canvas, page) = try await openPageWithCanvas()
+        _ = try addBox(from: CGPoint(x: 100, y: 150), to: CGPoint(x: 220, y: 230), on: canvas, page: page, session: session)
+        let copied = canvas.copiedLassoShapes(canvas.lassoPictures().map(\.identifier))
+        XCTAssertEqual(copied.count, 1)
+        let writing = PKDrawing(strokes: [stroke(from: CGPoint(x: 100, y: 120), to: CGPoint(x: 220, y: 120))])
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        pasteboard.setItems([LassoPasteboard.representations(of: writing, shapes: copied)])
+        let selection = try XCTUnwrap(LassoPasteboard.shapeSelection(of: pasteboard))
+        XCTAssertEqual(selection.shapes, copied)
+        XCTAssertEqual(selection.inkStrokeCount, 1)
+        let data = try XCTUnwrap(pasteboard.data(forPasteboardType: PKAppleDrawingTypeIdentifier as String))
+        XCTAssertEqual(try PKDrawing(data: data).strokes.count, 2, "The box is a stroke for what holds no page shapes.")
+    }
+
+    func testAnObjectErasersPassOverInkAndAShapeIsOneUndoStepAndThePixelEraserLeavesShapes() async throws {
+        let (session, canvas, page) = try await openPageWithCanvas()
+        let box = try addBox(from: CGPoint(x: 100, y: 150), to: CGPoint(x: 220, y: 230), on: canvas, page: page, session: session)
+        try await draw([stroke(from: CGPoint(x: 100, y: 120), to: CGPoint(x: 220, y: 120))], on: canvas, page: page, session: session)
+        let coordinator = try XCTUnwrap(canvas.annotationCoordinator)
+        let eraser = try XCTUnwrap(coordinator.pageEraser)
+        let pdfView = try XCTUnwrap(session.pdfView)
+        func windowPoint(_ drawingPoint: CGPoint) throws -> CGPoint {
+            let pagePoint = try XCTUnwrap(canvas.pageCoordinates).pdfPoint(fromOverlay: drawingPoint)
+            return pdfView.convert(pdfView.convert(pagePoint, from: page), to: nil)
+        }
+        // Down through the stroke and the box's upper line.
+        let above = try windowPoint(CGPoint(x: 160, y: 105)), onTheBox = try windowPoint(CGPoint(x: 160, y: 150))
+        func useEraser(wholeStrokes: Bool) {
+            canvas.takeTool(from: PKToolPicker(), fixedTool: PencilToolSelection(kind: .eraser, preset: InkPreset(ink: .pen),
+                                                                                  erasesWholeStrokes: wholeStrokes, eraserWidth: 18, isRulerActive: false))
+        }
+
+        useEraser(wholeStrokes: false)
+        eraser.handle(.touched(above), on: canvas)
+        eraser.handle(.touched(onTheBox), on: canvas)
+        eraser.handle(.lifted, on: canvas)
+        XCTAssertFalse(canvas.holdsInkForErasingPass)
+        XCTAssertEqual(shapes(on: page).count, 1, "The pixel eraser cannot cut a shape and leaves it.")
+        endEvent(of: session.undoManager)
+
+        useEraser(wholeStrokes: true)
+        eraser.handle(.touched(above), on: canvas)
+        eraser.handle(.touched(onTheBox), on: canvas)
+        // What PencilKit's eraser reports of the stroke, while the pass goes on.
+        canvas.drawing = PKDrawing()
+        coordinator.canvasViewDrawingDidChange(canvas)
+        XCTAssertEqual(page.annotations.filter { annotation in annotation.type == "Ink" }.count, 1, "Recorded with the box, not before.")
+        eraser.handle(.lifted, on: canvas)
+        try await waitUntil { self.shapes(on: page).isEmpty && page.annotations.allSatisfy { annotation in annotation.type != "Ink" } }
+        endEvent(of: session.undoManager)
+        XCTAssertFalse(canvas.holdsInkForErasingPass)
+
+        session.undoAvailability.undo()
+        try await waitUntil { canvas.drawing.strokes.count == 1 && self.shapes(on: page).count == 1 }
+        XCTAssertEqual(try XCTUnwrap(shapes(on: page).first).boxRectangle.minY, box.boxRectangle.minY, accuracy: 0.01)
+        XCTAssertNil(session.errorMessage)
     }
 }
 #endif

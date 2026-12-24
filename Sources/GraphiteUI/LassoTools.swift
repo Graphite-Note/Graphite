@@ -7,14 +7,15 @@
  *              what can be pasted on a page or a drawing.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
 import CoreGraphics
 import SwiftUI
 import GraphiteCore
+import GraphiteApple
 
 /// How Graphite's lasso is drawn: a loop drawn freehand around what to take, or a box
 /// dragged from one corner to the opposite one. Chosen from the lasso's button and kept
@@ -160,8 +161,6 @@ import PencilKit
 import LinkPresentation
 import ImageIO
 import UniformTypeIdentifiers
-import GraphiteCore
-import GraphiteApple
 
 /// The colors of what the lasso draws over a page. The pages and a drawing's paper keep
 /// their own colors in dark appearance, so these do not follow the appearance: the accent
@@ -244,10 +243,20 @@ protocol LassoCanvasContent: AnyObject {
     /// The arrangements that would move some of the selected pictures, for dimming the others;
     /// none where the pictures have no stacking order of their own.
     func possibleLassoPictureArrangements(_ identifiers: [String]) -> Set<PDFArrangement>
+    /// Whether page shapes can be added here: a PDF page that takes changes. A page's shapes are among its pictures.
+    var takesLassoShapes: Bool { get }
+    /// The topmost page shape whose outline or filled inside is within `reach` of a point of the drawing.
+    func lassoShape(at drawingPoint: CGPoint, reach: CGFloat) -> String?
+    /// The page shapes among the identifiers, as they are copied, in the drawing's coordinates.
+    func copiedLassoShapes(_ identifiers: [String]) -> [PDFCopiedShape]
+    /// Adds page shapes as steps of the history and returns their identifiers.
+    func addLassoShapes(_ shapes: [PDFCopiedShape]) -> [String]
+    /// Gives the page shapes among the identifiers a colour.
+    func recolorLassoShapes(_ identifiers: [String], to color: PDFTextColor)
 }
 
-/// A drawing has no text boxes, and its pictures have no stacking order to change: only a PDF page has both. A canvas
-/// outside a vault has no stickers.
+/// A drawing has no text boxes and no page shapes, and its pictures have no stacking order to change: only a PDF page
+/// has these. A canvas outside a vault has no stickers.
 extension LassoCanvasContent {
     var lassoStickers: StickerCollection? { nil }
     var offersTextBoxesToLasso: Bool { false }
@@ -255,6 +264,12 @@ extension LassoCanvasContent {
     func arrangeLassoPictures(_ identifiers: [String], _ arrangement: PDFArrangement) {}
 
     func possibleLassoPictureArrangements(_ identifiers: [String]) -> Set<PDFArrangement> { [] }
+
+    var takesLassoShapes: Bool { false }
+    func lassoShape(at drawingPoint: CGPoint, reach: CGFloat) -> String? { nil }
+    func copiedLassoShapes(_ identifiers: [String]) -> [PDFCopiedShape] { [] }
+    func addLassoShapes(_ shapes: [PDFCopiedShape]) -> [String] { [] }
+    func recolorLassoShapes(_ identifiers: [String], to color: PDFTextColor) {}
 }
 
 /// Pictures of an area of a page or a drawing, taken with the lasso: the page's own

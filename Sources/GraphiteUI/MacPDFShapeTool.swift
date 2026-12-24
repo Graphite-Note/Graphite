@@ -6,8 +6,8 @@
  *              selects a shape, which a drag moves, a handle reshapes, the row restyles, Arrange stacks and Delete removes.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -292,6 +292,19 @@ final class MacPDFShapeTool: NSObject {
         case .line, .arrow:
             path.move(to: shown(shape.start))
             path.line(to: shown(shape.end))
+        case .polygon, .polyline:
+            let points = shape.vertices.map(shown)
+            if let first = points.first {
+                path.move(to: first)
+                for point in points.dropFirst() { path.line(to: point) }
+            }
+            if shape.kind == .polygon {
+                path.close()
+                if let fill = shape.fillColor {
+                    NSColor(srgbRed: CGFloat(fill.red), green: CGFloat(fill.green), blue: CGFloat(fill.blue), alpha: 1).setFill()
+                    path.fill()
+                }
+            }
         }
         path.lineWidth = max(1, CGFloat(shape.lineWidth) * pdfView.scaleFactor)
         let color = shape.borderColor

@@ -6,8 +6,8 @@
  *              tape, uncovering it and its colour, then deleting it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -46,7 +46,7 @@ enum PDFShapeMenu {
             colorMenu("Border", symbol: "square", chosen: shape.borderColor, choices: borderColors, pickerTitle: "Border Color",
                       pickOtherColor: pickOtherColor) { color in restyle(restyled { style in style.borderColor = color ?? shape.borderColor }) }
         ]
-        if !shape.kind.isSegment {
+        if shape.kind.canBeFilled {
             children.append(colorMenu("Fill", symbol: "square.fill", chosen: shape.fillColor,
                                       choices: PDFMarkupRowColors.choices(storedPalette: storedPalette, including: shape.fillColor), pickerTitle: "Fill Color",
                                       offersNone: true, startingColor: shape.borderColor, pickOtherColor: pickOtherColor) { color in

@@ -5,8 +5,8 @@
  * Description: The words of a notebook import's progress and report.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -121,8 +121,8 @@ enum NotebookImportWording {
     /// Why a shape is ink: what Graphite's editable shapes do not have.
     private static func shapesDrawnAsInk(_ reason: ImportShapeAsInkReason) -> String {
         switch reason {
-        case .turned: "Rectangles and ovals at an angle drawn as ink"
-        case .manyCorners: "Polygons and lines with corners drawn as ink"
+        case .turned: "Ovals at an angle drawn as ink"
+        case .manyCorners: "Shapes with too many corners drawn as ink"
         case .curved: "Curved lines drawn as ink"
         case .highlighter: "Highlighter shapes drawn as highlighter ink"
         case .tooSmall: "Very small shapes drawn as ink"
@@ -134,6 +134,7 @@ enum NotebookImportWording {
         switch kind {
         case .picture: "Pictures"
         case .shape: "Filled shapes"
+        case .textBox: "Text boxes with a fill"
         }
     }
 
@@ -141,6 +142,7 @@ enum NotebookImportWording {
         switch kind {
         case .picture: count(number, "picture", "pictures")
         case .shape: count(number, "shape", "shapes")
+        case .textBox: count(number, "text box", "text boxes")
         }
     }
 

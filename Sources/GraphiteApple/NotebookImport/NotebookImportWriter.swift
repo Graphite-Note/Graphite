@@ -5,8 +5,8 @@
  * Description: Writes the planned pages of an imported notebook into one PDF: papers, pictures, shapes, ink, text and tape.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 import Foundation
 import PDFKit
@@ -142,8 +142,8 @@ private struct DocumentBeingWritten {
         return reports
     }
 
-    /// The page at the next index gets its contents from the bottom up: the pictures and shapes under its ink, the ink, the
-    /// pictures and shapes over it, the text boxes, and the tape, which covers everything (invariant M-15, and decision 5 of
+    /// The page at the next index gets its contents from the bottom up: the pictures, shapes and text boxes under its ink,
+    /// the ink, those over it, the flowing text, and the tape, which covers everything (invariant M-15, and decision 5 of
     /// `Docs/PDF-text-boxes-todo.md`). A
     /// planned page's bookmark was made with its paper (`ImportedPaperDocument`); a page of text left over adds its own.
     private mutating func appendPage(_ plan: ImportedPagePlan, addsBookmark: Bool) throws -> ImportedPageReport {
@@ -160,9 +160,14 @@ private struct DocumentBeingWritten {
                                                     sourceFiles: sourceFiles)
         try ImportedPageInk.apply(plan.strokes, toPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints, strokeCreationDate: strokeCreationDate,
                                   recordings: recordings)
+        // A page's first stroke goes under the text boxes on top of it (`PDFStackingOrder.inkPosition`), where new ink
+        // belongs; an imported box the source drew before the ink goes under it.
+        if !plan.strokes.isEmpty, plan.objectsUnderInk.contains(where: { object in object.kind == .textBox }) {
+            try PDFPageManager.apply(.arrangeInk(page: pageIndex, .bringToFront), to: document)
+        }
         objects.add(try ImportedPageObjects.place(plan.objectsOverInk, .overInk, onPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints,
                                                   sourceFiles: sourceFiles))
-        var text = try ImportedPageText.place(plan.textBoxes, onPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints)
+        var text = objects.text
         var flowingTextTop = 0.0
         if let startingText = plan.flowingText {
             text.add(flowingText.start(startingText))

@@ -7,8 +7,8 @@
  *              floating toolbar `LassoSelectionToolbar`.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 23/12/2026
+ * Version: 0.22
+ * Date: 24/12/2026
  */
 import Foundation
 import Observation
@@ -239,7 +239,10 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
 
     private var zoomScale: CGFloat { max(canvas.zoomScale, 0.0001) }
 
-    private func drawingPoint(fromCanvas point: CGPoint) -> CGPoint {
+    /// How near a tap must be to what it selects, in the drawing's points.
+    var tapReachInDrawing: CGFloat { InkLasso.tapReach / screenPointsPerCanvasPoint / zoomScale }
+
+    func drawingPoint(fromCanvas point: CGPoint) -> CGPoint {
         CGPoint(x: point.x / zoomScale, y: point.y / zoomScale)
     }
 
@@ -336,8 +339,8 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         let otherController = Self.controllerWithSelection.flatMap { other in other === self ? nil : other }
         otherController?.clearSelection()
         let hadSelection = !selectedStrokeIndices.isEmpty || !selectedPictureIdentifiers.isEmpty || isShowingLassoedArea || otherController != nil
-        // A tap on another stroke selects it at once; beside the ink it ends the selection.
-        if selectStroke(at: point) { return }
+        // A tap on another stroke or page shape selects it at once; beside them it ends the selection.
+        if selectStroke(at: point) || selectShape(at: point) { return }
         if !hadSelection, LassoPasteboard.hasContent {
             pastePoint = point
             canvasMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: MenuIdentifier.paste as NSString, sourcePoint: point))
@@ -414,7 +417,7 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         selectContents(enclosedByDrawingLoop: loop.map(drawingPoint(fromCanvas:)))
     }
 
-    private var includedKinds: LassoSelectionKinds {
+    var includedKinds: LassoSelectionKinds {
         LassoSelectionKinds.stored(in: preferences).effective(among: LassoOptionsPanel.shownKinds(offersTextBoxes: content?.offersTextBoxesToLasso == true))
     }
 
@@ -454,7 +457,7 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
             return false
         }
         let drawingPoint = drawingPoint(fromCanvas: point)
-        let reach = InkLasso.tapReach / screenPointsPerCanvasPoint / zoomScale
+        let reach = tapReachInDrawing
         let touchedIndex = canvas.drawing.strokes.enumerated().reversed().first { _, stroke in
             InkLasso.stroke(stroke, passesWithin: reach, of: drawingPoint)
         }?.offset
@@ -590,10 +593,15 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
     }
 
     private var selectionDescription: String {
-        switch (selectedStrokeIndices.isEmpty, selectedPictureIdentifiers.isEmpty) {
-        case (false, true): "Selected ink"
-        case (true, false): selectedPictureIdentifiers.count == 1 ? "Selected image" : "Selected images"
-        default: "Selected ink and images"
+        let shapeCount = selectedShapeIdentifiers.count
+        let imageCount = selectedPictureIdentifiers.count - shapeCount
+        switch (selectedStrokeIndices.isEmpty, imageCount > 0, shapeCount > 0) {
+        case (false, false, false): return "Selected ink"
+        case (true, true, false): return imageCount == 1 ? "Selected image" : "Selected images"
+        case (true, false, true): return shapeCount == 1 ? "Selected shape" : "Selected shapes"
+        case (false, true, false): return "Selected ink and images"
+        case (false, false, true): return "Selected ink and shapes"
+        default: return "Selected items"
         }
     }
 
@@ -779,8 +787,13 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         if showingFrame, hasSelection { showSelectionFrame() }
     }
 
-    /// Gives the selected strokes a color, each keeping its own ink and opacity.
-    func recolorSelection(_ color: UIColor) {
+    /// Draws the frame and the bar again for a selection whose shapes changed.
+    func refreshSelectionFrame() {
+        if hasSelection { showSelectionFrame() }
+    }
+
+    /// Gives the selected strokes a color, each keeping its own ink and opacity (`recolorSelection` also colours shapes).
+    func recolorStrokes(_ color: UIColor) {
         guard !selectedStrokeIndices.isEmpty else { return }
         replaceSelectedStrokes(in: canvas.drawing) { stroke in
             Self.stroke(stroke, ink: PKInk(stroke.ink.inkType, color: color.withAlphaComponent(stroke.ink.color.cgColor.alpha)))
@@ -839,29 +852,35 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         if !pictureIdentifiers.isEmpty { content?.deleteLassoPictures(pictureIdentifiers) }
     }
 
-    /// Adds copies of the selected strokes a little down and to the right, and selects them.
+    /// Adds copies of the selected strokes and page shapes a little down and to the right, and selects them. Images and
+    /// text boxes are not duplicated, and their bar offers no Duplicate.
     func duplicateSelection() {
         let offset = CGAffineTransform(translationX: Self.duplicateOffset.width / zoomScale, y: Self.duplicateOffset.height / zoomScale)
-        add(selectedStrokes.map { stroke in Self.stroke(stroke, ink: stroke.ink, movedBy: offset) })
+        add(selectedStrokes, shapes: content?.copiedLassoShapes(selectedShapeIdentifiers) ?? [], movedBy: offset)
     }
 
-    /// Adds strokes after all others and selects them.
-    private func add(_ newStrokes: [PKStroke]) {
-        guard !newStrokes.isEmpty else { return }
+    /// Adds strokes after all others and page shapes over everything, moved by `offset`, and selects them: one step of the
+    /// history, as both are made in one turn of the run loop.
+    func add(_ newStrokes: [PKStroke], shapes: [PDFCopiedShape], movedBy offset: CGAffineTransform) {
+        let shapeIdentifiers = content?.addLassoShapes(shapes.map { shape in shape.transformed(by: offset) }) ?? []
+        guard !newStrokes.isEmpty || !shapeIdentifiers.isEmpty else { return }
         let strokes = canvas.drawing.strokes
-        canvas.setDrawingMadeByCanvas(PKDrawing(strokes: strokes + newStrokes))
-        select(Array(strokes.count..<(strokes.count + newStrokes.count)))
+        let movedStrokes = newStrokes.map { stroke in Self.stroke(stroke, ink: stroke.ink, movedBy: offset) }
+        if !movedStrokes.isEmpty { canvas.setDrawingMadeByCanvas(PKDrawing(strokes: strokes + movedStrokes)) }
+        select(Array(strokes.count..<(strokes.count + movedStrokes.count)), pictures: shapeIdentifiers)
     }
 
     /// Puts the selected strokes on the pasteboard as a PencilKit drawing, which Notes and
-    /// other PencilKit canvases paste as ink, and as a picture for everything else. With
-    /// pictures selected, only the picture of the whole selection goes: Graphite pastes
+    /// other PencilKit canvases paste as ink, and as a picture for everything else. Page
+    /// shapes go as shapes, and in the drawing as the strokes that draw them. With images
+    /// or text boxes selected, only the picture of the whole selection goes: Graphite pastes
     /// ink as ink, and pictures pasted as ink would be lost.
     func copySelection() {
         let strokes = selectedStrokes
         let pictures = selectedPictures
         guard !strokes.isEmpty || !pictures.isEmpty else { return }
-        var pasteboardItem: [String: Any] = pictures.isEmpty ? LassoPasteboard.inkRepresentations(of: PKDrawing(strokes: strokes)) : [:]
+        let shapes = content?.copiedLassoShapes(selectedShapeIdentifiers) ?? []
+        var pasteboardItem: [String: Any] = hasSelectedImages ? [:] : LassoPasteboard.representations(of: PKDrawing(strokes: strokes), shapes: shapes)
         if let picture = selectionPicture(), let pictureData = picture.pngData() {
             pasteboardItem[UTType.png.identifier] = pictureData
             LassoPasteboard.rememberScreenshot(picture)
@@ -898,12 +917,6 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
     func pasteInk(at point: CGPoint) {
         guard case .ink(let strokes) = LassoPasteboard.content() else { return }
         pasteInk(strokes, at: point)
-    }
-
-    private func pasteInk(_ strokes: [PKStroke], at point: CGPoint) {
-        let inkBounds = strokes.reduce(CGRect.null) { bounds, stroke in bounds.union(stroke.renderBounds) }
-        let offset = CGAffineTransform(translationX: point.x / zoomScale - inkBounds.midX, y: point.y / zoomScale - inkBounds.midY)
-        add(strokes.map { stroke in Self.stroke(stroke, ink: stroke.ink, movedBy: offset) })
     }
 
     // MARK: Pictures of an area

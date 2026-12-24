@@ -5,8 +5,8 @@
  * Description: Goodnotes shapes and fills planned as editable shapes, or as ink with the reason.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -72,14 +72,67 @@ final class GoodnotesShapePlannerTests: XCTestCase {
         XCTAssertEqual(plan.report, [.dashesNotKept(strokeCount: 1)])
     }
 
+    // MARK: Polygons and polylines
+
+    func testATurnedRectangleIsAPolygonThroughItsCornersTurnedClockwiseAboutItsMiddle() throws {
+        let rectangle = GoodnotesShape.Geometry.rectangle(center: CGPoint(x: 110, y: 110), size: CGSize(width: 88, height: 44), angleRadians: .pi / 6)
+        let plan = try Self.plan([Self.shape(rectangle, unitWidth: 5.5)])
+        XCTAssertEqual(plan.strokes, [])
+        XCTAssertEqual(plan.report, [])
+        let shape = try XCTUnwrap(plan.shapes.first)
+        XCTAssertEqual(shape.kind, .polygon)
+        XCTAssertEqual(shape.lineWidth, 3, accuracy: Self.accuracy)
+        // Sides of 48 and 24 points about (60, 60), turned by 30 degrees with y downwards.
+        let across = 3.0.squareRoot()
+        Self.assertCorners(shape, [CGPoint(x: 66 - 12 * across, y: 48 - 6 * across), CGPoint(x: 66 + 12 * across, y: 72 - 6 * across),
+                                   CGPoint(x: 54 + 12 * across, y: 72 + 6 * across), CGPoint(x: 54 - 12 * across, y: 48 + 6 * across)])
+    }
+
+    func testALineWithCornersIsAPolygonWhereItComesBackToItsStartAndAPolylineWhereNot() throws {
+        let triangle = [CGPoint(x: 0, y: 0), CGPoint(x: 110, y: 0), CGPoint(x: 55, y: 55)]
+        let inPoints = [CGPoint(x: 0, y: 0), CGPoint(x: 60, y: 0), CGPoint(x: 30, y: 30)]
+        for (points, kind) in [(triangle + [.zero], ImportedShape.Kind.polygon), (triangle + [CGPoint(x: 0.5, y: 0.5)], .polygon),
+                               (triangle, .polyline), ([triangle[0]] + triangle, .polyline)] {
+            let plan = try Self.plan([Self.shape(.polyline(points))])
+            let shape = try XCTUnwrap(plan.shapes.first, "\(points)")
+            XCTAssertEqual(shape.kind, kind, "\(points)")
+            Self.assertCorners(shape, inPoints)
+            XCTAssertEqual(plan.strokes, [], "\(points)")
+            XCTAssertEqual(plan.report, [], "\(points)")
+        }
+    }
+
+    func testAFillOfATurnedBoxOrOfATriangleMakesOneFilledPolygon() throws {
+        let turned = GoodnotesShape.Geometry.rectangle(center: CGPoint(x: 110, y: 110), size: CGSize(width: 88, height: 44), angleRadians: 0.3)
+        let triangle = GoodnotesShape.Geometry.polyline([.zero, CGPoint(x: 110, y: 0), CGPoint(x: 55, y: 55), .zero])
+        for geometry in [turned, triangle] {
+            let plan = try Self.plan([Self.shape(geometry, unitWidth: 5.5, counter: 1), Self.fill(geometry, outlines: ["element-1"], counter: 2)])
+            XCTAssertEqual(plan.shapes.map(\.kind), [.polygon], "\(geometry)")
+            XCTAssertEqual(plan.shapes.first?.fillColor, Self.paleGreen, "\(geometry)")
+            XCTAssertEqual(plan.shapes.first?.lineColor, Self.blue, "\(geometry)")
+            XCTAssertEqual(plan.shapes.first?.lineWidth ?? 0, 3, accuracy: Self.accuracy, "\(geometry)")
+            XCTAssertEqual(plan.report, [], "\(geometry)")
+        }
+    }
+
+    func testAFillOfALineWithCornersIsClosedAndAFillOfAStraightLineIsLeftOut() throws {
+        let open = GoodnotesShape.Geometry.polyline([.zero, CGPoint(x: 110, y: 0), CGPoint(x: 55, y: 55)])
+        let filled = try Self.plan([Self.fill(open, outlines: [], counter: 1)])
+        XCTAssertEqual(filled.shapes.map(\.kind), [.polygon])
+        XCTAssertEqual(filled.shapes.first?.lineWidth, 0)
+        let straight = try Self.plan([Self.fill(.polyline([.zero, CGPoint(x: 110, y: 0)]), outlines: [], counter: 1)])
+        XCTAssertEqual(straight.shapes, [])
+        XCTAssertEqual(straight.report, [.elementsNotYetConverted(kind: .shapeFill, count: 1)])
+    }
+
     // MARK: Shapes that stay ink
 
     func testShapesGraphiteHasNoKindForStayInkAndTheReportSaysWhy() throws {
         let center = CGPoint(x: 220, y: 220)
+        let zigzag = (0...ImportedShape.mostVertices).map { index in CGPoint(x: Double(index) * 2, y: index % 2 == 0 ? 0 : 22) }
         let geometries: [(GoodnotesShape.Geometry, ImportShapeAsInkReason)] = [
-            (.rectangle(center: center, size: CGSize(width: 88, height: 44), angleRadians: 0.3), .turned),
             (.ellipse(center: center, radii: CGSize(width: 88, height: 44), angleRadians: 0.3), .turned),
-            (.polyline([.zero, CGPoint(x: 55, y: 0), CGPoint(x: 55, y: 55), .zero]), .manyCorners),
+            (.polyline(zigzag), .manyCorners),
             (.arcThroughThreePoints(.zero, CGPoint(x: 55, y: 55), CGPoint(x: 110, y: 0)), .curved),
             (.polyline([center, CGPoint(x: 221, y: 220)]), .tooSmall),
             (.ellipse(center: center, radii: CGSize(width: 1, height: 44), angleRadians: 0), .tooSmall)
@@ -142,8 +195,8 @@ final class GoodnotesShapePlannerTests: XCTestCase {
         }
     }
 
-    func testAFillOfAPolygonOrATurnedBoxIsLeftOutAndItsOutlineStaysInk() throws {
-        let turned = GoodnotesShape.Geometry.rectangle(center: CGPoint(x: 110, y: 110), size: CGSize(width: 88, height: 44), angleRadians: 0.3)
+    func testAFillOfAnOvalAtAnAngleIsLeftOutAndItsOutlineStaysInk() throws {
+        let turned = GoodnotesShape.Geometry.ellipse(center: CGPoint(x: 110, y: 110), radii: CGSize(width: 88, height: 44), angleRadians: 0.3)
         let plan = try Self.plan([Self.shape(turned, counter: 1), Self.fill(turned, outlines: ["element-1"], counter: 2)])
         XCTAssertEqual(plan.shapes, [])
         XCTAssertEqual(plan.strokes.count, 1)
@@ -220,6 +273,14 @@ final class GoodnotesShapePlannerTests: XCTestCase {
 
     private static func element(_ content: GoodnotesElementContent, counter: UInt64) -> GoodnotesElement {
         GoodnotesElement(identifier: "element-\(counter)", drawingPosition: GoodnotesDrawingPosition(counter: counter, replica: 0), content: content)
+    }
+
+    private static func assertCorners(_ shape: ImportedShape, _ expected: [CGPoint], line: UInt = #line) {
+        XCTAssertEqual(shape.vertices.count, expected.count, line: line)
+        for (corner, expectedCorner) in zip(shape.vertices, expected) {
+            XCTAssertEqual(corner.x, expectedCorner.x, accuracy: accuracy, line: line)
+            XCTAssertEqual(corner.y, expectedCorner.y, accuracy: accuracy, line: line)
+        }
     }
 
     private static func assertBox(_ shape: ImportedShape, _ expected: CGRect, line: UInt = #line) {

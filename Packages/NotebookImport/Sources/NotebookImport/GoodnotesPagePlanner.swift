@@ -5,8 +5,8 @@
  * Description: Plans a Goodnotes page: its paper, ink, shapes, pictures and text boxes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -38,7 +38,7 @@ public enum GoodnotesPagePlanner {
         if pageScale.pageSize != paper.sizeInPoints { tally.add(.pageSizeAdjusted) }
         var content = plannedContent(of: page.elements, writingTimes: writingTimes, tally: &tally)
         if pageScale.factor != 1 {
-            content = (pageScale.stacking(content.stacking), content.textBoxes.map(pageScale.textBox), content.tapes.map(pageScale.tape))
+            content = (pageScale.stacking(content.stacking), content.tapes.map(pageScale.tape))
         }
         let background: ImportedPageBackground
         if let file = paper.attachment?.file {
@@ -46,7 +46,7 @@ public enum GoodnotesPagePlanner {
         } else {
             // Goodnotes records no paper colour: it is in the PDF that is missing.
             background = .plainColor(ImportedReplacementPaper.color(recordedPaperColor: nil, strokes: content.stacking.strokes,
-                                                                    objects: content.stacking.objects, textBoxes: content.textBoxes, flowingText: []))
+                                                                    objects: content.stacking.objects, flowingText: []))
             tally.add(.backgroundFileMissing)
         }
         return .planned(ImportedPagePlan(sourcePageNumber: pageNumber, sizeInPoints: pageScale.pageSize, background: background,
@@ -54,19 +54,19 @@ public enum GoodnotesPagePlanner {
                                          objectsOverInk: content.stacking.objectsOverInk,
                                          countedPositionsUnderInk: content.stacking.countedPositionsUnderInk,
                                          countedPositionsOverInk: content.stacking.countedPositionsOverInk,
-                                         textBoxes: content.textBoxes, tapes: content.tapes,
+                                         tapes: content.tapes,
                                          isBookmarked: page.descriptor.isBookmarked, report: tally.report))
     }
 
-    /// The page's ink, pictures and shapes stacked as Graphite stacks them, and its text boxes in drawing order. Goodnotes
-    /// has one drawing order for everything; in Graphite a page's ink is one layer, so each picture and shape goes under
-    /// it or over it (`ImportedInkStacking`), and text boxes are over both.
+    /// The page's ink, pictures, shapes and text boxes stacked as Graphite stacks them. Goodnotes has one drawing order for
+    /// everything; in Graphite a page's ink is one layer, so each picture, shape and text box goes under it or over it
+    /// (`ImportedInkStacking`).
     /// Only ink keeps when it was written; the report counts the other timed elements.
     private static func plannedContent(of elements: [GoodnotesElement], writingTimes: [ImportedTimedElement: ImportedWritingTime],
                                        tally: inout ImportReportTally)
-        -> (stacking: ImportedInkStacking.Stacked, textBoxes: [ImportedTextBox], tapes: [ImportedTape]) {
+        -> (stacking: ImportedInkStacking.Stacked, tapes: [ImportedTape]) {
         var stacking = ImportedInkStacking()
-        var textBoxes: [ImportedTextBox] = [], tapes: [ImportedTape] = []
+        var tapes: [ImportedTape] = []
         let filledOutlines = GoodnotesShapePlanner.filledOutlines(among: elements)
         for element in elements {
             let writingTime = writingTimes[.element(element.identifier)]
@@ -91,15 +91,19 @@ public enum GoodnotesPagePlanner {
                     break
                 }
                 stacking.add(shape, tally: &tally)
-            case .textBox(let textBox):
-                if let plannedBox = GoodnotesTextPlanner.textBox(for: textBox, tally: &tally) { textBoxes.append(plannedBox) } else { tally.count(.textBoxNotPlaced) }
-            case .rtfTextBox(let textBox): textBoxes.append(GoodnotesTextPlanner.textBox(for: textBox))
-            case .stickyNote(let stickyNote): textBoxes.append(GoodnotesTextPlanner.textBox(for: stickyNote, tally: &tally))
+            case .textBox(let textBox): add(textBox, to: &stacking, tally: &tally)
+            case .rtfTextBox(let textBox): stacking.add(.textBox(GoodnotesTextPlanner.textBox(for: textBox)))
+            case .stickyNote(let stickyNote): stacking.add(.textBox(GoodnotesTextPlanner.textBox(for: stickyNote, tally: &tally)))
             case .rtfTextElement: tally.count(.element(.textWithoutFrame))
             case .unknown: tally.count(.element(.unknownKind))
             }
         }
-        return (stacking.stacked(tally: &tally), textBoxes, tapes)
+        return (stacking.stacked(tally: &tally), tapes)
+    }
+
+    private static func add(_ textBox: GoodnotesTextBox, to stacking: inout ImportedInkStacking, tally: inout ImportReportTally) {
+        guard let plannedBox = GoodnotesTextPlanner.textBox(for: textBox, tally: &tally) else { return tally.count(.textBoxNotPlaced) }
+        stacking.add(.textBox(plannedBox))
     }
 
     /// Adds what a stroke draws, a shape or ink, a highlighter's over all other ink; true for ink, which keeps when it was written.

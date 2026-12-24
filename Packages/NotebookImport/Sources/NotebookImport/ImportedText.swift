@@ -5,8 +5,8 @@
  * Description: The import's plain values for typed text: runs, fonts, text boxes and text that flows from page to page.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -45,7 +45,7 @@ public enum ImportedTextContent: Sendable, Equatable {
     case rtf(String, pointsPerUnit: Double)
 }
 
-/// Typed text written as one Graphite text box over the page's ink: Goodnotes' text boxes, sticky notes and older RTF
+/// Typed text written as one Graphite text box, in its place among the page's pictures and shapes: Goodnotes' text boxes, sticky notes and older RTF
 /// text boxes. Positions are page points from the page's top-left corner, y downwards, like every position of a plan.
 public struct ImportedTextBox: Sendable, Equatable {
     public let content: ImportedTextContent
@@ -55,6 +55,8 @@ public struct ImportedTextBox: Sendable, Equatable {
     public let width: Double
     /// Across the text, in points; nil for a box as tall as its text.
     public let height: Double?
+    /// How tall the source drew a box whose `height` is nil, which tells the ink it covers; nil when it records none.
+    public let heightInSource: Double?
     /// Clockwise about `origin`, as the page is seen.
     public let rotationRadiansClockwise: Double
     /// The room between the box's sides and its text, in points: the first baseline is this plus the font's ascent.
@@ -63,7 +65,8 @@ public struct ImportedTextBox: Sendable, Equatable {
     public let fillColor: NotebookImportColor?
 
     public init(content: ImportedTextContent, origin: CGPoint, width: Double, height: Double?, rotationRadiansClockwise: Double,
-                padding: Double, fillColor: NotebookImportColor?) {
+                padding: Double, fillColor: NotebookImportColor?, heightInSource: Double? = nil) {
+        self.heightInSource = heightInSource
         self.content = content
         self.origin = origin
         self.width = width

@@ -5,8 +5,8 @@
  * Description: A PencilKit canvas over one PDF page, drawn as sharp as the page and recorded in the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -56,6 +56,11 @@ final class PDFPageCanvasView: HistoryCanvasView {
     /// Whether the canvas may show ink the PDF does not have: set by what can change its drawing,
     /// cleared once that is recorded, so a save compares no strokes of a page nobody touched.
     var mayHoldUnrecordedInk = false
+    /// Whether an object eraser's pass that may take page shapes is under way, or waits to be recorded: its ink changes
+    /// are recorded with the shapes (`PDFPageEraser`).
+    var holdsInkForErasingPass = false
+    /// Set where the pass recorded ink, which names the step it shares with the shapes.
+    var recordsErasedInk = false
     /// The view PDFKit places over the page, which holds this canvas and the writing guides.
     private(set) weak var overlayView: PDFPageOverlayView?
     /// The owner of the PDF view's canvases, whose session the lasso's pictures belong to.
@@ -89,6 +94,15 @@ final class PDFPageCanvasView: HistoryCanvasView {
         if let overlaySize = overlayView?.bounds.size, overlaySize.width > 0, overlaySize.height > 0 { return overlaySize }
         guard zoomScale > 0 else { return bounds.size }
         return CGSize(width: bounds.width / zoomScale, height: bounds.height / zoomScale)
+    }
+
+    /// A page keeps a held stroke's shape as a shape of its own, where the PDF holds it (`PDFShape.holds`).
+    override func keepsShapeApart(_ shape: RecognizedShape) -> Bool {
+        annotationCoordinator?.canKeepApart(shape, from: self) ?? false
+    }
+
+    override func keepShapeApart(_ shape: RecognizedShape, color: UIColor, width: CGFloat) -> Bool {
+        annotationCoordinator?.keepApart(shape, color: color, width: width, from: self) ?? false
     }
 
     func showWritingGuides(_ guides: DrawingPaper) {

@@ -2,11 +2,12 @@
  * File: NotebookImportShapeWriterTests.swift
  * ------------------------------------------
  * Layer: Tests
- * Description: Imported shapes written as Graphite's editable shapes, and pictures and shapes on their side of the ink.
+ * Description: Imported shapes written as Graphite's editable shapes, and pictures, shapes and text boxes in their order
+ *              and on their side of the ink.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import XCTest
 import CoreGraphics
@@ -140,6 +141,42 @@ final class NotebookImportShapeWriterTests: XCTestCase {
         placed.leftOutPositionsOverInk = [0]
         XCTAssertEqual(ImportedPageObjects.report(of: plan, placed: placed),
                        [.stackedUnderInk(kind: .picture, count: 1), .pictureFilesMissing(count: 2)])
+    }
+
+    func testPolygonsAndPolylinesComeBackFromTheSavedFileWithTheirCorners() throws {
+        let corners = [CGPoint(x: 50, y: 60), CGPoint(x: 150, y: 60), CGPoint(x: 100, y: 160)]
+        let triangle = ImportedShape(vertices: corners, isClosed: true,
+                                     appearance: ImportedShape.Appearance(lineColor: Self.red, lineWidth: 4, fillColor: Self.green))
+        let open = ImportedShape(vertices: corners, isClosed: false,
+                                 appearance: ImportedShape.Appearance(lineColor: Self.blue, lineWidth: 2, dashLengths: [6, 3]))
+        let (page, writing) = try write(objectsUnderInk: [.shape(triangle), .shape(open)])
+        XCTAssertEqual(page.annotations.map(\.type), ["Polygon", "PolyLine"])
+        let shapes = page.annotations.compactMap(PDFShape.init(annotation:))
+        XCTAssertEqual(shapes.map(\.kind), [.polygon, .polyline])
+        // Page space counts upward from the bottom of the 400 point page.
+        let inPageSpace = [CGPoint(x: 50, y: 340), CGPoint(x: 150, y: 340), CGPoint(x: 100, y: 240)]
+        XCTAssertEqual(shapes.map(\.vertices), [inPageSpace, inPageSpace])
+        XCTAssertEqual(shapes.map(\.fillColor), [PDFTextColor(red: 0, green: 1, blue: 0), nil])
+        XCTAssertEqual(shapes.map(\.dashLengths), [[], [6, 3]])
+        XCTAssertEqual(writing.pageReports.first?.written?.shapeCount, 2)
+        assertColor(try Pixels(of: page).color(at: CGPoint(x: 100, y: 90)), [0, 255, 0], "the triangle's fill")
+    }
+
+    func testTextBoxesKeepTheirPlaceAmongPicturesAndShapesAndUnderTheInk() throws {
+        let textBox = ImportedTextBox(content: .runs([ImportedTextRun(text: "Note", font: .family("Helvetica"), sizeInPoints: 12, color: Self.blue,
+                                                                      isUnderlined: false, link: nil)]),
+                                      origin: CGPoint(x: 20, y: 100), width: 100, height: 40, rotationRadiansClockwise: 0, padding: 4,
+                                      fillColor: Self.green)
+        let shape = ImportedShape(kind: .rectangle, start: CGPoint(x: 40, y: 110), end: CGPoint(x: 90, y: 130), lineColor: Self.blue, lineWidth: 2)
+        let samples = [10.0, 140.0].map { x in
+            ImportedStrokeSample(location: CGPoint(x: x, y: 120), width: 6, force: nil, azimuthRadians: nil, altitudeRadians: nil)
+        }
+        let stroke = ImportedStroke(ink: .monoline, color: Self.red, samples: samples, outline: nil)
+        let (under, _) = try write(strokes: [stroke], objectsUnderInk: [.textBox(textBox), .shape(shape)])
+        XCTAssertEqual(under.annotations.map(\.type), ["FreeText", "Square", "Ink"], "A first stroke does not slip under the box it was written on.")
+        assertColor(try Pixels(of: under).color(at: CGPoint(x: 100, y: 120)), [255, 0, 0], "the writing over the note")
+        let (over, _) = try write(strokes: [stroke], objectsUnderInk: [.shape(shape)], objectsOverInk: [.textBox(textBox), .shape(shape)])
+        XCTAssertEqual(over.annotations.map(\.type), ["Square", "Ink", "FreeText", "Square"], "The source drew the shape over the note.")
     }
 
     // MARK: Helpers

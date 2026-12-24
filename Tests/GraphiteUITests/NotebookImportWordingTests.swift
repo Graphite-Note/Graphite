@@ -5,8 +5,8 @@
  * Description: What a notebook import's report says about text boxes, shapes, and elements between strokes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -33,11 +33,12 @@ final class NotebookImportWordingTests: XCTestCase {
     }
 
     func testTheReportSaysWhyAShapeIsInkAndWhereAnElementBetweenStrokesWent() {
-        XCTAssertEqual(sentence(.shapesDrawnAsInk(.turned)), "Rectangles and ovals at an angle drawn as ink: 2 shapes, page 3.")
+        XCTAssertEqual(sentence(.shapesDrawnAsInk(.turned)), "Ovals at an angle drawn as ink: 2 shapes, page 3.")
         XCTAssertEqual(sentence(.shapesDrawnAsInk(.curved), count: 1), "Curved lines drawn as ink: 1 shape, page 3.")
         XCTAssertEqual(sentence(.stackedUnderInk(.picture)), "Pictures between strokes, now under all the ink: 2 pictures, page 3.")
         XCTAssertEqual(sentence(.stackedOverInk(.shape), count: 1), "Filled shapes between strokes, now over all the ink: 1 shape, page 3.")
         XCTAssertEqual(sentence(.olderVaryingWidthInkTraced), "Ink of an older Goodnotes redrawn from its outline: 2 strokes, page 3.")
+        XCTAssertEqual(sentence(.stackedOverInk(.textBox), count: 1), "Text boxes with a fill between strokes, now over all the ink: 1 text box, page 3.")
         let reasons = ImportShapeAsInkReason.allCases.map { reason in sentence(.shapesDrawnAsInk(reason)) }
         XCTAssertEqual(Set(reasons).count, ImportShapeAsInkReason.allCases.count, "Each reason has its own words: \(reasons)")
     }

@@ -1,3 +1,14 @@
+/**
+ * File: ImportedBackgroundPages.swift
+ * -----------------------------------
+ * Layer: Apple
+ * Description: The PDF page under an imported page's ink: a copy or a drawing of the source PDF's page, ruled paper or
+ *              plain paper.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 24/12/2026
+ */
 import Foundation
 import CoreGraphics
 import PDFKit
@@ -91,14 +102,14 @@ struct ImportedBackgroundPages {
                                        isUnderlined: false, link: nil)
             }
         }
-        let textBoxes = plan.textBoxes.map { textBox in
-            guard case .rtf = textBox.content else { return textBox }
-            return ImportedTextBox(content: .runs(importedRuns(ImportedTextRuns(textBox.content).runs)), origin: textBox.origin, width: textBox.width,
-                                   height: textBox.height, rotationRadiansClockwise: textBox.rotationRadiansClockwise, padding: textBox.padding,
-                                   fillColor: textBox.fillColor)
+        let objects = plan.objects.map { object -> ImportedPageObject in
+            guard case .textBox(let textBox) = object, case .rtf = textBox.content else { return object }
+            return .textBox(ImportedTextBox(content: .runs(importedRuns(ImportedTextRuns(textBox.content).runs)), origin: textBox.origin,
+                                            width: textBox.width, height: textBox.height, rotationRadiansClockwise: textBox.rotationRadiansClockwise,
+                                            padding: textBox.padding, fillColor: textBox.fillColor))
         }
-        return ImportedReplacementPaper.color(recordedPaperColor: plan.recordedPaperColor, strokes: plan.strokes, objects: plan.objects,
-                                              textBoxes: textBoxes, flowingText: importedRuns(flowingText))
+        return ImportedReplacementPaper.color(recordedPaperColor: plan.recordedPaperColor, strokes: plan.strokes, objects: objects,
+                                              flowingText: importedRuns(flowingText))
     }
 
     private func plainPage(_ color: NotebookImportColor, size: CGSize, pageIndex: Int) throws -> PDFPage {

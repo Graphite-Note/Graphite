@@ -7,8 +7,8 @@
  *              for the frames PencilKit has not drawn it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -205,9 +205,10 @@ final class CanvasRenderCover {
         Self.run(expiry, after: Self.longestSeconds)
     }
 
-    /// The cover's one timer: what PencilKit reports, or does not, decides when the picture goes, and no clock a test
-    /// could advance does; the wait is a handful of frames.
-    private static func run(_ workItem: DispatchWorkItem, after seconds: TimeInterval) {
+    /// The one timer of what stands in for the page until it is drawn, the cover's pictures and a kept shape's preview:
+    /// what PencilKit reports, or does not, decides when the picture goes, and no clock a test could advance does; the
+    /// wait is a handful of frames.
+    static func run(_ workItem: DispatchWorkItem, after seconds: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: workItem)
     }
 

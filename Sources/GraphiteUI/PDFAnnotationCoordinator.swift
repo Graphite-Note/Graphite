@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.77
- * Date: 23/12/2026
+ * Version: 0.78
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -103,11 +103,11 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private var selectionDrag: PDFTextSelectionDrag?
     /// The fixed bar's text highlighter: a drag on a page selects text and marks it on lift.
     private var textHighlighter: PDFTextHighlighterInteraction?
-    /// Erases the text marks the eraser passes over (`PDFTextMarkEraser`).
-    private var textMarkEraser: PDFTextMarkEraser?
+    /// Erases the text marks and page shapes the eraser passes over (`PDFPageEraser`).
+    private(set) var pageEraser: PDFPageEraser?
     private var pageObserver: PDFViewPageObserver?
     private var pictureSelection: PDFPictureSelectionController?
-    /// The rectangles, ovals, lines and arrows a finger selects, moves, reshapes, restyles and deletes;
+    /// The rectangles, ovals, lines, arrows, polygons and polylines a finger selects, moves, reshapes, restyles and deletes;
     /// made when a tap first looks for one.
     private var madeShapeSelection: PDFShapeSelectionController?
     var shapeSelection: PDFShapeSelectionController? {
@@ -261,7 +261,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         textBoxInteraction = PDFTextBoxInteraction(session: session, pdfView: view)
         if !isEmbedded { pictureDrops = PDFPictureDropInteraction(session: session, pdfView: view) }
         textHighlighter = PDFTextHighlighterInteraction(session: session, pdfView: view)
-        textMarkEraser = PDFTextMarkEraser(session: session, pdfView: view)
+        pageEraser = PDFPageEraser(session: session, pdfView: view) { [weak self] canvas in self?.recordErasingPass(of: canvas) }
         followInkOfOtherSides()
         session.registerPendingInkRecordWriter(for: self, inBackground: { [weak self] in
             await self?.writeDeferredInkRecordsInBackground()
@@ -454,7 +454,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         textHighlighter = nil
         tapeInteraction?.stop()
         tapeInteraction = nil
-        textMarkEraser = nil
+        pageEraser = nil
         if let toolboxObserver { NotificationCenter.default.removeObserver(toolboxObserver) }
         toolboxObserver = nil
         if let zoomObserver { NotificationCenter.default.removeObserver(zoomObserver) }
@@ -835,7 +835,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         canvas.drawingGestureRecognizer.addTarget(self, action: #selector(drawingGestureChanged(_:)))
         restoreStoredInkIfNeeded(on: canvas, knownStoredInk: storedInk)
         configure(canvas)
-        textMarkEraser?.follow(canvas)
+        pageEraser?.follow(canvas)
         // PencilKit's own finger long press (its Select All and Insert Space menu) waits
         // until the press is known not to select PDF text.
         if let textSelectionRecognizer {
@@ -970,6 +970,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             applyHeldStoredInkOnTheNextTurn(on: canvas)
             return
         }
+        // An object eraser that may take shapes records its ink with them, once it lifts (`PDFPageEraser`).
+        if (canvasView as? PDFPageCanvasView)?.holdsInkForErasingPass == true { return }
         guard let canvas = canvasView as? PDFPageCanvasView, !canvas.isShowingWithoutRecording, !waitsForTheVersionHeldBack(canvas) else { return }
         recordDrawing(of: canvas)
     }

@@ -2,11 +2,11 @@
  * File: ImportedInkStackingTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: Pictures and shapes put under a page's ink or over it, where the least ink is on the wrong side.
+ * Description: Pictures, shapes and text boxes put under a page's ink or over it, where the least ink is on the wrong side.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -110,6 +110,21 @@ final class ImportedInkStackingTests: XCTestCase {
         XCTAssertEqual(rectangle(nil, kind: .line).inkLength(of: Self.line(x: 150, from: 0, to: 300)), 4.5, accuracy: 1)
         XCTAssertFalse(rectangle(nil).isFilled)
         XCTAssertTrue(rectangle(Self.black).isFilled)
+    }
+
+    /// A text box is turned about its top-left corner, and one without a height of its own covers what its source said.
+    func testATextBoxCoversItsTurnedFrameAndOnlyAFilledOneHidesInk() {
+        func textBox(fillColor: NotebookImportColor?) -> ImportedPageObject {
+            .textBox(ImportedTextBox(content: .runs([]), origin: CGPoint(x: 100, y: 100), width: 100, height: nil,
+                                     rotationRadiansClockwise: .pi / 2, padding: 0, fillColor: fillColor, heightInSource: 20))
+        }
+        let area = ImportedObjectArea(textBox(fillColor: Self.black))
+        XCTAssertEqual(area.bounds.minX, 80, accuracy: 1e-9)
+        XCTAssertEqual(area.bounds.height, 100, accuracy: 1e-9)
+        XCTAssertEqual(area.inkLength(of: Self.line(y: 150, from: 0, to: 300)), 20, accuracy: 1)
+        XCTAssertEqual(area.inkLength(of: Self.line(y: 210, from: 0, to: 300)), 0)
+        XCTAssertTrue(area.isFilled)
+        XCTAssertFalse(ImportedObjectArea(textBox(fillColor: nil)).isFilled)
     }
 
     func testADotCountsAsLongAsItIsWide() {

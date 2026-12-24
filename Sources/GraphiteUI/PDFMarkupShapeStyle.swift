@@ -7,8 +7,8 @@
  *              chosen in the picker is kept with the favorite colours.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -21,7 +21,7 @@ import GraphiteApple
 struct PDFMarkupShapeStyle: Hashable, Sendable, RawRepresentable {
     var kind: PDFShapeKind
     var borderColor: PDFTextColor
-    /// The inside of a rectangle or oval; nil leaves it clear.
+    /// The inside of a rectangle, oval or polygon; nil leaves it clear.
     var fillColor: PDFTextColor?
     var width: PDFMarkupInkWidth
     /// Whether the tool lays tape instead of drawing the kind, whose look waits for the next shape.
@@ -57,11 +57,12 @@ struct PDFMarkupShapeStyle: Hashable, Sendable, RawRepresentable {
     }
 
     /// This style once a shape is selected: the shape's own look, or, for a strip of tape, its colour. The look of the
-    /// other stays for the next one drawn.
+    /// other stays for the next one drawn. A polygon or polyline, which the tool does not draw, leaves the kind as it was.
     func following(_ shape: PDFShape) -> PDFMarkupShapeStyle {
         guard shape.isTape else {
             var following = PDFMarkupShapeStyle(shape: shape)
             following.tapeColor = tapeColor
+            if shape.kind.hasVertices { following.kind = kind }
             return following
         }
         var following = self
@@ -79,8 +80,8 @@ struct PDFMarkupShapeStyle: Hashable, Sendable, RawRepresentable {
     /// The style kept under a name, or nil for a name no style has, such as one from a newer version.
     init?(rawValue: String) {
         let parts = rawValue.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-        guard (4...6).contains(parts.count), let kind = PDFShapeKind(rawValue: parts[0]), let width = PDFMarkupInkWidth(rawValue: parts[1]),
-              let borderColor = PDFTextColor(hex: parts[2]) else { return nil }
+        guard (4...6).contains(parts.count), let kind = PDFShapeKind(rawValue: parts[0]), PDFShapeKind.drawnByDragging.contains(kind),
+              let width = PDFMarkupInkWidth(rawValue: parts[1]), let borderColor = PDFTextColor(hex: parts[2]) else { return nil }
         let fillColor: PDFTextColor?
         if parts[3] == Self.noFillName {
             fillColor = nil
@@ -113,9 +114,13 @@ struct PDFMarkupShapeStyle: Hashable, Sendable, RawRepresentable {
         var lineEndings = shape.lineEndings
         // An arrow's filled head has the colour of its line, and keeps it.
         if lineEndings?.fillColor == shape.borderColor { lineEndings?.fillColor = borderColor }
-        return PDFShape(name: shape.name, kind: shape.kind, start: shape.start, end: shape.end, borderColor: borderColor, fillColor: fillColor,
-                        lineWidth: keepsLineWidth ? shape.lineWidth : width.points, author: shape.author, contents: shape.contents,
-                        dashLengths: shape.dashLengths, lineEndings: lineEndings, opacity: shape.opacity)
+        // The shape itself with another look, so a polygon keeps its corners.
+        var restyled = shape
+        restyled.borderColor = borderColor
+        restyled.fillColor = shape.kind.canBeFilled ? fillColor : nil
+        restyled.lineWidth = keepsLineWidth ? shape.lineWidth : width.points
+        restyled.lineEndings = lineEndings
+        return restyled
     }
 }
 

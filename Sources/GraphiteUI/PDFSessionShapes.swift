@@ -2,19 +2,19 @@
  * File: PDFSessionShapes.swift
  * ----------------------------
  * Layer: UI
- * Description: Rectangles, ovals, lines and arrows on PDF pages: found under a point, added, changed and deleted,
+ * Description: Rectangles, ovals, lines, arrows, polygons and polylines on PDF pages: found under a point, added, changed and deleted,
  *              each change an ordinary edit that saving replays and one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
 import PDFKit
 import GraphiteApple
 
-/// Shapes on PDF pages, Graphite's and other applications' `/Square`, `/Circle` and `/Line`.
+/// Shapes on PDF pages, Graphite's and other applications' `/Square`, `/Circle`, `/Line`, `/Polygon` and `/PolyLine`.
 extension PDFSession {
     /// The topmost shape's annotation at a point of the page, in the page's coordinates.
     func shapeAnnotation(at pagePoint: CGPoint, on page: PDFPage, tolerance: CGFloat) -> PDFAnnotation? {

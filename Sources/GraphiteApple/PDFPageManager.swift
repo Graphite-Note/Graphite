@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.30
- * Date: 23/12/2026
+ * Version: 0.31
+ * Date: 24/12/2026
  */
 import Foundation
 import PDFKit
@@ -193,6 +193,9 @@ public enum PDFPageManager {
     static let defaultStyleKey = PDFAnnotationKey(rawValue: "/DS")
     /// The standard quarter turns of an annotation, which PDFKit keeps but does not read.
     static let rotateKey = PDFAnnotationKey(rawValue: "/Rotate")
+    /// The standard points of a `/Polygon` or `/PolyLine`. PDFKit keeps them, and leaves them out of the copy of a page
+    /// whose annotations it read from the file.
+    static let verticesKey = PDFAnnotationKey(rawValue: "/Vertices")
 
     /// Makes a document that is shown, never written, draw Graphite's pictures and text boxes itself
     /// (`PDFAnnotationDrawingDelegate`). Call it before any page's annotations are read.
@@ -291,9 +294,10 @@ public enum PDFPageManager {
         case .removeTextBox(let reference):
             try removeTextBox(reference, from: document)
         case .addShape(let pageIndex, let shape):
-            try page(at: pageIndex).addAnnotation(shape.makeAnnotation(authorName: author.name))
+            try page(at: pageIndex).addAnnotation(shape.makeAnnotation(authorName: author.name, isForWrittenDocument: drawsInkOutlines))
         case .replaceShape(let reference, let shape):
-            try replaceShape(reference, with: shape, on: page(at: reference.pageIndex), authorName: author.name)
+            try replaceShape(reference, with: shape, on: page(at: reference.pageIndex), isForWrittenDocument: drawsInkOutlines,
+                             authorName: author.name)
         case .addNote(let pageIndex, let note): addNote(note, to: try page(at: pageIndex), authorName: author.name)
         case .replaceNote(let reference, let note): try replaceNote(reference, with: note, on: page(at: reference.pageIndex), authorName: author.name)
         case .addInkRecording(let pageIndex, let recording): addInkRecording(recording, to: try page(at: pageIndex))
@@ -465,7 +469,7 @@ public enum PDFPageManager {
     static let graphiteAnnotationKeys = [groupKey, drawingKey, strokeNamesKey, inkMultipliesKey, inkMonolineKey, annotationNameKey,
                                          pictureKey, turnedPictureKey, pictureTurnsKey, pictureRotationKey, pictureWidthKey, pictureHeightKey,
                                          textBoxRecordKey, textBoxRichTextKey, textBoxLinkOwnerKey, sectionLinkKey, sectionTextDigestKey,
-                                         sectionLinkOwnerKey, inkRecordingKey, tapeKey, defaultStyleKey, rotateKey]
+                                         sectionLinkOwnerKey, inkRecordingKey, tapeKey, defaultStyleKey, rotateKey, verticesKey]
 
     /// When a write also rewrites the page tree, PDFKit drops keys it does not know from
     /// annotations it read from the file, unless they were set again since. Setting

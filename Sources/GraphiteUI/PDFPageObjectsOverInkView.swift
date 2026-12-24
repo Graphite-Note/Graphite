@@ -6,8 +6,8 @@
  *              over the page's Pencil canvas in their order: Graphite's text boxes and pictures, and shapes.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -285,6 +285,17 @@ final class PDFTextBoxPictureLayer: CALayer {
     }
 }
 
+extension PDFAnnotation {
+    /// Draws the annotation as it shows into a context whose coordinates are the page's, unturned. PDFKit draws an
+    /// annotation relative to the box it is given, turned as the page is, so that is taken back first.
+    func drawAsShown(inPageCoordinates context: CGContext) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        if let page { context.concatenate(page.transform(for: .cropBox).inverted()) }
+        drawAsShown(with: .cropBox, in: context)
+    }
+}
+
 /// A picture or a shape over the ink, drawn from its annotation at the screen's pixels per point
 /// of the zoom it is seen at, within the bound of pixels a box's picture has.
 final class PDFAnnotationOverInkLayer: CALayer {
@@ -321,9 +332,7 @@ final class PDFAnnotationOverInkLayer: CALayer {
         context.scaleBy(x: 1, y: -1)
         context.translateBy(x: -pageBounds.minX, y: -pageBounds.minY)
         if PDFPicture.drawShown(annotation, inPageCoordinates: context) || PDFUncoveredTape.draw(annotation, inPageCoordinates: context) { return }
-        // PDFKit draws an annotation relative to the origin of the box it is given.
-        if let cropBoxOrigin = annotation.page?.bounds(for: .cropBox).origin { context.translateBy(x: cropBoxOrigin.x, y: cropBoxOrigin.y) }
-        annotation.drawAsShown(with: .cropBox, in: context)
+        annotation.drawAsShown(inPageCoordinates: context)
     }
 }
 #endif
