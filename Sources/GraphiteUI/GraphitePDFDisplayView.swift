@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's PDFView: its pages, zoom across resizes, and where touches go.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -289,10 +289,25 @@ final class GraphitePDFDisplayView: PDFView {
         }
     }
 
+    /// Whether a handle of the selected text was dragged off the text. PDFKit then has no selection, but its pages keep an
+    /// empty one: their menu came back at every tap and hold, and no other text could be selected (2026-12-24).
+    private var holdsEmptiedSelection: Bool {
+        guard currentSelection == nil, let pages = documentView, pages.isFirstResponder else { return false }
+        return (pages as? any UITextInput)?.selectedTextRange?.isEmpty == true
+    }
+
+    /// Ends the selection the pages kept, and the menu with it.
+    func endEmptiedSelection() {
+        guard holdsEmptiedSelection else { return }
+        clearSelection()
+        documentView?.resignFirstResponder()
+    }
+
     /// The system's menu for text selected with PDFKit's own selection (when not
     /// annotating) gets the links and quotes too.
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
+        if builder.system == .context, holdsEmptiedSelection { Task { endEmptiedSelection() } }
         guard builder.system == .context, let linkActions = annotationCoordinator?.linkActions, let document, let selection = currentSelection else { return }
         let linkElements = linkActions.menuElements(for: selection, in: document)
         guard !linkElements.isEmpty else { return }
