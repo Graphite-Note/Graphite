@@ -8,8 +8,8 @@
  *              edited tag, with screenshots.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -213,6 +213,25 @@ final class WebFrameHostedTests: XCTestCase {
         XCTAssertTrue(labels.contains("Open in Browser"))
         XCTAssertTrue(labels.contains("Try Again"))
         attachScreenshot(named: "A frame whose page cannot load")
+    }
+
+    /// A lesson of the guide without a connection: the clip's frame says so and can be tried again, and the steps around it
+    /// stand as written. The connection is the Mac's, so the system's answer without one is given to the frame.
+    func testALessonsClipWithoutAConnectionSaysSoBesideTheLessonsText() async throws {
+        let server = try await LoopbackWebServer(pages: ["/clip": Self.page("The clip", color: "#d6d6ff")])
+        self.server = server
+        try Self.setAccessibilityRuntimeEnabled(true)
+        defer { try? Self.setAccessibilityRuntimeEnabled(false) }
+        let frame = "<iframe title=\"Your first note\" src=\"\(server.address("/clip").absoluteString)\" width=\"1280\" style=\"aspect-ratio: 1280 / 978\"></iframe>"
+        let controller = try await host(note: "# Lesson 2\n\n\(frame)\n\nTap New, the square with a pen.", viewMode: .reading)
+        let webView = try await loadedWebView(showing: server.address("/clip"), in: controller)
+        let noConnection = URLError(.notConnectedToInternet)
+        webView.navigationDelegate?.webView?(webView, didFailProvisionalNavigation: nil, withError: noConnection)
+        try await waitUntil("the frame says there is no connection") { self.accessibilityLabels(in: controller.view).contains("You're offline.") }
+        let labels = accessibilityLabels(in: controller.view)
+        XCTAssertTrue(labels.contains("Try Again"), "\(labels)")
+        XCTAssertTrue(labels.contains { label in label.contains("Tap New, the square with a pen.") }, "The lesson's text stays: \(labels)")
+        attachScreenshot(named: "A lesson's clip without a connection")
     }
 
     // MARK: Live Preview

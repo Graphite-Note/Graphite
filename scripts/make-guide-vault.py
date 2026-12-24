@@ -21,6 +21,9 @@ The screenshots of the app in `Attachments/Screenshots/` are taken from the simu
 
 The output is the same on every run: nothing depends on when it runs.
 
+With `--pack-revision` it also lists the lessons' clips that are older than what they show, to be recorded again with the
+packs (scripts/guide-videos.py).
+
 Usage:
   python3 scripts/make-guide-vault.py
   python3 scripts/make-guide-vault.py --pack-revision <commit on main that holds the vault>
@@ -49,11 +52,17 @@ DEVICE_FOLDERS = {"iPhone": "iPhone", "iPad": "iPad", "mac": "Mac", "iPhoneDuo":
 MAXIMUM_VAULT_BYTES = 5 * 1_048_576
 
 
-def load_release_vault_script():
-    """The release vault's script, for its PNG and PDF writers, pointed at this vault."""
-    specification = importlib.util.spec_from_file_location("make_release_vault", os.path.join(REPOSITORY_ROOT, "scripts", "make-release-vault.py"))
+def load_script(name):
+    """Another script of this folder as a module: their names hold hyphens, which `import` does not take."""
+    specification = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(REPOSITORY_ROOT, "scripts", f"{name}.py"))
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
+    return module
+
+
+def load_release_vault_script():
+    """The release vault's script, for its PNG and PDF writers, pointed at this vault."""
+    module = load_script("make-release-vault")
     module.VAULT_ROOT = VAULT_ROOT
     return module
 
@@ -614,6 +623,7 @@ def main():
         revision = subprocess.run(["git", "-C", REPOSITORY_ROOT, "rev-parse", arguments.pack_revision], capture_output=True, check=True,
                                   text=True).stdout.strip()
         write_pack_list(revision, from_checkout=False)
+        load_script("guide-videos").print_clips_to_record_again()
         return 0
     for relative_path, make_picture in PICTURES.items():
         write_file(relative_path, make_picture().png())
