@@ -5,8 +5,8 @@
  * Description: Bold, colours, links, headings, lists, indentation and moved lines on a selection of several pieces on the Mac: every piece takes it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -76,7 +76,13 @@ enum SelectedPiecesEditing {
         case .insertWikilink, .insertMarkdownLink, .insertTag, .insertEmbed:
             return edits(linkingEachOf: selections, in: text, with: { selection in edit(selection, text) })
         case .numberedList: return edits(changingLinesOf: selections, in: text, numbersLines: true, with: edit)
-        case .heading, .bulletList, .task, .quote: return edits(changingLinesOf: selections, in: text, numbersLines: false, with: edit)
+        case .heading, .bulletList, .quote: return edits(changingLinesOf: selections, in: text, numbersLines: false, with: edit)
+        case .task:
+            // The lines are told apart by their number, which a repeating task's next occurrence changes: it is added afterwards.
+            let ticked = edits(changingLinesOf: selections, in: text, numbersLines: false) { selection, lines in
+                MarkdownEditing.togglingTask(in: lines, selection: selection)
+            }
+            return addingNextOccurrences(to: ticked.edits, selecting: ticked.selectionsAfter, in: text)
         case .indent, .outdent:
             var outdents = false
             if case .outdent = command { outdents = true }
@@ -181,6 +187,34 @@ enum SelectedPiecesEditing {
         return (edits, selections.map { selection in
             let start = place(selection.location, after: edits, in: text), end = place(NSMaxRange(selection), after: edits, in: text)
             return NSRange(location: start, length: max(end - start, 0))
+        })
+    }
+
+    /// `edits` with the next occurrence of each repeating task they tick on a line above it, past which the selections move.
+    private static func addingNextOccurrences(to edits: [MarkdownTextEdit], selecting selections: [NSRange],
+                                              in text: NSString) -> (edits: [MarkdownTextEdit], selectionsAfter: [NSRange]) {
+        var insertions: [(location: Int, length: Int)] = [], shift = 0
+        let widenedEdits = edits.map { edit in
+            let widened = edit.addingNextOccurrences(in: text)
+            defer { shift += growth(edit) }
+            guard growth(widened) != growth(edit) else { return widened }
+            var tickedLines = wholeLines(of: edit.replacement)[...], location = edit.range.location + shift
+            for line in wholeLines(of: widened.replacement) {
+                if line == tickedLines.first {
+                    location += line.utf16.count
+                    tickedLines.removeFirst()
+                } else {
+                    insertions.append((location, line.utf16.count))
+                }
+            }
+            return widened
+        }
+        func moved(_ location: Int) -> Int {
+            insertions.filter { insertion in insertion.location <= location }.reduce(location) { sum, insertion in sum + insertion.length }
+        }
+        return (widenedEdits, selections.map { selection in
+            let start = moved(selection.location)
+            return NSRange(location: start, length: moved(NSMaxRange(selection)) - start)
         })
     }
 
