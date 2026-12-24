@@ -6,7 +6,7 @@
  *              mode. Pure values, apart from the window's root view that keeps them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -29,6 +29,12 @@ extension GraphiteRootView {
     static func sidebarVisibility(forFirstShapeTallerThanWide isTallerThanWide: Bool, from visibility: NavigationSplitViewVisibility,
                                   presentation: LibraryPresentation) -> NavigationSplitViewVisibility {
         presentation == .library ? .detailOnly : sidebarVisibility(keptAcrossTurnOf: visibility, wasTallerThanWide: isTallerThanWide)
+    }
+
+    /// The sidebar the window is built with, before its shape is known. A window in Library mode never shows one: built with
+    /// the system's own choice, an iPad held sideways showed it beside the library for a moment at every launch.
+    static func sidebarVisibility(beforeFirstShapeIn presentation: LibraryPresentation) -> NavigationSplitViewVisibility {
+        presentation == .library ? .detailOnly : .automatic
     }
 
     static func sidebarVisibility(toggling visibility: NavigationSplitViewVisibility, automaticHidesSidebar: Bool) -> NavigationSplitViewVisibility {
