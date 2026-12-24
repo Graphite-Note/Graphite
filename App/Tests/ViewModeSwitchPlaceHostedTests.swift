@@ -7,8 +7,8 @@
  *              (ViewModeSwitchPlaceMacTests).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -21,8 +21,9 @@ import GraphiteCore
 final class ViewModeSwitchPlaceHostedTests: XCTestCase {
     /// Every direction: Live Preview to reading and back, to Source and back, reading to Source and back.
     static let switchSequence: [NoteViewMode] = [.reading, .livePreview, .source, .reading, .source, .livePreview]
-    /// What reading the window's pixels moves a line by when nothing moved, as on the Mac.
-    static let allowedMovePoints: CGFloat = 3
+    /// How far a line may move: the views' baselines differ by a fraction of a point and are aligned to pixels, and half a
+    /// pixel is read either way. The switches here move theirs by 1.2 points at most (2026-12-24).
+    static let allowedMovePoints: CGFloat = 2
     /// How far below the pane's top a line's middle must be for the test to read it: a line cut by the top edge is read
     /// from the half of its letters that shows.
     static let cutLineMargin: CGFloat = 8
@@ -179,6 +180,7 @@ struct ViewModeSwitchHostedWindow {
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
         try VNImageRequestHandler(cgImage: try XCTUnwrap(picture.cgImage)).perform([request])
+        let ink = try XCTUnwrap(PictureInk(picture))
         var positions: [String: CGFloat] = [:]
         for observation in request.results ?? [] {
             guard let candidate = observation.topCandidates(1).first else { continue }
@@ -189,7 +191,7 @@ struct ViewModeSwitchHostedWindow {
             while let range = text.range(of: #"\bK\d{3}[a-z]?\b|Part \d+"#, options: .regularExpression, range: searchStart..<text.endIndex) {
                 searchStart = range.upperBound
                 let box = (try? candidate.boundingBox(for: range)?.boundingBox) ?? observation.boundingBox
-                middles.append((1 - box.midY) * bounds.height)
+                middles.append(ink.middle(ofTokenIn: box) ?? (1 - box.midY) * bounds.height)
                 tokens.append(String(text[range]))
             }
             // The boxes of the tokens of one line differ by up to 2 points: each token takes the line's median.
@@ -203,5 +205,54 @@ struct ViewModeSwitchHostedWindow {
     }
 
     nonisolated(unsafe) static var pictureNumber = 0
+}
+
+/// Where the letters of a picture stand, to half a point. The box text recognition gives for a line reaches up to 3 points
+/// further one time than another: at the note's end a row 0.3 points lower was read 3.2 points lower (2026-12-24). It says
+/// where a marker is, and the marker's own pixels say how high it stands.
+private struct PictureInk {
+    /// How much darker than the paper beside it a pixel of a letter is, of 255.
+    private static let darkness = 90
+    private let brightness: [UInt8]
+    private let width: Int
+    private let height: Int
+    private let scale: CGFloat
+
+    init?(_ picture: UIImage) {
+        guard let image = picture.cgImage else { return nil }
+        width = image.width
+        height = image.height
+        scale = picture.scale
+        var pixels = [UInt8](repeating: 255, count: image.width * image.height)
+        let isDrawn = pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        guard isDrawn else { return nil }
+        brightness = pixels
+    }
+
+    /// The middle, in points from the picture's top, of the letters in `box`, a token's box as Vision gives it (a fraction
+    /// of the picture, from its bottom). A marker is capitals and digits, which all reach from the line to the capitals'
+    /// height. Nil where the box holds no line of letters with paper above and below it.
+    func middle(ofTokenIn box: CGRect) -> CGFloat? {
+        // Without its ends, where a neighbouring sign may stand.
+        let columns = box.insetBy(dx: box.width * 0.1, dy: 0)
+        let firstColumn = max(0, Int(columns.minX * CGFloat(width)))
+        let lastColumn = min(width - 1, Int(columns.maxX * CGFloat(width)))
+        let middleRow = Int((1 - box.midY) * CGFloat(height))
+        guard firstColumn < lastColumn, (0..<height).contains(middleRow) else { return nil }
+        func hasInk(_ row: Int) -> Bool {
+            let pixels = brightness[(row * width + firstColumn)...(row * width + lastColumn)]
+            return Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0) > Self.darkness
+        }
+        guard hasInk(middleRow) else { return nil }
+        let reach = Int(box.height * CGFloat(height))
+        guard let paperAbove = stride(from: middleRow, through: max(0, middleRow - reach), by: -1).first(where: { row in !hasInk(row) }),
+              let paperBelow = stride(from: middleRow, through: min(height - 1, middleRow + reach), by: 1).first(where: { row in !hasInk(row) }) else { return nil }
+        return CGFloat(paperAbove + 1 + paperBelow) / 2 / scale
+    }
 }
 #endif

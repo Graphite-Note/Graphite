@@ -6,7 +6,7 @@
  *              takes the new width, and still does once the width has settled; and the mark of a jump follows its text.
  *
  * Authors: Bahey Shalash
- * Version: 0.02
+ * Version: 0.03
  * Date: 24/12/2026
  */
 
@@ -50,8 +50,10 @@ final class EditorWidthChangeHostedTests: XCTestCase {
         let before = try topWord(of: editor)
         XCTAssertGreaterThan(before.paragraph, 50)
 
-        // As a sidebar's animation or a divider's drag does: many widths, each drawn.
-        for width in stride(from: fullWidth, through: fullWidth * 0.55, by: -fullWidth * 0.05) {
+        // As a sidebar's animation or a divider's drag does: many widths, each drawn. No narrower than an iPhone's half: the
+        // column at the side of iPhone Duo's closed display took the note down to 195 points, which no window gives it.
+        let barsAtTheSides = hosted.window.safeAreaInsets.left + hosted.window.safeAreaInsets.right
+        for width in stride(from: fullWidth, through: max(fullWidth * 0.55, 220 + barsAtTheSides), by: -fullWidth * 0.05) {
             setWidth(width, of: hosted)
             let shown = try topWord(of: editor)
             XCTAssertEqual(shown.paragraph, before.paragraph, "At \(Int(width)) points")
@@ -94,6 +96,40 @@ final class EditorWidthChangeHostedTests: XCTestCase {
             try await expectThroughout(seconds: 0.8)
             let wideAgain = try topWord(of: editor)
             XCTAssertEqual([wideAgain.paragraph, wideAgain.word], [wide.paragraph, wide.word], "Turn \(turn), wide")
+        }
+    }
+
+    /// The fold arrows of a note's headings, each beside its own heading, after a width the note takes while it is in no window,
+    /// as it does when iPhone Duo opens. An arrow seen once 200 points above its heading (iPhone Duo simulator, 2026-12-24) was
+    /// not brought back by this.
+    func testFoldArrowsStandBesideTheirHeadingsAfterAWidthTakenOutsideAWindow() async throws {
+        let paragraph = (0..<24).map { word in "word\(word)" }.joined(separator: " ")
+        let note = "# Note\n\n" + (0..<12).map { number in "\(paragraph)\n\n## Heading \(number).\n\n" }.joined()
+        let hosted = try await HostedNoteEditor.open(note, viewMode: .livePreview, for: self)
+        let editor = hosted.editor, container = try XCTUnwrap(editor.superview)
+        /// How far each arrow on screen is from its heading. Arrows are used again, so only those shown count.
+        func distances() -> [CGFloat] {
+            editor.subviews.compactMap { subview -> CGFloat? in
+                guard !subview.isHidden, let label = subview.accessibilityLabel, let heading = label.firstRange(of: /Heading \d+\./) else { return nil }
+                let range = (editor.text as NSString).range(of: String(label[heading]))
+                return (try? hosted.rect(of: range)).map { line in abs(line.midY - subview.frame.midY) }
+            }
+        }
+        func areBesideTheirHeadings() -> Bool { !distances().isEmpty && distances().allSatisfy { distance in distance < 8 } }
+        try await waitUntil("the arrows are beside their headings") { areBesideTheirHeadings() }
+
+        let closedWidth = editor.frame.width
+        for (outside, inside) in [(1.9, 1.9), (0.6, 0.6), (1.9, 0.9), (0.6, 1)] {
+            editor.removeFromSuperview()
+            editor.frame.size.width = closedWidth * outside
+            editor.layoutIfNeeded()
+            // Longer than the editor waits for a width to settle.
+            try await expectThroughout(seconds: 0.6)
+            container.addSubview(editor)
+            editor.frame.size.width = closedWidth * inside
+            editor.layoutIfNeeded()
+            try await expectThroughout(seconds: 0.8)
+            XCTAssertTrue(areBesideTheirHeadings(), "\(outside) times as wide outside a window, then \(inside) times: \(distances())")
         }
     }
 

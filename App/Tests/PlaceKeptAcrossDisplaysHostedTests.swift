@@ -3,10 +3,10 @@
  * ----------------------------------------------
  * Layer: Tests
  * Description: Hosted tests of what a phone's window shows after iPhone Duo opens or closes: the note, the file list or
- *              the library that was in front before.
+ *              the library that was in front before, and the sidebar as it was.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -115,6 +115,84 @@ final class PlaceKeptAcrossDisplaysHostedTests: SettingsHostedTestCase {
             self.libraryButton(in: controller)?.accessibilityTraits.contains(.selected) == true
         }
         XCTAssertEqual(workspace.selection?.rawValue, "Filters.md", "The note stays in its tab.")
+    }
+
+    // MARK: The sidebar
+
+    private func splitViewController(in controller: UIViewController) -> UISplitViewController? {
+        (controller as? UISplitViewController) ?? controller.children.lazy.compactMap { child in self.splitViewController(in: child) }.first
+    }
+
+    private func expectSidebar(_ isShown: Bool, in controller: UIViewController, _ situation: String) async throws {
+        try await waitUntil("the sidebar is \(isShown ? "shown" : "away"), \(situation)", timeoutSeconds: 10) {
+            self.splitViewController(in: controller).map { split in (split.displayMode != .secondaryOnly) == isShown } ?? false
+        }
+        try await expectThroughout(seconds: 1, "and stays so, \(situation)") {
+            self.splitViewController(in: controller).map { split in (split.displayMode != .secondaryOnly) == isShown } ?? false
+        }
+    }
+
+    /// Opened upright and turned: a sideways window on a simulator that stands upright opens without its sidebar.
+    private func openedSideways(_ workspace: WorkspaceModel) async throws -> UIViewController {
+        let upright = CGSize(width: Self.open.height, height: Self.open.width)
+        let controller = try host(GraphiteRootView(workspace: workspace), size: upright, horizontalSizeClass: .regular)
+        try await expectThroughout(seconds: 0.5)
+        try change(controller, to: Self.open, .regular)
+        try await expectSidebar(true, in: controller, "sideways")
+        return controller
+    }
+
+    private func closeAndOpen(_ controller: UIViewController) async throws {
+        try change(controller, to: Self.closed, .compact)
+        try await expectThroughout(seconds: 0.5)
+        try change(controller, to: Self.open, .regular)
+    }
+
+    /// The closed display stands upright, so opening the device read as a turn sideways and brought the sidebar back beside a
+    /// note, or beside two, whose sidebar had been put away (seen in the iPhone Duo simulator, 2026-12-24).
+    func testTheSidebarIsAsItWasWhenTheDeviceOpensAgain() async throws {
+        guard isPhone else { return }
+        let workspace = try await makeWorkspace(showingFilesAs: .list)
+        let controller = try await openedSideways(workspace)
+        await workspace.open(try VaultPath("Filters.md"))
+        try await expectSidebar(true, in: controller, "beside one note")
+        try await closeAndOpen(controller)
+        try await expectSidebar(true, in: controller, "opened again after it was shown")
+
+        await follow(try await element(in: controller, "Hide Sidebar") { object in object.accessibilityLabel == "Hide Sidebar" })
+        try await expectSidebar(false, in: controller, "put away by hand")
+        try await closeAndOpen(controller)
+        try await expectSidebar(false, in: controller, "opened again after it was put away")
+    }
+
+    func testTwoNotesKeepTheOpenDisplayToThemselvesWhenTheDeviceOpensAgain() async throws {
+        guard isPhone else { return }
+        let workspace = try await makeWorkspace(showingFilesAs: .list)
+        let controller = try await openedSideways(workspace)
+        await workspace.open(try VaultPath("Filters.md"))
+        try await expectSidebar(true, in: controller, "beside one note")
+        let welcome = try VaultPath("Welcome.md")
+        await workspace.open(welcome, placement: .otherGroup)
+        try await expectSidebar(false, in: controller, "with two notes")
+        try await closeAndOpen(controller)
+        try await expectSidebar(false, in: controller, "with two notes, opened again")
+
+        await workspace.closeTab(try XCTUnwrap(workspace.layout.tabID(showing: welcome)))
+        try await expectSidebar(true, in: controller, "back once one note is left")
+    }
+
+    func testTheFileListInFrontIsThereWhenTheDeviceOpensAgain() async throws {
+        guard isPhone else { return }
+        let workspace = try await makeWorkspace(showingFilesAs: .list)
+        let controller = try await openedSideways(workspace)
+        await workspace.open(try VaultPath("Filters.md"))
+        await follow(try await element(in: controller, "Hide Sidebar") { object in object.accessibilityLabel == "Hide Sidebar" })
+        try await expectSidebar(false, in: controller, "put away by hand")
+        try change(controller, to: Self.closed, .compact)
+        await follow(try await element(in: controller, "Home") { object in object.accessibilityLabel == "Home" })
+        try await waitUntil("the file list in front", timeoutSeconds: 10) { self.homeButton(in: controller) == nil }
+        try change(controller, to: Self.open, .regular)
+        try await expectSidebar(true, in: controller, "opened with the file list in front")
     }
 }
 #endif

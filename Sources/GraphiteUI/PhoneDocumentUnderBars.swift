@@ -6,7 +6,7 @@
  *              reading view's scroll view does, so the space a hidden bottom bar leaves shows the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 24/12/2026
  */
 
@@ -40,7 +40,7 @@ enum PhoneDocumentUnderBars {
         isBottomBarHiddenByScroll && covered < leastKeyboardHeight ? min(homeIndicator, covered) : covered
     }
     /// Taller than the bottom bar with the home indicator, less tall than any keyboard on the screen.
-    private static let leastKeyboardHeight: CGFloat = 160
+    static let leastKeyboardHeight: CGFloat = 160
 
     /// The content offset after the covered top changed from `previousTop` to `newTop`: a view resting at its top
     /// stays at its top (its first line below the navigation bar); a view scrolled into the note keeps its offset, so

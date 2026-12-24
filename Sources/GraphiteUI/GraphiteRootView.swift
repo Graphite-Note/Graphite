@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.102
+ * Version: 0.103
  * Date: 24/12/2026
  */
 
@@ -71,8 +71,8 @@ struct GraphiteRootView: View {
     @State private var isWindowTallerThanWide = false
     /// Whether the window's shape was measured once, after which a turn of the iPad keeps the sidebar as it was.
     @State private var hasMeasuredWindowShape = false
-    /// The sidebar as the window showed it sideways, put back when an iPad turned upright turns sideways again; nil
-    /// until the window has been sideways in the mode it shows its files in.
+    /// The sidebar as the window showed it sideways, put back when an iPad turned upright turns sideways again, or iPhone Duo
+    /// is opened again; nil until the window has been sideways in the mode it shows its files in.
     @State private var sidewaysColumnVisibility: NavigationSplitViewVisibility?
     /// While the window becomes wide with a note in front (`keepNoteInFrontOfFiles`).
     @State private var isNoteStayingInFront = false
@@ -207,6 +207,13 @@ struct GraphiteRootView: View {
         }
         .onChange(of: isCompactWidth) { _, isCompact in
             focusMode.widthDidChange(isCompactWidth: isCompact, columnVisibility: &columnVisibility, showsInspector: &showsInspector)
+            #if os(iOS)
+            // iPhone Duo's closed display stands upright, so opening the device reads as a turn sideways, which brought back a
+            // sidebar that had been put away.
+            if isCompact, !isWindowTallerThanWide {
+                sidewaysColumnVisibility = Self.sidebarVisibility(keptAcrossTurnOf: columnVisibility, wasTallerThanWide: false)
+            }
+            #endif
             if !isRestoringVault { keepWhatIsInFront(isCompact: isCompact) }
             makeRoomForLinksPanel()
             isLinksPanelNowASheet = isCompact && showsInspector && PencilToolbarStyle.isPhone
@@ -227,7 +234,8 @@ struct GraphiteRootView: View {
         }
         .modifier(LibraryModeSidebarVisibility(presentation: sidebarPresentation, isCompactWidth: isCompactWidth,
                                                columnVisibility: $columnVisibility, sidewaysColumnVisibility: $sidewaysColumnVisibility))
-        .modifier(SidebarMakesWayAtFold(showsSidesBesideEachOther: showsSidesBesideEachOther, isSidebarBesideDocuments: isSidebarBesideDocuments,
+        .modifier(SidebarMakesWayAtFold(isCompactWidth: isCompactWidth, showsSidesBesideEachOther: showsSidesBesideEachOther,
+                                        isSidebarBesideDocuments: isSidebarBesideDocuments,
                                         isSidebarUnwanted: focusMode.isActive || showsInspector || sidebarPresentation == .library,
                                         isWindowTallerThanWide: isWindowTallerThanWide, columnVisibility: $columnVisibility,
                                         sidewaysColumnVisibility: $sidewaysColumnVisibility))
@@ -1155,14 +1163,21 @@ struct GraphiteRootView: View {
     }
 
     /// iPhone Duo opened upright on a note: the split view shows its sidebar by itself as it gets its columns back, and there
-    /// it lies over the note and ends the typing (seen in a hosted test, 2026-12-24). It is put away after that update. A file
-    /// list that was in front stays there.
+    /// it lies over the note and ends the typing (seen in a hosted test, 2026-12-24). It is put away after that update; opened
+    /// sideways, the sidebar is as it was when the device was closed. A file list that was in front stays there.
     private func keepNoteInFrontOfFiles() {
         #if os(iOS)
-        guard preferredCompactColumn == .detail, isSomethingOpen else { return }
+        guard preferredCompactColumn == .detail, isSomethingOpen else {
+            columnVisibility = .all
+            return
+        }
         isNoteStayingInFront = true
         DispatchQueue.main.async {
-            if isSidebarOverDocuments { columnVisibility = .detailOnly }
+            if isSidebarOverDocuments {
+                columnVisibility = .detailOnly
+            } else if !isWindowTallerThanWide, let sidewaysColumnVisibility {
+                columnVisibility = sidewaysColumnVisibility
+            }
             isNoteStayingInFront = false
         }
         #endif

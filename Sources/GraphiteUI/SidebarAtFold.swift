@@ -3,10 +3,10 @@
  * -------------------------
  * Layer: UI
  * Description: The sidebar while iPhone Duo is held half open like a book with two documents side by side: it makes way,
- *              so each document has a half of the display, and comes back once the display is flat.
+ *              so each document has a half of the display, and comes back once one is left. Closing the device changes nothing.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -26,7 +26,7 @@ struct SidebarAtFold: Equatable {
         return .detailOnly
     }
 
-    /// The display is flat, closed or turned, or one document is left: the sidebar comes back if it left for the fold, unless
+    /// The display is flat or turned, or one document is left: the sidebar comes back if it left for the fold, unless
     /// the window has since become one without it (`isSidebarUnwanted`): Focus, the library as the home, or Links and Outline,
     /// which the sidebar would close.
     mutating func documentsLeftTheHalves(isSidebarUnwanted: Bool = false) -> NavigationSplitViewVisibility? {
@@ -43,6 +43,8 @@ struct SidebarAtFold: Equatable {
 
 /// Follows the fold for `SidebarAtFold`.
 struct SidebarMakesWayAtFold: ViewModifier {
+    /// Closed, the device shows one document whatever is open: neither a document that left its half nor one that took it.
+    let isCompactWidth: Bool
     /// Whether two documents are shown side by side.
     let showsSidesBesideEachOther: Bool
     let isSidebarBesideDocuments: Bool
@@ -63,17 +65,32 @@ struct SidebarMakesWayAtFold: ViewModifier {
             .onGeometryChange(for: Bool.self) { geometry in
                 DisplayFoldLayout.hasFoldDownTheMiddle(DisplayFolds.activeDivisions(in: geometry), widthPoints: geometry.size.width)
             } action: { hasFold in hasFoldDownTheMiddle = hasFold }
-            // iPhone Duo open and flat too: beside the files each of the two documents was a column of 280 points.
-            .onChange(of: (hasFoldDownTheMiddle || PencilToolbarStyle.isPhone) && showsSidesBesideEachOther) { _, documentsHaveHalves in
-                if documentsHaveHalves {
+            .onChange(of: isCompactWidth ? nil : haveDocumentsHalves) { hadHalves, documentsHaveHalves in
+                guard let documentsHaveHalves else { return }
+                if documentsHaveHalves, hadHalves == nil {
+                    deviceOpenedOnBothHalves()
+                } else if documentsHaveHalves {
                     if let visibility = sidebar.documentsTookBothHalves(isSidebarBesideDocuments: isSidebarBesideDocuments) { show(visibility) }
                 } else if let visibility = sidebar.documentsLeftTheHalves(isSidebarUnwanted: isSidebarUnwanted) {
                     // Turned upright meanwhile, the sidebar would lie over the documents: it waits for the turn back.
-                    if isWindowTallerThanWide { sidewaysColumnVisibility = visibility } else { show(visibility) }
+                    sidewaysColumnVisibility = visibility
+                    if !isWindowTallerThanWide { show(visibility) }
                 }
             }
-            .onChange(of: columnVisibility) { _, visibility in sidebar.visibilityChanged(to: visibility) }
+            .onChange(of: columnVisibility) { _, visibility in if !isCompactWidth { sidebar.visibilityChanged(to: visibility) } }
         #endif
+    }
+
+    /// On iPhone Duo open and flat too: beside the files each of the two documents was a column of 280 points.
+    private var haveDocumentsHalves: Bool { (hasFoldDownTheMiddle || PencilToolbarStyle.isPhone) && showsSidesBesideEachOther }
+
+    /// The root view keeps the sidebar as it was when the device was closed. Launched on the closed display, the window would
+    /// show its sidebar for the first time.
+    private func deviceOpenedOnBothHalves() {
+        if sidewaysColumnVisibility == nil { sidewaysColumnVisibility = sidebar.documentsTookBothHalves(isSidebarBesideDocuments: true) }
+        // The split view shows its sidebar by itself as it gets its columns back, which is not the person's choice.
+        let sidebarBeforeOpening = sidebar
+        DispatchQueue.main.async { sidebar = sidebarBeforeOpening }
     }
 
     private func show(_ visibility: NavigationSplitViewVisibility) {
