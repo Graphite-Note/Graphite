@@ -83,6 +83,8 @@ struct WelcomeTour: View {
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
     /// The page in view, which the scroll position and the buttons both move.
     @State private var visiblePage: WelcomeTourPage?
+    /// The page the pages go back to once they have their new width, while they are being made wider or narrower.
+    @State private var pageKeptWhileResizing: WelcomeTourPage?
     /// Set as Done or Get Started ends the tour, which is felt.
     @State private var isFinished = false
     /// The part of the pages' width that ends at the fold of a partly folded display, for a page of two columns to keep a
@@ -100,7 +102,7 @@ struct WelcomeTour: View {
     }
 
     private var currentIndex: Int {
-        visiblePage.flatMap { page in pages.firstIndex(of: page) } ?? 0
+        (pageKeptWhileResizing ?? visiblePage).flatMap { page in pages.firstIndex(of: page) } ?? 0
     }
     private var isOnLastPage: Bool { currentIndex == pages.count - 1 }
     /// Whether the last page is where a vault must be chosen: a phone's tour while no vault is open, which it ends in the
@@ -137,6 +139,9 @@ struct WelcomeTour: View {
                 WelcomeTourPhonePageLayout.foldFraction(dividingAt: standInDivisions ?? DisplayFolds.activeDivisions(in: geometry),
                                                         pageWidth: geometry.size.width)
             } action: { fraction in foldFraction = fraction }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { oldWidth, newWidth in
+                if oldWidth != newWidth { keepPageAcrossResize() }
+            }
             footer
         }
         .overlay(alignment: .topTrailing) {
@@ -219,6 +224,19 @@ struct WelcomeTour: View {
         .padding(.vertical, 16)
         // On a phone the row keeps the size of the largest standard text size, as Skip does: it has no room to grow.
         .dynamicTypeSize(isPhoneLayout ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
+    }
+
+    /// Shows the page in view again at the pages' new width. When iPhone Duo is unfolded the scroll view kept its distance
+    /// from the first page, not its page: the dots stood at the last page and the picture at the one before, with no Next
+    /// to leave it by (seen 2026-12-24). Asking for the page it says it shows does nothing, so it is let go first.
+    private func keepPageAcrossResize() {
+        guard pageKeptWhileResizing == nil, let page = visiblePage else { return }
+        pageKeptWhileResizing = page
+        visiblePage = nil
+        DispatchQueue.main.async {
+            visiblePage = page
+            pageKeptWhileResizing = nil
+        }
     }
 
     private func finish() {

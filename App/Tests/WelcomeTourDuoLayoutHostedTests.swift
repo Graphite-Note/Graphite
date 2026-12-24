@@ -4,10 +4,10 @@
  * Layer: Tests
  * Description: On iOS, the iPhone's welcome tour on displays of iPhone Duo's sizes: one page at a time beside the strip the
  *              system keeps at the side, every page whole on the short outer display, two columns beside the fold of the
- *              inner one.
+ *              inner one, and the same page shown when the device is unfolded.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -70,6 +70,20 @@ final class WelcomeTourDuoLayoutHostedTests: XCTestCase {
             XCTAssertEqual(picture.drawnPixels(columns: middle, rows: Self.innerPageRows), 0, "\(page)")
             XCTAssertGreaterThan(picture.drawnPixels(columns: 0..<Int(fold.minX), rows: Self.innerPageRows), 1_000, "\(page)")
             XCTAssertGreaterThan(picture.drawnPixels(columns: Int(fold.maxX)..<Int(Self.innerDisplaySize.width), rows: Self.innerPageRows), 1_000, "\(page)")
+        }
+    }
+
+    /// Unfolding makes the pages wider while the tour is open: it shows the page it was on, as if it had opened there.
+    func testUnfoldingKeepsThePage() async throws {
+        for page in phonePages {
+            let opened = try await drawTour(at: page, size: Self.innerDisplaySize, stripWidth: Self.innerStripWidth, folds: [])
+            _ = try await drawTour(at: page, size: Self.outerDisplaySize, stripWidth: Self.outerStripWidth, folds: [])
+            let window = try XCTUnwrap(window)
+            window.frame.size = Self.innerDisplaySize
+            window.rootViewController?.additionalSafeAreaInsets.right += Self.innerStripWidth - Self.outerStripWidth
+            window.layoutIfNeeded()
+            let unfolded = try TourPicture(try await settledPicture(of: window))
+            XCTAssertLessThan(unfolded.differentPixels(from: opened), 200, "\(page)")
         }
     }
 
@@ -136,6 +150,14 @@ private struct TourPicture {
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height))
         pixels = buffer
+    }
+
+    /// How many pixels are plainly another color in `other`, a picture of the same size.
+    func differentPixels(from other: TourPicture) -> Int {
+        guard pixels.count == other.pixels.count else { return pixels.count / 4 }
+        return stride(from: 0, to: pixels.count, by: 4).count { offset in
+            (offset..<(offset + 3)).contains { component in abs(Int(pixels[component]) - Int(other.pixels[component])) > 40 }
+        }
     }
 
     /// How many pixels in `columns` and `rows` (from the top) are not white.
