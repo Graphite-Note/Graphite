@@ -6,13 +6,15 @@
  *              nothing of either is lost.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
+import GraphiteApple
 import GraphiteCore
 import GraphiteTestSupport
 @testable import GraphiteUI
+import PDFKit
 import XCTest
 
 @MainActor
@@ -69,6 +71,7 @@ final class CommandLineToolBesideTheAppTests: XCTestCase {
 
         let outcome = try await runCommand(["move", "Lecture.md", "Course/Sampling.md"], in: vault)
         XCTAssertEqual(outcome.exitCode, 0, outcome.errorOutput)
+        XCTAssertEqual(outcome.errorOutput, "", "A move that is done says nothing of a failure.")
 
         let movedPath = try VaultPath("Course/Sampling.md")
         try await waitUntil { workspace.selection == movedPath }
@@ -92,7 +95,58 @@ final class CommandLineToolBesideTheAppTests: XCTestCase {
         XCTAssertTrue(note.hasExternalConflict || written.contains("typed"), "Saved, or waiting for a choice: \(written)")
     }
 
+    /// The command turns a page of an open PDF whose ink is not saved yet.
+    func testUnsavedInkIsKeptWhenTheCommandChangesThePDF() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: [:])
+        let location = vault.location(of: "Slides.pdf")
+        try writePDF(pageCount: 2, to: location)
+        await workspace.open(try VaultPath("Slides.pdf"))
+        let session = try XCTUnwrap(workspace.pdfSession)
+        try session.apply(.updateInk(inkOnFirstPage()))
+
+        let outcome = try await runCommand(["pdf", "rotate", "Slides.pdf", "--pages", "2"], in: vault)
+        await workspace.checkOpenDocumentsForExternalChanges()
+
+        XCTAssertEqual(try rotation(ofPage: 1, in: location), outcome.exitCode == 0 ? 90 : 0, outcome.errorOutput)
+        XCTAssertEqual(session.document.page(at: 0)?.annotations.count, 1, "The ink stays on screen.")
+        if session.hasExternalConflict {
+            XCTAssertTrue(session.hasUnsavedChanges)
+            XCTAssertEqual(try inkCount(in: location), 0, "The app does not write over the command's change.")
+            let copy = try await session.saveSeparateCopy()
+            XCTAssertEqual(try inkCount(in: copy), 1, "The copy offered for the conflict has the ink.")
+            XCTAssertEqual(try rotation(ofPage: 1, in: location), 90)
+        } else {
+            // The app saved before the command read the PDF, or the command refused one that had just changed.
+            try await session.save()
+            XCTAssertEqual(try inkCount(in: location), 1, outcome.errorOutput)
+        }
+    }
+
     // MARK: Helpers
+
+    private func writePDF(pageCount: Int, to location: URL) throws {
+        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let context = try XCTUnwrap(CGContext(location as CFURL, mediaBox: &mediaBox, nil))
+        for _ in 0..<pageCount {
+            context.beginPDFPage(nil)
+            context.endPDFPage()
+        }
+        context.closePDF()
+    }
+
+    private func inkOnFirstPage() -> PDFInkUpdate {
+        let stroke = PortableInkStroke(name: "unsaved", segments: [[CGPoint(x: 100, y: 500), CGPoint(x: 300, y: 500)]],
+                                       width: 2, red: 0, green: 0, blue: 0, alpha: 1, outline: nil)
+        return PDFInkUpdate(pageIndex: 0, group: PDFInkGroups.defaultGroup, removal: .strokes([]), addedStrokes: [stroke], editableRecord: nil)
+    }
+
+    private func inkCount(in location: URL) throws -> Int {
+        try XCTUnwrap(PDFDocument(url: location)?.page(at: 0)).annotations.count
+    }
+
+    private func rotation(ofPage pageIndex: Int, in location: URL) throws -> Int {
+        try XCTUnwrap(PDFDocument(url: location)?.page(at: pageIndex)).rotation
+    }
 
     private struct CommandOutcome {
         let exitCode: Int32

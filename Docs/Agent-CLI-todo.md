@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: sections 1 and 2 are done. Section 3 has one item open, a PDF with unsaved ink. What was not checked is listed at the end. Issues: one per section, linked under each heading.
+Status: all three sections are done. What was not checked is listed at the end. Issues: one per section, linked under each heading.
 
 ## Request
 
@@ -57,7 +57,7 @@ Issue: [#507](https://github.com/Graphite-Note/Graphite/issues/507)
 - [x] A lock per vault, and an index in the command's own cache, never in the app's container. Done 2026-12-24: `testASecondCommandWaitsForTheVault`. Both are in `~/Library/Caches/graphite-command-line`.
 - [x] Times of the index's first build and of bringing it up to date. Done 2026-12-24: On the same Mac and the 10,000 notes, a planned move takes 1.4 s and 51 MB the first time, 0.11 s and 36 MB after that.
 - [x] The app holds unsaved edits to a note and the command writes the same file: nothing is lost. Done 2026-12-24: `CommandLineToolBesideTheAppTests` (4) runs the command as a process of its own beside an open note, for `attach`, for a move of the note, and for a move that rewrites its links.
-- [ ] The app holds unsaved ink on a PDF and `graphite pdf` changes the same file: nothing is lost.
+- [x] The app holds unsaved ink on a PDF and `graphite pdf` changes the same file: nothing is lost. Done 2026-12-24: `testUnsavedInkIsKeptWhenTheCommandChangesThePDF`. The ink stays on screen and goes into the file or into the copy the app offers, and the page the command turned stays turned.
 - [x] The usage guide covers the commands that write. Done 2026-12-24.
 
 ## Where the verdict differs from Obsidian's
