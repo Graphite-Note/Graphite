@@ -15,8 +15,7 @@ import GraphiteCore
 
 extension LibraryView {
     func tileSelection(of entry: VaultEntry) -> LibraryTileSelection {
-        guard selection.isSelecting else { return selection.isChosen(entry.path) ? .highlighted : .notSelecting }
-        return selection.isChosen(entry.path) ? .chosen : .unchosen
+        LibraryTileSelection(of: entry.path, in: selection)
     }
 
     /// A click or tap that chooses a tile; outside selection, a ⌘-click or ⇧-click starts it, as the Finder does, and a

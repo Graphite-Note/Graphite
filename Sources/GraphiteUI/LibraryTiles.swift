@@ -1,3 +1,14 @@
+/**
+ * File: LibraryTiles.swift
+ * ------------------------
+ * Layer: UI
+ * Description: The pictures of library tiles: a folder drawn in its look, and a file's preview or the symbol of its kind.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 22/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
@@ -11,13 +22,15 @@ struct LibraryFolderArtwork: View {
     let picture: CGImage?
     /// The folder symbol's point size; the engraved symbol takes about a third of it.
     let symbolPointSize: CGFloat
+    /// The folder's color where the drawing is made outside a window, resolved for the window's contrast; the style's else.
+    var tint: Color?
     @Environment(\.displayScale) private var displayScale
 
     /// Where a mark sits: the middle of the folder's body, below its tab.
     private var markOffset: CGFloat { symbolPointSize * 0.06 }
 
     var body: some View {
-        let tint = (style?.color).tileColor
+        let tint = tint ?? (style?.color).tileColor
         if style?.picture?.layout == .wholeIcon, let picture {
             Image(decorative: picture, scale: displayScale)
                 .resizable()
@@ -87,6 +100,7 @@ struct FolderArtView: View {
     let image: FolderTileImage?
     /// The point size Graphite's drawing gives the folder symbol; Apple's art fills the same height.
     let symbolPointSize: CGFloat
+    var tint: Color?
     @Environment(\.displayScale) private var displayScale
 
     /// Apple's icons leave a margin around the folder; this fills the tile as the symbol does.
@@ -101,9 +115,9 @@ struct FolderArtView: View {
                 .frame(width: artSide, height: artSide)
                 .accessibilityHidden(true)
         case .picture(let picture):
-            LibraryFolderArtwork(style: style, picture: picture, symbolPointSize: symbolPointSize)
+            LibraryFolderArtwork(style: style, picture: picture, symbolPointSize: symbolPointSize, tint: tint)
         case nil:
-            LibraryFolderArtwork(style: style, picture: nil, symbolPointSize: symbolPointSize)
+            LibraryFolderArtwork(style: style, picture: nil, symbolPointSize: symbolPointSize, tint: tint)
         }
     }
 }

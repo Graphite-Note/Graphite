@@ -22,7 +22,7 @@ final class LibraryFolderLooks {
     /// The files behind the icons of the listed folders with a picture, read with their looks.
     private var iconFiles: [VaultPath: FolderIconFiles] = [:]
     /// The pictures of the folder tiles on screen; a tile's picture goes when it scrolls away.
-    private(set) var tileImages: [VaultPath: FolderTileImage] = [:]
+    let tileImages = LibraryTileValues<FolderTileImage>()
     /// The Mac's plain folder, drawn once.
     private(set) var plainFolderIcon: CGImage?
 
@@ -292,7 +292,7 @@ final class LibraryFolderLooks {
     /// Queues a tile's picture, and on the Mac draws the plain folder once.
     private func requestImage(of folder: VaultPath, redrawing: Bool = false) {
         if imageSource(of: folder) != nil {
-            guard redrawing || tileImages[folder] == nil, !waitingImages.contains(folder) else { return }
+            guard redrawing || !tileImages.paths.contains(folder), !waitingImages.contains(folder) else { return }
             waitingImages.append(folder)
         } else if isPlainFolderIconRequested {
             return
