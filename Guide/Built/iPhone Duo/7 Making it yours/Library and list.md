@@ -20,7 +20,7 @@ Closed, your iPhone shows one side at a time.
 
 ## Pinned tabs, stacked tabs and all your tabs
 
-Touch and hold a tab to **Pin** it, so it stays first and is not closed by mistake, to move it to the other side of a split. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does. **Show All Tabs** is in the bottom bar once two notes are open.
+Touch and hold a tab to **Pin** it, so it stays first and is not closed by mistake, to move it to the other side of a split. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does. **Show All Tabs** is beside the note when closed, once two notes are open, and under **•••** there when open.
 
 ## Several windows
 

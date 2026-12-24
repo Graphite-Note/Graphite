@@ -12,7 +12,7 @@ To see everything with a tag, open the **Tags** panel in your files, and tap one
 
 A book has an author and a rating. A trip has a date. Those are **properties**, and they sit at the top of a note. Look at [[The Quiet Harbour]] to see some.
 
-To add one, tap **•••** › **Property**, give it a name such as *rating*, and fill it in.
+To add one, tap **•••** beside the note, then **Add Property…** (closed, it just says **Property**), give it a name such as *rating*, and fill it in.
 
 ## Here is the fun part
 

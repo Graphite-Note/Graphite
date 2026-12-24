@@ -94,7 +94,7 @@ Give a note a place and it appears on a map, or pick the place on the map itself
 
 ## Find anything
 
-Search reads the name and every word of every note. Narrow it to a folder, a tag, a section or unfinished tasks. **Find Note** opens a note as you type a few letters of its name, and runs any command once you type `>`, so you never have to remember where a button is.
+Search reads the name and every word of every note. Narrow it to a folder, a tag, a section or unfinished tasks. The Quick Switcher opens a note as you type a few letters of its name, and the Command Palette runs any command by name, so you never have to remember where a button is.
 
 **Learn how:** [[Lesson 9 - Finding anything]], [[Search]]
 

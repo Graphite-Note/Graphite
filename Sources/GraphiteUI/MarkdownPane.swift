@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.07
+ * Version: 1.08
  * Date: 24/12/2026
  */
 
@@ -820,7 +820,8 @@ struct MarkdownPane: View {
     @ViewBuilder private var moreMenuItems: some View {
         viewChoices
         // The phone's first level: the name field of a new property, with the keyboard (Obsidian's "Add file property").
-        if isCompactWidth || SettingsDevice.current == .mac, preferences.isEnabled(.properties) {
+        // By the device, not the width, on a phone: iPhone Duo has it closed and open.
+        if SettingsDevice.current.noteMenuOffersAddProperty(isCompactWidth: isCompactWidth), preferences.isEnabled(.properties) {
             Button("Add Property…", menuSymbol: "list.bullet.rectangle") { session.beginAddingProperty(editingMode: workspace.defaultEditingMode) }
         }
         #if canImport(UIKit)

@@ -11,6 +11,11 @@ Open the [[Practice note]] and ⟦iphone ipad duo: double-tap⟧⟦mac: double-c
 > [!ipad]- iPad
 > Tap **Bold** in the bar above the keyboard. Its neighbours make headings, highlights, lists and checklists. With a keyboard attached, press ⌘B.
 
+> [!duo]- iPhone Duo
+> Tap **Aa** in the bar above the keyboard, then **Bold**. The same panel has headings, highlighting, colours, lists and checklists. With a keyboard attached, press ⌘B.
+>
+> ![[iPhone - The keyboard bar.jpg|300]]
+
 > [!mac]- Mac
 > Press ⌘B. ⌘I is italic, and ⇧⌘H highlights. The rest is in the **Format** menu of the note's toolbar.
 

@@ -11,6 +11,11 @@ Put the cursor where the picture should go, then:
 > [!ipad]- iPad
 > Tap **Attach** in the bar above the keyboard. Pick from your **Photo Library**, or **Take Photo** right there. You can also just drag a picture in.
 
+> [!duo]- iPhone Duo
+> Tap **Attach**, the paperclip above the keyboard. Pick from **Photos**, or **Take Photo** right there.
+>
+> ![[iPhone - The attach menu.jpg|300]]
+
 > [!mac]- Mac
 > Drag a picture in from the Finder or Safari, or paste one you copied. **Insert** › **Photo Library…** in the note's toolbar has your photos.
 

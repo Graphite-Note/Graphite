@@ -5,7 +5,7 @@
  * Description: The iPhone's bottom bar: when a scroll hides it and brings it back, and the back button's history menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -152,6 +152,23 @@ final class PhoneBottomBarTests: XCTestCase {
         XCTAssertEqual(phoneCommands.last?.title, "New Note", "The phone names it in plain words (`PhoneCommandWording`).")
         XCTAssertEqual(WorkspaceCommandList.phoneCommands(commands, isCompactWidth: false).map(\.id), commands.map(\.id).filter { identifier in identifier != "switcher" },
                        "iPhone Duo's open display has a sidebar and rows of tabs.")
+    }
+
+    @MainActor
+    func testACommandKeepsItsNameWhenIPhoneDuoIsOpened() {
+        let commands = [PaletteCommand(id: "map-open", title: "Map view: Open map view", systemImage: "map") {}]
+        XCTAssertEqual(CommandPalette.listed(commands, on: .phone, isCompactWidth: true).map(\.title), ["Map View"])
+        XCTAssertEqual(CommandPalette.listed(commands, on: .phone, isCompactWidth: false).map(\.title), ["Map View"])
+        XCTAssertEqual(CommandPalette.listed(commands, on: .pad, isCompactWidth: true).map(\.title), ["Map view: Open map view"])
+        XCTAssertEqual(CommandPalette.listed(commands, on: .mac, isCompactWidth: false).map(\.title), ["Map view: Open map view"])
+    }
+
+    func testANotesMenuOffersAddPropertyOnBothDisplaysOfIPhoneDuo() {
+        XCTAssertTrue(SettingsDevice.phone.noteMenuOffersAddProperty(isCompactWidth: true))
+        XCTAssertTrue(SettingsDevice.phone.noteMenuOffersAddProperty(isCompactWidth: false))
+        XCTAssertTrue(SettingsDevice.mac.noteMenuOffersAddProperty(isCompactWidth: false))
+        XCTAssertTrue(SettingsDevice.pad.noteMenuOffersAddProperty(isCompactWidth: true), "A narrow window's menu is the only place for it.")
+        XCTAssertFalse(SettingsDevice.pad.noteMenuOffersAddProperty(isCompactWidth: false))
     }
 
     func testThePhonesTabOverviewListsBothSidesAsOneWithoutLeftAndRight() throws {

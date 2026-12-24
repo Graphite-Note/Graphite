@@ -20,7 +20,7 @@ Several files can be open in tabs. **Split Right** shows two side by side, such 
 
 ## Pinned tabs, stacked tabs and all your tabs
 
-Touch and hold a tab to **Pin** it, so it stays first and is not closed by mistake⟦ipad mac duo: , to move it to the other side of a split⟧⟦ipad mac: , or to **Open in New Window**⟧. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does.⟦mac:  View › **Show All Tabs** (⇧⌘\) shows all your tabs at once.⟧⟦iphone duo:  **Show All Tabs** is in the bottom bar once two notes are open.⟧
+Touch and hold a tab to **Pin** it, so it stays first and is not closed by mistake⟦ipad mac duo: , to move it to the other side of a split⟧⟦ipad mac: , or to **Open in New Window**⟧. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does.⟦mac:  View › **Show All Tabs** (⇧⌘\) shows all your tabs at once.⟧⟦iphone:  **Show All Tabs** is in the bottom bar once two notes are open.⟧⟦duo:  **Show All Tabs** is beside the note when closed, once two notes are open, and under **•••** there when open.⟧
 
 ⟦ipad mac: ## Several windows
 

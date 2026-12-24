@@ -2,11 +2,9 @@
 
 Open the [[Practice note]] and double-tap a word to select it. Now make it bold:
 
-**Closed:** Tap **Aa** in the bar above the keyboard, then **Bold**. The same panel has headings, highlighting, colours, lists and checklists.
+Tap **Aa** in the bar above the keyboard, then **Bold**. The same panel has headings, highlighting, colours, lists and checklists. With a keyboard attached, press ⌘B.
 
 ![[iPhone - The keyboard bar.jpg|300]]
-
-**Open:** Tap **Bold** in the bar above the keyboard. Its neighbours make headings, highlights, lists and checklists. With a keyboard attached, press ⌘B.
 
 ## A shortcut you will like
 

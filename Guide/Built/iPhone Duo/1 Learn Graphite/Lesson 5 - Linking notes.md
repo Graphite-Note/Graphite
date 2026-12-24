@@ -16,11 +16,7 @@ Why bother? A folder puts a note in one place. Links let a recipe belong to the 
 
 Open [[Pancakes]] and see which notes mention it:
 
-**Closed:** Tap **Links and Outline** at the bottom left.
-
-**Open:** Tap **Inspector** at the top right, then **Backlinks** (the arrow that turns back).
-
-![[iPad - Backlinks.jpg|480]]
+Tap **Links and Outline** beside the note, the two links of a chain. (Open, with your files showing, you find it under **•••** in the same column.) Then tap **Backlinks**.
 
 ## Your turn
 

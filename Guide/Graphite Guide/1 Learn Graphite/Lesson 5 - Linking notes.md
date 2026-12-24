@@ -27,6 +27,9 @@ Open [[Pancakes]] and see which notes mention it:
 >
 > ![[iPad - Backlinks.jpg|480]]
 
+> [!duo]- iPhone Duo
+> Tap **Links and Outline** beside the note, the two links of a chain. (Open, with your files showing, you find it under **•••** in the same column.) Then tap **Backlinks**.
+
 > [!mac]- Mac
 > Click **Inspector** at the top right, then **Backlinks** (the arrow that turns back).
 

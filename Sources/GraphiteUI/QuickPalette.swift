@@ -6,7 +6,7 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
+ * Version: 0.25
  * Date: 24/12/2026
  */
 
@@ -547,9 +547,14 @@ struct CommandPalette: View {
         QuickPalette(prompt: "Type a command…", query: $query, items: items, emptyMessage: "No commands match.", close: close)
     }
 
-    /// The commands as this device lists them: a phone names them in plain words and leaves out what it does not show.
     private var shownCommands: [PaletteCommand] {
-        horizontalSizeClass == .compact && SettingsDevice.current == .phone ? WorkspaceCommandList.phoneCommands(commands) : commands
+        Self.listed(commands, on: SettingsDevice.current, isCompactWidth: horizontalSizeClass == .compact)
+    }
+
+    /// The commands as a device lists them: a phone names them in plain words and leaves out what it does not show. By the
+    /// device, not the width: a command keeps its name when iPhone Duo is opened, as in the quick switcher.
+    static func listed(_ commands: [PaletteCommand], on device: SettingsDevice, isCompactWidth: Bool) -> [PaletteCommand] {
+        device == .phone ? WorkspaceCommandList.phoneCommands(commands, isCompactWidth: isCompactWidth) : commands
     }
 
     /// The rows as listed, for the tests of their order.

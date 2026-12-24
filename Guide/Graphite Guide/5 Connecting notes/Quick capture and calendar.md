@@ -30,7 +30,7 @@ It needs a vault opened once in Graphite, and the **Daily Notes** feature on (Se
 
 ## Your calendar and reminders in your notes
 
-With the **Calendar** feature on, these commands are in ⟦iphone duo: **Find Note**, once you type `>`:⟧⟦ipad mac: the Command Palette:⟧
+With the **Calendar** feature on, these commands are in ⟦iphone: **Find Note**, once you type `>`:⟧⟦duo: **Commands**, in the bar above the keyboard:⟧⟦ipad mac: the Command Palette:⟧
 
 ⟦iphone duo: | Command | What it does |
 | --- | --- |

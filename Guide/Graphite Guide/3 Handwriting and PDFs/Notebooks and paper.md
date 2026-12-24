@@ -17,7 +17,7 @@ The line above is:
 
 ## Make one
 
-1. Choose **New** › **Notebook** (in the library or at the top of the sidebar).
+1. Choose **New** › **Notebook** (⟦ipad: in the library or at the top of the sidebar⟧⟦duo: closed: **•••** › **New…** in your files⟧).
 2. Name it, and pick its **Size** (A4, Letter, A5 and more, upright or sideways), its **Color** and the number of **Pages**.
 3. Pick a cover under **Covers** and a paper under **Paper Templates**. Below the built-in ones are your own, from the vault's *Templates* folder.
 4. Tap the checkmark to make it, then write.
