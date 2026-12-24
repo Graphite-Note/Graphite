@@ -6,7 +6,7 @@
  *              being read; a short pull and a pull past slides being read add none; the zoom saved for writing comes back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -42,7 +42,14 @@ final class PDFPullToAddPageHostedTests: XCTestCase {
         try await waitUntil("the PDF shows") { (session.pdfView as? GraphitePDFDisplayView)?.window === window }
         let view = try XCTUnwrap(session.pdfView as? GraphitePDFDisplayView)
         try await waitUntil("the pages are laid out") { (view.pagesScrollView?.contentSize.height ?? 0) > 0 && view.pendingInitialPage == nil }
+        if isWriting { try await waitForPalette(over: view) }
         return (session, view, window)
+    }
+
+    /// A phone's palette docks over the bottom of the pages a moment after writing starts, and moves their end.
+    private func waitForPalette(over view: GraphitePDFDisplayView) async throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        try await waitUntil("the pages have room for the palette") { (view.pagesScrollView?.contentInset.bottom ?? 0) > 40 }
     }
 
     private func scrollToEnd(of view: GraphitePDFDisplayView) async throws {
@@ -115,6 +122,38 @@ final class PDFPullToAddPageHostedTests: XCTestCase {
         try await scrollToEnd(of: view)
         await pull(view, in: window, by: 170, fingerCount: 1) { XCTAssertEqual(self.hint(in: view)?.title, "Release to Add a Page") }
         try await waitUntil("the page is added") { session.pageCount == 3 }
+    }
+
+    /// At the end of a notebook, writing starts and a page is pulled up: the palette a phone docks there took the pull.
+    func testAShortPullAddsAPageAfterWritingStartsAtTheEnd() async throws {
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        guard SynthesizedTouches.unavailableReason == nil else { return }
+        let restoreFingers = HostedDevicePreferences.set(false, forKey: PDFAnnotationPreferenceKey.drawsWithFinger)
+        defer { restoreFingers() }
+        let (session, view, window) = try await showNotebook(pageCount: 3, isWriting: false)
+        try await scrollToEnd(of: view)
+        let scrollView = try XCTUnwrap(view.pagesScrollView)
+        session.isWriting = true
+        try await waitUntil("writing starts") { view.pullToAddPage.isWriting }
+        try await waitForPalette(over: view)
+        try await waitUntil("the end of the pages shows above the palette") {
+            abs(scrollView.contentOffset.y - (scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)) < 1
+        }
+        await pull(view, in: window, by: 170, fingerCount: 1)
+        try await waitUntil("the page is added") { session.pageCount == 4 }
+    }
+
+    /// Only pages at their end follow the palette: the place someone reads further up stays.
+    func testPagesAwayFromTheirEndStayAsThePaletteComes() async throws {
+        let (session, view, _) = try await showNotebook(pageCount: 3, isWriting: false)
+        let scrollView = try XCTUnwrap(view.pagesScrollView)
+        let place = scrollView.contentOffset.y + 200
+        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: place), animated: false)
+        session.isWriting = true
+        try await waitUntil("writing starts") { view.pullToAddPage.isWriting }
+        try await waitForPalette(over: view)
+        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 500)
+        XCTAssertEqual(scrollView.contentOffset.y, place, accuracy: 1)
     }
 
     func testAPullWhileReadingAddsAPageToANotebook() async throws {

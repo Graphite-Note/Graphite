@@ -6,12 +6,15 @@
  *              page it adds.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
 import CoreGraphics
 import PDFKit
+#if canImport(UIKit)
+import UIKit
+#endif
 import GraphiteCore
 import GraphiteApple
 
@@ -53,6 +56,25 @@ struct PDFPullPastEnd: Equatable {
         min(max((distance - Self.showingDistance) / (addingDistance - Self.showingDistance), 0), 1)
     }
 }
+
+#if canImport(UIKit)
+extension UIScrollView {
+    /// Leaves room for what covers the bottom of the pages. Pages at their end stay there as it comes, as above a keyboard:
+    /// a phone's palette hid their last 80 points, and the next pull only made up for those and added no page (issue #403).
+    func setBottomInset(_ height: CGFloat, keepsEndInView: Bool) {
+        let growth = height - contentInset.bottom
+        let place = PDFPullPastEnd(contentOffset: contentOffset.y, contentHeight: contentSize.height, viewHeight: bounds.height,
+                                   topInset: adjustedContentInset.top, bottomInset: adjustedContentInset.bottom)
+        // Pages that all fit are at their end and at their top, where they stay.
+        let isScrolled = contentOffset.y > -adjustedContentInset.top + 1
+        contentInset.bottom = height
+        verticalScrollIndicatorInsets.bottom = height
+        guard keepsEndInView, growth > 0, place.isAtEnd, isScrolled, !isTracking, !isDecelerating, !isZooming else { return }
+        let end = CGPoint(x: contentOffset.x, y: contentSize.height - bounds.height + adjustedContentInset.bottom)
+        setContentOffset(reachableOffset(end), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+}
+#endif
 
 extension PDFSession {
     /// Adds a page after the last one as one undo step and shows it: on the last page's own paper when that page is

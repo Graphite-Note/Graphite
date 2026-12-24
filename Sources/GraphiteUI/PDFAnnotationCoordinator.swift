@@ -6,7 +6,7 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.79
+ * Version: 0.80
  * Date: 24/12/2026
  */
 
@@ -503,8 +503,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             if !obscured.isNull, !obscured.isEmpty { coveredHeight = pdfView.bounds.intersection(obscured).height } else { awaitsPaletteFrame = true }
         }
         if abs(scrollView.contentInset.bottom - coveredHeight) > 0.5 {
-            scrollView.contentInset.bottom = coveredHeight
-            scrollView.verticalScrollIndicatorInsets.bottom = coveredHeight
+            // Pages that move under a finger that draws would bend its line.
+            let isDrawn = canvasesByPage.values.contains { canvas in [.began, .changed].contains(canvas.drawingGestureRecognizer.state) }
+            scrollView.setBottomInset(coveredHeight, keepsEndInView: !isDrawn)
         }
         return awaitsPaletteFrame
     }
