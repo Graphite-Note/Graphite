@@ -5,6 +5,7 @@
 ### 2026-12-24 13:30
 
 - Added [Mac]: Siri can search your notes in Graphite. Ask "Search Graphite for …". It needs macOS 27.
+- Added [iPad, iPhone]: The Search Notes action in Shortcuts opens Graphite's search with the words you give it.
 - Fixed [Mac]: With two notes side by side, what you type goes into the side in front, also after Focus the Other Side, Split, a click on the other side or Open to the Right.
 - Fixed [Mac]: After Back, Forward, Duplicate, Reopen Closed Tab, Close Other Tabs, a daily note or a link opened in a new tab you can type at once, and a name you are typing meanwhile keeps the keyboard.
 - Fixed: Files moved or renamed right after each other, in two windows or while you type in a note that links to them, keep all links to them, and what you type in a note as it moves stays in it.
