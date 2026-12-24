@@ -25,7 +25,7 @@ A link can open a PDF at a page: [[Week 1 slides.pdf#page=4|the slide on capacit
 Sometimes you want one sentence of a slide, not all of it.
 
 1. In the PDF, touch and hold a word and drag to select more.
-2. In the menu that appears, choose **Copy Live View**. It is near the end, so tap the arrow to see more.
+2. In the menu that appears, choose **Copy Live View**. Tap the arrow at the end of the menu to find it.
 3. Paste it into your note.
 
 What you get is a live view: write on that part of the slide, and your note shows it too. In the note it is one line, with the page and the place on it:
