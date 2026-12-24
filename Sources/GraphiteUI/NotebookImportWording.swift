@@ -5,8 +5,8 @@
  * Description: The words of a notebook import's progress and report.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 12/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -82,9 +82,10 @@ enum NotebookImportWording {
         switch kind {
         case .highlighterNotMultiplied: return "Highlighter drawn see-through instead of blended into the ink under it: " + count(total, "stroke", "strokes")
         case .pencilTextureNotKept: return "Pencil drawn without Goodnotes' grain: " + count(total, "stroke", "strokes")
-        case .tapeLeftOut: return "Tape left out: " + count(total, "piece", "pieces")
+        case .tapeLeftOut: return "Tape that is not one straight strip left out: " + count(total, "piece", "pieces")
         case .olderVaryingWidthInkLeftOut: return "Ink of an older Goodnotes that Graphite cannot read yet left out: " + count(total, "stroke", "strokes")
-        case .shapesDrawnAsInk: return "Shapes drawn as ink: " + count(total, "shape", "shapes")
+        case .olderVaryingWidthInkTraced: return "Ink of an older Goodnotes redrawn from its outline: " + count(total, "stroke", "strokes")
+        case .shapesDrawnAsInk(let reason): return shapesDrawnAsInk(reason) + ": " + count(total, "shape", "shapes")
         case .dashesNotKept: return "Dashed lines drawn solid: " + count(total, "line", "lines")
         case .elementsNotYetConverted(let elementKind): return leftOutElements(elementKind, count: total)
         case .textStylesNotKept: return "Typed text drawn without a style Graphite's text boxes do not have: " + count(total, "stretch", "stretches")
@@ -92,11 +93,14 @@ enum NotebookImportWording {
         case .stickyNotesAsTextBoxes: return "Sticky notes made text boxes with their colour, without their author's name: " + count(total, "note", "notes")
         case .textBoxesNotPlaced: return "Text boxes that could not be placed left out: " + count(total, "text box", "text boxes")
         case .pageWidthAssumed: return "The note's text was laid out as wide as on a Mac, since the note does not store its width"
+        case .stackedUnderInk(let objectKind):
+            return objects(objectKind) + " between strokes, now under all the ink: " + count(total, objectKind)
+        case .stackedOverInk(let objectKind):
+            return objects(objectKind) + " between strokes, now over all the ink: " + count(total, objectKind)
         case .pointsFarOutsidePageLeftOut: return "Points far outside the page left out of the ink: " + count(total, "stroke", "strokes")
         case .strokesBeyondPagesLeftOut:
             return "Strokes, or parts of them, far beyond the note's pages left out: " + count(total, "stroke", "strokes")
         case .picturesBeyondPagesLeftOut: return "Pictures far beyond the note's pages left out: " + count(total, "picture", "pictures")
-        case .picturesMovedUnderInk: return "Pictures moved under the ink: " + count(total, "picture", "pictures")
         case .animatedPicturesKeptStill: return "Animated pictures kept as their first frame: " + count(total, "picture", "pictures")
         case .pictureFilesMissing: return "Pictures missing from the notebook left out: " + count(total, "picture", "pictures")
         case .picturesNotDecodable: return "Pictures that could not be read left out: " + count(total, "picture", "pictures")
@@ -111,6 +115,32 @@ enum NotebookImportWording {
         case .backgroundFileMissing: return "Page backgrounds missing from the notebook or not readable, drawn as plain paper"
         case .pageGeometryUnknown: return "The note's page size is not known, so its pages were left out"
         case .goodnotesReadingIssue, .notabilityReadingIssue: return "Parts Graphite could not read left out: " + count(total, "part", "parts")
+        }
+    }
+
+    /// Why a shape is ink: what Graphite's editable shapes do not have.
+    private static func shapesDrawnAsInk(_ reason: ImportShapeAsInkReason) -> String {
+        switch reason {
+        case .turned: "Rectangles and ovals at an angle drawn as ink"
+        case .manyCorners: "Polygons and lines with corners drawn as ink"
+        case .curved: "Curved lines drawn as ink"
+        case .highlighter: "Highlighter shapes drawn as highlighter ink"
+        case .tooSmall: "Very small shapes drawn as ink"
+        case .crossesPages: "Lines that cross from page to page drawn as ink"
+        }
+    }
+
+    private static func objects(_ kind: ImportedPageObject.Kind) -> String {
+        switch kind {
+        case .picture: "Pictures"
+        case .shape: "Filled shapes"
+        }
+    }
+
+    private static func count(_ number: Int, _ kind: ImportedPageObject.Kind) -> String {
+        switch kind {
+        case .picture: count(number, "picture", "pictures")
+        case .shape: count(number, "shape", "shapes")
         }
     }
 

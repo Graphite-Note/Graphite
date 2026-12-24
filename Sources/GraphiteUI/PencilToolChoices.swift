@@ -52,6 +52,9 @@ struct PencilToolChoices: View {
             PencilTextToolOptions(offersTextBoxes: offersTextBoxes)
         case .textHighlighter:
             PDFTextHighlighterStyleChoices()
+        case .tape:
+            // Text boxes and tape are both laid on PDF pages alone.
+            PDFTapeToolOptions(offersTape: offersTextBoxes)
         }
     }
 }

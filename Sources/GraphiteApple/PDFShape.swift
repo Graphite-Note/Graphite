@@ -6,7 +6,7 @@
  *              annotations, read back from any application's file, and moved or reshaped by a handle.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 import Foundation
@@ -116,6 +116,8 @@ public struct PDFShape: Sendable, Equatable {
     /// How opaque another application drew the shape. `init(annotation:)` leaves it opaque: `PDFShapeOpacity(of:)` reads
     /// it from the file when the shape is changed.
     public var opacity: PDFShapeOpacity
+    /// Whether the shape is tape, an opaque strip that hides what is under it until it is uncovered (`PDFTape.swift`).
+    public var isTape: Bool
 
     /// How far beyond its line a line's rectangle reaches, in points, so readers do not cut its round ends.
     private static let segmentMargin: CGFloat = 1
@@ -129,7 +131,7 @@ public struct PDFShape: Sendable, Equatable {
 
     public init(name: String = UUID().uuidString, kind: PDFShapeKind, start: CGPoint, end: CGPoint, borderColor: PDFTextColor,
                 fillColor: PDFTextColor? = nil, lineWidth: Double, author: String? = nil, contents: String? = nil, dashLengths: [Double] = [],
-                lineEndings: PDFShapeLineEndings? = nil, opacity: PDFShapeOpacity = .opaque) {
+                lineEndings: PDFShapeLineEndings? = nil, opacity: PDFShapeOpacity = .opaque, isTape: Bool = false) {
         self.name = name
         self.kind = kind
         self.start = start
@@ -142,6 +144,7 @@ public struct PDFShape: Sendable, Equatable {
         self.dashLengths = dashLengths
         self.lineEndings = kind.isSegment ? lineEndings : nil
         self.opacity = opacity
+        self.isTape = isTape
     }
 
     /// Reads a `/Square`, `/Circle` or `/Line` back, Graphite's or another application's;
@@ -180,6 +183,7 @@ public struct PDFShape: Sendable, Equatable {
         } else {
             return nil
         }
+        isTape = Self.isTape(annotation)
     }
 
     /// The rectangle a box fills.
@@ -284,7 +288,9 @@ public struct PDFShape: Sendable, Equatable {
     /// file keeps its author; a new one gets `authorName`.
     func makeAnnotation(authorName: String?) -> PDFAnnotation {
         let annotationBounds = bounds
-        let annotation = PDFAnnotation(bounds: annotationBounds, forType: kind.annotationSubtype, withProperties: nil)
+        let annotation = isTape ? PDFShownShapeAnnotation(bounds: annotationBounds, forType: kind.annotationSubtype, withProperties: nil)
+            : PDFAnnotation(bounds: annotationBounds, forType: kind.annotationSubtype, withProperties: nil)
+        if isTape { annotation.setValue(NSNumber(value: true), forAnnotationKey: PDFPageManager.tapeKey) }
         let border = PDFBorder()
         border.lineWidth = kind.isSegment ? CGFloat(lineWidth) : max(Self.widthOfNoBorder, CGFloat(lineWidth))
         if !dashLengths.isEmpty {

@@ -4,7 +4,7 @@
  * Layer: UI
  * Description: The system's floating Pencil palette as every canvas uses it, and the menu of Graphite's button at its end:
  *              favorite colors and adding the color in use to them, shapes, Graphite's lasso, the laser pointer, the text
- *              box and, on the iPad, Use Fixed Bar.
+ *              box, tape and, on the iPad, Use Fixed Bar.
  *
  * Authors: Bahey Shalash
  * Version: 0.4
@@ -26,7 +26,7 @@ import PencilKit
 /// (`PencilShapes`); Select Ink, which turns on Graphite's lasso (`InkSelectionController`),
 /// with its type, freehand or rectangular; the laser pointer (`LaserPointerController`),
 /// with its dot or line; on PDF pages, the text tool
-/// (`TextBoxToolController`); and, on the iPad, Use Fixed Bar, which shows
+/// (`TextBoxToolController`) and tape (`PDFTapeInteraction`); and, on the iPad, Use Fixed Bar, which shows
 /// Graphite's own bar in place of this palette, as Settings › Pencil Tools does.
 @MainActor
 enum PencilToolPalette {
@@ -65,21 +65,20 @@ enum PencilToolPalette {
         // the pen in use; otherwise it is the colors button.
         button.configurationUpdateHandler = { button in
             let inkSelection = PaletteInkSelection.of(button.window?.windowScene)
-            let selectsInk = inkSelection.isOn, pointsWithLaser = inkSelection.pointsWithLaser, placesTextBoxes = inkSelection.placesTextBoxes
-            let isInverted = selectsInk || pointsWithLaser || placesTextBoxes || button.isSelected
+            let toolSymbolName = symbolName(ofToolInUse: inkSelection)
+            let isInverted = inkSelection.pointsWithLaser || toolSymbolName != nil || button.isSelected
             var configuration = UIButton.Configuration.plain()
-            let symbolName = selectsInk ? LassoShape.stored.symbolName : placesTextBoxes ? PencilToolKind.text.symbolName
-                : button.isSelected ? "square.fill.on.circle.fill" : "swatchpalette"
-            configuration.image = pointsWithLaser ? LaserPointerGlyph.templateImage() : UIImage(systemName: symbolName)
+            let symbolName = toolSymbolName ?? (button.isSelected ? "square.fill.on.circle.fill" : "swatchpalette")
+            configuration.image = inkSelection.pointsWithLaser ? LaserPointerGlyph.templateImage() : UIImage(systemName: symbolName)
             configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
             configuration.cornerStyle = .capsule
             configuration.baseForegroundColor = isInverted ? .systemBackground : .label
             configuration.background.backgroundColor = isInverted ? .label : .tertiarySystemFill
             button.configuration = configuration
         }
-        button.accessibilityLabel = offersTextBoxes ? "Colors, Shapes, Selection, Laser and Text" : "Colors, Shapes, Selection and Laser"
+        button.accessibilityLabel = offersTextBoxes ? "Colors, Shapes, Selection, Laser, Text and Tape" : "Colors, Shapes, Selection and Laser"
         button.accessibilityHint = "Gives the pen in use one of your colors, turns strokes into shapes, selects ink and images to move, resize or capture, or points with a laser"
-            + (offersTextBoxes ? ", or places text boxes" : "")
+            + (offersTextBoxes ? ", or places text boxes and tape" : "")
         button.showsLargeContentViewer = true
         button.largeContentTitle = button.accessibilityLabel
         button.showsMenuAsPrimaryAction = true
@@ -98,6 +97,13 @@ enum PencilToolPalette {
         return item
     }
 
+    /// The symbol of Graphite's own tool in use; nil for none, and for the laser, which has a glyph of its own.
+    private static func symbolName(ofToolInUse inkSelection: PaletteInkSelection) -> String? {
+        if inkSelection.isOn { return LassoShape.stored.symbolName }
+        if inkSelection.placesTextBoxes { return PencilToolKind.text.symbolName }
+        return inkSelection.laysTape ? PencilToolKind.tape.symbolName : nil
+    }
+
     /// The size of the palette's own round buttons.
     private static let accessoryButtonSize: CGFloat = 36
 
@@ -112,7 +118,20 @@ enum PencilToolPalette {
     static func accessibilityValue(shapesAreOn: Bool, inkSelection: PaletteInkSelection) -> String {
         (shapesAreOn ? "Shapes on" : "Shapes off") + (inkSelection.isOn ? ", selecting ink"
             : inkSelection.pointsWithLaser ? ", laser pointer"
-            : inkSelection.placesTextBoxes ? ", text" : "")
+            : inkSelection.placesTextBoxes ? ", text" : inkSelection.laysTape ? ", tape" : "")
+    }
+
+    /// Text and Tape, which are laid on PDF pages alone.
+    private static func pageToolsMenu(inkSelection: PaletteInkSelection) -> UIMenu {
+        let textBoxAction = UIAction(title: "Text Box", subtitle: "Tap the page to type, or a box to edit it",
+                                     image: UIImage(systemName: PencilToolKind.text.symbolName), state: inkSelection.placesTextBoxes ? .on : .off) { _ in
+            inkSelection.placesTextBoxes.toggle()
+        }
+        let tapeAction = UIAction(title: "Tape", subtitle: "Drag to hide part of the page; tap to uncover it",
+                                  image: UIImage(systemName: PencilToolKind.tape.symbolName), state: inkSelection.laysTape ? .on : .off) { _ in
+            inkSelection.laysTape.toggle()
+        }
+        return UIMenu(options: .displayInline, children: [textBoxAction, tapeAction])
     }
 
     /// Favorite colors as a row of swatches, or the highlighter's own colors while the marker
@@ -152,11 +171,7 @@ enum PencilToolPalette {
             ? favoriteColorsMenu(for: toolPicker, palette: highlighterPalette, title: "Highlighter Colors")
             : favoriteColorsMenu(for: toolPicker, palette: palette)
         let addColorMenus = addColorInUseMenus(for: toolPicker, palette: palette, highlighterPalette: highlighterPalette)
-        let textBoxAction = UIAction(title: "Text Box", subtitle: "Tap the page to type, or a box to edit it",
-                                     image: UIImage(systemName: PencilToolKind.text.symbolName), state: inkSelection.placesTextBoxes ? .on : .off) { _ in
-            inkSelection.placesTextBoxes.toggle()
-        }
-        let textMenus: [UIMenuElement] = offersTextBoxes ? [UIMenu(options: .displayInline, children: [textBoxAction])] : []
+        let pageToolMenus: [UIMenuElement] = offersTextBoxes ? [pageToolsMenu(inkSelection: inkSelection)] : []
         let fixedBarMenus: [UIMenuElement] = offersFixedBar ? [UIMenu(options: .displayInline, children: [fixedBarAction()])] : []
         return [colorsMenu] + addColorMenus + [UIMenu(options: .displayInline, children: [shapesAction]),
                 UIMenu(options: .displayInline, children: [
@@ -170,7 +185,7 @@ enum PencilToolPalette {
                     laserAction,
                     UIMenu(title: "Laser Type", subtitle: LaserPointerStyle.stored.title, image: UIImage(systemName: LaserPointerStyle.stored.symbolName),
                            options: .singleSelection, children: laserStyles),
-                ])] + textMenus + fixedBarMenus
+                ])] + pageToolMenus + fixedBarMenus
     }
 
     /// Shows Graphite's own bar above the page in place of this palette, on every canvas, as

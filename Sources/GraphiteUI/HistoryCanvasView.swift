@@ -67,13 +67,6 @@ class HistoryCanvasView: PKCanvasView {
     private let emptyInputView = UIView()
     override var inputView: UIView? { emptyInputView }
 
-    /// Whether the canvas or a view inside it, such as the lasso selection, is first responder.
-    var containsFirstResponder: Bool { Self.containsFirstResponder(in: self) }
-
-    private static func containsFirstResponder(in view: UIView) -> Bool {
-        view.isFirstResponder || view.subviews.contains { subview in containsFirstResponder(in: subview) }
-    }
-
     /// Ends what is under way on the canvas, before the undo history reads its drawing: a drag
     /// of the lasso's selection shows the drawing without the strokes it drags, which is not a
     /// drawing any step knows, and the step would fail and leave the history (HUNT-005).
@@ -91,15 +84,6 @@ class HistoryCanvasView: PKCanvasView {
         // PencilKit draws a drawing it is given anew: the page's ink stays shown meanwhile.
         coverUntilRendered()
         self.drawing = drawing
-    }
-
-    /// PencilKit keeps lasso-selected strokes in a view of their own, which would go on
-    /// showing them where they were when the drawing changes under it. Changing the tool
-    /// ends the selection.
-    private func endLassoSelection() {
-        guard let lassoTool = tool as? PKLassoTool else { return }
-        tool = PKInkingTool(.pen)
-        tool = lassoTool
     }
 
     /// Whether the canvas takes its tool from the floating palette.
@@ -120,6 +104,7 @@ class HistoryCanvasView: PKCanvasView {
     /// While the highlighter ignores tilt, the canvas draws with an invisible stand-in and shows the stroke itself (`EvenHighlighter`): PencilKit's
     /// live stroke follows the Pencil's tilt, and changed at the lift into the even one.
     func toolForDrawing(_ chosenTool: PKTool) -> PKTool {
+        if usesGraphiteTool, chosenTool is PKLassoTool { return Self.toolWhileGraphitesIsInUse }
         if let eraser = chosenTool as? PKEraserTool, eraser.eraserType != .vector, zoomScale > 0 {
             return PKEraserTool(eraser.eraserType, width: PixelEraserController.chosenWidth(of: eraser, barTool: fixedTool) * screenPointsPerDrawingPoint)
         }
@@ -234,7 +219,8 @@ class HistoryCanvasView: PKCanvasView {
             pointsWithLaser = newFixedTool.kind == .laser
             placesTextBoxes = newFixedTool.kind == .text
             marksText = newFixedTool.kind == .textHighlighter
-            // The lasso, the laser, the text tool and the text highlighter are Graphite's own;
+            laysTape = newFixedTool.kind == .tape
+            // The lasso, the laser, the text tool, the text highlighter and tape are Graphite's own;
             // PencilKit's tool stays what it was and draws nothing.
             if newFixedTool.kind.drawsInk { drawWith(newFixedTool.tool) } else if hasPixelEraser { pixelEraser.chosenWidth = nil }
             isRulerActive = newFixedTool.isRulerActive
@@ -270,6 +256,7 @@ class HistoryCanvasView: PKCanvasView {
         selectsInk = inkSelection.isOn
         pointsWithLaser = inkSelection.pointsWithLaser
         placesTextBoxes = inkSelection.placesTextBoxes
+        laysTape = inkSelection.laysTape
     }
 
     /// A tool was chosen in the palette this canvas follows: Graphite's tools are put away in
@@ -354,7 +341,11 @@ class HistoryCanvasView: PKCanvasView {
 
     /// Turns PencilKit's drawing off while one of Graphite's own tools has the canvas, and on again after.
     func applyDrawingEnabled() {
-        let usesGraphiteTool = isDrawingSuspended || selectsInk || pointsWithLaser || placesTextBoxes || marksText
+        if usesGraphiteTool {
+            if tool is PKLassoTool { tool = Self.toolWhileGraphitesIsInUse }
+        } else if chosenTool is PKLassoTool, !(tool is PKLassoTool) {
+            retakeChosenTool()
+        }
         let erasesWithGraphite = hasPixelEraser && pixelEraser.erases(whileAnotherToolIsInUse: usesGraphiteTool)
         isDrawingEnabled = !usesGraphiteTool && !erasesWithGraphite
     }
@@ -410,6 +401,11 @@ class HistoryCanvasView: PKCanvasView {
     /// Where the text highlighter is dragged, in the window; set by the owner of a PDF page's canvas.
     /// Without it the tool marks nothing.
     var textHighlighterDragged: ((TextHighlighterDrag) -> Void)?
+
+    /// The Tape tool on this canvas, made the first time it is chosen; `laysTape` turns it on (`PDFTapeInteraction`).
+    var tapeTool: TextHighlighterToolController?
+    /// A drag or a tap of the Tape tool, set by the owner of a PDF page's canvas. Without it the tool lays nothing.
+    var tapeDragged: ((TextHighlighterDrag) -> Void)?
 
     /// Scrolling and zooming move the lasso's selection with the drawing; its frame and a
     /// marked area are placed again, at the same size on screen.

@@ -28,9 +28,10 @@ extension PDFSession {
         page.annotations.first { annotation in PDFShape.isShape(annotation) && annotation.persistentName == name }
     }
 
-    /// Draws a shape on the page, as one step named after its kind ("Add Rectangle").
+    /// Draws a shape on the page, as one step named after its kind ("Add Rectangle"), or "Add Tape" for a strip of tape.
     func addShape(_ shape: PDFShape, on page: PDFPage) throws {
-        try transitionShape(from: nil, to: shape, on: historyPage(for: page), firstReference: nil, actionName: "Add \(shape.kind.title)")
+        try transitionShape(from: nil, to: shape, on: historyPage(for: page), firstReference: nil,
+                            actionName: "Add \(shape.isTape ? "Tape" : shape.kind.title)")
     }
 
     /// Puts `next` in the place of a shape on the page, or deletes it when `next` is nil, as

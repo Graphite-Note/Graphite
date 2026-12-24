@@ -2,11 +2,11 @@
  * File: MacPDFShapeTool.swift
  * ---------------------------
  * Layer: UI
- * Description: The Mac's Shapes tool in one PDF view: dragging draws the row's rectangle, oval, line or arrow; a click
+ * Description: The Mac's Shapes tool in one PDF view: dragging draws the row's rectangle, oval, line or arrow, or lays tape; a click
  *              selects a shape, which a drag moves, a handle reshapes, the row restyles, Arrange stacks and Delete removes.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 22/12/2026
  */
 
@@ -131,10 +131,10 @@ final class MacPDFShapeTool: NSObject {
             }
         case .moving(let annotation, let page, let shape, _):
             guard let changed, changed != shape else { return }
-            change(annotation, on: page, to: changed, actionName: "Move Shape")
+            change(annotation, on: page, to: changed, actionName: "Move \(shape.stepNoun)")
         case .reshaping(let annotation, let page, let shape, _):
             guard let changed, changed != shape, changed.hasVisibleSize else { return }
-            change(annotation, on: page, to: changed, actionName: "Resize Shape")
+            change(annotation, on: page, to: changed, actionName: "Resize \(shape.stepNoun)")
         }
     }
 
@@ -159,6 +159,12 @@ final class MacPDFShapeTool: NSObject {
         select(pressed.annotation, shape: shape, on: pressed.page)
         surface?.needsDisplay = true
         let menu = NSMenu()
+        if shape.isTape {
+            menu.addItem(MacPDFPageToolMenuItem(title: pressed.annotation.isUncoveredTape ? "Cover Tape" : "Uncover Tape") { [weak self] in
+                self?.session?.toggleTape(pressed.annotation, on: pressed.page)
+            })
+            menu.addItem(.separator())
+        }
         menu.addItem(MacPDFPageToolMenuItem(title: "Delete") { [weak self] in self?.deleteSelectedShape() })
         if let session {
             // The page's ink is arranged from the More menu and Tools › Arrange, not from its shapes' menus.
@@ -173,7 +179,7 @@ final class MacPDFShapeTool: NSObject {
     /// Gives the selected shape a look chosen in the row; its kind and place stay.
     func applyStyle(_ style: PDFMarkupShapeStyle) {
         guard let selected = selectedAnnotation(), let shape = PDFShape(annotation: selected.annotation) else { return }
-        change(selected.annotation, on: selected.page, to: style.restyling(shape), actionName: "Format Shape")
+        change(selected.annotation, on: selected.page, to: style.restyling(shape), actionName: "Format \(shape.stepNoun)")
     }
 
     /// Brings the selected shape forward or sends it back among its page's objects.
@@ -195,7 +201,8 @@ final class MacPDFShapeTool: NSObject {
     private func deleteSelectedShape() {
         guard let selected = selectedAnnotation() else { return }
         selection = nil
-        perform { try session?.changeShape(selected.annotation, on: selected.page, to: nil, actionName: "Delete Shape") }
+        let noun = PDFShape.isTape(selected.annotation) ? "Tape" : "Shape"
+        perform { try session?.changeShape(selected.annotation, on: selected.page, to: nil, actionName: "Delete \(noun)") }
         surface?.needsDisplay = true
     }
 
@@ -217,7 +224,7 @@ final class MacPDFShapeTool: NSObject {
 
     private func select(_ annotation: PDFAnnotation, shape: PDFShape, on page: PDFPage) {
         selection = (page, annotation.persistentName, annotation.persistentName == nil ? annotation : nil)
-        toolbar?.showShapeStyle(PDFMarkupShapeStyle(shape: shape))
+        if let toolbar { toolbar.showShapeStyle(toolbar.shapeStyle.following(shape)) }
     }
 
     private func pressedShape(at viewPoint: CGPoint) -> (annotation: PDFAnnotation, page: PDFPage, pagePoint: CGPoint)? {

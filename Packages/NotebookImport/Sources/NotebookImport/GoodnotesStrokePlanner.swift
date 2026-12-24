@@ -1,14 +1,32 @@
+/**
+ * File: GoodnotesStrokePlanner.swift
+ * ----------------------------------
+ * Layer: Planning
+ * Description: Plans one Goodnotes stroke as an editable shape or as sampled ink.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import CoreGraphics
 import Foundation
 
-/// Samples one Goodnotes stroke into the strokes Graphite writes: one per subpath, in page points, the lasso offset
-/// applied. Ball pen and highlighter keep one width; the fountain and brush pens take the width stored at each
-/// center-line point and keep Goodnotes' outline for the PDF appearance; the pencil keeps the Pencil's force, azimuth
-/// and altitude. Shapes, tape and the older varying-width ink are counted in the report instead (design steps 4 and
-/// later).
+/// Plans one Goodnotes stroke: an editable shape where it was drawn as one that Graphite has (`GoodnotesShapePlanner`),
+/// or the strokes Graphite writes, one per subpath, in page points, the lasso offset applied. Ball pen and highlighter
+/// keep one width; the fountain and brush pens take the width stored at each center-line point and keep Goodnotes'
+/// outline for the PDF appearance; the older varying-width ink is measured from its outline (`OutlineCenterLine`); the
+/// pencil keeps the Pencil's force, azimuth and altitude. Any other shape is ink along its outline, and tape that is not
+/// one straight strip (`GoodnotesTapePlanner`) is counted in the report instead.
 enum GoodnotesStrokePlanner {
     /// How far a sampled piece may depart from the curve, in points.
     static let flatteningToleranceInPoints = 0.1
+
+    enum Content: Equatable {
+        case shape(ImportedShape)
+        /// As sampled, points of a damaged document far outside the page included (`ImportReportTally.usableStrokes`). Empty for
+        /// a stroke that is left out and counted.
+        case ink([ImportedStroke])
+    }
 
     private struct PageTransform {
         let offset: CGVector
@@ -20,17 +38,34 @@ enum GoodnotesStrokePlanner {
         func length(_ unitLength: Double) -> Double { unitLength * GoodnotesPagePlanner.pointsPerUnit }
     }
 
-    static func strokes(for stroke: GoodnotesStroke, tally: inout ImportReportTally) -> [ImportedStroke] {
-        if let shape = stroke.shape {
-            guard let geometry = shape.geometry, let width = shape.width ?? pathWidth(stroke.path) else {
-                tally.count(.element(.shape))
-                return []
-            }
-            tally.count(.shapeAsInk)
+    static func content(of stroke: GoodnotesStroke, tally: inout ImportReportTally) -> Content {
+        if let shape = stroke.shape { return shapeContent(shape, of: stroke, tally: &tally) }
+        return .ink(strokes(for: stroke, tally: &tally))
+    }
+
+    private static func shapeContent(_ shape: GoodnotesShape, of stroke: GoodnotesStroke, tally: inout ImportReportTally) -> Content {
+        let width = unitWidth(of: shape, path: stroke.path)
+        let isDashed = if case .constantWidth(let path) = stroke.path { !path.dashPattern.isEmpty } else { false }
+        switch GoodnotesShapePlanner.outline(shape, unitWidth: width, of: stroke) {
+        case .editable(let editableShape):
+            if isDashed, editableShape.dashLengths.isEmpty { tally.count(.dashes) }
+            return .shape(editableShape)
+        case .ink(let reason):
+            guard let geometry = shape.geometry, let width else { return .ink([]) }
+            tally.count(.shapeAsInk(reason))
             if stroke.isHighlighter { tally.count(.highlighter) }
-            if case .constantWidth(let path) = stroke.path, !path.dashPattern.isEmpty { tally.count(.dashes) }
-            return [shapeStroke(geometry, width: width, stroke: stroke)]
+            if isDashed { tally.count(.dashes) }
+            return .ink([shapeStroke(geometry, width: width, stroke: stroke)])
+        case .notDrawable:
+            tally.count(.element(.shape))
+            return .ink([])
         }
+    }
+
+    /// The shape's own width, or the one width its path stores.
+    static func unitWidth(of shape: GoodnotesShape, path: GoodnotesStrokePath) -> Double? { shape.width ?? pathWidth(path) }
+
+    private static func strokes(for stroke: GoodnotesStroke, tally: inout ImportReportTally) -> [ImportedStroke] {
         if stroke.isTape {
             tally.count(.tape)
             return []
@@ -43,13 +78,11 @@ enum GoodnotesStrokePlanner {
             return constantWidthStrokes(path, ink: stroke.isHighlighter ? .highlighter : .monoline, color: stroke.color, transform: transform)
         case .varyingWidth(let path):
             guard let centerLine = path.centerLine else {
-                tally.count(.olderVaryingWidthInk)
-                return []
+                return tracedStrokes(path.outline, color: stroke.color, transform: transform, tally: &tally)
             }
             return [varyingWidthStroke(centerLine, outline: path.outline, color: stroke.color, transform: transform)]
-        case .olderVaryingWidth:
-            tally.count(.olderVaryingWidthInk)
-            return []
+        case .olderVaryingWidth(let path):
+            return tracedStrokes(path.outline, color: stroke.color, transform: transform, tally: &tally)
         case .pencil(let path):
             tally.count(.pencil)
             return pencilStrokes(path, color: stroke.color, transform: transform)
@@ -97,6 +130,18 @@ enum GoodnotesStrokePlanner {
         }
         return ImportedStroke(ink: .fountainPen, color: color, samples: samples,
                               outline: GoodnotesOutlineFlattening.subpaths(outline, transform: transform.point, length: transform.length))
+    }
+
+    /// Ink whose center line cannot be read, traced from its outline; left out and counted when that is not a pen's.
+    private static func tracedStrokes(_ outline: [[GoodnotesOutlineCommand]], color: NotebookImportColor, transform: PageTransform,
+                                      tally: inout ImportReportTally) -> [ImportedStroke] {
+        let polygons = GoodnotesOutlineFlattening.subpaths(outline, transform: transform.point, length: transform.length)
+        guard let strokes = OutlineCenterLine.strokes(outlining: polygons, color: color) else {
+            tally.count(.olderVaryingWidthInkLeftOut)
+            return []
+        }
+        tally.count(.olderVaryingWidthInkTraced)
+        return strokes
     }
 
     private static func pencilStrokes(_ path: GoodnotesPencilPath, color: NotebookImportColor, transform: PageTransform) -> [ImportedStroke] {

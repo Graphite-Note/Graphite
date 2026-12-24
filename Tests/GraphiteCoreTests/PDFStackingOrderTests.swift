@@ -5,8 +5,8 @@
  * Description: The stacking order rules of a PDF page's objects and ink, with plain values.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 import XCTest
 @testable import GraphiteCore
@@ -107,6 +107,14 @@ final class PDFStackingOrderTests: XCTestCase {
         XCTAssertEqual(order.inkPosition, 3)
         XCTAssertEqual(order.annotationIndicesOverInk, [3, 4, 6])
         XCTAssertEqual(PDFStackingOrder(entries: [textBox("T"), picture("P")]).annotationIndicesOverInk, [], "A picture on top is under the first stroke.")
+    }
+
+    func testOnAPageWithoutInkTheFirstStrokeGoesUnderTapeOnTopOfThePage() {
+        let tape = PDFStackingEntry.object(.tape, name: "Tape")
+        XCTAssertEqual(PDFStackingOrder(entries: [picture("P"), tape]).annotationIndicesOverInk, [1], "Tape goes on hiding what is written under it.")
+        XCTAssertEqual(PDFStackingOrder(entries: [shape("S"), textBox("T"), tape, textBox("T2")]).annotationIndicesOverInk, [1, 2, 3])
+        XCTAssertEqual(PDFStackingOrder(entries: [tape, shape("S")]).annotationIndicesOverInk, [], "An ordinary shape on top is under the first stroke.")
+        XCTAssertEqual(PDFStackingOrder(entries: [tape, .ink]).annotationIndicesOverInk, [], "Tape sent under the ink stays there.")
     }
 
     func testANewPictureGoesRightUnderTheInk() {

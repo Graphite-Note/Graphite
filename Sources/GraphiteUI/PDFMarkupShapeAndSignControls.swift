@@ -2,12 +2,12 @@
  * File: PDFMarkupShapeAndSignControls.swift
  * -----------------------------------------
  * Layer: UI
- * Description: The Mac markup row's Shapes choices (rectangle, oval, line, arrow, border colour, fill and width, laid
+ * Description: The Mac markup row's Shapes choices (rectangle, oval, line, arrow, tape, border colour, fill and width, laid
  *              out or folded into menus) and its Sign menu of the device's signatures, with Create Signature.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -28,8 +28,8 @@ extension PDFShapeKind {
     }
 }
 
-/// The Shapes tool's choices: the four shapes, then the border colours, the fills and the
-/// line widths, as buttons in a wide row and one menu each in a narrow one. A choice is for
+/// The Shapes tool's choices: the four shapes and tape, then the border colours, the fills and the
+/// line widths, as buttons in a wide row and one menu each in a narrow one. Tape has a colour alone. A choice is for
 /// the selected shape and the next one (`PDFMarkupToolbar.chooseShapeStyle`).
 struct PDFMarkupShapeOptions: View {
     let toolbar: PDFMarkupToolbar
@@ -66,29 +66,87 @@ struct PDFMarkupShapeOptions: View {
         HStack(spacing: PDFMarkupRowMetrics.itemSpacing) {
             if isFolded {
                 kindMenu(style)
-                borderMenu(style)
-                fillMenu(style)
-                widthMenu(style)
+                if style.isTape {
+                    tapeColorMenu(style)
+                } else {
+                    borderMenu(style)
+                    fillMenu(style)
+                    widthMenu(style)
+                }
             } else {
-                ForEach(PDFShapeKind.allCases) { kind in kindButton(kind, isInUse: style.kind == kind) }
+                ForEach(PDFShapeKind.allCases) { kind in kindButton(kind, isInUse: !style.isTape && style.kind == kind) }
+                tapeButton(isInUse: style.isTape)
                 divider
-                ForEach(colors(including: style.borderColor), id: \.name) { choice in
-                    colorButton(label: "Border \(choice.name)", color: choice.color, isInUse: style.borderColor == choice.color) { changed in
-                        changed.borderColor = choice.color
-                    }
-                }
-                divider
-                noFillButton(isInUse: style.fillColor == nil)
-                ForEach(colors(including: style.fillColor), id: \.name) { choice in
-                    colorButton(label: "Fill \(choice.name)", color: choice.color, isInUse: style.fillColor == choice.color, isFill: true) { changed in
-                        changed.fillColor = choice.color
-                    }
-                }
-                otherColorMenu(style)
-                divider
-                ForEach(PDFMarkupInkWidth.allCases) { width in widthButton(width, isInUse: style.width == width) }
+                if style.isTape { tapeColorButtons(style) } else { shapeLookButtons(style) }
             }
         }
+    }
+
+    /// The border colours, the fills and the widths of a shape.
+    @ViewBuilder private func shapeLookButtons(_ style: PDFMarkupShapeStyle) -> some View {
+        ForEach(colors(including: style.borderColor), id: \.name) { choice in
+            colorButton(label: "Border \(choice.name)", color: choice.color, isInUse: style.borderColor == choice.color) { changed in
+                changed.borderColor = choice.color
+            }
+        }
+        divider
+        noFillButton(isInUse: style.fillColor == nil)
+        ForEach(colors(including: style.fillColor), id: \.name) { choice in
+            colorButton(label: "Fill \(choice.name)", color: choice.color, isInUse: style.fillColor == choice.color, isFill: true) { changed in
+                changed.fillColor = choice.color
+            }
+        }
+        otherColorMenu(style)
+        divider
+        ForEach(PDFMarkupInkWidth.allCases) { width in widthButton(width, isInUse: style.width == width) }
+    }
+
+    // MARK: Tape
+
+    static let tapeSymbolName = "rectangle.fill"
+
+    private func tapeButton(isInUse: Bool) -> some View {
+        Button { choose { changed in changed.isTape = true } } label: {
+            Image(systemName: Self.tapeSymbolName)
+                .frame(width: PDFMarkupRowMetrics.toolSide, height: PDFMarkupRowMetrics.toolSide)
+                .background(PDFMarkupRowMetrics.chosenBackground(isInUse))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help("Tape: hides what is under it until it is clicked")
+        .accessibilityLabel("Tape")
+        .accessibilityAddTraits(isInUse ? .isSelected : [])
+    }
+
+    @ViewBuilder private func tapeColorButtons(_ style: PDFMarkupShapeStyle) -> some View {
+        ForEach(PDFTapeColorChoice.choices(storedPalette: storedColorPalette, including: style.tapeColor), id: \.name) { choice in
+            colorButton(label: "Tape \(choice.name)", color: choice.color, isInUse: style.tapeColor == choice.color, isFill: true) { changed in
+                changed.tapeColor = choice.color
+            }
+        }
+        Button { openColorPanel(with: style.tapeColor) { changed, color in changed.tapeColor = color } } label: {
+            Image(systemName: "paintpalette")
+                .frame(width: PDFMarkupRowMetrics.toolSide, height: PDFMarkupRowMetrics.toolSide)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help("Other Color")
+        .accessibilityLabel("Other Color")
+    }
+
+    private func tapeColorMenu(_ style: PDFMarkupShapeStyle) -> some View {
+        Menu {
+            ForEach(PDFTapeColorChoice.choices(storedPalette: storedColorPalette, including: style.tapeColor), id: \.name) { choice in
+                Button(choice.name) { choose { changed in changed.tapeColor = choice.color } }
+            }
+            Button("Other Color…") { openColorPanel(with: style.tapeColor) { changed, color in changed.tapeColor = color } }
+        } label: {
+            Image(nsImage: PDFMarkupRowImages.swatch(style.tapeColor))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Tape Color")
+        .accessibilityLabel("Tape Color")
     }
 
     /// The colour panel for the border or the fill, one button for both to keep the row short.
@@ -112,7 +170,7 @@ struct PDFMarkupShapeOptions: View {
     }
 
     private func kindButton(_ kind: PDFShapeKind, isInUse: Bool) -> some View {
-        Button { choose { changed in changed.kind = kind } } label: {
+        Button { choose { changed in (changed.kind, changed.isTape) = (kind, false) } } label: {
             Image(systemName: kind.symbolName)
                 .frame(width: PDFMarkupRowMetrics.toolSide, height: PDFMarkupRowMetrics.toolSide)
                 .background(PDFMarkupRowMetrics.chosenBackground(isInUse))
@@ -168,10 +226,11 @@ struct PDFMarkupShapeOptions: View {
     private func kindMenu(_ style: PDFMarkupShapeStyle) -> some View {
         Menu {
             ForEach(PDFShapeKind.allCases) { kind in
-                Button(kind.title, systemImage: kind.symbolName) { choose { changed in changed.kind = kind } }
+                Button(kind.title, systemImage: kind.symbolName) { choose { changed in (changed.kind, changed.isTape) = (kind, false) } }
             }
+            Button("Tape", systemImage: Self.tapeSymbolName) { choose { changed in changed.isTape = true } }
         } label: {
-            Image(systemName: style.kind.symbolName)
+            Image(systemName: style.isTape ? Self.tapeSymbolName : style.kind.symbolName)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()

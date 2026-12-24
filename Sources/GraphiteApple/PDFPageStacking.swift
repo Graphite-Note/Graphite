@@ -7,8 +7,8 @@
  *              strokes and pictures go.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 import Foundation
 import PDFKit
@@ -42,7 +42,7 @@ extension PDFPageManager {
         }
         if isPicture(annotation) { return .object(.picture, name: annotation.persistentName) }
         if annotation.type == PDFTextBox.annotationTypeName { return .object(.textBox, name: annotation.persistentName) }
-        if PDFShape.isShape(annotation) { return .object(.shape, name: annotation.persistentName) }
+        if PDFShape.isShape(annotation) { return .object(PDFShape.isTape(annotation) ? .tape : .shape, name: annotation.persistentName) }
         return .fixed
     }
 

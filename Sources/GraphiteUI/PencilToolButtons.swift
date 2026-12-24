@@ -158,6 +158,7 @@ struct PencilToolGlyph: View {
         case laser
         case text
         case textHighlighter
+        case tape
 
         /// The glyph of a tool other than an ink.
         init(kind: PencilToolKind) {
@@ -167,6 +168,7 @@ struct PencilToolGlyph: View {
             case .laser: self = .laser
             case .text: self = .text
             case .textHighlighter: self = .textHighlighter
+            case .tape: self = .tape
             }
         }
     }
@@ -186,6 +188,7 @@ struct PencilToolGlyph: View {
         case .laser: PencilToolKind.laser.symbolName
         case .text: PencilToolKind.text.symbolName
         case .textHighlighter: PencilToolKind.textHighlighter.symbolName
+        case .tape: PencilToolKind.tape.symbolName
         }
     }
 

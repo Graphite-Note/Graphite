@@ -1,3 +1,13 @@
+/**
+ * File: PDFPageLassoTextBoxes.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: Text boxes as the lasso takes them on an iPad PDF page, and the objects over the ink in a picture of an area.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 #if canImport(UIKit)
 import UIKit
 import PDFKit
@@ -87,8 +97,8 @@ extension PDFPageCanvasView {
             switch object {
             case .textBox(let box):
                 PDFTextBoxLayout(box: box).draw(inPageContext: context)
-            case .annotation(let annotation, _, _):
-                if PDFPicture.drawShown(annotation, inPageCoordinates: context) { continue }
+            case .annotation(let annotation, _, _, _):
+                if PDFPicture.drawShown(annotation, inPageCoordinates: context) || PDFUncoveredTape.draw(annotation, inPageCoordinates: context) { continue }
                 context.saveGState()
                 context.translateBy(x: cropBox.minX, y: cropBox.minY)
                 annotation.drawAsShown(with: .cropBox, in: context)
