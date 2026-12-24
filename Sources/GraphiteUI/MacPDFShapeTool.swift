@@ -6,7 +6,7 @@
  *              selects a shape, which a drag moves, a handle reshapes, the row restyles, Arrange stacks and Delete removes.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 24/12/2026
  */
 
@@ -125,10 +125,7 @@ final class MacPDFShapeTool: NSObject {
         switch drag {
         case .drawing(let page, _):
             guard let changed, changed.hasVisibleSize else { return }
-            perform {
-                try session?.addShape(changed, on: page)
-                selection = (page, changed.name, nil)
-            }
+            add(changed, on: page)
         case .moving(let annotation, let page, let shape, _):
             guard let changed, changed != shape else { return }
             change(annotation, on: page, to: changed, actionName: "Move \(shape.stepNoun)")
@@ -208,9 +205,16 @@ final class MacPDFShapeTool: NSObject {
 
     // MARK: Shapes
 
-    private func change(_ annotation: PDFAnnotation, on page: PDFPage, to shape: PDFShape, actionName: String) {
+    private func add(_ shape: PDFShape, on page: PDFPage) {
         perform {
-            try session?.changeShape(annotation, on: page, to: shape, actionName: actionName)
+            try session?.addShape(shape, on: page)
+            selection = (page, shape.name, nil)
+        }
+    }
+
+    private func change(_ annotation: PDFAnnotation, on page: PDFPage, to shape: PDFShape, actionName: String, joining run: PDFHistoryStepRun? = nil) {
+        perform {
+            try session?.changeShape(annotation, on: page, to: shape, actionName: actionName, joining: run)
             // A shape without a name that had this look already stays as it is, and selected as it was.
             guard session?.shapeAnnotation(named: shape.name, on: pageNow(for: page)) != nil else { return }
             selection = (page, shape.name, nil)
@@ -322,6 +326,36 @@ final class MacPDFShapeTool: NSObject {
             NSColor.controlAccentColor.setStroke()
             handle.stroke()
         }
+    }
+}
+
+extension MacPDFShapeTool: MacPDFObjectTool {
+    var chosenObject: MacPDFPageObject? {
+        selectedAnnotation().map { annotation, page in MacPDFPageObject(kind: .shape, annotation: annotation, page: page) }
+    }
+
+    func choose(_ object: MacPDFPageObject) {
+        guard let annotation = object.annotation, let shape = PDFShape(annotation: annotation) else { return }
+        select(annotation, shape: shape, on: object.page)
+    }
+
+    func letGoOfChosenObject() { selection = nil }
+
+    func moveChosenObject(by delta: CGVector, joining run: PDFHistoryStepRun) {
+        guard let selected = selectedAnnotation(), let shape = PDFShape(annotation: selected.annotation) else { return }
+        let moved = shape.moved(by: delta, keepingMiddleIn: selected.page.bounds(for: .cropBox))
+        guard PDFObjectArrow.isMove(from: shape.start, to: moved.start) else { return }
+        change(selected.annotation, on: selected.page, to: moved, actionName: "Move \(shape.stepNoun)", joining: run)
+    }
+
+    func deleteChosenObject() { deleteSelectedShape() }
+
+    func placeObjectInMiddleOfPage() {
+        guard let session, let middle = pdfView?.visiblePageCenter(), let page = session.document.page(at: middle.pageIndex) else { return }
+        let style = toolbar?.shapeStyle ?? .default
+        let ends = PDFNewShapePlace.ends(around: middle.center, isLevel: style.isTape || style.kind.isSegment, cropBox: page.bounds(for: .cropBox),
+                                         quarterTurnsClockwise: page.rotation / 90)
+        add(style.shape(from: ends.start, to: ends.end), on: page)
     }
 }
 #endif

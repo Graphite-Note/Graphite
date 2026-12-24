@@ -7,8 +7,8 @@
  *              selected, for the row and the menu bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -32,6 +32,8 @@ final class PDFMarkupToolbar {
     private(set) var shapeStyle = PDFMarkupShapeStyle.default
     /// Whether the sheet to draw a new signature is open.
     var isCreatingSignature = false
+    /// Whether the panel of Add Image… is open.
+    var isChoosingPicture = false
     /// The signature chosen in the Sign menu, until the PDF view places it (`takeSignatureToPlace`).
     @ObservationIgnored private var signatureToPlace: PDFSavedSignature?
     /// Set by the PDF view's page tools: places a signature chosen while they already exist.

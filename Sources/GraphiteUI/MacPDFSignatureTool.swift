@@ -6,8 +6,8 @@
  *              view, and moves, resizes by its corners and deletes a placed signature, each one step of the history.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -34,6 +34,17 @@ final class MacPDFSignatureTool: NSObject {
     private var pressMovement = MacPDFPressMovement(start: .zero)
     /// The wall clock, for the date the strokes of a new placement share.
     private let currentDate: () -> Date
+    /// The device's signatures, the newest of which Return places; nil where none can be kept.
+    var savedSignatures: PDFSignatureStore?
+    /// The pane's markup row, whose sheet draws the first signature.
+    weak var toolbar: PDFMarkupToolbar?
+    /// The dates of the signatures placed since the PDF was opened: one of a single stroke looks as handwriting does.
+    private var placedDates: [Date] = []
+    /// The arrow keys' moves of the selected signature under way: the page's drawing and the signature's frame before the
+    /// first of them, which each is made from, so that many small moves add no rounding; and the ink as the last left it.
+    private var arrowMoves: (run: PDFHistoryStepRun, drawingBefore: PKDrawing, frameBefore: CGRect, ink: PDFPointerPageInk)?
+    /// Whether an arrow key's move is being written, which knows the signature's new place without reading the ink again.
+    private var isWritingArrowMove = false
 
     /// How near a corner a press must be to take it, and how near ink to select it, in points of the screen.
     private static let reachPoints: CGFloat = 6
@@ -57,6 +68,7 @@ final class MacPDFSignatureTool: NSObject {
     func toolWasPutDown() {
         selection = nil
         drag = nil
+        arrowMoves = nil
     }
 
     /// The frame of the selected signature in the page's drawing space, for tests and the overlay.
@@ -82,6 +94,7 @@ final class MacPDFSignatureTool: NSObject {
             let ink = try session.pointerInk(on: page, cached: nil)
             let strokes = PDFSignatureInk.strokes(of: drawing, filling: frame, creationDate: creationDate)
             _ = try session.replacePointerInk(ink, with: PKDrawing(strokes: ink.drawing.strokes + strokes), on: page, actionName: "Add Signature")
+            placedDates.append(creationDate)
             select(on: page, creationDate: creationDate)
         } catch {
             session.reportFailedChange(error)
@@ -258,7 +271,7 @@ final class MacPDFSignatureTool: NSObject {
 
     /// The page may have been replaced by another device's version of it (`PDFSession.takePagesChanged`): a change made to
     /// the page as it was would write its former ink over what the other device wrote.
-    func pagesDidChange() { historyDidStep() }
+    func pagesDidChange() { if !isWritingArrowMove { historyDidStep() } }
 
     /// Finds the selected signature where its page has it now; nothing is selected once it is gone.
     private func readSelectionAgain() {
@@ -296,6 +309,61 @@ final class MacPDFSignatureTool: NSObject {
             NSColor.controlAccentColor.setStroke()
             handle.stroke()
         }
+    }
+}
+
+extension MacPDFSignatureTool: MacPDFObjectTool {
+    /// The dates known to be signatures' without looking at their strokes: those placed here, and the selected one's.
+    var knownDates: [Date] { placedDates + (selection.map { selected in [selected.creationDate] } ?? []) }
+
+    var chosenObject: MacPDFPageObject? {
+        guard let selection, let coordinates = coordinates(of: selection.page) else { return nil }
+        return MacPDFPageObject(signatureCreatedAt: selection.creationDate, bounds: PDFSignatureInk.pageRectangle(of: selection.frame, in: coordinates),
+                                page: selection.page)
+    }
+
+    func choose(_ object: MacPDFPageObject) {
+        switch object.reference {
+        case .ink(let creationDate): select(on: object.page, creationDate: creationDate)
+        case .annotation: return
+        }
+    }
+
+    func letGoOfChosenObject() { selection = nil }
+
+    func moveChosenObject(by delta: CGVector, joining run: PDFHistoryStepRun) {
+        guard let session, let selection, let page = session.pageNow(for: selection.page), let coordinates = coordinates(of: page) else { return }
+        do {
+            let ink = try session.pointerInk(on: page, cached: arrowMoves?.run === run ? arrowMoves?.ink : nil)
+            let before: (drawing: PKDrawing, frame: CGRect)
+            if let arrowMoves, arrowMoves.run === run {
+                before = (arrowMoves.drawingBefore, arrowMoves.frameBefore)
+            } else {
+                guard let frame = PDFSignatureInk.frame(ofStrokesCreatedAt: selection.creationDate, in: ink.drawing) else { return self.selection = nil }
+                before = (ink.drawing, frame)
+            }
+            let origin = coordinates.pdfPoint(fromOverlay: selection.frame.origin)
+            let target = coordinates.overlayPoint(fromPDF: CGPoint(x: origin.x + delta.dx, y: origin.y + delta.dy))
+            let frame = Self.moved(selection.frame, by: CGVector(dx: target.x - selection.frame.minX, dy: target.y - selection.frame.minY),
+                                   keepingMiddleOnPageOf: coordinates.overlaySize)
+            guard PDFObjectArrow.isMove(from: selection.frame.origin, to: frame.origin) else { return }
+            let drawing = PDFSignatureInk.drawing(before.drawing, movingStrokesCreatedAt: selection.creationDate, from: before.frame, to: frame)
+            isWritingArrowMove = true
+            defer { isWritingArrowMove = false }
+            let moved = try session.replacePointerInk(ink, with: drawing, on: page, actionName: "Move Signature", joining: run)
+            arrowMoves = (run, before.drawing, before.frame, moved)
+            self.selection = (page, selection.creationDate, frame)
+        } catch {
+            session.reportFailedChange(error)
+        }
+    }
+
+    func deleteChosenObject() { deleteSelection() }
+
+    /// Places the signature drawn last; with none kept, opens the row's sheet to draw one, which then places it.
+    func placeObjectInMiddleOfPage() {
+        savedSignatures?.loadIfNeeded()
+        if let signature = savedSignatures?.signatures.last { place(signature) } else { toolbar?.isCreatingSignature = true }
     }
 }
 #endif

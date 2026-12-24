@@ -6,7 +6,7 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.68
+ * Version: 0.69
  * Date: 24/12/2026
  */
 
@@ -252,6 +252,7 @@ struct GraphitePDFView: NSViewRepresentable {
             markupInteraction.input = input
             markupInteraction.linkActions = linkActions
             markupInteraction.stickers = context.environment.stickers
+            markupInteraction.savedSignatures = context.environment.pdfSignatureStore
             (view as? GraphiteMacPDFView)?.pictureDrops?.sectionLinks = linkActions?.sectionLinks
             context.coordinator.linkClicks?.sectionLinks = linkActions?.sectionLinks
             if markupInteraction.toolbar !== context.environment.pdfMarkupToolbar { markupInteraction.toolbar = context.environment.pdfMarkupToolbar }

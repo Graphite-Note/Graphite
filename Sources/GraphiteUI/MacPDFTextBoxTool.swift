@@ -7,8 +7,8 @@
  *              PDF's history, through the session's text box model the iPad uses.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -38,11 +38,6 @@ final class MacPDFTextBoxTool: NSObject {
     private static let handleSidePoints: CGFloat = 7
     /// A drag that ends less than this from where it began, in points of the page, put the box back.
     private static let shortestMovePoints: CGFloat = 1
-    /// A move shorter than this is a rounding of the numbers, not a move.
-    private static let smallestMovePoints: CGFloat = 0.001
-    /// How far an arrow key moves the selected box, in points of the page; with Shift, the larger step.
-    private static let arrowStepPoints: CGFloat = 1
-    private static let shiftArrowStepPoints: CGFloat = 10
 
     /// Where the look of the last box formatted is kept for the next new box.
     private let preferences: UserDefaults
@@ -152,8 +147,8 @@ final class MacPDFTextBoxTool: NSObject {
 
     // MARK: Keyboard and menu
 
-    /// Delete removes the selected box, Return types in it, Escape lets it go, ⌘D duplicates
-    /// it and the arrow keys move it, a point at a time or ten with Shift.
+    /// Delete removes the selected box, Escape lets it go and ⌘D duplicates it. Tab, Return and the arrow keys are every
+    /// object tool's alike (`MacPDFObjectKeyboard`).
     func handleKeyDown(_ event: NSEvent) -> Bool {
         let modifiers = event.heldModifierKeys
         // A Russian or Greek layout types the Latin D only with ⌘.
@@ -162,14 +157,10 @@ final class MacPDFTextBoxTool: NSObject {
         switch Int(key.value) {
         case NSBackspaceCharacter, NSDeleteCharacter, NSDeleteFunctionKey:
             perform { try session.deleteSelectedTextBox() }
-        case NSCarriageReturnCharacter, NSEnterCharacter:
-            if let selected = selectedBox() { beginEditing(selected.box, on: selected.page, caretAt: nil) }
         case Self.escapeCharacter:
             deselect()
         case Int(("d" as Unicode.Scalar).value) where modifiers == .command:
             perform { try session.duplicateSelectedTextBox() }
-        case NSLeftArrowFunctionKey, NSRightArrowFunctionKey, NSUpArrowFunctionKey, NSDownArrowFunctionKey:
-            nudgeSelectedBox(arrowKey: Int(key.value), isLargeStep: modifiers.contains(.shift))
         default:
             return false
         }
@@ -178,26 +169,6 @@ final class MacPDFTextBoxTool: NSObject {
     }
 
     private static let escapeCharacter = 0x1B
-
-    private func nudgeSelectedBox(arrowKey: Int, isLargeStep: Bool) {
-        guard let pdfView, let selected = selectedBox() else { return }
-        let step = isLargeStep ? Self.shiftArrowStepPoints : Self.arrowStepPoints
-        // Left, right, up and down as the page is shown, which a turned page turns back.
-        let shown: CGVector = switch arrowKey {
-        case NSLeftArrowFunctionKey: CGVector(dx: -step, dy: 0)
-        case NSRightArrowFunctionKey: CGVector(dx: step, dy: 0)
-        case NSUpArrowFunctionKey: CGVector(dx: 0, dy: step)
-        default: CGVector(dx: 0, dy: -step)
-        }
-        let middle = pdfView.convert(selected.box.middle, from: selected.page)
-        let shiftedMiddle = pdfView.convert(CGPoint(x: middle.x + shown.dx * pdfView.scaleFactor, y: middle.y + shown.dy * pdfView.scaleFactor),
-                                            to: selected.page)
-        let delta = CGVector(dx: shiftedMiddle.x - selected.box.middle.x, dy: shiftedMiddle.y - selected.box.middle.y)
-        // At the page's edge the box stays, by a rounding: no step of the history for that.
-        let moved = PDFTextBoxPointerDrag.moved(selected.box, by: delta, keepingMiddleIn: selected.page.bounds(for: .cropBox))
-        guard hypot(moved.origin.x - selected.box.origin.x, moved.origin.y - selected.box.origin.y) > Self.smallestMovePoints else { return }
-        changeSelectedBox(actionName: "Move Text Box") { box in box = moved }
-    }
 
     /// A box's right-click menu: Edit Text, Duplicate, Delete and Arrange.
     func menu(atViewPoint viewPoint: CGPoint) -> NSMenu? {
@@ -239,21 +210,10 @@ final class MacPDFTextBoxTool: NSObject {
     /// The handle of the selected box under a point of the PDF view.
     private func handle(at viewPoint: CGPoint) -> PDFTextBoxEdge? {
         guard editor == nil, let pdfView, let selected = selectedBox() else { return nil }
-        let handles = Self.handleCenters(of: MacPDFTextBoxGeometry(box: selected.box, page: selected.page, pdfView: pdfView))
+        let handles = MacPDFTextBoxGeometry(box: selected.box, page: selected.page, pdfView: pdfView).handleCenters
         if hypot(viewPoint.x - handles.leading.x, viewPoint.y - handles.leading.y) <= Self.handleReachPoints { return .leading }
         if hypot(viewPoint.x - handles.trailing.x, viewPoint.y - handles.trailing.y) <= Self.handleReachPoints { return .trailing }
         return nil
-    }
-
-    /// The middles of the box's sides along its text, turned with it, in the PDF view's coordinates.
-    private static func handleCenters(of geometry: MacPDFTextBoxGeometry) -> (leading: CGPoint, trailing: CGPoint) {
-        let frame = geometry.unrotatedFrame
-        let middle = CGPoint(x: frame.midX, y: frame.midY)
-        // The view's coordinates rise upward, so a clockwise turn on screen is a negative angle in them.
-        let angle = -geometry.clockwiseRotation
-        let halfWidth = frame.width / 2
-        let along = CGVector(dx: cos(angle) * halfWidth, dy: sin(angle) * halfWidth)
-        return (CGPoint(x: middle.x - along.dx, y: middle.y - along.dy), CGPoint(x: middle.x + along.dx, y: middle.y + along.dy))
     }
 
     private func takeFormatting() {
@@ -274,13 +234,17 @@ final class MacPDFTextBoxTool: NSObject {
     /// A box where the page was clicked, with the look last given to a box, typed in at once.
     private func placeNewBox(at viewPoint: CGPoint) {
         guard let pdfView, let page = pdfView.page(for: viewPoint, nearest: false), session.document.index(for: page) != NSNotFound else { return }
+        placeNewBox(on: page) { defaults in session.newTextBox(at: pdfView.convert(viewPoint, to: page), on: page, style: defaults) }
+    }
+
+    private func placeNewBox(on page: PDFPage, _ makeBox: (PDFTextBoxDefaults) -> PDFTextBox) {
         let defaults = PDFTextBoxDefaults.stored(in: preferences)
-        let newBox = session.newTextBox(at: pdfView.convert(viewPoint, to: page), on: page, style: defaults)
+        let newBox = makeBox(defaults)
         beginEditing(newBox, isNew: true, on: page, caretAt: nil, typingLooks: defaults.attributes)
     }
 
-    private func changeSelectedBox(actionName: String, _ change: (inout PDFTextBox) -> Void) {
-        perform { try session.changeSelectedTextBox(actionName: actionName, change) }
+    private func changeSelectedBox(actionName: String, joining run: PDFHistoryStepRun? = nil, _ change: (inout PDFTextBox) -> Void) {
+        perform { try session.changeSelectedTextBox(actionName: actionName, joining: run, change) }
         if let selected = selectedBox() { showFormat(PDFTextBoxDefaults(box: selected.box)) }
     }
 
@@ -390,7 +354,7 @@ final class MacPDFTextBoxTool: NSObject {
         outline.lineWidth = 1
         NSColor.controlAccentColor.setStroke()
         outline.stroke()
-        let handles = Self.handleCenters(of: geometry)
+        let handles = geometry.handleCenters
         for center in [handles.leading, handles.trailing].map({ center in surface.convert(center, from: pdfView) }) {
             let side = Self.handleSidePoints
             let handle = NSBezierPath(ovalIn: CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side))
@@ -399,6 +363,43 @@ final class MacPDFTextBoxTool: NSObject {
             NSColor.controlAccentColor.setStroke()
             handle.stroke()
         }
+    }
+}
+
+extension MacPDFTextBoxTool: MacPDFTextObjectTool {
+    var isTyping: Bool { editor != nil }
+
+    var chosenObject: MacPDFPageObject? {
+        guard let selection = session.textBoxActivity.selection, let (annotation, page) = session.annotation(of: selection) else { return nil }
+        return MacPDFPageObject(kind: .textBox, annotation: annotation, page: page)
+    }
+
+    func choose(_ object: MacPDFPageObject) {
+        guard let annotation = object.annotation, let box = PDFTextBox(annotation: annotation) else { return }
+        endEditing()
+        select(box, on: object.page)
+    }
+
+    func letGoOfChosenObject() { deselect() }
+
+    func openChosenObject() {
+        if let selected = selectedBox() { beginEditing(selected.box, on: selected.page, caretAt: nil) }
+    }
+
+    func moveChosenObject(by delta: CGVector, joining run: PDFHistoryStepRun) {
+        guard let selected = selectedBox() else { return }
+        let moved = PDFTextBoxPointerDrag.moved(selected.box, by: delta, keepingMiddleIn: selected.page.bounds(for: .cropBox))
+        // At the page's edge the box stays, by a rounding: no step of the history for that.
+        guard PDFObjectArrow.isMove(from: selected.box.origin, to: moved.origin) else { return }
+        changeSelectedBox(actionName: "Move Text Box", joining: run) { box in box = moved }
+    }
+
+    func deleteChosenObject() { perform { try session.deleteSelectedTextBox() } }
+
+    /// Typing begins in the new box at once, as after a click; Escape ends it and leaves the box chosen.
+    func placeObjectInMiddleOfPage() {
+        guard let middle = pdfView?.visiblePageCenter(), let page = session.document.page(at: middle.pageIndex) else { return }
+        placeNewBox(on: page) { defaults in session.newTextBox(at: middle.center, on: page, style: defaults).movingMiddle(to: middle.center) }
     }
 }
 

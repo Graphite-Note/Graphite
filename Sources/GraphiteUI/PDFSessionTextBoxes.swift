@@ -5,8 +5,8 @@
  * Description: Text boxes on PDF pages: adding, typing in, arranging and removing them as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -119,12 +119,14 @@ extension PDFSession {
 
     /// Puts `to` in the place of `from` on the page, as one step named `actionName`; either
     /// may be nil, for a box added or removed.
-    func changeTextBox(from previous: PDFTextBox?, to next: PDFTextBox?, on page: PDFHistoryPage, actionName: String) throws {
+    /// - Parameter run: Changes made in a row that are one step.
+    func changeTextBox(from previous: PDFTextBox?, to next: PDFTextBox?, on page: PDFHistoryPage, actionName: String,
+                       joining run: PDFHistoryStepRun? = nil) throws {
         guard previous != next else { return }
         let formerPosition = next == nil ? previous.flatMap { box in stackingPosition(of: box, on: page) } : nil
         try transitionTextBox(from: previous, to: next, on: page)
         let moveCount = followedNoteMoves.count
-        registerStep(named: actionName) { session in
+        registerStep(named: actionName, joining: run) { session in
             try session.transitionTextBox(from: session.linkingNow(next, asOf: moveCount), to: session.linkingNow(previous, asOf: moveCount), on: page,
                                           putBackAt: formerPosition)
         } redo: { session in
@@ -207,16 +209,18 @@ extension PDFSession {
     }
 
     /// Changes the selected box, as its frame, its handle or its format popover does.
-    func changeSelectedTextBox(actionName: String, _ change: (inout PDFTextBox) -> Void) throws {
+    func changeSelectedTextBox(actionName: String, joining run: PDFHistoryStepRun? = nil, _ change: (inout PDFTextBox) -> Void) throws {
         guard let selection = textBoxActivity.selection, let box = textBox(selection) else { throw PDFTextBoxError.boxMissing }
         var changed = box
         change(&changed)
         changed = PDFTextBoxLayout.fitted(changed)
         guard changed != box else { return }
-        guard box.name.isEmpty else { return try changeTextBox(from: box, to: changed, on: selection.page, actionName: actionName) }
+        guard box.name.isEmpty else {
+            return try changeTextBox(from: box, to: changed, on: selection.page, actionName: actionName, joining: run)
+        }
         // A box without a name gets one with its first change, by which it stays selected where it now is.
         changed = changed.renamed(UUID().uuidString)
-        try changeTextBox(from: box, to: changed, on: selection.page, actionName: actionName)
+        try changeTextBox(from: box, to: changed, on: selection.page, actionName: actionName, joining: run)
         textBoxActivity = .selected(PDFTextBoxSelection(box: changed, page: selection.page))
     }
 

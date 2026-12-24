@@ -6,7 +6,7 @@
  *              each change an ordinary edit that saving replays and one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 24/12/2026
  */
 
@@ -35,8 +35,9 @@ extension PDFSession {
     }
 
     /// Puts `next` in the place of a shape on the page, or deletes it when `next` is nil, as
-    /// one step named `actionName`.
-    func changeShape(_ annotation: PDFAnnotation, on page: PDFPage, to next: PDFShape?, actionName: String) throws {
+    /// one step named `actionName`, or part of the step of `run`.
+    func changeShape(_ annotation: PDFAnnotation, on page: PDFPage, to next: PDFShape?, actionName: String,
+                     joining run: PDFHistoryStepRun? = nil) throws {
         guard let (annotation, page) = annotationNow(annotation, on: page) else { return }
         let pageIndex = document.index(for: page)
         guard pageIndex != NSNotFound, var previous = PDFShape(annotation: annotation) else { return }
@@ -51,11 +52,12 @@ extension PDFSession {
         // The annotation as it is in the file: another application's shape may have no name,
         // and is found by its subtype and rectangle the first time. Undo and redo name it.
         let reference = PDFAnnotationReference(annotation: annotation, pageIndex: pageIndex)
-        try transitionShape(from: previous, to: next, on: historyPage(for: page), firstReference: reference, actionName: actionName)
+        try transitionShape(from: previous, to: next, on: historyPage(for: page), firstReference: reference, actionName: actionName,
+                            joining: run)
     }
 
     private func transitionShape(from previous: PDFShape?, to next: PDFShape?, on page: PDFHistoryPage, firstReference: PDFAnnotationReference?,
-                                 actionName: String) throws {
+                                 actionName: String, joining run: PDFHistoryStepRun? = nil) throws {
         // A deleted shape goes back where it was among the page's layers.
         let formerPosition: Int? = if next == nil, let pageOfShape = page.page, let firstReference {
             PDFPageManager.stackingPosition(of: firstReference, on: pageOfShape)
@@ -63,7 +65,7 @@ extension PDFSession {
             nil
         }
         try applyShapeTransition(from: previous, to: next, on: page, reference: firstReference)
-        registerStep(named: actionName) { session in
+        registerStep(named: actionName, joining: run) { session in
             try session.applyShapeTransition(from: next, to: previous, on: page, reference: nil)
             if let previous, next == nil {
                 let pageIndex = try session.currentIndex(of: page)
