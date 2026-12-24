@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-24.
 
+## The iPhone opens on a note: 2026-12-24
+
+Section 25 of [iPhone-UX-todo.md](iPhone-UX-todo.md) (issue #557). iPhone only: the iPad and the Mac keep their sidebar and their sizes.
+
+- **Landing.** The opening note, the note opened last, then the vault's Home, Index or README note, and the file list only without any of them: `OpeningNoteTests`. Seen in an iPhone 17 Pro simulator (iOS 27.2) with made-up vaults for each of the four but the Index note.
+- **The file list without tabs.** Bookmarks fold above the files, five then Show All; Calendar, Tags, Properties and plugins' views open from ••• as pages with a way back: `FileListPhoneNavigationTests`, `SearchSuggestionPlanTests`, `FileListPhoneAccessibilityHostedTests` (16, on an iPhone simulator). Seen in light and dark and at the largest text size.
+- **Sizes.** Property rows of 44 points; a title 1.5 and a first heading 1.4 times the text, in PDF export and slides as before: `PhoneNoteHeaderTests`, `EditingContinuityTests`.
+- Not seen: a physical iPhone. Open: the guide's clip "Tags and properties", which still shows the row of tabs.
+
 ## The README's speed figures: 2026-12-24
 
 The README's table for the Mac, all of main 5387b288, in Release, with made-up vaults. [Speed improvements](Speed-improvements.md) lists what got faster on every device.

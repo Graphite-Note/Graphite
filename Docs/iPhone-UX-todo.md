@@ -811,11 +811,16 @@ Issue: [#557](https://github.com/Graphite-Note/Graphite/issues/557)
 
 Reported 2026-12-24 from the file list on an iPhone: the row of tabs mixes views of the notes with ways of organising them; properties take too much padding; the app should land on a note, not on "a side bar in disguise" that lists all of them; note titles are a bit too big. Approved the same day from pictures of the built version.
 
-- [ ] The row of tabs above the file list is gone: Bookmarks fold above the files (five, then Show All), and Calendar, Tags, Properties and plugins' views are the first group of the ••• menu, as pages with a title and a way back one level at a time. Tags and Properties are also offered when the search field is tapped.
-- [ ] A launch with no file left open shows a note: the opening note (Settings › Opening Note, or a note's ••• › File › Set as Opening Note), the note opened last, or the vault's own Home, Index or README note. The file list shows only where there is none of them.
-- [ ] Properties take less room on the phone: rows of 44 points instead of 58, and smaller gaps around the panel. 36 points was turned down, below the 44 points a finger needs.
-- [ ] Note titles and headings are smaller on the phone (`HeadingGrowth.compact`): the title 1.5 times the text instead of 1.75, the headings in step. PDF export and slides keep their sizes.
-- [ ] The Guide's pages, and its picture of the file list, say where the lists are now.
+- [x] The row of tabs above the file list is gone: Bookmarks fold above the files (five, then Show All), and Calendar, Tags, Properties and plugins' views are the first group of the ••• menu, as pages with a title and a way back one level at a time. Tags and Properties are also offered when the search field is tapped.
+  Done 2026-12-24: `FileListPhoneNavigation.swift`, `FileListPhoneBookmarks.swift` and `FileListPageBackSwipe.swift` take the place of `FileListPhoneTabs.swift`. Tests: `FileListPhoneNavigationTests`, `SearchSuggestionPlanTests` on macOS, and `FileListPhoneAccessibilityHostedTests` on an iPhone simulator (no row of tabs, folding, five then Show All, the lists' bars at every width, Back one level at a time from a tap and from the edge). Seen in an iPhone simulator with a made-up vault: folding, Show All, bookmark groups, Tags and Properties from the search and from •••, Calendar, dark mode, and the largest text sizes.
+- [x] A launch with no file left open shows a note: the opening note (Settings › Opening Note, or a note's ••• › File › Set as Opening Note), the note opened last, or the vault's own Home, Index or README note. The file list shows only where there is none of them.
+  Done 2026-12-24: `OpeningNoteStore.swift` and `WorkspaceOpeningNote.swift`. Tests: `OpeningNoteTests` on macOS. Seen in an iPhone simulator with made-up vaults: a note set from its ••• menu is the one shown after a relaunch, a vault never opened before shows its Home or its README note, and one with neither shows its file list.
+- [x] Properties take less room on the phone: rows of 44 points instead of 58, and smaller gaps around the panel. 36 points was turned down, below the 44 points a finger needs.
+  Done 2026-12-24: `PropertyRow.swift` and `PropertiesPanel.swift`. The rows stay 44 points high, so a finger still reaches each one. Seen before and after in an iPhone simulator, and approved from the pictures.
+- [x] Note titles and headings are smaller on the phone (`HeadingGrowth.compact`): the title 1.5 times the text instead of 1.75, the headings in step. PDF export and slides keep their sizes.
+  Done 2026-12-24. Tests: `PhoneNoteHeaderTests` on macOS, `EditingContinuityTests.testEditorUsesTheVaultsFontsAndSizeAndKeepsTheCursorWhenTheyChange` on the devices. Seen before and after in an iPhone simulator, at the default and the largest text sizes.
+- [x] The Guide's pages, and its picture of the file list, say where the lists are now.
+  Done 2026-12-24: eight pages, in the guides of all four devices, and two new pictures in Lesson 1. Checked with `scripts/build-device-guides.py --check` and `scripts/test-device-guides.py`.
 - [ ] The clip "Tags and properties" for the iPhone is recorded again. Its scene (`Guide/Videos/tags-and-properties.json`) opens Tags from the ••• menu.
 
 ## Later
