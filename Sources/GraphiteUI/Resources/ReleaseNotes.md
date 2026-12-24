@@ -36,6 +36,7 @@
 - Fixed [iPhone]: On iPhone Duo the welcome tour shows one whole page at a time, clear of the fold, and stays open on its page when you unfold the device.
 - Fixed [iPhone]: On iPhone Duo the welcome screen has the open display to itself, and the names of the sidebar's panels no longer touch.
 - Fixed [Mac, iPhone]: A note whose heading has a colon where its file name has a dash shows its title once.
+- Fixed: Switching between the reading view and the editor keeps the text in place when a one-item list is at the top of the screen.
 
 ### 2026-12-24 00:56
 
