@@ -115,9 +115,8 @@ extension Text {
     // The font of the fragment, not of the run: a placeholder sets no font of its own.
     let fontLineDescent = attachmentSizes.isEmpty ? 0 : environment.fontLineDescent
 
-    // Graphite patch 63: whether the pieces of a formula need to be kept in their order.
-    let isolatesFormulas = attributedString.needsFormulaIsolates(in: environment.layoutDirection)
-    var isInsideFormula = false
+    // Graphite patch 63: keeps the pieces of a formula in their order.
+    var formulaIsolates = FormulaDirectionIsolates(for: attributedString, in: environment.layoutDirection)
 
     let textValues = attributedString.runs.map { run in
       var text: Text
@@ -167,12 +166,8 @@ extension Text {
         )
       }
 
-      guard isolatesFormulas, key?.attachment.continuesFormula != true else { return text }
-      if isInsideFormula { text = Text(verbatim: FormulaDirectionIsolate.end) + text }
-      isInsideFormula = key?.attachment.isMathematics == true
-      return isInsideFormula
-        ? Text(verbatim: FormulaDirectionIsolate.leftToRightStart) + text
-        : text
+      let isolates = formulaIsolates.beforeRun(with: key?.attachment)
+      return isolates.isEmpty ? text : Text(verbatim: isolates) + text
     }
 
     self = textValues.reduce(Text(verbatim: "")) { partialResult, text in

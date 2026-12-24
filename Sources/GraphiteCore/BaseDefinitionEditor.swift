@@ -113,15 +113,23 @@ public struct BaseDefinitionEditor {
 
     private func splicedYAML(editedTree: WrittenYAMLNode, sourceLines: [YAMLSourceLine]) -> String? {
         let splicer = YAMLSplicer(sourceLines: sourceLines, lineEnding: lineEnding, originalTree: originalTree)
+        guard case .mapping(let editedEntries) = editedTree.content else { return nil }
         let outputLines: [String]?
-        if let originalTree, case .mapping = originalTree.content {
-            outputLines = splicer.documentLines(original: originalTree, edited: editedTree)
+        if let originalTree, case .mapping(let originalEntries) = originalTree.content, !originalEntries.isEmpty {
+            let documentLines = splicer.documentLines(original: originalTree, edited: editedTree)
+            // Obsidian opens no base that holds only comments, so an empty mapping stands below them.
+            outputLines = editedEntries.isEmpty ? documentLines.map { lines in lines + ["{}" + lineEnding] } : documentLines
         } else {
-            // Only comments or blank lines so far: the new keys follow them.
-            guard case .mapping(let editedEntries) = editedTree.content else { return nil }
+            // Only comments, blank lines or an empty mapping so far: the new keys follow the comments.
+            var keptLines = splicer.sourceText(0..<sourceLines.count)
+            if case .mapping? = originalTree?.content {
+                guard let emptyMappingLine = originalTree?.line,
+                      sourceLines[emptyMappingLine].content.trimmingCharacters(in: .whitespaces) == "{}" else { return nil }
+                keptLines.remove(at: emptyMappingLine)
+            }
             outputLines = splicer.serializedEntryLines(of: editedEntries.map { entry in YAMLSplicer.RewrittenEntry(key: entry.key, value: entry.value, original: nil) },
                                                        replacedLines: nil, firstLinePrefix: "", continuationPrefix: "")
-                .map { entryLines in splicer.sourceText(0..<sourceLines.count) + entryLines }
+                .map { entryLines in keptLines + entryLines }
         }
         guard let outputLines else { return nil }
         let splicedText = splicer.joined(outputLines)
@@ -1113,8 +1121,9 @@ struct YAMLSplicer {
         guard original.isBlockCollection, !original.isAlias, let valueLine = original.firstContentLine, valueLine > keyLine, valueLine < regionEnd else { return nil }
         let nestedLines: [String]?
         switch (original.content, edited.content) {
-        case (.mapping, .mapping): nestedLines = mappingLines(original: original, edited: edited, regionEnd: regionEnd)
-        case (.sequence, .sequence): nestedLines = sequenceLines(original: original, edited: edited, regionEnd: regionEnd)
+        // A key with nothing below it has no value: for an empty list `[]` is written beside it.
+        case (.mapping, .mapping(let entries)) where !entries.isEmpty: nestedLines = mappingLines(original: original, edited: edited, regionEnd: regionEnd)
+        case (.sequence, .sequence(let items)) where !items.isEmpty: nestedLines = sequenceLines(original: original, edited: edited, regionEnd: regionEnd)
         default: nestedLines = nil
         }
         return nestedLines.map { lines in sourceText(keyLine + 1..<valueLine) + lines }

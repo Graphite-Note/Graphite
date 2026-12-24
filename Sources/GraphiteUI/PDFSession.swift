@@ -896,6 +896,25 @@ extension PDFSession {
         if hasUnsavedChanges { scheduleAutosave() }
     }
 
+    /// The PDF moved before the changes reached it: they are saved in the file at `newLocation` while that is the version they
+    /// were made on, and the session goes on there. A save at the old place found no file, which is no conflict.
+    /// - Returns: False when they could not be saved there; the session is then as it was, and its changes belong in a copy.
+    func saveChanges(inFileMovedTo newLocation: URL) async -> Bool {
+        _ = try? await runningSave?.value // A failed save leaves its changes here, and they are saved below.
+        let formerLocation = location, wasInConflict = hasExternalConflict, formerMessage = errorMessage
+        location = newLocation
+        hasExternalConflict = false
+        do {
+            try await saveBeforeClosing()
+            return true
+        } catch {
+            location = formerLocation
+            hasExternalConflict = wasInConflict
+            errorMessage = formerMessage
+            return false
+        }
+    }
+
     // MARK: Bookmarks and outline
 
     /// The outline, read again only after it or the pages change.

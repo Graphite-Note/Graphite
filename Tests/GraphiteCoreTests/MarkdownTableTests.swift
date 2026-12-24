@@ -511,6 +511,53 @@ final class MarkdownTableTests: XCTestCase {
         XCTAssertEqual(table.index(ofRow: 2, in: later, changingColumn: 0), 2, "Its only cell is being typed in.")
     }
 
+    func testACellIsFoundAgainAfterItsRowOrColumnMoved() throws {
+        let table = try XCTUnwrap(MarkdownTable.parse("| a | b | c |\n| - | - | - |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n|  |  |  |"))
+        func placeOfTheFive(in later: String) throws -> [Int]? {
+            table.place(of: .init(row: 2, column: 1), in: try XCTUnwrap(MarkdownTable.parse(later))).map { place in [place.row, place.column] }
+        }
+        XCTAssertEqual(try placeOfTheFive(in: "| a | b | c |\n| - | - | - |\n| 0 |  |  |\n| 1 | 2 | 3 |\n| 4 | 5 | 7 |\n|  |  |  |"), [3, 1],
+                       "A row put in above, and another cell of its row changed.")
+        XCTAssertEqual(try placeOfTheFive(in: "| x | a | b | c |\n| - | - | - | - |\n|  | 1 | 2 | 3 |\n|  | 4 | 5 | 6 |\n|  |  |  |  |"), [2, 2])
+        XCTAssertEqual(try placeOfTheFive(in: "| b | a | c |\n| - | - | - |\n| 5 | 4 | 6 |\n| 2 | 1 | 3 |\n|  |  |  |"), [1, 0])
+        XCTAssertEqual(try placeOfTheFive(in: "| a | b | c |\n| - | - | - |\n| 1 | 2 | 3 |\n| 4 | five | 6 |\n|  |  |  |"), [2, 1])
+        XCTAssertNil(try placeOfTheFive(in: "| a | c |\n| - | - |\n| 1 | 3 |\n| 4 | 6 |\n|  |  |"), "Its column was taken out.")
+        XCTAssertNil(try placeOfTheFive(in: "| a | b | c |\n| - | - | - |\n| 1 | 2 | 3 |\n|  |  |  |"), "Its row was taken out.")
+        let emptyRow = MarkdownTable.CellPlace(row: 3, column: 0)
+        let withEmptyRowAbove = try XCTUnwrap(MarkdownTable.parse("| a | b | c |\n| - | - | - |\n|  |  |  |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n|  |  |  |"))
+        XCTAssertEqual(table.place(of: emptyRow, in: withEmptyRowAbove), .init(row: 4, column: 0), "The empty row it was, not the new one.")
+    }
+
+    /// Without headers that tell the columns apart, a moved column was taken for the one now at its place, and a row taken out
+    /// for another one: what was typed went into another cell.
+    func testACellIsNotTakenForAnotherWhereHeadersOrRowsAreAlike() throws {
+        func place(_ row: Int, _ column: Int, from source: String, to later: String) throws -> [Int]? {
+            let table = try XCTUnwrap(MarkdownTable.parse(source)), laterTable = try XCTUnwrap(MarkdownTable.parse(later))
+            return table.place(of: .init(row: row, column: column), in: laterTable).map { place in [place.row, place.column] }
+        }
+        for header in ["|  |  |", "| same | same |"] {
+            XCTAssertEqual(try place(1, 0, from: header + "\n| - | - |\n| milk | no |\n| eggs | yes |", to: header + "\n| - | - |\n| no | milk |\n| yes | eggs |"), [1, 1])
+            XCTAssertEqual(try place(2, 1, from: header + "\n| - | - |\n| milk | no |\n| eggs | yes |",
+                                     to: header + "\n| - | - |\n| bread | no |\n| milk | no |\n| eggs | yes |"), [3, 1])
+        }
+        let list = "| item | shop | done |\n| - | - | - |\n| milk | north | no |\n| eggs | south | yes |"
+        XCTAssertNil(try place(1, 2, from: list, to: "| item | shop | done |\n| - | - | - |\n| eggs | south | yes |\n| eggs | south | yes |"),
+                     "The row was taken out and the next one doubled.")
+        XCTAssertNil(try place(1, 2, from: list, to: "| item | shop | done |\n| - | - | - |\n| eggs | south | yes |\n| tea | north | no |"),
+                     "The row was taken out and another put in below.")
+        XCTAssertEqual(try place(2, 1, from: "| the a | the b |\n| - | - |\n| the 1 | the 2 |\n| the 3 | the 4 |",
+                                 to: "| a | b |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |"), [2, 1], "A word replaced in every cell.")
+    }
+
+    func testATableIsFoundAmongTheTablesAfterAChange() {
+        XCTAssertEqual(MarkdownTable.index(ofTable: 1, in: ["a", "b"], after: ["a", "new", "b"]), 2)
+        XCTAssertEqual(MarkdownTable.index(ofTable: 1, in: ["a", "b", "c"], after: ["b", "c", "new"]), 0)
+        XCTAssertEqual(MarkdownTable.index(ofTable: 1, in: ["a", "b"], after: ["a2", "b2"]), 1)
+        XCTAssertEqual(MarkdownTable.index(ofTable: 0, in: ["a", "a"], after: ["a", "a"]), 0)
+        XCTAssertNil(MarkdownTable.index(ofTable: 1, in: ["a", "b", "c"], after: ["a", "c"]))
+        XCTAssertNil(MarkdownTable.index(ofTable: 1, in: ["a", "b", "c"], after: ["a", "c", "new"]))
+    }
+
     func testRemovingAColumnFromRaggedRows() {
         let source = "| a | b | c |\n| - | - | - |\n| 1 |\n"
         XCTAssertEqual(MarkdownTableEditing.removingColumn(at: 2, in: source), "| a | b |\n| - | - |\n| 1 |\n", "A row without the cell is left alone.")

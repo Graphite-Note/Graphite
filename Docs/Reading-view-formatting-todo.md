@@ -20,6 +20,6 @@ Requested on 2026-12-24 in [#548](https://github.com/Graphite-Note/Graphite/issu
 
 Issue: [#548](https://github.com/Graphite-Note/Graphite/issues/548)
 
-- [x] The selected words are found in the note (`Sources/GraphiteCore/ReadingSelectionSource.swift`). Done 2026-12-24: links, tags, tables, lists, callouts and the same words at two places; formulas and code are declined. Tests: `ReadingSelectionSourceTests`.
+- [x] The selected words are found in the note (`Sources/GraphiteCore/ReadingSelectionSource.swift`). Done 2026-12-24: links, tags, tables, lists, callouts and the same words at two places; formulas, code and text of several cells of a table are declined. Tests: `ReadingSelectionSourceTests`.
 - [x] The menu's entries and what they write (`Sources/GraphiteUI/ReadingSelectionFormatting.swift`), on the iPhone, the iPad and the Mac (Textual patch 59). Done 2026-12-24. Tests: `ReadingSelectionFormattingTests`; in the app's own window `ReadingSelectionMenuMacTests` (a double click and the right-click menu on the Mac) and `ReadingTasksAndEquationsTests.testSelectedTextIsHighlightedAndFormattedFromItsMenu` (iPhone and iPad simulators).
 - [x] Seen in the simulator. Done 2026-12-24: on an iPhone simulator (iOS 27.2) a held word in a paragraph, a callout and a list was highlighted from the menu, in green and in the theme's color, and the file held the markup; a second selection ended the first, and so did a tap on empty space. On the Mac the menu was opened and used by a test in the app's window, not looked at.

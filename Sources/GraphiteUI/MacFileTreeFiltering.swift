@@ -6,8 +6,8 @@
  *              and a matching folder's whole content, made from the vault's names as the outline view asks for them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -47,6 +47,10 @@ final class FilteredFileTree {
                 if let node = nodesByPath[path] { outlineView.collapseItem(node) }
             }
         }
+        // One update for all of them: the outline view otherwise lays the rows on screen out again for each folder, at
+        // every letter typed.
+        outlineView.beginUpdates()
+        defer { outlineView.endUpdates() }
         for path in expandedFolders.sorted(by: { leftPath, rightPath in leftPath.rawValue.count < rightPath.rawValue.count }) {
             guard let node = nodesByPath[path], node.parent.map(outlineView.isItemExpanded) ?? true, !outlineView.isItemExpanded(node) else { continue }
             outlineView.expandItem(node)

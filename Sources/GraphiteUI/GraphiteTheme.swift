@@ -217,7 +217,29 @@ extension EnvironmentValues {
     /// The accent chosen in Appearance. Controls get it through `.tint`; this carries it
     /// where a concrete color is needed, such as link text and map markers.
     @Entry var accent: Color = Color(graphiteHex: GraphiteTheme.defaultAccentHex) ?? .blue
+
+    #if canImport(UIKit)
+    /// The accent of the window's vault for what UIKit draws in it (`WindowAccentTrait`); nil in a view outside a vault's window.
+    var windowAccentHex: String? {
+        get { self[WindowAccentKey.self] }
+        set { self[WindowAccentKey.self] = newValue }
+    }
+    #endif
 }
+
+#if canImport(UIKit)
+/// The accent of the window's vault, `#rrggbb`, in the trait collections of its UIKit views. Two windows can be on vaults with
+/// two accents, so it is not read from the device's preferences.
+struct WindowAccentTrait: UITraitDefinition {
+    static let defaultValue: String? = nil
+}
+
+private struct WindowAccentKey: UITraitBridgedEnvironmentKey {
+    static let defaultValue: String? = nil
+    static func read(from traitCollection: UITraitCollection) -> String? { traitCollection[WindowAccentTrait.self] }
+    static func write(to mutableTraits: inout any UIMutableTraits, value: String?) { mutableTraits[WindowAccentTrait.self] = value }
+}
+#endif
 
 extension Color {
     /// `#rrggbb` in sRGB, for storing a color picked in settings: the accent and the

@@ -5,7 +5,7 @@
  * Description: Numbered lists counted again after Tab, Shift-Tab, moved lines, deleted items and pasted lines, in the same edit, as Obsidian's smart lists do.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.6
  * Date: 24/12/2026
  */
 
@@ -189,6 +189,45 @@ final class ListRenumberingTests: XCTestCase {
                            ["> 1. a", ">    more", ">", "> 2. c", ">", "> 3. d"].joined(separator: newline))
         }
         XCTAssertNil(renumbered(replacing: "> > 2. b\n", with: "", in: "> > 1. a\n> > 2. b\n>\n> > 3. c"), "The line between ends the inner quote.")
+    }
+
+    /// Under `10.` a bullet indented by three spaces is no longer in the item: it was a list of its own in the reading view and in a PDF.
+    func testLinesUnderANumberThatGetsLongerStayInItsItem() {
+        func list(_ numbers: ClosedRange<Int>, last: String) -> String { numbers.map { number in "\(number). x\n" }.joined() + last }
+        func added(last: String) -> String? {
+            let text = list(1...8, last: last)
+            return applying(MarkdownEditing.renumberingLists(replacing: NSRange(location: 5, length: 0), with: "2. new\n", in: text as NSString, tabSize: 4), to: text)
+        }
+        func result(_ last: String) -> String { "1. x\n2. new\n" + (3...9).map { number in "\(number). x\n" }.joined() + last }
+        XCTAssertEqual(added(last: "9. a\n   - b\n     - c\n\n   text 🙂\n   ```\n   \tcode\n   ```\n10. d\n   - e\n"),
+                       result("10. a\n    - b\n      - c\n\n    text 🙂\n    ```\n    \tcode\n    ```\n11. d\n   - e\n"))
+        XCTAssertEqual(added(last: "9. a\r\n   - b\r\n\r\nafter\r\n   - c"), result("10. a\r\n    - b\r\n\r\nafter\r\n   - c"))
+        XCTAssertEqual(added(last: "9. a\n   - b\n\t- c\n"), result("10. a\n    - b\n\t - c\n"))
+        // They still are in the item, or never were.
+        for lines in ["\t- b\n   \n", "    - b\n      - c\n", "  - b\n", "- b\n"] {
+            XCTAssertEqual(added(last: "9. a\n" + lines), result("10. a\n" + lines))
+        }
+        XCTAssertEqual(added(last: "9.\ta\n    - b\n"), result("10.\ta\n    - b\n"))
+    }
+
+    /// The first space of `>   - b` belongs to its `>`: under `>9. a` such a line is outside the item, and code there took another space.
+    func testLinesInAQuoteWithoutASpaceAfterItsMarkerAreMeasuredFromIt() {
+        func added(_ below: String) -> String? {
+            let text = (1...9).map { number in ">\(number). x\n" }.joined() + below
+            return applying(MarkdownEditing.renumberingLists(replacing: NSRange(location: 6, length: 0), with: ">2. new\n", in: text as NSString, tabSize: 4), to: text)
+        }
+        let result = ">1. x\n>2. new\n" + (3...10).map { number in ">\(number). x\n" }.joined()
+        XCTAssertEqual(added(">    - b\n>      - c\n"), result + ">     - b\n>       - c\n")
+        for below in [">   - b\n", ">\n>   ```\n>   code\n>   ```\n", ">     - b\n"] { XCTAssertEqual(added(below), result + below, "Outside the item, or still in it.") }
+    }
+
+    func testTheSelectionStaysOnLinesIndentedWithTheirItem() throws {
+        let text = (1...9).map { number in "\(number). x\n" }.joined() + "   - b\n10. c"
+        let start = location(of: "x\n   - b", in: text).location
+        let edit = try XCTUnwrap(MarkdownEditing.movingLines(up: false, in: text as NSString, selection: NSRange(location: start, length: 9)))
+        let moved = try XCTUnwrap(applying(edit, to: text))
+        XCTAssertTrue(moved.hasSuffix("9. c\n10. x\n    - b"), moved)
+        XCTAssertEqual((moved as NSString).substring(with: edit.selectionAfter), "x\n    - b")
     }
 
     func testNumbersInCodeAndPropertiesAreText() {

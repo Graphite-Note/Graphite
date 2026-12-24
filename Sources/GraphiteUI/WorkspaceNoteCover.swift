@@ -7,8 +7,8 @@
  *              or its `icon`. A Genmoji, sticker or Memoji is saved there as a PNG and becomes the icon.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -46,7 +46,8 @@ extension WorkspaceModel {
         defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
         do {
             let directory = try await attachmentDirectory(for: session.path, store: store)
-            let path = try await store.uniquePath(directory: directory, stem: source.deletingPathExtension().lastPathComponent, extension: source.pathExtension)
+            let path = try await freeAttachmentPath(in: directory, stem: source.deletingPathExtension().lastPathComponent,
+                                                    fileExtension: source.pathExtension, store: store)
             let destination = try path.url(in: root)
             let writer = store.writer
             _ = try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
@@ -73,7 +74,7 @@ extension WorkspaceModel {
     /// page's picture icon), as one edit of the note that can be undone.
     func usePicture(_ picture: VaultPath, for session: MarkdownSession, purpose: NotePicturePurpose = .cover) {
         // Saving takes a moment; a note closed or reopened meanwhile has a session of its own.
-        guard let openSession = openMarkdownSession(at: session.path), openSession === session else {
+        guard isOpenHere(session) else {
             let made = purpose == .cover ? "the cover" : "the icon"
             errorMessage = "“\(picture.rawValue)” was saved, but its note is no longer open, so it was not made \(made)."
             return

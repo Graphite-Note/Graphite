@@ -6,8 +6,8 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -91,9 +91,9 @@ extension WorkspaceModel {
         undo.isUndoing = true
         defer { undo.isUndoing = false }
         let storeOfAction = store
-        let previousErrorMessage = errorMessage
+        let earlierMessages = messages
         let actionsToTryAgain = await vaultChangesAskedFor.including { await reverse(action) } // Quitting waits for all of a batch.
-        if errorMessage == previousErrorMessage { commitFeedback.play() }
+        if messages == earlierMessages { commitFeedback.play() }
         // Another vault may have opened meanwhile, where these actions mean nothing.
         if store === storeOfAction { undo.keepForAnotherTry(actionsToTryAgain) }
     }

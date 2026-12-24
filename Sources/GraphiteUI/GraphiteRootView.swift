@@ -392,6 +392,7 @@ struct GraphiteRootView: View {
         .environment(\.embeddedPDFSessions, workspace.embeddedPDFSessions).environment(\.videoDownloads, workspace.videoDownloads)
         #if canImport(UIKit)
         .environment(\.hiddenPDFViews, workspace.hiddenPDFViews)
+        .environment(\.windowAccentHex, workspace.accentHex)
         #endif
     }
 

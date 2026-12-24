@@ -286,6 +286,17 @@ extension WorkspaceModel {
         }
     }
 
+    /// Has the embeds of notes Graphite has just saved drawn again: its own writes are not reported as another app's are, so
+    /// a note or canvas went on showing an embedded note as it was before it was typed in on the other side. The index has
+    /// the saved text by then. A note embedded nowhere counts nothing, so typing in it draws no other view.
+    func redrawEmbeds(ofSavedNotes paths: [VaultPath]) async {
+        let notes = paths.filter { path in DocumentKind(path: path) == .markdown }
+        guard !notes.isEmpty, let index else { return }
+        let embeddingNotes = (try? await index.notesEmbedding(notes, throughLevels: 1)) ?? [] // Not known: drawn again with the next save.
+        guard !embeddingNotes.isEmpty, self.index === index else { return }
+        embeddedFileChanges.recordChanges(of: notes)
+    }
+
     /// Whether what changed shows in an open document in a way its embeds cannot tell by their own file's name, so the
     /// document is rebuilt with every picture in it: a note an open note embeds, directly or through another note; a
     /// picture or PDF an open note shows through an embedded note; or anything while a canvas is open, which may have a

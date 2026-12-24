@@ -5,7 +5,7 @@
  * Description: Numbered list items counted again after Tab, Shift-Tab, a moved line, a deleted item or pasted lines, as Obsidian's smart lists count them.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 24/12/2026
  */
 
@@ -119,7 +119,7 @@ struct ListCountingPlace {
     var holdsMovedItems = false
 }
 
-private extension MarkdownListSyntax.ListLine {
+extension MarkdownListSyntax.ListLine {
     var quoteDepth: Int { quotePrefix.filter { character in character == ">" }.count }
 }
 
@@ -274,15 +274,8 @@ private struct ListRenumbering {
 
     /// Reads the lines from the properties' end to `lineStart` for the fences they open.
     private mutating func startTrackingCode(before lineStart: Int) {
-        var tracker = CodeFenceTracker()
         propertiesEnd = FrontmatterLocator.length(in: working)
-        var location = propertiesEnd
-        while location < lineStart {
-            let lineRange = working.lineRange(for: NSRange(location: location, length: 0))
-            _ = tracker.isCodeLine(quotedLine: MarkdownEditing.lineContents(in: working, range: lineRange).first?.content ?? "")
-            location = NSMaxRange(lineRange)
-        }
-        codeTracker = tracker
+        codeTracker = FormulaFences.codeTracker(atEndOf: working.substring(to: lineStart), from: propertiesEnd)
     }
 
     /// The numbered item at `lineStart` takes its number, and its following siblings theirs.
@@ -470,13 +463,25 @@ private struct ListRenumbering {
         guard number != item.orderedNumber, number <= 999_999_999, let delimiter = item.marker.last else { return }
         let markerRange = NSRange(location: lineStart + (item.quotePrefix + item.indentation).utf16.count, length: item.marker.utf16.count)
         let marker = String(number) + String(delimiter)
-        working.replaceCharacters(in: markerRange, with: marker)
         let lengthChange = marker.utf16.count - markerRange.length
-        /// A place inside the old number stays inside the new one: moved by the whole change it left the text of a note
-        /// that starts with the item.
-        func moved(_ place: Int) -> Int {
+        if lengthChange > 0,
+           let (places, columns) = ListItemLinesLeftOut.placesToIndent(ofItem: item, atLineStart: lineStart, byNewMarker: marker, in: working) {
+            for place in places.reversed() {
+                working.insert(String(repeating: " ", count: columns), at: place)
+                movePlaces { movedPlace in movedPlace >= place ? movedPlace + columns : movedPlace }
+            }
+        }
+        working.replaceCharacters(in: markerRange, with: marker)
+        // A place inside the old number stays inside the new one: moved by the whole change it left the text of a note
+        // that starts with the item.
+        movePlaces { place in
             place >= NSMaxRange(markerRange) ? place + lengthChange : min(place, markerRange.location + marker.utf16.count)
         }
+        hasChanged = true
+    }
+
+    /// Moves what is remembered of the text along with a change of it.
+    private mutating func movePlaces(_ moved: (Int) -> Int) {
         selectionStart = moved(selectionStart)
         selectionEnd = moved(selectionEnd)
         regionEnd = moved(regionEnd)
@@ -484,7 +489,6 @@ private struct ListRenumbering {
             let start = moved(place.location)
             return NSRange(location: start, length: max(0, moved(NSMaxRange(place)) - start))
         }
-        hasChanged = true
     }
 
     /// One edit from the original text to the renumbered one: the part between what they

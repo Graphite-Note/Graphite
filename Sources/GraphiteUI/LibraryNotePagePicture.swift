@@ -22,7 +22,8 @@ struct LibraryNotePageAppearance: Equatable, Sendable {
     let pixelHeight: Int
     /// The color of a finished task's box.
     let accentColor: Color.Resolved
-    /// Whether the page's blocks start at its right, as `LibraryNotePage` lays them out from right to left.
+    /// Whether the page's blocks without a letter of their own start at its right, as in `LibraryNotePage`: in a vault or an
+    /// app that runs from right to left.
     var isRightToLeft = false
 }
 
@@ -34,7 +35,10 @@ struct LibraryNotePagePicture {
     private let picture: CGImage?
     private let accentColor: UIColor
     private let traits: UITraitCollection
-    private let isRightToLeft: Bool
+    /// The side blocks without a letter start from.
+    private let isPageRightToLeft: Bool
+    /// Whether the block being drawn starts at the right.
+    private var isRightToLeft: Bool
     /// Where the next block starts.
     private var nextTop = LibraryNotePage.pageMarginPoints
 
@@ -71,6 +75,7 @@ struct LibraryNotePagePicture {
         self.picture = picture
         self.accentColor = accentColor
         self.traits = traits
+        isPageRightToLeft = isRightToLeft
         self.isRightToLeft = isRightToLeft
     }
 
@@ -78,9 +83,16 @@ struct LibraryNotePagePicture {
 
     private mutating func draw(_ blocks: [NotePreviewSummary.Block]) {
         for block in blocks where nextTop < Self.pageSize.height {
+            isRightToLeft = startsAtTheRight(block)
             let height = draw(block)
             if height > 0 { nextTop += height + LibraryNotePage.blockSpacingPoints }
         }
+    }
+
+    /// Code runs from left to right on every page.
+    private func startsAtTheRight(_ block: NotePreviewSummary.Block) -> Bool {
+        if case .code = block { return false }
+        return FirstLetterDirection(of: HeadingShownText.text(of: block.readText)).map { direction in direction == .rightToLeft } ?? isPageRightToLeft
     }
 
     /// Draws a block at `nextTop`; its height.
@@ -196,6 +208,7 @@ struct LibraryNotePagePicture {
         let string = style.attributedString(text)
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = isRightToLeft ? .right : .left
+        paragraph.baseWritingDirection = isRightToLeft ? .rightToLeft : .leftToRight
         string.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: string.length))
         let height = Self.height(of: string, width: width).height
         let textRect = pageRect(CGRect(x: leading, y: top, width: width, height: height))

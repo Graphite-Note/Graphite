@@ -5,7 +5,7 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.39
+ * Version: 0.40
  * Date: 24/12/2026
  */
 
@@ -260,8 +260,22 @@ final class MarkdownSession {
     /// Shows the text another session of the note has; its editor applies the difference.
     private func takeSharedText(_ sharedText: String) {
         isTakingSharedText = true
-        text = sharedText
+        takeTextMadeElsewhere(sharedText)
         isTakingSharedText = false
+    }
+
+    /// An editor moves its cursor and its place past the change as it applies it. Without one, as in reading view or behind
+    /// another tab, they are moved here: a quote or a recording put in at the cursor went into the middle of other words.
+    private func takeTextMadeElsewhere(_ newText: String) {
+        let textBefore = text as NSString
+        text = newText
+        guard !isEditorAttached, NSMaxRange(selection) > 0 || savedScrollLocation != nil || !foldedKeys.isEmpty,
+              let change = TextDifference.changedRanges(from: textBefore, to: newText as NSString) else { return }
+        func moved(_ range: NSRange) -> NSRange { TextDifference.selection(range, from: textBefore, to: newText as NSString, changedAt: change) }
+        if NSMaxRange(selection) > 0 { selection = moved(selection) }
+        savedScrollLocation = savedScrollLocation.map { location in moved(NSRange(location: location, length: 0)).location }
+        foldedKeys = NoteFolding.foldedKeys(foldedKeys, following: textBefore as String, to: newText,
+                                            replacing: change.replacedRange, with: change.replacementRange)
     }
 
     /// After a save or a reload: the other sessions of the note know what is on disk now, so
@@ -477,7 +491,7 @@ final class MarkdownSession {
         // The version another app replaced is kept, in case its change was unwanted.
         if !decoded.text.isExactly(savedText) { willReplaceSavedText?(savedText, .byOtherVersion) }
         pendingInsertions = []
-        text = decoded.text; savedText = decoded.text; hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
+        takeTextMadeElsewhere(decoded.text); savedText = decoded.text; hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
         hasExternalConflict = false; errorMessage = nil
         discardDraft()
         shareSavedState()
@@ -493,7 +507,7 @@ final class MarkdownSession {
         guard let decoded = NoteTextEncoding.decode(snapshot.data),
               let textWithBothChanges = TextDifference.merging(edit: text, with: decoded.text, bothMadeFrom: savedText) else { return false }
         if !decoded.text.isExactly(savedText) { willReplaceSavedText?(savedText, .byOtherVersion) }
-        text = textWithBothChanges; savedText = decoded.text; hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
+        takeTextMadeElsewhere(textWithBothChanges); savedText = decoded.text; hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
         hasExternalConflict = false; errorMessage = nil
         shareSavedState()
         return true

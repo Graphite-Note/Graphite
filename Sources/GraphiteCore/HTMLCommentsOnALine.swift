@@ -41,10 +41,10 @@ enum HTMLCommentsOnALine {
     private static func ranges(inLine line: NSRange, of text: NSString, from firstOpening: Int) -> [NSRange] {
         let lineEnd = NSMaxRange(line)
         guard location(of: closing, in: text, from: firstOpening, to: lineEnd) != nil else { return [] }
-        let wikilinkAliases = MarkdownSemantics.wikilinkAliases(in: text, range: line)
+        let wikilinkWords = MarkdownSemantics.wikilinkWords(in: text, range: line)
         var codeSpans = MarkdownCodeRanges.CodeSpanSearch(in: text, range: line)
         func nextCodeSpan() -> NSRange? {
-            while let span = codeSpans.next()?.range { if !wikilinkAliases.contains(span) { return span } }
+            while let span = codeSpans.next()?.range { if !wikilinkWords.contains(span) { return span } }
             return nil
         }
         var ranges: [NSRange] = []

@@ -125,6 +125,38 @@ public enum ReadingTasks {
         return Location(statusOffset: offset, lineChecksum: checksum(ofLine: line, withoutStatusAt: statusRange, in: source))
     }
 
+    /// Where the task at `location` of `earlier` is in `later`, the same note with what was typed in it since: its line is
+    /// among the lines that stayed above or below the typing, is the one line typed in, or is found once among the changed
+    /// lines. Nil when `earlier` has no such task there, or its line cannot be told from others.
+    public static func location(_ location: Location, movedFrom earlier: String, to later: String) -> Location? {
+        guard togglingEdit(at: location, in: earlier, selection: NSRange(location: 0, length: 0)) != nil else { return nil }
+        let lineBreak: UInt16 = 0x0A
+        let earlierUnits = Array(earlier.utf16)
+        let earlierLines = earlierUnits.split(separator: lineBreak, omittingEmptySubsequences: false)
+        let laterLines = Array(later.utf16).split(separator: lineBreak, omittingEmptySubsequences: false)
+        let lineIndex = earlierUnits[..<location.statusOffset].count(where: { unit in unit == lineBreak })
+        let sameAbove = zip(earlierLines, laterLines).prefix { earlierLine, laterLine in earlierLine == laterLine }.count
+        let sameBelow = zip(earlierLines[sameAbove...].reversed(), laterLines[sameAbove...].reversed())
+            .prefix { earlierLine, laterLine in earlierLine == laterLine }.count
+        let changedEarlier = sameAbove..<(earlierLines.count - sameBelow), changedLater = sameAbove..<(laterLines.count - sameBelow)
+        let laterIndex: Int
+        if lineIndex < sameAbove {
+            laterIndex = lineIndex
+        } else if lineIndex >= changedEarlier.upperBound {
+            laterIndex = lineIndex + laterLines.count - earlierLines.count
+        } else if changedEarlier.count == 1, changedLater.count == 1 {
+            laterIndex = sameAbove
+        } else {
+            let sameLines = changedLater.filter { index in laterLines[index] == earlierLines[lineIndex] }
+            guard sameLines.count == 1, changedEarlier.count(where: { index in earlierLines[index] == earlierLines[lineIndex] }) == 1 else { return nil }
+            laterIndex = sameLines[0]
+        }
+        let offsetInLine: Int = location.statusOffset - earlierLines[lineIndex].startIndex
+        guard offsetInLine < laterLines[laterIndex].count else { return nil }
+        let laterOffset: Int = laterLines[laterIndex].startIndex + offsetInLine
+        return self.location(ofStatusAt: laterOffset, in: later)
+    }
+
     /// The edit a tap on a task's checkbox makes, as in Obsidian: a space becomes `x`, and
     /// any other status becomes a space. Only the status character changes. Nil when the
     /// text no longer has the task at `location`, as after an edit reading view has not

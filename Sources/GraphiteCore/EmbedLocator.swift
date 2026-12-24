@@ -196,7 +196,7 @@ public struct ImageLineListMarker: Equatable, Sendable {
 
 /// The constant patterns of `EmbedLocator`; `StaticPatternTests` compiles every case.
 enum EmbedLocatorPattern: String, StaticPatternSet {
-    case wikiEmbedPattern = #"!\[\[([^\]\n]++)\]\]"#
+    case wikiEmbedPattern = #"!\[\[((?:(?!\[\[)[^\]\n])++)\]\]"#
     case markdownEmbedPattern = #"!\[([^\]\n]*+)\]\((<[^<>\n]*>[^)\n]*|[^()\n]*(?:\([^()\n]*\)[^()\n]*)?)\)"#
     /// A list item's marker (and a task's checkbox) before an embed that is all its text.
     case listItemEmbedPattern = #"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+(?:\[.\][ \t]+)?(!\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:<[^<>\n]*>[^)\n]*|[^()\n]+(?:\([^()\n]*\)[^()\n]*)?)\))[ \t]*$"#

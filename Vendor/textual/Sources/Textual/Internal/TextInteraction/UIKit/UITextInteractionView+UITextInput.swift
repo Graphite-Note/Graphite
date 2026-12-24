@@ -16,7 +16,7 @@
 
     func text(in range: UITextRange) -> String? {
       guard let rangeBox = range as? TextRangeBox else { return nil }
-      return model.text(in: rangeBox.wrappedValue)
+      return model.text(in: rangeBox.range(in: model))
     }
 
     func replace(_ range: UITextRange, withText text: String) {
@@ -24,10 +24,10 @@
     }
 
     var selectedTextRange: UITextRange? {
-      get { model.selectedRange.map(TextRangeBox.init) }
+      get { model.selectedRange.map { range in TextRangeBox(range, in: model) } }
       set {
         let rangeBox = newValue as? TextRangeBox
-        model.selectedRange = rangeBox?.wrappedValue
+        model.selectedRange = rangeBox?.range(in: model)
         logger.debug("selectedTextRange = \(newValue)")
       }
     }
@@ -58,11 +58,11 @@
     }
 
     var beginningOfDocument: UITextPosition {
-      TextPositionBox(model.startPosition)
+      TextPositionBox(model.startPosition, in: model)
     }
 
     var endOfDocument: UITextPosition {
-      TextPositionBox(model.endPosition)
+      TextPositionBox(model.endPosition, in: model)
     }
 
     func textRange(
@@ -75,15 +75,15 @@
       else {
         return nil
       }
-      return TextRangeBox(from: from, to: to)
+      return TextRangeBox(TextRange(from: from.position(in: model), to: to.position(in: model)), in: model)
     }
 
     func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
       guard let positionBox = position as? TextPositionBox else { return nil }
       return model.position(
-        from: positionBox.wrappedValue,
+        from: positionBox.position(in: model),
         offset: offset
-      ).map(TextPositionBox.init)
+      ).map { position in TextPositionBox(position, in: model) }
     }
 
     func position(
@@ -97,12 +97,13 @@
 
     func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
       guard
-        let lhs = position as? TextPositionBox, let rhs = other as? TextPositionBox,
-        lhs.wrappedValue != rhs.wrappedValue
+        let first = (position as? TextPositionBox)?.position(in: model),
+        let second = (other as? TextPositionBox)?.position(in: model),
+        first != second
       else {
         return .orderedSame
       }
-      return lhs.wrappedValue < rhs.wrappedValue ? .orderedAscending : .orderedDescending
+      return first < second ? .orderedAscending : .orderedDescending
     }
 
     func offset(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> Int {
@@ -110,7 +111,7 @@
         let from = fromPosition as? TextPositionBox,
         let to = toPosition as? TextPositionBox
       else { return 0 }
-      return model.offset(from: from.wrappedValue, to: to.wrappedValue)
+      return model.offset(from: from.position(in: model), to: to.position(in: model))
     }
 
     var tokenizer: any UITextInputTokenizer {
@@ -147,34 +148,34 @@
 
     func firstRect(for range: UITextRange) -> CGRect {
       guard let rangeBox = range as? TextRangeBox else { return .zero }
-      return model.firstRect(for: rangeBox.wrappedValue)
+      return model.firstRect(for: rangeBox.range(in: model))
     }
 
     func caretRect(for position: UITextPosition) -> CGRect {
       guard let positionBox = position as? TextPositionBox else { return .zero }
-      return model.caretRect(for: positionBox.wrappedValue)
+      return model.caretRect(for: positionBox.position(in: model))
     }
 
     func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
       guard let rangeBox = range as? TextRangeBox else { return [] }
-      return model.selectionRects(for: rangeBox.wrappedValue)
+      return model.selectionRects(for: rangeBox.range(in: model))
         .map(TextSelectionRectBox.init)
     }
 
     func closestPosition(to point: CGPoint) -> UITextPosition? {
-      model.closestPosition(to: point).map(TextPositionBox.init)
+      model.closestPosition(to: point).map { position in TextPositionBox(position, in: model) }
     }
 
     func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? {
       guard let rangeBox = range as? TextRangeBox else { return nil }
       return model.closestPosition(
         to: point,
-        within: rangeBox.wrappedValue
-      ).map(TextPositionBox.init)
+        within: rangeBox.range(in: model)
+      ).map { position in TextPositionBox(position, in: model) }
     }
 
     func characterRange(at point: CGPoint) -> UITextRange? {
-      model.characterRange(at: point).map(TextRangeBox.init)
+      model.characterRange(at: point).map { range in TextRangeBox(range, in: model) }
     }
 
     var textInputView: UIView {
@@ -187,7 +188,7 @@
 
     func attributedText(in range: UITextRange) -> NSAttributedString {
       guard let rangeBox = range as? TextRangeBox else { return .init() }
-      return model.attributedText(in: rangeBox.wrappedValue)
+      return model.attributedText(in: rangeBox.range(in: model))
     }
   }
 #endif

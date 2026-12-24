@@ -29,6 +29,8 @@ struct LibraryVault {
     /// The vault's "Confirm file deletion" and "Deleted files" settings, which deleting the selection follows.
     let confirmsDeletion: Bool
     let deletionMethod: DeletionMethod
+    /// The side the vault's notes are laid out from, and so the pages of their tiles.
+    let side: LayoutDirection
     /// The files the index took in last, so their tiles on screen show what was just saved in them.
     let savedFiles: LibrarySavedFiles
 

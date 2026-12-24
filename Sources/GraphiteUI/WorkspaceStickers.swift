@@ -18,8 +18,11 @@ extension WorkspaceModel {
     func makeStickerCollection() -> StickerCollection? {
         guard let store else { return nil }
         let showProblem: (String) -> Void = { [weak self] problem in self?.errorMessage = problem }
-        return StickerCollection(store: store, preferences: preferences.stickers, showProblem: showProblem,
-                                 accentColor: { [weak self] in self?.accentColor ?? .accentColor }) { [weak self] sticker in
+        return StickerCollection(store: store, preferences: preferences.stickers, vaultIdentifier: currentVaultIdentifier, showProblem: showProblem,
+                                 accentColor: { [weak self] in self?.accentColor ?? .accentColor },
+                                 wouldTakeLinks: { [weak self] path in
+                                     await self?.wouldTakeLinks(aFileMadeAt: path, in: store) ?? false
+                                 }) { [weak self] sticker in
             // Another vault may have opened while the file was written.
             guard let self, self.store === store else { return }
             refreshIndex(for: [sticker])

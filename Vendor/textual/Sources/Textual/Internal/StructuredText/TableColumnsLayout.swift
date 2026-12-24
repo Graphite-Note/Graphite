@@ -53,7 +53,7 @@ extension StructuredText {
       fileprivate var arrangements: [Arrangement] = []
 
       /// Room for the widths of one layout: none, the narrowest, and those offered.
-      fileprivate static let maximumArrangementCount = 4
+      static let maximumArrangementCount = 4
     }
 
     func makeCache(subviews: Subviews) -> Cache { Cache() }

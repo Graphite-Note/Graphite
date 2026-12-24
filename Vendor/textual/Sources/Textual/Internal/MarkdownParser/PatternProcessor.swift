@@ -26,33 +26,34 @@ extension AttributedStringMarkdownParser {
         return attributedString
       }
 
+      // Graphite patch 67: what lies between two patterns is copied at once. Each run copied by itself took a quarter
+      // of the time a big table's text took to parse, and most texts have no pattern at all.
       var output = AttributedString()
+      var copiedEnd = attributedString.startIndex
 
-      for run in attributedString.runs {
-        if run.isPreformatted {
-          output.append(attributedString[run.range])
-        } else {
-          let text = String(attributedString[run.range].characters[...])
-          let tokens = try tokenizer.tokenize(text)
+      for run in attributedString.runs where !run.isPreformatted {
+        let text = String(attributedString[run.range].characters[...])
+        let tokens = try tokenizer.tokenize(text)
 
-          if tokens.count == 1, tokens.first?.type == .text {
-            // There are no patterns detected
-            output.append(attributedString[run.range])
+        // There are no patterns detected
+        if tokens.count == 1, tokens.first?.type == .text { continue }
+
+        output.append(attributedString[copiedEnd..<run.range.lowerBound])
+        copiedEnd = run.range.upperBound
+        for token in tokens {
+          if let syntaxExtension = syntaxExtensions.firstMatching(token.type),
+            let replacement = syntaxExtension.replace(token, run.attributes)
+          {
+            output.append(replacement)
           } else {
-            for token in tokens {
-              if let syntaxExtension = syntaxExtensions.firstMatching(token.type),
-                let replacement = syntaxExtension.replace(token, run.attributes)
-              {
-                output.append(replacement)
-              } else {
-                // Append the token content without replacing
-                output.append(AttributedString(token.content, attributes: run.attributes))
-              }
-            }
+            // Append the token content without replacing
+            output.append(AttributedString(token.content, attributes: run.attributes))
           }
         }
       }
 
+      guard copiedEnd > attributedString.startIndex else { return attributedString }
+      output.append(attributedString[copiedEnd...])
       return output
     }
   }

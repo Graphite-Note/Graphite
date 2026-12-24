@@ -7,7 +7,7 @@
  *              EmbeddedPDFViewer.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.9
  * Date: 24/12/2026
  */
 
@@ -158,14 +158,19 @@ final class EmbeddedPDFSessions {
         annotatingSessionsByLocation[Self.key(for: location)]
     }
 
+    /// Whether `session` is the one that annotates its PDF, wherever that is now.
+    func isAnnotating(_ session: PDFSession) -> Bool { annotatingSessionsByLocation.values.contains(ObjectIdentifier(session)) }
+
     /// Other embeds of the PDF stop annotating when they see this change.
     func beginAnnotating(_ session: PDFSession) {
         annotatingSessionsByLocation[Self.key(for: session.location)] = ObjectIdentifier(session)
     }
 
     func endAnnotating(_ session: PDFSession) {
-        let key = Self.key(for: session.location)
-        if annotatingSessionsByLocation[key] == ObjectIdentifier(session) { annotatingSessionsByLocation[key] = nil }
+        // Its PDF may have moved since it began.
+        for (location, annotatingSession) in annotatingSessionsByLocation where annotatingSession == ObjectIdentifier(session) {
+            annotatingSessionsByLocation[location] = nil
+        }
     }
 
     /// Makes `session` the one that annotates its PDF, and returns the session to annotate.
@@ -201,6 +206,19 @@ final class EmbeddedPDFSessions {
 
     func keep(_ session: PDFSession) {
         keptSessionsByLocation[Self.key(for: session.location), default: []].append(session)
+    }
+
+    /// The changes of `session` are saved after all, in its PDF at another place: no embed of a PDF at the former one shows it,
+    /// and if it annotates its PDF, it does so at the new place.
+    func followMove(of session: PDFSession) {
+        if isAnnotating(session) {
+            endAnnotating(session)
+            beginAnnotating(session)
+        }
+        for (location, keptSessions) in keptSessionsByLocation where keptSessions.contains(where: { keptSession in keptSession === session }) {
+            let otherSessions = keptSessions.filter { keptSession in keptSession !== session }
+            keptSessionsByLocation[location] = otherSessions.isEmpty ? nil : otherSessions
+        }
     }
 
     func takeKeptSession(at location: URL) -> PDFSession? {

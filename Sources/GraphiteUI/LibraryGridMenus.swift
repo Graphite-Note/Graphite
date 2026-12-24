@@ -44,6 +44,7 @@ extension LibraryGridController {
         guard !entry.isDirectory, SettingsDevice.current == .pad, let inputs else { return nil }
         return {
             let preview = LibraryTileMenuPreview(entry: entry, displayName: inputs.entries.displayName(entry.path), library: inputs.library)
+                .environment(\.vaultSide, inputs.vaultSide)
             let controller = UIHostingController(rootView: preview)
             controller.preferredContentSize = controller.sizeThatFits(in: UIView.layoutFittingExpandedSize)
             return controller

@@ -5,7 +5,7 @@
  * Description: Obsidian's editing commands on a note's text, each as one edit that leaves the rest unchanged.
  *
  * Authors: Bahey Shalash
- * Version: 1.6
+ * Version: 1.7
  * Date: 24/12/2026
  */
 
@@ -239,7 +239,7 @@ public enum MarkdownEditing {
     /// has none. A `---` first line without a closing line is a thematic break. Read as
     /// the rest of the app reads it: lines are not trimmed, so an indented `  ---` in a
     /// block scalar does not close it, and `--- ` with spaces after it is not an opening line.
-    private static func frontmatterEnd(in text: NSString) -> Int? {
+    static func frontmatterEnd(in text: NSString) -> Int? {
         let length = FrontmatterLocator.length(in: text)
         return length > 0 ? length : nil
     }
@@ -561,8 +561,8 @@ public enum MarkdownEditing {
         // A coloured highlight's opening is `==` and its emoji (`==🔴text==`), which the markers' runs below do not see; nor do
         // they see a highlight from a part of its text, where they would write markers inside it.
         if marker == "==", closing == marker, let unwrapped = HighlightColorEditing.removingHighlight(around: selection, in: text) { return unwrapped }
-        if closing == marker, let unwrapped = removingMarkersRightOutside(marker, selection: selection, in: text) { return unwrapped }
-        if closing == marker, let joined = joiningMarkupCutByTheSelection(marker, in: text, selection: selection) { return joined }
+        if closing == marker, let edit = removingMarkersRightOutside(marker, selection: selection, in: text)
+            ?? joiningMarkupCutByTheSelection(marker, in: text, selection: selection) { return edit }
         var range = selection
         if range.length == 0, let word = wordRange(at: range.location, in: text) {
             // Around a word of a link's address or of code, the markers would take the link apart or show.
@@ -577,6 +577,7 @@ public enum MarkdownEditing {
         // A part of a phrase in this markup takes it off the whole phrase, as the cursor in it does: markers written inside
         // the phrase, `**one **two****`, would show, and one more pair at each press.
         if selection.length > 0, closing == marker, let unwrapped = removingEnclosingMarkup(marker, around: selection, in: text) { return unwrapped }
+        if marker == "%%", closing == marker, let comment = commentAroundBlocks(of: selection, in: text) { return comment }
         // Spans of this markup inside the selection join the one made, so `**a** and **b**`
         // becomes one span instead of having its outer markers taken for one pair. A marker that stands alone is text.
         var wrappedText = selectedText
@@ -587,6 +588,7 @@ public enum MarkdownEditing {
             wrappedText = phraseContent(of: range, without: joinedMarkers, opening: marker, marker: marker, in: text)
         }
         let wrapped = marker + wrappedText + closing
+        if closing == marker, let unchanged = leavingMarkersAlone(wrappedText, between: marker, at: range, selection: selection, in: text) { return unchanged }
         if wrappedText != selectedText {
             return MarkdownTextEdit(range: range, replacement: wrapped, selectionAfter: NSRange(location: range.location + openingLength, length: wrappedText.utf16.count))
         }
@@ -594,19 +596,6 @@ public enum MarkdownEditing {
             ? NSRange(location: range.location + openingLength, length: 0)
             : NSRange(location: selection.location + openingLength, length: selection.length)
         return MarkdownTextEdit(range: range, replacement: wrapped, selectionAfter: cursorAfter)
-    }
-
-    /// The style a marker writes, for finding a span of it around the cursor.
-    static func delimitedStyle(of marker: String) -> MarkdownStyle? {
-        switch marker {
-        case "**", "__": .strong
-        case "*", "_": .emphasis
-        case "~~": .strikethrough
-        case "==": .highlight
-        case "`": .inlineCode
-        case "$": .math
-        default: nil
-        }
     }
 
     /// Removes the markers of the span written with `marker` around the cursor, or holding the whole selection, on its line.
@@ -620,7 +609,7 @@ public enum MarkdownEditing {
         let markerLength = marker.utf16.count
         if marker == "%%" {
             return ObsidianComments.commentRanges(inNoteText: text as String).first(where: isInside).map { comment in
-                removingMarkers(marker, from: comment, selection: selection, in: text)
+                removingPhrase(comment, content: contentOfComment(comment, in: text), marker: marker, selection: selection, in: text)
             }
         }
         guard let style = delimitedStyle(of: marker) else { return nil }

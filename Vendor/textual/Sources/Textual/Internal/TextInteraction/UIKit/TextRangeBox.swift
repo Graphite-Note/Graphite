@@ -5,53 +5,21 @@
     private let _start: TextPositionBox
     private let _end: TextPositionBox
 
-    var wrappedValue: TextRange {
-      .init(start: _start.wrappedValue, end: _end.wrappedValue)
-    }
-
-    var wrappedStart: TextPosition {
-      _start.wrappedValue
-    }
-
-    var wrappedEnd: TextPosition {
-      _end.wrappedValue
-    }
-
     override var start: UITextPosition { _start }
     override var end: UITextPosition { _end }
 
-    override var description: String {
-      "[\(_start)...\(_end)]"
-    }
-
     override var isEmpty: Bool {
-      _start.wrappedValue == _end.wrappedValue
+      _start.held == _end.held
     }
 
-    init(start: TextPositionBox, end: TextPositionBox) {
-      assert(
-        start.wrappedValue <= end.wrappedValue,
-        "[UITextRangeWrapper] start position must be <= end position"
-      )
-
-      self._start = start
-      self._end = end
+    init(_ range: TextRange, in model: TextSelectionModel) {
+      _start = TextPositionBox(range.start, in: model)
+      _end = TextPositionBox(range.end, in: model)
     }
 
-    convenience init(from: TextPositionBox, to: TextPositionBox) {
-      if from.wrappedValue <= to.wrappedValue {
-        self.init(start: from, end: to)
-      } else {
-        self.init(start: to, end: from)
-      }
-    }
-
-    convenience init(position: TextPositionBox) {
-      self.init(start: position, end: position)
-    }
-
-    convenience init(_ range: TextRange) {
-      self.init(start: .init(range.start), end: .init(range.end))
+    /// Graphite patch 67: the range in the text as it is laid out now.
+    func range(in model: TextSelectionModel) -> TextRange {
+      TextRange(from: _start.position(in: model), to: _end.position(in: model))
     }
   }
 #endif

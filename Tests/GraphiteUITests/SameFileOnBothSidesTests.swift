@@ -6,8 +6,8 @@
  *              tab opening a file goes to.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 15/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -420,6 +420,28 @@ final class SameFileOnBothSidesTests: XCTestCase {
         XCTAssertNil(viewer.keptZoom)
     }
 
+    /// Each time the PDF was read again, as after a change in another window, its pages stood a point higher.
+    func testAPDFShownAgainAtItsPlaceStaysThere() async throws {
+        let workspace = try await makeWorkspace()
+        await workspace.open(lecture)
+        let view = GraphiteMacPDFView(frame: CGRect(x: 0, y: 0, width: 600, height: 800))
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        defer { window.close() }
+        view.document = try XCTUnwrap(workspace.pdfSession).document
+        let zoom = PDFViewZoom(scaleFactor: 0.8, fitsWidth: false)
+        view.comeBack(to: PDFPagePlace(pageIndex: 7, fractionFromTop: 0.25), orTopOfPage: nil, zoom: zoom)
+        view.layout()
+        for _ in 0..<10 {
+            view.comeBack(to: try XCTUnwrap(view.pagePlace), orTopOfPage: nil, zoom: zoom)
+            view.layout()
+        }
+        let place = try XCTUnwrap(view.pagePlace)
+        XCTAssertEqual(place.pageIndex, 7)
+        XCTAssertEqual(place.fractionFromTop, 0.25, accuracy: 0.002, "A point is 0.0016 of the page.")
+    }
+
     /// A note on both sides is one text: typing on one side shows on the other.
     func testANoteOnBothSidesIsOneText() async throws {
         let workspace = try await makeWorkspace()
@@ -438,6 +460,49 @@ final class SameFileOnBothSidesTests: XCTestCase {
         try await workspace.saveOpenDocuments()
         let saved = try String(contentsOf: vault.appendingPathComponent(notes.rawValue), encoding: .utf8)
         XCTAssertTrue(saved.hasSuffix("Typed on the left.\nTyped on the right.\n"), saved)
+    }
+
+    /// Each side has a cursor of its own. A picture pasted on one went to the other's cursor, whichever was found first, and
+    /// one chosen as the cover was refused as if the note were closed.
+    func testAPicturePutInOnOneSideGoesToThatSidesPlace() async throws {
+        let workspace = try await makeWorkspace()
+        await workspace.open(notes)
+        workspace.splitRight()
+        for (tabID, name) in zip(tabsShowing(notes, in: workspace), ["Left", "Right"]) {
+            await workspace.loadDocumentIfNeeded(for: tabID)
+            let side = try XCTUnwrap(workspace.document(for: tabID).markdownSession)
+            let endOfTitle = NSMaxRange((side.text as NSString).range(of: "# Notes"))
+
+            await workspace.insertEmbed("![[\(name).png]]", of: picture, into: side, at: NSRange(location: endOfTitle, length: 0), chosenIn: side.text)
+
+            XCTAssertTrue(side.text.contains("# Notes\n![[\(name).png]]"), side.text)
+            workspace.usePicture(picture, for: side)
+            XCTAssertNil(workspace.errorMessage)
+        }
+        workspace.focusGroup(workspace.layout.groups[0].id)
+        XCTAssertTrue(workspace.openMarkdownSession(at: notes) === workspace.markdownSession, "What names no side goes to the one in front.")
+        workspace.focusGroup(workspace.layout.groups[1].id)
+        XCTAssertTrue(workspace.openMarkdownSession(at: notes) === workspace.markdownSession)
+    }
+
+    /// A note has one place to open at: that of the side worked in last, and not of whichever side was found last.
+    func testANoteOnBothSidesIsRememberedAtThePlaceOfTheSideInFront() async throws {
+        let workspace = try await makeWorkspace()
+        await workspace.open(notes)
+        workspace.splitRight()
+        for (index, tabID) in tabsShowing(notes, in: workspace).enumerated() {
+            await workspace.loadDocumentIfNeeded(for: tabID)
+            workspace.document(for: tabID).markdownSession?.selection = NSRange(location: index + 1, length: 0)
+        }
+        let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        for (index, group) in workspace.layout.groups.enumerated() {
+            workspace.focusGroup(group.id)
+            workspace.rememberPlacesOfOpenDocuments()
+
+            let place = workspace.processServices.documentPlaceStore.memory(forVault: vaultIdentifier).place(of: notes)
+            guard case .note(let notePlace) = place else { return XCTFail("The note's place is remembered.") }
+            XCTAssertEqual(notePlace.selectionLocation, index + 1)
+        }
     }
 
     /// A picture keeps one tab per window: asked for on the other side, it goes to the side that shows it, and Split

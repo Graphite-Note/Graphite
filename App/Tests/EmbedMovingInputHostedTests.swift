@@ -160,6 +160,26 @@ final class EmbedMovingInputHostedTests: XCTestCase {
         try await waitUntil("one undo puts it back") { session.text == self.note }
     }
 
+    func testACalloutsPictureIsLiftedWhenABigTableInItDrawsOnlySomeOfItsPictures() async throws {
+        let rows = (1...400).map { row in "> | \(row) | ![[Red.png|20]] |" }.joined(separator: "\n")
+        let text = "# Moving\n\n![[Red.png|200]]\n\n> [!note] Pictures\n> ![[Blue.png|160]]\n>\n> | Row | Photo |\n> | --- | --- |\n\(rows)\n\nLast text.\n"
+        let (editor, _, _) = try await openNote(text)
+        let callout = try keyedBlockView(at: "> [!note]", in: editor)
+        let moving = try mover(of: editor)
+        func drawn(_ name: String) -> [CGRect] {
+            (RenderedBlockEditSourceMenu.installed(on: callout)?.context.drawnPictures?.frames ?? []).filter { picture in picture.path.name == name }.map(\.frame)
+        }
+        try await waitUntil("the callout's picture and the table's first ones are drawn") { drawn("Blue.png").count == 1 && !drawn("Red.png").isEmpty }
+        XCTAssertLessThan(drawn("Red.png").count, 400, "Not all the table's rows are drawn, or this proves nothing.")
+        let blue = try XCTUnwrap(drawn("Blue.png").first)
+        guard case .calloutLine(let line)? = moving.movedEmbed(at: CGPoint(x: blue.midX, y: blue.midY), in: callout) else {
+            return XCTFail("The callout's own picture is lifted.")
+        }
+        XCTAssertEqual((text as NSString).substring(with: line), "> ![[Blue.png|160]]")
+        let red = try XCTUnwrap(drawn("Red.png").first)
+        XCTAssertNil(moving.movedEmbed(at: CGPoint(x: red.midX, y: red.midY), in: callout), "A table's picture stays in its cell.")
+    }
+
     func testAFingerOnAPicturesCornerHandleStillResizesIt() async throws {
         XCTAssertNil(SynthesizedTouches.unavailableReason)
         let (editor, session, window) = try await openNote(note)

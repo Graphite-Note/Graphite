@@ -5,8 +5,8 @@
  * Description: A mermaid block in the reading view: the prepared diagram painted and placed in the column, or its source with why.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.20
- * Date: 23/11/2026
+ * Version: 0.21
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -118,15 +118,20 @@ private struct ReadingDiagramSVGCommands: ViewModifier {
         case .contextMenu where !isPrinted:
             content.contextMenu {
                 ForEach(ReadingDiagramSVGCommand.allCases, id: \.self) { command in
-                    Button(command.title, systemImage: command.systemImage) { perform(command) }
+                    Button(command.title, systemImage: command.systemImage) {
+                        Self.perform(command, on: prepared, theme: theme, colorScheme: colorScheme, noteName: noteName)
+                    }
                 }
             }
         case .blockMenu:
             content.onChange(of: BlockMenuKey(theme: theme, colorScheme: colorScheme, noteName: noteName), initial: true) {
-                let commands = self
-                blockMenuContext?.itemsAtPoint = { _ in
+                // Without this view, which holds the menu's object by its environment: the two held each other, and the
+                // note stayed in memory after its tab was closed.
+                blockMenuContext?.itemsAtPoint = { [prepared, theme, colorScheme, noteName] _ in
                     ReadingDiagramSVGCommand.allCases.map { command in
-                        RenderedBlockMenuItem(title: command.title, symbolName: command.systemImage, action: { commands.perform(command) })
+                        RenderedBlockMenuItem(title: command.title, symbolName: command.systemImage, action: {
+                            Self.perform(command, on: prepared, theme: theme, colorScheme: colorScheme, noteName: noteName)
+                        })
                     }
                 }
             }
@@ -137,12 +142,11 @@ private struct ReadingDiagramSVGCommands: ViewModifier {
 
     /// The SVG in the colors shown, written off the main actor when the command is chosen (a large diagram's document
     /// is many paths), then copied or offered to save.
-    private func perform(_ command: ReadingDiagramSVGCommand) {
+    private static func perform(_ command: ReadingDiagramSVGCommand, on prepared: PreparedMermaidDiagram, theme: NoteThemeStyle?,
+                                colorScheme: ColorScheme, noteName: String?) {
         var environment = EnvironmentValues()
         environment.colorScheme = colorScheme
         let palette = ReadingDiagramColors(theme: theme, colorScheme: colorScheme).palette(in: environment)
-        let prepared = prepared
-        let noteName = noteName
         Task {
             let export = await Task.detached(priority: .userInitiated) {
                 ReadingDiagramSVGExport(prepared: prepared, palette: palette, noteName: noteName)

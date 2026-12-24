@@ -4,10 +4,10 @@
  * Layer: Tests
  * Description: The reading view draws what a note's marks mean and shows none of them: highlights holding a link, a
  *              footnote or an equals sign or going on over a paragraph's lines, bold and italic beside punctuation, and
- *              the HTML tags Obsidian draws, with or without attributes (#412).
+ *              the HTML tags Obsidian draws, with or without attributes (#412), also side by side.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -100,6 +100,88 @@ final class ReadingMarkupLeakTests: XCTestCase {
         XCTAssertFalse(String(drawn.characters).contains("="), String(drawn.characters))
         XCTAssertTrue(highlighted(drawn).hasPrefix("first line"), highlighted(drawn))
         XCTAssertTrue(highlighted(drawn).hasSuffix("second line"), highlighted(drawn))
+    }
+
+    /// Live Preview marked `==use `sort()` here==`; the reading view left every highlight with code in it as written.
+    func testAHighlightMayHoldCodeWhoseEqualsSignsDoNotEndIt() throws {
+        let drawn = try drawnText("Do ==use `a == b` here== and `c==d` ==x==")
+        XCTAssertEqual(String(drawn.characters), "Do use a == b here and c==d x")
+        XCTAssertEqual(highlighted(drawn), "use a == b herec==dx", "The code's own tint counts too.")
+    }
+
+    // MARK: Tags side by side, around spaces and around characters written by name
+
+    /// The pieces of code the reading view draws, each on its own tint.
+    private func codePieces(_ markdown: String) throws -> [String] {
+        let drawn = try drawnText(markdown)
+        XCTAssertFalse(String(drawn.characters).contains("``"), String(drawn.characters))
+        return drawn.runs.filter { run in run[RoundedRunBackgroundAttribute.self] != nil }.map { run in String(drawn[run.range].characters) }
+    }
+
+    /// `<kbd>⌘</kbd><kbd>K</kbd>` became `` `⌘``K` ``, one piece of code with two backticks in it (HUNT-1800).
+    func testKeysSideBySideAreAKeyEach() throws {
+        XCTAssertEqual(try codePieces("Press <kbd>⌘</kbd><kbd>K</kbd> now"), ["⌘", "K"])
+        XCTAssertEqual(try codePieces("<kbd>⇧</kbd><kbd>⌘</kbd><kbd>`</kbd>"), ["⇧", "⌘", "`"], "The backtick's key too.")
+        XCTAssertEqual(try codePieces("<kbd>Ctrl</kbd>+<kbd>C</kbd>"), ["Ctrl", "C"])
+        XCTAssertEqual(try codePieces("<kbd><kbd>Ctrl</kbd>+<kbd>C</kbd></kbd>"), ["Ctrl+C"], "Keys in a key are one.")
+    }
+
+    func testCharactersWrittenByNameInACodeTagAreShownAsThemselves() throws {
+        XCTAssertEqual(try codePieces("<code>&lt;div&gt;</code> and <kbd>&#8984;</kbd><kbd>&larr;</kbd>"), ["<div>", "⌘", "←"])
+        XCTAssertEqual(try codePieces("`&lt;`"), ["&lt;"], "Markdown's own code is shown as written.")
+    }
+
+    func testBoldTagsSideBySideOrAroundSpacesShowNoAsterisks() throws {
+        for (source, text, bold) in [("<b>Note: </b>text", "Note: text", "Note: "), ("x<strong> y</strong>z", "x yz", " y"),
+                                     ("<b>a</b><b>b</b> c", "ab c", "ab"), ("<b>(a)</b>b", "(a)b", "(a)")] {
+            let drawn = try drawnText(source)
+            XCTAssertEqual(String(drawn.characters), text)
+            let boldRuns = drawn.runs.filter { run in run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+            XCTAssertEqual(boldRuns.map { run in String(drawn[run.range].characters) }.joined(), bold)
+        }
+        XCTAssertEqual(String(try drawnText("<s>a</s><del>b</del> <i>c </i>d").characters), "ab c d")
+    }
+
+    /// The link's address and the character in it were both replaced, one inside the other: the app crashed when the code ended the
+    /// note, and the words after it were gone when it did not.
+    func testALinkInsideCodeTagsTakesNothingWithIt() throws {
+        let link = #"<a href="https://example.com/?a=1&amp;b=2">link</a>"#
+        XCTAssertEqual(String(try drawnText("<code>\(link)</code>").characters), "link")
+        XCTAssertEqual(String(try drawnText("<kbd>\(link)</kbd> and the words after it").characters), "link and the words after it")
+        XCTAssertEqual(try codePieces("<code>see \(link) x</code>"), ["see link x"])
+    }
+
+    /// A pipe written by name ended its table cell, a private character was taken for one of the reading view's own marks, and a
+    /// line break written by name ended the code.
+    func testACharacterWrittenByNameInACodeTagIsNoMarkup() async throws {
+        let table = "| Key | Use |\n| --- | --- |\n| <code>a &#124; b</code> | either |\n"
+        let cells = try await drawnNote(table).map { block in String(block.characters) }.joined()
+        XCTAssertTrue(cells.contains("a | b"), cells)
+        XCTAssertTrue(cells.contains("either"), cells)
+        XCTAssertEqual(try codePieces("<code>a&#10;&#10;b</code>"), ["a  b"])
+        XCTAssertEqual(try codePieces("<code>x&#xE003;y</code> z"), ["x\u{E003}y"])
+        XCTAssertEqual(String(try drawnText("<code>```</code> fences").characters), "``` fences")
+    }
+
+    /// Tags that are never closed, hold nothing, repeat the one around them or stand inside a word leave no asterisks.
+    func testBoldTagsInUnusualPlacesShowNoAsterisks() throws {
+        for (source, text, bold) in [("the <code>tag and <b>bold</b>", "the tag and bold", "bold"), ("<b>a</b><b></b><b>c</b>", "ac", "ac"),
+                                     ("<b>a <strong>b</strong> c</b> d", "a b c d", "a b c"), ("w<b>(x)</b>e", "w(x)e", "(x)"),
+                                     ("x<b><i></i></b> y", "x y", "")] {
+            let drawn = try drawnText(source)
+            XCTAssertEqual(String(drawn.characters), text)
+            let boldRuns = drawn.runs.filter { run in run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+            XCTAssertEqual(boldRuns.map { run in String(drawn[run.range].characters) }.joined(), bold, source)
+        }
+    }
+
+    func testManyTagsOnOneLineAreReadInTimeInProportion() {
+        for (name, opening, closing) in [("never closed", "<b>x ", ""), ("one in another", "<b>", "</b>"), ("in code", "<b>&lt;</b>", "")] {
+            ScalingChecks.assertScalesLinearly(smallSize: 2_000, largeSize: 8_000, "tags \(name)") { count in
+                let tags = String(repeating: opening, count: count) + "x" + String(repeating: closing, count: count)
+                _ = ReadingInlineHTML.prepared(name == "in code" ? "<code>\(tags)</code>" : tags)
+            }
+        }
     }
 
     // MARK: Bold and italic beside punctuation

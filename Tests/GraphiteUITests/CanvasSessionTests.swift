@@ -530,6 +530,28 @@ final class CanvasSessionTests: XCTestCase {
         XCTAssertEqual(session.file.node(withIdentifier: "1000000000000001")?.frame, movedFrame)
     }
 
+    /// The card came back as it was at the last pause in the typing, and the words typed since were nowhere.
+    func testACardDeletedWhileItIsTypedInComesBackWithAllItsText() async throws {
+        let session = try await openSession()
+        session.beginEditingText(of: "1000000000000002")
+        session.updateTextEdit("Second, typed since the last pause")
+        session.deleteSelection()
+        XCTAssertNil(session.file.node(withIdentifier: "1000000000000002"))
+        XCTAssertNil(session.textEdit)
+
+        session.undoAvailability.undo()
+        XCTAssertEqual(session.file.node(withIdentifier: "1000000000000002")?.content, .text("Second, typed since the last pause"))
+        session.undoAvailability.undo()
+        XCTAssertEqual(session.file.data, Data(board.utf8), "The typing is a step of its own.")
+
+        // Another card is deleted from its menu meanwhile.
+        session.beginEditingText(of: "1000000000000001")
+        session.updateTextEdit("First, still typed")
+        session.selectedNodeIdentifiers = ["1000000000000002"]
+        session.deleteSelection()
+        XCTAssertEqual(session.file.node(withIdentifier: "1000000000000001")?.content, .text("First, still typed"))
+    }
+
     func testCommandsOnTheSelectionEachMakeOneStep() async throws {
         let session = try await openSession()
         session.viewport = CanvasViewport(scale: 1, origin: CGPoint(x: -100, y: -100))

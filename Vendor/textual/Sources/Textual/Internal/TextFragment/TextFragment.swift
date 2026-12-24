@@ -30,6 +30,8 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   // Graphite patch: a table cell gives its own width, which its attachments fit instead of
   // the width of the whole text container.
   @Environment(\.attachmentContainerWidth) private var attachmentContainerWidth
+  // Graphite patch 67: the cell of a big table the text is in, which its layout then tells.
+  @Environment(\.placeInBigTable) private var placeInBigTable
   // Graphite patch: the text is built in the update that first shows the fragment, kept in a
   // holder that is not observed (`TextBuilderHolder`); upstream built it in `onChange`, so a
   // fragment was first laid out empty and then again with its text.
@@ -50,10 +52,9 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       environment: textEnvironment
     )
     let attachments = content.attachments()
-    let text = textBuilder.text
+    let text = textBuilder.text.customAttribute(TextFragmentAttribute())
     let mark = TextFragmentMark(builder: textBuilder, buildCount: textBuilder.buildCount)
-    text
-      .customAttribute(TextFragmentAttribute())
+    (placeInBigTable.map { place in text.customAttribute(place) } ?? text)
       .modifier(TextFragmentAttachmentSizing(isNeeded: !attachments.isEmpty, builderHolder: builderHolder,
                                  attachmentContainerWidth: attachmentContainerWidth, textEnvironment: textEnvironment))
       // Graphite patch: each overlay reads the text's layout only where the text has what it

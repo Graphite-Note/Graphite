@@ -486,6 +486,27 @@ struct RenderedMarkdownBlock: View {
         let hasUnresolvedEmbeds: Bool
     }
 
+    /// The text as last prepared without looking for its embeds: the body shows it first, and the preparation that follows
+    /// takes it where there is nothing to look for, instead of reading a big table a second time. Not observed.
+    @MainActor private final class TextWithoutEmbeds {
+        private var last: (key: TextKey, markdown: String)?
+
+        func markdown(for key: TextKey, preparing prepare: () -> String) -> String {
+            if let last, last.key == key { return last.markdown }
+            let markdown = prepare()
+            last = (key, markdown)
+            return markdown
+        }
+    }
+    @State private var textWithoutEmbeds = TextWithoutEmbeds()
+
+    private func preparedWithoutEmbeds() -> String {
+        textWithoutEmbeds.markdown(for: textKey) {
+            LivePreviewText.prepared(markdown, colorsEnabled: environment.colorsEnabled, paletteHexByName: environment.paletteHexByName,
+                                     usesStrictLineBreaks: environment.usesStrictLineBreaks, place: place, formulaDefinitions: environment.formulaDefinitions)
+        }
+    }
+
     /// What the prepared text depends on besides the index and the files it shows: the
     /// source, colors, and the palette. The editor keeps this view while they change, so
     /// a preparation made for other text is stale and is not shown.
@@ -545,11 +566,8 @@ struct RenderedMarkdownBlock: View {
         let key = sourceKey
         let currentTextKey = textKey
         let preparedMarkdown = prepared?.textKey == currentTextKey ? prepared?.markdown : nil
-        ObsidianMarkdownText(markdown: preparedMarkdown ?? LivePreviewText.prepared(markdown, colorsEnabled: environment.colorsEnabled,
-            paletteHexByName: environment.paletteHexByName,
-                                                                                      usesStrictLineBreaks: environment.usesStrictLineBreaks, place: place,
-                                                                                      formulaDefinitions: environment.formulaDefinitions),
-                             root: environment.root, textSize: environment.textSize, navigate: environment.follow,
+        ObsidianMarkdownText(markdown: preparedMarkdown ?? preparedWithoutEmbeds(), root: environment.root,
+                             textSize: environment.textSize, navigate: environment.follow,
                              // `follow` scrolls the note to a heading written as `#heading`,
                              // and a heading's anchor is its own anchor.
                              scrollToHeading: { anchor in environment.follow("#" + anchor, true) })
@@ -557,7 +575,9 @@ struct RenderedMarkdownBlock: View {
             .environment(\.embeddedImageZoomScale, NoteFontSize.zoomScale(forTextSize: environment.textSize))
             .task(id: preparationTaskKey) {
                 guard preparationTaskKey != settledPreparationTaskKey else { return }
-                let preparation = await LivePreviewText.preparedResolvingEmbeds(markdown, environment: environment, place: place)
+                let preparation = LivePreviewText.hasWikiEmbed(markdown)
+                    ? await LivePreviewText.preparedResolvingEmbeds(markdown, environment: environment, place: place)
+                    : (markdown: preparedWithoutEmbeds(), hasUnresolvedEmbeds: false)
                 guard !Task.isCancelled else { return }
                 prepared = PreparedMarkdown(sourceKey: key, textKey: currentTextKey, markdown: preparation.markdown,
                                             hasUnresolvedEmbeds: preparation.hasUnresolvedEmbeds)

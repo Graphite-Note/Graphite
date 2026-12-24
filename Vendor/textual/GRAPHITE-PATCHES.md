@@ -364,6 +364,22 @@ Tests: `ReadingDeepListTests`.
 
 Test: `RenderedBlockTextMenuTests.testTheTextOfACalloutOffersItsSourceAsTheRestOfItDoes`.
 
+## 67. A big table makes only the rows near the visible part
+
+`Sources/Textual/Internal/StructuredText/Table.swift`, `TableCell.swift`, `TableRows.swift`, `TableRowsOnDemand.swift`, `TableCellMeasurement.swift`, `TableVisibleArea.swift`, `TableTexts.swift` (the last five are new), `StructuredText/Style/TableLayout.swift`: a table of more than 60 rows, in a view that asks for it with `.textual.tableRowsOnDemand()`, makes the views of the rows near the visible part and lets go of those far from it. Upstream makes a view for every cell at once: 1,000 rows of four cells stopped the main thread for several seconds and kept about 0.9 GB. The widths of the columns and the heights of the rows are measured first, from the cells' texts and without views, and `TableColumnsLayout` shares the width out from them as it does from views. The table's frame is as large as the whole table, and the rows are laid over it, so that a row made or let go never lays out what is around the table. A row that comes out with another height than was measured corrects it. `StructuredText.tablesMoved(in:)` tells the tables that a host moved them without scrolling. The row of the cell being edited keeps its views.
+
+`Internal/TextInteraction/Shared/TextLayout/BigTableTextLayouts.swift` (new), `TextLayoutCollection.swift`, `TextLayoutCollection+Geometry.swift`, `LiveTextLayoutCollection.swift`, `TextSelectionInteraction.swift`, `Internal/TextFragment/TextFragment.swift`, `Internal/InlineText/WithInlineStyle.swift`: a selection and a copy include the texts of rows without views, at the places the rows have. These texts have the isolates of patch 63 too, so that a selection is at the same letters in both.
+
+`Internal/TextInteraction/Shared/HeldTextPosition.swift` (new), `TextSelectionModel.swift`, `TextLayoutCollection+Positioning.swift`, `NSTextInteractionView.swift`, and on iPhone and iPad `TextPositionBox.swift`, `TextRangeBox.swift`, `UITextInteractionView+UITextInput.swift`, `UITextInteractionView+UITextInputTokenizer.swift`: a selection, a drag and UIKit keep a place by its character, as a cell that loses its views has other lines and runs than before; a place kept by line and run ended the app.
+
+`Internal/MarkdownParser/PatternProcessor.swift`, `PatternTokenizer.swift`: a text without the character a pattern begins with is not searched for the pattern, and what no pattern matched is copied in one piece. Each cell's text went through this in small steps, which was most of the time left once the views were gone.
+
+`TableCell.swift` (`FiniteTextWidth`), `TableCellWidthProbe.swift`: for tables of any size, a cell with an empty line in a table from right to left has a width, where SwiftUI told an infinite one and the app ended, and several breaks in a row count as one when the narrowest width of a cell is looked for, or such a column never wrapped.
+
+Tables of 60 rows or fewer, and every table of a view that does not ask for it, are made as before otherwise.
+
+Tests: `BigTableRowsTests`, `BigTableInNoteTests`.
+
 ## 69. A formula is copied as it was written, not as it was prepared
 
 `Sources/Textual/MarkdownParser/SyntaxExtension.swift` (`math(drawnAs:writtenAs:)`): over patch 55. A formula that uses a macro defined in an earlier formula of its note reaches the parser with what the macro stands for beside what the note writes, and `writtenAs` tells which of the two a copy of the text has. Without it a formula is copied as the text has it, as before. Numbers 67 and 68 are changes on their way to `main`.

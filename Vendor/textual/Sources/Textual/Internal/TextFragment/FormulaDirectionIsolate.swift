@@ -6,8 +6,8 @@
  *              that runs from right to left.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -27,6 +27,25 @@ extension AttributedStringProtocol {
   func needsFormulaIsolates(in layoutDirection: LayoutDirection) -> Bool {
     runs.contains { run in run.textual.attachment?.continuesFormula == true }
       && (layoutDirection == .rightToLeft || unicodeScalars.contains(where: \.isWrittenFromRightToLeft))
+  }
+}
+
+/// Writes the isolates around the formulas of a text, run by run. The text drawn and the copy of it that stands for a cell
+/// of a big table without a view (`UndrawnTableText`) have them alike, or a selection's places would be others in each.
+struct FormulaDirectionIsolates {
+  private let isNeeded: Bool
+  private var isInsideFormula = false
+
+  init(for text: some AttributedStringProtocol, in layoutDirection: LayoutDirection) {
+    isNeeded = text.needsFormulaIsolates(in: layoutDirection)
+  }
+
+  /// What stands before the next run of the text; empty before most.
+  mutating func beforeRun(with attachment: AnyAttachment?) -> String {
+    guard isNeeded, attachment?.continuesFormula != true else { return "" }
+    let end = isInsideFormula ? FormulaDirectionIsolate.end : ""
+    isInsideFormula = attachment?.isMathematics == true
+    return isInsideFormula ? end + FormulaDirectionIsolate.leftToRightStart : end
   }
 }
 

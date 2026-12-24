@@ -6,8 +6,8 @@
  *              their lines kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -42,8 +42,9 @@ public enum CalloutTables {
 
     /// The lines of a run cut before and after each table. A table needs a header row and a
     /// delimiter row as `LivePreviewBlockScanner` finds tables in the note, and starts at the
-    /// line's first column or, in a list item, at the item's indentation, which each of its rows
-    /// keeps; an indented table elsewhere is indented code. Fenced code holds no table.
+    /// line's first column (its header may have a few spaces before it) or, in a list item, at the
+    /// item's indentation, which each of its rows keeps; an indented table elsewhere is indented
+    /// code. Fenced code holds no table.
     public static func pieces(ofRunLines lines: [String]) -> [RunPiece] {
         var pieces: [RunPiece] = []
         var fenceTracker = CodeFenceTracker()
@@ -94,19 +95,29 @@ public enum CalloutTables {
         let header = lines[headerIndex]
         guard headerIndex + 1 < lines.count, header.contains(where: { character in character != " " && character != "\t" }) else { return nil }
         let indentation = String(header.prefix { character in character == " " || character == "\t" })
-        guard indentation.isEmpty || isInListItem(lineAt: headerIndex, indentedBy: indentation, in: lines) else { return nil }
         let trimmedHeader = header.trimmingCharacters(in: .whitespaces)
         let delimiter = lines[headerIndex + 1]
-        guard delimiter.hasPrefix(indentation),
-              MarkdownTableSyntax.startsTable(header: trimmedHeader, delimiter: String(delimiter.dropFirst(indentation.count))) else { return nil }
-        let hasOuterPipes = trimmedHeader.hasPrefix("|")
+        let isAtFirstColumn = indentation.isEmpty || isSpaceBeforeHeader(indentation, above: delimiter)
+        // The list item is looked for last: that reads the lines above, for every indented line of a long list if it came first.
+        guard isAtFirstColumn || delimiter.hasPrefix(indentation),
+              MarkdownTableSyntax.startsTable(header: trimmedHeader, delimiter: String(delimiter.dropFirst(isAtFirstColumn ? 0 : indentation.count))),
+              indentation.isEmpty || isInListItem(lineAt: headerIndex, indentedBy: indentation, in: lines) != isAtFirstColumn else { return nil }
+        let rowIndentation = isAtFirstColumn ? "" : indentation
+        // A pipe after such a space can be the first one between two cells (`%%comment%% | c`), above rows without outer pipes.
+        let hasOuterPipes = trimmedHeader.hasPrefix("|") && (indentation.isEmpty || !isAtFirstColumn)
         var lastIndex = headerIndex + 1
-        while lastIndex + 1 < lines.count, lines[lastIndex + 1].hasPrefix(indentation) {
+        while lastIndex + 1 < lines.count, lines[lastIndex + 1].hasPrefix(rowIndentation) {
             let row = lines[lastIndex + 1].trimmingCharacters(in: .whitespaces)
             guard row.hasPrefix("|") || (!hasOuterPipes && !row.isEmpty && row.contains("|")) else { break }
             lastIndex += 1
         }
-        return (lastIndex, indentation.utf16.count)
+        return (lastIndex, rowIndentation.utf16.count)
+    }
+
+    /// Whether `indentation` is up to three spaces before a header alone, with its dashes at the line's first column: the
+    /// space that is left of `%%comment%% b | c`. Markdown reads such a line as if it had none.
+    private static func isSpaceBeforeHeader(_ indentation: String, above delimiter: String) -> Bool {
+        indentation.utf16.count <= 3 && !indentation.contains("\t") && delimiter.first != " " && delimiter.first != "\t"
     }
 
     /// Whether the line at `lineIndex`, indented by `indentation`, continues a list item: the
@@ -165,6 +176,21 @@ public enum CalloutTables {
     /// and without the last line's break: what `MarkdownTableEditing` edits.
     public static func tableSource(at tableIndex: Int, inCallout source: String) -> String? {
         quotedTable(at: tableIndex, inCallout: source)?.unquotedSource
+    }
+
+    /// The lines of each of the callout's tables as `tableSource(at:inCallout:)` reads them, empty for one without any.
+    public static func tableSources(inCallout source: String) -> [String] {
+        guard let callout = callout(in: source) else { return [] }
+        return tables(in: callout).indices.map { index in tableSource(at: index, inCallout: source) ?? "" }
+    }
+
+    /// Which table of the callout `later` the one at `tableIndex` of `earlier` is, the same callout before it was changed
+    /// somewhere else (`MarkdownTable.index(ofTable:in:after:)`).
+    public static func index(ofTable tableIndex: Int, inCallout earlier: String, after later: String) -> Int? {
+        guard earlier != later else { return tableIndex }
+        let earlierSources = tableSources(inCallout: earlier)
+        guard earlierSources.indices.contains(tableIndex) else { return nil }
+        return MarkdownTable.index(ofTable: tableIndex, in: earlierSources, after: tableSources(inCallout: later))
     }
 
     /// `source`, a callout's lines as the note has them, with its table at `tableIndex` changed
@@ -240,7 +266,11 @@ public enum CalloutTables {
             guard let lineIndex = lineStarts.lastIndex(where: { start in start <= offset }),
                   offset - lineStarts[lineIndex] <= sourceLines[lineIndex].utf16.count else { return nil }
             let line = sourceLines[lineIndex] as NSString
-            let markerLength = offset - lineStarts[lineIndex]
+            var markerLength = offset - lineStarts[lineIndex]
+            // In `>%%comment%% cell` the space after the comment was read as the marker's own: the marker is only the `>`.
+            if markerLength > 1, line.substring(with: NSRange(location: markerLength - 2, length: 2)) == ">%" { markerLength -= 1 }
+            // A comment before the header can also stand where the other lines have their indentation: such a table is not edited here.
+            guard line.substring(to: markerLength).allSatisfy({ character in character == ">" || character == " " || character == "\t" }) else { return nil }
             lineIndices.append(lineIndex)
             prefixes.append(line.substring(to: markerLength))
             contents.append(line.substring(from: markerLength))

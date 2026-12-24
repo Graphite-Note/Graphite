@@ -6,7 +6,7 @@
  *              put around it there.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -36,7 +36,8 @@ public enum ReadingSelectionSource {
 
     /// The range of `note` that `shown.selected` is drawn from, within `block`; nil when the block does not hold it, as for
     /// text of an embedded note, or when it cannot be told which of several places it is. Text in a formula or a block of
-    /// code is not found either, as markup is no markup there.
+    /// code is not found either, as markup is no markup there, nor text of several cells of a table, as markup ends with its
+    /// cell.
     public static func range(of shown: ShownText, inBlock block: NSRange, of note: NSString) -> NSRange? {
         let selected = readCharacters(of: shown.selected)
         guard !selected.isEmpty else { return nil }
@@ -49,7 +50,26 @@ public enum ReadingSelectionSource {
         guard let place = place(among: places, shownPlaces: shownPlaces, before: before, after: after, selectedCount: selected.count,
                                 written: writtenCharacters) else { return nil }
         let first = written[place], last = written[place + selected.count - 1]
-        return takingWholeTags(NSRange(location: first.location, length: last.location + 1 - first.location), in: note)
+        let range = takingWholeTags(NSRange(location: first.location, length: last.location + 1 - first.location), in: note)
+        return reachesOverCells(range, ofTableIn: block, of: note) ? nil : range
+    }
+
+    /// Whether `range` goes from one cell of a table into another: `==Rex | 7==` would show its marks in both.
+    private static func reachesOverCells(_ range: NSRange, ofTableIn block: NSRange, of note: NSString) -> Bool {
+        let hasBarBetween = (range.location..<NSMaxRange(range)).contains { location in
+            note.character(at: location) == MarkdownTableUnit.pipe
+                && !(location > 0 && note.character(at: location - 1) == MarkdownTableUnit.backslash)
+        }
+        guard hasBarBetween else { return false }
+        // A table's second line is above each of its rows, and under its first.
+        var line = note.lineRange(for: NSRange(location: range.location, length: 0))
+        if NSMaxRange(line) < note.length { line = note.lineRange(for: NSRange(location: NSMaxRange(line), length: 0)) }
+        while true {
+            let content = MarkdownQuoteSyntax.markersAndTrimmedContent(of: note.substring(with: line), maximumDepth: .max).content
+            if content.contains("|"), MarkdownTableSyntax.isDelimiterRow(content) { return true }
+            guard line.location > block.location else { return false }
+            line = note.lineRange(for: NSRange(location: line.location - 1, length: 0))
+        }
     }
 
     /// Markup inside a tag ends the tag there, so a tag of which a part is selected is taken whole.

@@ -171,6 +171,19 @@ final class StickerCollectionTests: XCTestCase {
         XCTAssertEqual(workspace.rootEntries.map(\.path), [saved.parent], "The stickers folder is a folder like any other.")
     }
 
+    /// The stickers vanished from the list, and the next one went into a new folder of the old name.
+    func testARenamedStickersFolderStaysTheOneUsed() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Stickers/Star.png": "png"])
+        let collection = try XCTUnwrap(workspace.makeStickerCollection())
+        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        await workspace.move(StickerListing.defaultFolder, to: try VaultPath("Icons"))
+        let stickers = try await collection.stickers()
+        XCTAssertEqual(stickers.map(\.rawValue), ["Icons/Star.png"])
+        let saved = try await collection.save(named: "Heart") { Data("png".utf8) }
+        XCTAssertEqual(saved.rawValue, "Icons/Heart.png")
+        XCTAssertEqual(collection.folderName, "“Icons”")
+    }
+
     /// Save beside the name field had the color chosen on the device, and Graphite's own blue without one.
     func testTheNameFormHasTheAccentOfTheWindowsVault() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: [".obsidian/appearance.json": ##"{"accentColor": "#445566"}"##])

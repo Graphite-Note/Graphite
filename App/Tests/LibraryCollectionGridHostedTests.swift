@@ -494,14 +494,21 @@ final class LibraryCollectionGridHostedTests: SettingsHostedTestCase {
 
     /// The page drawn off the main thread is the page `LibraryNotePage` shows in the menu's preview and the tab overview.
     func testANotesPageIsDrawnAsTheReadingPageIs() async throws {
-        let summary = NotePreviewSummary.summary(ofPrefix: LibraryMixedFolder.noteText(numbered: 1), isWholeFile: true)
+        try await assertTheDrawnPageIsTheReadingPage(ofNote: LibraryMixedFolder.noteText(numbered: 1), inVaultFrom: .leftToRight)
+        let numbersAndLetters = "# 12\n\n3 + 4\n\n- 5\n- [ ] 6\n\n> 7\n\nA line of text.\n\nمرحبا بالعالم\n"
+        for side in [LayoutDirection.leftToRight, .rightToLeft] { try await assertTheDrawnPageIsTheReadingPage(ofNote: numbersAndLetters, inVaultFrom: side) }
+    }
+
+    private func assertTheDrawnPageIsTheReadingPage(ofNote text: String, inVaultFrom side: LayoutDirection) async throws {
+        let summary = NotePreviewSummary.summary(ofPrefix: text, isWholeFile: true)
         let pageHeight: CGFloat = 480
         let pageWidth = pageHeight * LibraryNotePage.portraitAspectRatio
         let accentColor = Color.blue.resolve(in: EnvironmentValues())
         let drawnPage = await LibraryNotePagePicture.page(of: .note(summary, picture: nil),
-                                                          appearance: LibraryNotePageAppearance(pixelHeight: Int(pageHeight), accentColor: accentColor))
+                                                          appearance: LibraryNotePageAppearance(pixelHeight: Int(pageHeight), accentColor: accentColor,
+                                                                                                isRightToLeft: side == .rightToLeft))
         let renderer = ImageRenderer(content: LibraryNotePage(summary: summary, picture: nil, displayScale: 1)
-            .frame(width: pageWidth, height: pageHeight).tint(.blue).environment(\.colorScheme, .light))
+            .frame(width: pageWidth, height: pageHeight).tint(.blue).environment(\.colorScheme, .light).environment(\.vaultSide, side))
         renderer.scale = 1
         let drawn = UIImage(cgImage: try XCTUnwrap(drawnPage)), read = try XCTUnwrap(renderer.uiImage)
         for (name, picture) in [("The drawn page", drawn), ("The reading page", read)] {

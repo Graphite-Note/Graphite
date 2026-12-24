@@ -7,8 +7,8 @@
  *              its folders kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 13/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -65,7 +65,7 @@ extension WorkspaceModel {
         }
         let failedNames = await place(layout, into: directory, of: vault, unpackingFolder: unpackingFolder)
         if let leftOut = ArchiveImportWording.leftOut(unpacked.leftOutEntries, notCopied: failedNames, archiveName: archiveName) {
-            errorMessage = [errorMessage, leftOut].compactMap(\.self).joined(separator: "\n\n")
+            errorMessage = leftOut
         }
     }
 

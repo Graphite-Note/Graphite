@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.175
+ * Version: 0.176
  * Date: 24/12/2026
  */
 
@@ -268,7 +268,13 @@ final class WorkspaceModel {
     /// search again by them. No view draws them.
     @ObservationIgnored private(set) var searchedIndexVersion: Int?
     @ObservationIgnored private(set) var lastSearchDuration: Duration = .zero
-    var errorMessage: String?
+    /// The messages of the window's alert, one after another.
+    var messages = WindowMessages()
+    /// The message the alert shows. One set while another is shown waits until that one is dismissed, which is what nil says.
+    var errorMessage: String? {
+        get { messages.shown }
+        set { if let newValue { messages.tell(newValue) } else { messages.dismissShown() } }
+    }
     /// Something that happened as asked but not quite as expected; a banner over the
     /// document shows it (`NoticeBanner`) rather than an alert.
     var notice: String?
@@ -471,7 +477,7 @@ final class WorkspaceModel {
         hasMoreToSave: { [weak self] in self?.hasMoreToSaveBeforeQuitting ?? false },
         lossesByQuitting: { [weak self] in self?.lossesByQuittingNow() ?? [] },
         keepUnsavedDocuments: { [weak self] writesPDFCopies in await self?.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: writesPDFCopies) ?? true },
-        presentProblem: { [weak self] problem in self?.errorMessage = problem },
+        presentProblem: { [weak self] problem in self?.messages.tell(problem, ofWrittenWork: true) },
         hasVaultOpen: { [weak self] url in self?.hasVaultOpen(of: url) ?? false },
         openVaultIdentifier: { [weak self] in self?.currentVaultIdentifier },
         hasFileInTab: { [weak self] location in self?.hasFileInTab(at: location) ?? false },
@@ -506,6 +512,9 @@ final class WorkspaceModel {
     private var pendingExternalChanges: Set<URL> = []
     /// How many batches of reported changes are being looked at, which the index may not have yet.
     @ObservationIgnored private var externalChangeBatchesUnderWay = 0
+    /// The last move of another app being followed, which the next one waits for, and those that led nowhere so far.
+    @ObservationIgnored var externalMoveUnderWay: Task<Void, Never>?
+    @ObservationIgnored var unfollowedMoves = UnfollowedMoves()
     let resolver = AttachmentResolver()
     /// What the delays of the workspace and of the sessions it opens are counted on: the
     /// settling of external changes and canvas autosave.
@@ -709,6 +718,7 @@ final class WorkspaceModel {
         let isReopeningWithOwnLayout = staysInVault && layoutVaultIdentifier == currentVaultIdentifier
         let layoutOfVaultReopened = isReopeningWithOwnLayout ? layout.saved : nil
         forgetStateOfVaultBeingLeft()
+        if !staysInVault { messages.leaveVault() }
         isLayingOutVaultTabs = true
         // If this vault's settings cannot be read, Obsidian's defaults apply, rather than
         // the last vault's deletion or link settings. The last vault's fonts and accent do
@@ -915,7 +925,7 @@ final class WorkspaceModel {
         // `expandedFolders` is replaced once the new vault is current: clearing it here would
         // save an empty list for the vault being left.
         pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; pendingDeletionOfItems = nil; fileSheet = nil; linkClipboardQuestion = nil
-        fileUndo.clear()
+        fileUndo.clear(); unfollowedMoves = UnfollowedMoves()
         resetConflictVersions()
         // Left open, File Recovery would restore the left vault's text over a note of the same path in the next vault.
         fileRecoveryRequest = nil; closeNoteShareOfVaultBeingLeft()
@@ -1282,7 +1292,10 @@ final class WorkspaceModel {
         placeSavedFiles(paths)
         vaultChangesInTurn.filesWereWritten(paths)
         guard index != nil, folderAccess?.root != nil, !paths.isEmpty else { return }
-        Task(priority: .utility) { await refreshIndexAndRecordChange(for: paths) }
+        Task(priority: .utility) {
+            await refreshIndexAndRecordChange(for: paths)
+            await redrawEmbeds(ofSavedNotes: paths)
+        }
     }
 
     /// `refreshIndex(for:)`, done when the index has taken the files in and the change is recorded.
@@ -1635,13 +1648,14 @@ final class WorkspaceModel {
     func insertEmbed(_ embedText: String, of attachment: VaultPath, into session: MarkdownSession, at range: NSRange?, chosenIn textWhenChosen: String,
                      placedByTheEditor: Bool = false) async {
         // Another vault opened meanwhile can have a note of the same path.
-        guard let openSession = openMarkdownSession(at: session.path), openSession.vaultRoot == session.vaultRoot else {
-            errorMessage = "“\(attachment.rawValue)” was saved, but its note is no longer open, so no embed was inserted."
+        guard let openSession = isOpenHere(session) ? session : openMarkdownSession(at: session.path), openSession.vaultRoot == session.vaultRoot else {
+            messages.tell("“\(attachment.rawValue)” was saved, but its note is no longer open, so no embed was inserted.", ofWrittenWork: true)
             return
         }
         guard !openSession.hasExternalConflict else {
             // Choosing the other app's version would drop an embed made now without a word.
-            errorMessage = "“\(attachment.rawValue)” was saved, but its note was changed in another app, so no embed was inserted. Resolve the note's conflict, then embed the file."
+            messages.tell("“\(attachment.rawValue)” was saved, but its note was changed in another app, so no embed was inserted. "
+                + "Resolve the note's conflict, then embed the file.", ofWrittenWork: true)
             return
         }
         // A note opened again has a cursor of its own; a range chosen in the old one means nothing there.
@@ -1681,15 +1695,20 @@ final class WorkspaceModel {
     /// that shows another folder's file of the name would show the new one instead.
     func freeAttachmentPath(in directory: VaultPath, stem: String, fileExtension: String, store: VaultStore) async throws -> VaultPath {
         let firstPath = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension)
-        guard self.store === store, let index else { return firstPath }
-        await vaultChangesInTurn.indexRefreshFollowingMoves?.value // A note moved a moment ago is asked at its new place.
         var path = firstPath
         for number in 1...Self.maximumAttachmentNameAttempts {
-            // Without an answer the name is the one Obsidian gives, too.
-            guard (try? await index.wouldTakeLinks(aFileMadeAt: path)) == true else { return path }
+            guard await wouldTakeLinks(aFileMadeAt: path, in: store) else { return path }
             path = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension, firstNumber: number)
         }
         return firstPath
+    }
+
+    /// Whether a note's link to another file of the name would go over to a file made at `path`. False without an answer: the
+    /// name is then the one Obsidian gives, too.
+    func wouldTakeLinks(aFileMadeAt path: VaultPath, in store: VaultStore) async -> Bool {
+        guard self.store === store, let index else { return false }
+        await vaultChangesInTurn.indexRefreshFollowingMoves?.value // A note moved a moment ago is asked at its new place.
+        return (try? await index.wouldTakeLinks(aFileMadeAt: path)) == true // Without an answer: no.
     }
 
     /// Obsidian's name for a pasted image: "Pasted image 20260923221800".
@@ -1800,7 +1819,8 @@ final class WorkspaceModel {
                 if session.hasExternalConflict {
                     // Choosing the other app's version would drop an embed made now, leaving
                     // the drawing unreferenced without a word.
-                    errorMessage = "The drawing was saved as “\(path.rawValue)”, but its note was changed in another app, so no embed was inserted. Resolve the note's conflict, then embed the drawing."
+                    messages.tell("The drawing was saved as “\(path.rawValue)”, but its note was changed in another app, so no embed was inserted. "
+                        + "Resolve the note's conflict, then embed the drawing.", ofWrittenWork: true)
                 } else if let noteTextWhenDrawingBegan, noteTextWhenDrawingBegan.requestIdentifier == request.id {
                     // The note may have been reloaded from another app's version while the
                     // drawing was made; the embed follows the text it was placed in.
@@ -1812,7 +1832,7 @@ final class WorkspaceModel {
                 }
                 if !session.hasExternalConflict { await saveInsertion(in: session) }
             } else {
-                errorMessage = "The drawing was saved as “\(path.rawValue)”, but its note is no longer open, so no embed was inserted."
+                messages.tell("The drawing was saved as “\(path.rawValue)”, but its note is no longer open, so no embed was inserted.", ofWrittenWork: true)
             }
             if noteTextWhenDrawingBegan?.requestIdentifier == request.id { noteTextWhenDrawingBegan = nil }
             refreshIndex(for: [path])

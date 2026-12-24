@@ -42,9 +42,8 @@
         return range
       }
 
-      let rawStart = rangeBox.wrappedStart
-      let rawEnd = rangeBox.wrappedEnd
-      let rawPosition = positionBox.wrappedValue
+      let rawRange = rangeBox.range(in: model)
+      let rawPosition = positionBox.position(in: model)
 
       guard let blockRange = model.blockRange(for: rawPosition) else {
         return range
@@ -52,11 +51,11 @@
 
       // Clamp the range to stay within the layout boundaries
       let clampedRange = TextRange(
-        start: max(rawStart, blockRange.start),
-        end: min(rawEnd, blockRange.end)
+        start: max(rawRange.start, blockRange.start),
+        end: min(rawRange.end, blockRange.end)
       )
 
-      return TextRangeBox(clampedRange)
+      return TextRangeBox(clampedRange, in: model)
     }
 
     func isPosition(
@@ -71,7 +70,7 @@
         return _tokenizer.isPosition(position, atBoundary: granularity, inDirection: direction)
       }
 
-      let rawPosition = positionBox.wrappedValue
+      let rawPosition = positionBox.position(in: model)
 
       if model.isPositionAtBlockBoundary(rawPosition) {
         return true
@@ -104,8 +103,8 @@
       guard let positionBox = position as? TextPositionBox else {
         return boundaryPosition
       }
-      let rawStart = positionBox.wrappedValue
-      let rawEnd = boundaryPositionBox.wrappedValue
+      let rawStart = positionBox.position(in: model)
+      let rawEnd = boundaryPositionBox.position(in: model)
 
       if rawStart.indexPath.layout != rawEnd.indexPath.layout {
         // If they're in different layouts, we need to clamp to the layout boundary
@@ -113,7 +112,7 @@
         case .storage(.forward):
           // Stop at the end of the current layout
           if let layoutEnd = model.blockEnd(for: rawStart) {
-            return TextPositionBox(layoutEnd)
+            return TextPositionBox(layoutEnd, in: model)
           }
         case .storage(.backward):
           // Stop at the start of the current layout
@@ -123,7 +122,8 @@
                 layout: rawStart.indexPath.layout
               ),
               affinity: .downstream
-            )
+            ),
+            in: model
           )
         default:
           break
@@ -145,7 +145,7 @@
         return _tokenizer.isPosition(position, withinTextUnit: granularity, inDirection: direction)
       }
 
-      let rawPosition = positionBox.wrappedValue
+      let rawPosition = positionBox.position(in: model)
 
       // If we're at a block boundary, extending in the direction
       // that crosses the boundary would leave the text unit

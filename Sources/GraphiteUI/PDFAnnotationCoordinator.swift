@@ -1453,7 +1453,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// Whether a tap there while reading opens a mark's menu, as marks are made while reading too (`textMarkingItems`). A link
     /// or a note's icon under the mark keeps its tap, a protected PDF is not changed, and a PDF inside a note leaves its taps to the note.
     func offersMarkMenuWhileReading(at viewPoint: CGPoint) -> Bool {
-        guard !isEmbedded, !session.isProtected, noteReading?.note(at: viewPoint) == nil, let (_, page) = markup(at: viewPoint), let pdfView else { return false }
+        guard !isEmbedded, !session.isProtected, noteReading?.note(at: viewPoint) == nil,
+              let (_, page) = markup(at: viewPoint), let pdfView else { return false }
         let pagePoint = pdfView.convert(viewPoint, to: page)
         return !page.annotations.contains { annotation in annotation.type == "Link" && annotation.bounds.contains(pagePoint) }
     }

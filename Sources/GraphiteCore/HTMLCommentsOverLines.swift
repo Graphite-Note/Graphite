@@ -25,7 +25,7 @@ enum HTMLCommentsOverLines {
     static func ranges(in markdown: String, outside obsidianComments: [NSRange]) -> [NSRange] {
         guard leavesCommentOpenOnALine(markdown) else { return [] }
         let hiddenRanges = SortedRangeSet(obsidianComments)
-        let lines = markdown.components(separatedBy: "\n")
+        let lines = FormulaFences.hidden(in: markdown).components(separatedBy: "\n")
         // Past the last closing marker no comment closes, so a note of unclosed ones is not read once per opening.
         guard let lastClosingLineIndex = lines.lastIndex(where: { line in ASCIIMarkerSearch.contains("-->", inLine: line) }) else { return [] }
         var ranges: [NSRange] = []

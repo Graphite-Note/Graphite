@@ -14,40 +14,6 @@ import GraphiteCore
 import GraphiteIndex
 import GraphiteApple
 
-/// Reading-view builds of card text, kept while the canvas is open so a card that
-/// scrolls back into view, or is shown again after a zoom, does not build again.
-@MainActor
-final class CanvasCardRenderCache {
-    struct Build {
-        let key: ReadingBuildKey
-        let blocks: [RenderedBlock]
-        let hasMissingEmbeds: Bool
-    }
-
-    private struct Entry: Hashable {
-        let sourcePath: VaultPath
-        let source: String
-    }
-
-    private var builds: [Entry: Build] = [:]
-    /// Oldest first, to let go of the builds used longest ago.
-    private var entriesByAge: [Entry] = []
-    private static let maximumBuildCount = 300
-
-    func build(of source: String, sourcePath: VaultPath, root: URL, configuration: ReadingConfiguration) -> Build? {
-        guard let build = builds[Entry(sourcePath: sourcePath, source: source)],
-              build.key.describesBuild(of: source, path: sourcePath, root: root, configuration: configuration) else { return nil }
-        return build
-    }
-
-    func keep(_ build: Build, of source: String, sourcePath: VaultPath) {
-        let entry = Entry(sourcePath: sourcePath, source: source)
-        if builds[entry] == nil { entriesByAge.append(entry) }
-        builds[entry] = build
-        while entriesByAge.count > Self.maximumBuildCount { builds[entriesByAge.removeFirst()] = nil }
-    }
-}
-
 /// What assistive technologies are told about a card that shows its content.
 struct CanvasCardAccessibility {
     let label: String
@@ -226,14 +192,16 @@ struct CanvasMarkdownContent: View {
     /// What a build depends on, compared by value so two sources never share a build.
     private struct BuildTaskKey: Equatable {
         let source: String
-        let drawingVersion: Int
+        /// The changes of the files its embeds show (`ReadingConfiguration.fileVersion(ofEmbedTargets:)`).
+        let fileVersion: Int
         let renderingHash: Int
         let indexVersion: Int
     }
 
     var body: some View {
         let configuration = environment.configuration
-        let build = currentBuild
+        let currentBuild = self.currentBuild
+        let build = currentBuild ?? environment.renderCache.lastBuild(of: source, sourcePath: sourcePath)
         VStack(alignment: .leading, spacing: 12) {
             if let build {
                 ReadingBlocksView(blocks: build.blocks, root: environment.root, textSize: configuration.textSize,
@@ -248,9 +216,10 @@ struct CanvasMarkdownContent: View {
         .environment(\.communityPluginCodeBlocks, environment.pluginHost)
         .environment(\.communityPluginsTurnOnOffer, environment.pluginsTurnOnOffer)
         .environment(\.readingImageActions, environment.imageActions)
-        .task(id: BuildTaskKey(source: source, drawingVersion: configuration.drawingVersion, renderingHash: configuration.hashValueForReload,
-                               indexVersion: build?.hasMissingEmbeds == false ? -1 : configuration.indexVersion)) {
-            if currentBuild != nil { return }
+        .task(id: BuildTaskKey(source: source, fileVersion: configuration.fileVersion(ofEmbedTargets: build?.key.embedTargets ?? []),
+                               renderingHash: configuration.hashValueForReload,
+                               indexVersion: currentBuild?.hasMissingEmbeds == false ? -1 : configuration.indexVersion)) {
+            if self.currentBuild != nil { return }
             do {
                 let newBuild = try await Self.build(source, sourcePath: sourcePath, root: environment.root, index: environment.index, configuration: configuration)
                 try Task.checkCancellation()
@@ -266,12 +235,12 @@ struct CanvasMarkdownContent: View {
     private static func build(_ source: String, sourcePath: VaultPath, root: URL, index: VaultIndex, configuration: ReadingConfiguration) async throws -> CanvasCardRenderCache.Build {
         let built = try await ReadingViewBuilder().build(source: source, note: sourcePath, root: root, index: index, configuration: configuration)
         let hasMissingEmbeds = MarkdownPreview.containsMissingEmbed(built.blocks) || built.hasUnresolvedEmbeds
-        let key = ReadingBuildKey(source: source, path: sourcePath, root: root, configuration: configuration, dependsOnIndex: hasMissingEmbeds)
+        let key = ReadingBuildKey(source: source, path: sourcePath, root: root, configuration: configuration, dependsOnIndex: hasMissingEmbeds,
+                                  embedTargets: built.embedTargets)
         return CanvasCardRenderCache.Build(key: key, blocks: built.blocks, hasMissingEmbeds: hasMissingEmbeds)
     }
 
-    /// The build to show: a current one, else the last one shown, which stays up while
-    /// the card's text builds again.
+    /// The build of the card as it is now. Nil while it is still to be built.
     private var currentBuild: CanvasCardRenderCache.Build? {
         if let cached = environment.renderCache.build(of: source, sourcePath: sourcePath, root: environment.root, configuration: environment.configuration) { return cached }
         if let shownBuild, shownBuild.key.describesBuild(of: source, path: sourcePath, root: environment.root, configuration: environment.configuration) { return shownBuild }

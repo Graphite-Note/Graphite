@@ -2,10 +2,11 @@
  * File: ReadingViewStartingPlaceTests.swift
  * -----------------------------------------
  * Layer: Tests
- * Description: The reading view of a long note starts at the line the editor was at when the note switched to reading.
+ * Description: The reading view of a long note starts at the line the editor was at when the note switched to reading, and a
+ *              link to a heading of the note goes there.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.8
  * Date: 24/12/2026
  */
 
@@ -13,6 +14,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+import GraphiteApple
 import GraphiteCore
 import GraphiteIndex
 @testable import GraphiteUI
@@ -203,6 +205,139 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         await nextTurn()
         position.recordShownVerticalOffset(3_000, topInset: 100)
         XCTAssertEqual(position.visibleTop, 100)
+    }
+
+    private static let paragraphs = (0..<80).map { number in "Paragraph \(number) of the note.\n\n" }.joined()
+
+    /// The note in a window of its own, in the reading view of its tab.
+    private func showReadingPane(of note: String) async throws -> (window: NSWindow, session: MarkdownSession, position: ReadingPosition) {
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let vault = try TemporaryVault.make(prefix: "ReadingHeadingLink", files: ["Note.md": note], for: self).root
+        let workspace = device.makeWorkspace()
+        workspace.folderAccess = FolderAccess(root: vault)
+        workspace.store = VaultStore(root: vault)
+        workspace.index = try VaultIndex(databaseURL: vault.appendingPathComponent("index.sqlite"))
+        await workspace.open(try VaultPath("Note.md"), placement: .currentTab)
+        let session = try XCTUnwrap(workspace.markdownSession)
+        session.viewMode = .reading
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        windows.append(window)
+        window.contentView = NSHostingView(rootView: WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in },
+                                                                    showQuickSwitcher: {}))
+        window.showInvisibly()
+        let position = session.readingPosition
+        try await waitUntil("the note is shown") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return position.hasLaidOutBlocks
+        }
+        return (window, session, position)
+    }
+
+    private func readingScrollView(in window: NSWindow) throws -> NSScrollView {
+        try XCTUnwrap(window.contentView?.hitTest(NSPoint(x: 300, y: 300))?.enclosingScrollView)
+    }
+
+    /// Clicks the link the block at `location` begins with, once the block is on screen, and returns where.
+    @discardableResult
+    private func clickLink(at location: Int, in window: NSWindow, _ position: ReadingPosition) async throws -> CGPoint {
+        let view = try XCTUnwrap(window.contentView)
+        func linkFrame() -> CGRect? {
+            position.block(containing: location).flatMap { block in position.frame(ofBlock: block.identifier) }
+        }
+        try await waitUntil("the link is on screen") {
+            view.layoutSubtreeIfNeeded()
+            return linkFrame().map { frame in (0..<view.bounds.height - 40).contains(frame.minY) } == true
+        }
+        let frame = try XCTUnwrap(linkFrame())
+        // The frame is one in the reading view, which is below the tabs.
+        let scrollView = try readingScrollView(in: window)
+        let readingArea = scrollView.convert(scrollView.bounds, to: nil)
+        let place = CGPoint(x: readingArea.minX + frame.minX + 20, y: readingArea.maxY - frame.minY - 10)
+        try click(place, in: window)
+        return place
+    }
+
+    private func click(_ place: CGPoint, in window: NSWindow) throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+    }
+
+    private func waitUntilAtTheTop(_ location: Int, in window: NSWindow, _ position: ReadingPosition) async throws {
+        try await waitUntil("the heading is at the top") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return position.topLocation().map { topLocation in abs(topLocation - location) < 40 } == true
+        }
+    }
+
+    /// The jump is asked for by a value (`headingScrollRequest`), and a link clicked again after scrolling away asks for the same heading.
+    func testALinkToAHeadingOfTheNoteScrollsThereEachTimeItIsClicked() async throws {
+        let note = "[[#Last part]]\n\n" + Self.paragraphs + "## Last part\n\nThe end.\n\n" + Self.paragraphs
+        let headingLocation = (note as NSString).range(of: "## Last part").location
+        let (window, _, position) = try await showReadingPane(of: note)
+        let linkPlace = try await clickLink(at: 0, in: window, position)
+        try await waitUntilAtTheTop(headingLocation, in: window, position)
+        let scrollView = try readingScrollView(in: window)
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: -scrollView.contentInsets.top))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        try await waitUntil("the note is back at its top") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return position.shownVerticalOffset < 1
+        }
+        try click(linkPlace, in: window)
+        try await waitUntilAtTheTop(headingLocation, in: window, position)
+    }
+
+    /// The Outline's jump unfolded the section, a link's in the reading view did nothing.
+    func testALinkToAHeadingInAFoldedSectionUnfoldsIt() async throws {
+        let note = "[[#Hidden part]]\n\n" + Self.paragraphs + "## Folded part\n\nText.\n\n### Hidden part\n\nThe end.\n\n" + Self.paragraphs
+        let source = note as NSString
+        let (window, session, position) = try await showReadingPane(of: note)
+        XCTAssertTrue(session.toggleFold(atLine: source.range(of: "## Folded part").location))
+        try await clickLink(at: 0, in: window, position)
+        try await waitUntilAtTheTop(source.range(of: "### Hidden part").location, in: window, position)
+        XCTAssertTrue(session.foldedKeys.isEmpty)
+    }
+
+    /// While the first jump still brought its heading to the top, a second link's jump was pulled back to it, then went on.
+    func testASecondLinkClickedDuringAJumpIsNotPulledBack() async throws {
+        let note = "[[#Middle part]]\n\n" + Self.paragraphs + "## Middle part\n\n[[#Last part]]\n\n" + Self.paragraphs + "## Last part\n\nThe end.\n\n" + Self.paragraphs
+        let source = note as NSString
+        let (window, _, position) = try await showReadingPane(of: note)
+        try await clickLink(at: 0, in: window, position)
+        // There, but the first jump still makes sure of it for some moments.
+        try await waitUntilAtTheTop(source.range(of: "## Middle part").location, in: window, position)
+        try await clickLink(at: source.range(of: "[[#Last part]]").location, in: window, position)
+        var furthestOffset: CGFloat = 0
+        var furthestWayBack: CGFloat = 0
+        var lastOffset: CGFloat = 0
+        var unchangedSince = ContinuousClock.now
+        try await waitUntil("the view stands still") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let offset = position.shownVerticalOffset
+            furthestOffset = max(furthestOffset, offset)
+            furthestWayBack = max(furthestWayBack, furthestOffset - offset)
+            if offset != lastOffset {
+                lastOffset = offset
+                unchangedSince = .now
+            }
+            return unchangedSince.duration(to: .now) >= .seconds(1)
+        }
+        XCTAssertLessThan(furthestWayBack, 100, "The view went back up on its way down.")
+        try await waitUntilAtTheTop(source.range(of: "## Last part").location, in: window, position)
+    }
+
+    /// The first heading of the name was unfolded for it, and the one asked for stayed hidden.
+    func testAJumpToTheSecondHeadingOfANameUnfoldsThatOne() async throws {
+        let note = "## Week 1\n\n### Exercises\n\nOne.\n\n## Week 2\n\n### Exercises\n\nTwo.\n"
+        let (_, session, _) = try await showReadingPane(of: note)
+        XCTAssertTrue(session.toggleFold(atLine: 0))
+        let firstWeek = session.foldedKeys
+        XCTAssertTrue(session.toggleFold(atLine: (note as NSString).range(of: "## Week 2").location))
+        session.unfold(toShow: HeadingScrollRequest(anchor: NotePreviewDocument.anchor(forHeading: "Exercises"), occurrence: 1))
+        XCTAssertEqual(session.foldedKeys, firstWeek)
     }
 
     func testTheAnchorPutsAPointDownARowAtTheTopOfTheView() throws {

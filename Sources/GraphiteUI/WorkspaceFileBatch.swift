@@ -7,8 +7,8 @@
  *              them. Deleting several asks once, where deleting one would ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -79,24 +79,14 @@ extension WorkspaceModel {
         }
     }
 
-    /// The items named in one message; a big selection can fail for many more.
-    private static let maximumProblemsReported = 10
-
-    /// Does `work` for each item. The message about one that failed would replace the message about the one before it, so
-    /// they are shown together at the end.
+    /// Does `work` for each item. The messages about those that failed are shown as one.
     private func reportingEveryProblem(ofEach paths: [VaultPath], _ work: (VaultPath) async -> Void) async {
-        var latestMessage = errorMessage
-        var messages: [String] = []
+        let earlierMessages = messages
         let vaultOfItems = store
         for path in paths {
             guard store === vaultOfItems else { break } // Another vault was opened meanwhile, where the paths are other items'.
             await work(path)
-            guard let message = errorMessage, message != latestMessage else { continue }
-            latestMessage = message
-            messages.append(message)
         }
-        guard messages.count > 1 else { return }
-        let messagesLeftOut = messages.count - Self.maximumProblemsReported
-        errorMessage = messages.prefix(Self.maximumProblemsReported).joined(separator: "\n\n") + (messagesLeftOut > 0 ? "\n\nAnd \(messagesLeftOut) more." : "")
+        messages.joinMessages(toldSince: earlierMessages)
     }
 }

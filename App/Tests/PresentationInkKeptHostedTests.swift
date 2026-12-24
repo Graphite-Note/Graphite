@@ -111,6 +111,33 @@ final class PresentationInkKeptHostedTests: SettingsHostedTestCase {
         try await waitUntil("the note is as it was") { session.text == Self.talk }
     }
 
+    /// The other vault can have a note of the same path and text, which got embeds of drawings it does not have.
+    func testInkIsNotPutIntoANoteOfAVaultOpenedMeanwhile() async throws {
+        let clock = HostedControlledClock()
+        let workspace = device.makeWorkspace(clock: clock)
+        let firstVault = try TemporaryVault.make(prefix: "KeptInkFirstVault", files: ["Bread.md": Self.talk], for: self)
+        let secondVault = try TemporaryVault.make(prefix: "KeptInkSecondVault", files: ["Bread.md": Self.talk], for: self)
+        try await workspace.openFolderAsVault(firstVault.root)
+        let presentation = try presentation(in: workspace)
+        presentation.keepsInk = true
+        drawLine(on: presentation, atHeight: 200)
+        let ink = try XCTUnwrap(presentation.keptInk)
+        presentation.end()
+        let keeping = Task { await workspace.keepPresentationInk(ink) }
+        // The note was opened for the ink, and its editor is waited for.
+        try await waitUntil("the editor is waited for") { clock.requestedDurations.contains(.seconds(2)) }
+
+        workspace.folderAccess = FolderAccess(root: secondVault.root)
+        workspace.store = VaultStore(root: secondVault.root)
+        clock.endSleeps()
+
+        let unkept = await keeping.value
+        XCTAssertNil(unkept, "The drawing is in the first vault.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstVault.root.appendingPathComponent("Bread Slide 1.png").path))
+        XCTAssertEqual(workspace.openMarkdownSession(at: try VaultPath("Bread.md"))?.text, Self.talk)
+        XCTAssertTrue(workspace.errorMessage?.contains("another vault was opened") == true, workspace.errorMessage ?? "No message")
+    }
+
     /// The reading view has no editor whose autosave takes the embeds to the file.
     func testTheInkIsInTheFileOfANoteShownInTheReadingView() async throws {
         let workspace = device.makeWorkspace()

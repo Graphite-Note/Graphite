@@ -6,11 +6,12 @@
  *              of their lines and the callout's own header, nested, lazy, escaped and with Windows line endings.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
+import GraphiteTestSupport
 @testable import GraphiteCore
 
 final class CalloutTablesTests: XCTestCase {
@@ -174,6 +175,27 @@ final class CalloutTablesTests: XCTestCase {
                        [CalloutTables.RunPiece(lineRange: 0..<3, isTable: false)], "Its rows must keep the item's indentation.")
     }
 
+    /// `%%comment%% b | c` reads as ` b | c` once the comment is hidden: that space made the table indented code.
+    func testAHeaderAfterACommentStartsATable() {
+        for quote in ["> ", ">"] {
+            let source = "\(quote)[!note] Title\n\(quote)%%key%% b | c\n\(quote)- | -\n\(quote)1 | 2\n"
+            XCTAssertEqual(CalloutTables.tableSource(at: 0, inCallout: source), "%%key%% b | c\n- | -\n1 | 2")
+            XCTAssertEqual(CalloutTables.tableSource(at: 0, inCallout: source).flatMap(MarkdownTable.parse)?.rows[0][0].source, "%%key%% b",
+                           "The comment is part of the cell the person edits.")
+            XCTAssertEqual(edited(source) { table in MarkdownTableEditing.replacingCell(row: 0, column: 0, with: "%%key%% new", in: table) },
+                           source.replacingOccurrences(of: " b |", with: " new |"), "Only the cell changed.")
+        }
+        XCTAssertEqual(CalloutTables.pieces(ofRunLines: ["  | A |", "| - |", "x | y"]).map(\.isTable), [true])
+        XCTAssertEqual(CalloutTables.pieces(ofRunLines: ["    | A |", "| - |"]).map(\.isTable), [false], "Four spaces make it code.")
+        XCTAssertEqual(CalloutTables.pieces(ofRunLines: ["- Item", "  | A |", "| - |"]).map(\.isTable), [false], "The header is the item's, the dashes are not.")
+    }
+
+    /// The comment stands where the item's other lines have their spaces: an edit wrote into the comment.
+    func testATableInAListItemWhoseHeaderStartsWithACommentIsNotEdited() {
+        let source = "> [!note] Title\n> - Item\n>\n> %%my key%%  | A | B |\n>   | - | - |\n>   | 1 | 2 |\n"
+        XCTAssertNil(edited(source) { table in MarkdownTableEditing.replacingCell(row: 0, column: 0, with: "new", in: table) })
+    }
+
     func testEditsReachOnlyTheirOwnTable() {
         let source = "> [!note] Two\n> | A |\n> | - |\n> | 1 |\n>\n> | B |\n> | - |\n> | 2 |\n"
         XCTAssertEqual(edited(source, table: 1) { table in MarkdownTableEditing.replacingCell(row: 1, column: 0, with: "two", in: table) },
@@ -190,5 +212,22 @@ final class CalloutTablesTests: XCTestCase {
         XCTAssertEqual(CalloutTables.linePrefixes(for: ["a", "b", "new", "c"], editing: ["a", "b", "c"], prefixedWith: prefixes),
                        ["> ", "> ", "> ", ""], "A line added before the lazy one takes the marked line's markers above it.")
         XCTAssertEqual(CalloutTables.linePrefixes(for: ["a", "c"], editing: ["a", "b", "c"], prefixedWith: prefixes), ["> ", ""])
+    }
+
+    // MARK: Long notes
+
+    /// For each indented line of a list, the list item it is in was looked for in all the lines above it, before the line
+    /// below was seen to be no table's: the reading view of a list of 4,000 tags took two seconds.
+    func testALongIndentedListBeforeALineOfDashesIsReadInOnePass() {
+        ScalingChecks.assertScalesLinearly(smallSize: 1_000, largeSize: 4_000, "an indented list before a line of dashes") { itemCount in
+            let list = (0..<itemCount).map { number in "  - tag\(number)\n" }.joined()
+            XCTAssertFalse(NotePreviewDocument.locatedBlocks(from: "tags:\n" + list + "---\ntext\n").isEmpty)
+        }
+    }
+
+    func testAnIndentedTableIsATableOnlyInsideAListItem() {
+        let table = ["  | A | B |", "  | - | - |", "  | 1 | 2 |"]
+        XCTAssertEqual(CalloutTables.pieces(ofRunLines: ["- item"] + table).map(\.lineRange), [0..<1, 1..<4])
+        XCTAssertEqual(CalloutTables.pieces(ofRunLines: ["text"] + table).map(\.lineRange), [0..<4])
     }
 }

@@ -38,8 +38,10 @@
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
-    private var dragStart: TextPosition?
-    private var selectionAnchor: TextPosition?
+    /// Graphite patch 67: held, as the text may be laid out anew while it scrolls under a drag or a selection made
+    /// with the keys.
+    private var dragStart: HeldTextPosition?
+    private var selectionAnchor: HeldTextPosition?
 
     init(
       model: TextSelectionModel,
@@ -85,7 +87,7 @@
         } else {
           resetSelection()
         }
-        dragStart = model.closestPosition(to: location)
+        dragStart = model.closestPosition(to: location).map(model.hold)
       case 2:
         if let position = model.closestPosition(to: location) {
           model.selectedRange = model.wordRange(for: position)
@@ -144,7 +146,7 @@
     }
 
     override func mouseDragged(with event: NSEvent) {
-      guard let dragStart else {
+      guard let dragStart = dragStart.flatMap(model.position(of:)) else {
         return
       }
 
@@ -351,22 +353,23 @@
       }
 
       // set anchor on first move
-      selectionAnchor = selectionAnchor ?? selectedRange.start
-
-      guard let selectionAnchor else {
-        return
-      }
+      let heldAnchor = selectionAnchor ?? model.hold(selectedRange.start)
+      selectionAnchor = heldAnchor
 
       // modify the non-anchor end of the selection
+      let isAnchoredAtStart = heldAnchor.isSamePlace(as: model.hold(selectedRange.start))
+      guard let anchor = isAnchoredAtStart ? selectedRange.start : model.position(of: heldAnchor) else {
+        return
+      }
       let position =
-        selectionAnchor == selectedRange.start
+        isAnchoredAtStart
         ? selectedRange.end
         : selectedRange.start
 
-      guard let newPosition = transform(position, selectionAnchor) else {
+      guard let newPosition = transform(position, anchor) else {
         return
       }
-      model.selectedRange = TextRange(from: selectionAnchor, to: newPosition)
+      model.selectedRange = TextRange(from: anchor, to: newPosition)
 
       // scroll to make the new position visible
       let caretRect = model.caretRect(for: newPosition)

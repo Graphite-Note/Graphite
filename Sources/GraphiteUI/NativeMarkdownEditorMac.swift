@@ -5,7 +5,7 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.18
+ * Version: 0.19
  * Date: 24/12/2026
  */
 
@@ -796,6 +796,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
             let replacement = newSource.substring(with: replacementRange)
             let selection = TextDifference.selection(textView.selectedRange(), from: oldSource, to: newSource, changedAt: (replacedRange, replacementRange))
+            let keepTopLine = topLineKeeping(in: textView, from: oldSource, to: newSource, changedAt: (replacedRange, replacementRange))
+            defer { keepTopLine?() }
             isApplyingOwnEdit = true
             defer { isApplyingOwnEdit = false }
             guard textView.shouldChangeText(in: replacedRange, replacementString: replacement) else {

@@ -6,7 +6,7 @@
  *              and what a drop of dragged items on a folder or on a note in the reading view does.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.11
  * Date: 24/12/2026
  */
 
@@ -132,11 +132,26 @@ extension WorkspaceModel {
         }
     }
 
-    /// Ink and page changes made on an open PDF while it moved go to a copy beside the moved
-    /// file: the session holding them, kept alive here, still points at the old place.
+    /// Ink and page changes made on an open PDF while it moved, or before this window heard that it had, are saved in the PDF at
+    /// its new place. When it is another version by now they go to a copy beside it.
     func savePDFEditsMadeDuringMove(_ sessions: [PDFSession], from path: VaultPath, to destination: VaultPath, in store: VaultStore) async
         -> (writtenPaths: [VaultPath], problems: [String]) {
-        await savePDFEdits(of: sessions, leftBehindIn: store.root, in: store) { oldPath in try oldPath.replacingPrefix(path, with: destination) }
+        var savedPaths: [VaultPath] = []
+        var sessionsForCopies: [PDFSession] = []
+        for session in sessions {
+            if let newPath = try? vaultPath(for: session.location)?.replacingPrefix(path, with: destination), // Cannot be named there: said below.
+               let location = try? newPath.url(in: store.root), // As above.
+               await session.saveChanges(inFileMovedTo: location) {
+                embeddedPDFSessions.followMove(of: session)
+                savedPaths.append(newPath)
+            } else {
+                sessionsForCopies.append(session)
+            }
+        }
+        let copies = await savePDFEdits(of: sessionsForCopies, leftBehindIn: store.root, in: store) { oldPath in
+            try oldPath.replacingPrefix(path, with: destination)
+        }
+        return (savedPaths + copies.writtenPaths, copies.problems)
     }
 
     /// The vault's folder moved, and is open at its new place. Annotations on PDFs that notes showed, which no file has yet,
@@ -147,7 +162,7 @@ extension WorkspaceModel {
         guard !sessions.isEmpty else { return }
         let problems = await savePDFEdits(of: sessions, leftBehindIn: oldRoot, in: store) { oldPath in oldPath }.problems
         await refreshDirectory()
-        errorMessage = problems.joined(separator: "\n\n")
+        messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true)
     }
 
     /// - Parameter newPath: Where a PDF is now, from the path it had in `oldRoot`.
@@ -178,18 +193,36 @@ extension WorkspaceModel {
     /// still the version it was made over, and beside it otherwise, as for edits during a
     /// move of Graphite's own. A file that left the vault is not followed: its tab says it is
     /// gone, with its text kept (`Save a Copy`).
+    ///
+    /// An item moved on at once, as one renamed twice, is followed to where it is in the end. One move is followed at a time.
     func followExternalMove(from oldLocation: URL, to newLocation: URL) async {
-        guard let oldPath = vaultPath(for: oldLocation), let newPath = vaultPath(for: newLocation), oldPath != newPath,
-              !oldPath.isHidden, !newPath.isHidden, let store else { return }
+        let vaultStore = store
+        let earlierMove = externalMoveUnderWay
+        let following = Task {
+            await earlierMove?.value
+            guard store === vaultStore, let oldPath = vaultPath(for: oldLocation), let newPath = vaultPath(for: newLocation), oldPath != newPath,
+                  !oldPath.isHidden, !newPath.isHidden else { return }
+            for way in unfollowedMoves.ways(goingOnWith: UnfollowedMoves.Move(oldPath: oldPath, newPath: newPath), at: clock.now) {
+                await followExternalMove(way)
+            }
+        }
+        externalMoveUnderWay = following
+        await following.value
+    }
+
+    private func followExternalMove(_ move: UnfollowedMoves.Move) async {
+        guard let store else { return }
+        let oldPath = move.oldPath, newPath = move.newPath
         // Another window that moves it takes the open notes along once it has written their links. Read before that, their
         // files had changed under what was typed here, which went to a copy.
         for session in tabDocuments.values.compactMap(\.markdownSession) where session.path.isInside(oldPath) { _ = await session.pathOnceMoved() }
         // A file put in the old place again is a save by replacing it, not a move.
-        guard (try? await store.fileExists(newPath)) == true, // Cannot be checked: not followed.
-              (try? await store.fileExists(oldPath)) == false else { return } // Cannot be checked: not followed.
+        guard (try? await store.fileExists(oldPath)) == false else { return } // Cannot be checked: not followed.
         let revisionsAtNewPlace = await revisionsOfOpenNotes(inside: oldPath, movedTo: newPath)
+        let isAtNewPlace = try? await store.fileExists(newPath) // Cannot be checked: not followed.
         // A vault opened meanwhile can have other notes at the same paths.
-        guard self.store === store else { return }
+        guard self.store === store, let isAtNewPlace else { return }
+        guard isAtNewPlace else { return unfollowedMoves.remember(move, at: clock.now) }
         // In one turn from here. A note goes on at the new place in its own session, unless the
         // file also changed under text not saved yet: that text is written beside the file, below.
         let notesFollowing = followMoveInOpenNotes(from: oldPath, to: newPath) { session, newNotePath in
@@ -216,7 +249,7 @@ extension WorkspaceModel {
         refreshIndexFollowingMove([oldPath, newPath] + keptEditPaths + keptPDFPaths)
         await refreshDirectory()
         let problems = editProblems + pdfProblems
-        if !problems.isEmpty { errorMessage = problems.joined(separator: "\n\n") }
+        if !problems.isEmpty { messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true) }
     }
 
     /// Open notes inside the moved item with changes not yet saved, made while it moved. A canvas goes on with its own.

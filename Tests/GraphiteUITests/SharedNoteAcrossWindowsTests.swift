@@ -74,6 +74,49 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         XCTAssertEqual(textOnDisk, "Not saved yet.")
     }
 
+    /// In reading view or behind another tab no editor moves the cursor: a quote or a recording put in there went into the
+    /// middle of other words.
+    func testTheCursorOfANoteWithoutAnEditorStaysInItsWordsWhileAnotherWindowTypes() async throws {
+        let (_, firstNote) = try await windowShowingTheNote()
+        let (_, secondNote) = try await windowShowingTheNote()
+        let cursor = (secondNote.text as NSString).range(of: "the lecture")
+        secondNote.selection = cursor
+        secondNote.savedScrollLocation = cursor.location
+
+        firstNote.text = "Typed above.\n\n" + firstNote.text + " Typed below."
+
+        XCTAssertEqual((secondNote.text as NSString).substring(with: secondNote.selection), "the lecture")
+        XCTAssertEqual(secondNote.savedScrollLocation, secondNote.selection.location)
+
+        try Data(("Another app's line.\n\n" + firstNote.text).utf8).write(to: vault.appendingPathComponent("Lecture.md"))
+        try await secondNote.reload()
+
+        XCTAssertEqual((secondNote.text as NSString).substring(with: secondNote.selection), "the lecture")
+    }
+
+    /// A fold is kept by its heading's words and which of the same words it is. An editor moves it with its line; without one
+    /// it went to a heading of the same name put in above, and a heading renamed on the other side opened.
+    func testAFoldOfANoteWithoutAnEditorStaysWithItsHeadingWhileAnotherWindowTypes() async throws {
+        let (_, firstNote) = try await windowShowingTheNote()
+        let (_, secondNote) = try await windowShowingTheNote()
+        firstNote.text = "Intro\n\n## Notes\n\nThe folded words.\n\n## Other\n\nMore.\n"
+        let foldedHeading = (secondNote.text as NSString).range(of: "## Notes").location
+        XCTAssertTrue(secondNote.toggleFold(atLine: foldedHeading))
+        func foldedLines() -> [String] {
+            NoteFolding.regions(in: secondNote.text).filter { region in secondNote.foldedKeys.contains(region.key) }
+                .map { region in (secondNote.text as NSString).substring(with: NSUnionRange(region.headerRange, region.hiddenRange)) }
+        }
+
+        firstNote.text = firstNote.text.replacingOccurrences(of: "## Notes", with: "## Notes\n\nNewer ones.\n\n## Notes")
+        XCTAssertEqual(foldedLines(), ["## Notes\n\nThe folded words."])
+
+        firstNote.text = firstNote.text.replacingOccurrences(of: "## Notes\n\nThe", with: "## Older notes\n\nThe")
+        XCTAssertEqual(foldedLines(), ["## Older notes\n\nThe folded words."])
+
+        firstNote.text = firstNote.text.replacingOccurrences(of: "folded words.", with: "folded words, and more.")
+        XCTAssertEqual(foldedLines(), ["## Older notes\n\nThe folded words, and more."])
+    }
+
     func testAnotherAppsChangeReadInOneWindowLetsTheOtherSave() async throws {
         let (_, firstNote) = try await windowShowingTheNote()
         let (_, secondNote) = try await windowShowingTheNote()
@@ -280,6 +323,21 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
 
         XCTAssertTrue(isTicked)
         try await assertBothKept("- [x] Pay rent\nTyped just now.\n", in: note)
+        withExtendedLifetime(owner) {}
+    }
+
+    /// The embed shows the note as it was last saved: a tick did nothing when a line had been typed above the task since.
+    func testATaskOfAnEmbeddedNoteIsTickedThoughTypingMovedIt() async throws {
+        let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Week.md", containing: "- [ ] Pay rent\n- [ ] Pay rent\n", thenTyping: "End.\n")
+        await otherWindow.open(notePath)
+        let embeddingNote = try XCTUnwrap(otherWindow.openMarkdownSession(at: notePath))
+        let location = try XCTUnwrap(ReadingTasks.location(ofTaskStartingAt: 15, status: " ", in: note.savedText))
+        note.text = "- [ ] Pay rent\n- [ ] Typed now\n- [ ] Pay rent\nEnd.\n"
+
+        let isTicked = await otherWindow.toggleReadingTask(at: location, in: note.path, shownBy: embeddingNote)
+
+        XCTAssertTrue(isTicked)
+        try await assertBothKept("- [ ] Pay rent\n- [ ] Typed now\n- [x] Pay rent\nEnd.\n", in: note)
         withExtendedLifetime(owner) {}
     }
 

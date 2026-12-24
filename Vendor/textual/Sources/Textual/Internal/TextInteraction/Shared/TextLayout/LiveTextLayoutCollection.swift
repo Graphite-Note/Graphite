@@ -2,13 +2,23 @@
   import SwiftUI
 
   final class LiveTextLayoutCollection: TextLayoutCollection {
-    private(set) lazy var layouts: [any TextLayout] = makeLayouts()
+    /// Graphite patch 67: with the texts of big tables' cells that are not drawn, as they are copied too.
+    var layouts: [any TextLayout] { textsOfTheView.layouts }
+
+    var drawnLayouts: [any TextLayout] { drawnTexts }
+
+    private lazy var drawnTexts = makeLayouts()
+    private lazy var textsOfTheView = TextLayoutsWithBigTables(drawnLayouts: drawnTexts, tableContents: tableContents)
 
     private let base: Text.LayoutKey.Value
     private let geometry: GeometryProxy
+    /// Graphite patch 67: the cells of big tables as they are now. The layouts are read when they are first asked for, and
+    /// a table that lost rows in the meantime would answer for fewer texts than a selection made before goes over.
+    private let tableContents: TextLayoutsWithBigTables.TableContents
 
     init(base: Text.LayoutKey.Value, geometry: GeometryProxy) {
       self.base = base
+      tableContents = .init(base.lazy.compactMap(\.layout.placeInBigTable).map(\.texts))
       self.geometry = geometry
     }
 
@@ -26,12 +36,12 @@
     }
 
     func index(of layout: Text.Layout) -> Int? {
-      layouts.firstIndex { textLayout in
+      textsOfTheView.index(of: layout) ?? layouts.firstIndex { textLayout in
         (textLayout as? LiveTextLayout)?.base == layout
       }
     }
 
-    private func makeLayouts() -> [any TextLayout] {
+    private func makeLayouts() -> [LiveTextLayout] {
       base
         // We are only interested in text fragments
         .filter(\.layout.isTextFragment)

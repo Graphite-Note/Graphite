@@ -29,6 +29,7 @@
         withMutation(keyPath: \.selectedRange) {
           storedSelectedRange = newValue
         }
+        holdSelectedRange()
         coordinator?.modelDidChangeSelection(self)
         selectionDidChange?()
       }
@@ -36,6 +37,11 @@
 
     @ObservationIgnored
     private var storedSelectedRange: TextRange?
+
+    /// Graphite patch 67: the selected range by its characters, and the number of texts there were. The layouts it was
+    /// made in may answer for other texts by the time new ones come, as a big table's cells are read when asked for.
+    @ObservationIgnored
+    private var heldSelectedRange: (start: HeldTextPosition, end: HeldTextPosition, layoutCount: Int)?
 
     /// Graphite patch 49: read without observing the selection.
     var hasSelection: Bool { storedSelectedRange != nil }
@@ -93,7 +99,7 @@
       self.layoutCollection = layoutCollection
 
       guard
-        let storedSelectedRange,
+        storedSelectedRange != nil,
         layoutCollection.needsPositionReconciliation(with: oldLayoutCollection)
       else {
         return
@@ -101,11 +107,28 @@
 
       // Try to reconcile the selected text range
       selectionWillChange?()
-      self.storedSelectedRange = layoutCollection.reconcileRange(
-        storedSelectedRange,
-        from: oldLayoutCollection
-      )
+      self.storedSelectedRange = heldRangeNow()
+      holdSelectedRange()
       selectionDidChange?()
+    }
+
+    private func holdSelectedRange() {
+      heldSelectedRange = storedSelectedRange.map { range in
+        (layoutCollection.hold(range.start), layoutCollection.hold(range.end), layoutCollection.layouts.count)
+      }
+    }
+
+    /// The selected range in the present layouts; nil when texts came or went.
+    private func heldRangeNow() -> TextRange? {
+      guard
+        let heldSelectedRange,
+        heldSelectedRange.layoutCount == layoutCollection.layouts.count,
+        let start = layoutCollection.position(of: heldSelectedRange.start),
+        let end = layoutCollection.position(of: heldSelectedRange.end)
+      else {
+        return nil
+      }
+      return TextRange(from: start, to: end)
     }
 
     /// Graphite patch 45: takes the layouts read in a view update and ends the reading on the next turn.
@@ -167,6 +190,16 @@
   }
 
   extension TextSelectionModel {
+    /// Graphite patch 67: a position to be kept while the text may be laid out anew.
+    func hold(_ position: TextPosition) -> HeldTextPosition {
+      layoutCollection.hold(position)
+    }
+
+    /// Where a held position is now; nil when its text is gone.
+    func position(of held: HeldTextPosition) -> TextPosition? {
+      layoutCollection.position(of: held)
+    }
+
     var hasText: Bool {
       layoutCollection.stringLength > 0
     }

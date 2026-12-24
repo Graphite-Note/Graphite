@@ -201,8 +201,8 @@ struct EmbeddedPDFViewer: View {
             if let session { thumbnailRenderer.prepare(for: session) }
         }
         // Another embed of this PDF started annotating; only one edits it at a time.
-        .onChange(of: sessions.annotatingSession(at: location)) { _, annotatingSession in
-            if isAnnotating, let session, annotatingSession != ObjectIdentifier(session) { isAnnotating = false }
+        .onChange(of: session.map { session in sessions.isAnnotating(session) }) { _, isStillAnnotating in
+            if isAnnotating, isStillAnnotating == false { isAnnotating = false }
         }
         .confirmationDialog("Discard your annotations in this embed and show the version saved by the other app?", isPresented: $showsReloadConfirmation, titleVisibility: .visible) {
             Button("Use Other Version", role: .destructive) { reload() }
@@ -539,6 +539,10 @@ struct EmbeddedPDFViewer: View {
     /// Ink and markup written elsewhere replace only the pages they are on, so the other pages, their ink and the zoom
     /// stay as they are; any other change reads the PDF again whole, at the same place and zoom.
     private func showVersionSavedElsewhere(of shownSession: PDFSession) async throws {
+        // The session went along with a PDF that another app moved (`PDFSession.saveChanges(inFileMovedTo:)`). The note still
+        // names the place it left, so a PDF put there since is the one to show.
+        if session === shownSession, WorkspaceModel.comparablePath(of: shownSession.location) != WorkspaceModel.comparablePath(of: location),
+           FileManager.default.fileExists(atPath: location.path) { return showAnotherPDF() }
         guard try await shownSession.hasChangedExternally(), !shownSession.hasUnsavedChanges else { return }
         let readSession = try await sessions.openSession(at: shownSession.location)
         let change = await shownSession.change(toReadingOf: readSession)
@@ -576,7 +580,7 @@ struct EmbeddedPDFViewer: View {
                     sessions.remove(annotatedSession)
                 }
                 // Released, reloaded, or another embed started annotating meanwhile.
-                guard self.session === annotatedSession, sessions.annotatingSession(at: location) == ObjectIdentifier(annotatedSession),
+                guard self.session === annotatedSession, sessions.isAnnotating(annotatedSession),
                       !annotatedSession.isProtected else {
                     sessions.endAnnotating(annotatedSession)
                     return

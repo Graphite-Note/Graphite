@@ -38,8 +38,33 @@ extension StructuredText {
     private let rows: [Row]
     private let columns: [Column]
 
-    init(_ cellBounds: [TableCell.Identifier: Anchor<CGRect>], geometry: GeometryProxy) {
-      self.init(cellBounds.mapValues { geometry[$0] })
+    /// Graphite patch 67: the rows drawn now. All of them, but in a big table only those around its visible part: a
+    /// style that draws something for each row draws it for these.
+    public let drawnRowIndices: Range<Int>
+
+    init(_ bounds: TableCell.Bounds, geometry: GeometryProxy) {
+      if let wholeTable = bounds.wholeTable {
+        self.init(wholeTable, in: geometry[wholeTable.bounds])
+      } else {
+        self.init(bounds.cells.mapValues { geometry[$0] })
+      }
+    }
+
+    /// Graphite patch 67: the layout of a table that makes its rows on demand, which lies in `bounds`.
+    private init(_ table: TableCell.Bounds.WholeTable, in bounds: CGRect) {
+      self.bounds = bounds
+      let places = table.texts.places
+      let scale = max(table.displayScale, 1)
+      func onPixel(_ position: CGFloat) -> CGFloat { (position * scale).rounded() / scale }
+      rows = zip(places.rowMinY, places.rowHeights).map { rowMinY, height in
+        let minY = onPixel(bounds.minY + rowMinY)
+        return Row(minY: minY, height: onPixel(bounds.minY + rowMinY + height) - minY)
+      }
+      columns = zip(places.columnMinX, places.columnWidths).map { columnMinX, width in
+        let minX = table.runsRightToLeft ? bounds.maxX - columnMinX - width : bounds.minX + columnMinX
+        return Column(minX: onPixel(minX), width: onPixel(minX + width) - onPixel(minX))
+      }
+      drawnRowIndices = table.drawnRows.clamped(to: rows.indices)
     }
 
     init(_ cellBounds: [TableCell.Identifier: CGRect] = [:]) {
@@ -68,6 +93,7 @@ extension StructuredText {
 
       self.rows = rows
       self.columns = columns
+      drawnRowIndices = rows.indices
       self.bounds = cellBounds.values.reduce(CGRect.null, CGRectUnion)
     }
 
@@ -81,16 +107,15 @@ extension StructuredText {
 
     /// Returns the bounds of the given row.
     public func rowBounds(_ row: Int) -> CGRect {
-      columnIndices
-        .compactMap { cellBounds(row: row, column: $0) }
-        .reduce(.null, CGRectUnion)
+      // Graphite patch 67: told from the first and the last column, as a big table is asked for each of its rows.
+      guard let lastColumn = columnIndices.last else { return .null }
+      return cellBounds(row: row, column: 0).union(cellBounds(row: row, column: lastColumn))
     }
 
     /// Returns the bounds of the given column.
     public func columnBounds(_ column: Int) -> CGRect {
-      rowIndices
-        .compactMap { cellBounds(row: $0, column: column) }
-        .reduce(.null, CGRectUnion)
+      guard let lastRow = rowIndices.last else { return .null }
+      return cellBounds(row: 0, column: column).union(cellBounds(row: lastRow, column: column))
     }
 
     /// Returns rectangles representing vertical dividers between columns.
@@ -123,11 +148,16 @@ extension StructuredText {
 
     /// Returns rectangles representing horizontal dividers between rows.
     public func horizontalDividers() -> [CGRect] {
+      horizontalDividers(below: rowIndices)
+    }
+
+    /// Graphite patch 67: the dividers below the rows `rowsAbove`, for a big table, whose rows are drawn a few at a time.
+    public func horizontalDividers(below rowsAbove: Range<Int>) -> [CGRect] {
       guard rows.count > 1 else { return [] }
 
       var dividers: [CGRect] = []
 
-      for row in rowIndices.dropLast() {
+      for row in rowsAbove.clamped(to: rowIndices.dropLast().indices) {
         let topMaxY = rows[row].minY + rows[row].height
         let bottomMinY = rows[row + 1].minY
 

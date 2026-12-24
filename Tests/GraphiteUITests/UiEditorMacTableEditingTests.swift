@@ -148,6 +148,68 @@ final class UiEditorMacTableEditingTests: XCTestCase {
         XCTAssertEqual(textView.string, "Intro\n\n" + editedTable + "\nBetween\n\n" + table + "\nEnd\n")
     }
 
+    /// Another side, window or device puts a second table right above the one being edited, which begins with the same
+    /// characters: the edits went into the new table.
+    func testATableBeingEditedIsFoundAfterAnotherWasPutAboveIt() async throws {
+        let (coordinator, textView) = try await makeEditor(text: Self.tableNote)
+        defer { withExtendedLifetime(coordinator) {} }
+        try await awaitConditionAfterLayout { self.blockViews(in: textView).count == 1 }
+        let key = try XCTUnwrap(LivePreviewBlockKey.keys(for: LivePreviewBlockScanner.blocks(in: Self.tableNote as NSString)).first)
+        let editor = ObjectIdentifier(self)
+        coordinator.styling.renderedBlocks.beginEditingInView(blockWithKey: key, at: Self.tableLocation, owner: editor)
+        let newTable = "| x | y |\n| --- | --- |\n| 7 | 8 |\n\n"
+        let noteWithBoth = (Self.tableNote as NSString).replacingCharacters(in: NSRange(location: Self.tableLocation, length: 0), with: newTable)
+        coordinator.replaceText(with: noteWithBoth, in: textView)
+        coordinator.replaceSource(ofBlockWithKey: key, editedBy: editor, using: { source in
+            MarkdownTableEditing.replacingCell(row: 0, column: 0, with: "Year", in: source)
+        }, in: textView)
+        let tables = LivePreviewBlockScanner.blocks(in: textView.string as NSString).filter { block in block.kind == .table }
+        XCTAssertEqual(tables.map { block in block.sourceLines.contains("Year") }, [false, true], textView.string)
+    }
+
+    /// The table being edited is taken out on another side and the next one stands in its place, or a copy of it is put in
+    /// below: what was typed went into that other table.
+    func testATableTakenOutOrCopiedBelowLeavesTheOtherTableAlone() async throws {
+        let table = "| Plan | b |\n| --- | --- |\n| 1 | 2 |\n", other = "| Plan | b |\n| --- | --- |\n| 3 | 4 |\n"
+        let note = "Above\n\n" + table + "\n" + other + "\nBelow\n"
+        let withoutIt = "Above\n\n" + other + "\nBelow\n", withACopy = "Above\n\n" + table + "\n" + table + "\n" + other + "\nBelow\n"
+        let typedAboveTheCopy = "Above\n\n" + table.replacingOccurrences(of: "| 1 |", with: "| typed |") + "\n" + table + "\n" + other + "\nBelow\n"
+        for (changed, expected) in [(withoutIt, withoutIt), (withACopy, typedAboveTheCopy)] {
+            let (coordinator, textView) = try await makeEditor(text: note)
+            defer { withExtendedLifetime(coordinator) {} }
+            try await awaitConditionAfterLayout { self.blockViews(in: textView).count == 2 }
+            let blocks = LivePreviewBlockScanner.blocks(in: note as NSString)
+            let key = try XCTUnwrap(LivePreviewBlockKey.keys(for: blocks).first), location = try XCTUnwrap(blocks.first).range.location
+            let editor = ObjectIdentifier(self)
+            coordinator.styling.renderedBlocks.beginEditingInView(blockWithKey: key, at: location, owner: editor)
+            coordinator.replaceText(with: changed, in: textView)
+            coordinator.replaceSource(ofBlockWithKey: key, editedBy: editor, using: { source in
+                MarkdownTableEditing.replacingCell(row: 1, column: 0, with: "typed", in: source)
+            }, in: textView)
+            XCTAssertEqual(textView.string, expected)
+        }
+    }
+
+    /// A word is replaced all over the note on another side, above the table being edited, in it and below it: the table's
+    /// place was lost, its cell closed and what had just been typed in it with it.
+    func testATableBeingEditedIsKeptWhenAWordIsReplacedAllOverTheNote() async throws {
+        let table = "| Plan | b |\n| --- | --- |\n| 1 | plan |\n", other = "| Other | plan |\n| --- | --- |\n| 3 | 4 |\n"
+        let note = "The plan\n\n" + other + "\nBetween\n\n" + table + "\nEnd of the plan\n"
+        let (coordinator, textView) = try await makeEditor(text: note)
+        defer { withExtendedLifetime(coordinator) {} }
+        try await awaitConditionAfterLayout { self.blockViews(in: textView).count == 2 }
+        let blocks = LivePreviewBlockScanner.blocks(in: note as NSString)
+        let key = try XCTUnwrap(LivePreviewBlockKey.keys(for: blocks).last), location = try XCTUnwrap(blocks.last).range.location
+        let editor = ObjectIdentifier(self)
+        coordinator.styling.renderedBlocks.beginEditingInView(blockWithKey: key, at: location, owner: editor)
+        let replaced = note.replacingOccurrences(of: "plan", with: "schedule", options: .caseInsensitive)
+        coordinator.replaceText(with: replaced, in: textView)
+        coordinator.replaceSource(ofBlockWithKey: key, editedBy: editor, using: { source in
+            MarkdownTableEditing.replacingCell(row: 1, column: 0, with: "typed", in: source)
+        }, in: textView)
+        XCTAssertEqual(textView.string, replaced.replacingOccurrences(of: "| 1 |", with: "| typed |"))
+    }
+
     /// A cell of the first of two equal tables is changed and changed back while its view is open. The second table's view
     /// stayed in the note under the key the first took back, over the text, beside the view the second was given (HUNT-936).
     func testATableEditedBackToTheSameAsTheNextLeavesOneViewForEach() async throws {

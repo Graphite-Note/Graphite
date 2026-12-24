@@ -81,22 +81,35 @@ public enum Mentions {
         ranges += ObsidianComments.commentRanges(inNoteText: source as String)
         let wholeText = NSRange(location: 0, length: source.length)
         for pattern in excludedPatterns {
-            ranges += pattern.matches(in: source as String, range: wholeText).map(\.range)
+            ranges += pattern.matches(in: source as String, range: wholeText).compactMap(MentionsPattern.excludedRange)
         }
-        // Fenced code and display math, line by line.
+        // Display math. A formula may open or close beside other text, which is no part of it.
+        guard wholeText.length > 0, source.range(of: "$$", options: .literal).location != NSNotFound else { return ranges }
+        let lines = FormulaFences.hidden(in: source as String).components(separatedBy: "\n")
+        let formulas = DisplayMathLines(lines)
         var tracker = CodeFenceTracker()
-        var isInsideMath = false
+        var lineIndex = 0
         var location = 0
-        while location < source.length {
-            let lineRange = source.lineRange(for: NSRange(location: location, length: 0))
-            let untrimmedLine = source.substring(with: lineRange)
-            let isCode = tracker.isCodeLine(untrimmedLine: untrimmedLine)
-            let line = untrimmedLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            let togglesMath = !isCode && line.hasPrefix("$$")
-            let closesOnSameLine = togglesMath && line.count > 2 && line.hasSuffix("$$")
-            if isCode || isInsideMath || togglesMath { ranges.append(lineRange) }
-            if togglesMath && !closesOnSameLine { isInsideMath.toggle() }
-            location = NSMaxRange(lineRange)
+        while lineIndex < lines.count {
+            let line = lines[lineIndex]
+            let lineStart = location
+            location += line.utf16.count + 1
+            if !tracker.isCodeLine(quotedLine: line) {
+                let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let opening = formulas.opening(at: lineIndex) {
+                    while lineIndex < opening.lastLineIndex {
+                        lineIndex += 1
+                        location += lines[lineIndex].utf16.count + 1
+                    }
+                    let lastLine = lines[lineIndex]
+                    let closingEnd = opening.closingLineIndex == nil ? nil : DisplayMathLines.closingDelimiterOffset(in: lastLine).map { offset in offset + 2 }
+                    let formulaEnd = location - 1 - lastLine.utf16.count + (closingEnd ?? lastLine.utf16.count)
+                    ranges.append(NSRange(location: lineStart + opening.delimiterOffset, length: formulaEnd - lineStart - opening.delimiterOffset))
+                } else if trimmedLine.hasPrefix("$$") && trimmedLine.count > 2 && trimmedLine.hasSuffix("$$") {
+                    ranges.append(NSRange(location: lineStart, length: line.utf16.count))
+                }
+            }
+            lineIndex += 1
         }
         return ranges
     }
@@ -119,12 +132,21 @@ public enum Mentions {
 }
 
 /// The spans of a note that `Mentions` never links: each case is one kind; `StaticPatternTests` compiles every case.
+/// Where a pattern has a group, the group is the span. Its other half passes over a link or tag that its line never closes,
+/// which nothing written further on in that text closes either: a line of thousands of `<!--` was read again from each.
 enum MentionsPattern: String, StaticPatternSet {
-    case wikilinkOrEmbed = #"!?\[\[[^\]\n]*\]\]"#
-    case markdownLinkOrImage = #"!?\[[^\]\n]*\]\([^)\n]*\)"#
+    case wikilinkOrEmbed = #"(!?\[\[[^\]\n]*+\]\])|\[\[[^\]\n]*+"#
+    case markdownLinkOrImage = #"(!?\[[^\]\n]*+\]\([^)\n]*+\))|\[[^\]\n]*+(?:\]\([^)\n]*+)?"#
     /// A formula has no space inside its dollars and no digit after them: `$5 and $6` is money.
     case inlineMath = #"(?<![\\$])\$(?=[^\s$])[^$\n]*?(?<=[^\s\\])\$(?![\d$])"#
     case tag = #"(?<![\p{L}\p{N}_/&#])#[\p{L}\p{N}_/\-]+"#
-    case webAddress = #"[A-Za-z][A-Za-z0-9+.-]*://[^\s)>\]]+"#
-    case htmlTag = #"<[^>\n]+>"#
+    /// Looked for from the start of a run of its letters only, so a long one, as of a picture written in the note, is read once.
+    case webAddress = #"(?<![A-Za-z0-9+.-])[0-9+.-]*+([A-Za-z][A-Za-z0-9+.-]*+://[^\s)>\]]+)"#
+    case htmlTag = #"(<[^>\n]++>)|<[^>\n]++"#
+
+    /// The span that `match` of one of the patterns found, if any.
+    static func excludedRange(of match: NSTextCheckingResult) -> NSRange? {
+        let range = match.numberOfRanges > 1 ? match.range(at: 1) : match.range
+        return range.location == NSNotFound ? nil : range
+    }
 }

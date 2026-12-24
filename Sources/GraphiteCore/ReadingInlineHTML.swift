@@ -6,7 +6,7 @@
  *              spans that colour their text or its background, tags that make text smaller or larger, and tables.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.8
  * Date: 24/12/2026
  */
 
@@ -41,19 +41,31 @@ enum ReadingInlineHTML {
         var replacements = styledTagReplacements(InlineHTMLStyleTags.found(in: source))
         if !matches.isEmpty || !linkMatches.isEmpty {
             let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
-            replacements += tagReplacements(for: matches.filter { match in
+            let tags = ReadingInlineHTMLTags.replacements(for: matches.filter { match in
                 !codeRanges.intersects(match.range) && !MarkdownLinkSyntax.isEscaped(match.range.location, in: source)
             }, in: source)
+            replacements += tags.replacements
             for match in linkMatches where !codeRanges.intersects(match.range) && !MarkdownLinkSyntax.isEscaped(match.range.location, in: source) {
-                replacements.append((match.range, markdownLink(for: match, in: source)))
+                if tags.codeRanges.intersects(match.range) {
+                    // Code shows no Markdown: only the link's text.
+                    let textRange = match.range(at: 2), textEnd = NSMaxRange(textRange)
+                    replacements.append((NSRange(location: match.range.location, length: textRange.location - match.range.location), ""))
+                    replacements.append((NSRange(location: textEnd, length: NSMaxRange(match.range) - textEnd), ""))
+                } else {
+                    replacements.append((match.range, markdownLink(for: match, in: source)))
+                }
             }
         }
         guard !replacements.isEmpty else { return markdown }
-        let output = NSMutableString(string: markdown)
-        for replacement in replacements.sorted(by: { first, second in first.range.location > second.range.location }) {
-            output.replaceCharacters(in: replacement.range, with: replacement.text)
+        // A character reference in a tag's own address (`<a href="…?a=1&amp;b=2">`) goes with the tag: replaced apart from it, it
+        // moved the end of the tag, which took the text after it along or lay past the end of the note.
+        var output = "", copiedEnd = 0
+        for replacement in replacements.sorted(by: { first, second in first.range.location < second.range.location })
+        where replacement.range.location >= copiedEnd {
+            output += source.substring(with: NSRange(location: copiedEnd, length: replacement.range.location - copiedEnd)) + replacement.text
+            copiedEnd = NSMaxRange(replacement.range)
         }
-        return output as String
+        return output + source.substring(from: copiedEnd)
     }
 
     /// `markdown` without its comments on one line, taken out before its tags are read: a tag in a comment goes with it.
@@ -120,49 +132,8 @@ enum ReadingInlineHTML {
         (style.colorHex == nil ? "" : String(ReadingMarkers.colorEndMarker)) + (style.fontScale == nil ? "" : String(ReadingMarkers.fontScaleEndMarker))
     }
 
-    /// The tags made Markdown delimiters, which are only shown as what they stand for in pairs.
-    private static let delimiterTagNames: Set<String> = ["b", "strong", "i", "em", "s", "del", "strike", "kbd", "code"]
-
-    /// What each match of `tagPattern` is replaced by. As in Obsidian a closing tag whose opening tag is not before it in its
-    /// paragraph, or is text there (`\<b>x</b>`), is not shown, nor are the delimiters of a tag never closed there or empty.
-    private static func tagReplacements(for matches: [NSTextCheckingResult], in source: NSString) -> [(range: NSRange, text: String)] {
-        var replacements: [(range: NSRange, text: String)] = []
-        var openTags: [(name: String, replacementIndex: Int)] = []
-        func hideDelimiters(of openTag: (name: String, replacementIndex: Int)) {
-            if delimiterTagNames.contains(openTag.name) { replacements[openTag.replacementIndex].text = "" }
-        }
-        var previousEnd = 0
-        for match in matches {
-            if !openTags.isEmpty, InlineHTMLStyleTags.containsBlankLine(in: source, from: previousEnd, to: match.range.location) {
-                openTags.forEach(hideDelimiters)
-                openTags.removeAll()
-            }
-            var text = replacement(for: match, in: source)
-            if match.range(at: 4).location != NSNotFound {
-                let name = source.substring(with: match.range(at: 4)).lowercased()
-                if match.range(at: 4).location == match.range.location + 1 {
-                    openTags.append((name, replacements.count))
-                } else if let openIndex = openTags.lastIndex(where: { openTag in openTag.name == name }) {
-                    let openTag = openTags.remove(at: openIndex)
-                    let textBefore = NSRange(location: previousEnd, length: match.range.location - previousEnd)
-                    if delimiterTagNames.contains(name), openTag.replacementIndex == replacements.count - 1,
-                       source.substring(with: textBefore).allSatisfy(\.isWhitespace) {
-                        hideDelimiters(of: openTag)
-                        text = ""
-                    }
-                } else {
-                    text = ""
-                }
-            }
-            previousEnd = NSMaxRange(match.range)
-            replacements.append((match.range, text))
-        }
-        openTags.forEach(hideDelimiters)
-        return replacements
-    }
-
     /// The replacement of a tag on its own.
-    private static func replacement(for match: NSTextCheckingResult, in source: NSString) -> String {
+    static func replacement(for match: NSTextCheckingResult, in source: NSString) -> String {
         let tag = source.substring(with: match.range).lowercased()
         if match.range(at: 1).location != NSNotFound {
             // `<sub>…</sub>` and `<sup>…</sup>`: the text in lowered or raised characters when it has them all.
@@ -222,6 +193,8 @@ enum ReadingInlineHTMLPattern: String, StaticPatternSet {
     case tagPattern = #"<(sub|sup)>([^<\n]*)</\1>|(<br\h*/?>)|</?(mark|u|ins|kbd|code|b|strong|i|em|s|del|strike)(?:\s[^<>\n]*)?>"#
     /// A link to an address with a scheme: its address and its text (groups 1 and 2).
     case linkTagPattern = #"<a\s[^<>\n]*?href\s*=\s*["']([a-z][a-z0-9+.-]*:[^"'\s<>]+)["'][^<>\n]*>([^<\n]*)</a>"#
+    /// A character's name or number, `&lt;` or `&#8984;`.
+    case characterReferencePattern = "&#?[a-z0-9]{1,10};"
 
     var options: NSRegularExpression.Options { [.caseInsensitive] }
 }

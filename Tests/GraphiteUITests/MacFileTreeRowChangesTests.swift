@@ -5,8 +5,8 @@
  * Description: A folder of the Mac's file tree listed again changes only the rows that came or went.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -89,6 +89,44 @@ final class MacFileTreeRowChangesTests: XCTestCase {
         state.folderListingVersions = [try VaultPath("Course"): 1]
         controller.update(state)
         try await waitUntil("the new note shows") { self.titles(outlineView) == ["Course", "Course/Week 1.md", "Course/Week 2.md", "Course/Week 3.md"] }
+    }
+
+    /// A filter that is cleared unfolds again every folder that was unfolded before it: each laid the rows out for itself.
+    func testManyFoldersUnfoldedAtOnceAreLaidOutTogether() async throws {
+        let folders = (0..<60).map { number in String(format: "Folder %02d", number) }
+        let (controller, outlineView) = try await showTree(files: Dictionary(uniqueKeysWithValues: folders.map { folder in (folder + "/Note.md", "text") }))
+        let foldedState = FileTreeController.State(rootEntries: try entries(folders, folders: Set(folders)))
+        var unfoldedState = foldedState
+        unfoldedState.expandedFolders = Set(try folders.map { folder in try VaultPath(folder) })
+        controller.update(unfoldedState)
+        try await waitUntil("the folders' notes are listed") { outlineView.numberOfRows == 120 }
+        controller.update(foldedState)
+        XCTAssertEqual(outlineView.numberOfRows, 60)
+
+        let resizes = ViewResizeCounter(of: outlineView)
+        controller.update(unfoldedState)
+        outlineView.layoutSubtreeIfNeeded()
+        XCTAssertEqual(outlineView.numberOfRows, 120)
+        XCTAssertEqual(titles(outlineView).prefix(3), ["Folder 00", "Folder 00/Note.md", "Folder 01"])
+        XCTAssertLessThan(resizes.count, 10, "The rows were laid out for each folder.")
+    }
+}
+
+/// Counts how often a view took another size, which an outline view does each time it lays out its rows after some came.
+@MainActor
+final class ViewResizeCounter {
+    private(set) var count = 0
+    private var observation: (any NSObjectProtocol)?
+
+    init(of view: NSView) {
+        view.postsFrameChangedNotifications = true
+        observation = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.count += 1 }
+        }
+    }
+
+    isolated deinit {
+        if let observation { NotificationCenter.default.removeObserver(observation) }
     }
 }
 #endif

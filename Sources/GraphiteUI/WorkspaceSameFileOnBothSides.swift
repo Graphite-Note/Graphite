@@ -6,8 +6,8 @@
  *              of a PDF share, and Split Right carrying the focused file to the new side.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -18,6 +18,21 @@ import GraphiteCore
 /// own (`PDFSessionViewer`). Other files keep one tab per window, as their editors keep a copy of the file each and could
 /// save over each other (Docs/Same-file-on-both-sides-todo.md, decision 3).
 extension WorkspaceModel {
+    /// The open note with this path, in whichever tab it is. A note in several tabs has a session, and a cursor, in each: the
+    /// one in front is taken, then one shown on the other side, before one behind another tab.
+    func openMarkdownSession(at path: VaultPath) -> MarkdownSession? {
+        let openNotes = tabDocuments.filter { _, document in document.markdownSession?.path == path }
+        guard openNotes.count > 1 else { return openNotes.values.first?.markdownSession }
+        let tabIDs = [layout.activeTab.id] + layout.groups.map(\.activeTabID) + layout.allTabs.map(\.id)
+        return tabIDs.lazy.compactMap { tabID in openNotes[tabID] }.first?.markdownSession
+    }
+
+    /// Whether a tab of this window has this very session: with its note on both sides of a split, what was asked for on one
+    /// side belongs there and not at the other side's cursor.
+    func isOpenHere(_ session: MarkdownSession) -> Bool {
+        tabDocuments.values.contains { document in document.markdownSession === session }
+    }
+
     /// Whether the file can show on both sides at once: a note or a PDF.
     nonisolated static func opensOnBothSides(_ path: VaultPath) -> Bool { TabLayout.opensOnBothSides(path) }
 

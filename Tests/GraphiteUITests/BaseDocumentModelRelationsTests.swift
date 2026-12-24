@@ -88,6 +88,21 @@ final class BaseDocumentModelRelationsTests: XCTestCase {
         XCTAssertEqual(text, "---\ncourse:\n  - \"[[VLSI 3]]\"\n  - \"[[Signals]]\"\n---\n")
     }
 
+    /// The sheet wrote its whole list, so an item added in another window while it was open was lost.
+    func testAListEditedInTheSheetKeepsWhatWasChangedInItMeanwhile() async throws {
+        let model = try await loadedModel()
+        let row = try VaultPath("Assignments/Lab 1.md"), file = vault.appendingPathComponent("Assignments/Lab 1.md")
+        let loadedNode = await model.writtenPropertyNode(.note("course"), of: row)
+        try Data("---\ncourse:\n  - \"[[VLSI 3]]\"\n  - \"[[Old course|Old]]\"\n---\n".utf8).write(to: file)
+        let isSaved = await model.setProperty(.note("course"), of: row, to: .list(["[[VLSI 3]]", "[[Signals]]"]), editedFrom: loadedNode)
+        XCTAssertTrue(isSaved)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8),
+                       "---\ncourse:\n  - \"[[VLSI 3]]\"\n  - \"[[Signals]]\"\n  - \"[[Old course|Old]]\"\n---\n")
+
+        XCTAssertEqual(BaseDocumentModel.items(["a", "c"], editedFrom: ["a", "b"], over: ["b", "d"]), ["c", "d"], "a went there, b here.")
+        XCTAssertEqual(BaseDocumentModel.items(["b", "a"], editedFrom: ["a", "b"], over: ["a", "b"]), ["b", "a"])
+    }
+
     /// "Edit as Text" kept only the first note chosen for an empty property, and "Link Notes" dropped what had been typed
     /// (HUNT-811).
     func testThePickerAndTheFieldTakeOverWhatWasChangedInTheOther() async throws {

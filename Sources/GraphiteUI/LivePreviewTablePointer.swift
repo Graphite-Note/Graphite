@@ -3,7 +3,7 @@
  * -----------------------------------
  * Layer: UI
  * Description: A Live Preview table following the pointer: its "+" strips while the pointer is over it or near a strip,
- *              the grips of the cell under it and the buttons of a picture under it.
+ *              the grips of the cell under it and the buttons of a picture under it, and where its cells are.
  *
  * Authors: Bahey Shalash
  * Version: 0.3
@@ -49,5 +49,35 @@ extension LivePreviewTableEditor {
                 || (cell.row < layout.numberOfRows && geometry.rowGrip(for: layout.rowBounds(cell.row)).contains(point))
         }
         return isOverGrip ? .openHand : nil
+    }
+}
+
+extension LivePreviewTableEditor {
+    // MARK: Geometry
+
+    /// The cell whose row and column contain `point`, in the table's coordinates; a point in
+    /// the gap between cells goes to the nearer one, and one past an edge to the edge cell.
+    static func cell(at point: CGPoint, in layout: TableCellGrid) -> TableCellPosition? {
+        guard layout.numberOfRows > 0, layout.numberOfColumns > 0 else { return nil }
+        let row = layout.rowIndices.last { row in
+            row == 0 || point.y >= (layout.rowBounds(row - 1).maxY + layout.rowBounds(row).minY) / 2
+        } ?? 0
+        let column = layout.columnIndices.last { column in
+            guard column > 0 else { return true }
+            let (previousBounds, bounds) = (layout.columnBounds(column - 1), layout.columnBounds(column))
+            return layout.runsRightToLeft ? point.x <= (previousBounds.minX + bounds.maxX) / 2 : point.x >= (previousBounds.maxX + bounds.minX) / 2
+        } ?? 0
+        return TableCellPosition(row: row, column: column)
+    }
+
+    /// Where the edited cell is drawn, or, for a row not laid out yet, below the last row.
+    func frame(of cell: TableCellPosition, in layout: TableCellGrid) -> CGRect? {
+        if cell.row < layout.numberOfRows, cell.column < layout.numberOfColumns {
+            return layout.cellBounds(row: cell.row, column: cell.column)
+        }
+        guard let lastEditingFrame else { return nil }
+        guard cell.row >= layout.numberOfRows, layout.numberOfRows > 0, cell.column < layout.numberOfColumns else { return lastEditingFrame }
+        let columnBounds = layout.cellBounds(row: layout.numberOfRows - 1, column: cell.column)
+        return CGRect(x: columnBounds.minX, y: columnBounds.maxY, width: columnBounds.width, height: columnBounds.height)
     }
 }

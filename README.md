@@ -168,7 +168,7 @@ Some of what got faster since 21 December 2026:
 | Opening a PDF on the Mac | 257 ms | 112 ms |
 | Searching 100,000 notes for a word none of them has | 21 ms | 4 ms |
 
-Splits, canvases, formulas, bases, the graph, the quick switcher and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
+Notes with big tables, splits, canvases, formulas, bases, the graph, the quick switcher and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
 
 <sub>Medians, before and after in turns on one Mac. The iPhone and iPad figures are from simulators, not devices.</sub>
 

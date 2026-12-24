@@ -15,6 +15,8 @@ extension StructuredText {
     private let direction: LayoutDirection?
     private let tableDirection: LayoutDirection?
     private let fitsAttachmentsToColumn: Bool
+    /// Graphite patch 67: where the cell is in a table that makes its rows on demand; nil in one that has all its cells.
+    private let placeInBigTable: TablePlaceAttribute?
 
     init(
       _ content: AttributedSubstring,
@@ -23,7 +25,9 @@ extension StructuredText {
       alignment: HorizontalAlignment,
       direction: LayoutDirection?,
       tableDirection: LayoutDirection?,
-      fitsAttachmentsToColumn: Bool
+      fitsAttachmentsToColumn: Bool,
+      placeInBigTable: TablePlaceAttribute? = nil,
+      firstContentWidth: CGFloat? = nil
     ) {
       self.content = content
       self.identifier = .init(row: row, column: column)
@@ -32,6 +36,8 @@ extension StructuredText {
       self.direction = direction
       self.tableDirection = tableDirection
       self.fitsAttachmentsToColumn = fitsAttachmentsToColumn
+      self.placeInBigTable = placeInBigTable
+      _contentWidth = State(initialValue: firstContentWidth)
     }
 
     var body: some View {
@@ -41,14 +47,17 @@ extension StructuredText {
         row: identifier.row,
         column: identifier.column
       )
-      let resolvedStyle =
-        tableCellStyle
-        .resolve(configuration: configuration)
-        .anchorPreference(key: BoundsKey.self, value: .bounds) { anchor in
-          [identifier: anchor]
-        }
+      let resolvedStyle = tableCellStyle.resolve(configuration: configuration)
 
-      AnyView(resolvedStyle)
+      if let placeInBigTable {
+        AnyView(resolvedStyle.environment(\.placeInBigTable, placeInBigTable))
+      } else {
+        AnyView(
+          resolvedStyle.anchorPreference(key: BoundsKey.self, value: .bounds) { anchor in
+            Bounds(cells: [identifier: anchor])
+          }
+        )
+      }
     }
 
     // Graphite patch: the content fills its column, where `Grid` aligned a cell of the
@@ -145,14 +154,32 @@ extension StructuredText.TableCell {
     let column: Int
   }
 
-  struct BoundsKey: PreferenceKey {
-    static let defaultValue: [Identifier: Anchor<CGRect>] = [:]
+  /// Graphite patch 67: where the cells of a table are. Each cell of a small table tells its own place; one that makes
+  /// its rows on demand tells its own, and `TableTexts` knows where its cells lie in it.
+  struct Bounds {
+    struct WholeTable {
+      let bounds: Anchor<CGRect>
+      let texts: StructuredText.TableTexts
+      /// The rows around the visible part, which have views.
+      let drawnRows: Range<Int>
+      /// Makes the value another one when the cells change.
+      let revision: Int
+      let runsRightToLeft: Bool
+      /// The places are rounded to pixels, as SwiftUI rounds those of a small table's cells.
+      let displayScale: CGFloat
+    }
 
-    static func reduce(
-      value: inout [Identifier: Anchor<CGRect>],
-      nextValue: () -> [Identifier: Anchor<CGRect>]
-    ) {
-      value.merge(nextValue(), uniquingKeysWith: { $1 })
+    var cells: [Identifier: Anchor<CGRect>] = [:]
+    var wholeTable: WholeTable?
+  }
+
+  struct BoundsKey: PreferenceKey {
+    static var defaultValue: Bounds { Bounds() }
+
+    static func reduce(value: inout Bounds, nextValue: () -> Bounds) {
+      let next = nextValue()
+      value.cells.merge(next.cells, uniquingKeysWith: { $1 })
+      value.wholeTable = next.wholeTable ?? value.wholeTable
     }
   }
 }

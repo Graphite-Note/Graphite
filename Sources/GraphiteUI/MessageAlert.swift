@@ -6,8 +6,8 @@
  *              the top of the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import GraphiteCore
@@ -16,14 +16,35 @@ import SwiftUI
 /// An alert for a message such as `WorkspaceModel.errorMessage`. Its first sentence is the
 /// title, which says what happened, and the rest is the alert's text, rather than the app's
 /// name over the whole message: Apple asks for a title that describes the situation.
+///
+/// Dismissing a message can bring the next one at once (`WindowMessages`). Two alerts take turns at them: on the iPad and the
+/// iPhone an alert that is just leaving does not come back, and says once more, when it is gone, that it was dismissed.
 struct MessageAlert: ViewModifier {
     @Binding var message: String?
     var dismiss: () -> Void = {}
+    @State private var isSecondAlertsTurn = false
+    /// What the alert that is up said as it appeared: on the Mac it keeps its words when the message grows, as with the later
+    /// items of a slow move. Dismissed, it then gives way to the whole message, or the added words would go unread.
+    @State private var messageOfAlert: String?
 
     func body(content: Content) -> some View {
-        let parts = Self.parts(of: message ?? "")
-        content.alert(parts.title, isPresented: Binding(get: { message != nil }, set: { isPresented in
-            guard !isPresented else { return }
+        alert(on: alert(on: content, isSecond: false), isSecond: true)
+            // Something did not happen as asked: a message shown is felt once, as it appears (a message replaced by another
+            // while the alert is up is felt again, one removed is not).
+            .sensoryFeedback(HapticMoment.warning.sensoryFeedback, trigger: message) { _, newMessage in newMessage != nil }
+            .onChange(of: message, initial: true) { _, newMessage in
+                if messageOfAlert == nil || newMessage == nil { messageOfAlert = newMessage }
+            }
+    }
+
+    private func alert(on content: some View, isSecond: Bool) -> some View {
+        let parts = Self.parts(of: isSecondAlertsTurn == isSecond ? message ?? "" : "")
+        return content.alert(parts.title, isPresented: Binding(get: { message != nil && isSecondAlertsTurn == isSecond }, set: { isPresented in
+            guard !isPresented, isSecondAlertsTurn == isSecond else { return }
+            isSecondAlertsTurn.toggle()
+            let dismissedMessage = messageOfAlert
+            messageOfAlert = nil
+            if let dismissedMessage, let message, message != dismissedMessage { return messageOfAlert = message }
             message = nil
             dismiss()
         })) {
@@ -31,9 +52,6 @@ struct MessageAlert: ViewModifier {
         } message: {
             if !parts.detail.isEmpty { Text(parts.detail) }
         }
-        // Something did not happen as asked: a message shown is felt once, as it appears (a message replaced by another
-        // while the alert is up is felt again, one removed is not).
-        .sensoryFeedback(HapticMoment.warning.sensoryFeedback, trigger: message) { _, newMessage in newMessage != nil }
     }
 
     /// The message's first sentence and the sentences after it. A sentence ends at a period, question mark or exclamation

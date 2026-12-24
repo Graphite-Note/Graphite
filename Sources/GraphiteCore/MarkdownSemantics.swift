@@ -58,13 +58,57 @@ public enum MarkdownSemantics {
     private static let frontmatterPattern = MarkdownSemanticsPattern.frontmatterPattern.compiled()
     /// Group 1 is the embed's `!`, group 2 the link's content.
     private static let wikilinkPattern = MarkdownSemanticsPattern.wikilinkPattern.compiled()
-    private static let wikilinkAliasPattern = MarkdownSemanticsPattern.wikilinkAliasPattern.compiled()
 
-    /// Where the aliases of wikilinks are written in `range`. A link's brackets win over code and HTML written wholly in
-    /// its alias, as in `[[Plan|the `plan`]]`: they are then the words the link shows, not code or HTML of the note.
-    static func wikilinkAliases(in text: NSString, range: NSRange) -> SortedRangeSet {
+    /// What the wikilinks of `range` hold between their brackets, where that has a backtick or a `<`. A link's brackets win
+    /// over the code and HTML that start inside them, as in `[[Plan|the `plan`]]` and `[[The `plan` file]]`, as Obsidian
+    /// reads a line from its start: they are then words of the link, not code or HTML of the note. Code that starts before
+    /// the brackets wins over them.
+    static func wikilinkWords(in text: NSString, range: NSRange) -> SortedRangeSet {
         guard text.range(of: "[[", options: .literal, range: range).location != NSNotFound else { return SortedRangeSet() }
-        return SortedRangeSet(wikilinkAliasPattern.matches(in: text as String, range: range).map { match in match.range(at: 1) })
+        let links = wikilinkPattern.matches(in: text as String, range: range).filter { match in
+            let words = match.range(at: 2)
+            let holdsCodeOrHTML = text.range(of: "`", options: .literal, range: words).location != NSNotFound
+                || text.range(of: "<", options: .literal, range: words).location != NSNotFound
+            return holdsCodeOrHTML && !MarkdownLinkSyntax.isEscaped(words.location - 2, in: text)
+        }
+        guard !links.isEmpty else { return SortedRangeSet() }
+        var words: [NSRange] = []
+        var search = MarkdownCodeRanges.CodeSpanSearch(in: text, range: range)
+        var codeSpan = search.next()?.range
+        for link in links {
+            while let span = codeSpan, NSMaxRange(span) <= link.range.location { codeSpan = search.next()?.range }
+            if let span = codeSpan, span.location < link.range.location { continue }
+            words.append(link.range(at: 2))
+            if let span = codeSpan, span.location < NSMaxRange(link.range) {
+                search.searchStart = NSMaxRange(link.range)
+                codeSpan = search.next()?.range
+            }
+        }
+        return SortedRangeSet(words)
+    }
+
+    /// The inline code and HTML the parser finds in a note, without what stands in the words of a wikilink.
+    private struct InlineMarkupBesideWikilinks {
+        private var codeRanges: [NSRange] = []
+        private var otherRanges: [NSRange] = []
+        /// Lines on which the parser pairs a backtick in a wikilink with one outside, and so misses the code written there.
+        private var linesWithMispairedCode: [NSRange] = []
+
+        /// What was found, with the code of `lines` and of those with a wrong pair found in the text itself.
+        func ranges(readingAgain lines: Set<NSRange>, in text: NSString) -> [NSRange] {
+            let mispairedLines = SortedRangeSet(linesWithMispairedCode)
+            let codeOnOtherLines = mispairedLines.isEmpty ? codeRanges : codeRanges.filter { code in !mispairedLines.contains(code) }
+            let codeReadAgain = lines.union(mispairedLines.intervals).flatMap { line in MarkdownCodeRanges.codeSpans(in: text, range: line).map(\.range) }
+            return otherRanges + codeOnOtherLines + codeReadAgain
+        }
+
+        mutating func add(_ range: NSRange, isCode: Bool, wikilinkWords: SortedRangeSet, in text: NSString) {
+            if !wikilinkWords.intersects(NSRange(location: range.location, length: 1)) {
+                if isCode { codeRanges.append(range) } else { otherRanges.append(range) }
+            } else if isCode, !wikilinkWords.contains(range), linesWithMispairedCode.last.map({ line in NSLocationInRange(range.location, line) }) != true {
+                linesWithMispairedCode.append(text.lineRange(for: NSRange(location: range.location, length: 0)))
+            }
+        }
     }
 
     public static func parse(_ source: String) throws -> NoteSemantics {
@@ -89,7 +133,7 @@ public enum MarkdownSemantics {
         }
         // A note nested too deeply for swift-markdown keeps its wikilinks and tags; it only
         // loses Markdown-syntax links, headings and code exclusions (see MarkdownNesting).
-        let bodyForParser = Footnotes.textForParser(body)
+        let bodyForParser = FormulaFences.hidden(in: Footnotes.textForParser(body))
         let document = BoundedMarkdownParser.document(parsing: bodyForParser)
         var links: [NoteLink] = []
         var headings: [String] = []
@@ -147,12 +191,13 @@ public enum MarkdownSemantics {
         // ranges, so such a link is looked for in the text, and code in its paragraph
         // or its table's row is found from the text too.
         lazy var destinationsByLabel = MarkdownWrittenLinks.destinationsByLabel(in: bodyString, outside: MarkdownCodeRanges.rangeSet(in: bodyString))
-        lazy var wikilinkAliases = Self.wikilinkAliases(in: bodyString, range: NSRange(location: 0, length: bodyString.length))
+        lazy var wikilinkWords = Self.wikilinkWords(in: bodyString, range: NSRange(location: 0, length: bodyString.length))
         var unreliableContainerIndexes = Set<Int>()
         let tablesUnderText = rangesOfTablesUnderText.map { range in
             bodyString.lineRange(for: locationConverter.utf16Range(of: range, role: nil, containerIndex: nil))
         }
         var linesWithMisplacedCode = Set(tablesUnderText)
+        var inlineMarkup = InlineMarkupBesideWikilinks()
         var lastLineWithMisplacedCode = NSRange()
         var markdownLinkRanges = Set<NSRange>()
         for pending in pendingRanges {
@@ -164,8 +209,8 @@ public enum MarkdownSemantics {
             case .inlineCode, .inlineHTML:
                 let delimiters = pending.role == .inlineCode ? ("`", "`") : ("<", ">")
                 if sourceText.hasPrefix(delimiters.0) && sourceText.hasSuffix(delimiters.1) {
-                    if !wikilinkAliases.contains(range) { excluded.append(range) }
                     if pending.role == .inlineHTML { inlineHTML.append(range) }
+                    inlineMarkup.add(range, isCode: pending.role == .inlineCode, wikilinkWords: wikilinkWords, in: bodyString)
                 } else if let containerIndex = pending.containerIndex {
                     unreliableContainerIndexes.insert(containerIndex)
                 } else if !NSLocationInRange(range.location, lastLineWithMisplacedCode) {
@@ -191,7 +236,7 @@ public enum MarkdownSemantics {
             let containerRange = locationConverter.utf16Range(ofContainer: containerIndex)
             excluded += MarkdownCodeRanges.codeSpans(in: bodyString, range: containerRange).map(\.range)
         }
-        for lines in linesWithMisplacedCode { excluded += MarkdownCodeRanges.codeSpans(in: bodyString, range: lines).map(\.range) }
+        excluded += inlineMarkup.ranges(readingAgain: linesWithMisplacedCode, in: bodyString)
         if !unplacedLinkIndexes.isEmpty || !tablesUnderText.isEmpty {
             // In the text the parser read, where a footnote's `[^1]: Paper.pdf` defines no link.
             excluded += placeLinks(unplacedLinkIndexes, of: &links, in: bodyForParser as NSString, startingAt: prefixCount, tablesUnderText: tablesUnderText,
@@ -493,9 +538,8 @@ enum MarkdownLinkSource {
 /// The constant patterns of `MarkdownSemantics`; `StaticPatternTests` compiles every case.
 enum MarkdownSemanticsPattern: String, StaticPatternSet {
     case frontmatterPattern = #"\A---\r?\n(?:([\s\S]*?)\r?\n)??(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
-    case wikilinkPattern = #"(!?)\[\[([^\]\n]++)\]\]"#
-    /// Group 1 is the alias of a wikilink that is not escaped.
-    case wikilinkAliasPattern = #"(?<!\\)\[\[[^\]|\n]++\|([^\]\n]++)\]\]"#
+    /// Of two `[[` before one `]]` the later one opens the link, as in Obsidian: "Type `[[` for a link, as in [[Plan]]".
+    case wikilinkPattern = #"(!?)\[\[((?:(?!\[\[)[^\]\n])++)\]\]"#
 }
 
 /// The constant patterns of `MarkdownLinkSource`; `StaticPatternTests` compiles every case.

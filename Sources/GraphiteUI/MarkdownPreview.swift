@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.145
+ * Version: 0.149
  * Date: 24/12/2026
  */
 
@@ -498,6 +498,9 @@ actor ReadingViewBuilder {
         source.contains("![") ? LivePreviewText.embeds(in: source).map(\.target) : []
     }
 
+    /// More than an embedded note has blocks (`NotePreviewDocument.maximumEmbeddedNoteBytes`).
+    private static let identifiersPerEmbeddedNote = 10_000_000
+
     private func identifier() -> Int { nextIdentifier += 1; return nextIdentifier }
 
     /// Remembers the title and the position among same-titled callouts that a callout block is folded by.
@@ -665,12 +668,17 @@ actor ReadingViewBuilder {
         let taskSource = ReadingTaskSource(noteText: transcludedSource, foldKeyPrefix: path.rawValue + "#") { sectionOffset in
             readableSection.offsets.originalOffset(of: sectionOffset).map { offset in sectionLocation + offset }
         }
+        // Numbers of their own for the embedded note's blocks: another heading in it gave every block below the embed another
+        // number, and so another view, and a video playing there began again whenever the embedded note was typed in.
+        let embedIdentifier = identifier()
+        nextIdentifier = embedIdentifier * Self.identifiersPerEmbeddedNote
+        defer { nextIdentifier = embedIdentifier }
         let sectionBlocks = NotePreviewDocument.locatedBlocks(from: readableSection.text, pluginCodeBlockLanguages: configuration.pluginCodeBlockLanguages)
         var body = try await render(Self.sectioned(sectionBlocks, for: configuration), note: path, root: root, index: index, configuration: configuration,
                                     allowsTransclusion: false, taskSource: taskSource)
         if let footnotes = try await footnotesBlock(readableSection.notes, embeddedNoteOrdinal: embeddedNoteOrdinal, note: path, root: root, index: index,
                                                     configuration: configuration) { body.append(footnotes) }
-        return .transclusion(id: identifier(), path: path, heading: subpath, body: body)
+        return .transclusion(id: embedIdentifier, path: path, heading: subpath, body: body)
     }
 
     /// A line of pictures: one grid block when every picture is in the vault, else each embed
@@ -1160,12 +1168,17 @@ final class ReadingPosition {
     }
 
     func forget(_ identifier: String) {
+        let hadBlocks = hasLaidOutBlocks
         blockFrames[identifier] = nil
         blockRoomAbove[identifier] = nil
         partFrames[identifier] = nil
         partBaselines[identifier] = nil
         blockReportNumbers[identifier] = nil
+        if hadBlocks, !hasLaidOutBlocks { blocksLoss.lostTheLastBlock() }
     }
+
+    /// Tells the view that no block is on screen any more (`ReadingBelowTheText`).
+    let blocksLoss = ReadingBlocksLoss()
 
     /// The note's character at the top of the reading view: the first line of the block
     /// there, or for a run of Markdown the line as far down it as the view has scrolled.
@@ -1411,6 +1424,12 @@ struct MarkdownPreview: View {
     /// Where the view is scrolled, and how often by hand; kept out of the view's state, which each would otherwise
     /// update as the note scrolls.
     @State private var scrollState = ReadingScrollState()
+    /// Counts the times the view lost every block, each of which may have left it below the text (`ReadingBelowTheText`).
+    @State private var belowTextReturnCount = 0
+    /// Which stack of blocks this is: another one is made to find the way back from below the text.
+    @State private var blockStackCount = 0
+    /// Whether that stack makes the blocks out of sight too (`ReadingBelowTheText.mostBlocksMadeAtOnce`).
+    @State private var makesEveryBlock = false
     /// Held back on a phone at the accessibility text sizes (`HeadingGrowth`), as the headings are.
     @Environment(\.headingGrowth) private var headingGrowth
     @State private var errorMessage: String?
@@ -1451,7 +1470,7 @@ struct MarkdownPreview: View {
     var body: some View {
         ScrollViewReader { scrollProxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                ReadingBlockStack(makesEveryBlock: makesEveryBlock) {
                     ReadingPageHeader(pageLook: pageLook, notePath: path, textSize: configuration.textSize, topInset: Self.verticalPaddingPoints)
                     if let inlineTitle = configuration.inlineTitle {
                         Text(inlineTitle)
@@ -1461,17 +1480,19 @@ struct MarkdownPreview: View {
                             .padding(.bottom, 6)
                             .startingFromTheSide(ofFirstLetterIn: inlineTitle)
                     }
-                    let _ = blockActions.update(navigate: navigate, scrollToHeading: { anchor in
-                        pendingRestorationOffset = nil
-                        let target = HeadingScrollRequest.readingScrollTarget(forLinkAnchor: anchor, in: blocks)
-                        Task { await scroll(toTarget: target, scrollProxy: scrollProxy, isAnimated: true) }
+                    // The jump holds the note's request alone, not this view (`ReadingBlockActions`). Asked for as the Outline's, it unfolds
+                    // the section the heading is in, and a newer jump ends an older one.
+                    let _ = blockActions.update(navigate: navigate, scrollToHeading: { [headingScrollRequest = $headingScrollRequest] anchor in
+                        headingScrollRequest.wrappedValue = HeadingScrollRequest(anchor: anchor)
                     }, openPDF: openPDF, updateProperties: updateProperties, toggleFold: folding?.toggle)
-                    let _ = selectionFormatting.update(editing: selectionEditing.map(showingEditsAtOnce), blockOffsets: blockOffsets)
+                    let _ = selectionFormatting.update(editing: selectionEditing.map(showingEditsAtOnce), blockOffsets: blockOffsets,
+                                                       shownNoteText: shownBuildKey?.source ?? source)
                     ReadingNoteBlocks(blocks: blocks, blocksVersion: blocksVersion, root: root, textSize: configuration.textSize,
                                       foldedKeys: folding?.foldedKeys, declaredPropertyTypes: configuration.declaredPropertyTypes,
                                       canUpdateProperties: updateProperties != nil, blockPositions: savedPosition, actions: blockActions)
                     if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
                 }
+                .id(blockStackCount)
                 .modifier(ReadingSelectAll(blocks: blocks, root: root))
                 .laidOutFromTheRight(configuration.runsFromRightToLeft)
                 // One column for the title, the properties, the text and every block, bases
@@ -1533,7 +1554,8 @@ struct MarkdownPreview: View {
             .environment(\.baseEmbedContext, baseContext)
             .environment(\.readingFoldKeys, foldKeys)
             .environment(\.readingSelectionFormatting, selectionEditing == nil ? nil : selectionFormatting)
-            .environment(\.readingSectionDrags, ReadingSectionDrags(notePath: path, noteText: source, vaultRoot: root, blockOffsets: blockOffsets))
+            .environment(\.readingSectionDrags, ReadingSectionDrags(notePath: path, noteText: shownBuildKey?.source ?? source, vaultRoot: root,
+                                                                               blockOffsets: blockOffsets))
             .environment(\.readingMediaPlayers, mediaPlayers)
             .environment(\.webFramePresentation, .live)
             .environment(\.webFrameLiveViews, webFrameLiveViews)
@@ -1579,12 +1601,15 @@ struct MarkdownPreview: View {
                         savedPosition?.verticalOffset = offsetBeforeRestoring
                     }
                 }
-                guard let request = headingScrollRequest, request.token != handledScrollToken else { return }
+                // Cancelled by a newer jump: that one's own task makes it, and this one must not mark it as made.
+                guard !Task.isCancelled, let request = headingScrollRequest, request.token != handledScrollToken else { return }
                 pendingRestorationOffset = nil
                 handledScrollToken = request.token
                 guard !request.anchor.isEmpty else { return }
                 await scroll(toTarget: request.readingScrollTarget(in: blocks), scrollProxy: scrollProxy, isAnimated: isNoteShownAlready)
             }
+            .onChange(of: savedPosition?.blocksLoss.count) { if !scrollState.isReturningFromBelowTheText { belowTextReturnCount += 1 } }
+            .task(id: belowTextReturnCount) { await returnFromBelowTheText(scrollProxy: scrollProxy) }
         }
         .task(id: buildRequest) {
             if let shownBuildKey, shownBuildKey.describesBuild(of: source, path: path, root: root, configuration: configuration) { return }
@@ -1664,6 +1689,45 @@ struct MarkdownPreview: View {
         return true
     }
 
+    /// Shows the note's end when the view stays on the empty page below it (`ReadingBelowTheText`). Nothing when a block came
+    /// meanwhile, as in any other scroll.
+    private func returnFromBelowTheText(scrollProxy: ScrollViewProxy) async {
+        let handScrollCount = scrollState.handScrollCount
+        /// The view after the stack had time to lay out; nil once a jump to a heading or the place the note was left at shows
+        /// its own block, or a scroll by hand wins.
+        func settledPosition() async -> ReadingPosition? {
+            do { try await headingScrollClock.sleep(for: Self.headingScrollSettlingDelay) } catch { return nil }
+            guard hasRestoredPosition, !topHold.isPaused, scrollState.handScrollCount == handScrollCount else { return nil }
+            return savedPosition
+        }
+        guard belowTextReturnCount > 0, isPlacingShownText != true, let position = await settledPosition(), !position.hasLaidOutBlocks,
+              ReadingBelowTheText.isPast(verticalOffset: scrollState.viewport.verticalOffset, maximumVerticalOffset: scrollState.viewport.maximumVerticalOffset,
+                                         height: scrollState.viewport.height),
+              let lastBlock = ReadingBlocksView.visible(blocks, folding: folding, foldKeys: foldKeys).last?.block.id else { return }
+        // Unseen meanwhile, as the way goes over the note's top. The stack finds no block from where it lost them all, and asked
+        // for one it went to and fro without end. A stack made anew at the top finds the last block, as when a note opens, and
+        // one that makes every block knows how high they are from then on.
+        scrollState.isReturningFromBelowTheText = true
+        isPlacingShownText = true
+        defer { scrollState.isReturningFromBelowTheText = false; isPlacingShownText = false }
+        scrollPosition.scrollTo(y: 0)
+        guard await settledPosition() != nil else { return }
+        makesEveryBlock = blocks.count <= ReadingBelowTheText.mostBlocksMadeAtOnce
+        blockStackCount += 1
+        guard await settledPosition() != nil else { return }
+        var frame = position.frame(ofBlock: lastBlock)
+        for _ in 0..<Self.rowScrollAttemptLimit {
+            scrollProxy.scrollTo(lastBlock, anchor: (frame?.height ?? 0) > scrollState.viewport.height ? .bottom : .top)
+            // A stack of every block goes there at once.
+            if makesEveryBlock, frame != nil { return }
+            guard await settledPosition() != nil else { return }
+            let settledFrame = position.frame(ofBlock: lastBlock)
+            // Made, and where it was a moment ago.
+            if let settledFrame, settledFrame == frame { return }
+            frame = settledFrame
+        }
+    }
+
     /// Brings the note's character to the top: its block first, then as far down the block
     /// as the character is, once the block's height is known.
     private func scrollToTop(of noteLocation: Int, scrollProxy: ScrollViewProxy) async {
@@ -1717,10 +1781,12 @@ struct MarkdownPreview: View {
         #endif
     }
 
-    /// The same editing, with the note drawn again after an edit without the delay typing gets.
+    /// The same editing, with the note drawn again after an edit without the delay typing gets. It holds that one value and
+    /// not this view, whose state keeps the object the editing is given to: the note stayed in memory (`ReadingBlockActions`).
     private func showingEditsAtOnce(_ editing: ReadingSelectionEditing) -> ReadingSelectionEditing {
-        ReadingSelectionEditing(noteText: editing.noteText, chosenHighlightColor: editing.chosenHighlightColor) { command, range in
-            buildsWithoutDelay = true
+        let nextBuildHasNoDelay = $buildsWithoutDelay
+        return ReadingSelectionEditing(noteText: editing.noteText, chosenHighlightColor: editing.chosenHighlightColor) { command, range in
+            nextBuildHasNoDelay.wrappedValue = true
             editing.format(command, range)
         }
     }
@@ -1748,12 +1814,18 @@ fileprivate final class ReadingScrollState {
     var viewport = ReadingViewport(verticalOffset: 0, maximumVerticalOffset: 0, topInset: 0)
     /// How many times the person began scrolling by hand, so a scroll still settling gives way.
     var handScrollCount = 0
+    /// While the view goes from the empty page below the text to the note's end (`ReadingBelowTheText`).
+    var isReturningFromBelowTheText = false
 }
 
 /// What the note's blocks do when tapped: follow a link, scroll to a heading, open a PDF,
 /// change the properties, fold a heading. The reading view makes new closures for these at
 /// every update; kept in one object whose identity stays, they
 /// do not make the blocks' view go over every block of the note again.
+///
+/// The view keeps this object in its state, so nothing here may hold the view: a closure of the view does, with all its state,
+/// this object included, and the note with its built text then stayed in memory after its tab was closed. A jump to a heading,
+/// which only the view can make, is therefore asked for as the Outline asks for one (`headingScrollRequest`).
 @MainActor
 final class ReadingBlockActions {
     private(set) var navigate: (String, Bool) -> Void = { _, _ in }
@@ -1924,7 +1996,8 @@ struct ReadingBlocksView: View {
     @Environment(\.drawsCalloutLayouts) private var drawsCalloutLayouts
 
     /// Each block with its heading's fold key, and whether a folded heading above hides it.
-    private var visibleBlocks: [(block: RenderedBlock, foldKey: String?, hasBody: Bool)] {
+    static func visible(_ blocks: [RenderedBlock], folding: ReadingFolding?,
+                        foldKeys: ReadingFoldKeys) -> [(block: RenderedBlock, foldKey: String?, hasBody: Bool)] {
         guard let folding else { return blocks.map { block in (block, nil, false) } }
         var result: [(block: RenderedBlock, foldKey: String?, hasBody: Bool)] = []
         var hidingLevel: Int?
@@ -1952,7 +2025,7 @@ struct ReadingBlocksView: View {
     }
 
     var body: some View {
-        let shownBlocks = visibleBlocks
+        let shownBlocks = Self.visible(blocks, folding: folding, foldKeys: foldKeys)
         let spacing = headingSpacing.map { spacing in spacing.extraPadding(around: shownBlocks.map(\.block), textSize: CGFloat(textSize)) } ?? [:]
         ForEach(shownBlocks, id: \.block.id) { entry in
             blockView(for: entry)
@@ -2390,6 +2463,7 @@ extension EnvironmentValues {
 /// derivation came apart at odd places, and measured again at the width it had been broken
 /// to, it narrowed into a column of fragments.
 private struct ReadingTextPrinting: ViewModifier {
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
     let isPrinted: Bool
 
     func body(content: Content) -> some View {
@@ -2397,7 +2471,9 @@ private struct ReadingTextPrinting: ViewModifier {
             content.textual.textSelection(.disabled).textual.overflowMode(.wrap)
                 .textual.mathProperties(MathProperties(wideDisplayMath: .scaledToFit))
         } else {
-            content.textual.textSelection(.enabled)
+            // On a screen, a big table has views only for the rows near what can be seen of it. VoiceOver knows a row by its
+            // views, and read a table no further than those, so it gets every row.
+            content.textual.textSelection(.enabled).textual.tableRowsOnDemand(!isVoiceOverEnabled)
         }
     }
 }
@@ -3148,18 +3224,20 @@ struct ObsidianTableStyle: StructuredText.TableStyle {
     private static func headerShading(in layout: StructuredText.TableLayout) -> [CGRect] {
         guard layout.numberOfRows > 0 else { return [] }
         var headerBounds = layout.rowBounds(0)
-        if let firstDivider = layout.horizontalDividers().first { headerBounds.size.height = firstDivider.midY - headerBounds.minY }
+        if layout.numberOfRows > 1 { headerBounds.size.height = (headerBounds.maxY + layout.rowBounds(1).minY) / 2 - headerBounds.minY }
         return [headerBounds.integral]
     }
 
-    /// The body's second, fourth, … rows.
+    /// The body's second, fourth, … rows, of those drawn.
     private static func stripes(in layout: StructuredText.TableLayout) -> [CGRect] {
-        stride(from: 2, to: layout.numberOfRows, by: 2).map { row in layout.rowBounds(row).integral }
+        layout.drawnRowIndices.filter { row in row >= 2 && row.isMultiple(of: 2) }.map { row in layout.rowBounds(row).integral }
     }
 
     /// Gaps between cells include padding, so a hairline is drawn in their middle.
     private static func hairlines(in layout: StructuredText.TableLayout) -> [CGRect] {
-        layout.horizontalDividers().map { divider in CGRect(x: divider.minX, y: divider.midY - 0.5, width: divider.width, height: 1) }
+        layout.horizontalDividers(below: layout.drawnRowIndices).map { divider in
+            CGRect(x: divider.minX, y: divider.midY - 0.5, width: divider.width, height: 1)
+        }
             + layout.verticalDividers().map { divider in CGRect(x: divider.midX - 0.5, y: divider.minY, width: 1, height: divider.height) }
     }
 }

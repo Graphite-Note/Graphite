@@ -239,7 +239,7 @@ final class SelectionFrameView: UIView, UIGestureRecognizerDelegate {
         accessibilityTraits = .allowsDirectInteraction
         updateRotationHandle()
         applyColors()
-        registerForTraitChanges([UITraitAccessibilityContrast.self]) { (frameView: SelectionFrameView, _: UITraitCollection) in
+        registerForTraitChanges([UITraitAccessibilityContrast.self, WindowAccentTrait.self]) { (frameView: SelectionFrameView, _: UITraitCollection) in
             frameView.applyColors()
         }
     }

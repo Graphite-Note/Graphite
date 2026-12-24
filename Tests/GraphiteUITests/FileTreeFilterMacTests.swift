@@ -8,8 +8,8 @@
  *              reveals its folder, and the command that puts the cursor in the field.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -260,6 +260,83 @@ final class FileTreeFilterMacTests: XCTestCase {
             XCTAssertLessThan(elapsed, .milliseconds(500), report.joined(separator: "; "))
         }
         print("FileTreeFilterMacTests outline: " + report.joined(separator: "; "))
+    }
+
+    /// A tree in a window, without a sidebar around it.
+    private func showTreeAlone() throws -> (controller: FileTreeController, outlineView: FileTreeOutlineView) {
+        let controller = FileTreeController(workspace: device.makeWorkspace())
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = controller.makeScrollView()
+        window.showInvisibly()
+        windows.append(window)
+        return (controller, try XCTUnwrap(controller.outlineView))
+    }
+
+    private func filter(_ text: String, folderCount: Int) throws -> FilteredFileTree.Filter {
+        let entries = try (0..<folderCount).map { number in
+            VaultEntry(path: try VaultPath(String(format: "Folder %04d/Lecture %04d.md", number, number)), isDirectory: false, size: 1, modified: .now)
+        }
+        let result = try XCTUnwrap(FileTreeNameIndex(entries: entries, sortOrder: .alphabetical).filter(text))
+        return FilteredFileTree.Filter(isFiltering: true, result: result, expandedFolders: result.foldersAboveMatches)
+    }
+
+    /// Each folder a letter unfolds laid the rows on screen out again: a letter that found notes in 1,000 folders stopped the
+    /// sidebar for half a second. They unfold as one change now, so the tree takes its new height once.
+    func testTheFoldersALetterUnfoldsAreLaidOutTogether() throws {
+        let (controller, outlineView) = try showTreeAlone()
+        let resizes = ViewResizeCounter(of: outlineView)
+        controller.showFilter(try filter("lecture", folderCount: 200))
+        outlineView.layoutSubtreeIfNeeded()
+        XCTAssertEqual(outlineView.numberOfRows, 400)
+        XCTAssertEqual(shownRows(of: outlineView).prefix(3), ["Folder 0000", "  Lecture 0000.md", "Folder 0001"])
+        XCTAssertLessThan(resizes.count, 10, "The rows were laid out for each folder.")
+    }
+
+    /// AppKit made the triangles of all rows on screen again for each letter typed in the filter, and kept the ones before.
+    func testTheFoldersKeepTheirTrianglesFromOneLetterToTheNext() throws {
+        let (controller, outlineView) = try showTreeAlone()
+        let wide = try filter("lecture", folderCount: 200), narrow = try filter("lecture 000", folderCount: 200)
+        var seenTriangles: [NSView] = []
+        var mostOnScreen = 0
+        for shownFilter in Array(repeating: [wide, narrow], count: 6).flatMap(\.self) {
+            // As between two letters: the rows of the last one are let go.
+            autoreleasepool {
+                controller.showFilter(shownFilter)
+                outlineView.layoutSubtreeIfNeeded()
+            }
+            var triangles: [NSView] = []
+            outlineView.enumerateAvailableRowViews { rowView, row in
+                let button = rowView.subviews.first { subview in subview.identifier == NSOutlineView.disclosureButtonIdentifier } as? NSButton
+                let isFolder = (outlineView.item(atRow: row) as? FileTreeNode)?.entry.isDirectory == true
+                XCTAssertEqual(button != nil, isFolder, "Row \(row)")
+                if let button {
+                    XCTAssertEqual(button.state, .on, "Row \(row) is an unfolded folder.")
+                    triangles.append(button)
+                }
+            }
+            mostOnScreen = max(mostOnScreen, triangles.count)
+            for triangle in triangles where !seenTriangles.contains(where: { seenTriangle in seenTriangle === triangle }) { seenTriangles.append(triangle) }
+        }
+        XCTAssertGreaterThan(mostOnScreen, 5)
+        XCTAssertLessThanOrEqual(seenTriangles.count, mostOnScreen * 2, "New triangles were made for each letter.")
+    }
+
+    /// The triangle held down while the rows are loaded again (iCloud brings files) went to another folder's row, still pressed.
+    func testATriangleHeldDownDuringAReloadMovesToNoOtherFolder() throws {
+        let (controller, outlineView) = try showTreeAlone()
+        controller.showFilter(try filter("lecture", folderCount: 200))
+        outlineView.layoutSubtreeIfNeeded()
+        let triangle = try XCTUnwrap(outlineView.rowView(atRow: 0, makeIfNecessary: false)?.subviews.first { subview in
+            subview.identifier == NSOutlineView.disclosureButtonIdentifier
+        } as? NSButton)
+        triangle.isHighlighted = true
+        for text in ["lecture 000", "lecture"] {
+            controller.showFilter(try filter(text, folderCount: 200))
+            outlineView.layoutSubtreeIfNeeded()
+            XCTAssertEqual(outlineView.row(for: triangle), -1, "The rows for \(text)")
+        }
+        triangle.isHighlighted = false
     }
 
     /// While a filter shows, a found file is often in a folder the tree has not listed, and Copy left it out (HUNT-475).

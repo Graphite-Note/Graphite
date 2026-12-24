@@ -5,8 +5,8 @@
  * Description: Keeps the Mac note editor at the line at its top through a change of width.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -183,6 +183,40 @@ extension NativeMarkdownEditor.Coordinator {
         guard textView.window != nil, pendingJump == nil,
               topCharacter(of: textView) != line.location || line.columnWidth != textView.renderedBlockColumnWidth else { return }
         putInPlace(line, in: textView)
+    }
+
+    /// What puts the line at the top back in its place once the text is `newSource`, changed elsewhere: on the other side of a
+    /// split, in another window or on another device. Lines typed above it pushed the passage read here down, and a note
+    /// changed behind another tab came back many paragraphs away, its lines laid out anew at other heights. Nil at the note's
+    /// top, before a jump, and for a change below the line, which moves nothing in a view on screen.
+    func topLineKeeping(in textView: NSTextView, from oldSource: NSString, to newSource: NSString,
+                        changedAt change: TextDifference.ChangedPlace) -> (() -> Void)? {
+        guard pendingJump == nil else { return nil }
+        let isOnScreen = textView.window != nil
+        let shownLine = isOnScreen ? topLine(of: textView) : topLineHold.topLine.map { line in (line.location, line.distanceBelowTop) }
+        guard let (location, distanceBelowTop) = shownLine, !isOnScreen || change.replacedRange.location < location else { return nil }
+        let movedLocation = TextDifference.selection(NSRange(location: location, length: 0), from: oldSource, to: newSource, changedAt: change).location
+        return { [weak self, weak textView] in
+            guard let self, let textView else { return }
+            // Out of its window the note cannot be measured: it goes there once it is shown.
+            guard isOnScreen else { return self.pendingJump = .topOfCharacter(movedLocation) }
+            self.putLineBack(at: movedLocation, distanceBelowTop: distanceBelowTop, in: textView)
+        }
+    }
+
+    /// Scrolls by as much as the line moved. Only the part shown is laid out, as it is drawn next, and not all the lines above
+    /// it as `scrollToTop` does: this runs for each key typed in the other view of the note.
+    private func putLineBack(at characterLocation: Int, distanceBelowTop: CGFloat, in textView: NSTextView) {
+        guard let textLayoutManager = textView.textLayoutManager, let contentManager = textLayoutManager.textContentManager,
+              let location = contentManager.location(contentManager.documentRange.location, offsetBy: characterLocation) else { return }
+        // Until then the lines below the change are where they were.
+        textLayoutManager.textViewportLayoutController.layoutViewport()
+        guard let fragment = textLayoutManager.textLayoutFragment(for: location), fragment.state == .layoutAvailable else {
+            // Pushed out of the part shown, as by a long paste, the line has no place yet: it reads as the note's start.
+            return scrollToTop(of: characterLocation, distanceBelowTop: distanceBelowTop, in: textView)
+        }
+        let offset = fragment.layoutFragmentFrame.minY + textView.textContainerOrigin.y - distanceBelowTop
+        if abs(offset - textView.visibleRect.minY) > 0.5 { textView.scroll(NSPoint(x: 0, y: max(0, offset))) }
     }
 
     private func discardLayout(before characterLocation: Int, in textView: NSTextView) {

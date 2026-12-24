@@ -6,8 +6,8 @@
  *              puts its layer over the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 23/12/2026
+ * Version: 0.17
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -114,6 +114,8 @@ final class LivePreviewTableEditor {
     /// elsewhere, as by a sync (`followCellsMovedElsewhere`), and until an edit of this editor comes back as `table`.
     @ObservationIgnored private var countedTable: MarkdownTable?
     @ObservationIgnored private var isChangedElsewhere = false
+    /// From an Undo or Redo in a cell until its change has reached the table, or something is typed.
+    @ObservationIgnored private var isUndoing = false
     /// The draft as last written into the note, or as the cell had it.
     @ObservationIgnored private var committedDraft = ""
     /// The cell's text in the table as this editor last left it: what the draft reads as once
@@ -165,12 +167,13 @@ final class LivePreviewTableEditor {
         if isChangedElsewhere { Task { @MainActor [weak self] in self?.followCellsMovedElsewhere() } }
     }
 
-    /// Where `commandCell` is in `table`: its row can have moved by a change made elsewhere. Nil once the row is gone.
+    /// Where `commandCell` is in `table`: its row or column can have moved by a change made elsewhere. Nil once it is gone.
     var currentCommandCell: TableCellPosition? {
         guard isChangedElsewhere, let cell = commandCell, let countedTable, let table else { return commandCell }
-        if let row = countedTable.index(ofRow: cell.row, in: table, changingColumn: cell.column) { return TableCellPosition(row: row, column: cell.column) }
-        // As many rows as before: the row itself was changed.
-        return countedTable.rows.count == table.rows.count ? cell : nil
+        if let place = countedTable.place(of: cell, in: table) { return place }
+        // Undo of cells pasted over a whole row changes every cell of it, and the row is still the one edited.
+        let hasAsManyCells = countedTable.rows.count == table.rows.count && countedTable.columnCount == table.columnCount
+        return isUndoing && hasAsManyCells ? cell : nil
     }
 
     /// The edited cell, the commands' cell and the selected cells go with their rows after a change made elsewhere.
@@ -179,11 +182,16 @@ final class LivePreviewTableEditor {
         let cell = currentCommandCell
         if let range = selectedRange, followedSelection(range, since: countedTable) == nil { clearSelection() }
         isChangedElsewhere = false
+        isUndoing = false
         countedTable = table
-        if editingCell == nil { commandCell = cell } else if let cell, cell != editingCell {
-            editingCell = cell
-            commandCell = cell
+        commandCell = cell
+        guard let editedCell = editingCell, editedCell != cell else { return }
+        guard let cell else {
+            // Its row or column was taken out: what is typed next must not go into the cell that has its place now.
+            committedDraft = draftText
+            return endEditing()
         }
+        editingCell = cell
     }
 
     /// The edited cell's text in the table now.
@@ -203,8 +211,8 @@ final class LivePreviewTableEditor {
     /// redoing what was undone. A cell the change took away closes the editor. After the view's
     /// update, which this runs in.
     private func reloadDraftIfTheCellChangedElsewhere() {
-        guard let editingCell else { return }
-        let cell = currentCommandCell ?? editingCell
+        // Without a place for it now, the editor closes as the cells are followed.
+        guard editingCell != nil, let cell = currentCommandCell else { return }
         guard let cellText = Self.text(ofCell: cell, in: table) else {
             Task { @MainActor [weak self] in
                 guard let self, self.editingCell == cell, self.cellTextInTable == nil else { return }
@@ -321,8 +329,13 @@ final class LivePreviewTableEditor {
         committedDraft = text
         cellTextAsWritten = tableSource.flatMap { source in MarkdownTableEditing.replacingCell(row: cell.row, column: cell.column, with: text, in: source) }
             .flatMap { written in Self.text(ofCell: cell, in: MarkdownTable.parse(written)) } ?? text
+        // Not `table`: a row or column just added is in it only once the view was drawn again.
+        let countedTable = countedTable
         replaceSource { source in
-            MarkdownTableEditing.replacingCell(row: cell.row, column: cell.column, with: text, in: source)
+            // The note can have a newer table than the view has been given yet.
+            guard let countedTable, let tableNow = MarkdownTable.parse(source),
+                  let place = countedTable.place(of: cell, in: tableNow) else { return nil }
+            return MarkdownTableEditing.replacingCell(row: place.row, column: place.column, with: text, in: source)
         }
         // This row and column name another cell now, which the next key would write over.
         if movesOtherCells { endEditing() }
@@ -337,6 +350,7 @@ final class LivePreviewTableEditor {
     /// Typing is written into the note once it pauses.
     private func draftDidChange(from oldText: String) {
         guard editingCell != nil, draftText != committedDraft else { return }
+        isUndoing = false
         commitTask?.cancel()
         commitTask = Task { [weak self] in
             try? await Task.sleep(for: Self.commitDelay)
@@ -366,6 +380,7 @@ final class LivePreviewTableEditor {
             guard let sourceEditing else { return false }
             finishComposition()
             commitDraft()
+            isUndoing = true
             sourceEditing.undoInNote(key == .redo)
         }
         return true
@@ -445,34 +460,33 @@ final class LivePreviewTableEditor {
     }
 }
 
+extension MarkdownTable {
+    /// Where the cell is in `table`, this table after a change made elsewhere; nil once it is gone.
+    func place(of cell: TableCellPosition, in table: MarkdownTable) -> TableCellPosition? {
+        place(of: CellPlace(row: cell.row, column: cell.column), in: table).map { place in TableCellPosition(row: place.row, column: place.column) }
+    }
+}
+
 extension LivePreviewTableEditor {
-    // MARK: Geometry
-
-    /// The cell whose row and column contain `point`, in the table's coordinates; a point in
-    /// the gap between cells goes to the nearer one, and one past an edge to the edge cell.
-    static func cell(at point: CGPoint, in layout: TableCellGrid) -> TableCellPosition? {
-        guard layout.numberOfRows > 0, layout.numberOfColumns > 0 else { return nil }
-        let row = layout.rowIndices.last { row in
-            row == 0 || point.y >= (layout.rowBounds(row - 1).maxY + layout.rowBounds(row).minY) / 2
-        } ?? 0
-        let column = layout.columnIndices.last { column in
-            guard column > 0 else { return true }
-            let (previousBounds, bounds) = (layout.columnBounds(column - 1), layout.columnBounds(column))
-            return layout.runsRightToLeft ? point.x <= (previousBounds.minX + bounds.maxX) / 2 : point.x >= (previousBounds.maxX + bounds.minX) / 2
-        } ?? 0
-        return TableCellPosition(row: row, column: column)
+    /// Whether `source` holds the cells this editor counts in, as after an edit of its own.
+    func isWritten(as source: String?) -> Bool {
+        guard let countedTable, let table = source.flatMap(MarkdownTable.parse) else { return false }
+        return countedTable.hasSameCells(as: table)
     }
 
-    /// Where the edited cell is drawn, or, for a row not laid out yet, below the last row.
-    func frame(of cell: TableCellPosition, in layout: TableCellGrid) -> CGRect? {
-        if cell.row < layout.numberOfRows, cell.column < layout.numberOfColumns {
-            return layout.cellBounds(row: cell.row, column: cell.column)
+    /// The table was taken out of its callout: the editor closes, once the view has updated, and writes nothing.
+    func tableWasTakenOut() {
+        Task { @MainActor in
+            committedDraft = draftText
+            endEditing()
         }
-        guard let lastEditingFrame else { return nil }
-        guard cell.row >= layout.numberOfRows, layout.numberOfRows > 0, cell.column < layout.numberOfColumns else { return lastEditingFrame }
-        let columnBounds = layout.cellBounds(row: layout.numberOfRows - 1, column: cell.column)
-        return CGRect(x: columnBounds.minX, y: columnBounds.maxY, width: columnBounds.width, height: columnBounds.height)
     }
+}
+
+extension LivePreviewTableEditor {
+    /// Tells the tables placed over `textView` that they may have moved: a big one has views only for the
+    /// rows that can be seen, and hears of a scroll by itself but not of being moved.
+    static func tablesMoved(in textView: RenderedBlockTextView) { StructuredText.tablesMoved(in: textView) }
 }
 
 /// Puts the cell editing layer over a table while a `LivePreviewTableEditor` is in the
@@ -483,6 +497,8 @@ struct LivePreviewTableEditingOverlay: ViewModifier {
     func body(content: Content) -> some View {
         if let editor, editor.canEdit {
             content
+                // The row being edited keeps its views, which grow with its field, wherever a big table is scrolled to.
+                .textual.keptTableRow(editor.editingCell?.row)
                 .onPreferenceChange(ZoomablePictureFrame.Key.self) { frames in editor.pictureFrames = frames }
                 .onPreferenceChange(TableCellControlFrame.Key.self) { frames in
                     if editor.controlFrames != frames { editor.controlFrames = frames }

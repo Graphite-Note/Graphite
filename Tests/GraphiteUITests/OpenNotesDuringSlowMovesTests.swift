@@ -7,7 +7,7 @@
  *              meanwhile is left alone (HUNT-093).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -538,6 +538,81 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         try await linker.save()
         XCTAssertFalse(linker.hasExternalConflict)
         XCTAssertEqual(try text(of: "Linker.md", in: vault), "[[Renamed]] typed")
+    }
+
+    // MARK: A window on a vault and another on a folder of it
+
+    /// Only the window of the course shows the note. It went on at the old place until that window heard of the move, and the
+    /// move's new links had changed the file by then: what was typed went to a copy.
+    func testANoteOfAVaultInsideThisOneTypedInWhileItMovesGoesOnWithItsNewLinks() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Other.md": "", "Course/Lecture.md": "[other](../Other.md)", "Course/Week/Plan.md": ""])
+        let courseWindow = try await makeWindow(onFolder: "Course", of: vault)
+        try await checkTypingDuringAMove(of: "Course/Lecture.md", into: "Course/Week", in: workspace, of: vault, noteWindow: courseWindow,
+                                         notePath: "Lecture.md", movedNotePath: "Week/Lecture.md", textAtTheEnd: "[other](../../Other.md) typed")
+    }
+
+    func testANoteOfAVaultAroundThisOneTypedInWhileItMovesGoesOnWithItsNewLinks() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Course/Lecture.md": "[other](Other.md)", "Course/Other.md": "", "Course/Week/Plan.md": ""])
+        let courseWindow = try await makeWindow(onFolder: "Course", of: vault)
+        try await checkTypingDuringAMove(of: "Lecture.md", into: "Week", in: courseWindow, of: vault.appendingPathComponent("Course"), noteWindow: workspace,
+                                         notePath: "Course/Lecture.md", movedNotePath: "Course/Week/Lecture.md", textAtTheEnd: "[other](../Other.md) typed")
+    }
+
+    /// The course's window cannot show the note's new place, so the text typed stays in the note, which says that its file is gone.
+    func testANoteThatLeavesTheVaultOfItsWindowKeepsWhatIsTyped() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Course/Lecture.md": "saved", "Archive/Plan.md": ""])
+        let courseWindow = try await makeWindow(onFolder: "Course", of: vault)
+        workspace.vaultSettings.updatesLinksAutomatically = true
+        let note = try await open("Lecture.md", in: courseWindow)
+        let presenter = FileHoldingPresenter(holding: vault.appendingPathComponent("Course/Lecture.md"))
+        defer { presenter.letGo() }
+        let move = Task { @MainActor in await workspace.move(try VaultPath("Course/Lecture.md"), into: try VaultPath("Archive")) }
+        try await waitUntil("the move to reach the file") { presenter.isHoldingAWriter }
+        note.text = "saved and typed"
+        presenter.letGo()
+        try await move.value
+        _ = try? await note.save() // Its file is gone from the course.
+
+        XCTAssertEqual(note.text, "saved and typed")
+        XCTAssertTrue(note.hasUnsavedChanges)
+        XCTAssertEqual(try text(of: "Archive/Lecture.md", in: vault), "saved")
+        XCTAssertFalse(exists("Course/Lecture.md", in: vault), "The old place is not written.")
+    }
+
+    private func makeWindow(onFolder folder: String, of vault: URL) async throws -> WorkspaceModel {
+        let window = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await window.openFolderAsVault(vault.appendingPathComponent(folder, isDirectory: true))
+        try await waitUntil { window.hasCompletedIndexScan }
+        return window
+    }
+
+    /// `window` moves `path`, a path in its `vault`, while text is typed in the note, which only `noteWindow` shows.
+    private func checkTypingDuringAMove(of path: String, into folder: String, in window: WorkspaceModel, of vault: URL, noteWindow: WorkspaceModel,
+                                        notePath: String, movedNotePath: String, textAtTheEnd: String) async throws {
+        window.vaultSettings.updatesLinksAutomatically = true
+        let note = try await open(notePath, in: noteWindow)
+        let presenter = FileHoldingPresenter(holding: vault.appendingPathComponent(path))
+        defer { presenter.letGo() }
+        let move = Task { @MainActor in await window.move(try VaultPath(path), into: try VaultPath(folder)) }
+        try await waitUntil("the move to reach the file") { presenter.isHoldingAWriter }
+        note.text += " typed"
+        let autosave = Task { @MainActor in try? await note.save() } // Refused when it comes before the new links are taken in.
+        presenter.letGo()
+        try await move.value
+        await autosave.value
+        // As the note's window hears of the move from the disk.
+        let newLocation = vault.appendingPathComponent(folder).appendingPathComponent("Lecture.md")
+        await noteWindow.followExternalMove(from: vault.appendingPathComponent(path), to: newLocation)
+
+        let shownNote = try XCTUnwrap(noteWindow.openMarkdownSession(at: try VaultPath(movedNotePath)))
+        XCTAssertTrue(shownNote === note)
+        XCTAssertEqual(note.text, textAtTheEnd)
+        try await note.save()
+        XCTAssertFalse(note.hasExternalConflict)
+        XCTAssertEqual(try String(contentsOf: newLocation, encoding: .utf8), textAtTheEnd)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: newLocation.deletingLastPathComponent().path).sorted(), ["Lecture.md", "Plan.md"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent(path).path))
+        XCTAssertNil(noteWindow.errorMessage)
     }
 
     // MARK: An open canvas

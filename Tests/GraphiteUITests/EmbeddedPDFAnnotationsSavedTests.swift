@@ -6,8 +6,8 @@
  *              Graphite quits.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 import XCTest
 import PDFKit
@@ -68,17 +68,88 @@ final class EmbeddedPDFAnnotationsSavedTests: XCTestCase {
         withExtendedLifetime(embed) {}
     }
 
-    /// The file is gone from its old place before anything could be saved, so a copy beside it holds the highlight, once.
-    func testAPDFMovedByAnotherAppLeavesTheHighlightInACopy() async throws {
+    /// An embed's save does not wait for the move, as a tab's does. The highlight went to a copy.
+    func testAPDFAnnotatedInANoteWhileItMovesTakesTheHighlightAlong() async throws {
+        let (workspace, vault, embed, _) = try await windowWithHighlightJustMadeInANote()
+        try await embed.save() // So the presenter holds up the move, not a save.
+        let presenter = FileHoldingPresenter(holding: vault.appendingPathComponent(slides))
+        defer { presenter.letGo() }
+        let move = Task { @MainActor in await workspace.rename(try VaultPath(slides), to: "Lecture") }
+        try await waitUntil("the move to reach the file") { presenter.isHoldingAWriter }
+        let secondHighlight = PDFMarkup(name: UUID().uuidString, kind: .highlight, color: .green, lineBounds: [CGRect(x: 40, y: 200, width: 100, height: 14)])
+        try embed.apply(.addMarkup(page: 0, markup: secondHighlight))
+        presenter.letGo()
+        try await move.value
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try pdfNames(inFolder: "Course", of: vault), ["Lecture.pdf"])
+        XCTAssertTrue(holds(secondHighlight, in: "Course/Lecture.pdf", of: vault))
+        XCTAssertFalse(embed.hasUnsavedChanges)
+    }
+
+    /// The highlight went to a copy although the PDF was the version it was made on.
+    func testAPDFMovedByAnotherAppTakesTheHighlightAlong() async throws {
         let (workspace, vault, embed, highlight) = try await windowWithHighlightJustMadeInANote()
         let oldLocation = vault.appendingPathComponent(slides), newLocation = vault.appendingPathComponent("Course/Lecture.pdf")
         try FileManager.default.moveItem(at: oldLocation, to: newLocation)
         await workspace.followExternalMove(from: oldLocation, to: newLocation)
 
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(try pdfNames(inFolder: "Course", of: vault), ["Lecture.pdf"])
+        XCTAssertTrue(holds(highlight, in: "Course/Lecture.pdf", of: vault))
+        XCTAssertFalse(embed.hasUnsavedChanges)
+        try embed.apply(.rotate(page: 0, clockwise: true))
+        try await embed.save()
+        XCTAssertEqual(PDFDocument(url: newLocation)?.page(at: 0)?.rotation, 90, "The embed goes on with the PDF.")
+    }
+
+    /// The claim stayed at the old place: Annotate did nothing in the embed, and a second embed annotated the PDF beside it.
+    func testAnEmbedAnnotatingAPDFThatAnotherAppMovesAnnotatesItAtItsNewPlace() async throws {
+        let (workspace, vault, embed, _) = try await windowWithHighlightJustMadeInANote()
+        let sessions = workspace.embeddedPDFSessions
+        let oldLocation = vault.appendingPathComponent(slides), newLocation = vault.appendingPathComponent("Course/Lecture.pdf")
+        sessions.beginAnnotating(embed)
+        try FileManager.default.moveItem(at: oldLocation, to: newLocation)
+        await workspace.followExternalMove(from: oldLocation, to: newLocation)
+
+        XCTAssertNil(sessions.annotatingSession(at: oldLocation))
+        XCTAssertEqual(sessions.annotatingSession(at: newLocation), ObjectIdentifier(embed))
+        let secondEmbed = try await sessions.openSession(at: newLocation)
+        sessions.add(secondEmbed)
+        let annotated = try await sessions.prepareToAnnotate(secondEmbed)
+        XCTAssertTrue(sessions.isAnnotating(annotated))
+        XCTAssertFalse(sessions.isAnnotating(embed), "Only one embed annotates a PDF.")
+    }
+
+    /// A save between the rename in the Finder and the window hearing of it found no file and asked about two versions.
+    func testAPDFSavedAfterAnotherAppMovedItTakesTheHighlightAlong() async throws {
+        let (workspace, vault, embed, highlight) = try await windowWithHighlightJustMadeInANote()
+        let oldLocation = vault.appendingPathComponent(slides), newLocation = vault.appendingPathComponent("Course/Lecture.pdf")
+        try FileManager.default.moveItem(at: oldLocation, to: newLocation)
+        do { try await embed.save(); XCTFail("Nothing is there to save in") } catch { XCTAssertTrue(embed.hasUnsavedChanges) }
+        workspace.embeddedPDFSessions.remove(embed)
+        workspace.embeddedPDFSessions.keep(embed) // As the viewer does when the closing save fails.
+        await workspace.followExternalMove(from: oldLocation, to: newLocation)
+
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertFalse(embed.hasExternalConflict)
+        XCTAssertEqual(try pdfNames(inFolder: "Course", of: vault), ["Lecture.pdf"])
+        XCTAssertTrue(holds(highlight, in: "Course/Lecture.pdf", of: vault))
+        XCTAssertNil(workspace.embeddedPDFSessions.takeKeptSession(at: oldLocation), "Another PDF at the old place is shown itself.")
+    }
+
+    /// Another app moved the PDF and wrote it too: neither version is lost.
+    func testAPDFChangedAsItMovedLeavesTheHighlightInACopy() async throws {
+        let (workspace, vault, embed, highlight) = try await windowWithHighlightJustMadeInANote()
+        let oldLocation = vault.appendingPathComponent(slides), newLocation = vault.appendingPathComponent("Course/Lecture.pdf")
+        try FileManager.default.removeItem(at: oldLocation)
+        try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank), pageCount: 3).write(to: newLocation)
+        await workspace.followExternalMove(from: oldLocation, to: newLocation)
+
+        XCTAssertEqual(PDFDocument(url: newLocation)?.pageCount, 3)
         let copies = try pdfNames(inFolder: "Course", of: vault).filter { name in name != "Lecture.pdf" }
         XCTAssertEqual(copies.count, 1)
-        let copy = try XCTUnwrap(copies.first)
-        XCTAssertTrue(holds(highlight, in: "Course/" + copy, of: vault))
+        XCTAssertTrue(holds(highlight, in: "Course/" + (try XCTUnwrap(copies.first)), of: vault))
         XCTAssertFalse(embed.hasUnsavedChanges, "Nothing is left to save at the old place.")
         try embed.apply(.rotate(page: 0, clockwise: true))
         XCTAssertTrue(embed.hasUnsavedChanges, "What is done after the copy is not in it.")

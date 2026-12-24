@@ -45,7 +45,7 @@ extension WorkspaceModel {
             for slide in ink.slides {
                 do {
                     let stem = "\(ink.notePath.stem) Slide \(slide.number)"
-                    let path = try await store.uniquePath(directory: directory, stem: stem, extension: format.fileExtension)
+                    let path = try await freeAttachmentPath(in: directory, stem: stem, fileExtension: format.fileExtension, store: store)
                     _ = try await drawingService.save(slide.drawing(createdAt: .now), format: format, to: path.url(in: root), expecting: .absent)
                     drawings.append((slide, path))
                 } catch {
@@ -54,8 +54,8 @@ extension WorkspaceModel {
                     failure = error
                 }
             }
-            await embed(drawings, of: ink, settings: settings)
-            if !drawings.isEmpty {
+            await embed(drawings, of: ink, settings: settings, vault: store)
+            if !drawings.isEmpty, self.store === store {
                 refreshIndex(for: drawings.map(\.path))
                 drawingVersion += 1
                 await refreshDirectory()
@@ -75,17 +75,24 @@ extension WorkspaceModel {
     /// How long the note just opened may take to show its editor, through which the embeds are one step of its Undo.
     private static let longestWaitForEditor: Duration = .seconds(2)
 
+    /// - Parameter vault: The vault the drawings are in. Another one opened meanwhile can have a note of the same path.
     private func embed(_ drawings: [(slide: KeptPresentationInk.Slide, path: VaultPath)], of ink: KeptPresentationInk,
-                       settings: ObsidianSettings) async {
+                       settings: ObsidianSettings, vault: VaultStore) async {
         guard !drawings.isEmpty else { return }
         var blocks: [NoteSlideBlock] = []
         for drawing in drawings {
             let embedText = await embed(for: drawing.path, in: ink.notePath, settings: settings)
             blocks.append(NoteSlideBlock(slideRange: drawing.slide.noteRange, block: embedText))
         }
-        if openMarkdownSession(at: ink.notePath) == nil { await open(ink.notePath) }
+        if store === vault, openMarkdownSession(at: ink.notePath) == nil { await open(ink.notePath) }
         if let opened = openMarkdownSession(at: ink.notePath), opened.viewMode != .reading {
             await opened.waitForEditor(atMost: Self.longestWaitForEditor, clock: clock)
+        }
+        guard store === vault else {
+            let names = drawings.map { drawing in "“\(drawing.path.name)”" }.formatted(.list(type: .and))
+            messages.tell("The ink of the slides was saved as \(names), but another vault was opened meanwhile, so it was not embedded in "
+                + "“\(ink.notePath.stem)”.", ofWrittenWork: true)
+            return
         }
         guard let session = openMarkdownSession(at: ink.notePath), !session.hasExternalConflict,
               let edit = NoteSlides.edit(placing: blocks, ofSlidesIn: ink.noteText, into: session.text, selection: session.selection) else {

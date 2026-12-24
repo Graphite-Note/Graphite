@@ -207,6 +207,31 @@ final class EmbedMoveEditingTests: XCTestCase {
         XCTAssertEqual(result, "1. one\n3. three\n   1. ![[a.png|200]]\n   1. nested\n")
     }
 
+    func testACalloutsDrawnPictureIsFoundAmongWrittenOnesThatAreNotDrawn() {
+        let text = """
+        > [!tip] Photos
+        > | Row | Photo |
+        > | --- | --- |
+        > | 1 | ![[near.png]] |
+        > | 2 | ![[far.png]] |
+        > | 3 | ![[twice.png]] |
+        >
+        > ![[missing.png]]
+        > ![[Album/Lake.png|300]]
+        > ![Hill](Album/The%20hill.png)
+        > ![[twice.png]]
+
+        """
+        let pictures = EmbedMoveEditing.pictureEmbeds(inLinesOf: NSRange(location: 0, length: (text as NSString).length), in: text as NSString)
+        XCTAssertEqual(pictures.count, 7)
+        XCTAssertEqual(CalloutPictures.written(pictures, drawnAs: ["near.png", "lake.png", "The hill.png"]), [0, 4, 5],
+                       "The table's far rows and the missing picture are not drawn.")
+        XCTAssertEqual(CalloutPictures.written(pictures, drawnAs: ["lake.png", "twice.png"]), [4, nil],
+                       "The one drawn could be the table's or the one below it: neither is moved by guesswork.")
+        XCTAssertEqual(CalloutPictures.written(pictures, drawnAs: ["twice.png", "twice.png"]), [2, 6], "Both drawn: in the note's order.")
+        XCTAssertEqual(CalloutPictures.written([], drawnAs: ["other.png"]), [nil])
+    }
+
     func testACalloutsEmbedLineMovesOutOfTheCalloutAndStandsOnItsOwnLine() throws {
         let text = "> [!tip] Photos\n> Look at this.\n> ![[a.png|300]]\n> And this.\n\nAfter.\n"
         let calloutBlock = try block(at: "> [!tip]", in: text)

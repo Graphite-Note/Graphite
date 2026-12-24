@@ -5,8 +5,8 @@
  * Description: The Mac file tree's outline view and its rows, with the field a row shows while its name is typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -21,9 +21,31 @@ final class FileTreeOutlineView: NSOutlineView {
     /// Times every row was reloaded, which a test counts.
     private(set) var fullReloadCount = 0
 
+    /// The disclosure triangles of the rows taken away, held weakly: AppKit keeps them (`makeView`).
+    private let trianglesOfRemovedRows = NSHashTable<NSView>.weakObjects()
+
     override func reloadData() {
         fullReloadCount += 1
         super.reloadData()
+    }
+
+    override func didRemove(_ rowView: NSTableRowView, forRow row: Int) {
+        super.didRemove(rowView, forRow: row)
+        for subview in rowView.subviews where subview.identifier == NSOutlineView.disclosureButtonIdentifier { trianglesOfRemovedRows.add(subview) }
+    }
+
+    /// AppKit makes the triangles of all rows again at a full reload and never frees the ones before (macOS 27.2): each letter
+    /// typed in the filter field left the triangles of a screenful of folders in memory. One that has left its row is given back
+    /// for the next row, once; where AppKit frees them with their rows, there is none to give.
+    override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
+        // Not one the person holds down, which would be let go in another folder's row.
+        if identifier == NSOutlineView.disclosureButtonIdentifier, let triangle = trianglesOfRemovedRows.allObjects.first(where: { triangle in
+            triangle.superview == nil && (triangle as? NSButton)?.isHighlighted != true
+        }) {
+            trianglesOfRemovedRows.remove(triangle)
+            return triangle
+        }
+        return super.makeView(withIdentifier: identifier, owner: owner)
     }
 
     override func keyDown(with event: NSEvent) {

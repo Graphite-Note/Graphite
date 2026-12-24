@@ -5,8 +5,8 @@
  * Description: What a vault opening shows while one of its settings files is still in iCloud.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -266,7 +266,7 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
 
         await workspace.reloadVaultSettings()
         XCTAssertNotNil(workspace.errorMessage)
-        workspace.errorMessage = nil
+        workspace.messages = WindowMessages() // All of them read: each file has its own.
         await workspace.refreshAfterComingToFront()
         XCTAssertNil(workspace.errorMessage, "What is known is not told again.")
 

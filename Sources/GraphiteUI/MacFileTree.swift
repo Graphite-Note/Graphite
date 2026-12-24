@@ -6,7 +6,7 @@
  *
  * Authors: Félix Chevalier, Bahey Shalash
  * Version: 0.10
- * Date: 23/12/2026
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -292,6 +292,9 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     /// those not listed yet; the others expand once their parent's listing arrives.
     private func expandFolders(_ folders: Set<VaultPath>) {
         guard let outlineView else { return }
+        // One update for all of them, or the outline view lays the rows on screen out again for each folder.
+        outlineView.beginUpdates()
+        defer { outlineView.endUpdates() }
         for path in folders.sorted(by: { leftPath, rightPath in leftPath.rawValue.count < rightPath.rawValue.count }) {
             guard let node = nodesByPath[path], node.entry.isDirectory, isShown(node) else { continue }
             if node.children == nil { list(node) }

@@ -52,7 +52,7 @@ struct LibraryView: View {
         VStack(spacing: 0) {
             barOverGrid
             // A folder's tiles fade in as they are listed; the ones before it are gone at once, so none can be tapped by mistake.
-            content.animation(GraphiteMotion.spring(for: .control), value: library.hasListedFolder)
+            content.animation(GraphiteMotion.spring(for: .control), value: library.hasListedFolder).environment(\.vaultSide, vault.side)
         }
         #if os(iOS)
         .toolbar { if holdsControlsInSideBar { sideBarItems } }
