@@ -363,3 +363,9 @@ Tests: `ReadingDeepListTests`.
 `Sources/Textual/TextLinkInteractions.swift` (`textMenuItems`), `Internal/TextInteraction/AppKit/NSTextInteractionView.swift`: the text answers a secondary click on the Mac, so a view around it cannot offer its own menu there. A callout of Live Preview had Edit Source on its title and around its text, and not on the text.
 
 Test: `RenderedBlockTextMenuTests.testTheTextOfACalloutOffersItsSourceAsTheRestOfItDoes`.
+
+## 69. A formula is copied as it was written, not as it was prepared
+
+`Sources/Textual/MarkdownParser/SyntaxExtension.swift` (`math(drawnAs:writtenAs:)`): over patch 55. A formula that uses a macro defined in an earlier formula of its note reaches the parser with what the macro stands for beside what the note writes, and `writtenAs` tells which of the two a copy of the text has. Without it a formula is copied as the text has it, as before. Numbers 67 and 68 are changes on their way to `main`.
+
+Test: `FormulaDefinitionsReadingViewTests.testACopyHasTheFormulaAsItIsWritten`.

@@ -110,7 +110,8 @@ final class FenceIndentationLimitTests: XCTestCase {
     /// Code that shows a quote with backticks in it was over there for the reading view's formulas and footnotes too.
     func testFormulasAndFootnotesInCodeWithAQuotedFenceStayCode() {
         let note = "```\n> ```\n$a_b$ [^1]\n```\nafter [^2]\n\n[^1]: a\n[^2]: b"
-        XCTAssertTrue(ReadingMathPreparation.protectingMathKeepingLineIndices(in: note).text.contains("\n$a_b$ [^1]\n"))
+        var definitions = FormulaDefinitionReading()
+        XCTAssertTrue(ReadingMathPreparation.protectingMathKeepingLineIndices(in: note, definitions: &definitions).text.contains("\n$a_b$ [^1]\n"))
         XCTAssertEqual(Footnotes.parse(note).references.map(\.label), ["2"])
         XCTAssertEqual(Footnotes.parse("> ```\n> x[^1]\n> ```\n> y[^1]\n\n[^1]: a").references.count, 1)
     }

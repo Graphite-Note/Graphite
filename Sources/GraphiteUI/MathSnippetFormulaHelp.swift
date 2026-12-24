@@ -5,7 +5,7 @@
  * Description: What an editor shows for the formula the cursor is in: its brackets in color and a preview beside it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -38,7 +38,9 @@ final class MathSnippetFormulaHelp {
     /// - Parameters:
     ///   - source: The note's text, as the text view holds it.
     ///   - library: Nil while Math Snippets is off.
+    ///   - macros: What the formulas before `location` define of the names a formula there uses. Asked for only when it is drawn.
     func update(in textView: MathSnippetTextView, source: NSString, library: MathSnippetLibrary?, configuration: EditorConfiguration,
+                macros: @escaping (_ formula: String, _ location: Int) -> LaTeXMacros = { _, _ in .none },
                 blockCheckpoint: @escaping (Int) -> MarkdownBlockCheckpoint) {
         // An input method's text is not in the note yet.
         if textView.isComposingText { return }
@@ -60,6 +62,7 @@ final class MathSnippetFormulaHelp {
             let marks = MathSnippetPreviewSource.Marks(cursor: settings[.previewCursor], cursorColor: configuration.accentHex,
                                                        groupColor: settings[.highlightsBracketsInPreview] ? marksGroup : nil)
             return engine.previewSource(latex: latex, cursor: NSMaxRange(selection) - formulaRange.location, quoteMarkerSource: firstLine, marks: marks)
+                .drawn(with: macros(latex, wholeRange.location))
         }
     }
 

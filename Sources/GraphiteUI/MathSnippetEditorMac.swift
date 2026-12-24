@@ -5,7 +5,7 @@
  * Description: Math snippets in the Mac's note editor: keys handed to `MathSnippetTyping` before AppKit types them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -34,7 +34,10 @@ extension NativeMarkdownEditor.Coordinator {
     func showMathFormulaHelp(in textView: NSTextView) {
         guard actions.mathSnippets != nil || mathSnippetTyping.formulaHelp.isShowing else { return }
         let source = currentSource(of: textView)
-        mathSnippetTyping.formulaHelp.update(in: textView, source: source, library: actions.mathSnippets, configuration: configuration) { [styling] lineStart in
+        mathSnippetTyping.formulaHelp.update(in: textView, source: source, library: actions.mathSnippets, configuration: configuration,
+                                             macros: { [styling] formula, location in
+            styling.textState.formulaDefinitions.known.macros(neededBy: formula, before: location)
+        }) { [styling] lineStart in
             styling.blockCheckpoint(atLineStart: lineStart, in: textView, source: source)
         }
     }

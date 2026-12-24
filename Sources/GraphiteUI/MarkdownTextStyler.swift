@@ -5,7 +5,7 @@
  * Description: Styles Markdown source in place, with attributes only, for the editor.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.28
+ * Version: 0.29
  * Date: 24/12/2026
  */
 
@@ -283,6 +283,8 @@ struct MarkdownTextStyler {
     /// `ConcealedReplacementLayoutFragment`. Without it, that markup stays visible as styled
     /// source, because hiding it would leave a blank gap.
     var drawsConcealedReplacements = true
+    /// What the note's formulas define, for the inline formulas after them.
+    var formulaDefinitions = NoteFormulaDefinitions.none
     /// Concealed text stays in the document (so saving and undo are exact) but takes no
     /// visible room.
     static let concealedFont = PlatformFont.systemFont(ofSize: 0.01)
@@ -724,9 +726,11 @@ struct MarkdownTextStyler {
     /// which stays visible as source.
     private static var inlineMathMetricsByKey: [String: InlineMathRendering.Metrics?] = [:]
 
-    func inlineMathLayout(for source: String, baseFont: PlatformFont) -> InlineMathLayout? {
+    /// - Parameter macros: What the names it uses stand for that formulas before it define.
+    func inlineMathLayout(for source: String, baseFont: PlatformFont, macros: LaTeXMacros = .none) -> InlineMathLayout? {
         guard source.hasPrefix("$"), !source.hasPrefix("$$"), source.count > 2 else { return nil }
-        return inlineMathLayout(forLaTeX: LaTeXCompatibility.normalized(String(source.dropFirst().dropLast())), baseFont: baseFont)
+        let latex = LivePreviewInlineMathPieces.readableLatex(of: String(source.dropFirst().dropLast()), macros: macros)
+        return inlineMathLayout(forLaTeX: latex, baseFont: baseFont)
     }
 
     /// Where inline math may break, as the reading view breaks it (Textual's `InlineMathPieces`, patch 26): each

@@ -5,8 +5,8 @@
  * Description: Makes the atoms and environments of a formula from their LaTeX names.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -87,7 +87,13 @@ extension Math {
       "rfloor": "\u{230B}",
       "llbracket": "\u{27E6}",
       "rrbracket": "\u{27E7}",
+      "lmoustache": leftMoustache,
+      "rmoustache": rightMoustache,
     ]
+
+    /// Graphite patch 31: `⎰` and `⎱`, which the typesetter builds (`Typesetter.moustache`).
+    static let leftMoustache = "\u{23B0}"
+    static let rightMoustache = "\u{23B1}"
 
     static let delimValueToName: [String: String] = {
       var output = [String: String]()
@@ -454,6 +460,8 @@ extension Math {
       "circleddash": Atom(type: .binaryOperator, nucleus: "\u{229D}"),
       "circledcirc": Atom(type: .binaryOperator, nucleus: "\u{229A}"),
       "surd": surd(),
+      "lmoustache": moustache(leftMoustache, type: .open),
+      "rmoustache": moustache(rightMoustache, type: .close),
       "Finv": Atom(type: .ordinary, nucleus: "\u{2132}"),
       "Game": Atom(type: .ordinary, nucleus: "\u{2141}"),
       "Bbbk": Atom(type: .ordinary, nucleus: "\u{1D55C}"),
@@ -781,6 +789,13 @@ extension Math {
       return surd
     }
 
+    /// Graphite patch 31: a moustache without a `\left`, a `\right` or a size.
+    private static func moustache(_ delimiter: String, type: AtomType) -> Atom {
+      let moustache = DecoratedList(decoration: .sizedDelimiter(heightInEm: 1), type: type)
+      moustache.nucleus = delimiter
+      return moustache
+    }
+
     static func placeholder() -> Atom {
       Atom(type: .placeholder, nucleus: .whiteSquare)
     }
@@ -937,6 +952,7 @@ extension Math {
     private static let typedDelimiters: [String: String] = [
       "\u{27E8}": "langle", "\u{27E9}": "rangle", "\u{2016}": "||", "\u{2308}": "lceil", "\u{2309}": "rceil",
       "\u{230A}": "lfloor", "\u{230B}": "rfloor", "\u{27E6}": "llbracket", "\u{27E7}": "rrbracket",
+      "\u{23B0}": "lmoustache", "\u{23B1}": "rmoustache",
     ]
 
     static func boundary(forDelimiter name: String) -> Atom? {

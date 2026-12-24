@@ -5,7 +5,7 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.20
+ * Version: 0.21
  * Date: 24/12/2026
  */
 
@@ -159,14 +159,19 @@ final class MarkdownEditorStyling {
     /// Made once per configuration: it was made, its accent color parsed, on every use,
     /// several times for each keystroke and cursor move.
     private var styler: MarkdownTextStyler {
-        if let cachedStyler { return cachedStyler }
-        #if canImport(UIKit)
-        let styler = MarkdownTextStyler(configuration: configuration, accentColor: UIColor.graphiteAccent(hex: configuration.accentHex) ?? .tintColor)
-        #else
-        let styler = MarkdownTextStyler(configuration: configuration, accentColor: NSColor.graphiteAccent(hex: configuration.accentHex) ?? .controlAccentColor)
-        #endif
+        var styler = cachedStyler ?? newStyler()
         cachedStyler = styler
+        // They move with every edit, and most notes have none.
+        styler.formulaDefinitions = textState.formulaDefinitions.known
         return styler
+    }
+
+    private func newStyler() -> MarkdownTextStyler {
+        #if canImport(UIKit)
+        MarkdownTextStyler(configuration: configuration, accentColor: UIColor.graphiteAccent(hex: configuration.accentHex) ?? .tintColor)
+        #else
+        MarkdownTextStyler(configuration: configuration, accentColor: NSColor.graphiteAccent(hex: configuration.accentHex) ?? .controlAccentColor)
+        #endif
     }
     private var cachedStyler: MarkdownTextStyler?
 
@@ -274,6 +279,7 @@ final class MarkdownEditorStyling {
     func restyleEverything(in textView: any MarkdownStyledTextView) {
         // The pending edit is styled with the rest, so its blocks must describe the text.
         if textState.cachesDescribeOldText { updateTextState(of: textView) }
+        readFormulaDefinitionsBeforeStylingEverything(in: textView)
         textState.discardUnstyledEdit()
         revealedMarkup = markupRevealedBySelection(in: textView)
         codeBlocksShowingFences = codeBlocksTouchedBySelection(in: textView)
@@ -317,6 +323,7 @@ final class MarkdownEditorStyling {
         case .ranges(let ranges):
             for range in ranges { restyle(range, in: textView) }
             restyleCodeBlockFencesChangingVisibility(in: textView)
+            restyleFormulasOfChangedDefinitions(in: textView)
         }
         restyleBlocksAwaitingRestyle(in: textView)
     }
@@ -330,9 +337,10 @@ final class MarkdownEditorStyling {
     func restyleRevealedMarkup(in textView: any MarkdownStyledTextView) -> Bool {
         guard configuration.mode == .livePreview, canStyle(textView), !textState.hasUnstyledEdit else { return false }
         paragraphsBelowTheScreen.forgetIfMany(in: textView)
+        let didRestyleFormulas = restyleFormulasOfChangedDefinitions(in: textView)
         let previousMarkup = revealedMarkup
         let newMarkup = markupRevealedBySelection(in: textView)
-        guard newMarkup != previousMarkup else { return false }
+        guard newMarkup != previousMarkup else { return didRestyleFormulas }
         revealedMarkup = newMarkup
         // A block's source shows or hides with the cursor as a unit; properties that follow
         // "Edit Source" do not.
@@ -352,7 +360,7 @@ final class MarkdownEditorStyling {
         let linesChangingPictures = LivePreviewInlinePictures.linesChanging(from: inlinePictures(revealedBy: previousMarkup, in: textView),
                                                                             to: inlinePictures(revealedBy: newMarkup, in: textView), in: source)
         for line in linesChangingPictures { restyle(line, in: textView) }
-        guard !restyledBlockIndices.isEmpty || !restyledRanges.isEmpty || !linesChangingPictures.isEmpty else { return false }
+        guard !restyledBlockIndices.isEmpty || !restyledRanges.isEmpty || !linesChangingPictures.isEmpty else { return didRestyleFormulas }
         if textView.styledSelection != selection { textView.styledSelection = selection }
         textView.typingAttributes = styler.typingAttributes
         didRestyle(textView)
