@@ -6,7 +6,7 @@
  *              note nor another settings file, and a save made during a reading is not undone by it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -71,6 +71,26 @@ final class VaultStoreSettingsReadingTests: XCTestCase {
         }
     }
 
+    /// Each file still awaited holds a thread, and the system gives a process about 90: a plugin that reads its notes asks for more.
+    func testHundredsOfFilesStillAwaitedHoldUpNoFileOnTheDevice() async throws {
+        let vault = try TemporaryVault.make(files: ["Note.md": "A note.", "In the cloud.md": "Another."], for: self).root
+        let downloads = StalledDownloads(ofFileNamed: "In the cloud.md", expectedReadings: 200)
+        let store = VaultStore(root: vault, isOnlyInTheCloud: downloads.isOnlyInTheCloud, readContents: downloads.contents)
+        let awaitedPath = try VaultPath("In the cloud.md")
+        let awaitedReadings = (0..<downloads.expectedReadings).map { _ in Task { try await store.read(awaitedPath) } }
+        await downloads.allAreAskedFor()
+
+        let note = try await store.read(try VaultPath("Note.md"))
+
+        XCTAssertFalse(downloads.haveEnded, "The note was read while the others were still awaited.")
+        XCTAssertEqual(String(decoding: note.data, as: UTF8.self), "A note.")
+        downloads.end()
+        for reading in awaitedReadings {
+            let snapshot = try await reading.value
+            XCTAssertEqual(String(decoding: snapshot.data, as: UTF8.self), "Another.", "Each is read once it has arrived.")
+        }
+    }
+
     func testAReadingASaveOvertookIsMadeAgain() async throws {
         let vault = try TemporaryVault.make(files: [".obsidian/templates.json": #"{"folder": "Before"}"#], for: self).root
         let store = VaultStore(root: vault)
@@ -105,6 +125,46 @@ final class VaultStoreSettingsReadingTests: XCTestCase {
         let saved = try await store.settings()
         XCTAssertEqual(saved.tabSize, 2)
         XCTAssertTrue(saved.usesStrictLineBreaks, "Only the changed key is written.")
+    }
+}
+
+/// A file provider that delivers one file, asked for many times at once, only when the test says so.
+private final class StalledDownloads: Sendable {
+    let expectedReadings: Int
+    private let fileName: String
+    private let askedCount = Mutex(0)
+    private let asked: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation) = AsyncStream.makeStream(of: Void.self)
+    private let ending = DispatchSemaphore(value: 0)
+    private let ended = Mutex(false)
+
+    init(ofFileNamed fileName: String, expectedReadings: Int) {
+        self.fileName = fileName
+        self.expectedReadings = expectedReadings
+    }
+
+    var haveEnded: Bool { ended.withLock { haveEnded in haveEnded } }
+
+    func allAreAskedFor() async { for await _ in asked.stream {} }
+
+    func end() { for _ in 0..<expectedReadings { ending.signal() } }
+
+    @Sendable func isOnlyInTheCloud(_ location: URL) -> Bool {
+        guard location.lastPathComponent == fileName else { return false }
+        let count = askedCount.withLock { count in
+            count += 1
+            return count
+        }
+        if count == expectedReadings { asked.continuation.finish() }
+        return true
+    }
+
+    /// Gives up after ten seconds, as `SlowDownload` does.
+    @Sendable func contents(of location: URL) throws -> Data {
+        if location.lastPathComponent == fileName {
+            _ = ending.wait(timeout: .now() + 10)
+            ended.withLock { haveEnded in haveEnded = true }
+        }
+        return try Data(contentsOf: location)
     }
 }
 
