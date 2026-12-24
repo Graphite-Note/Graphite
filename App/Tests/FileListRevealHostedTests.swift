@@ -87,20 +87,23 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
         XCTAssertEqual(workspace.selection?.rawValue, farNote, "The note stays open.")
         // On an iPhone the list scrolls once more as its slide to the front ends.
         if isPhone { try await waitUntil("the slide to the list has ended", timeoutSeconds: 10) { workspace.fileTreeContents.listArrivalCount > 0 } }
-        // The same file asked for again, after the list was scrolled away, scrolls again. The list's place says so: the
-        // rows it has scrolled away keep the frames they had on screen.
-        let list = try XCTUnwrap(fileList)
-        let top = -list.adjustedContentInset.top, revealedPlace = list.contentOffset.y
-        XCTAssertGreaterThan(revealedPlace, top + 200, "The list was scrolled to the row.")
-        // Frame by frame, as a tap on the status bar scrolls: set there at once, SwiftUI now and then still had the list at the row.
-        list.setContentOffset(CGPoint(x: 0, y: top), animated: true)
-        try await waitUntil("the list has come to rest at its top and drawn its first rows", timeoutSeconds: 10) {
-            !list.isScrollAnimating && list.contentOffset.y < top + 1 && self.accessibilityElements(in: list).contains { object in object.accessibilityLabel?.hasPrefix("Area 100") == true && object.accessibilityFrame.midY > 60 }
+        // The same file asked for again, after a finger scrolled the list away, scrolls again. The list's place says so too: the
+        // rows it has scrolled away keep the frames they had on screen. A place set in code is no person's scroll: SwiftUI's
+        // list was not told of it and now and then took itself to be at the row still.
+        let list = try XCTUnwrap(fileList), revealedPlace = list.contentOffset.y
+        XCTAssertGreaterThan(revealedPlace, 1000, "The list was scrolled to the row.")
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        let finger = SynthesizedTouches(window: try XCTUnwrap(window))
+        for _ in 0..<4 { await finger.drag(from: CGPoint(x: 160, y: 330), to: CGPoint(x: 160, y: 700)) }
+        try await waitUntil("the list has come to rest away from the row", timeoutSeconds: 10) {
+            !list.isDragging && !list.isDecelerating && list.contentOffset.y < revealedPlace - 900
         }
+        let scrolledPlace = list.contentOffset.y
+
         workspace.revealCurrentFile()
-        // Not to the same place: the list has measured other rows since, so its height and the row's place in it differ.
+
         try await waitUntil("the list is scrolled to the row again", timeoutSeconds: 10) {
-            list.contentOffset.y > revealedPlace / 2 && self.isFarNoteOnScreen
+            list.contentOffset.y > scrolledPlace + 500 && self.isFarNoteOnScreen
         }
     }
 
