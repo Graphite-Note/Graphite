@@ -6,8 +6,8 @@
  *              external change under unsaved edits is a conflict.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 04/11/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 import XCTest
 import PDFKit
@@ -256,12 +256,14 @@ final class UiPdfSessionFixTests: XCTestCase {
     }
 
     /// Saves coordinate with the vault's file presenter, so they do not come back as
-    /// external changes that hash the whole PDF and refresh the vault again.
+    /// external changes that hash the whole PDF and refresh the vault again. The reports are made here, as macOS makes
+    /// them: on a busy Mac it reports late, or never to one of many monitors. `VaultMonitorOwnWriteTests` waits for its own.
     func testSavesThroughTheVaultWriterAreNotReportedToTheVaultPresenter() async throws {
         let location = try makePDF(named: "Notes.pdf", pageCount: 1)
-        let reportedChanges = ObservationFlag()
+        // A report before the save has ended can be macOS's late news of the file this test made.
+        let saveEnded = ObservationFlag(), reportedChanges = ObservationFlag()
         let monitor = VaultMonitor(root: directory) { changedLocation in
-            if changedLocation?.lastPathComponent == "Notes.pdf" { reportedChanges.fire() }
+            if saveEnded.didFire, changedLocation?.lastPathComponent == "Notes.pdf" { reportedChanges.fire() }
         }
         defer { monitor.stop() }
         let session = try await PDFSession.open(location, writer: AtomicFileWriter(filePresenter: monitor))
@@ -270,13 +272,15 @@ final class UiPdfSessionFixTests: XCTestCase {
 
         try session.apply(.addMarkup(page: 0, markup: highlight()))
         try await session.save()
-        try await Task.sleep(for: .milliseconds(800))
+        saveEnded.fire()
+        monitor.presentedSubitemDidChange(at: location)
         XCTAssertFalse(reportedChanges.didFire)
         XCTAssertEqual(savedLocations, [location])
 
         // The monitor does report a write made without it.
         _ = try AtomicFileWriter().write(Data(contentsOf: location), to: location, expecting: .revision(FileRevision.read(location)))
-        try await waitUntil("the other write is reported", timeoutSeconds: 5) { reportedChanges.didFire }
+        monitor.presentedSubitemDidChange(at: location)
+        XCTAssertTrue(reportedChanges.didFire)
     }
 
     // MARK: Protected and signed PDFs
