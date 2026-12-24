@@ -6,21 +6,19 @@ Coming from Notion, Goodnotes, Notability or Obsidian? They have pages of their 
 
 ## Step 1: get your notes out of the old app
 
-Find yours in the list. You only need that one row.
+Find yours in the list. You only need that one line.
 
-| Coming from | What to do there |
-| --- | --- |
-| Apple Notes | Nothing to export. Quit Notes, and see *Apple Notes* below |
-| Evernote | On a computer, open a notebook's menu, choose **Export** and the format **ENEX**. Each notebook gives one `.enex` file |
-| OneNote | In OneNote on Windows, choose **File** › **Export** › **Section** › **OneNote 2010-2016 Section**, once for each section. Take a section's password off first |
-| Bear | In Bear on the Mac, choose **File** › **Backup Notes**. You get one `.bear2bk` file |
-| Google Keep | At `takeout.google.com`, select **Keep** alone and make the export. Google gives you a `.zip` file |
-| Apple Journal | In the Settings app, open **Apps** › **Journal** and choose **Export All Entries** |
-| Roam Research | In the **•••** menu, choose **Export All** and the format **JSON** |
-| Logseq | Nothing to export: you need the graph's own folder, the one that holds `journals` and `pages` |
-| Tomboy or Gnote | Nothing to export: you need the folder that holds the `.note` files |
-| Airtable | At `airtable.com/create/tokens`, make a token with the scopes `data.records:read` and `schema.bases:read`, and add your bases under **Access** |
-| Anything else | If it can save Markdown, HTML or CSV files, that will do. A CSV file becomes a base with a note for each row |
+- **Apple Notes**: nothing to export. Quit Notes, and see *Apple Notes* below.
+- **Evernote**: on a computer, open a notebook's menu, choose **Export** and the format **ENEX**. Each notebook gives one `.enex` file.
+- **OneNote**: in OneNote on Windows, choose **File** › **Export** › **Section** › **OneNote 2010-2016 Section**, once for each section. Take a section's password off first.
+- **Bear**: in Bear on the Mac, choose **File** › **Backup Notes**. You get one `.bear2bk` file.
+- **Google Keep**: at `takeout.google.com`, select **Keep** alone and make the export. Google gives you a `.zip` file.
+- **Apple Journal**: in the Settings app, open **Apps** › **Journal** and choose **Export All Entries**.
+- **Roam Research**: in the **•••** menu, choose **Export All** and the format **JSON**.
+- **Logseq**: nothing to export. You need the graph's own folder, the one that holds `journals` and `pages`.
+- **Tomboy or Gnote**: nothing to export. You need the folder that holds the `.note` files.
+- **Airtable**: at `airtable.com/create/tokens`, make a token with the scopes `data.records:read` and `schema.bases:read`, and add your bases under **Access**.
+- **Anything else**: if it can save Markdown, HTML or CSV files, that will do. A CSV file becomes a base with a note for each row.
 
 ## Step 2: bring them in
 
@@ -38,7 +36,7 @@ Notes has no export that keeps everything, so Graphite reads the folder where th
 
 1. Quit Notes.
 2. In Graphite, choose File › **Import from Another App…** and pick **Apple Notes** under **From**.
-3. Choose **Choose Export…**. In the window that opens, press ⇧⌘G, type `~/Library/Group Containers` and press Return.
+3. Choose **Choose Export…** and, in the window that opens, press ⇧⌘G, type `~/Library/Group Containers` and press Return.
 4. Choose the folder `group.com.apple.notes`.
 
 Locked notes stay where they are. The report names them, so you can unlock those in Notes and copy them over by hand.

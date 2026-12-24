@@ -13,7 +13,7 @@ The API also updates an earlier import: import again into the same folder, and p
 
 ## Step 2: import
 
-Choose **New** › **Import from Another App**. Then, under **From**, pick the way you took in step 1:
+Choose **New** › **Import from Another App** (closed: **•••** › **New…** in your files). Then, under **From**, pick the way you took in step 1:
 
 - **Notion (Export File)**: choose **Choose Export…**, then pick the zip, all the Part zips, or the unpacked folder.
 - **Notion (API)**: paste the token and choose **Import from Notion**.

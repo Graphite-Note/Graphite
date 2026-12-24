@@ -4,7 +4,7 @@ Last one. Until now you have been writing in this guide. Your notes deserve a ho
 
 That home is called a **vault**. It is just a folder. Every note in it is an ordinary file you can see in the Files app, and it belongs to you.
 
-1. In your files, tap the vault's name at the top, then **Manage Vaults…**.
+1. In your files, tap the vault's name at the top, then choose **Manage Vaults…** there.
 2. Choose **Create New Vault**, and give it a name, such as *Notes*.
 3. Choose where it lives, then **Create**.
 
