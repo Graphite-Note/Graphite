@@ -174,3 +174,38 @@ Measured with `testMacOpeningEachKindOfFile` on main ca07e706, four runs of each
 | Opening a note with formulas | 118 ms (101 to 153) | 91 ms (82 to 109) | 953 to 819 |
 
 An earlier comparison on main b1618432 under a load average of 60 to 118 had shown the way back to a note slower (117 to 182 ms from the PDF). That was not seen again, and the instructions show no added work.
+
+## 6. Formulas without the graphics renderer
+
+Issue: [#550](https://github.com/Graphite-Note/Graphite/issues/550)
+
+- [x] A note with formulas no longer starts a graphics renderer (a Metal device) for them. Done 2026-12-24: `Math.image` (SwiftUIMath patch 29) and the empty mask behind an attachment (Textual patch 59). Tests: `AppProjectTextualPatchTests.testAFormulaDrawnOnTheProcessorIsThePictureSwiftUIMade` and `testTheRoomOfAnAttachmentIsTheSameWithoutTheRenderer`. Checked: the package tests of formulas and of the reading view, the Mac and iOS builds, and `MathSnippetHostedTests`, `LivePreviewCalloutTableHostedTests` and `KeptTextLayoutHostedTests` on the iPad simulator (15 tests).
+
+SwiftUI resolves `ImageRenderer` and `Image(size:renderer:)` through its renderer for the graphics processor. The first one of a launch took about 200 MB for a second, and part of it stayed. A formula in a line of Live Preview was drawn with the first, and every attachment held its place in the line with the second. A formula's picture is now filled from its outlines on the processor, with the same size and place, and on the Mac an attachment's place is a mask of one bit for each pixel with nothing painted.
+
+Release copies of main 1bd16866 without and with the change, started ten times each in turns with a 28-file vault and a note with formulas and a drawing (load average 58 to 122), medians with the range:
+
+| Start with the last note | Before | After |
+| --- | --- | --- |
+| Peak memory | 295.0 MB (293.5 to 297.8) | 83.9 MB (83.1 to 84.5) |
+| Memory once settled | 92.8 MB (92.5 to 93.3) | 79.5 MB (78.7 to 81.3) |
+| First window | 508 ms (364 to 868) | 511 ms (364 to 884) |
+| Processor time until settled | 1,330 ms (1,067 to 2,113) | 1,557 ms (1,050 to 2,039) |
+
+The processor time is higher in the median, with ranges that lie over each other at that load. The instructions of opening notes, which the load hardly changes, show no added work. `testMacOpeningEachKindOfFile`, five runs of each build in turns, 20 openings each (load average 10 to 29):
+
+| Opening | Before | After | Instructions, in millions |
+| --- | --- | --- | --- |
+| A note with formulas | 60.5 ms (55 to 77) | 57.5 ms (55 to 61) | 684 to 675 |
+| A long lecture | 77.5 ms (68 to 94) | 74.5 ms (72 to 159) | 927 to 928 |
+| A note with callouts | 74.5 ms (67 to 85) | 73.5 ms (72 to 124) | 809 to 809 |
+| A note with text | 54.5 ms (51 to 67) | 56 ms (45 to 63) | 668 to 670 |
+
+The slowest openings of the lecture and of the callouts (159 and 140 ms) were from one run with the change. Ten more runs of each build in turns, 40 openings each (load average 9 to 182), show that they come without it too:
+
+| Opening | Before | After | Instructions, in millions |
+| --- | --- | --- | --- |
+| A long lecture | 87.5 ms (71 to 159) | 81 ms (69 to 163) | 929 to 930 |
+| A note with callouts | 91 ms (71 to 166) | 82.5 ms (71 to 193) | 810 to 809 |
+
+The first opening of a run is not among these. It took 128 to 246 ms before and 127 to 242 ms after for the lecture.

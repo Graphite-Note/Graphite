@@ -6,7 +6,7 @@
  *              inline formulas, and the pictures of an image line shown among its text.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.11
+ * Version: 0.12
  * Date: 24/12/2026
  */
 
@@ -443,12 +443,7 @@ enum InlineMathImageCache {
         color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         let key = "\(layout.fontSize)|\(scale)|\(red),\(green),\(blue),\(alpha)|\(layout.latex)" as NSString
         if let image = imagesByKey.object(forKey: key) { return image }
-        #if canImport(UIKit)
-        let formulaColor = Color(uiColor: color)
-        #else
-        let formulaColor = Color(nsColor: color)
-        #endif
-        guard let image = InlineMathRendering.image(for: layout.latex, fontSize: layout.fontSize, color: formulaColor, scale: scale) else { return nil }
+        guard let image = InlineMathRendering.image(for: layout.latex, fontSize: layout.fontSize, color: color.cgColor, scale: scale) else { return nil }
         imagesByKey.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
         return image
     }

@@ -89,9 +89,9 @@ extension Math {
   /// the font size so a formula looks as it did when its glyphs were drawn (measured against
   /// Core Text's drawing on a dark background, 2026-10-21). iOS draws glyphs without it.
   #if os(macOS)
-    static let glyphThickening: CGFloat = 0.014
+    nonisolated static let glyphThickening: CGFloat = 0.014
   #else
-    static let glyphThickening: CGFloat = 0
+    nonisolated static let glyphThickening: CGFloat = 0
   #endif
 
   /// One color's outlines: filled, and stroked by `thickening` around their edge.

@@ -137,6 +137,60 @@ final class AppProjectTextualPatchTests: XCTestCase {
         XCTAssertNil(InlineMathRendering.metrics(for: "\\begin{notanenvironment}x\\end{notanenvironment}", fontSize: 17))
     }
 
+    // MARK: Patch 59, formulas and attachments start no graphics renderer
+
+    /// The picture is the one `ImageRenderer` made of the same formula: as many pixels, and as much ink in the same places.
+    func testAFormulaDrawnOnTheProcessorIsThePictureSwiftUIMade() throws {
+        let fontSize: CGFloat = 20.4
+        let color = NSColor(srgbRed: 0.1, green: 0.1, blue: 0.1, alpha: 0.9)
+        let base = Color(nsColor: color)
+        let formulas = ["x^2", #"\frac{2}{T} \int_0^T x(t)\,dt"#, #"\textcolor{#7852ee}{a+b}+c"#,
+                        #"\begin{pmatrix}1&2\\3&4\end{pmatrix}"#, #"\href{https://a.org}{x}"#]
+        for latex in formulas {
+            let picture = try XCTUnwrap(InlineMathRendering.image(for: latex, fontSize: fontSize, color: color.cgColor, scale: 2), latex)
+            let renderer = ImageRenderer(content: Math(latex)
+                .mathFont(Math.Font(name: .latinModern, size: fontSize)).mathTypesettingStyle(.text)
+                .mathRenderingMode(.multicolor(base: base)).foregroundStyle(base).tint(base).fixedSize())
+            renderer.scale = 2
+            let expected = try XCTUnwrap(renderer.cgImage, latex)
+            XCTAssertEqual([picture.width, picture.height], [expected.width, expected.height], latex)
+            let drawn = try premultipliedBytes(of: picture), wanted = try premultipliedBytes(of: expected)
+            let difference = zip(drawn, wanted).reduce(0) { sum, pair in sum + abs(Int(pair.0) - Int(pair.1)) }
+            XCTAssertLessThan(Double(difference) / Double(wanted.reduce(0) { sum, byte in sum + Int(byte) }), 0.2, "\(latex): only edges may differ")
+        }
+        XCTAssertNil(InlineMathRendering.image(for: #"\begin{notanenvironment}x\end{notanenvironment}"#, fontSize: 17, color: color.cgColor, scale: 2))
+    }
+
+    private func premultipliedBytes(of image: CGImage) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(
+                data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return bytes
+    }
+
+    /// The clear mask takes the room `Image(size:renderer:)` took in a line, to the half point, and paints nothing.
+    func testTheRoomOfAnAttachmentIsTheSameWithoutTheRenderer() throws {
+        func line(_ image: SwiftUI.Image, offset: CGFloat) -> NSHostingView<some View> {
+            let text = Text("\(Text(image).baselineOffset(offset))").font(.system(size: 17)).foregroundStyle(.red).fixedSize()
+            let view = NSHostingView(rootView: text.environment(\.displayScale, 2)) // half points are the pixels of a Mac's own display
+            view.frame.size = view.fittingSize
+            return view
+        }
+        for size in [CGSize(width: 19.95, height: 17.14), CGSize(width: 235.3, height: 31.93), CGSize(width: 0.4, height: 3), CGSize(width: 500, height: 281.37)] {
+            for offset: CGFloat in [0, -4.37] {
+                let placeholder = line(.emptyPlaceholder(size: size), offset: offset)
+                XCTAssertEqual(placeholder.fittingSize, line(SwiftUI.Image(size: size) { _ in }, offset: offset).fittingSize, "\(size), \(offset)")
+                let bitmap = try XCTUnwrap(placeholder.bitmapImageRepForCachingDisplay(in: placeholder.bounds))
+                placeholder.cacheDisplay(in: placeholder.bounds, to: bitmap)
+                XCTAssertTrue(try premultipliedBytes(of: XCTUnwrap(bitmap.cgImage)).allSatisfy { byte in byte == 0 }, "\(size) paints nothing")
+            }
+        }
+    }
+
     // MARK: Patch 1, math keeps its natural width
 
     func testReportedColoredRankFormulaBecomesDisplayMathAndDrawsInItsColor() throws {

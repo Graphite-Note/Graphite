@@ -227,6 +227,12 @@ Regression tests: `FormulasDrawnAsMathJaxTests`, `LaTeXCompatibilityTests.testOp
 
 Regression tests: `FormulasDrawnAsMathJaxTests` (`testAProductIsNotCutWhereTheLineCanEndBeforeIt`, `testABracketRaisedToAPowerStaysInItsColumn`, `testAPairThatIsWiderInLinesIsDrawnWhole`, `testHugeLengthsNeitherStopTheAppNorFillTheMemory`, and those under "Commands of MathJax").
 
+## 29. A formula as a picture, drawn on the processor
+
+`Sources/SwiftUIMath/Math+Image.swift` (new): `Math.image(for:font:style:color:scale:)` fills the outlines of patch 5 into a bitmap, for a text view outside SwiftUI. `ImageRenderer` made the same picture through RenderBox, which starts a Metal device: a program that draws nine formulas peaked at 219 MB, and at 8 MB with this. The pictures have the same size and place; only the smoothing of the edges differs.
+
+Regression test: `AppProjectTextualPatchTests.testAFormulaDrawnOnTheProcessorIsThePictureSwiftUIMade`.
+
 ## 30. A formula's outline for a host that draws several as one shape
 
-`Sources/SwiftUIMath/Math+Outline.swift` (new): `Math.outline(of:font:style:)` (`@_spi(Textual)`) gives the outline `Math` fills for a formula at its natural size, all in one color, and `outlineThickening(of:)` the line it strokes around it on the Mac. Textual draws a text's inline formulas with them (its patch 61). Number 29 is a change on its way to `main`.
+`Sources/SwiftUIMath/Math+Outline.swift` (new): `Math.outline(of:font:style:)` (`@_spi(Textual)`) gives the outline `Math` fills for a formula at its natural size, all in one color, and `outlineThickening(of:)` the line it strokes around it on the Mac. Textual draws a text's inline formulas with them (its patch 61).
