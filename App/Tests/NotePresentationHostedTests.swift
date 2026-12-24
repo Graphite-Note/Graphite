@@ -9,8 +9,8 @@
  *              is registered while the presentation shows. The screen stays on while a window that presents shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -68,11 +68,13 @@ final class NotePresentationHostedTests: XCTestCase {
     }
 
     /// A window of the 11-inch iPad's size in landscape, showing `content`.
-    private func show(_ content: some View) async throws -> UIWindow {
+    /// - Parameter fitsScreen: Whether the window is no larger than the screen, as touches that reach its edges need on an iPhone.
+    private func show(_ content: some View, fitsScreen: Bool = false) async throws -> UIWindow {
         try await waitUntil("the app's scene is connected") { UIApplication.shared.connectedScenes.contains { $0 is UIWindowScene } }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 1_194, height: 834)
+        if fitsScreen { window.frame = window.frame.intersection(scene.effectiveGeometry.coordinateSpace.bounds) }
         window.rootViewController = UIHostingController(rootView: content)
         window.makeKeyAndVisible()
         windows.append(window)
@@ -190,24 +192,28 @@ final class NotePresentationHostedTests: XCTestCase {
 
     func testFingerSwipesAndTapsMoveBetweenTheSlides() async throws {
         try requireTouches()
+        // Where a finger draws, as it does on an iPhone, two fingers swipe.
+        let restoreFingers = HostedDevicePreferences.set(false, forKey: PDFAnnotationPreferenceKey.drawsWithFinger)
+        defer { restoreFingers() }
         let presentation = try await presentation()
-        let window = try await show(NotePresentationScreen(presentation: presentation, end: {}))
+        let window = try await show(NotePresentationScreen(presentation: presentation, end: {}), fitsScreen: true)
         let surface = try touchSurface(in: window)
         let frame = surface.convert(surface.bounds, to: window)
-        XCTAssertGreaterThan(frame.width, 1_000, "The slide fills the screen: \(frame)")
+        XCTAssertGreaterThan(frame.width, window.bounds.width * 0.8, "The slide fills the screen: \(frame)")
+        func point(_ fraction: CGFloat) -> CGPoint { CGPoint(x: frame.minX + frame.width * fraction, y: frame.midY) }
         attachScreenshot(of: window, named: "First slide")
 
-        await swipe(in: window, from: CGPoint(x: frame.maxX - 200, y: frame.midY), to: CGPoint(x: frame.minX + 200, y: frame.midY))
+        await swipe(in: window, from: point(0.83), to: point(0.17))
         try await waitUntil("a swipe to the left shows the second slide") { presentation.position.index == 1 }
         attachScreenshot(of: window, named: "Second slide after a swipe")
 
-        await tap(at: CGPoint(x: frame.midX + 200, y: frame.midY), in: window)
+        await tap(at: point(0.67), in: window)
         try await waitUntil("a tap on the right shows the third slide") { presentation.position.index == 2 }
-        await tap(at: CGPoint(x: frame.maxX - 40, y: frame.midY), in: window)
-        await swipe(in: window, from: CGPoint(x: frame.minX + 200, y: frame.midY), to: CGPoint(x: frame.maxX - 200, y: frame.midY))
+        await tap(at: point(0.96), in: window)
+        await swipe(in: window, from: point(0.17), to: point(0.83))
         try await waitUntil("a swipe to the right goes back, past the last slide's tap") { presentation.position.index == 1 }
 
-        await tap(at: CGPoint(x: frame.minX + 60, y: frame.midY), in: window)
+        await tap(at: point(0.05), in: window)
         try await waitUntil("a tap on the left quarter goes back") { presentation.position.index == 0 }
         XCTAssertEqual(presentation.moveCount, 4)
     }

@@ -247,8 +247,12 @@ final class UiEditorMacTableEditingTests: XCTestCase {
         }
         try await awaitConditionAfterLayout { self.blockViews(in: textView).count == 1 && reservedHeight() > 150 }
         let lineBelow = source.range(of: "Paragraph 1 after the table.").location
-        textView.scroll(CGPoint(x: 0, y: clipView.bounds.minY + (try distanceBelowTop(of: lineBelow)) - 120))
-        try await awaitConditionAfterLayout { abs(((try? distanceBelowTop(of: lineBelow)) ?? 0) - 120) < 30 }
+        // Scrolled again until it is there: the text view has its whole height only a few layout passes after it opened.
+        try await awaitConditionAfterLayout {
+            guard let distance = try? distanceBelowTop(of: lineBelow) else { return false }
+            if abs(distance - 120) >= 30 { textView.scroll(CGPoint(x: 0, y: clipView.bounds.minY + distance - 120)) }
+            return abs(distance - 120) < 30
+        }
         let heightBefore = reservedHeight(), placeBefore = try distanceBelowTop(of: lineBelow)
 
         for change in [72.0, -40.0] {

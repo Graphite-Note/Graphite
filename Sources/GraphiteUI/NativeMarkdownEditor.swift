@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.104
+ * Version: 0.105
  * Date: 24/12/2026
  */
 
@@ -408,6 +408,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         private var placementAfterWidthChange: DispatchWorkItem?
         /// The row at the top of the view before the width began to change.
         private var topLineBeforeWidthChange: EditorTopLineDuringWidthChange?
+        /// The row the last change of width put back at the top, in the text as it was then, until the person scrolls, jumps
+        /// or edits. Turned back, the note shows it again, though UIKit moves the view by itself as it learns the text's
+        /// height (HUNT-1258).
+        var topLineSinceWidthChange: (row: EditorTopLineDuringWidthChange, textRevision: Int)?
         /// The appearance the text was last styled for, and the wait for the app to come back.
         var styledInterfaceStyle: UIUserInterfaceStyle = .unspecified
         private var sceneActivationObserver: NSObjectProtocol?
@@ -1340,6 +1344,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func textViewDidBeginEditing(_ textView: UITextView) {
             // The cursor is kept in sight from now on, not a heading jumped to.
             pinnedHeading = nil
+            topLineSinceWidthChange = nil
             keyboardReturn.forget()
             session.blockViews.releaseTableCellCommands()
             actions.beginEditing?()
@@ -1410,6 +1415,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func rememberTopLineBeforeWidthChange(of textView: MarkdownTextView) {
             guard topLineBeforeWidthChange == nil, pendingJump == nil, textView.bounds.width > 0,
                   let topLine = topLine(of: textView), let fragment = layoutFragment(at: topLine.location, in: textView) else { return }
+            if let topLineSinceWidthChange, topLineSinceWidthChange.textRevision == textRevision {
+                topLineBeforeWidthChange = topLineSinceWidthChange.row.beforeChange(fromColumnWidth: textView.contentColumnWidth)
+                return
+            }
             topLineBeforeWidthChange = EditorTopLineDuringWidthChange(
                 paragraphLocation: topLine.location, distanceIntoParagraph: topLine.distanceIntoLine, fragment: fragment,
                 columnWidth: textView.contentColumnWidth)
@@ -1423,8 +1432,14 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                   !textView.isDragging, !textView.isDecelerating, let textLayoutManager = textView.textLayoutManager else { return }
             // Also in the passes after it: UIKit moves the view again as it learns the text's new height.
             topLineBeforeWidthChange?.isHeld = true
-            // Laying out the viewport at the new offset can move the paragraph's estimated place once more.
+            guard let contentStorage = textLayoutManager.textContentManager as? NSTextContentStorage,
+                  let paragraphLocation = contentStorage.location(contentStorage.documentRange.location, offsetBy: held.paragraphLocation) else { return }
+            let viewportController = textLayoutManager.textViewportLayoutController
             for _ in 0..<Self.maximumTopLinePlacements {
+                // TextKit takes the viewport to the paragraph itself. Following its estimated place there came a few
+                // paragraphs nearer with each round and stopped far away on a narrow screen. The place is the right one
+                // once the paragraph's frame and TextKit's answer agree; laying out the viewport can move both once more.
+                let paragraphTop = viewportController.relocateViewport(to: paragraphLocation)
                 guard let fragment = layoutFragment(at: held.paragraphLocation, in: textView) else { return }
                 textLayoutManager.ensureLayout(for: fragment.rangeInElement)
                 guard let laidOutFragment = layoutFragment(at: held.paragraphLocation, in: textView) else { return }
@@ -1432,13 +1447,14 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     showingLineAt: laidOutFragment.layoutFragmentFrame.minY, characterLocation: held.paragraphLocation,
                     distanceIntoLine: held.distanceIntoParagraph(in: laidOutFragment), textTopInset: textView.textContainerInset.top,
                     coveredTop: textView.adjustedContentInset.top)
-                guard abs(textView.contentOffset.y - targetOffset) > 0.5 else { return }
-                textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: targetOffset), animated: false)
-                textLayoutManager.textViewportLayoutController.layoutViewport()
+                let isInPlace = abs(textView.contentOffset.y - targetOffset) <= 0.5
+                if isInPlace, abs(laidOutFragment.layoutFragmentFrame.minY - paragraphTop) < 1 { return }
+                if !isInPlace { textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: targetOffset), animated: false) }
+                viewportController.layoutViewport()
             }
         }
 
-        private static let maximumTopLinePlacements = 4
+        private static let maximumTopLinePlacements = 8
 
         private func layoutFragment(at characterLocation: Int, in textView: UITextView) -> NSTextLayoutFragment? {
             guard let textLayoutManager = textView.textLayoutManager,
@@ -1455,6 +1471,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let distanceIntoParagraph = layoutFragment(at: topLine.paragraphLocation, in: textView).map(topLine.distanceIntoParagraph(in:)) ?? 0
             pendingJump = .topOfCharacter(topLine.paragraphLocation, distanceIntoLine: distanceIntoParagraph)
             performPendingJumpIfReady(in: textView)
+            if pendingJump == nil { topLineSinceWidthChange = (topLine, textRevision) }
         }
 
         /// The appearance changed. iPadOS flips it and back to take its dark and light snapshots
@@ -1555,7 +1572,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 return
             }
             lastSelectionLocation = textView.selectedRange.location
-            if textView.isFirstResponder { session.hasPlacedCursor = true }
+            if textView.isFirstResponder {
+                session.hasPlacedCursor = true
+                topLineSinceWidthChange = nil
+            }
             session.selection = textView.selectedRange
             guard !isApplyingInsertion else { return }
             // While typing, the text that changes after this reports again (`textViewDidChange`).
@@ -1723,6 +1743,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             lookahead.stop()
             pinnedHeading = nil
             topLineBeforeWidthChange = nil
+            topLineSinceWidthChange = nil
             shownTextHold = nil
             linkPreviews.closeCard()
         }
@@ -2441,6 +2462,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         func scrollToTop(of characterLocation: Int, distanceIntoLine: CGFloat = 0, in textView: UITextView) {
             pinnedHeading = HeadingJumpPin(location: characterLocation, pinnedAtUptime: currentUptime, distanceIntoLine: distanceIntoLine)
+            topLineSinceWidthChange = nil
             guard let textLayoutManager = textView.textLayoutManager,
                   let contentStorage = textLayoutManager.textContentManager as? NSTextContentStorage,
                   let location = contentStorage.location(contentStorage.documentRange.location, offsetBy: characterLocation),
