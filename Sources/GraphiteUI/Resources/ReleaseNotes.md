@@ -2,8 +2,12 @@
 
 ## 1.0.3
 
-### 2026-12-24 21:30
+### 2026-12-24 22:05
 
+- Added [iPad, iPhone]: Text selected while you read a PDF can be highlighted, underlined or struck through from its menu. Tap a mark to recolor or remove it.
+- Added [iPad, iPhone]: The Graphite Guide has short silent videos in its lessons.
+- Changed: Text selected over several cells of a table has no Highlight and Format in its menu while reading. It broke the table.
+- Changed: Graphite takes a little less space.
 - Fixed: A formula with a line that starts with ~~~ no longer hides the links, tags and headings below it.
 - Fixed: A link after two square brackets written as code works, shows in Backlinks and follows a rename.
 - Fixed: Comment on a code block no longer takes the links and tags below it out of the note.
@@ -33,7 +37,6 @@
 - Fixed: A second link clicked during a jump goes straight to its heading.
 - Fixed: In the reading view, bold written as HTML no longer shows asterisks, keys written side by side with kbd each show as a key, and a highlight may hold code.
 - Fixed: A note or PDF renamed twice in a row by another app stays open under its last name, with what you typed.
-- Changed: Text selected over several cells of a table has no Highlight and Format in its menu while reading. It broke the table.
 - Fixed [Mac]: The file list's filter keeps up with your typing in vaults with very many notes.
 - Fixed: Notes with very long indented lists open quickly, and search is fast in notes without line breaks.
 - Fixed: A new sticker, cover, slide drawing or drawing over a picture no longer takes the place of another picture of the same name. The graphite command's attach does the same.
@@ -45,6 +48,15 @@
 - Fixed [iPad, iPhone]: Pictures in a callout that also has a big table can be lifted and moved.
 - Fixed [Mac, iPad]: A note open on both sides of a split opens again where you last read it.
 - Fixed [Mac]: A PDF stays exactly in place when its pages change in another window.
+- Fixed [iPhone]: Pulling up right after you start writing at the end of a PDF adds a page the first time.
+- Fixed [iPhone]: On the open display of iPhone Duo, commands keep the names they have when it is closed.
+- Fixed [iPhone]: On the open display of iPhone Duo, a note's ••• menu has Add Property.
+- Fixed: Some pages of the Graphite Guide stopped in the middle of their steps.
+- Fixed: A jump to a heading far away in the reading view glides there without a pause.
+- Fixed [iPad, iPhone]: A short note stays in place when you add a property or tap its last line with the cursor in sight.
+- Fixed [iPhone]: The file list you put away on the open iPhone Duo stays away when you close and open the device, and two notes side by side keep the whole display.
+- Fixed [iPhone]: A PDF fills the width again after iPhone Duo is closed or opened.
+- Fixed [iPhone]: The vault's name makes room for the files while you search on the open iPhone Duo.
 
 ### 2026-12-24 18:12
 
