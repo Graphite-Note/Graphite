@@ -5,7 +5,7 @@
  * Description: A jump to a heading far down or up a note read begins close to the heading, and ends with it at the top.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -144,7 +144,8 @@ final class ReadingHeadingJumpHostedTests: XCTestCase {
     }
 
     /// Jumps to a section far off and follows which section is at the top in each frame: those close to it, on the side the
-    /// view was on, and none on the way there.
+    /// view was on, and none on the way there. That the note scrolls there is told by its offset: on iPhone Duo's closed
+    /// display one section, or none, fits between where the scroll begins and the heading.
     private func assertAFarJump(toSection section: Int, in note: ShownNote) async throws {
         let source = note.source as NSString
         func sectionAtTop() -> Int {
@@ -152,10 +153,12 @@ final class ReadingHeadingJumpHostedTests: XCTestCase {
             return source.substring(to: line.upperBound).components(separatedBy: "## Section ").count - 2
         }
         let start = sectionAtTop()
-        var seen = [start]
+        let scroller = try XCTUnwrap(Self.scroller(in: note.window))
+        var seen = [start], offsetsNearby: Set<CGFloat> = []
         _ = await SteadyFrameWork.run(frames: 60) { frameNumber in
             if frameNumber == 0 { note.jump(toSection: section) }
             if seen.last != sectionAtTop() { seen.append(sectionAtTop()) }
+            if seen.count > 1 { offsetsNearby.insert(scroller.contentOffset.y) }
         }
         try await waitForRest(atSection: section, in: note)
         let shown = seen.dropFirst(), distance = abs(section - start)
@@ -164,7 +167,7 @@ final class ReadingHeadingJumpHostedTests: XCTestCase {
                       "Nothing on the way to section \(section) is shown: \(seen).")
         // With Reduce Motion the note is at the heading at once, and nothing scrolls.
         if !GraphiteMotion.isReduced {
-            XCTAssertGreaterThan(Set(shown).count, 2, "The scroll to section \(section) is seen: \(seen).")
+            XCTAssertGreaterThan(offsetsNearby.count, 4, "The scroll to section \(section) is seen: \(offsetsNearby.sorted()).")
             XCTAssertTrue(shown.first.map { first in section > start ? first < section : first > section } ?? false,
                           "It comes from the side the view was on: \(seen).")
         }
