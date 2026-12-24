@@ -7,7 +7,7 @@
  *              blocks, into a list and beside another picture as one Undo, and a swipe over a picture still scrolls.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -70,13 +70,24 @@ final class EmbedMovingHostedTests: XCTestCase {
         let (editor, session, window) = try await openNote(note)
         let moving = try mover(of: editor)
         let view = try blockView(at: "![[Red.png", in: editor)
+        try await waitUntil("the picture is read, so that it is lifted at its own size") {
+            RenderedBlockEditSourceMenu.installed(on: view)?.context.drawnPictures?.frames.first?.shownImage != nil
+        }
         XCTAssertTrue(moving.beginMove(at: CGPoint(x: 40, y: view.bounds.midY), in: view))
         XCTAssertEqual(moving.move?.isSinglePicture, true)
         moving.updateTarget(atWindowPoint: try linePoint(at: "Last text", in: editor, window: window))
         guard case .place(let place)? = moving.move?.target else { return XCTFail("The finger at a paragraph's top is a place between blocks.") }
         XCTAssertEqual(place.container, .ownLine)
         XCTAssertTrue(moving.dropMove())
+        var landed: (view: UIView, frame: CGRect)?
+        try await waitUntil("the dragged picture has a place to settle into") {
+            landed = moving.landedPlace()
+            return landed != nil
+        }
+        XCTAssertTrue(try XCTUnwrap(landed).view === (try blockView(at: "![[Red.png", in: editor)), "HUNT-1252: where the picture is drawn now.")
+        XCTAssertEqual(try XCTUnwrap(landed).frame.width, 200, accuracy: 1, "As large as it was, also before its new view has read it.")
         moving.endMove()
+        XCTAssertNil(moving.landedPlace())
         XCTAssertTrue(session.text.contains("- two\n\n![[Red.png|200]]\n\nLast text."), "The picture stands before the last paragraph, its size kept.")
         XCTAssertFalse(session.text.contains("Intro text.\n\n![[Red.png"))
         editor.undoManager?.undo()

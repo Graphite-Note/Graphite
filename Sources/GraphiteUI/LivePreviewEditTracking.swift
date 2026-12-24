@@ -5,8 +5,8 @@
  * Description: What Live Preview must restyle and scan again after an edit, and moving blocks past it.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.24
- * Date: 23/12/2026
+ * Version: 0.25
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -229,7 +229,9 @@ struct LivePreviewBlockKey: Hashable {
         var occurrences: [String: Int] = [:]
         return blocks.map { block in
             // The lines as the note has them: a view kept for a table whose comment changed would write the old comment back.
-            let baseIdentity = kindName(of: block.kind) + "|" + block.sourceLines
+            // The macros of the formulas before it are drawn in it, and change its height.
+            let macrosIdentity = block.formulaMacrosSignature.isEmpty ? "" : block.formulaMacrosSignature + "|"
+            let baseIdentity = kindName(of: block.kind) + "|" + macrosIdentity + block.sourceLines
             let occurrence = occurrences[baseIdentity, default: 0]
             occurrences[baseIdentity] = occurrence + 1
             return LivePreviewBlockKey(identity: baseIdentity + "|" + String(occurrence))
@@ -291,6 +293,8 @@ final class LivePreviewTextState {
     private var hasFoundBlocks = false
     /// Changes whenever the text or the blocks are taken in, for what is worked out from them.
     private(set) var revision = 0
+    /// What the note's formulas define for those after them.
+    private(set) var formulaDefinitions = LivePreviewFormulaDefinitions()
 
     /// Whether an edit is waiting to be restyled.
     var hasUnstyledEdit: Bool { unstyledEdit != nil }
@@ -338,21 +342,59 @@ final class LivePreviewTextState {
         }
         guard findsBlocks else {
             blockEntries = []
+            formulaDefinitions = LivePreviewFormulaDefinitions()
             return
         }
-        if hasFoundBlocks, !forcesBlockScan, let editSinceBlockScan {
-            let edit = editSinceBlockScan.edit.narrowed(before: editSinceBlockScan.sourceBeforeEdit, after: newSource)
+        let narrowedEdit = hasFoundBlocks ? editSinceBlockScan.map { edit, sourceBeforeEdit in
+            edit.narrowed(before: sourceBeforeEdit, after: newSource)
+        } : nil
+        var foundBlocksAgain = true
+        // Before the blocks take their macros: these move with the text first.
+        func followDefinitions() {
+            formulaDefinitions.follow(narrowedEdit, sourceBeforeEdit: editSinceBlockScan?.sourceBeforeEdit ?? source, source: newSource,
+                                      foundBlocksAgain: foundBlocksAgain)
+        }
+        if !forcesBlockScan, let editSinceBlockScan, let edit = narrowedEdit {
             if let movedEntries = LivePreviewBlockShifting.entries(blockEntries, across: edit, sourceBeforeEdit: editSinceBlockScan.sourceBeforeEdit, source: newSource)
                 ?? LivePreviewBlockShifting.entriesFindingEditedCalloutAgain(blockEntries, across: edit, sourceBeforeEdit: editSinceBlockScan.sourceBeforeEdit,
                                                                             source: newSource, isRendered: isRendered) {
-                blockEntries = movedEntries
+                foundBlocksAgain = false
+                followDefinitions()
+                blockEntries = formulaDefinitions.known.isEmpty ? movedEntries : takingFormulaMacros(movedEntries, onLinesOf: edit, in: newSource)
                 return
             }
         }
+        followDefinitions()
         let blocks = LivePreviewBlockScanner.blocks(in: newSource, pluginCodeBlockLanguages: pluginCodeBlockLanguages).filter(isRendered)
+            .map { block in formulaDefinitions.block(block, at: block.range.location) }
         blockEntries = zip(blocks, LivePreviewBlockKey.keys(for: blocks)).map { block, key in
             LivePreviewBlockEntry(block: block, range: block.range, key: key)
         }
+    }
+
+    /// The entries, with the macros of the block the edit was in, which was found again without them.
+    private func takingFormulaMacros(_ entries: [LivePreviewBlockEntry], onLinesOf edit: CharacterEdit, in newSource: NSString) -> [LivePreviewBlockEntry] {
+        let editedLines = newSource.lineRange(for: edit.editedRange)
+        guard let entryIndex = entries.firstIndex(where: { entry in NSIntersectionRange(entry.range, editedLines).length > 0 }) else { return entries }
+        var blocks = entries.map(\.block)
+        blocks[entryIndex] = formulaDefinitions.block(blocks[entryIndex], at: entries[entryIndex].range.location)
+        return Self.entries(entries, showing: blocks)
+    }
+
+    private static func entries(_ entries: [LivePreviewBlockEntry], showing blocks: [LivePreviewBlock]) -> [LivePreviewBlockEntry] {
+        zip(entries, zip(blocks, LivePreviewBlockKey.keys(for: blocks))).map { entry, blockAndKey in
+            LivePreviewBlockEntry(block: blockAndKey.0, range: entry.range, key: blockAndKey.1)
+        }
+    }
+
+    /// Reads what the note's formulas define, and gives the lines whose formulas are drawn otherwise since: their blocks have
+    /// new keys, and views of their own.
+    func readFormulaDefinitions() -> [NSRange] {
+        let lines = formulaDefinitions.read(source)
+        guard !lines.isEmpty else { return [] }
+        blockEntries = Self.entries(blockEntries, showing: blockEntries.map { entry in formulaDefinitions.block(entry.block, at: entry.range.location) })
+        revision += 1
+        return lines
     }
 
     /// Consumes the waiting edit and says what to restyle for it, given the lines revealed now.
@@ -436,7 +478,7 @@ struct UnstyledEdit {
     }
 
     /// `range` grown to every block it touches, and to the blocks those touch in turn.
-    private static func extended(_ range: NSRange, toBlocks blockRanges: [NSRange]) -> NSRange {
+    static func extended(_ range: NSRange, toBlocks blockRanges: [NSRange]) -> NSRange {
         var extendedRange = range
         var didGrow = true
         while didGrow {

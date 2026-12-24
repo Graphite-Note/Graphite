@@ -6,8 +6,8 @@
  *              takes the new width, and still does once the width has settled; and the mark of a jump follows its text.
  *
  * Authors: Bahey Shalash
- * Version: 0.01
- * Date: 21/12/2026
+ * Version: 0.02
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -68,6 +68,33 @@ final class EditorWidthChangeHostedTests: XCTestCase {
         XCTAssertEqual(try topWord(of: editor).paragraph, before.paragraph)
         try await expectThroughout(seconds: 0.8)
         XCTAssertEqual(try topWord(of: editor).paragraph, before.paragraph)
+    }
+
+    /// Turned back and forth, a note returns to the very row it left, however often (HUNT-1258): each turn read the row at
+    /// the top again, after UIKit had moved the view by a few rows, and an iPhone's note went up a paragraph or two a turn.
+    func testTurningThereAndBackComesToTheSameRow() async throws {
+        let hosted = try await HostedNoteEditor.open(Self.note, viewMode: .livePreview, for: self)
+        let editor = hosted.editor, fullWidth = hosted.window.frame.width
+        hosted.coordinator?.scrollToTop(of: (Self.note as NSString).range(of: "p30w40").location, in: editor)
+        try await expectThroughout(seconds: 0.6)
+        setWidth(fullWidth * 0.55, of: hosted)
+        try await expectThroughout(seconds: 0.8)
+        let narrow = try topWord(of: editor)
+        XCTAssertEqual(narrow.paragraph, 30)
+        setWidth(fullWidth, of: hosted)
+        try await expectThroughout(seconds: 0.8)
+        let wide = try topWord(of: editor)
+
+        for turn in 1...3 {
+            setWidth(fullWidth * 0.55, of: hosted)
+            try await expectThroughout(seconds: 0.8)
+            let narrowAgain = try topWord(of: editor)
+            XCTAssertEqual([narrowAgain.paragraph, narrowAgain.word], [narrow.paragraph, narrow.word], "Turn \(turn), narrow")
+            setWidth(fullWidth, of: hosted)
+            try await expectThroughout(seconds: 0.8)
+            let wideAgain = try topWord(of: editor)
+            XCTAssertEqual([wideAgain.paragraph, wideAgain.word], [wide.paragraph, wide.word], "Turn \(turn), wide")
+        }
     }
 
     // MARK: The mark of a jump

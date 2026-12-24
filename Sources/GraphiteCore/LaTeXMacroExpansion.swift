@@ -2,38 +2,32 @@
  * File: LaTeXMacroExpansion.swift
  * -------------------------------
  * Layer: Core
- * Description: Replaces the macros, environments and colors a formula defines for itself (`\newcommand`,
+ * Description: Replaces the macros, environments and colors a formula or the formulas before it define (`\newcommand`,
  *              `\def`, `\newenvironment`, `\definecolor`) by what they stand for, as the typesetter
  *              knows no definitions.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
 
-/// The macros of one formula, put in where they are called. A definition holds from where it is written to the end of
-/// its formula; MathJax keeps it for the formulas after it too, which are drawn here each on its own. A formula is left
-/// as written, to be shown as its source, when a definition is of a form not read here, when a call lacks an argument or
-/// never ends, and when it holds nothing but definitions.
+/// The macros of a formula, and of the formulas before it in its note (`NoteFormulaDefinitions`), put in where they are
+/// called. A definition holds from where it is written on. A formula is left as written, to be shown as its source, when a
+/// definition is of a form not read here, when a call lacks an argument or never ends, and when it holds nothing but definitions.
 package struct LaTeXMacroExpansion {
-    private struct Macro {
-        var parameterCount = 0
-        /// What the first parameter is when a call gives none in brackets.
-        var defaultArgument: [Character]?
-        /// What a call writes before its first argument and after each, as in `\def\pair(#1,#2){…}`; empty when the arguments
-        /// stand side by side.
-        var argumentSeparators: [[Character]] = []
-        var body: [Character]
-    }
+    private typealias Macro = LaTeXMacros.Macro
+    private typealias Environment = LaTeXMacros.Environment
+    private typealias Meaning = LaTeXMacros.Meaning
 
-    private struct Environment {
-        /// The macro its `\begin` stands for, with the arguments after it.
-        let beginning: Macro
-        let end: [Character]
-        /// It begins and ends another environment, and adds nothing after that one.
-        let isAnotherEnvironment: Bool
+    /// What reading a formula gives.
+    struct Outcome {
+        /// The formula without its definitions, and what the names it uses stand for in place of them; nil when it has to stay as it
+        /// is written. Blank for a formula that holds nothing but definitions.
+        let latex: String?
+        /// What the formula itself defines: the macros after it are those it was given with these in their place.
+        let defined: LaTeXMacros
     }
 
     /// An environment of the formula's own whose `\end` is still to come.
@@ -45,12 +39,6 @@ package struct LaTeXMacroExpansion {
         let isGroup: Bool
     }
 
-    private enum Meaning {
-        case macro(Macro)
-        /// The typesetter's own command, which `\let` gave another name. It stays what it was when that command is redefined.
-        case command(String)
-    }
-
     /// A level of braces, or the brackets of an optional argument.
     private struct Level {
         /// How many of the next symbols here are arguments of a command, which a macro has to fill as one group.
@@ -60,6 +48,9 @@ package struct LaTeXMacroExpansion {
 
     private static let definitionCommands = ["newcommand", "renewcommand", "providecommand", "def", "let", "DeclareMathOperator",
                                              "newenvironment", "renewenvironment", "definecolor"]
+    static let longestDefinitionCommandLength = definitionCommands.map(\.count).max() ?? 0
+    /// The letters those commands start with: most commands of a formula start with another one and need no closer look.
+    static let definitionCommandInitials = Array(Set(definitionCommands.compactMap(\.utf8.first)))
     /// Enough for any formula written by hand; a macro that calls itself reaches it.
     private static let maximumExpansionCount = 1_000
     private static let maximumCharacterCount = 20_000
@@ -77,17 +68,18 @@ package struct LaTeXMacroExpansion {
 
     private var source: LaTeXArgumentReader
     private var output: [Character] = []
-    private var meanings: [String: Meaning] = [:]
-    private var environments: [String: Environment] = [:]
+    /// What is defined at `position`, by the formulas before this one and by this one.
+    private var macros: LaTeXMacros
+    /// What this formula has defined.
+    private var defined = LaTeXMacros()
     private var openEnvironments: [OpenEnvironment] = []
-    /// What the formula's own color names stand for.
-    private var colors: [String: String] = [:]
     private var levels = [Level()]
     private var mayStartOptionalArgument = false
     private var expansionCount = 0
 
-    private init(_ latex: String) {
+    private init(_ latex: String, macros: LaTeXMacros) {
         source = LaTeXArgumentReader(characters: Array(latex))
+        self.macros = macros
     }
 
     /// Whether `latex` may define a macro. Read for every formula, so it makes nothing.
@@ -97,17 +89,25 @@ package struct LaTeXMacroExpansion {
         while let backslash = bytes[searchStart...].firstIndex(of: UInt8(ascii: "\\")) {
             searchStart = bytes.index(after: backslash)
             let name = bytes[searchStart...]
+            guard let initial = name.first, definitionCommandInitials.contains(initial) else { continue }
             if definitionCommands.contains(where: { command in name.starts(with: command.utf8) }) { return true }
         }
         return false
     }
 
-    /// `latex` without its definitions, and what they define in place of each call.
-    static func expanding(_ latex: String) -> String {
-        guard definesMacros(in: latex) else { return latex }
-        var expansion = LaTeXMacroExpansion(latex)
-        guard expansion.walk(), expansion.output.contains(where: { character in !character.isWhitespace }) else { return latex }
-        return String(expansion.output)
+    /// `latex` without its definitions, and what they and `macros`, those of the formulas before it, define in place of each call.
+    package static func expanding(_ latex: String, with macros: LaTeXMacros = .none) -> String {
+        guard let expandedLatex = outcome(of: latex, with: macros).latex,
+              expandedLatex.contains(where: { character in !character.isWhitespace }) else { return latex }
+        return expandedLatex
+    }
+
+    /// Reads `latex` after formulas that defined `macros`.
+    static func outcome(of latex: String, with macros: LaTeXMacros) -> Outcome {
+        guard definesMacros(in: latex) || macros.areUsed(in: latex) else { return Outcome(latex: latex, defined: .none) }
+        var expansion = LaTeXMacroExpansion(latex, macros: macros)
+        let isRead = expansion.walk()
+        return Outcome(latex: isRead ? String(expansion.output) : nil, defined: expansion.defined)
     }
 
     /// False when the formula has to stay as it is written.
@@ -162,7 +162,7 @@ package struct LaTeXMacroExpansion {
             if output.last?.isLetter == true { output.append(" ") }
             return true
         }
-        switch meanings[name] {
+        switch macros.meaning(ofCommand: name) {
         case .macro(let macro):
             return expand(macro, calledAt: commandStart)
         case .command(let command):
@@ -170,7 +170,7 @@ package struct LaTeXMacroExpansion {
         case nil:
             if name == "begin" || name == "end", let isReplaced = rewriteEnvironment(isBeginning: name == "begin", from: commandStart) { return isReplaced }
             copyCommand(name)
-            if !colors.isEmpty, Self.commandsWithColorArgument.contains(name) { return replaceColorName() }
+            if !macros.isEmpty, Self.commandsWithColorArgument.contains(name) { return replaceColorName() }
         }
         return true
     }
@@ -215,7 +215,7 @@ package struct LaTeXMacroExpansion {
     /// `\begin{name}` or `\end{name}` of an environment the formula defines, by what it stands for; nil for any other environment.
     private mutating func rewriteEnvironment(isBeginning: Bool, from commandStart: Int) -> Bool? {
         let nameStart = source.position
-        guard let name = source.readArgument().map({ name in String(name) }), let environment = environments[name] else {
+        guard let name = source.readArgument().map({ name in String(name) }), let environment = macros.environment(named: name) else {
             source.position = nameStart
             return nil
         }
@@ -230,7 +230,7 @@ package struct LaTeXMacroExpansion {
         else { return false }
         // The content is a group, in which declarations end. Around another environment alone the braces would only hide its rows.
         let isGroup = !environment.isAnotherEnvironment || levels[levels.count - 1].pendingArgumentCount > 0
-        let endedNames = Self.namesOfEndedEnvironments(in: environment.end).filter { name in environments[name] != nil }
+        let endedNames = Self.namesOfEndedEnvironments(in: environment.end).filter { name in macros.environment(named: name) != nil }
         openEnvironments.append(OpenEnvironment(name: name, end: environment.end, endedNames: endedNames, isGroup: isGroup))
         return putIn((isGroup ? ["{"] : []) + text, from: commandStart, isOneArgument: false)
     }
@@ -254,7 +254,7 @@ package struct LaTeXMacroExpansion {
     /// formula was changed too often.
     private mutating func replaceColorName() -> Bool {
         let argumentStart = source.position
-        guard let name = source.readArgument(), let color = colors[String(name).trimmingCharacters(in: .whitespaces)] else {
+        guard let name = source.readArgument(), let color = macros.color(named: String(name).trimmingCharacters(in: .whitespaces)) else {
             source.position = argumentStart
             return true
         }
@@ -315,6 +315,11 @@ package struct LaTeXMacroExpansion {
 // MARK: - Reading
 
 extension LaTeXMacroExpansion {
+    private mutating func define(_ name: LaTeXMacros.Name, as definition: LaTeXMacros.Definition) {
+        macros[name] = definition
+        defined[name] = definition
+    }
+
     /// Reads the definition after `command`; false when it is not of a form read here.
     private mutating func readDefinition(by command: String) -> Bool {
         var isStarred = false
@@ -330,15 +335,17 @@ extension LaTeXMacroExpansion {
             return readAlias(for: name)
         case "def":
             guard let separators = source.readArgumentSeparators(), let body = source.readArgument() else { return false }
-            meanings[name] = .macro(Macro(parameterCount: separators.count - 1,
-                                          argumentSeparators: separators.allSatisfy(\.isEmpty) ? [] : separators, body: body))
+            define(.command(name), as: .command(.macro(Macro(parameterCount: separators.count - 1,
+                                                             argumentSeparators: separators.allSatisfy(\.isEmpty) ? [] : separators, body: body))))
         case "DeclareMathOperator":
             guard let operatorName = source.readArgument() else { return false }
-            meanings[name] = .macro(Macro(body: Array(isStarred ? "\\operatorname*{" : "\\operatorname{") + operatorName + ["}"]))
+            define(.command(name), as: .command(.macro(Macro(body: Array(isStarred ? "\\operatorname*{" : "\\operatorname{") + operatorName + ["}"]))))
         default:
             guard let macro = readMacro() else { return false }
             // `\providecommand` leaves a command there is as it is.
-            if command != "providecommand" || meanings[name] == nil && Self.argumentCounts[name] == nil { meanings[name] = .macro(macro) }
+            if command != "providecommand" || macros.meaning(ofCommand: name) == nil && Self.argumentCounts[name] == nil {
+                define(.command(name), as: .command(.macro(macro)))
+            }
         }
         return true
     }
@@ -362,7 +369,7 @@ extension LaTeXMacroExpansion {
         let trimmedEnd = String(end).trimmingCharacters(in: .whitespacesAndNewlines)
         let isAnotherEnvironment = String(beginning.body).trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("\\begin{")
             && trimmedEnd.hasPrefix("\\end{") && trimmedEnd.firstIndex(of: "}") == trimmedEnd.indices.last
-        environments[String(name)] = Environment(beginning: beginning, end: end, isAnotherEnvironment: isAnotherEnvironment)
+        define(.environment(String(name)), as: .environment(Environment(beginning: beginning, end: end, isAnotherEnvironment: isAnotherEnvironment)))
         return true
     }
 
@@ -371,7 +378,7 @@ extension LaTeXMacroExpansion {
         guard let name = source.readArgument(), let model = source.readArgument(), let value = source.readArgument(),
               let color = LaTeXCommandRewriting.colorArgument(model: String(model).trimmingCharacters(in: .whitespaces), value: String(value))
         else { return false }
-        colors[String(name).trimmingCharacters(in: .whitespaces)] = color
+        define(.color(String(name).trimmingCharacters(in: .whitespaces)), as: .color(color))
         return true
     }
 
@@ -381,12 +388,12 @@ extension LaTeXMacroExpansion {
         if source.characters[source.position] == "=" { source.position += 1 }
         guard source.skipSpaces() else { return false }
         guard source.characters[source.position] == "\\" else {
-            meanings[name] = .macro(Macro(body: [source.characters[source.position]]))
+            define(.command(name), as: .command(.macro(Macro(body: [source.characters[source.position]]))))
             source.position += 1
             return true
         }
         guard let command = source.readCommandName() else { return false }
-        if command != name { meanings[name] = meanings[command] ?? .command(command) }
+        if command != name { define(.command(name), as: .command(macros.meaning(ofCommand: command) ?? .command(command))) }
         return true
     }
 }

@@ -5,8 +5,8 @@
  * Description: What a base knows of a file, and the provider that answers from records held in memory.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -40,7 +40,7 @@ public enum BaseFrontmatter {
     /// its anchors and aliases exceed `YAMLAliasExpansion`'s limits.
     public static func entries(fromYAML yaml: String) -> [BaseFrontmatterEntry]? {
         if yaml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [] }
-        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml) else { return nil }
+        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.mayChainTooDeeply(yaml) else { return nil }
         let composedNode: Node?
         do { composedNode = try BoundedYAML.composed(yaml) } catch { return nil }
         // Yams composes no document at all from YAML that holds only comments, which is

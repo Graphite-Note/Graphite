@@ -5,7 +5,7 @@
  * Description: Text boxes on a PDF page in the hosted app: placed with the palette's text tool, typed in, moved, turned, undone, saved and read back.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -24,8 +24,15 @@ import GraphiteCore
 final class PDFTextBoxesTests: XCTestCase {
     private var windows: [UIWindow] = []
     private var locations: [URL] = []
+    private var restoreToolbarStyle: (() -> Void)?
+
+    /// The text tool here is the floating palette's, whichever bar the device last showed.
+    override func setUp() async throws {
+        restoreToolbarStyle = HostedDevicePreferences.set(PencilToolbarStyle.floating.rawValue, forKey: PencilToolbarStyle.preferenceKey)
+    }
 
     override func tearDown() async throws {
+        restoreToolbarStyle?()
         for window in windows { window.isHidden = true; window.rootViewController = nil }
         windows = []
         for location in locations { try? FileManager.default.removeItem(at: location) }

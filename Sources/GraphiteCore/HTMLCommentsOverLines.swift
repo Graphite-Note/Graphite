@@ -5,8 +5,8 @@
  * Description: Finds HTML comments written over several lines, which hide the headings, embeds and other blocks in them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -30,6 +30,7 @@ enum HTMLCommentsOverLines {
         guard let lastClosingLineIndex = lines.lastIndex(where: { line in ASCIIMarkerSearch.contains("-->", inLine: line) }) else { return [] }
         var ranges: [NSRange] = []
         var fenceTracker = CodeFenceTracker()
+        var itemText = ListItemTextAbove()
         var lineStart = 0
         var lineIndex = 0
         // Where on its line the last comment ended; zero on every other line.
@@ -41,7 +42,10 @@ enum HTMLCommentsOverLines {
             // In a comment a fence is hidden text, so it neither opens nor closes code.
             let startsInComment = searchStart > 0 || hiddenRanges.intersects(NSRange(location: lineStart, length: 1))
             // The tracker ends a list item at a line that is not indented, so it is not given one that goes on with the item.
-            if startsInComment || goesOnWithListItem(lineAt: lineIndex, of: lines, in: fenceTracker) || !fenceTracker.isCodeLine(quotedLine: line),
+            let isInOpenComment = lastLeftOpen.map { leftOpen in leftOpen.place.isBlock && lineIndex < leftOpen.endLineIndex } ?? false
+            let goesOnWithListItem = itemText.goesOn(with: line, containerColumn: fenceTracker.containerColumn,
+                                                     isInCodeOrComment: fenceTracker.isInsideFence || isInOpenComment)
+            if startsInComment || goesOnWithListItem || !fenceTracker.isCodeLine(quotedLine: line),
                let opening = openingLeftOpen(in: line, from: searchStart, lineStart: lineStart, hiddenRanges: hiddenRanges,
                                              containerColumn: fenceTracker.containerColumn, lineAbove: lineIndex > 0 ? lines[lineIndex - 1] : nil),
                lastLeftOpen.map({ leftOpen in leftOpen.place != opening.place || leftOpen.endLineIndex <= lineIndex }) ?? true {
@@ -58,6 +62,7 @@ enum HTMLCommentsOverLines {
                         searchStart = offset
                         continue
                     }
+                    itemText = ListItemTextAbove()
                 case .leftOpen(let endLineIndex):
                     lastLeftOpen = (opening.place, endLineIndex)
                 }
@@ -175,27 +180,84 @@ enum HTMLCommentsOverLines {
         return .leftOpen(endLineIndex: lines.count)
     }
 
-    /// Whether the line at `lineIndex` goes on with the paragraph of the list item above it without being indented as the item's text is, as
-    /// CommonMark lets it: the item holds the lines after it too.
-    private static func goesOnWithListItem(lineAt lineIndex: Int, of lines: [String], in fenceTracker: CodeFenceTracker) -> Bool {
-        guard fenceTracker.containerColumn > 0, !fenceTracker.isInsideFence, lineIndex > 0 else { return false }
-        let line = lines[lineIndex]
-        guard MarkdownQuoteSyntax.indentation(of: line, afterMarkers: .max) < fenceTracker.containerColumn else { return false }
-        // HTML that starts a line, a comment for one, is no part of a paragraph.
-        let continuesText = { (text: String) in continuesParagraph(text) && !text.trimmingCharacters(in: .whitespaces).hasPrefix("<") }
-        let (quoteDepth, content) = MarkdownQuoteSyntax.markersRemoved(from: line)
-        guard continuesText(content) else { return false }
-        let above = MarkdownQuoteSyntax.markersRemoved(from: lines[lineIndex - 1])
-        guard above.depth == quoteDepth else { return false }
-        let textAbove = above.content.trimmingCharacters(in: .whitespaces)
-        let paragraphAbove = MarkdownListSyntax.isListItem(textAbove) ? String(textAbove.drop { character in !character.isWhitespace }) : textAbove
-        return continuesText(paragraphAbove)
+    /// What stands above a line, followed from line to line, for the lines that go on with the paragraph of the list item above
+    /// them without being indented as the item's text is, as CommonMark lets them: the item holds the lines after them too.
+    private struct ListItemTextAbove {
+        private enum Content {
+            /// Nothing a line goes on with: a blank line, a heading, code or HTML.
+            case none
+            case paragraph(lastLine: Substring)
+            /// A line that is not indented ends a table, and the item with it.
+            case table
+        }
+
+        private var content = Content.none
+        private var quoteDepth = 0
+
+        /// Whether `line` goes on so with an item whose text starts at `containerColumn`. Call once per line, in order.
+        mutating func goesOn(with line: String, containerColumn: Int, isInCodeOrComment: Bool) -> Bool {
+            // Outside lists a line of plain text, as most are, goes on with no item, and starts none.
+            if containerColumn == 0, let firstByte = line.utf8.first, ListItemContainers.LineStart.startsPlainText(firstByte) {
+                content = .none
+                return false
+            }
+            let (depth, written) = MarkdownQuoteSyntax.markersRemoved(from: Substring(line))
+            let above = depth == quoteDepth ? content : .none
+            quoteDepth = depth
+            content = .none
+            var text = written.drop { character in character == " " || character == "\t" }
+            guard !isInCodeOrComment, let firstByte = text.utf8.first else { return false }
+            // A letter starts text and nothing else, which is asked of every line first.
+            let startsWithLetter = Self.isLetter(firstByte)
+            let isListItem = { (text: Substring) in ListItemContainers.LineStart(of: text).listItemContentColumn != nil }
+            let startsItem = !startsWithLetter && isListItem(text)
+            while startsItem, isListItem(text) {
+                text = text.drop { character in !character.isWhitespace }.drop(while: \.isWhitespace)
+            }
+            // HTML that starts a line, a comment for one, is no part of a paragraph. A line that starts with a pipe is, unless
+            // the item holds a table: one never starts on a line that is not indented.
+            guard startsWithLetter || text.utf8.first.map(Self.isLetter) == true
+                    || !text.hasPrefix("<") && goesOnWithText(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+            let indentation = MarkdownQuoteSyntax.indentation(of: line, afterMarkers: .max)
+            let isIndented = indentation >= containerColumn
+            switch above {
+            case _ where startsItem: content = .paragraph(lastLine: text)
+            // Text indented by four more columns is code there, and goes on with a paragraph.
+            case .none: content = indentation > containerColumn + MarkdownFenceSyntax.maximumIndentation ? .none : .paragraph(lastLine: text)
+            case .paragraph(let lastLine):
+                content = isIndented && !startsWithLetter && Self.startsTable(header: lastLine, delimiter: text) ? .table : .paragraph(lastLine: text)
+            // A pipe alone is no row, and ends the table.
+            case .table: content = isIndented && text.trimmingCharacters(in: .whitespaces) != "|" ? .table : .paragraph(lastLine: text)
+            }
+            guard !startsItem, !isIndented, case .paragraph = above else { return false }
+            return true
+        }
+
+        private static func isLetter(_ byte: UInt8) -> Bool {
+            (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
+        }
+
+        /// Whether the Markdown parser reads the two lines as a table's: as many cells above as dashes below.
+        private static func startsTable(header: Substring, delimiter: Substring) -> Bool {
+            guard header.trimmingCharacters(in: .whitespaces) != "|", MarkdownTableSyntax.isDelimiterRow(String(delimiter)) else { return false }
+            let cellCount = { (line: Substring) -> Int? in
+                let units = Array(line.utf16)
+                return MarkdownTableLineLayout.make(units: units, written: units, commentsOverLines: units, contentRange: units.indices,
+                                                    endingRange: units.endIndex..<units.endIndex)?.cells.count
+            }
+            return cellCount(header) == cellCount(delimiter)
+        }
     }
 
     /// Whether `line`, its quote markers taken off, goes on with the paragraph above it, whatever its indentation.
     private static func continuesParagraph(_ line: String) -> Bool {
         let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmedLine.isEmpty && !trimmedLine.hasPrefix(">") && !trimmedLine.hasPrefix("|") && !trimmedLine.hasPrefix("$$")
+        return !trimmedLine.hasPrefix("|") && goesOnWithText(trimmedLine)
+    }
+
+    /// `continuesParagraph` where a line that starts with a pipe is text too.
+    private static func goesOnWithText(_ trimmedLine: String) -> Bool {
+        !trimmedLine.isEmpty && !trimmedLine.hasPrefix(">") && !trimmedLine.hasPrefix("$$")
             && MarkdownHeadingSyntax.level(of: trimmedLine) == nil && MarkdownHeadingSyntax.setextUnderlineLevel(trimmedLine) == nil
             && MarkdownFenceSyntax.opening(trimmedLine) == nil && !MarkdownListSyntax.isThematicBreak(trimmedLine)
             && !MarkdownListSyntax.isListItem(trimmedLine)

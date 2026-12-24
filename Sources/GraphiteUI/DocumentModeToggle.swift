@@ -262,6 +262,9 @@ extension EnvironmentValues {
     /// True where the window shows two sides at once, so the system's Pencil palette, which
     /// hangs from the window, gives way to the fixed bar (`PencilToolbarStyle.inEffect`).
     @Entry var sharesWindowWithOtherSide = false
+    /// True on the side that is not focused while the focused side's file is still on its way, such as after Split Right:
+    /// this side's document keeps its toolbar until the other one brings its own.
+    @Entry var keepsToolbarForSideStillLoading = false
     /// False for the panes of a stacked side that are not its active tab, which share the
     /// side's controls and show no row of their own for them. A side's panes show the row
     /// whether or not the side is focused, so tapping the other side moves nothing.

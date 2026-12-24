@@ -5,7 +5,7 @@
  * Description: Edits a .base file's views, leaving the rest of the file as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 24/12/2026
  */
 
@@ -40,7 +40,7 @@ public struct BaseDefinitionEditor {
     public init(yaml: String) throws {
         guard yaml.utf8.count <= BaseDefinition.maximumSourceBytes else { throw BaseDefinitionError.oversized }
         guard !YAMLNesting.exceedsSafeDepth(yaml) else { throw BaseDefinitionError.invalidYAML(BaseDefinitionError.nestedTooDeeplyReason) }
-        guard !YAMLAliasExpansion.exceedsAnchorCount(yaml) else { throw BaseDefinitionError.invalidYAML(BaseDefinitionError.aliasesExpandTooFarReason) }
+        guard !YAMLAliasExpansion.mayChainTooDeeply(yaml) else { throw BaseDefinitionError.invalidYAML(BaseDefinitionError.aliasesExpandTooFarReason) }
         let parser: Yams.Parser
         let rootNode: Node?
         do {

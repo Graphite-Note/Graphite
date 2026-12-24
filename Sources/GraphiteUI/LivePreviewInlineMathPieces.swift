@@ -6,8 +6,8 @@
  *              its top-level operators and relations, where the reading view and tables break it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -40,7 +40,8 @@ enum LivePreviewInlineMathPieces {
     /// The pieces of the formula `$…$` at `formulaRange` of `source`; nil when it is drawn whole: it has no place to
     /// break, making it readable by the typesetter would change where it breaks, or a piece would have no character
     /// to keep its room on.
-    static func pieces(ofFormulaAt formulaRange: NSRange, in source: NSString) -> [Piece]? {
+    /// - Parameter macros: What the names it uses stand for that formulas before it define.
+    static func pieces(ofFormulaAt formulaRange: NSRange, in source: NSString, macros: LaTeXMacros = .none) -> [Piece]? {
         // Inline math only, `$…$`: display math (`$$…$$`) stays its source in the editor's text.
         let dollar: unichar = 0x24
         guard formulaRange.length > 2, NSMaxRange(formulaRange) <= source.length, source.character(at: formulaRange.location) == dollar,
@@ -50,7 +51,7 @@ enum LivePreviewInlineMathPieces {
         guard let cuts = MarkdownTextStyler.inlineMathCuts(of: latex), cuts.count > 1 else { return nil }
         // Declarations such as `\bf` become groups once readable; a formula whose places to break that changes is drawn whole.
         // Most formulas are readable as written, and so is each of their pieces, which then need no rewriting of their own.
-        let readableLatex = LaTeXCompatibility.normalized(latex)
+        let readableLatex = Self.readableLatex(of: latex, macros: macros)
         let isReadableAsWritten = readableLatex == latex
         // A piece does not hold the macros defined in the piece before it.
         if !isReadableAsWritten, LaTeXMacroExpansion.definesMacros(in: latex) { return nil }
@@ -72,12 +73,17 @@ enum LivePreviewInlineMathPieces {
             // break, leaving the room at its end. Such a piece (`a +b`) is drawn with the next.
             guard isLast || (pieceEnd - pieceStart >= 2 && !isSpaceOrTab(source.character(at: pieceEnd - 2))) else { continue }
             pieces.append(Piece(range: NSRange(location: pieceStart, length: pieceEnd - pieceStart),
-                                latex: (isReadableAsWritten ? pendingLatex : LaTeXCompatibility.normalized(pendingLatex)) + cut.spaceAfterOperator))
+                                latex: (isReadableAsWritten ? pendingLatex : Self.readableLatex(of: pendingLatex, macros: macros)) + cut.spaceAfterOperator))
             pieceStart = pieceEnd
             pendingLatex = ""
         }
         guard pieces.count > 1, pieces.allSatisfy({ piece in piece.range.length >= 2 }) else { return nil }
         return pieces
+    }
+
+    /// What the typesetter draws for the LaTeX of an inline formula.
+    static func readableLatex(of latex: String, macros: LaTeXMacros) -> String {
+        LaTeXCompatibility.normalized(LaTeXMacroExpansion.expanding(latex, with: macros))
     }
 
     private static func isSpaceOrTab(_ character: unichar) -> Bool {
@@ -89,7 +95,8 @@ extension MarkdownTextStyler {
     /// Draws the formula `$…$` at `range` in place of its source: in pieces a line can break between when it has
     /// them and each typesets, else whole. False when it cannot be typeset at all, and its source stays.
     func drawsInlineMath(over range: NSRange, source: NSString, baseFont: PlatformFont, in textStorage: NSTextStorage) -> Bool {
-        if let pieces = LivePreviewInlineMathPieces.pieces(ofFormulaAt: range, in: source) {
+        let macros = formulaDefinitions.isEmpty ? .none : formulaDefinitions.macros(neededBy: source.substring(with: range), before: range.location)
+        if let pieces = LivePreviewInlineMathPieces.pieces(ofFormulaAt: range, in: source, macros: macros) {
             let lastIndex = pieces.count - 1
             let layouts = pieces.enumerated().compactMap { index, piece in
                 inlineMathLayout(forLaTeX: piece.latex, baseFont: baseFont, leadingPadding: index == 0 ? InlineMathLayout.horizontalPadding : 0,
@@ -100,7 +107,7 @@ extension MarkdownTextStyler {
                 return true
             }
         }
-        guard let layout = inlineMathLayout(for: source.substring(with: range), baseFont: baseFont) else { return false }
+        guard let layout = inlineMathLayout(for: source.substring(with: range), baseFont: baseFont, macros: macros) else { return false }
         drawInlineMath(layout, over: range, in: textStorage)
         return true
     }

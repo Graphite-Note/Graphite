@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.8
+ * Version: 1.9
  * Date: 24/12/2026
  */
 
@@ -40,6 +40,7 @@ struct MarkdownPane: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesDocumentControlRow) private var usesDocumentControlRowSetting
     @Environment(\.sideBarsEdge) private var sideBarsEdge
+    @Environment(\.keepsToolbarForSideStillLoading) private var keepsToolbarForSideStillLoading
     @Environment(\.foldsSecondaryToolbarActions) private var foldsSecondaryToolbarActions
     @Environment(\.showsDocumentControlsInTabBar) private var showsDocumentControlsInTabBar
     @Environment(\.isActiveInItsSide) private var isActiveInItsSide
@@ -166,7 +167,7 @@ struct MarkdownPane: View {
                                        // iPhone Duo open and upright cut the characters off: "201 words · 1,077 ch…".
                                        isCompactWidth: isCompactWidth || (foldsSecondaryToolbarActions && PencilToolbarStyle.isPhone)))
         .gettingStartedSideCard(mode: isFocused ? viewMode : nil)
-        .toolbar { if isFocused { toolbarContent } }
+        .toolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } }
         #if os(macOS)
         .onChange(of: editorMenuRegistrationKey, initial: true) { _, key in updateEditorMenuRegistration(key) }
         .onDisappear {

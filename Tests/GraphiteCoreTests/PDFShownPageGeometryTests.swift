@@ -6,8 +6,8 @@
  *              and crop box, its quarter turns, the zoom (the shown frame's size), and a flipped or upward view.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -92,6 +92,21 @@ final class PDFShownPageGeometryTests: XCTestCase {
             let end = page.pagePoint(ofViewPoint: CGPoint(x: 107, y: 111))
             let vector = PDFShownPage.pageVector(rightward: 7, downward: 11, quarterTurnsClockwise: page.quarterTurnsClockwise)
             assertPoint(CGPoint(x: start.x + vector.dx, y: start.y + vector.dy), end)
+        }
+    }
+
+    /// A rectangle at the page's bottom left corner, shown at each turn, against the point under each of its shown corners.
+    func testARectangleOfThePageIsShownWhereItsCornersAre() {
+        let cropBox = CGRect(x: 10, y: 20, width: 400, height: 600)
+        let rectangle = CGRect(x: 40, y: 50, width: 100, height: 30)
+        for quarterTurns in -1...4 {
+            let shownSize = quarterTurns % 2 == 0 ? CGSize(width: 400, height: 600) : CGSize(width: 600, height: 400)
+            let page = PDFShownPage(cropBox: cropBox, rotationDegrees: quarterTurns * 90, frameInView: CGRect(origin: .zero, size: shownSize), viewIsFlipped: true)
+            let shown = PDFShownPage.shownRectangle(of: rectangle, cropBox: cropBox, quarterTurnsClockwise: quarterTurns)
+            let corner = page.pagePoint(ofViewPoint: CGPoint(x: shown.minX, y: shown.minY))
+            let opposite = page.pagePoint(ofViewPoint: CGPoint(x: shown.maxX, y: shown.maxY))
+            assertPoint(CGPoint(x: min(corner.x, opposite.x), y: min(corner.y, opposite.y)), CGPoint(x: 40, y: 50))
+            assertPoint(CGPoint(x: max(corner.x, opposite.x), y: max(corner.y, opposite.y)), CGPoint(x: 140, y: 80))
         }
     }
 }

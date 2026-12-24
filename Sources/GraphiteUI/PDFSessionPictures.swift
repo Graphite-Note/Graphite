@@ -5,8 +5,8 @@
  * Description: The picture of a PDF page that is selected for moving, resizing or removing.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 22/12/2026
+ * Version: 0.14
+ * Date: 24/12/2026
  */
 import Foundation
 import PDFKit
@@ -93,7 +93,8 @@ extension PDFSession {
 
     /// Moves or resizes the picture, to bounds before it is turned; undo puts it back where
     /// it was.
-    func movePicture(_ selection: PDFPictureSelection, to newBounds: CGRect) throws {
+    /// - Parameter run: Moves made in a row that are one step.
+    func movePicture(_ selection: PDFPictureSelection, to newBounds: CGRect, joining run: PDFHistoryStepRun? = nil) throws {
         guard let page = selection.page.page, let picture = pictures(on: page).first(where: { picture in picture.name == selection.pictureName }) else {
             throw GraphiteError.invalidFile("This image no longer exists.")
         }
@@ -114,7 +115,7 @@ extension PDFSession {
         try move(in: self, from: previousBounds, to: bounds)
         // Converted from the view, a move's size can differ by a rounding.
         let isResized = abs(bounds.width - previousBounds.width) > 0.01 || abs(bounds.height - previousBounds.height) > 0.01
-        registerStep(named: isResized ? "Resize Image" : "Move Image") { session in
+        registerStep(named: isResized ? "Resize Image" : "Move Image", joining: run) { session in
             try move(in: session, from: bounds, to: previousBounds)
         } redo: { session in
             try move(in: session, from: previousBounds, to: bounds)

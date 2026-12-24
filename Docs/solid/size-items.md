@@ -167,7 +167,7 @@ Output of `python3 scripts/size-report.py --list` on b13dec3: code lines, kind, 
     59  function review  Sources/GraphiteUI/ReadAloudController.swift  ReadAloudController.preparePDFSnapshot
     58  function review  Sources/GraphiteApple/PDFReadAloudPage.swift  PDFReadAloudExtraction.recognizedPage
     58  function review  Sources/GraphiteApple/PDFTemplateGenerator.swift  PDFTemplateGenerator.render
-    58  function review  Sources/GraphiteUI/WorkspacePanes.swift  EmptyTabView.body
+    58  function review  Sources/GraphiteUI/EmptyTabView.swift  EmptyTabView.body
     57  function review  Sources/GraphiteCore/BaseEvaluator.swift  JavaScriptReplacementTemplate.expansion
     57  function review  Sources/GraphiteCore/NoteFolding.swift  NoteFolding.regions
     56  function review  Sources/GraphiteCore/BaseEvaluator.swift  BaseEvaluator.evaluate

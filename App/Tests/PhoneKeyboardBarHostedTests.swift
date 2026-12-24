@@ -3,14 +3,14 @@
  * ---------------------------------------
  * Layer: Tests
  * Description: The iPhone's keyboard bar and writing panels in a window: seven fixed buttons in a glass capsule with
- *              Hide Keyboard apart, Redo faded with nothing to redo, the block button naming the block, the panels in
+ *              Hide Keyboard apart, Undo and Redo faded with nothing to do, the block button naming the block, the panels in
  *              the keyboard's place, the Aa panel's headings and marks, the block pad's moves, selection mode and a
  *              table's commands, Link to Note's menu on a link, the keyboard's click on each tap and the commit haptic
  *              on each tap that changes the note, and Attach's menu after Bases is turned on or off with the note open.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -75,14 +75,20 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
         }
     }
 
-    func testRedoIsFadedWhileThereIsNothingToRedo() throws {
-        var canRedo = false
-        let bar = try showBar(width: 402, canRedo: { canRedo })
-        let redo = try button("Redo", in: bar)
+    /// HUNT-1910: Undo looked usable in a note that was only opened.
+    func testUndoAndRedoAreFadedWhileTheyHaveNothingToDo() throws {
+        let history = UndoManager()
+        let bar = try showBar(width: 402, history: { history })
+        let undo = try button("Undo", in: bar), redo = try button("Redo", in: bar)
+        XCTAssertFalse(undo.isEnabled)
         XCTAssertFalse(redo.isEnabled)
-        XCTAssertTrue(try button("Undo", in: bar).isEnabled)
-        canRedo = true
+        history.registerUndo(withTarget: self) { target in history.registerUndo(withTarget: target) { _ in } }
         bar.noteDidChange()
+        XCTAssertTrue(undo.isEnabled, "Also while the change's group is still open, as it is right after a key.")
+        XCTAssertFalse(redo.isEnabled)
+        history.undo()
+        bar.noteDidChange()
+        XCTAssertFalse(undo.isEnabled)
         XCTAssertTrue(redo.isEnabled)
         redo.sendActions(for: .primaryActionTriggered)
         guard case .redo = ranCommands.last else { return XCTFail("Ran \(ranCommands)") }
@@ -429,12 +435,12 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
     }
 
     private func showBar(width: CGFloat, style: UIUserInterfaceStyle = .light, actions: EditorActions = EditorActions(),
-                         playsHaptics: Bool = false, canRedo: @escaping () -> Bool = { true }) throws -> PhoneKeyboardBar {
+                         playsHaptics: Bool = false, history: @escaping () -> UndoManager? = { nil }) throws -> PhoneKeyboardBar {
         let window = try makeWindow(width: width, style: style)
         let view = try XCTUnwrap(window.rootViewController?.view)
         let feedback = KeyboardBarFeedback(click: { [weak self] in self?.clickCount += 1 }, playsHaptics: playsHaptics)
         let bar = PhoneKeyboardBar(actions: actions, feedback: feedback, readNote: { [unowned self] in (self.noteText, self.noteSelection) },
-                                   canRedo: canRedo, presentPanel: { [weak self, weak view] panel in
+                                   history: history, presentPanel: { [weak self, weak view] panel in
                                        self?.presentedPanels.append(panel)
                                        self?.showInPlaceOfTheKeyboard(panel, in: view, width: width)
                                    }) { [weak self] command in

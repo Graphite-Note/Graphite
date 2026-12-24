@@ -6,8 +6,8 @@
  *              the zoom), and the point of the page under a point of the view, for pictures dropped onto pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -61,6 +61,20 @@ public struct PDFShownPage: Equatable, Sendable {
         case 2: CGVector(dx: -rightward, dy: downward)
         case 3: CGVector(dx: -downward, dy: -rightward)
         default: CGVector(dx: rightward, dy: -downward)
+        }
+    }
+
+    /// A rectangle of the page as the page is shown at 100%: from the shown page's top-left corner, with the vertical axis
+    /// running down.
+    public static func shownRectangle(of pageRectangle: CGRect, cropBox: CGRect, quarterTurnsClockwise: Int) -> CGRect {
+        let fromLeft = pageRectangle.minX - cropBox.minX, fromRight = cropBox.maxX - pageRectangle.maxX
+        let fromBottom = pageRectangle.minY - cropBox.minY, fromTop = cropBox.maxY - pageRectangle.maxY
+        let width = pageRectangle.width, height = pageRectangle.height
+        return switch ((quarterTurnsClockwise % 4) + 4) % 4 {
+        case 1: CGRect(x: fromBottom, y: fromLeft, width: height, height: width)
+        case 2: CGRect(x: fromRight, y: fromBottom, width: width, height: height)
+        case 3: CGRect(x: fromTop, y: fromRight, width: height, height: width)
+        default: CGRect(x: fromLeft, y: fromTop, width: width, height: height)
         }
     }
 }

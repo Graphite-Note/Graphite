@@ -6,8 +6,8 @@
  *              types them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -52,7 +52,10 @@ extension NativeMarkdownEditor.Coordinator {
         guard actions.mathSnippets != nil || mathSnippetTyping.formulaHelp.isShowing else { return }
         if actions.mathSnippets != nil { watchScribble(in: textView) }
         let source = currentSource(of: textView), wasInFormula = mathSnippetTyping.formulaHelp.isInFormula
-        mathSnippetTyping.formulaHelp.update(in: textView, source: source, library: actions.mathSnippets, configuration: configuration) { [styling] lineStart in
+        mathSnippetTyping.formulaHelp.update(in: textView, source: source, library: actions.mathSnippets, configuration: configuration,
+                                             macros: { [styling] formula, location in
+            styling.textState.formulaDefinitions.known.macros(neededBy: formula, before: location)
+        }) { [styling] lineStart in
             styling.blockCheckpoint(atLineStart: lineStart, in: textView, source: source)
         }
         // In a formula at every key: the bar may be made only now, when a hardware keyboard is taken off.
@@ -85,6 +88,15 @@ extension NativeMarkdownEditor.Coordinator {
                 textView.undoManager?.beginStepOfItsOwn()
             },
             perform: { edit in self.perform(edit, in: textView) },
+            placeCursorOnUndo: { cursor in
+                textView.undoManager?.registerUndo(withTarget: textView) { textView in
+                    // UIKit selects the text an Undo brings back once every step of it has run, later than any of them.
+                    DispatchQueue.main.async { [weak textView] in
+                        guard let textView, textView.selectedRange.length > 0, NSMaxRange(textView.selectedRange) == cursor else { return }
+                        textView.selectedRange = NSRange(location: cursor, length: 0)
+                    }
+                }
+            },
             select: { range in
                 textView.selectedRange = range
                 self.keepSelectionVisible(in: textView)

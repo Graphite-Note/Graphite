@@ -5,8 +5,8 @@
  * Description: A page named by steps of the undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 import Foundation
 import OSLog
@@ -130,7 +130,13 @@ extension PDFSession {
 
     /// Registers a step whose undo and redo register each other, so it can be undone and
     /// redone repeatedly. A step that fails reports why and leaves the history.
-    func registerStep(named actionName: String, undo: @escaping (PDFSession) throws -> Void, redo: @escaping (PDFSession) throws -> Void) {
+    /// - Parameter run: Changes made in a row that are one step: the run's first registers it, the later ones join it.
+    func registerStep(named actionName: String, joining run: PDFHistoryStepRun? = nil, undo: @escaping (PDFSession) throws -> Void,
+                      redo: @escaping (PDFSession) throws -> Void) {
+        if let run {
+            guard run.add(undo: undo, redo: redo) else { return }
+            return registerStep(named: actionName, undo: run.undo(in:), redo: run.redo(in:))
+        }
         undoManager.registerUndo(withTarget: self) { session in
             do {
                 try undo(session)
@@ -380,9 +386,10 @@ extension PDFSession {
     /// Records a drawing change already applied to the page's ink: by a page's canvas on the
     /// iPad, by the Mac's Draw tool and eraser (`PDFSessionPointerInk.swift`).
     /// - Parameter actionName: "Drawing" for strokes, as on the iPad; the Mac's signatures name their own steps.
-    func registerInkChange(_ change: PencilDrawingChange, on page: PDFPage, overlaySize: CGSize, actionName: String = "Drawing") {
+    func registerInkChange(_ change: PencilDrawingChange, on page: PDFPage, overlaySize: CGSize, actionName: String = "Drawing",
+                           joining run: PDFHistoryStepRun? = nil) {
         let drawnPage = historyPage(for: page)
-        registerStep(named: actionName) { session in
+        registerStep(named: actionName, joining: run) { session in
             try session.applyInkFromHistory(on: drawnPage, overlaySize: overlaySize, changedBounds: change.changedBounds)
                 { drawing in change.reverting(drawing) }
         } redo: { session in

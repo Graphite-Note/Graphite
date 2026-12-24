@@ -45,7 +45,7 @@ struct GraphiteRootView: View {
     @State private var showsInspector = false
     @State private var activePalette: ActivePalette?
     @State private var windowCover = WindowCover()
-    @State private var columnVisibility = NavigationSplitViewVisibility.automatic
+    @State private var columnVisibility: NavigationSplitViewVisibility
     /// On a phone the split view is one stack: the document comes first, as in Obsidian
     /// mobile, and the file list is a step back.
     @State private var preferredCompactColumn = NavigationSplitViewColumn.detail
@@ -113,6 +113,7 @@ struct GraphiteRootView: View {
         restoresLastVault = launchMode.restoresLastVault
         presentsWelcomeTour = launchMode.presentsWelcomeTour
         _isRestoringVault = State(initialValue: launchMode.restoresLastVault)
+        _columnVisibility = State(initialValue: Self.sidebarVisibility(beforeFirstShapeIn: workspace.preferences.library.presentation))
     }
 
     /// For tests: the root view of a workspace already opened on a vault, which it does not
@@ -123,6 +124,7 @@ struct GraphiteRootView: View {
         restoresLastVault = true
         presentsWelcomeTour = false
         _isRestoringVault = State(initialValue: false)
+        _columnVisibility = State(initialValue: Self.sidebarVisibility(beforeFirstShapeIn: workspace.preferences.library.presentation))
     }
 
     public var body: some View {
@@ -330,6 +332,8 @@ struct GraphiteRootView: View {
         // A file opened from the list, a link or a search shows on a phone at once.
         // A rename, a move or a deletion that changes the selection leaves the file list in front.
         .onChange(of: workspace.selection) { _, selection in selectionChanged(to: selection) }
+        // The note or the graph in front, chosen again from the sidebar over it, changes no selection.
+        .onChange(of: workspace.openDocumentChoiceCount) { putAwaySidebarOverDocuments() }
         // A vault opened with nothing to show, as a new one, shows its files on a phone.
         .onChange(of: workspace.currentVaultIdentifier) {
             // Left open, New Note in a folder of the vault left would make that folder and the note in the next vault.
@@ -1074,12 +1078,12 @@ struct GraphiteRootView: View {
         DiagnosticContext.showsFile(selection)
         if selection != nil, !followsFileManagement { showDocumentColumn() }
         if selection == nil, !isRestoringVault { showFileListWhenNothingIsOpen() }
+    }
+
+    /// What is chosen from the sidebar shown over the documents upright puts the sidebar away, as in Notes and Files.
+    private func putAwaySidebarOverDocuments() {
         #if os(iOS)
-        // A file chosen from the sidebar shown over the documents upright puts the sidebar away, as in Notes and Files.
-        if selection != nil, !followsFileManagement, !isCompactWidth, isWindowTallerThanWide,
-           !Self.isSidebarHidden(columnVisibility, automaticHidesSidebar: true) {
-            columnVisibility = .detailOnly
-        }
+        if isSidebarOverDocuments { columnVisibility = .detailOnly }
         #endif
     }
 
@@ -1169,8 +1173,8 @@ struct GraphiteRootView: View {
     }
     #endif
 
-    /// On a phone, shows the document rather than the file list; elsewhere both are shown
-    /// as they are.
+    /// On a phone, shows the document rather than the file list; an iPad's sidebar over the document is put away, and one
+    /// beside it stays.
     private func showDocumentColumn() {
         // A file Home was taking to the list, shown again before it closed, stays open (HUNT-401).
         workspace.keepDocumentLeftForFileList()
@@ -1179,6 +1183,8 @@ struct GraphiteRootView: View {
             compactColumnStack.documentAsked()
             #endif
             preferredCompactColumn = .detail
+        } else {
+            putAwaySidebarOverDocuments()
         }
     }
 

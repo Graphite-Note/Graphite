@@ -5,7 +5,7 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.45
+ * Version: 0.46
  * Date: 24/12/2026
  */
 
@@ -837,7 +837,9 @@ final class LivePreviewRenderedBlocks {
                          revealSource: @escaping () -> Void, reportHeight: @escaping (CGFloat) -> Void,
                          sourceEditing: RenderedBlockSourceEditing? = nil, currentLocation: (@MainActor () -> Int?)? = nil) -> RenderedBlockRoot {
         let accent = GraphitePreferences.accentColor(forHex: accentHex)
-        let widget = LivePreviewWidgetView(block: entry.block, environment: environment, revealSource: revealSource, reportHeight: reportHeight,
+        let formulaDefinitions = FormulaDefinitionReading(macros: entry.block.formulaMacros, showsDefinitions: true)
+        let widget = LivePreviewWidgetView(block: entry.block, environment: environment.with(formulaDefinitions),
+                                           revealSource: revealSource, reportHeight: reportHeight,
                                            sourceEditing: entry.block.editsSourceInItsView ? sourceEditing : nil,
                                            currentLocation: currentLocation)
             .environment(\.lassoNoteDestination, environment.lassoNoteDestination)

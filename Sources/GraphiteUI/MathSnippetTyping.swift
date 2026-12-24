@@ -6,8 +6,8 @@
  *              being filled in. The same on the Mac and iOS.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -25,6 +25,8 @@ struct MathSnippetEditor {
     let type: (String) -> Void
     /// Makes an edit as one step of Undo.
     let perform: (MarkdownTextEdit) -> Void
+    /// Puts the cursor there once Undo has taken back the edit that follows, whose text the system would leave selected.
+    let placeCursorOnUndo: (Int) -> Void
     let select: (NSRange) -> Void
     let blockCheckpoint: (Int) -> MarkdownBlockCheckpoint
     let behavior: EditingBehavior
@@ -177,7 +179,10 @@ final class MathSnippetTyping {
         case .typeNormally: return false
         case .select(let range): select(range, in: editor)
         case .expand(let expansion):
-            if let typed = expansion.typedFirst, !typed.isEmpty { editor.type(typed) }
+            if let typed = expansion.typedFirst, !typed.isEmpty {
+                editor.type(typed)
+                editor.placeCursorOnUndo(selection.location + typed.utf16.count)
+            }
             editor.perform(expansion.editAfterTyping(at: NSMaxRange(selection)))
             keep(expansion.tabstops, in: editor)
         }

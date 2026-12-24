@@ -22,6 +22,15 @@ Last updated: 2026-12-24.
 - **Seen:** in the iPad and iPhone simulators (iOS 27.2) and in the Mac app, in dark appearance and on the iPhone in light too, a table of contents in both views and in a callout, and the Outline; a formula followed by a tap and, on the Mac, by a click.
 - **Not established:** the look in light appearance on the Mac and the iPad, and on a device.
 
+## Objects on a PDF page with the keyboard and VoiceOver on the Mac: 2026-12-24
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 38.
+
+- **Built:** while Text Box, Note, Shapes, Sign or Images is in hand, Tab and Shift-Tab choose the objects of the page in view in reading order, the arrow keys move the chosen one (1 point, with Shift 10, a run of presses as one step of the history), and Return opens a text box or note or places a new object in the middle of the page (`MacPDFObjectKeyboard`). VoiceOver finds each object of the visible pages with its text or kind, and chooses, edits, moves and deletes it (`MacPDFObjectAccessibility`).
+- **Automated tests:** `PDFObjectChoiceTests` (9), `PDFShownPageGeometryTests` (9), `PDFSignaturePlacementsTests` (4), `MacPDFObjectKeyboardTests` (17) and `MacPDFObjectAccessibilityTests` (7), passed on the Mac.
+- **Timed:** telling signatures from handwriting on a page of 3,000 strokes, 2 ms after 11 ms for reading its ink (Release, on the Mac), when Tab is pressed on a page that changed.
+- **Not checked:** VoiceOver itself, the running app, and a keyboard with Full Keyboard Access. A signature of one stroke is found with Tab only until the PDF is closed.
+
 ## Highlighting and formatting selected text in the reading view: 2026-12-24
 
 [Reading-view-formatting-todo.md](Reading-view-formatting-todo.md) section 1 ([#548](https://github.com/Graphite-Note/Graphite/issues/548)).

@@ -6,8 +6,8 @@
  *              written for other PDF readers, and that address read back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -96,6 +96,18 @@ final class SectionLinkTests: XCTestCase {
         let moves = [try VaultPath("C#/Topic.md"): try VaultPath("Languages/Topic.md")]
         let address = try XCTUnwrap(SectionLink(note: "C#/Topic", subpath: "Pointers").openingURL(inVaultNamed: "Study")).absoluteString
         XCTAssertEqual(SectionLink.address(address, following: moves), "obsidian://open?vault=Study&file=Languages%2FTopic%23Pointers")
+    }
+
+    /// The other notes an earlier version's address may name, the longest first; none where the note is certain.
+    func testAnAddressWithoutItsNoteNamesTheOtherNotesItMayMean() throws {
+        let addressWrittenBefore = try XCTUnwrap(URL(string: "obsidian://open?vault=Study&file=C%23%2FTopic%23Part%20%232"))
+        let link = try XCTUnwrap(SectionLink(openingURL: addressWrittenBefore))
+        XCTAssertEqual(link.otherReadings, [SectionLink(note: "C#/Topic#Part #2", subpath: nil), SectionLink(note: "C#/Topic#Part ", subpath: "2"),
+                                            SectionLink(note: "C#/Topic", subpath: "Part #2")])
+        XCTAssertEqual(link.otherReadings.map { reading in reading.wholeNotePath?.rawValue }, ["C#/Topic#Part #2.md", "C#/Topic#Part .md", "C#/Topic.md"])
+        XCTAssertEqual(SectionLink(note: "C#/Topic", subpath: "Pointers").otherReadings, [], "The note was named once more.")
+        XCTAssertEqual(SectionLink(note: "Topic", subpath: nil).otherReadings, [])
+        XCTAssertEqual(SectionLink(note: "Topic", subpath: String(repeating: "#", count: 10_000)).otherReadings.count, 16, "A made-up address asks for few files.")
     }
 
     /// `Lecture 1.pdf` names the PDF, so the addresses of the note `Lecture 1.pdf.md` keep its `.md`.

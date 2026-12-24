@@ -7,8 +7,8 @@
  *              breaks, links to notes, footnote numbers, reference links, tasks and callout fold keys.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -24,8 +24,16 @@ enum ReadingBlockText {
     /// line break unless the vault keeps strict line breaks.
     static func readingText(_ markdown: String, colorsEnabled: Bool, paletteHexByName: [String: String], usesStrictLineBreaks: Bool,
                             taskLocation: TaskLocation? = nil) -> String {
+        var formulaDefinitions = FormulaDefinitionReading()
+        return readingText(markdown, colorsEnabled: colorsEnabled, paletteHexByName: paletteHexByName, usesStrictLineBreaks: usesStrictLineBreaks,
+                           formulaDefinitions: &formulaDefinitions, taskLocation: taskLocation)
+    }
+
+    /// The same for a block whose formulas use what the formulas before it define, `formulaDefinitions`, to which its own are added.
+    static func readingText(_ markdown: String, colorsEnabled: Bool, paletteHexByName: [String: String], usesStrictLineBreaks: Bool,
+                            formulaDefinitions: inout FormulaDefinitionReading, taskLocation: TaskLocation? = nil) -> String {
         var text = ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: colorsEnabled, paletteHexByName: paletteHexByName,
-            taskLocation: taskLocation)
+            definitions: &formulaDefinitions, taskLocation: taskLocation)
         if !usesStrictLineBreaks { text = ObsidianPreviewText.applyingSoftLineBreaks(to: text) }
         return text
     }

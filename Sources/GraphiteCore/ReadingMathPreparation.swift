@@ -30,7 +30,9 @@ package enum ReadingMathPreparation {
     /// so `\\{`, `\\\\`, `*` and `_` survive parsing as LaTeX. Code is left alone. With the
     /// text comes the index in `markdown` of the line each line of the result starts with:
     /// a display block written over several lines becomes one.
-    static func protectingMathKeepingLineIndices(in markdown: String) -> (text: String, lineIndices: [Int]) {
+    /// - Parameter definitions: What the formulas before `markdown` define; those of `markdown` are added.
+    static func protectingMathKeepingLineIndices(in markdown: String,
+                                                 definitions: inout FormulaDefinitionReading) -> (text: String, lineIndices: [Int]) {
         let lines = markdown.components(separatedBy: "\n")
         let mathLines = DisplayMathLines(lines)
         var fenceTracker = CodeFenceTracker()
@@ -39,7 +41,6 @@ package enum ReadingMathPreparation {
         var lineIndex = 0
         while lineIndex < lines.count {
             let line = lines[lineIndex]
-            let prefixLength = quotePrefixLength(of: line)
             outputLineIndices.append(lineIndex)
             if fenceTracker.isCodeLine(quotedLine: line) {
                 outputLines.append(line)
@@ -47,58 +48,88 @@ package enum ReadingMathPreparation {
                 continue
             }
             guard let opening = mathLines.opening(at: lineIndex) else {
-                outputLines.append(protectingInlineMath(in: line, isIndentedCode: isIndentedCode(lineAt: lineIndex, of: lines)))
+                outputLines.append(protectingInlineMath(in: line, definitions: &definitions, isIndentedCode: isIndentedCode(lineAt: lineIndex, of: lines)))
                 lineIndex += 1
                 continue
             }
             // An unclosed display block runs to the end, as in Obsidian, or to the end of its quote.
-            outputLines.append(joinedDisplayMath(opening: opening, openingLine: line, openingQuotePrefixLength: prefixLength,
-                                                 followingLines: lines[(lineIndex + 1)..<(opening.lastLineIndex + 1)],
-                                                 isClosed: opening.closingLineIndex != nil))
+            let formula = DisplayFormula(opening: opening, in: lines)
+            // Read in the order they are written: a formula of the leading text defines what the display formula may use.
+            let leadingText = opening.isAtLineStart
+                ? String(line.prefix(quotePrefixLength(of: line)))
+                : protectingInlineMath(in: formula.leadingText, definitions: &definitions)
+            let math = displayMath(formula.latex, definitions: &definitions)
+            outputLines.append(leadingText + math + protectingInlineMath(in: formula.trailingText, definitions: &definitions))
             lineIndex = opening.lastLineIndex + 1
         }
         return (outputLines.joined(separator: "\n"), outputLineIndices)
     }
 
-    /// One line holding a display formula that was written over several: the text before
-    /// the opening `$$` (only its quote markers when the formula starts the line), the
-    /// LaTeX between the delimiters, and any text after the closing `$$`.
-    private static func joinedDisplayMath(opening: DisplayMathLines.Opening, openingLine: String, openingQuotePrefixLength: Int,
-                                          followingLines: ArraySlice<String>, isClosed: Bool) -> String {
-        let openingSource = openingLine as NSString
-        let leadingText = opening.isAtLineStart
-            ? String(openingLine.prefix(openingQuotePrefixLength))
-            : protectingInlineMath(in: openingSource.substring(to: opening.delimiterOffset))
-        var latexLines = [openingSource.substring(from: opening.delimiterOffset + 2)]
-        var trailingText = ""
-        for (position, line) in zip(followingLines.indices, followingLines) {
-            let lineSource = line as NSString
-            let quotePrefixEnd = (String(line.prefix(quotePrefixLength(of: line))) as NSString).length
-            guard isClosed, position == followingLines.indices.last, let closingOffset = DisplayMathLines.closingDelimiterOffset(in: line) else {
-                latexLines.append(lineSource.substring(from: quotePrefixEnd))
-                continue
+    /// A display formula written over several lines: the text before the opening `$$`, the LaTeX between the delimiters in
+    /// one line, and any text after the closing `$$`.
+    struct DisplayFormula {
+        let leadingText: String
+        let latex: String
+        let trailingText: String
+
+        init(opening: DisplayMathLines.Opening, in lines: [String]) {
+            let openingSource = lines[opening.openingLineIndex] as NSString
+            leadingText = openingSource.substring(to: opening.delimiterOffset)
+            var latexLines = [openingSource.substring(from: opening.delimiterOffset + 2)]
+            var trailingText = ""
+            for lineIndex in (opening.openingLineIndex + 1)..<(opening.lastLineIndex + 1) {
+                let line = lines[lineIndex], lineSource = line as NSString
+                let quotePrefixEnd = (String(line.prefix(quotePrefixLength(of: line))) as NSString).length
+                guard lineIndex == opening.closingLineIndex, let closingOffset = DisplayMathLines.closingDelimiterOffset(in: line) else {
+                    latexLines.append(lineSource.substring(from: quotePrefixEnd))
+                    continue
+                }
+                let latexStart = min(quotePrefixEnd, closingOffset)
+                latexLines.append(lineSource.substring(with: NSRange(location: latexStart, length: closingOffset - latexStart)))
+                trailingText = lineSource.substring(from: closingOffset + 2)
             }
-            let latexStart = min(quotePrefixEnd, closingOffset)
-            latexLines.append(lineSource.substring(with: NSRange(location: latexStart, length: closingOffset - latexStart)))
-            trailingText = protectingInlineMath(in: lineSource.substring(from: closingOffset + 2))
+            latex = latexLines.map(withoutLaTeXComment).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            self.trailingText = trailingText
         }
-        let latex = latexLines.map(withoutLaTeXComment).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        return leadingText + displayMath(latex) + trailingText
     }
 
-    /// The LaTeX the typesetter draws for a formula as it is written: a display formula's equation numbers after
+    /// The LaTeX the typesetter draws for a formula of the prepared text: a display formula's equation numbers after
     /// their rows, as where a number cannot stand at the right of the column.
-    package static func drawnLatex(of latex: String, isBlock: Bool) -> String {
-        (isBlock ? LaTeXCompatibility.numberedEquation(latex)?.latexWithTagsInline : nil) ?? LaTeXCompatibility.normalized(latex)
+    package static func drawnLatex(of preparedLatex: String, isBlock: Bool) -> String {
+        let latex = expandedParts(of: preparedLatex)?.expanded ?? preparedLatex
+        return (isBlock ? LaTeXCompatibility.numberedEquation(latex)?.latexWithTagsInline : nil) ?? LaTeXCompatibility.normalized(latex)
+    }
+
+    /// A formula of the prepared text as the note writes it, which a copy of the text takes.
+    package static func writtenLatex(of preparedLatex: String) -> String {
+        expandedParts(of: preparedLatex)?.written ?? preparedLatex
+    }
+
+    /// The formula drawn in place of one that uses macros of the formulas before it, and that one; nil for any other formula.
+    private static func expandedParts(of preparedLatex: String) -> (expanded: String, written: String)? {
+        let scalars = preparedLatex.unicodeScalars
+        guard let start = scalars.firstIndex(of: ReadingMarkers.expandedFormulaStartScalar),
+              let end = scalars[start...].firstIndex(of: ReadingMarkers.expandedFormulaEndScalar) else { return nil }
+        return (String(scalars[scalars.index(after: start)..<end]), String(scalars[scalars.index(after: end)...]))
+    }
+
+    /// `latex` between its delimiters, with what it is drawn from before it when it uses macros of the formulas before it.
+    private static func protectedLatex(_ latex: String, drawnFrom expandedLatex: String?, isInTableRow: Bool) -> String {
+        let writtenLatex = escapedForMarkdown(latex, isInTableRow: isInTableRow)
+        guard let expandedLatex else { return writtenLatex }
+        return String(ReadingMarkers.expandedFormulaStartMarker) + escapedForMarkdown(expandedLatex, isInTableRow: false)
+            + String(ReadingMarkers.expandedFormulaEndMarker) + writtenLatex
     }
 
     /// A display formula as the reading view takes it: between `$$`, or, when it has
-    /// equation numbers, between the numbered-equation markers.
-    private static func displayMath(_ latex: String) -> String {
-        guard LaTeXCompatibility.numberedEquation(latex) != nil else {
-            return "$$ " + escapedForMarkdown(latex, isInTableRow: false) + " $$"
+    /// equation numbers, between the numbered-equation markers. Empty when nothing is drawn for it.
+    private static func displayMath(_ latex: String, definitions: inout FormulaDefinitionReading) -> String {
+        let reading = definitions.read(latex)
+        if reading == .nothing { return "" }
+        guard LaTeXCompatibility.numberedEquation(reading.expandedLatex ?? latex) != nil else {
+            return "$$ " + protectedLatex(latex, drawnFrom: reading.expandedLatex, isInTableRow: false) + " $$"
         }
-        return String(ReadingMarkers.numberedEquationStartMarker) + escapedForMarkdown(latex, isInTableRow: false)
+        return String(ReadingMarkers.numberedEquationStartMarker) + protectedLatex(latex, drawnFrom: reading.expandedLatex, isInTableRow: false)
             + String(ReadingMarkers.numberedEquationEndMarker)
     }
 
@@ -115,7 +146,8 @@ package enum ReadingMathPreparation {
         let escapedLatex = scalars[scalars.index(after: start)..<end]
         guard !escapedLatex.contains(ReadingMarkers.numberedEquationStartScalar),
               !escapedLatex.contains(ReadingMarkers.numberedEquationEndScalar) else { return nil }
-        return LaTeXCompatibility.numberedEquation(unescapedFromMarkdown(String(String.UnicodeScalarView(escapedLatex))))
+        let latex = unescapedFromMarkdown(String(String.UnicodeScalarView(escapedLatex)))
+        return LaTeXCompatibility.numberedEquation(expandedParts(of: latex)?.expanded ?? latex)
     }
 
     /// Writes every display formula with equation numbers between `$$`, for text drawn where
@@ -138,17 +170,15 @@ package enum ReadingMathPreparation {
     }
 
     /// - Parameter isIndentedCode: The line is code by its indentation, where `\$` is written as it is.
-    private static func protectingInlineMath(in line: String, isIndentedCode: @autoclosure () -> Bool = false) -> String {
+    private static func protectingInlineMath(in line: String, definitions: inout FormulaDefinitionReading,
+                                             isIndentedCode: @autoclosure () -> Bool = false) -> String {
         guard line.contains("$") else { return line }
         let source = line as NSString
         let wholeLine = NSRange(location: 0, length: source.length)
         let codeRanges = MarkdownCodeRanges.codeSpans(in: source, range: wholeLine).map(\.range)
         let isInTableRow = line.trimmingCharacters(in: .whitespaces).hasPrefix("|")
         let output = NSMutableString(string: line)
-        let codeRangeSet = SortedRangeSet(codeRanges)
-        let mathSpans = MarkdownInlineMathSyntax.matches(of: mathSpanPattern, in: withoutDollars(in: codeRanges, of: line), range: wholeLine).filter { match in
-            !codeRangeSet.intersects(match.range)
-        }
+        let mathSpans = mathSpans(in: line, codeRanges: codeRanges)
         // An escaped `$` is a dollar. Unescaped by the parse, two of them would be read as a formula after it.
         let escapedDollars = escapedDollarRanges(in: source)
         if !escapedDollars.isEmpty, !isIndentedCode() {
@@ -158,19 +188,40 @@ package enum ReadingMathPreparation {
                 output.replaceCharacters(in: dollarRange, with: ReadingMarkers.escapedDollar)
             }
         }
-        for match in mathSpans.reversed() {
-            let isDisplayMath = match.range(at: 1).location != NSNotFound
-            let contentRange = isDisplayMath ? match.range(at: 1) : match.range(at: 2)
-            let latex = source.substring(with: contentRange)
+        // Read in the order they are written, as each knows the macros of those before it, and put in from the last one.
+        let replacements = mathSpans.map { span -> (range: NSRange, text: String) in
+            let latex = source.substring(with: span.contentRange)
             // An equation number belongs to a display formula. Inline math has none, as in
             // MathJax, and neither has a formula in a table cell, which is drawn inline.
-            if isDisplayMath, !isInTableRow, LaTeXCompatibility.numberedEquation(latex) != nil {
-                output.replaceCharacters(in: match.range, with: displayMath(latex.trimmingCharacters(in: .whitespaces)))
-            } else {
-                output.replaceCharacters(in: contentRange, with: escapedForMarkdown(latex, isInTableRow: isInTableRow))
+            guard span.isDisplayMath, !isInTableRow, definitions.numbersEquation(latex) else {
+                let reading = definitions.read(isInTableRow ? latex.replacingOccurrences(of: "\\|", with: "|") : latex)
+                if reading == .nothing { return (span.range, "") }
+                return (span.contentRange, protectedLatex(latex, drawnFrom: reading.expandedLatex, isInTableRow: isInTableRow))
             }
+            return (span.range, displayMath(latex.trimmingCharacters(in: .whitespaces), definitions: &definitions))
         }
+        for replacement in replacements.reversed() { output.replaceCharacters(in: replacement.range, with: replacement.text) }
         return output as String
+    }
+
+    /// A formula written within one line.
+    struct MathSpan {
+        /// The formula with its dollars.
+        let range: NSRange
+        /// The LaTeX between them.
+        let contentRange: NSRange
+        let isDisplayMath: Bool
+    }
+
+    /// The formulas within `line`, in order. `codeRanges` are its code spans.
+    static func mathSpans(in line: String, codeRanges: [NSRange]) -> [MathSpan] {
+        let codeRangeSet = SortedRangeSet(codeRanges)
+        let wholeLine = NSRange(location: 0, length: (line as NSString).length)
+        return MarkdownInlineMathSyntax.matches(of: mathSpanPattern, in: withoutDollars(in: codeRanges, of: line), range: wholeLine).compactMap { match in
+            guard !codeRangeSet.intersects(match.range) else { return nil }
+            let isDisplayMath = match.range(at: 1).location != NSNotFound
+            return MathSpan(range: match.range, contentRange: isDisplayMath ? match.range(at: 1) : match.range(at: 2), isDisplayMath: isDisplayMath)
+        }
     }
 
     /// `line` with every dollar in its code spans replaced, as long as before: one of `` `$$` `` opened a formula that ended at the

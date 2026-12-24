@@ -7,8 +7,8 @@
  *              Foundation's Markdown parser off the main thread.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -24,11 +24,14 @@ struct NotePDFTextScan: Sendable {
 
     /// The Unicode private use area, where the reading view's markers are.
     private static let privateUseScalars: ClosedRange<UInt32> = 0xE000...0xF8FF
-    /// The markers followed by a colour or a font's factor, which `valueEndScalar` ends and which is not a word.
+    /// The markers followed by a colour, a font's factor, or what a formula is drawn from, which one of `valueEndScalars` ends
+    /// and which is not a word.
     private static let scalarsBeforeValue = Set([ReadingMarkers.colorStartMarker, ReadingMarkers.backgroundStartMarker,
-                                                 ReadingMarkers.fontScaleStartMarker, ReadingMarkers.coloredHighlightStartMarker]
+                                                 ReadingMarkers.fontScaleStartMarker, ReadingMarkers.coloredHighlightStartMarker,
+                                                 ReadingMarkers.expandedFormulaStartMarker]
         .flatMap { marker in Array(marker.unicodeScalars) })
-    private static let valueEndScalar = ReadingMarkers.colorHexEndMarker.unicodeScalars.first
+    private static let valueEndScalars = Set([ReadingMarkers.colorHexEndMarker, ReadingMarkers.expandedFormulaEndMarker]
+        .flatMap { marker in Array(marker.unicodeScalars) })
     /// Schemes of links a PDF reader opens; Graphite's own links lead nowhere outside the app.
     private static let webSchemes: Set<String> = ["http", "https", "mailto"]
 
@@ -84,7 +87,7 @@ struct NotePDFTextScan: Sendable {
         for scalar in text.unicodeScalars {
             if scalarsBeforeValue.contains(scalar) {
                 isInValue = true
-            } else if scalar == valueEndScalar {
+            } else if valueEndScalars.contains(scalar) {
                 isInValue = false
             } else if !isInValue, !privateUseScalars.contains(scalar.value) {
                 wordScalars.append(scalar)

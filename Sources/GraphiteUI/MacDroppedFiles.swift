@@ -5,8 +5,8 @@
  * Description: Reads the files a drop on the Mac carries: Finder's file addresses and the files Photos and Mail promise.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -168,7 +168,7 @@ extension MarkdownMacTextView {
                 let location = file.location
                 let reading = Task.detached(priority: .userInitiated) { () -> ReceivedFile? in
                     if let vaultFile = vaultRoot.flatMap({ root in WorkspaceModel.vaultFile(at: location, inVaultAt: root) }) { return .vaultFile(vaultFile) }
-                    guard let data = try? Data(contentsOf: location, options: .mappedIfSafe) else { return nil } // Unreadable: reported below.
+                    guard let data = try? SteadyFileBytes.read(location) else { return nil } // Unreadable: reported below.
                     return .attachment(data: data, stem: location.deletingPathExtension().lastPathComponent,
                                        fileExtension: location.pathExtension.isEmpty ? "bin" : location.pathExtension)
                 }

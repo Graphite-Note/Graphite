@@ -6,8 +6,8 @@
  *              ranges of cells, copying and pasting grids.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -146,7 +146,9 @@ public extension MarkdownTableEditing {
         guard row != targetRow else { return source }
         var order = Array(0...layout.bodyRowCount)
         order.insert(order.remove(at: row), at: targetRow)
-        let moved = layout.applying(layout.replacements(reorderingRowsTo: order))
+        var replacements = layout.replacements(reorderingRowsTo: order)
+        if order[0] != 0 { replacements[0] = MarkdownTableReplacement(range: layout.header.contentRange, units: layout.headerUnits(ofRow: order[0])) }
+        let moved = layout.applying(replacements)
         return row == 0 || targetRow == 0 ? fittingHeader(toColumnCount: layout.columnCount, in: moved) : moved
     }
 
@@ -284,6 +286,18 @@ extension MarkdownTableLayout {
         let rowText = "|" + String(repeating: "  |", count: columnCount)
         let indentation = Array(units[header.contentRange.lowerBound..<header.trimmedRange.lowerBound].prefix(while: MarkdownTableUnit.isSpace))
         return indentation + Array(rowText.utf16)
+    }
+
+    /// The line of body row `row` as the table's header. A row may have no pipe at all, but such a line over dashes is a heading
+    /// or plain text, as is one without a leading pipe over dashes without any: it gets the outer pipes it lacks.
+    func headerUnits(ofRow row: Int) -> [UInt16] {
+        let line = rowLine(row)
+        let written = Array(units[line.contentRange])
+        func hasPipe(_ line: MarkdownTableLineLayout) -> Bool { line.cells.count > 1 || line.hasLeadingPipe || line.hasTrailingPipe }
+        guard !line.hasLeadingPipe, !hasPipe(line) || !hasPipe(delimiter) else { return written }
+        let start = line.trimmedRange.lowerBound - line.contentRange.lowerBound
+        let end = line.trimmedRange.upperBound - line.contentRange.lowerBound
+        return written[..<start] + Array("| ".utf16) + written[start..<end] + Array((line.hasTrailingPipe ? "" : " |").utf16) + written[end...]
     }
 
     /// Puts row `order[index]`'s text on row `index`'s line (0 is the header); each line

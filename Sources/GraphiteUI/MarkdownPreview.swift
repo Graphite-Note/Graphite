@@ -79,6 +79,8 @@ struct ReadingConfiguration: Equatable, Sendable {
     var drawsPageLook = false
     /// The emoji put before links to notes that have one as their icon; none while icons are off.
     var noteIconLinkPrefixes = NoteIconLinkPrefixes.none
+    /// What the formulas before the text define, when it is a part of its note, as a slide is.
+    var formulaMacros = LaTeXMacros.none
 
     /// The version of a file in the vault to draw its embed for: the changes of files that cannot be told by name and
     /// its own.
@@ -403,6 +405,8 @@ actor ReadingViewBuilder {
     private var calloutDepth = 0
     /// How many embedded notes this build has drawn, which tells their footnotes apart.
     private var embeddedNoteCount = 0
+    /// What the formulas built so far define, which those after them use: blocks are built in the note's order.
+    private var formulaDefinitions = FormulaDefinitionReading()
     /// The written title of each callout built so far, by block (`ReadingFoldKeys`).
     private var calloutTitlesByBlock: [String: String] = [:]
     private var calloutOccurrencesByBlock: [String: Int] = [:]
@@ -447,6 +451,7 @@ actor ReadingViewBuilder {
         calloutTitlesByBlock = [:]
         calloutOccurrencesByBlock = [:]
         columnWeightsByBlock = [:]
+        formulaDefinitions = FormulaDefinitionReading(macros: configuration.formulaMacros)
         let renderedBody = try await render(locatedBlocks, note: note, root: root, index: index, configuration: configuration,
                                             allowsTransclusion: allowsTransclusion, taskSource: taskSource)
         // Each located block renders as one block, in order.
@@ -647,13 +652,18 @@ actor ReadingViewBuilder {
         }
         embeddedNoteCount += 1
         let embeddedNoteOrdinal = embeddedNoteCount
+        // Its formulas know its own definitions, those above the section too, and the note around it does not.
+        let hostDefinitions = formulaDefinitions
+        defer { formulaDefinitions = hostDefinitions }
+        let sectionLocation = transcludedFrontmatterLength + section.location
+        formulaDefinitions = FormulaDefinitionReading(macros: NoteFormulaDefinitions(noteText: transcludedText).macros(before: sectionLocation))
         let readableSection = Footnotes.preparedForReadingKeepingOffsets(embeddedPart: section.text, of: transcludedBody) { number in
             let linkNumber = RenderedFootnote.linkNumber(of: number, embeddedNoteOrdinal: embeddedNoteOrdinal)
             return "[\(number)](\(GraphiteOpenLink.footnoteDestination(number: linkNumber)))"
         }
         // A task of an embedded note is ticked in that note, as in Obsidian.
         let taskSource = ReadingTaskSource(noteText: transcludedSource, foldKeyPrefix: path.rawValue + "#") { sectionOffset in
-            readableSection.offsets.originalOffset(of: sectionOffset).map { offset in transcludedFrontmatterLength + section.location + offset }
+            readableSection.offsets.originalOffset(of: sectionOffset).map { offset in sectionLocation + offset }
         }
         let sectionBlocks = NotePreviewDocument.locatedBlocks(from: readableSection.text, pluginCodeBlockLanguages: configuration.pluginCodeBlockLanguages)
         var body = try await render(Self.sectioned(sectionBlocks, for: configuration), note: path, root: root, index: index, configuration: configuration,
@@ -848,7 +858,8 @@ actor ReadingViewBuilder {
 
     private func readingText(_ markdown: String, configuration: ReadingConfiguration, taskLocation: TaskLocation? = nil) -> String {
         ReadingBlockText.readingText(markdown, colorsEnabled: configuration.colorsEnabled, paletteHexByName: configuration.paletteHexByName,
-                                     usesStrictLineBreaks: configuration.usesStrictLineBreaks, taskLocation: taskLocation)
+                                     usesStrictLineBreaks: configuration.usesStrictLineBreaks, formulaDefinitions: &formulaDefinitions,
+                                     taskLocation: taskLocation)
     }
 
     /// A Markdown link's target for link following, which resolves it from the note being
@@ -2526,6 +2537,7 @@ struct ObsidianMarkdownParser: MarkupParser {
         let markdown = ReadingMarkerPunctuation.framing(MarkdownTableEmptyRows.keepingEmptyRows(in: ReadingMathPreparation.inliningEquationNumbers(in: input)))
         var attributed = try markdownParser(for: markdown, preparedFrom: input).attributedString(for: markdown)
         ReadingMarkerPunctuation.removingFrames(from: &attributed)
+        if input.unicodeScalars.contains(ReadingMarkers.expandedFormulaStartScalar) { Self.removeExpandedFormulas(from: &attributed) }
         Self.applyNoteColorMarkers(to: &attributed)
         Self.applyFontScaleMarkers(to: &attributed)
         // Lines of an icon and a link stay on one line, cut with an ellipsis in a narrow column, as Notion's.
@@ -2558,6 +2570,12 @@ struct ObsidianMarkdownParser: MarkupParser {
         return attributed
     }
 
+    /// Of a formula the typesetter cannot draw, leaves the source as the note has it, without the LaTeX it was to be drawn from.
+    private static func removeExpandedFormulas(from text: inout AttributedString) {
+        applyMarkers(start: ReadingMarkers.expandedFormulaStartMarker, hexEnd: ReadingMarkers.expandedFormulaEndMarker,
+                     end: ReadingMarkers.expandedFormulaEndMarker, to: &text) { _, _, _ in }
+    }
+
     /// The bold, italic, struck-through and code text inside links, marked before the parse (`ReadingLinkTextStyles`).
     private static func applyLinkTextStyles(to text: inout AttributedString) {
         let intents: [(ReadingLinkTextStyles.Style, InlinePresentationIntent)] = [
@@ -2575,7 +2593,8 @@ struct ObsidianMarkdownParser: MarkupParser {
     /// when asked to, and only while the prepared text has the lines it was given, which are the lines the block knows.
     private func markdownParser(for markdown: String, preparedFrom input: String) -> AttributedStringMarkdownParser {
         let marksLines = marksBlockStartLines && Self.lineCount(of: markdown) == Self.lineCount(of: input)
-        return AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math(drawnAs: ReadingMathPreparation.drawnLatex)],
+        return AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math(drawnAs: ReadingMathPreparation.drawnLatex,
+                                                                                                writtenAs: ReadingMathPreparation.writtenLatex)],
                                               marksBlockStartLines: marksLines)
     }
 
