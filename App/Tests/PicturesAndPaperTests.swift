@@ -6,7 +6,7 @@
  *              a row of its own centered over the PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -102,7 +102,8 @@ final class PicturesAndPaperTests: XCTestCase {
         endEvent(of: session)
         try session.movePicture(selection, to: CGRect(x: cropBox.midX - 150, y: cropBox.maxY - 60, width: 300, height: 150))
         let pdfView = try XCTUnwrap(session.pdfView)
-        pdfView.go(to: page)
+        // As the app shows a page: PDFKit's own jump leaves the page's top under the iPhone's bar.
+        session.go(to: 0)
         try await waitUntil { !self.descendants(of: controller.view, matching: SelectionFrameView.self).isEmpty }
         let frameView = try XCTUnwrap(descendants(of: controller.view, matching: SelectionFrameView.self).first)
         controller.view.layoutIfNeeded()

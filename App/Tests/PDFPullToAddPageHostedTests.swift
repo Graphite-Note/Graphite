@@ -6,7 +6,7 @@
  *              being read; a short pull and a pull past slides being read add none; the zoom saved for writing comes back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -47,9 +47,16 @@ final class PDFPullToAddPageHostedTests: XCTestCase {
 
     private func scrollToEnd(of view: GraphitePDFDisplayView) async throws {
         let scrollView = try XCTUnwrap(view.pagesScrollView)
-        let end = max(-scrollView.adjustedContentInset.top, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
-        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: end), animated: false)
-        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 400)
+        func end() -> CGFloat {
+            max(-scrollView.adjustedContentInset.top, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+        }
+        // The iPhone's bars take another height as the pages scroll, which moves the end.
+        for round in 0..<6 {
+            if round > 0, abs(scrollView.contentOffset.y - end()) < 0.5 { break }
+            scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: end()), animated: false)
+            try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 400)
+        }
+        XCTAssertEqual(scrollView.contentOffset.y, end(), accuracy: 0.5, "The pages are at their end.")
     }
 
     /// Pulls the pages up by `distance` with two fingers, which scroll whether or not a finger draws, or with one, and looks
