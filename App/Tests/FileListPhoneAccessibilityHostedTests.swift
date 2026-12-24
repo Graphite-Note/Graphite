@@ -140,11 +140,12 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
     }
 
     /// The bar's way back and title, both on the screen and beside each other. The title was missing, and Back a chevron alone.
-    private func assertBar(titled title: String, backTo backTitle: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+    private func assertBar(titled title: String, backTo backTitle: String, showsBackName: Bool = true, file: StaticString = #filePath,
+                           line: UInt = #line) async throws {
         try await waitUntil("the bar is titled \(title)") { self.shownInBar(title) != nil }
         // A chevron alone is a circle of 44. Waited for: the button widens to its name while the bar changes.
-        try await waitUntil("the bar leads back to \(backTitle), by its name") {
-            (self.shownInBar("Back to \(backTitle)")?.accessibilityFrame.width ?? 0) > 50
+        try await waitUntil(showsBackName ? "the bar leads back to \(backTitle), by its name" : "the bar leads back to \(backTitle)") {
+            (self.shownInBar("Back to \(backTitle)")?.accessibilityFrame.width ?? 0) > (showsBackName ? 50 : 1)
         }
         let titleFrame = try XCTUnwrap(shownInBar(title), "No title \(title) in the bar.", file: file, line: line).accessibilityFrame
         let backFrame = try XCTUnwrap(shownInBar("Back to \(backTitle)"), "No way back in the bar.", file: file, line: line).accessibilityFrame
@@ -158,8 +159,12 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
             workspace.showSidebarPanel(.tags)
             try await assertBar(titled: "Tags", backTo: "Files")
             attachWhatIsOnScreen(in: controller, named: "Tags at \(Int(width)) points")
+            // A closed iPhone Duo has the bar's buttons in a column at the list's side, which leaves the names of a list 320 points
+            // wide too little room for both. No iPhone Duo is that narrow.
+            let options = try await element(in: controller, "the list's options") { object in object.accessibilityLabel == "Tags Options" }
+            let hasButtonsAtItsSide = options.accessibilityFrame.minY > 100
             workspace.showSidebarPanel(.properties)
-            try await assertBar(titled: "Properties", backTo: "Files")
+            try await assertBar(titled: "Properties", backTo: "Files", showsBackName: width > 320 || !hasButtonsAtItsSide)
         }
     }
 
@@ -180,6 +185,9 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
         try await assertBar(titled: "meal", backTo: "Properties")
         workspace.showFileTree()
         _ = try await element(in: controller, "the files") { object in object.accessibilityLabel == "Recipes" }
+        // The list has its rows before the bar has changed. Nobody searches again before the files' own bar is back.
+        _ = try await element(in: controller, "Settings in its place again") { object in object.accessibilityLabel == "Settings" }
+        try await waitUntil("the way back has left the bar") { self.shownInBar("Back to Files") == nil }
 
         // A tag's notes are a search, which no field presented: the bar stays, and leads back to the tags.
         try await choose("Tags")
