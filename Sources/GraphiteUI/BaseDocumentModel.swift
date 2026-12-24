@@ -145,12 +145,15 @@ final class BaseDocumentModel {
     var estimatedHeldBytes: Int {
         let cellCount = (result?.groups ?? []).reduce(0) { total, group in total + group.rows.reduce(0) { rowTotal, row in rowTotal + row.cells.count + 1 } }
         return cellCount * Self.estimatedBytesPerResultCell + loadedRecords.recordCount * Self.estimatedBytesPerLoadedRecord
+            + loadedRecords.leftOutCount * Self.estimatedBytesPerFileLeftOut
     }
 
     /// A row's cell, with its text and its place in the row.
     private static let estimatedBytesPerResultCell = 128
     /// A record, with its path, properties, tags and links.
     private static let estimatedBytesPerLoadedRecord = 2_048
+    /// A path, and the numbers of its index row.
+    private static let estimatedBytesPerFileLeftOut = 160
 
     init(source: BaseSource, contextPath: VaultPath, store: VaultStore, index: VaultIndex, preferredViewName: String? = nil,
          didSaveFile: @escaping (VaultPath) -> Void = { _ in }) {
@@ -218,7 +221,7 @@ final class BaseDocumentModel {
     /// shows files' sizes or times is run again, since every save changes those.
     /// With its records released, a base off screen cannot tell what its rows read, so it runs.
     func showsTheSame(after paths: Set<VaultPath>) async -> Bool {
-        guard loadedRecords.recordCount > 0 else { return false }
+        guard !loadedRecords.isEmpty else { return false }
         guard let definition, !definition.views.isEmpty, result != nil, loadErrorMessage == nil, let parsedSourceText,
             paths.count <= Self.maximumCheckedChangedFiles else { return false }
         if case .file(let basePath) = source, paths.contains(basePath) { return false }
@@ -238,7 +241,9 @@ final class BaseDocumentModel {
             if let loadedRecord = loadedRecords.record(at: path) {
                 guard Self.hasSameContent(loadedRecords.contents.compacted(record), loadedRecord) else { return false }
             } else {
-                // Not among the files this view went through: does it now pass the filters?
+                // The columns the view editor offers are those of the files left out too.
+                if loadedRecords.leftOut(path), !offersEveryProperty(of: record) { return false }
+                // Not a row, and no file this view keeps: does it now pass the filters?
                 let thisRecord = lastThisRecord ?? BaseFileRecord(path: contextPath, size: 0, createdDate: .now, modifiedDate: .now)
                 let engine = BaseQueryEngine(definition: definition, environment: environment, thisRecord: thisRecord, provider: index.baseRecordProvider)
                 let viewIndex = selectedViewIndex
@@ -248,6 +253,11 @@ final class BaseDocumentModel {
             }
         }
         return true
+    }
+
+    private func offersEveryProperty(of record: BaseFileRecord) -> Bool {
+        let offeredKeys = Set(availablePropertyKeys)
+        return offeredKeys.count >= Self.maximumAvailablePropertyKeys || record.properties.allSatisfy { property in offeredKeys.contains(property.key) }
     }
 
     /// What a formula writes to read notes other than its row: backlinks, a link's file, a link's links, a named file.
@@ -398,19 +408,21 @@ final class BaseDocumentModel {
             let provider = index.baseRecordProvider(contents: recordContents)
             let filters = [definition.filters, view.filters].compactMap { filter in filter }
             let prefilter = BaseRecordPrefilter.extract(from: filters, definition: definition, environment: environment, thisRecord: thisRecord, provider: provider)
-            // Every file that can match is loaded, a page at a time, as compact records.
-            let (batch, loadedRecords) = try await index.baseRecords(matching: prefilter, contents: recordContents, reusing: previouslyLoadedRecords)
-            try Task.checkCancellation()
             let engine = BaseQueryEngine(definition: definition, environment: environment, thisRecord: thisRecord, provider: provider)
+            // Every file that can match is loaded as a compact record, except those the last run left out and that are unchanged.
+            let (batch, loadedRecords) = try await index.baseRecords(matching: prefilter, contents: recordContents, reusing: previouslyLoadedRecords,
+                                                                             conditions: BaseFilterConditions(filters: filters, engine: engine))
+            try Task.checkCancellation()
             let propertyKeys = try await index.basePropertyKeys(of: batch, limit: Self.maximumAvailablePropertyKeys)
             let sortedKeys = propertyKeys.sorted { leftKey, rightKey in leftKey.localizedStandardCompare(rightKey) == .orderedAscending }
             // A base never lists its own file: a new base of every file would otherwise show itself among its notes.
             let records = ownFile.map { ownFile in batch.records.filter { record in record.path != ownFile } } ?? batch.records
-            let queryResult = engine.run(viewIndex: viewIndex, records: records, sortOverride: sortOverride)
+            let (queryResult, filesLeftOut) = engine.runNamingFilesLeftOut(viewIndex: viewIndex, records: records, sortOverride: sortOverride)
             // The evaluator cannot throw, so a lookup the database failed read as a missing
             // record or link; the rows computed from it are not shown.
             try provider.throwIfLookupFailed()
-            return QueryOutcome(result: queryResult, availablePropertyKeys: sortedKeys, loadedRecords: loadedRecords, thisRecord: thisRecord)
+            return QueryOutcome(result: queryResult, availablePropertyKeys: sortedKeys, loadedRecords: loadedRecords.lettingGo(of: filesLeftOut),
+                                thisRecord: thisRecord)
         }
         runningQuery = queryTask
         do {
@@ -473,8 +485,10 @@ final class BaseDocumentModel {
         guard viewIndex != selectedViewIndex else { return }
         selectedViewIndex = viewIndex
         sortOverride = nil
-        result = nil
+        // The rows of the view left stay until the chosen one's are there: the page went blank between the two.
         await runQuery()
+        guard !isLoading, let result, result.view.id != selectedView?.id else { return }
+        self.result = nil // The query failed: the rows left are not the chosen view's.
     }
 
     /// Header taps cycle ascending → descending → the view's own sort. When the view's own

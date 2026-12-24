@@ -512,22 +512,22 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
     static let draggedPreviewLongestSide: CGFloat = 220
 
     /// The lifted picture, or the embed's whole view, drawn small enough to see where it goes past it, as Photos shrinks
-    /// a photo once it is dragged; nil keeps the lifted preview for an embed already that small.
+    /// a photo once it is dragged. An embed already that small is drawn at its size: a provider that answers nil does not
+    /// keep the lifted preview, it leaves nothing under the finger, as it did for a photo of the phone's grid.
     func draggedPreview(of view: UIView) -> UIDragPreview? {
         Self.draggedPreview(showing: draggedImage(of: view))
     }
 
     private func draggedImage(of view: UIView) -> UIImage? {
         let lifted = move?.liftedPictureFrame ?? view.bounds
-        let longest = max(lifted.width, lifted.height)
-        guard longest > Self.draggedPreviewLongestSide, lifted.width > 0, lifted.height > 0 else { return nil }
-        let scale = Self.draggedPreviewLongestSide / longest
+        guard lifted.width > 0, lifted.height > 0 else { return nil }
+        let scale = min(Self.draggedPreviewLongestSide / max(lifted.width, lifted.height), 1)
         let size = CGSize(width: (lifted.width * scale).rounded(), height: (lifted.height * scale).rounded())
-        // A picture is drawn from its layers: the system hides a view it lifts, on the screen only, while it is
+        // A picture is drawn from its own pixels: the system hides a view it lifts, on the screen only, while it is
         // dragged (on the iPad as soon as the drag begins), so drawing what the screen shows of it drew nothing.
-        let drawsLayers = view.alpha < 1 || move?.liftedPictureFrame != nil
+        if move?.liftedPictureFrame != nil { return LiftedPictureImage.image(in: lifted, of: view, size: size) }
         return UIGraphicsImageRenderer(size: size).image { context in
-            guard drawsLayers else {
+            guard view.alpha < 1 else {
                 let drawn = CGRect(x: -lifted.minX * scale, y: -lifted.minY * scale, width: view.bounds.width * scale, height: view.bounds.height * scale)
                 view.drawHierarchy(in: drawn, afterScreenUpdates: false)
                 return
@@ -565,7 +565,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         // One picture of a row or a callout: the system hides the view it lifts while the drag lasts, which here would
         // hide the row's other pictures, the very places the picture can be let go beside. A copy of the picture is
         // lifted instead, and the row stays drawn.
-        guard let copy = view.resizableSnapshotView(from: pictureFrame, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        guard let copy = LiftedPictureImage.liftedView(of: pictureFrame, in: view) else { return nil }
         parameters.visiblePath = UIBezierPath(roundedRect: copy.bounds, cornerRadius: 6)
         let target = UIDragPreviewTarget(container: view, center: CGPoint(x: pictureFrame.midX, y: pictureFrame.midY))
         return UITargetedDragPreview(view: copy, parameters: parameters, target: target)

@@ -5,8 +5,8 @@
  * Description: The page-coloured cover with a spinner over a tab whose file takes a while to load, which fades out over it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -15,7 +15,15 @@ import SwiftUI
 /// there. A file that loads at once shows neither the cover nor a fade.
 struct TabLoadingCover: View {
     let isLoading: Bool
-    @State private var isShown = false
+    /// For the file a vault opens on: the wait that began before the tab was there. Its wheel goes on under the cover.
+    private let earlierWait: DocumentsOnTheirWay?
+    @State private var isShown: Bool
+
+    init(isLoading: Bool, earlierWait: DocumentsOnTheirWay? = nil) {
+        self.isLoading = isLoading
+        self.earlierWait = earlierWait
+        _isShown = State(initialValue: isLoading && earlierWait.map { wait in wait.remainingDelay == .zero } ?? false)
+    }
 
     var body: some View {
         ZStack {
@@ -33,7 +41,8 @@ struct TabLoadingCover: View {
         .task(id: isLoading) {
             if isLoading {
                 // Cancelled: the file is there, or the tab went away.
-                do { try await Task.sleep(for: .seconds(DelayedAppearance.delaySeconds)) } catch { return }
+                let delay = earlierWait?.remainingDelay ?? .seconds(DelayedAppearance.delaySeconds)
+                do { try await Task.sleep(for: delay) } catch { return }
             }
             isShown = isLoading
         }

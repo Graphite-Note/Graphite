@@ -58,6 +58,16 @@ extension WorkspaceModel {
         } catch { errorMessage.report(error) }
     }
 
+    /// Undo in the new note itself: back to the note before it, as its Back button goes, and the new note away. Taken away
+    /// alone, its tab went with it, and a note of another tab came in front.
+    /// - Returns: Whether a note was there to go back to.
+    @discardableResult func undoNewNoteInFront() async -> Bool {
+        let hasNoteBefore = layout.historyTarget(ofTab: layout.activeTab.id, steps: -1) != nil
+        if hasNoteBefore { await moveInHistory(steps: -1) }
+        await undoLastFileAction()
+        return hasNoteBefore
+    }
+
     /// Takes the last deletion, move, rename or batch back, from the bar's Undo or the window's. The bar goes once it is
     /// done; a failure is reported as any file action's is.
     func undoLastFileAction() async {

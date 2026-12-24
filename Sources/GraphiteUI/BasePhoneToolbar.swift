@@ -6,8 +6,8 @@
  *              beside it, the count, a labelled New and one menu; under them Filter, Sort, Group, Columns and Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -95,18 +95,19 @@ struct BasePhoneToolbar: View {
         .accessibilityLabel("New View")
     }
 
-    private var countLabel: some View {
-        let count = model.result?.matchingCount ?? 0
-        return ViewThatFits(in: .horizontal) {
-            Text(count == 1 ? "1 note" : "\(count.formatted()) notes")
-            Text(count.formatted())
-            Color.clear.frame(width: 0)
+    /// The first count is written as it is, never rolling up from a zero that was not the base's; a count that changes rolls.
+    @ViewBuilder private var countLabel: some View {
+        if let count = model.result?.matchingCount {
+            ViewThatFits(in: .horizontal) {
+                Text(count == 1 ? "1 note" : "\(count.formatted()) notes")
+                Text(count.formatted())
+                Color.clear.frame(width: 0)
+            }
+            .font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText).monospacedDigit().lineLimit(1)
+            .contentTransition(.numericText(value: Double(count)))
+            .animation(GraphiteMotion.animation(for: .control), value: count)
+            .accessibilityLabel(count == 1 ? "1 note" : "\(count.formatted()) notes")
         }
-        .font(.subheadline).foregroundStyle(GraphiteChrome.explanatoryText).monospacedDigit().lineLimit(1)
-        .contentTransition(.numericText(value: Double(count)))
-        .opacity(model.result == nil ? 0 : 1)
-        .animation(GraphiteMotion.animation(for: .control), value: count)
-        .accessibilityLabel(count == 1 ? "1 note" : "\(count.formatted()) notes")
     }
 
     // MARK: More

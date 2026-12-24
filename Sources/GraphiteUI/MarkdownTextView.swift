@@ -74,6 +74,8 @@ final class MarkdownTextView: UITextView {
     /// The phone's cover and icon above the inline title in Live Preview (`MarkdownTextViewPageHeader`).
     var pageHeader: UIViewController? { didSet { pageHeaderDidChange(from: oldValue) } }
     var pageHeaderHeight: CGFloat = 0 { didSet { if pageHeaderHeight != oldValue { setNeedsLayout() } } }
+    /// The view's height the cover is sized from, which the keyboard does not change.
+    var pageHeaderViewHeight = PageHeaderViewHeight()
     /// The phone's glass bars over the text and whether a scroll hid the bottom one (`MarkdownTextViewPhoneBars.swift`).
     var phoneBars = PhoneBarsOverText() { didSet { if phoneBars != oldValue { applyPhoneBarsInsets(previousTop: oldValue.covered.top) } } }
     static let topInset: CGFloat = 32
@@ -113,6 +115,8 @@ final class MarkdownTextView: UITextView {
         super.init(frame: .zero, textContainer: nil)
         keyboardPanelReturnTap.install(on: self)
         watchHardwareKeyboard()
+        watchFieldsInBlocks()
+        watchKeyboardForPageHeader()
     }
 
     required init?(coder: NSCoder) { nil }
@@ -193,11 +197,13 @@ final class MarkdownTextView: UITextView {
         let horizontalInset = usesReadableLineLength
             ? max(Self.minimumHorizontalInset, (bounds.width - readableColumnWidth) / 2)
             : Self.minimumHorizontalInset
+        pageHeaderViewHeight.follow(viewSize: bounds.size, windowSize: window?.bounds.size ?? .zero)
         var topInset = placePageHeader(defaultTop: Self.topInset)
         topInset = placeInlineTitle(at: topInset, horizontalInset: horizontalInset)
         topInset = placeTitleAccessory(at: topInset, horizontalInset: horizontalInset)
         // Room below the last line, so the end of a note scrolls up to the middle (EditorRoomBelowText).
-        let bottomInset = EditorRoomBelowText.height(forVisibleHeight: bounds.height) + roomAddedForShownText
+        // The phone's view runs on under the bars and the keyboard, which leave less of it in sight.
+        let bottomInset = EditorRoomBelowText.height(forVisibleHeight: bounds.height - contentInset.bottom) + roomAddedForShownText
         let insets = UIEdgeInsets(top: topInset, left: horizontalInset, bottom: bottomInset, right: horizontalInset)
         // Setting equal insets would still invalidate the layout.
         if textContainerInset != insets { textContainerInset = insets }

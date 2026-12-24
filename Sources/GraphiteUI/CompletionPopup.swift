@@ -20,7 +20,7 @@ import SwiftUI
 /// shows and hides it many times a minute, it doesn't move.
 struct CompletionPopupOverlay: View {
     let model: CompletionModel
-    /// Over a phone's note that runs under the navigation bar, the height the bar covers (`PhoneDocumentUnderBars`).
+    /// Over a phone's note that runs under the bars and the keyboard, the heights they cover (`PhoneDocumentUnderBars`).
     @Environment(\.phoneBarsCoveredInsets) private var phoneBarsCoveredInsets
     /// The height of a row's line of text at the reader's text size: at the largest sizes a fixed 48-point row cut the
     /// suggestion's name off at its top and bottom on a phone (checked 2026-12-02). The iPad and the Mac keep the fixed row.
@@ -33,6 +33,7 @@ struct CompletionPopupOverlay: View {
                     let isPhone = SettingsDevice.current == .phone
                     let placement = CompletionPopupPlacement(caret: model.caretRect, paneSize: geometry.size, itemCount: model.items.count,
                                                              fillsWidth: isPhone, topInset: phoneBarsCoveredInsets.top,
+                                                             bottomInset: phoneBarsCoveredInsets.bottom,
                                                              rowHeight: isPhone ? CompletionPopupPlacement.rowHeight(lineHeight: scaledLineHeight)
                                                                                 : CompletionPopupPlacement.deviceRowHeight)
                     CompletionPopup(model: model, width: placement.frame.width, height: placement.frame.height)
@@ -82,13 +83,15 @@ struct CompletionPopupPlacement: Equatable {
     ///   rather than a fixed width beside the cursor.
     /// - Parameter topInset: The height the phone's navigation bar covers over a note that runs under it
     ///   (`PhoneDocumentUnderBars`): the list never opens up under the bar.
+    /// - Parameter bottomInset: The height the keyboard covers over it: the list never opens down behind the keyboard.
     /// - Parameter rowHeight: A row's height, larger than `rowHeight` at the larger text sizes. The list is never shorter
     ///   than one row, and may grow past its usual largest height to show two.
-    init(caret: CGRect, paneSize: CGSize, itemCount: Int, fillsWidth: Bool = false, topInset: CGFloat = 0, rowHeight: CGFloat = Self.rowHeight) {
+    init(caret: CGRect, paneSize: CGSize, itemCount: Int, fillsWidth: Bool = false, topInset: CGFloat = 0, bottomInset: CGFloat = 0,
+         rowHeight: CGFloat = Self.rowHeight) {
         let width = fillsWidth ? max(paneSize.width - 2 * Self.margin, Self.rowHeight) : CompletionPopup.width
         let largestHeight = max(CompletionPopup.maximumHeight, 2 * rowHeight + Self.padding)
         let wholeHeight = min(largestHeight, CGFloat(itemCount) * rowHeight + Self.padding)
-        let roomBelow = paneSize.height - Self.margin - (caret.maxY + Self.gapToCaret)
+        let roomBelow = paneSize.height - bottomInset - Self.margin - (caret.maxY + Self.gapToCaret)
         let roomAbove = caret.minY - Self.gapToCaret - Self.margin - topInset
         let x = fillsWidth ? Self.margin : min(max(caret.minX - 12, Self.margin), max(paneSize.width - width - Self.margin, Self.margin))
         let height: CGFloat

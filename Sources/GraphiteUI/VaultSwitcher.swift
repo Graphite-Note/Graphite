@@ -267,7 +267,7 @@ private struct KnownVaultRow: View {
                 Image(systemName: isOpen ? "folder.fill" : "folder").font(.title2).foregroundStyle(.tint).frame(width: 32)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(vault.name).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
-                    Text(details).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1).truncationMode(.middle)
+                    details.font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if isOpen { Text("Open").font(.caption.weight(.semibold)).foregroundStyle(GraphiteChrome.explanatoryText) }
@@ -286,8 +286,22 @@ private struct KnownVaultRow: View {
         }
     }
 
-    private var details: String {
-        isOpen ? location : "\(location) · opened \(vault.lastOpenedDate.formatted(.relative(presentation: .named)))"
+    /// Where the folder is and when it was last opened, on one line where both fit, else one under the other: cut in the
+    /// middle, a line of both lost the end of the place and the start of "opened". Only a place too long for a line of its
+    /// own is cut, between its ends, which tell folders apart.
+    @ViewBuilder private var details: some View {
+        if isOpen {
+            Text(location).truncationMode(.middle)
+        } else {
+            let lastOpened = vault.lastOpenedDate.formatted(.relative(presentation: .named))
+            ViewThatFits(in: .horizontal) {
+                Text("\(location) · opened \(lastOpened)")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(location).truncationMode(.middle)
+                    Text("Opened \(lastOpened)")
+                }
+            }
+        }
     }
 }
 

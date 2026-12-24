@@ -7,8 +7,8 @@
  *              and brings it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -50,15 +50,16 @@ extension MarkdownTextView: PhoneBottomBarFollowing {
         if topInsetChanges { didChangeBarsInsets?() }
     }
 
-    /// The covered bottom becomes the content inset only while the view reaches the window's bottom edge, under the
-    /// bottom bar: with the keyboard up SwiftUI ends the view above the keyboard, and the covered height it reports
-    /// then is the keyboard's, which the view's frame already leaves out. Called as the view's frame changes.
+    /// The covered bottom, the bottom bar's or the keyboard's, becomes the content inset while the view reaches the
+    /// window's bottom edge under it; a view that ends above them leaves it out already. Called as the view's frame changes.
     func updatePhoneBarsBottomInset() {
         let reachesBottom = window.map { window in convert(bounds, to: window).maxY >= window.bounds.maxY - 0.5 } ?? false
         let bottom = PhoneDocumentUnderBars.contentBottomInset(covered: phoneBars.covered.bottom, reachesWindowBottom: reachesBottom)
-        if contentInset.bottom != bottom {
+        let previousBottom = contentInset.bottom
+        if previousBottom != bottom {
             contentInset.bottom = bottom
             didChangeBarsInsets?()
+            keyboardRoomDidChange(from: previousBottom)
         }
         let indicatorBottom = PhoneDocumentUnderBars.indicatorBottomInset(covered: bottom, homeIndicator: window?.safeAreaInsets.bottom ?? 0,
                                                                           isBottomBarHiddenByScroll: phoneBars.isBottomBarHiddenByScroll)

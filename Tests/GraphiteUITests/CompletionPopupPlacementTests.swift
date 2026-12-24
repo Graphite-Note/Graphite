@@ -6,8 +6,8 @@
  *              line being typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -85,6 +85,16 @@ final class CompletionPopupPlacementTests: XCTestCase {
         let nearTopLine = CGRect(x: 20, y: 150, width: 2, height: 22)
         let nearTop = CompletionPopupPlacement(caret: nearTopLine, paneSize: pane, itemCount: 4, fillsWidth: true, topInset: 101)
         XCTAssertFalse(nearTop.opensAbove)
+    }
+
+    /// The phone's note runs under the keyboard too: a list that would open down behind it opens above the line.
+    func testTheListNeverOpensBehindTheKeyboard() {
+        let pane = CGSize(width: 390, height: 800)
+        let line = CGRect(x: 20, y: 400, width: 2, height: 22)
+        XCTAssertFalse(CompletionPopupPlacement(caret: line, paneSize: pane, itemCount: 4, fillsWidth: true, topInset: 101).opensAbove)
+        let aboveKeyboard = CompletionPopupPlacement(caret: line, paneSize: pane, itemCount: 4, fillsWidth: true, topInset: 101, bottomInset: 336)
+        XCTAssertTrue(aboveKeyboard.opensAbove)
+        XCTAssertLessThan(aboveKeyboard.frame.maxY, line.minY)
     }
 
     /// At the largest text sizes a phone's rows are taller: one suggestion gets a whole row, and two rows still fit where

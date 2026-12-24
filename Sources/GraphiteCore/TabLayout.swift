@@ -6,8 +6,8 @@
  *              moving them changes the layout.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 15/12/2026
+ * Version: 0.12
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -176,22 +176,26 @@ public struct TabLayout: Equatable, Sendable {
     /// history in place of a fresh one: the phone's Home closes the file it leaves for the file
     /// list with an empty tab in its place that goes on with the closed tab's history (HUNT-401),
     /// so the next file opened there is added after the closed one and Back from it goes to it.
+    /// With `becomesActive` false the active tab stays in front, for a file that is loaded into the new
+    /// tab first: an empty tab in front would show between the two files.
     @discardableResult
-    public mutating func addTab(inGroup groupID: UUID? = nil, showing path: VaultPath? = nil, continuedHistory: NavigationHistory? = nil) -> UUID {
+    public mutating func addTab(inGroup groupID: UUID? = nil, showing path: VaultPath? = nil, continuedHistory: NavigationHistory? = nil,
+                                becomesActive: Bool = true) -> UUID {
         let groupIndex = groups.firstIndex { group in group.id == (groupID ?? focusedGroupID) } ?? 0
         var tab = WorkspaceTab(path: path)
         if let continuedHistory { tab.history = continuedHistory }
         groups[groupIndex].tabs.insert(tab, at: groups[groupIndex].activeTabIndex + 1)
+        guard becomesActive else { return tab.id }
         groups[groupIndex].activeTabID = tab.id
         focusedGroupID = groups[groupIndex].id
         return tab.id
     }
 
     /// The tab a file opened "here" goes into: the active tab, or a new tab beside it when
-    /// the active tab is pinned to a file or shows a core plugin's view.
-    public mutating func tabForOpeningHere() -> UUID {
+    /// the active tab is pinned to a file or shows a core plugin's view. `becomesActive` as in `addTab`.
+    public mutating func tabForOpeningHere(becomesActive: Bool = true) -> UUID {
         let tab = activeTab
-        return tab.takesFilesOpenedHere ? tab.id : addTab()
+        return tab.takesFilesOpenedHere ? tab.id : addTab(becomesActive: becomesActive)
     }
 
     /// The tab a file opened from `keptTabID` goes into while that tab keeps what it shows,

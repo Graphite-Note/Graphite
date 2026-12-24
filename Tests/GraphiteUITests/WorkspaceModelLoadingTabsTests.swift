@@ -1,3 +1,15 @@
+/**
+ * File: WorkspaceModelLoadingTabsTests.swift
+ * ------------------------------------------
+ * Layer: Tests
+ * Description: Loading a file into a tab: the latest request wins, what the tab showed is saved first, a new tab comes to the front
+ *              with its file, and a failure shows where the person looks.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 22/12/2026
+ */
+
 import XCTest
 import PDFKit
 import GraphiteCore
@@ -31,6 +43,69 @@ final class WorkspaceModelLoadingTabsTests: XCTestCase {
         XCTAssertEqual(workspace.document(for: tabID).loadedPath?.rawValue, "Second.md")
         XCTAssertEqual(workspace.layout.tab(withID: tabID)?.path?.rawValue, "Second.md")
         XCTAssertFalse(workspace.document(for: tabID).isOpening)
+    }
+
+    /// Open in New Tab went to an empty tab first: the note slid away, "No file is open" and the file list showed, and
+    /// then the new note slid in.
+    func testAFileOpenedInANewTabComesToTheFrontOnlyOnceItIsThere() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Here.md": "Here.", "Linked.md": "Linked."])
+        let shownTabID = try await testBed.open("Here.md", in: workspace)
+        let linkedPath = try VaultPath("Linked.md")
+
+        // Up to its first wait now, so the tabs are read while the file loads.
+        let opening = Task.immediate { @MainActor in await workspace.open(linkedPath, placement: .newTab) }
+        XCTAssertEqual(workspace.selection?.rawValue, "Here.md", "The note in front stays there meanwhile.")
+        XCTAssertEqual(workspace.layout.activeTab.id, shownTabID)
+        let openedTabID = await opening.value
+
+        XCTAssertEqual(workspace.selection, linkedPath)
+        XCTAssertEqual(workspace.layout.activeTab.id, openedTabID)
+        XCTAssertEqual(workspace.layout.tab(withID: shownTabID)?.path?.rawValue, "Here.md")
+        XCTAssertNil(workspace.documentsOnTheirWay.tabFilledBehindTheFront)
+    }
+
+    /// Beside a pinned tab the first file came forward, and the one tapped after it stayed behind.
+    func testOfTwoFilesOpenedBesideAPinnedTabTheOneAskedForLastIsInFront() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Pinned.md": "Pinned.", "First.md": "First.", "Second.md": "Second."])
+        let pinnedTabID = try await testBed.open("Pinned.md", in: workspace)
+        workspace.layout.setPinned(true, tabID: pinnedTabID)
+        let firstPath = try VaultPath("First.md"), secondPath = try VaultPath("Second.md")
+
+        // Each runs up to its first wait, so the second is asked for while the first loads, whichever arrives first.
+        let first = Task.immediate { @MainActor in await workspace.open(firstPath) }
+        let second = Task.immediate { @MainActor in await workspace.open(secondPath) }
+        XCTAssertEqual(workspace.layout.activeTab.id, pinnedTabID)
+        _ = await first.value
+        _ = await second.value
+
+        XCTAssertEqual(workspace.selection, secondPath)
+        XCTAssertEqual(workspace.layout.allTabs.compactMap { tab in tab.path?.rawValue }.sorted(), ["First.md", "Pinned.md", "Second.md"])
+        XCTAssertNil(workspace.documentsOnTheirWay.tabFilledBehindTheFront)
+    }
+
+    func testATabChosenWhileAFileLoadsBehindStaysInFront() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Here.md": "Here.", "Chosen.md": "Chosen.", "Linked.md": "Linked."])
+        let hereTabID = try await testBed.open("Here.md", in: workspace)
+        let chosenTabID = await workspace.open(try VaultPath("Chosen.md"), placement: .newTab)
+        workspace.activateTab(hereTabID)
+        let linkedPath = try VaultPath("Linked.md")
+
+        let opening = Task.immediate { @MainActor in await workspace.open(linkedPath, placement: .newTab) }
+        workspace.activateTab(try XCTUnwrap(chosenTabID))
+        _ = await opening.value
+
+        XCTAssertEqual(workspace.layout.activeTab.id, chosenTabID)
+        XCTAssertNotNil(workspace.layout.tabID(showing: linkedPath), "The file is in its own tab behind it.")
+    }
+
+    func testAFileThatCannotOpenInANewTabLeavesTheNoteInFront() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Here.md": "Here."])
+        try await testBed.open("Here.md", in: workspace)
+
+        _ = await workspace.open(try VaultPath("Missing.md"), placement: .newTab)
+
+        XCTAssertEqual(workspace.selection?.rawValue, "Here.md")
+        XCTAssertNil(workspace.documentsOnTheirWay.tabFilledBehindTheFront)
     }
 
     func testTheNoteATabShowedIsSavedWithAllItsChangesBeforeTheNewFileReplacesIt() async throws {
