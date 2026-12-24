@@ -226,7 +226,7 @@ enum NotePDFBlocks {
 
     /// Reads a file off the main thread.
     private static func readFile(at location: URL) async throws -> Data {
-        try await Task.detached(priority: .userInitiated) { try Data(contentsOf: location, options: .mappedIfSafe) }.value
+        try await Task.detached(priority: .userInitiated) { try SteadyFileBytes.read(location) }.value
     }
 
     /// The blocks with every callout open and without its fold button, as Obsidian prints a

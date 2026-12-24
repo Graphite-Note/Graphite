@@ -6,8 +6,8 @@
  *              open panel on the page in view, and Sticker…, which places a sticker of the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -19,7 +19,6 @@ import GraphiteCore
 /// dropped onto a page from the Finder, Photos, Mail or Safari with any tool.
 struct PDFMarkupPictureOptions: View {
     let toolbar: PDFMarkupToolbar
-    @State private var isChoosingFile = false
     @State private var isChoosingSticker = false
     @Environment(\.stickers) private var stickers
 
@@ -27,13 +26,14 @@ struct PDFMarkupPictureOptions: View {
     private static let stickerGridSize = CGSize(width: 420, height: 320)
 
     var body: some View {
-        Button { isChoosingFile = true } label: {
+        Button { toolbar.isChoosingPicture = true } label: {
             Label("Add Image…", systemImage: "photo.badge.plus").labelStyle(.titleAndIcon)
         }
         .buttonStyle(.borderless)
         .fixedSize()
         .help("Add an image to the page in view, or drop one onto a page")
-        .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.image]) { chosenFile in
+        .fileImporter(isPresented: Binding(get: { toolbar.isChoosingPicture }, set: { isShown in toolbar.isChoosingPicture = isShown }),
+                       allowedContentTypes: [.image]) { chosenFile in
             guard case .success(let location) = chosenFile else { return }
             toolbar.addPicture(fromFileAt: location)
         }

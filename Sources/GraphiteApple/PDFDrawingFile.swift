@@ -5,8 +5,8 @@
  * Description: Vector drawings as one-page PDF files, with the editing data in the document's metadata.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -77,7 +77,7 @@ public enum PDFDrawingFile {
         }
         // Mapped rather than copied, and read only if a stream must be inflated from it.
         // A file that cannot be read is not an editable drawing.
-        return readMetadata(from: document, file: PDFFileBytes(byteCount: fileSize, readBytes: { try? Data(contentsOf: location, options: .mappedIfSafe) }))
+        return readMetadata(from: document, file: PDFFileBytes(byteCount: fileSize, readBytes: { try? SteadyFileBytes.read(location) }))
     }
 
     private static func readMetadata(from document: CGPDFDocument, file: PDFFileBytes) -> DrawingMetadataReading {

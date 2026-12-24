@@ -6,8 +6,8 @@
  *              PDF made of it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -15,6 +15,7 @@ import CoreGraphics
 import Observation
 import UniformTypeIdentifiers
 import GraphiteApple
+import GraphiteCore
 
 /// Why a chosen file cannot become a paper template.
 enum MyTemplateDraftError: Error, Equatable {
@@ -105,7 +106,7 @@ final class MyTemplateDraft: Identifiable {
             let fileSize = (try? location.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil // An unknown size is not read.
             guard let fileSize else { throw MyTemplateDraftError.unreadable }
             guard fileSize <= maximumSourceBytes else { throw MyTemplateDraftError.tooLarge }
-            let data = try? Data(contentsOf: location, options: .mappedIfSafe) // Any failure reads as unreadable.
+            let data = try? SteadyFileBytes.read(location) // Any failure reads as unreadable.
             guard let data else { throw MyTemplateDraftError.unreadable }
             return data
         }.value

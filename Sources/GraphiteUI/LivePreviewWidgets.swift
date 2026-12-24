@@ -6,7 +6,7 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.68
+ * Version: 0.69
  * Date: 24/12/2026
  */
 
@@ -29,6 +29,9 @@ struct LivePreviewEnvironment {
     var theme: NoteThemeStyle?
     /// The colors of code blocks inside rendered blocks, such as a callout's.
     var codeColorTheme = CodeColorTheme.obsidian
+    /// What the formulas before the block define. In the note being edited a formula of nothing but definitions shows its
+    /// source, where it can be found again.
+    var formulaDefinitions = FormulaDefinitionReading(showsDefinitions: true)
     let colorsEnabled: Bool
     let paletteHexByName: [String: String]
     /// Changes when files change that cannot be told by name, such as a drawing saved; every embed looks its file up again.
@@ -97,9 +100,11 @@ struct LivePreviewEnvironment {
     /// What the blocks of the note at `path`, embedded in this one, are drawn with. Its links are written for where it is:
     /// `![](images/plan.png)` is the picture beside it, and `[[#Heading]]` is a heading of it, not of the note around it.
     /// Its bases are about it as well.
-    func environment(ofNoteEmbeddedAt path: VaultPath) -> LivePreviewEnvironment {
-        guard let links = linksOfNote?(path) else { return self }
+    /// Its formulas know its own definitions, `formulaDefinitions`, and none of this note's.
+    func environment(ofNoteEmbeddedAt path: VaultPath, formulaDefinitions: FormulaDefinitionReading = FormulaDefinitionReading()) -> LivePreviewEnvironment {
         var embeddedNoteEnvironment = self
+        embeddedNoteEnvironment.formulaDefinitions = formulaDefinitions
+        guard let links = linksOfNote?(path) else { return embeddedNoteEnvironment }
         embeddedNoteEnvironment.notePath = path
         embeddedNoteEnvironment.baseContext = baseContext?.context(ofNoteEmbeddedAt: path)
         embeddedNoteEnvironment.resolve = links.resolve
@@ -486,7 +491,8 @@ struct RenderedMarkdownBlock: View {
     /// a preparation made for other text is stale and is not shown.
     private var textKey: TextKey {
         TextKey(markdown: markdown, colorsEnabled: environment.colorsEnabled, usesStrictLineBreaks: environment.usesStrictLineBreaks,
-                paletteHexByName: environment.paletteHexByName, placeKey: place?.key ?? "")
+                paletteHexByName: environment.paletteHexByName, placeKey: place?.key ?? "",
+                formulaDefinitions: environment.formulaDefinitions)
     }
 
     /// Compared by value, not by a hash of the text: two texts with equal hashes must not
@@ -497,6 +503,7 @@ struct RenderedMarkdownBlock: View {
         let usesStrictLineBreaks: Bool
         let paletteHexByName: [String: String]
         let placeKey: String
+        let formulaDefinitions: FormulaDefinitionReading
     }
 
     private struct SourceKey: Equatable {
@@ -540,7 +547,8 @@ struct RenderedMarkdownBlock: View {
         let preparedMarkdown = prepared?.textKey == currentTextKey ? prepared?.markdown : nil
         ObsidianMarkdownText(markdown: preparedMarkdown ?? LivePreviewText.prepared(markdown, colorsEnabled: environment.colorsEnabled,
             paletteHexByName: environment.paletteHexByName,
-                                                                                      usesStrictLineBreaks: environment.usesStrictLineBreaks, place: place),
+                                                                                      usesStrictLineBreaks: environment.usesStrictLineBreaks, place: place,
+                                                                                      formulaDefinitions: environment.formulaDefinitions),
                              root: environment.root, textSize: environment.textSize, navigate: environment.follow,
                              // `follow` scrolls the note to a heading written as `#heading`,
                              // and a heading's anchor is its own anchor.
@@ -575,7 +583,7 @@ enum LivePreviewText {
         place: RenderedBlockPlace? = nil) async -> (markdown: String, hasUnresolvedEmbeds: Bool) {
         func prepared(_ text: String) -> String {
             Self.prepared(text, colorsEnabled: environment.colorsEnabled, paletteHexByName: environment.paletteHexByName,
-                          usesStrictLineBreaks: environment.usesStrictLineBreaks, place: place)
+                          usesStrictLineBreaks: environment.usesStrictLineBreaks, place: place, formulaDefinitions: environment.formulaDefinitions)
         }
         guard hasWikiEmbed(markdown) else { return (prepared(markdown), false) }
         var hasUnresolvedEmbeds = false
@@ -629,8 +637,11 @@ enum LivePreviewText {
     ///   - place: Where the text is in its note, which gives its footnote references their
     ///     numbers, its reference links their definitions, and its tasks a checkbox that
     ///     changes the note.
+    ///   - formulaDefinitions: What the formulas before the text define, which its own use.
     static func prepared(_ markdown: String, colorsEnabled: Bool, paletteHexByName: [String: String], usesStrictLineBreaks: Bool = true,
-                         place: RenderedBlockPlace? = nil) -> String {
+                         place: RenderedBlockPlace? = nil,
+                         formulaDefinitions: FormulaDefinitionReading = FormulaDefinitionReading(showsDefinitions: true)) -> String {
+        var formulaDefinitions = formulaDefinitions
         var text = markdown
         if let place {
             text = place.substitutingFootnoteReferences(in: text)
@@ -656,7 +667,8 @@ enum LivePreviewText {
         // The note's own private-use characters are escaped there as in reading view, so
         // they are not read as markers; `ObsidianMarkdownParser` restores them.
         return ReadingBlockText.readingText(text, colorsEnabled: colorsEnabled, paletteHexByName: paletteHexByName,
-                                            usesStrictLineBreaks: usesStrictLineBreaks, taskLocation: place.map { place in { lineIndex,
+                                            usesStrictLineBreaks: usesStrictLineBreaks,
+                                            formulaDefinitions: &formulaDefinitions, taskLocation: place.map { place in { lineIndex,
                                                 status in place.taskLocation(lineIndex: lineIndex, status: status) } })
     }
 }
@@ -697,7 +709,8 @@ struct LivePreviewEmbedView: View {
         case audio(URL, String)
         case pdf(VaultPath, URL, PDFEmbedOptions)
         /// An embedded note, or the section under one of its headings.
-        case note(VaultPath, heading: String?, blocks: [NotePreviewBlock])
+        /// Its formulas know what those above that heading define.
+        case note(VaultPath, heading: String?, blocks: [NotePreviewBlock], formulaDefinitions: FormulaDefinitionReading)
         /// An embedded note that has no block or heading named by the embed's subpath.
         case missingSection(VaultPath, subpath: String)
         case file(VaultPath)
@@ -705,7 +718,7 @@ struct LivePreviewEmbedView: View {
 
     /// An embedded note's content, read off the main thread.
     private enum EmbeddedNotePart: Sendable {
-        case blocks([NotePreviewBlock])
+        case blocks([NotePreviewBlock], formulaDefinitions: FormulaDefinitionReading)
         case missingSection
     }
 
@@ -744,14 +757,16 @@ struct LivePreviewEmbedView: View {
                     }
                 }, follow: { target in environment.follow(target, false) })
                     .environment(\.embeddedFileChanges, environment.embeddedFileChanges)
-            case .note(let path, let heading, let blocks):
+            case .note(let path, let heading, let blocks, let formulaDefinitions):
                 // Drawn like reading view's embedded notes: a link to the note, then its content.
                 VStack(alignment: .leading, spacing: 10) {
                     Button { environment.follow(WikiLinkResolver.markdownTarget(for: path, fragment: heading), false) } label: {
                         Label(path.stem + (heading.map { " > " + $0 } ?? ""), systemImage: "doc.text").font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.borderless)
-                    LivePreviewBlockStack(blocks: blocks, environment: environment.environment(ofNoteEmbeddedAt: path), allowsNoteEmbeds: false,
+                    LivePreviewBlockStack(blocks: blocks,
+                                          environment: environment.environment(ofNoteEmbeddedAt: path, formulaDefinitions: formulaDefinitions),
+                                          allowsNoteEmbeds: false,
                                           revealSource: revealSource)
                         // Another note's blocks are new views, which look their pictures up from that note.
                         .id(path)
@@ -869,7 +884,8 @@ struct LivePreviewEmbedView: View {
         if DocumentKind(path: path) == .markdown && allowsNoteEmbeds,
            let part = await Task.detached(priority: .userInitiated, operation: { Self.embeddedNotePart(at: location, subpath: subpath) }).value {
             switch part {
-            case .blocks(let blocks): resolution = .note(path, heading: subpath, blocks: blocks)
+            case .blocks(let blocks, let formulaDefinitions):
+                resolution = .note(path, heading: subpath, blocks: blocks, formulaDefinitions: formulaDefinitions)
             case .missingSection: resolution = .missingSection(path, subpath: subpath ?? "")
             }
             return
@@ -882,8 +898,9 @@ struct LivePreviewEmbedView: View {
     nonisolated private static func embeddedNotePart(at location: URL, subpath: String?) -> EmbeddedNotePart? {
         guard let snapshot = try? AtomicFileWriter().read(location, maximumBytes: NotePreviewDocument.maximumEmbeddedNoteBytes),
               let source = String(data: snapshot.data, encoding: .utf8), let body = try? MarkdownSemantics.parse(source).body else { return nil }
-        guard let part = NoteBlocks.embeddedPart(of: body, subpath: subpath) else { return .missingSection }
-        return .blocks(NotePreviewDocument.blocks(from: part))
+        guard let part = NoteBlocks.locatedEmbeddedPart(of: body, subpath: subpath) else { return .missingSection }
+        let macros = NoteFormulaDefinitions(noteText: body as NSString).macros(before: part.location)
+        return .blocks(NotePreviewDocument.blocks(from: part.text), formulaDefinitions: FormulaDefinitionReading(macros: macros))
     }
 }
 

@@ -6,7 +6,7 @@
  *              a new slide at each thematic break at the top level of the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -19,6 +19,8 @@ public struct NoteSlide: Equatable, Sendable {
     /// The slide's text as it is built for reading: the note's text in `noteRange`, then the note's link
     /// reference definitions the slide uses and does not define, so a `[text][label]` link works on any slide.
     public let markdown: String
+    /// What the formulas of the note before the slide define, which the slide's formulas use.
+    package let formulaMacros: LaTeXMacros
 }
 
 /// Splits a note into slides as Obsidian's Slides core plugin does (Obsidian 1.15.1, `slides:start`): it walks
@@ -34,6 +36,7 @@ public enum NoteSlides {
         let text = note as NSString
         let bodyStart = FrontmatterLocator.length(in: text)
         let definitions = ReferenceLinkDefinitions.definitions(in: text.substring(from: bodyStart))
+        let formulaDefinitions = NoteFormulaDefinitions(noteText: text)
         var slides: [NoteSlide] = []
         var slideStart = bodyStart
         for separator in separatorRanges(in: text) + [NSRange(location: text.length, length: 0)] {
@@ -42,7 +45,8 @@ public enum NoteSlides {
             let slideText = text.substring(with: slideRange)
             guard hasSomethingToDraw(slideText) else { continue }
             slides.append(NoteSlide(noteRange: slideRange,
-                                    markdown: ReferenceLinkDefinitions.appendingDefinitions(definitions, neededBy: slideText)))
+                                    markdown: ReferenceLinkDefinitions.appendingDefinitions(definitions, neededBy: slideText),
+                                    formulaMacros: formulaDefinitions.macros(before: slideRange.location)))
         }
         return slides
     }
@@ -66,6 +70,8 @@ public enum NoteSlides {
             drawsSomething = !line.allSatisfy(\.isWhitespace) && !ReferenceLinkDefinitions.isDefinition(line)
             stop = drawsSomething
         }
-        return drawsSomething
+        // Formulas of nothing but definitions draw nothing (`FormulaDefinitionReading`), as a note keeps them at its start.
+        guard drawsSomething, LaTeXMacroExpansion.definesMacros(in: slideText) else { return drawsSomething }
+        return !ObsidianInlineMarkup.preparedForReading(slideText, colorsEnabled: false, paletteHexByName: [:]).allSatisfy(\.isWhitespace)
     }
 }

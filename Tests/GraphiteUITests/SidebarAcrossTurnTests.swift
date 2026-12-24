@@ -6,7 +6,7 @@
  *              documents keep the window's width (HUNT-311, HUNT-317). In Library mode no turn opens the sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 24/12/2026
  */
 
@@ -73,6 +73,12 @@ final class SidebarAcrossTurnTests: XCTestCase {
                                                           presentation: .library).shown, .detailOnly)
         XCTAssertEqual(GraphiteRootView.sidebarVisibility(afterTurningUpright: false, from: .all, keptSideways: nil, presentation: .library).shown,
                        .all, "A sidebar a search opened over the library upright stays open sideways")
+    }
+
+    func testAWindowIsBuiltWithoutTheSidebarInLibraryModeOnly() {
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(beforeFirstShapeIn: .library), .detailOnly,
+                       "The library's window has no sidebar to show for a moment before its shape is known (HUNT-1254)")
+        XCTAssertEqual(GraphiteRootView.sidebarVisibility(beforeFirstShapeIn: .list), .automatic)
     }
 
     /// iPhone Duo's inner display with no vault open: the welcome screen alone, and the file list once a vault opens.

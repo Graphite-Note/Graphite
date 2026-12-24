@@ -56,6 +56,18 @@ final class CoreBasesDefinitionQueryFixTests: XCTestCase {
                       "libyaml also breaks lines at LINE SEPARATOR.")
     }
 
+    /// Many names given once and repeated build no deep tree and are read; a long chain is refused before it is composed.
+    func testOnlyAnchorsThatCanChainTooDeeplyAreRefused() {
+        let people = ((0..<100).map { number in "person\(number): &p\(number) Name \(number)" } + (0..<100).map { number in "again\(number): *p\(number)" }).joined(separator: "\n")
+        XCTAssertFalse(YAMLAliasExpansion.mayChainTooDeeply(people))
+        XCTAssertEqual(BaseFrontmatter.entries(fromYAML: people)?.count, 200)
+        let words = (0..<400).map { number in "word\(number): a &noun or &verb" }.joined(separator: "\n")
+        XCTAssertFalse(YAMLAliasExpansion.mayChainTooDeeply(words), "No alias, no chain.")
+        XCTAssertTrue(YAMLAliasExpansion.mayChainTooDeeply(aliasChain))
+        let indentedChain = "a0: &a0 x\n" + (1...30).map { level in "a\(level): &a\(level)\n" + String(repeating: " ", count: 40) + "- *a\(level - 1)" }.joined(separator: "\n")
+        XCTAssertTrue(YAMLAliasExpansion.mayChainTooDeeply(indentedChain), "Each link may nest as deep as its line is indented.")
+    }
+
     func testExpandingAliasesAreRefusedInFrontmatter() {
         let started = Date()
         XCTAssertNil(BaseFrontmatter.entries(fromYAML: billionLaughs))

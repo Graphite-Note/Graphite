@@ -253,6 +253,7 @@ struct GraphitePDFView: NSViewRepresentable {
             markupInteraction.input = input
             markupInteraction.linkActions = linkActions
             markupInteraction.stickers = context.environment.stickers
+            markupInteraction.savedSignatures = context.environment.pdfSignatureStore
             (view as? GraphiteMacPDFView)?.pictureDrops?.sectionLinks = linkActions?.sectionLinks
             context.coordinator.linkClicks?.sectionLinks = linkActions?.sectionLinks
             if markupInteraction.toolbar !== context.environment.pdfMarkupToolbar { markupInteraction.toolbar = context.environment.pdfMarkupToolbar }

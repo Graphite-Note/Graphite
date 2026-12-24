@@ -7,8 +7,8 @@
  *              and deletes it, each one step with the Mac's names; the saved file keeps standard /Square and /Line.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -100,6 +100,12 @@ final class PDFShapeEditingHostedTests: XCTestCase {
         add(attachment)
     }
 
+    /// The controllers presented over the window's own, for a failure's message.
+    private func presentedChain(from window: UIWindow?) -> String {
+        sequence(first: window?.rootViewController, next: { controller in controller?.presentedViewController }).prefix { controller in controller != nil }
+            .map { controller in "\(type(of: controller!)), being presented: \(controller!.isBeingPresented)" }.joined(separator: " > ")
+    }
+
     /// Ends the event, so the next change is a step of its own, as each tap of a menu is.
     private func endEvent(of session: PDFSession) {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
@@ -184,12 +190,16 @@ final class PDFShapeEditingHostedTests: XCTestCase {
                         "So does Fill.")
 
         other.performWithSender(nil, target: nil)
+        // Taken as it is presented: its contents come from a process of the system, which a simulator just started can fail to
+        // start in time, and the picker then closes by itself.
         var picker: UIColorPickerViewController?
-        try await waitUntil("the colour picker is shown") {
-            picker = pdfView.window?.rootViewController?.presentedViewController as? UIColorPickerViewController
-            return picker?.isBeingPresented == false
+        try await waitUntil("the colour picker is presented") {
+            var shown = pdfView.window?.rootViewController
+            while let presented = shown?.presentedViewController { shown = presented }
+            picker = shown as? UIColorPickerViewController
+            return picker != nil
         }
-        let shownPicker = try XCTUnwrap(picker)
+        let shownPicker = try XCTUnwrap(picker, "Over the PDF: \(presentedChain(from: pdfView.window))")
         XCTAssertEqual(shownPicker.title, "Border Color")
         let teal = UIColor(red: 0x1a / 255.0, green: 0x7f / 255.0, blue: 0x6b / 255.0, alpha: 1)
         shownPicker.delegate?.colorPickerViewController?(shownPicker, didSelect: teal, continuously: false)

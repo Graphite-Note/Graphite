@@ -5,8 +5,8 @@
  * Description: Text markup (highlight, underline, strike-out) as standard PDF annotations.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -162,7 +162,7 @@ public struct PDFMarkupColor: Hashable, Sendable, Identifiable {
 }
 
 /// What a reader shows of markup read from a file beyond its kind and lines: its exact
-/// color, its note (`/Contents`) and its author (`/T`).
+/// color, its note (`/Contents`), its author (`/T`), its dates and its subject.
 public struct PDFMarkupDetails: Sendable, Equatable {
     /// Components in device RGB, which PDFKit writes to `/C` unchanged.
     public let red: Double
@@ -171,6 +171,14 @@ public struct PDFMarkupDetails: Sendable, Equatable {
     public let alpha: Double
     public let note: String?
     public let author: String?
+    /// When the mark was last changed and when it was made (`/M`, `/CreationDate`), and its subject (`/Subj`), which other
+    /// readers list beside the note. Read only of a mark about to be changed or removed.
+    public private(set) var modificationDate: Date?
+    public private(set) var writtenCreationDate: String?
+    public private(set) var subject: String?
+
+    static let creationDateKey = PDFAnnotationKey(rawValue: "/CreationDate")
+    static let subjectKey = PDFAnnotationKey(rawValue: "/Subj")
 
     public init(red: Double, green: Double, blue: Double, alpha: Double, note: String?, author: String?) {
         self.red = red; self.green = green; self.blue = blue; self.alpha = alpha
@@ -200,6 +208,23 @@ public struct PDFMarkupDetails: Sendable, Equatable {
     /// These details with another opacity.
     func withOpacity(_ opacity: Double) -> PDFMarkupDetails {
         PDFMarkupDetails(red: red, green: green, blue: blue, alpha: opacity, note: note, author: author)
+    }
+
+    /// These details with the dates and the subject of `annotation`.
+    func withDatesAndSubject(of annotation: PDFAnnotation) -> PDFMarkupDetails {
+        var details = self
+        details.modificationDate = annotation.modificationDate
+        details.writtenCreationDate = annotation.value(forAnnotationKey: Self.creationDateKey) as? String
+        details.subject = annotation.value(forAnnotationKey: Self.subjectKey) as? String
+        return details
+    }
+
+    /// Gives `annotation`, made again from these details, the dates and the subject the mark had. PDFKit writes the time of
+    /// the save for a mark without a date, and a text that starts with a slash as a name, which is no subject.
+    func writeDatesAndSubject(on annotation: PDFAnnotation) {
+        if let modificationDate { annotation.modificationDate = modificationDate }
+        if let writtenCreationDate { annotation.setValue(writtenCreationDate, forAnnotationKey: Self.creationDateKey) }
+        if let subject, !subject.hasPrefix("/") { annotation.setValue(subject, forAnnotationKey: Self.subjectKey) }
     }
 
     /// The colour as Graphite's colours are kept, eight bits a component.
@@ -263,11 +288,12 @@ public struct PDFMarkup: Sendable, Equatable {
     }
 
     /// The mark as `init(annotation:)` reads it with its opacity too, which PDFKit does not tell of a mark read from a
-    /// file. It looks through the page's annotations in the file, so it is for a mark about to be changed or removed.
+    /// file, and its dates and subject, so that made again it is as it was. It looks through the page's annotations in the
+    /// file, so it is for a mark about to be changed or removed.
     public static func withOpacity(of annotation: PDFAnnotation) -> PDFMarkup? {
         guard let markup = PDFMarkup(annotation: annotation), let details = markup.originalDetails else { return nil }
         return PDFMarkup(name: markup.name, kind: markup.kind, color: markup.color, lineBounds: markup.lineBounds,
-                         originalDetails: details.withOpacity(PDFShapeOpacity.ofTextMark(annotation)))
+                         originalDetails: details.withOpacity(PDFShapeOpacity.ofTextMark(annotation)).withDatesAndSubject(of: annotation))
     }
 
     /// Gives a mark on a page another colour, as opaque as it was: PDFKit draws it again from the colour alone.
@@ -331,6 +357,7 @@ public struct PDFMarkup: Sendable, Equatable {
             annotation.color = originalDetails.platformColor
             annotation.contents = originalDetails.note
             PDFAnnotationAuthor.write(originalDetails.author, on: annotation)
+            originalDetails.writeDatesAndSubject(on: annotation)
         } else {
             annotation.color = color.platformColor
             PDFAnnotationAuthor.write(authorName, on: annotation)

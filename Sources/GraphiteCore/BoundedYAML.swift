@@ -5,8 +5,8 @@
  * Description: Loads a note's properties with bounded work, whatever their aliases expand to.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -30,7 +30,7 @@ enum BoundedYAML {
     /// The document as a tree, for what is read as it is written: as values, Yams reads YAML 1.1, where `No` is false, `0100`
     /// is 64, `12:30` is 750 and `2026-12-22` a point in time.
     static func loadedRoot(_ yaml: String) -> Node? {
-        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml), let root = try? composed(yaml),
+        guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.mayChainTooDeeply(yaml), let root = try? composed(yaml),
               !YAMLAliasExpansion.exceedsLimits(root, sourceByteCount: yaml.utf8.count),
               isWithinExpansionBudget(root, yamlByteCount: yaml.utf8.count), hasOnlyScalarKeys(root) else { return nil }
         return root

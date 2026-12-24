@@ -4,10 +4,11 @@
  * Layer: Core
  * Description: File revisions, and coordinated reads, whole-or-nothing writes and appends of the person's files, each
  *              write recorded on Graphite's own presenter so macOS's report of it is not taken for another app's change,
- *              and every new name written in Unicode's composed form (NFC).
+ *              and every new name written in Unicode's composed form (NFC); and the bytes of a large file another
+ *              program may write meanwhile.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
+ * Version: 0.16
  * Date: 24/12/2026
  */
 
@@ -39,6 +40,35 @@ public struct FileRevision: Codable, Equatable, Sendable {
             size += UInt64(partSize)
         }
         return Self(digest: hash.finalize().map { String(format: "%02x", $0) }.joined(), size: size)
+    }
+}
+
+/// Reads files Graphite does not own, such as those of the vault.
+///
+/// A mapped file takes memory only for the pages looked at, but it is the file itself: when another program shortens it
+/// where it stands, as LaTeX does with the PDF it writes, reading past the new end stops the app (`SIGBUS`, HUNT-1253).
+/// So a large file is mapped from a clone, which shares the file's blocks and never changes, and a small one is read.
+public enum SteadyFileBytes {
+    /// Up to this size a file is read as it is, which costs less than a clone.
+    private static let largestFileRead = 256 * 1_024
+
+    /// The bytes the file at `location` holds now.
+    public static func read(_ location: URL) throws -> Data {
+        try read(location, cloningInto: FileManager.default.temporaryDirectory)
+    }
+
+    static func read(_ location: URL, cloningInto folder: URL) throws -> Data {
+        if let size = try location.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= largestFileRead {
+            return try Data(contentsOf: location)
+        }
+        let clone = folder.appendingPathComponent("Reading-\(UUID().uuidString)", isDirectory: false)
+        guard clonefile(location.path, clone.path, 0) == 0 else {
+            // Another disk, or one without clones: mapped where the system calls that safe, as a copy could be gigabytes.
+            return try Data(contentsOf: location, options: .mappedIfSafe)
+        }
+        // The mapping keeps the clone's bytes once its name is gone, so nothing is left behind.
+        defer { try? FileManager.default.removeItem(at: clone) } // One that stays is in the temporary folder, which the system empties.
+        return try Data(contentsOf: clone, options: .alwaysMapped)
     }
 }
 

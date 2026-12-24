@@ -7,7 +7,7 @@
  *              and the block button put the writing panels in the keyboard's place.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 24/12/2026
  */
 
@@ -35,8 +35,8 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     let accent: UIColor
     /// What the note holds and where its selection is, read when the cursor moves.
     let readNote: () -> (text: NSString, selection: NSRange)
-    /// Whether the note has an undone change to redo.
-    let canRedo: () -> Bool
+    /// The history Undo and Redo go through; without one both are offered.
+    let history: () -> UndoManager?
     /// Shows a panel in the keyboard's place, or the keyboard again for nil (`MarkdownTextView.showKeyboardPanel`).
     let presentPanel: (UIView?) -> Void
     /// The Live Preview table whose cell editor has the keyboard, nil while the note's own text has it: the block
@@ -85,12 +85,12 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
 
     init(actions: EditorActions, accent: UIColor = .tintColor, feedback: KeyboardBarFeedback? = nil,
          readNote: @escaping () -> (text: NSString, selection: NSRange),
-         canRedo: @escaping () -> Bool = { true }, presentPanel: @escaping (UIView?) -> Void = { _ in },
+         history: @escaping () -> UndoManager? = { nil }, presentPanel: @escaping (UIView?) -> Void = { _ in },
          editedTableCell: @escaping () -> TableCellCommandTarget? = { nil }, run: @escaping (EditorCommand) -> Void) {
         self.actions = actions
         self.accent = accent
         self.editedTableCell = editedTableCell
-        self.canRedo = canRedo
+        self.history = history
         self.presentPanel = presentPanel
         self.feedback = feedback ?? .system
         self.readNote = readNote
@@ -214,7 +214,7 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
         state = newPanelState.selection
         panelState = newPanelState
         if selectionChanged { showState() }
-        updateRedo()
+        updateUndoAndRedo()
         panels?.update(newPanelState)
     }
 

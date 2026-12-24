@@ -8,8 +8,8 @@
  *              saves a picture as a sticker.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -34,15 +34,14 @@ final class MacPDFPictureTool: NSObject {
     private var isObservingSelection = false
     /// The vault's stickers, for Save as Sticker…; nil where no vault is open.
     var stickers: StickerCollection?
+    /// The pane's markup row, whose open panel a picture placed with Return is chosen in.
+    weak var toolbar: PDFMarkupToolbar?
 
     /// How near a corner a press must be to take it, in points of the screen.
     private static let reachPoints: CGFloat = 6
     private static let handleSidePoints: CGFloat = 7
     /// The narrowest side a picture can be made by its corners, in points of the page.
     static let narrowestSidePoints: CGFloat = 12
-    /// How far an arrow key moves a picture, and with Shift, in points of the page.
-    static let nudgePoints: CGFloat = 1
-    static let largeNudgePoints: CGFloat = 10
 
     init(session: PDFSession, view: PDFView, surface: NSView) {
         self.session = session
@@ -138,18 +137,13 @@ final class MacPDFPictureTool: NSObject {
 
     // MARK: Keys and menu
 
-    /// Delete removes the selected picture, Escape ends arranging it, and the arrow keys move
-    /// it a point the way they point on screen (ten with Shift).
+    /// Delete removes the selected picture and Escape ends arranging it. Tab, Return and the arrow keys are every object
+    /// tool's alike (`MacPDFObjectKeyboard`).
     func handleKeyDown(_ event: NSEvent) -> Bool {
-        guard let selected, let key = event.charactersIgnoringModifiers?.unicodeScalars.first else { return false }
-        let step = event.modifierFlags.contains(.shift) ? Self.largeNudgePoints : Self.nudgePoints
+        guard selected != nil, let key = event.charactersIgnoringModifiers?.unicodeScalars.first else { return false }
         switch Int(key.value) {
         case NSBackspaceCharacter, NSDeleteCharacter, NSDeleteFunctionKey: deleteSelection()
         case Self.escapeCharacter: session?.selectedPicture = nil
-        case NSLeftArrowFunctionKey: nudge(selected, rightward: -step, downward: 0)
-        case NSRightArrowFunctionKey: nudge(selected, rightward: step, downward: 0)
-        case NSUpArrowFunctionKey: nudge(selected, rightward: 0, downward: -step)
-        case NSDownArrowFunctionKey: nudge(selected, rightward: 0, downward: step)
         default: return false
         }
         surface?.needsDisplay = true
@@ -216,15 +210,10 @@ final class MacPDFPictureTool: NSObject {
         surface?.needsDisplay = true
     }
 
-    private func nudge(_ selected: (selection: PDFPictureSelection, page: PDFPage, picture: PDFPicture), rightward: CGFloat, downward: CGFloat) {
-        let offset = PDFShownPage.pageVector(rightward: rightward, downward: downward, quarterTurnsClockwise: ((selected.page.rotation / 90) % 4 + 4) % 4)
-        moveSelection(to: PictureFrameEditing.moved(selected.picture.bounds, by: offset))
-    }
-
     /// Moves or resizes the selected picture, one step of the history (`PDFSession.movePicture`).
-    private func moveSelection(to frame: CGRect) {
+    private func moveSelection(to frame: CGRect, joining run: PDFHistoryStepRun? = nil) {
         guard let session, let selected, frame != selected.picture.bounds else { return }
-        do { try session.movePicture(selected.selection, to: frame) } catch { session.reportFailedChange(error) }
+        do { try session.movePicture(selected.selection, to: frame, joining: run) } catch { session.reportFailedChange(error) }
         surface?.needsDisplay = true
     }
 
@@ -297,6 +286,30 @@ final class MacPDFPictureTool: NSObject {
             handle.stroke()
         }
     }
+}
+
+extension MacPDFPictureTool: MacPDFObjectTool {
+    var chosenObject: MacPDFPageObject? {
+        guard let session, let selection = session.selectedPicture, let (annotation, page) = session.annotation(of: selection) else { return nil }
+        return MacPDFPageObject(kind: .picture, annotation: annotation, page: page)
+    }
+
+    func choose(_ object: MacPDFPageObject) {
+        guard let session, let name = object.annotation?.persistentName else { return }
+        session.selectedPicture = PDFPictureSelection(pictureName: name, page: session.historyPage(for: object.page))
+    }
+
+    func letGoOfChosenObject() { session?.selectedPicture = nil }
+
+    func moveChosenObject(by delta: CGVector, joining run: PDFHistoryStepRun) {
+        guard let selected else { return }
+        moveSelection(to: PictureFrameEditing.moved(selected.picture.bounds, by: delta), joining: run)
+    }
+
+    func deleteChosenObject() { deleteSelection() }
+
+    /// Opens the row's Add Image… panel: the picture chosen there is placed in the middle of the page in view and chosen.
+    func placeObjectInMiddleOfPage() { toolbar?.isChoosingPicture = true }
 }
 
 extension PDFView {

@@ -5,7 +5,7 @@
  * Description: A Markdown table read from its source, and the edits of its rows, columns and cells.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.12
  * Date: 24/12/2026
  */
 
@@ -21,8 +21,9 @@ import Foundation
 ///
 /// A `%%` comment is read as spaces, as the table drawn in Live Preview reads it, so the same
 /// indexes name the same cells: a pipe in one separates nothing, and its line break stays a
-/// line break. A comment in a cell is part of the cell's text, which the cell's editor holds;
-/// one outside the cells, past a row's outer pipes, is no cell's and stays where it is.
+/// line break. A comment in a cell is part of the cell's text, which the cell's editor holds, also
+/// beside the text at the edge of a row without a pipe there; one outside the cells, past a row's
+/// outer pipes, is no cell's and stays where it is.
 public struct MarkdownTable: Equatable, Sendable {
     public enum ColumnAlignment: Equatable, Sendable { case none, left, center, right }
 
@@ -405,111 +406,6 @@ public enum MarkdownTableEditing {
 
 // MARK: - Source layout
 
-/// The table syntax's UTF-16 units; internal so the edits in `MarkdownTableCopyingAndSorting.swift` read the same layout.
-enum MarkdownTableUnit {
-    static let pipe = UInt16(UInt8(ascii: "|"))
-    static let backslash = UInt16(UInt8(ascii: "\\"))
-    static let space = UInt16(UInt8(ascii: " "))
-    static let tab = UInt16(UInt8(ascii: "\t"))
-    static let lineFeed = UInt16(UInt8(ascii: "\n"))
-    static let carriageReturn = UInt16(UInt8(ascii: "\r"))
-
-    static func isSpace(_ unit: UInt16) -> Bool { unit == space || unit == tab }
-}
-
-/// A change to the source, in UTF-16 offsets of the source as it was before any change.
-struct MarkdownTableReplacement {
-    let range: Range<Int>
-    let units: [UInt16]
-}
-
-struct MarkdownTableCellLayout {
-    /// Everything between the pipes around the cell, spaces included.
-    let segmentRange: Range<Int>
-    /// The trimmed text. For an empty cell, an empty range where text typed into it goes:
-    /// after the first space when there is one, so `|   |` becomes `| text  |`.
-    let textRange: Range<Int>
-    /// Whether a pipe ends the cell, which the last cell of a line has only with a trailing pipe.
-    let isFollowedByPipe: Bool
-    /// Whether the text is `%%` comments alone. At a line's edge such a cell is one only between two pipes, as an
-    /// empty cell is.
-    let isOnlyComments: Bool
-
-    var isEmpty: Bool { textRange.isEmpty }
-}
-
-struct MarkdownTableLineLayout {
-    /// The line without its line break: indentation, text and trailing spaces.
-    let contentRange: Range<Int>
-    let endingRange: Range<Int>
-    /// The line without indentation and trailing spaces, outer pipes included.
-    let trimmedRange: Range<Int>
-    let hasLeadingPipe: Bool
-    let hasTrailingPipe: Bool
-    let cells: [MarkdownTableCellLayout]
-
-    /// Nil for a blank line, which ends a table.
-    /// - Parameters:
-    ///   - units: The source with its comments read as spaces, which says where the line's text and cells are.
-    ///   - written: The source as it is.
-    ///   - keepsCommentsInCells: Whether a cell's text reaches to a comment at its ends. A delimiter row's does
-    ///     not: its text is rewritten as a whole by a change of alignment, which leaves the comment.
-    static func make(units: [UInt16], written: [UInt16], keepsCommentsInCells: Bool = true,
-                     contentRange: Range<Int>, endingRange: Range<Int>) -> MarkdownTableLineLayout? {
-        var trimmedStart = contentRange.lowerBound
-        var trimmedEnd = contentRange.upperBound
-        while trimmedStart < trimmedEnd, MarkdownTableUnit.isSpace(units[trimmedStart]) { trimmedStart += 1 }
-        guard trimmedStart < trimmedEnd else { return nil }
-        while MarkdownTableUnit.isSpace(units[trimmedEnd - 1]) { trimmedEnd -= 1 }
-
-        func isSeparatingPipe(at location: Int) -> Bool {
-            units[location] == MarkdownTableUnit.pipe && !(location > trimmedStart && units[location - 1] == MarkdownTableUnit.backslash)
-        }
-        let hasLeadingPipe = units[trimmedStart] == MarkdownTableUnit.pipe
-        let cellsStart = hasLeadingPipe ? trimmedStart + 1 : trimmedStart
-        var cellsEnd = trimmedEnd
-        var hasTrailingPipe = false
-        if cellsEnd > cellsStart, isSeparatingPipe(at: cellsEnd - 1) {
-            hasTrailingPipe = true
-            cellsEnd -= 1
-        }
-
-        var cells: [MarkdownTableCellLayout] = []
-        var segmentStart = cellsStart
-        var location = cellsStart
-        while location <= cellsEnd {
-            if location == cellsEnd || isSeparatingPipe(at: location) {
-                let isLastCell = location == cellsEnd
-                cells.append(cellLayout(units: keepsCommentsInCells ? written : units, written: written, segmentRange: segmentStart..<location,
-                                        isFollowedByPipe: !isLastCell || hasTrailingPipe,
-                                        isBlankWithoutComments: units[segmentStart..<location].allSatisfy(MarkdownTableUnit.isSpace)))
-                segmentStart = location + 1
-            }
-            location += 1
-        }
-        return MarkdownTableLineLayout(
-            contentRange: contentRange, endingRange: endingRange, trimmedRange: trimmedStart..<trimmedEnd,
-            hasLeadingPipe: hasLeadingPipe, hasTrailingPipe: hasTrailingPipe, cells: cells)
-    }
-
-    private static func cellLayout(units: [UInt16], written: [UInt16], segmentRange: Range<Int>, isFollowedByPipe: Bool,
-                                   isBlankWithoutComments: Bool) -> MarkdownTableCellLayout {
-        var textStart = segmentRange.lowerBound
-        var textEnd = segmentRange.upperBound
-        while textStart < textEnd, MarkdownTableUnit.isSpace(units[textStart]) { textStart += 1 }
-        guard textStart < textEnd else {
-            // Never inside a comment that a delimiter cell starts with.
-            let startsWithSpace = !segmentRange.isEmpty && MarkdownTableUnit.isSpace(written[segmentRange.lowerBound])
-            let insertionPoint = startsWithSpace ? segmentRange.lowerBound + 1 : segmentRange.lowerBound
-            return MarkdownTableCellLayout(segmentRange: segmentRange, textRange: insertionPoint..<insertionPoint, isFollowedByPipe: isFollowedByPipe,
-                                           isOnlyComments: false)
-        }
-        while MarkdownTableUnit.isSpace(units[textEnd - 1]) { textEnd -= 1 }
-        return MarkdownTableCellLayout(segmentRange: segmentRange, textRange: textStart..<textEnd, isFollowedByPipe: isFollowedByPipe,
-                                       isOnlyComments: isBlankWithoutComments)
-    }
-}
-
 /// A table's source split into lines and cells, as UTF-16 units so every position is exact.
 struct MarkdownTableLayout {
     let units: [UInt16]
@@ -534,7 +430,32 @@ struct MarkdownTableLayout {
 
     init?(source: String) {
         let units = Array(source.utf16)
-        let structure = Self.unitsWithCommentsReadAsSpaces(units, of: source)
+        let commentRanges = ObsidianComments.commentRanges(in: source)
+        let structure = Self.unitsWithCommentsReadAsSpaces(units, commentRanges)
+        let commentsOverLines = Self.unitsWithCommentsReadAsSpaces(units, commentRanges.filter { commentRange in
+            units[commentRange.location..<NSMaxRange(commentRange)].contains(where: MarkdownTableUnit.isLineBreak)
+        })
+        let rawLines = Self.rawLines(of: units)
+        guard rawLines.count >= 2,
+              let header = MarkdownTableLineLayout.make(units: structure, written: units, commentsOverLines: commentsOverLines,
+                                                          contentRange: rawLines[0].content, endingRange: rawLines[0].ending),
+              let delimiter = MarkdownTableLineLayout.make(units: structure, written: units, commentsOverLines: commentsOverLines, keepsCommentsInCells: false,
+                                                           contentRange: rawLines[1].content, endingRange: rawLines[1].ending),
+              MarkdownTableSyntax.startsTable(trimmedHeaderUnits: structure[header.trimmedRange], trimmedDelimiterUnits: structure[delimiter.trimmedRange])
+        else { return nil }
+        var lines = [header, delimiter]
+        for rawLine in rawLines.dropFirst(2) {
+            guard let line = MarkdownTableLineLayout.make(units: structure, written: units, commentsOverLines: commentsOverLines, contentRange: rawLine.content,
+                                                          endingRange: rawLine.ending) else { break }
+            lines.append(line)
+        }
+        self.units = units
+        self.lines = lines
+        self.lineEnding = Array(units[header.endingRange])
+    }
+
+    /// The lines of `units`, each without its line break and with that line break's own range.
+    private static func rawLines(of units: [UInt16]) -> [(content: Range<Int>, ending: Range<Int>)] {
         var rawLines: [(content: Range<Int>, ending: Range<Int>)] = []
         var lineStart = 0
         while lineStart < units.count {
@@ -552,27 +473,13 @@ struct MarkdownTableLayout {
             rawLines.append((lineStart..<contentEnd, contentEnd..<endingEnd))
             lineStart = endingEnd
         }
-        guard rawLines.count >= 2,
-              let header = MarkdownTableLineLayout.make(units: structure, written: units, contentRange: rawLines[0].content, endingRange: rawLines[0].ending),
-              let delimiter = MarkdownTableLineLayout.make(units: structure, written: units, keepsCommentsInCells: false,
-                                                           contentRange: rawLines[1].content, endingRange: rawLines[1].ending),
-              MarkdownTableSyntax.startsTable(trimmedHeaderUnits: structure[header.trimmedRange], trimmedDelimiterUnits: structure[delimiter.trimmedRange])
-        else { return nil }
-        var lines = [header, delimiter]
-        for rawLine in rawLines.dropFirst(2) {
-            guard let line = MarkdownTableLineLayout.make(units: structure, written: units, contentRange: rawLine.content,
-                                                          endingRange: rawLine.ending) else { break }
-            lines.append(line)
-        }
-        self.units = units
-        self.lines = lines
-        self.lineEnding = Array(units[header.endingRange])
+        return rawLines
     }
 
-    /// `units` with each `%%` comment written over by spaces, its line breaks kept.
-    private static func unitsWithCommentsReadAsSpaces(_ units: [UInt16], of source: String) -> [UInt16] {
+    /// `units` with each of `commentRanges` written over by spaces, its line breaks kept.
+    private static func unitsWithCommentsReadAsSpaces(_ units: [UInt16], _ commentRanges: [NSRange]) -> [UInt16] {
         var structure = units
-        for commentRange in ObsidianComments.commentRanges(in: source) {
+        for commentRange in commentRanges {
             for location in commentRange.location..<NSMaxRange(commentRange)
             where units[location] != MarkdownTableUnit.lineFeed && units[location] != MarkdownTableUnit.carriageReturn {
                 structure[location] = MarkdownTableUnit.space

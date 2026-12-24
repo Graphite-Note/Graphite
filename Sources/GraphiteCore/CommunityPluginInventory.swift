@@ -6,8 +6,8 @@
  *              for.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -263,7 +263,7 @@ public actor CommunityPluginModuleScanner {
         let version = FileVersion(size: values.fileSize ?? 0, modified: values.contentModificationDate)
         if let scan = scans[location], scan.version == version { return scan.modules }
         guard isReadingCode, version.size <= VaultStore.maximumPluginScriptBytes,
-              let code = try? Data(contentsOf: location, options: .mappedIfSafe) else { return nil } // As above.
+              let code = try? SteadyFileBytes.read(location) else { return nil } // As above.
         let modules = findModules(String(decoding: code, as: UTF8.self))
         scans[location] = (version, modules)
         return modules

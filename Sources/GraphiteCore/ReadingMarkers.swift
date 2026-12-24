@@ -5,8 +5,8 @@
  * Description: The private-use characters the reading-view rewrite puts into a note's text, and the escape for the note's own.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -62,11 +62,17 @@ package enum ReadingMarkers {
     static let linkStrikethroughEndMarker: Character = "\u{E019}"
     static let linkCodeStartMarker: Character = "\u{E01A}"
     static let linkCodeEndMarker: Character = "\u{E01B}"
+    /// Around the LaTeX a formula is drawn from when it uses macros defined in formulas before it: the formula as it is
+    /// written follows the end, for a copy of the text (`ReadingMathPreparation.writtenLatex(of:)`).
+    package static let expandedFormulaStartMarker: Character = "\u{E01C}"
+    package static let expandedFormulaEndMarker: Character = "\u{E01D}"
+    package static let expandedFormulaStartScalar: Unicode.Scalar = "\u{E01C}"
+    package static let expandedFormulaEndScalar: Unicode.Scalar = "\u{E01D}"
 
-    /// The markers, U+E000 to U+E008 and U+E00A to U+E01B, and the escape lead, U+E009. A note's own character in
+    /// The markers, U+E000 to U+E008 and U+E00A to U+E01D, and the escape lead, U+E009. A note's own character in
     /// this range, such as an icon-font glyph, is escaped, so it is not turned into a checkbox or a color that
     /// deletes the text after it.
-    private static let escapedScalarValues: ClosedRange<UInt32> = 0xE000...0xE01B
+    private static let escapedScalarValues: ClosedRange<UInt32> = 0xE000...0xE01D
     package static let escapeLead: Unicode.Scalar = "\u{E009}"
     /// A character `escapedScalarValues.lowerBound + n` is written as the lead, then the
     /// scalar `standInOffset` above it, past the last marker. Stand-ins follow a lead only when written here.
@@ -74,7 +80,7 @@ package enum ReadingMarkers {
 
     /// A `$` the note writes as `\$`, which is no formula's: an escape like those above, whose stand-in is past theirs.
     static let escapedDollar = String(String.UnicodeScalarView([escapeLead, dollarStandIn]))
-    private static let dollarStandIn: Unicode.Scalar = "\u{E03C}"
+    private static let dollarStandIn: Unicode.Scalar = "\u{E03E}"
 
     /// `text` with each character in the marker range written as the escape lead followed
     /// by a stand-in; `original(ofStandIn:)` gives the character back.

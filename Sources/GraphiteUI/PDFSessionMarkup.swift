@@ -7,8 +7,8 @@
  *              and removing the marks an eraser stroke passed over, each one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -27,9 +27,9 @@ enum PDFMarkupChange {
     case recolor(previous: PDFMarkup, reference: PDFAnnotationReference, color: PDFMarkupColor, page: PDFHistoryPage)
 
     /// The edit not saved yet that `edit` takes back: a mark put back after its removal, or removed after it was put on
-    /// the page. A mark made again from what Graphite reads of it lacks what PDFKit does not tell or write: its dates, its
-    /// comment's window. Only edits of marks may stand between the two. A mark the file gives no name is not matched, as
-    /// nothing tells it from another at its place: it is made again, with its colour, opacity, comment and author.
+    /// the page. A mark made again from what Graphite reads of it lacks what PDFKit does not write: its comment's window.
+    /// Only edits of marks may stand between the two. A mark the file gives no name is not matched, as nothing tells it from
+    /// another at its place: it is made again, with its colour, opacity, comment, author, dates and subject.
     static func indexOfEdit(undoneBy edit: PDFEdit, in edits: ArraySlice<PDFEdit>) -> Int? {
         for index in edits.indices.reversed() {
             switch (edits[index], edit) {

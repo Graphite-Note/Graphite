@@ -5,8 +5,8 @@
  * Description: Rewrites Obsidian's inline syntax for the reading view and Live Preview's rendered blocks.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -21,6 +21,16 @@ package enum ObsidianInlineMarkup {
     ///   every checkbox as a picture.
     package static func preparedForReading(_ markdown: String, colorsEnabled: Bool, paletteHexByName: [String: String],
                                           taskLocation: ((_ lineIndex: Int, _ status: Unicode.Scalar) -> ReadingTasks.Location?)? = nil) -> String {
+        var definitions = FormulaDefinitionReading()
+        return preparedForReading(markdown, colorsEnabled: colorsEnabled, paletteHexByName: paletteHexByName, definitions: &definitions,
+                                  taskLocation: taskLocation)
+    }
+
+    /// The same for a part of a note whose formulas use what the formulas before it define: `definitions`, to which those of
+    /// `markdown` are added.
+    package static func preparedForReading(_ markdown: String, colorsEnabled: Bool, paletteHexByName: [String: String],
+                                          definitions: inout FormulaDefinitionReading,
+                                          taskLocation: ((_ lineIndex: Int, _ status: Unicode.Scalar) -> ReadingTasks.Location?)? = nil) -> String {
         // The note's own marker characters are escaped first, so they are not read as
         // markers; `ObsidianMarkdownParser` restores them.
         let textWithoutComments = ReadingInlineMarking.removingBlockIdentifiers(
@@ -33,7 +43,7 @@ package enum ObsidianInlineMarkup {
         // the indices `taskLocation` knows them by, so no task is given a place.
         let keepsLines = taskLocation != nil && lineCount(of: textWithoutComments) == lineCount(of: markdown)
             && lineCount(of: text) == lineCount(of: textWithTables.text)
-        let protected = ReadingMathPreparation.protectingMathKeepingLineIndices(in: text)
+        let protected = ReadingMathPreparation.protectingMathKeepingLineIndices(in: text, definitions: &definitions)
         text = protected.text
         let lineIndices = textWithTables.lineIndices.map { indices in
             protected.lineIndices.compactMap { lineIndex in indices.indices.contains(lineIndex) ? indices[lineIndex] : nil }

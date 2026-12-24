@@ -5,8 +5,8 @@
  * Description: The LaTeX a preview of the formula being typed is drawn from: the formula with the cursor marked in it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -32,6 +32,17 @@ public struct MathSnippetPreviewSource: Equatable, Sendable {
     public let plain: String
     /// The formula with its marks; `plain` where a mark would change what the LaTeX says.
     public let marked: String
+
+    private init(plain: String, marked: String) {
+        self.plain = plain
+        self.marked = marked
+    }
+
+    /// The same with what the formulas before it define, which are no part of its own text.
+    package func drawn(with macros: LaTeXMacros) -> MathSnippetPreviewSource {
+        guard !macros.isEmpty else { return self }
+        return MathSnippetPreviewSource(plain: LaTeXMacroExpansion.expanding(plain, with: macros), marked: LaTeXMacroExpansion.expanding(marked, with: macros))
+    }
 
     /// - Parameters:
     ///   - quoteMarkerSource: The line the formula begins in, whose quote markers its other lines have too.

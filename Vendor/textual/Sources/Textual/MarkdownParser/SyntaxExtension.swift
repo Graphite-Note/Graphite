@@ -46,15 +46,20 @@ extension AttributedStringMarkdownParser.SyntaxExtension {
   ///
   /// A copy of the text has each formula as it is written in the Markdown.
   ///
-  /// - Parameter drawnLatex: The LaTeX to typeset for a formula as it is written, and whether it is a block of its own.
+  /// - Parameters:
+  ///   - drawnLatex: The LaTeX to typeset for a formula as it is written, and whether it is a block of its own.
+  ///   - copiedLatex: Graphite patch 69: what a copy has for a formula of a text the host prepared, which can hold
+  ///     what the formula is drawn from beside what was written.
   public static func math(
-    drawnAs drawnLatex: @escaping (_ writtenLatex: String, _ isBlock: Bool) -> String
+    drawnAs drawnLatex: @escaping (_ writtenLatex: String, _ isBlock: Bool) -> String,
+    writtenAs copiedLatex: @escaping (_ writtenLatex: String) -> String = { latex in latex }
   ) -> Self {
     .init(patterns: [.mathBlock, .mathInline]) { token, attributes in
-      guard let writtenLatex = token.capturedContent else {
+      guard let preparedLatex = token.capturedContent else {
         return nil
       }
-      let latex = drawnLatex(writtenLatex, token.type == .mathBlock)
+      let latex = drawnLatex(preparedLatex, token.type == .mathBlock)
+      let writtenLatex = copiedLatex(preparedLatex)
       // Graphite patch: inline math is drawn in pieces a line may break between, as TeX and
       // MathJax break it, so a long formula wraps and a table column holding one can shrink.
       if token.type == .mathInline, let pieces = MathAttachment.inlinePieces(of: latex, writtenAs: writtenLatex) {

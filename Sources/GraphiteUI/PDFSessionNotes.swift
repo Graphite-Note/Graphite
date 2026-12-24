@@ -6,8 +6,8 @@
  *              ordinary edit that saving replays and one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -35,8 +35,9 @@ extension PDFSession {
     }
 
     /// Puts `next` in the place of a note on the page, or deletes it (with another application's popup) when `next` is nil, as one step named
-    /// `actionName` ("Edit Note", "Move Note", "Recolor Note", "Delete Note").
-    func changeNote(_ annotation: PDFAnnotation, on page: PDFPage, to next: PDFNote?, actionName: String) throws {
+    /// `actionName` ("Edit Note", "Move Note", "Recolor Note", "Delete Note"), or part of the step of `run`.
+    func changeNote(_ annotation: PDFAnnotation, on page: PDFPage, to next: PDFNote?, actionName: String,
+                    joining run: PDFHistoryStepRun? = nil) throws {
         guard let (annotation, page) = annotationNow(annotation, on: page) else { return }
         let pageIndex = document.index(for: page)
         guard pageIndex != NSNotFound, let previous = PDFNote(annotation: annotation) else { return }
@@ -45,13 +46,14 @@ extension PDFSession {
         // The annotation as it is in the file: another application's note may have no name, and is found by its subtype
         // and rectangle the first time. Undo and redo name it.
         let reference = PDFAnnotationReference(annotation: annotation, pageIndex: pageIndex)
-        try transitionNote(from: previous, to: next, on: historyPage(for: page), firstReference: reference, actionName: actionName)
+        try transitionNote(from: previous, to: next, on: historyPage(for: page), firstReference: reference, actionName: actionName,
+                           joining: run)
     }
 
     private func transitionNote(from previous: PDFNote?, to next: PDFNote?, on page: PDFHistoryPage, firstReference: PDFAnnotationReference?,
-                                actionName: String) throws {
+                                actionName: String, joining run: PDFHistoryStepRun? = nil) throws {
         try applyNoteTransition(from: previous, to: next, on: page, reference: firstReference)
-        registerStep(named: actionName) { session in
+        registerStep(named: actionName, joining: run) { session in
             try session.applyNoteTransition(from: next, to: previous, on: page, reference: nil)
         } redo: { session in
             try session.applyNoteTransition(from: previous, to: next, on: page, reference: nil)

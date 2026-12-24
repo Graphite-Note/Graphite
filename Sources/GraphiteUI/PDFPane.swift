@@ -75,6 +75,7 @@ private struct PDFPaneContent: View {
     @State private var replay = InkReplayModel()
     @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = PageWritingInput.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.showsToolPicker) private var showsToolPicker = true
+    @Environment(\.keepsToolbarForSideStillLoading) private var keepsToolbarForSideStillLoading
     @Environment(\.renameDocument) private var renameDocument
     /// The window's registry of embedded PDFs; nil outside a window's workspace.
     @Environment(\.embeddedPDFSessions) private var embeddedPDFSessions
@@ -280,7 +281,7 @@ private struct PDFPaneContent: View {
             textFinder.endSearch()
             #endif
         }
-        .toolbar { if isFocused { toolbarContent } }
+        .toolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } }
         .sheet(isPresented: Binding(get: { viewer.showsPagesList && presentsPagesAsSheet },
                                     set: { isShown in if !isShown { viewer.showsPagesList = false } })) {
             NavigationStack {

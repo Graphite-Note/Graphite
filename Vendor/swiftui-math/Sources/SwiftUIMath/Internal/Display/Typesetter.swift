@@ -5,8 +5,8 @@
  * Description: Lays out a parsed formula as displays, following TeX's rules.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import CoreGraphics
@@ -2483,8 +2483,9 @@ extension Math {
         leftGlyph, withHeight: glyphHeight, glyphAscent: &glyphAscent, glyphDescent: &glyphDescent,
         glyphWidth: &glyphWidth)
 
-      var glyphDisplay: DisplayShiftedNode?
-      if glyphAscent + glyphDescent < glyphHeight {
+      // Graphite patch 31: the font has no moustaches, which are built of the hooks of its braces.
+      var glyphDisplay: DisplayShiftedNode? = self.moustache(delimiter, withHeight: glyphHeight)
+      if glyphDisplay == nil, glyphAscent + glyphDescent < glyphHeight {
         // we didn't find a pre-built glyph that is large enough
         glyphDisplay = self.constructGlyph(leftGlyph, withHeight: glyphHeight)
       }
