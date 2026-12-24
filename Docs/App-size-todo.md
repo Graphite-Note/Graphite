@@ -77,6 +77,25 @@ Decided 2026-11-19: "that plugin should not ship with the app, but that is a lat
 - [ ] Which other parts of the app become downloads that can be deleted later, chosen from the growth named by module (section 1). Measured on the Mac on 2026-12-22 (`Memory-and-speed-Mac-todo.md` section 7): ~~Read Aloud's voice runtime about 14.3 MB of code and its 2.4 MB Metal library~~ (removed on 2026-12-22, see Decisions), the PostgreSQL mirror's client about 5.6 MB, MermaidDiagrams 5.4 MB.
 - [ ] The app's binary holds no table of its own exported names. Only a library needs one: nothing looks Graphite's names up (no `dlsym` in the app's code), and the hosted tests, which link against them, are built with `ENABLE_TESTABILITY=YES` and keep them. The app target's Release configuration links with `-no_exported_symbols` (`OTHER_LDFLAGS`, chosen by `ENABLE_TESTABILITY`).
   Built 2026-12-23. The Mac app's Release binary of main, linked again from the same objects with and without the table and stripped as the archive is: 68.3 and 64.3 MB (objects compiled for size). A Release build of ca07e706 with the setting, beside the Mac archive uploaded from it as 20261223.0747 (80.7 MB, the Siri test build): what the linker adds after the code is 0.9 MB instead of 4.5 without the signatures, so 3.6 MB less, 2.9 MB of it the table. That copy, with its own bundle ID, opened to the welcome screen and then a made-up vault: properties, a formula, a table, a task, a diagram and a code block were drawn. The iPhone, iPad and Mac apps build in Release with it (unsigned): no exported name is left and their App Intents are listed as before. Open: an archive of both platforms, and an action run from Shortcuts.
+- [x] The interface code is compiled for size in Release (`-Osize` for GraphiteUI in `Package.swift`), Core and the index for speed as before.
+  Done 2026-12-24: the Mac program of main 7e9528f4 is 49.6 MB with it (Release, unsigned, stripped as an archive is). The archive of the same code without it, 20261224.1850, has one of 53.2 MB with its signature, so about 3.5 MB less. In main 5387b288 GraphiteUI's code was 17.6 MB of 42.2, and it is 14.6 of 39.0 now. Checked: every interface test of the package in a Release build with the setting, without those that record, speak or play: 699 classes, 5,166 tests. One fails, `UiEditorMacTableEditingTests.testATableHalfAboveTheScreenTakesItsHeightWithoutMovingTheTextUnderIt`, and it fails without the setting too; one missed its time limit by a tenth on the busy Mac and passed when run again. Not checked: the iPhone's and iPad's archive.
+  What it costs, in instructions, which the load hardly changes: both builds at the same moment on the Mac, millions, the whole run of each benchmark of `PerformanceBenchmarkTests`:
+
+  | Benchmark | For speed | For size |
+  | --- | --- | --- |
+  | Opening each kind of file | 363,744 | 355,679 |
+  | Typing in the whole window | 201,517 | 197,494 |
+  | Scrolling the reading view | 445,522 | 448,149 |
+  | Scrolling a PDF | 217,900 | 217,106 |
+  | A second window and the graph | 271,583 | 275,112 |
+  | The graph of 4,700 notes, drawn, settled, pinched, moved | 100,737 | 101,353 |
+  | Splits and panels | 210,147 | 209,836 |
+  | Searching | 207,371 | 207,259 |
+  | Resizing the window | 234,151 | 231,454 |
+  | Switching between open tabs | 103,132 | 103,371 |
+  | Starting with the last vault, median of four | 235,859 | 240,671 |
+
+  The four starts lie between 221,594 and 266,529 for speed and between 237,882 and 261,737 for size. Not measured: an iPhone or an iPad.
 - [ ] The budget recorded again (`scripts/app-size-budget.py --record`) for what still ships, and the next TestFlight upload passes without `--allow-size-growth`.
 
 ## Decisions
