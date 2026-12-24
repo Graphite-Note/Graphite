@@ -5,8 +5,8 @@
  * Description: The graphite:// and obsidian:// links Graphite reads and writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -65,6 +65,14 @@ final class VaultURITests: XCTestCase {
         XCTAssertEqual(GuideDevice(modelIdentifier: "iPhone18,1", isPhone: true), .iPhone)
         XCTAssertEqual(GuideDevice(modelIdentifier: "iPad17,3", isPhone: false), .iPad)
         XCTAssertEqual(GuideDevice(modelIdentifier: "?", isPhone: true), .iPhone)
+    }
+
+    func testASearchLinkKeepsItsWords() throws {
+        for query in ["lasagne", "who has my drill?", "tag:#recipe & \"slow oven\"", "50% off + more=better", "crème brûlée", "日本語 レシピ", ""] {
+            let link = try XCTUnwrap(VaultURI.searchLink(for: query), query)
+            XCTAssertEqual(VaultURI(url: link), VaultURI(vault: nil, action: .search(query: query)), query)
+        }
+        XCTAssertEqual(VaultURI.searchLink(for: " lasagne \n")?.absoluteString, "graphite://search?query=lasagne", "Dictated words may come with spaces around them.")
     }
 
     func testReadsNewNotes() {

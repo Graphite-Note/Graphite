@@ -6,8 +6,8 @@
  *              system rely on.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -107,6 +107,27 @@ final class InfoPropertyListDeclarationsTests: XCTestCase {
         let project = try String(contentsOf: repositoryRoot.appendingPathComponent("Graphite.xcodeproj/project.pbxproj"), encoding: .utf8)
         XCTAssertEqual(project.components(separatedBy: "MARKETING_VERSION = ").count - 1, 2)
         XCTAssertEqual(project.components(separatedBy: "CURRENT_PROJECT_VERSION = ").count - 1, 2)
+    }
+
+    /// App Store Connect refuses an iOS upload whose action descriptions contain these words anywhere, whatever their case
+    /// (error 90626, "Invalid Siri Support", 2026-12-23), and only says so after the upload. Titles may name them.
+    func testNoActionDescriptionHasAWordAppStoreConnectRefuses() throws {
+        let appFolder = repositoryRoot.appendingPathComponent("App")
+        let sourceFiles = try FileManager.default.contentsOfDirectory(at: appFolder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+        var descriptionCount = 0
+        for sourceFile in sourceFiles {
+            let source = try String(contentsOf: sourceFile, encoding: .utf8)
+            for partAfterDescription in source.components(separatedBy: "IntentDescription(").dropFirst() {
+                // The text ends where the category or the next declaration begins.
+                let textEnd = [partAfterDescription.range(of: "categoryName:"), partAfterDescription.range(of: "static ")].compactMap { $0?.lowerBound }.min()
+                let text = String(partAfterDescription[..<(textEnd ?? partAfterDescription.endIndex)])
+                descriptionCount += 1
+                for refusedWord in ["siri", "apple"] {
+                    XCTAssertFalse(text.lowercased().contains(refusedWord), "\(sourceFile.lastPathComponent) names \(refusedWord): \(text)")
+                }
+            }
+        }
+        XCTAssertGreaterThan(descriptionCount, 0, "The app's actions are in the App folder.")
     }
 
     /// App Store Connect refuses a Mac upload without a category; iOS ignores the key.
