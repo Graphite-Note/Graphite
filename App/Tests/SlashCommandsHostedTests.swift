@@ -2,12 +2,12 @@
  * File: SlashCommandsHostedTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: The slash commands in the hosted workspace's own text view on the iPad: typed as the keyboard types,
+ * Description: The slash commands in the hosted workspace's own text view: typed as the keyboard types,
  *              chosen with Return, the arrow keys and a tap, closed with Escape and a space, and undone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -54,7 +54,10 @@ final class SlashCommandsHostedTests: XCTestCase {
         try await waitUntil("the table is inserted") { session.text.contains(EditorContextMenuContent.tableBlock) }
         let tableInserted = MarkdownSession.menuBlockEdit(EditorContextMenuContent.tableBlock, in: "Intro\n\n", after: 7)
         XCTAssertEqual(session.text, "Intro\n\n" + tableInserted.replacement, "The /tab is taken out and the table takes its line.")
-        XCTAssertEqual(editor.selectedRange, tableInserted.selectionAfter, "The cursor goes to the table's first cell.")
+        // An iPhone edits the first cell in the table's grid and leaves the note's cursor below it (`NewTableCellEditing`).
+        let belowTheTable = NSRange(location: (session.text as NSString).length, length: 0)
+        let expectedCursor = UIDevice.current.userInterfaceIdiom == .phone ? belowTheTable : tableInserted.selectionAfter
+        XCTAssertEqual(editor.selectedRange, expectedCursor, "The cursor goes to the table's first cell.")
         XCTAssertFalse(session.completion.isVisible)
         attachScreenshot(named: "The table inserted from /tab")
         editor.undoManager?.undo()

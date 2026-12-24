@@ -5,8 +5,8 @@
  * Description: What one key does to a note with LaTeX Suite's snippets and helpers, in LaTeX Suite's order.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -22,9 +22,11 @@ public struct MathSnippetKeyPress {
     public let notePath: String?
     public let indentUnit: String
     public let tabSize: Int
+    /// Whether the keyboard writes a sentence's first letter as a capital by itself, as an iPhone's and an iPad's does.
+    public let capitalizesSentences: Bool
 
     public init(key: MathSnippetKey, text: NSString, selection: NSRange, tabstops: MathSnippetTabstops? = nil, notePath: String? = nil,
-                indentUnit: String = "\t", tabSize: Int = 4) {
+                indentUnit: String = "\t", tabSize: Int = 4, capitalizesSentences: Bool = false) {
         self.key = key
         self.text = text
         self.selection = selection
@@ -32,6 +34,7 @@ public struct MathSnippetKeyPress {
         self.notePath = notePath
         self.indentUnit = indentUnit
         self.tabSize = tabSize
+        self.capitalizesSentences = capitalizesSentences
     }
 }
 
@@ -230,6 +233,14 @@ private struct MathSnippetAnswer {
             for index in collection.automaticSnippetIndices(endingWith: unit) {
                 if let response = response(of: collection.snippets[index], typed: key.name, rules: expansionRules, runFunction: runFunction) { return response }
             }
+            // After every trigger as written: the keyboard made `mk` at the start of a line `Mk`.
+            for index in press.capitalizesSentences ? collection.automaticSnippetIndices(endingWith: unit) : [] {
+                let snippet = collection.snippets[index]
+                guard case .text(_, let units) = snippet.trigger, text.endsWithSentenceCapital(of: units, typed: key.name, at: cursor),
+                      place().region == .text else { continue }
+                let response = response(of: snippet, typed: key.name, rules: expansionRules, startsWithCapital: true, runFunction: runFunction)
+                if let response { return response }
+            }
         }
         for index in collection.snippetIndices(expandedBy: key, generalKey: expansionRules.key) {
             if let response = response(of: collection.snippets[index], typed: "", rules: expansionRules, runFunction: runFunction) { return response }
@@ -245,10 +256,12 @@ private struct MathSnippetAnswer {
         var input: MathSnippetFunctionInput
     }
 
-    private mutating func response(of snippet: MathSnippet, typed: String, rules expansionRules: MathSnippetRules.Expansion,
+    /// - Parameter startsWithCapital: The trigger was found with a sentence's capital already (`endsWithSentenceCapital`).
+    private mutating func response(of snippet: MathSnippet, typed: String, rules expansionRules: MathSnippetRules.Expansion, startsWithCapital: Bool = false,
                                    runFunction: MathSnippetEngine.FunctionRunner) -> MathSnippetResponse? {
         // A plain text is compared before the cursor's place is looked for: few keys complete one.
-        if case .text(_, let units) = snippet.trigger, press.selection.length > 0 || !textEnds(with: units, typed: typed) { return nil }
+        if case .text(_, let units) = snippet.trigger,
+           press.selection.length > 0 || !(startsWithCapital || text.ends(with: units, typed: typed, at: cursor)) { return nil }
         let place = place()
         let isInIncludedMacro = !snippet.includedMacros.isEmpty && place.isDirectlyInside(macros: snippet.includedMacros)
         guard snippet.options.runs(at: place, includesRestrictedMacro: isInIncludedMacro), snippet.includedMacros.isEmpty || isInIncludedMacro,
@@ -269,21 +282,6 @@ private struct MathSnippetAnswer {
         if !typed.isEmpty, match.end == cursor, replacement.text == text.substring(with: range) + typed,
            case .expand(let made)? = expansion, made.edit.replacement == replacement.text, made.tabstops == nil { return .typeNormally }
         return expansion
-    }
-
-    private func textEnds(with units: [UInt16], typed: String) -> Bool {
-        var expected = units[...]
-        for typedUnit in typed.utf16.reversed() {
-            guard let last = expected.popLast() else { return true }
-            if last != typedUnit { return false }
-        }
-        guard expected.count <= cursor else { return false }
-        var location = cursor
-        while let last = expected.popLast() {
-            location -= 1
-            if text.character(at: location) != last { return false }
-        }
-        return true
     }
 
     private static let windowLength = 1_200, windowLeadLength = 256

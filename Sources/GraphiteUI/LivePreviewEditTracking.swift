@@ -5,7 +5,7 @@
  * Description: What Live Preview must restyle and scan again after an edit, and moving blocks past it.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.25
+ * Version: 0.26
  * Date: 24/12/2026
  */
 
@@ -1007,12 +1007,9 @@ enum TextDifference {
     static func changedRanges(from oldText: NSString, to newText: NSString) -> (replacedRange: NSRange, replacementRange: NSRange)? {
         guard !oldText.isEqual(newText) else { return nil }
         let sharedLength = min(oldText.length, newText.length)
-        var prefixLength = 0
-        while prefixLength < sharedLength && oldText.character(at: prefixLength) == newText.character(at: prefixLength) { prefixLength += 1 }
+        var prefixLength = SharedCharacters.prefixLength(of: oldText, and: newText, limit: sharedLength)
         while prefixLength > 0 && (!isCharacterBoundary(prefixLength, in: oldText) || !isCharacterBoundary(prefixLength, in: newText)) { prefixLength -= 1 }
-        var suffixLength = 0
-        while suffixLength < sharedLength - prefixLength
-                && oldText.character(at: oldText.length - suffixLength - 1) == newText.character(at: newText.length - suffixLength - 1) { suffixLength += 1 }
+        var suffixLength = SharedCharacters.suffixLength(of: oldText, and: newText, limit: sharedLength - prefixLength)
         while suffixLength > 0 && (!isCharacterBoundary(oldText.length - suffixLength, in: oldText) || !isCharacterBoundary(newText.length - suffixLength, in: newText)) { suffixLength -= 1 }
         return (NSRange(location: prefixLength, length: oldText.length - suffixLength - prefixLength),
                 NSRange(location: prefixLength, length: newText.length - suffixLength - prefixLength))

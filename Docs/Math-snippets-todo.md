@@ -38,6 +38,7 @@ Proposed 2026-12-03, to be confirmed. The open choices are marked as such.
 6. **Conceal is left out.** LaTeX Suite's conceal shows `\alpha` as α inside the source while editing. Live Preview already draws the whole formula once the cursor leaves it, and conceal is off in the real vault. Revisit only if asked.
 7. **The Vim mode settings are left out**, as Graphite has no Vim mode.
 8. **Behaviour follows LaTeX Suite 1.14.0** where this file is silent. Its source (MIT, `artisticat1/obsidian-latex-suite`) is the reference for edge cases, and each section's tests compare Graphite's result with the plugin's for the same strokes.
+9. **The keyboard's own capital is not the person's.** Decided 2026-12-24: where a sentence begins, in text and with a keyboard that writes capitals by itself (iPhone and iPad), an automatic trigger of two letters or more also expands with its first letter as a capital, so `Mk` at the start of a line does what `mk` does. LaTeX Suite leaves it as typed. A trigger written with the capital comes first, one Undo gives the letters back, and a word that begins so (`Dmitri`) needs that Undo, as `dmesg` does in lower case.
 
 ## 1. Snippets and tabstops
 
@@ -141,7 +142,8 @@ Issue: [#319](https://github.com/Graphite-Note/Graphite/issues/319)
   Partly 2026-12-21: the table is `MathSnippetStrokeTests` and passes, with LaTeX Suite's default snippets and made-up regular-expression and function snippets. Its expected texts come from LaTeX Suite's source and the cases of its own test suite (1.14.0). Still to do: the same strokes typed in Obsidian with the plugin.
 - [ ] Checked in a separate Debug copy of the Mac app with a demo vault holding LaTeX Suite's default snippets.
   Not done 2026-12-21: the Mac's editor was checked by tests in an unseen window only.
-- [ ] Checked in an iPad simulator with a hardware keyboard and with the on-screen keyboard, and in an iPhone simulator with the keyboard bar.
+- [x] Checked in an iPad simulator with a hardware keyboard and with the on-screen keyboard, and in an iPhone simulator with the keyboard bar.
   Partly 2026-12-21: `MathSnippetHostedTests` pass in the app on an iPad and an iPhone simulator; no walk by hand with a hardware or an on-screen keyboard. 2026-12-22: the hardware keyboard is checked on the iPad (section 5); keys of the on-screen keyboard and of the iPhone's bar were not tapped.
+  Done 2026-12-25: the keys of the on-screen keyboard were tapped on an iPhone and an iPad simulator (iOS 27.2). `mk` and `x/2` give a formula with its preview, the Tab of the bar and the iPad keyboard's own Tab go on and leave the formula, and on the iPhone `@a` gives `\alpha`. `mk` at the start of a line stayed `Mk`, which was corrected (HUNT-1912).
 - [ ] ~~Checked on the physical iPad with its keyboard.~~
   Dropped 2026-12-22: the iPad simulator with a hardware keyboard's own key presses counts as the check (section 5).
