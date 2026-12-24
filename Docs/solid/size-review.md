@@ -413,6 +413,7 @@ These rows review every item that had no row at the first 70. They were measured
 | `Sources/GraphiteCore/MarkdownEmphasisSyntax.swift` | `MarkdownEmphasisSyntax.elements` | 43 | one concept | It is CommonMark's delimiter algorithm in one loop over the runs; its parts share the runs, the openers and the lowest place searched, which a split would pass around. |
 | `Sources/GraphiteCore/SearchQuery.swift` | `SearchExcerpts.matches` | 42 | one concept | It finds the ranges of each term, groups them by line and cuts the excerpts, in that order; a line's own `^` and `$` (HUNT-571) took it over 40. |
 | `Sources/GraphiteUI/BaseTiledMapView.swift` | `BaseTiledMapView.update` | 42 | one concept | It brings a kept map view in step with the base, one part after another: tiles, markers, selection, camera and the new-note pin. |
+| `Sources/GraphiteUI/VaultSwitcher.swift` | `(file)` | 408 | split planned → `VaultSwitcherBar` and `NewVaultForm`, each in a file of its own | The bar at the bottom of the sidebar, the vault manager and the form for a new vault are three views; the welcome screen on iPhone Duo and the motion of the open issues of December together took the file over 400. |
 
 ## 5. Counts
 
