@@ -17,7 +17,7 @@ Your marks are saved inside the PDF as standard annotations, so other PDF apps s
 
 - **Show Pages**, the grid button, shows every page. Touch and hold one to bookmark, turn or export it.
 - **Go to Page…** in the **•••** menu jumps to a page by number.
-- Need another page? While you write, pull up past the last one with two fingers and let go at **Release to Add a Page**.
+- Need another page? While you write, pull up past the last one with two fingers and let go at **Release to Add a Page**. The first time you change a PDF's pages, Graphite may ask: choose **Continue**.
 
 ## Fill in a form
 
