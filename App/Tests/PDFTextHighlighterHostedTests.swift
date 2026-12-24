@@ -271,6 +271,15 @@ final class PDFTextHighlighterHostedTests: XCTestCase {
         XCTAssertNil(fixture.pdfView.currentSelection, "The mark is seen without the selection over it.")
         XCTAssertEqual(fixture.session.undoManager.undoActionName, PDFMarkupKind.highlight.title)
         XCTAssertFalse(fixture.session.isWriting)
+
+        // A tap on the mark offers to recolour or remove it, still while reading; a link there keeps its tap.
+        let markBounds = try XCTUnwrap(fixture.page.annotations.first { $0.type == "Highlight" }).bounds
+        let onTheMark = fixture.pdfView.convert(CGPoint(x: markBounds.midX, y: markBounds.midY), from: fixture.page)
+        XCTAssertTrue(coordinator.offersMarkMenuWhileReading(at: onTheMark))
+        let besideTheMark = fixture.pdfView.convert(CGPoint(x: markBounds.midX, y: markBounds.minY - 100), from: fixture.page)
+        XCTAssertFalse(coordinator.offersMarkMenuWhileReading(at: besideTheMark))
+        fixture.page.addAnnotation(PDFAnnotation(bounds: markBounds, forType: .link, withProperties: nil))
+        XCTAssertFalse(coordinator.offersMarkMenuWhileReading(at: onTheMark))
     }
 
     /// A Pencil stroke given to PencilKit's own drawing recognizer draws nothing while the text highlighter is chosen,

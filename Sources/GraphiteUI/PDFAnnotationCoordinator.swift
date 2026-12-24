@@ -1402,7 +1402,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     /// The mark at the point; none where a strip of tape covers it, which takes the tap, as the Mac's click.
     private func markup(at viewPoint: CGPoint) -> (annotation: PDFAnnotation, page: PDFPage)? {
-        guard input.isEnabled, let pdfView, let page = pdfView.page(for: viewPoint, nearest: false) else { return nil }
+        guard let pdfView, let page = pdfView.page(for: viewPoint, nearest: false) else { return nil }
         if let strip = tapeInteraction?.tape(at: viewPoint)?.annotation, !strip.isUncoveredTape { return nil }
         return page.markupAnnotation(at: pdfView.convert(viewPoint, to: page)).map { annotation in (annotation, page) }
     }
@@ -1414,7 +1414,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
                 && pdfView.page(for: gestureRecognizer.location(in: pdfView), nearest: false) != nil
         }
         if gestureRecognizer === markupTapRecognizer {
-            return input.isEnabled && takesTap(at: gestureRecognizer.location(in: pdfView), in: pdfView)
+            return takesTap(at: gestureRecognizer.location(in: pdfView), in: pdfView)
         }
         if gestureRecognizer === textSelectionRecognizer {
             let viewPoint = gestureRecognizer.location(in: pdfView)
@@ -1435,17 +1435,26 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         if let touchedView = touch.view, touchedView is SelectionFrameView || touchedView.superview is SelectionFrameView { return false }
         // A touch on the selected shape moves it or shows its menu (`PDFShapeFrameView`).
         if touch.view is PDFShapeFrameView { return false }
-        return input.isEnabled && takesTap(at: touch.location(in: pdfView), in: pdfView)
+        return takesTap(at: touch.location(in: pdfView), in: pdfView)
     }
 
     /// The tap acts on markup or a picture under it, clears a text selection, and ends
-    /// arranging a picture; any other tap is left to the pen.
+    /// arranging a picture; any other tap is left to the pen. While reading, only a mark takes one.
     private func takesTap(at viewPoint: CGPoint, in pdfView: PDFView) -> Bool {
+        guard input.isEnabled else { return offersMarkMenuWhileReading(at: viewPoint) }
         // The Tape tool uncovers the strip there itself, or covers it again; selecting it too would put its frame in the tool's way.
         if fingerLaysTape, tapeInteraction?.tape(at: viewPoint) != nil { return false }
         return markup(at: viewPoint) != nil || pdfView.currentSelection != nil || session.selectedPicture != nil
             || pictureSelection?.picture(at: viewPoint) != nil || madeShapeSelection?.isShapeSelected == true || shapeSelection?.shape(at: viewPoint) != nil
             || (!placesTextBoxes && textBoxInteraction?.takesTap(at: viewPoint) == true)
+    }
+
+    /// Whether a tap there while reading opens a mark's menu, as marks are made while reading too (`textMarkingItems`). A link
+    /// or a note's icon under the mark keeps its tap, a protected PDF is not changed, and a PDF inside a note leaves its taps to the note.
+    func offersMarkMenuWhileReading(at viewPoint: CGPoint) -> Bool {
+        guard !isEmbedded, !session.isProtected, noteReading?.note(at: viewPoint) == nil, let (_, page) = markup(at: viewPoint), let pdfView else { return false }
+        let pagePoint = pdfView.convert(viewPoint, to: page)
+        return !page.annotations.contains { annotation in annotation.type == "Link" && annotation.bounds.contains(pagePoint) }
     }
 
     /// Whether the Tape tool is in use and takes a finger's taps. Where only the Pencil draws, a finger selects a strip as any shape.
