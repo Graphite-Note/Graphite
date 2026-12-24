@@ -6,7 +6,7 @@
  *              the preview a long press on a link shows above its menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 23/12/2026
  */
 
@@ -28,6 +28,7 @@ struct LinkPreviewBlocks: View {
             ReadingBlocksView(blocks: content.blocks, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
                               openPDF: openPDF, updateProperties: nil)
         }
+        .laidOutFromTheRight(content.runsFromRightToLeft)
         // The bases of the note previewed are about that note, not the one with the link.
         .environment(\.baseEmbedContext, baseContext?.context(ofNoteEmbeddedAt: content.path))
         // A preview is a glance at the note: its frames show their boxes, never a live page.

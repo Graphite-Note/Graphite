@@ -48,10 +48,7 @@ struct NoteWordCountDisplay: ViewModifier {
         // switching between the note with and without a subtitle made SwiftUI build the
         // note's editor again, losing its cursor and revealed markup.
         let subtitle = isCounted && isInTheBar ? count.summary(of: session.path, isCompactWidth: isCompactWidth) ?? "" : ""
-        content.navigationSubtitle(Text(subtitle))
-            #if os(macOS)
-            .background { WindowsMenuTitle(subtitle: subtitle) }
-            #endif
+        content.documentSubtitle(subtitle)
             .background { WordCounter(session: session, isCounted: isCounted, count: count) }
     }
 

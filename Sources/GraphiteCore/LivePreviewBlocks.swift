@@ -5,8 +5,8 @@
  * Description: Finds the regions of note source that Live Preview draws as rendered blocks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.23
- * Date: 18/12/2026
+ * Version: 0.24
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -127,7 +127,7 @@ public enum LivePreviewBlockScanner {
         let lines = lines(in: commentsBlankedOut(of: text, commentRanges: commentRanges), from: frontmatterLength)
         // Most notes have no comment and no "\r\n": their blocks' Markdown is their lines.
         let linesMayDifferFromMarkdown = !commentRanges.isEmpty || text.range(of: "\r\n", options: .literal).location != NSNotFound
-        let mathLines = DisplayMathLines(lines.map(\.content))
+        let mathLines = DisplayMathLines(lines.map(\.content), endsBlocksWithQuotes: false)
         var listItems = ListItemContainers()
         var lineIndex = 0
         // The line after a table, fence, math block or callout, which cannot be a
@@ -261,7 +261,7 @@ public enum LivePreviewBlockScanner {
         // closing `$$` is never taken for a new opener.
         if trimmedContent.hasPrefix("$$") {
             let opening = mathLines.opening(at: lineIndex)
-            if let opening, opening.isAtLineStart { return (.mathBlock, opening.closingLineIndex ?? lines.count - 1) }
+            if let opening, opening.isAtLineStart { return (.mathBlock, opening.lastLineIndex) }
             // A closed `$$…$$` alone on its line is display math too. With text after
             // it (`$$E=mc^2$$ where…`) it is inline math in a paragraph.
             if opening == nil, trimmedContent.hasSuffix("$$") { return (.mathBlock, lineIndex) }

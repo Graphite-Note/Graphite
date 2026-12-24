@@ -5,8 +5,8 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.41
- * Date: 23/12/2026
+ * Version: 0.43
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -64,6 +64,7 @@ final class TabDocument {
     var notebookInsertion: NotebookInsertionRequest?
     var isOpening = false
     /// The file the latest open request reads: another than the tab's own (`WorkspaceTab.path`) until it is shown.
+    /// It follows a move of the file meanwhile.
     @ObservationIgnored var requestedPath: VaultPath?
     /// The community plugin view an empty tab shows (its leaf's identifier), until a file opens in it.
     var pluginViewIdentifier: String?
@@ -77,6 +78,8 @@ final class TabDocument {
     var loadFailure: LoadFailure?
     /// Whether the tab was chosen before its note was loaded, which takes the Mac's keyboard then (`returnKeyboardToActiveNote`).
     @ObservationIgnored var wantsKeyboardOnceLoaded = false
+    /// The field being typed in as that was asked for: another one keeps the keyboard.
+    @ObservationIgnored weak var fieldTypedInAsKeyboardWasWanted: AnyObject?
     /// Identifies the latest open request, so a slower earlier one cannot replace it.
     @ObservationIgnored var requestIdentifier = UUID()
     /// The latest Back or Forward whose file is still loading; nil once it opened, failed or another file was opened.
@@ -108,6 +111,7 @@ final class TabDocument {
 
     /// Forgets the sessions after their file moved; the tab loads the file again.
     func unload() {
+        markdownSession?.discardDraftOfUndoneText()
         loadedPath = nil; markdownSession = nil; pdfSession = nil; canvasSession = nil; oversizedNote = nil
         replacedPDF = nil
     }
@@ -120,9 +124,11 @@ final class TabDocument {
     }
 
     /// Saves until nothing is left unsaved. The editor stays editable while a save runs, so
-    /// a single save can miss text typed during it; callers let the sessions go right after.
+    /// a single save can miss text typed during it; callers let the sessions go right after. A picture just pasted may still be
+    /// written: its embed goes into the note once it is, and had no note to go to when the tab showed another by then.
     func saveAllChanges() async throws {
         repeat {
+            await markdownSession?.lastAttachmentSave?.value
             // Only here, where the canvas goes: any other save leaves a name being typed to Return or Escape.
             canvasSession?.endNaming()
             try await save()
@@ -213,8 +219,13 @@ extension WorkspaceModel {
 
     /// What opening a file on the other side is called: that side is on the left while the right side is focused, and above
     /// or below in a split one above the other. A second side opened again goes where the last one was.
-    var openOnOtherSideTitle: String {
-        let opensInFirstSide = layout.isSplit && layout.groups.last?.id == layout.focusedGroupID
+    var openOnOtherSideTitle: String { otherSideTitle(from: layout.focusedGroupID) }
+
+    /// `openOnOtherSideTitle` for what is opened from a tab, whose side is not the one in front when it is right-clicked there.
+    func otherSideTitle(fromTab tabID: UUID) -> String { otherSideTitle(from: layout.group(containing: tabID)?.id ?? layout.focusedGroupID) }
+
+    private func otherSideTitle(from groupID: UUID) -> String {
+        let opensInFirstSide = layout.isSplit && layout.groups.last?.id == groupID
         return switch layout.splitDirection {
         case .sideBySide: opensInFirstSide ? "Open to the Left" : "Open to the Right"
         case .aboveAndBelow: opensInFirstSide ? "Open Above" : "Open Below"
@@ -231,12 +242,26 @@ extension WorkspaceModel {
     /// `openOnOtherSideTitle` where files offer the other side, nil on a phone.
     var otherSideTitleIfOffered: String? { offersOtherSide ? openOnOtherSideTitle : nil }
 
-    /// Opens a note's pictures in tabs of their own, as a link to the picture's file opens.
-    var pictureTabOpening: PictureTabOpening {
+    /// Whether the tab in front shows a note, or reads the one it is about to show.
+    var isNoteInFront: Bool {
+        guard markdownSession == nil else { return true }
+        // A tab made for a file is empty until the file is read; the inspector went and came back meanwhile.
+        guard let path = selection ?? fileBeingOpened, DocumentKind(path: path) == .markdown else { return false }
+        return activeDocument.loadedPath != path && activeDocument.loadFailure?.path != path
+    }
+
+    /// Opens a file that a tab shows a link, a card or a row of. The tab comes in front first: a right-click on the side not in
+    /// front leaves the other one there, and the file took the place of the note in it.
+    func open(_ path: VaultPath, fromTab tabID: UUID, placement: TabPlacement = .currentTab) {
+        activateTab(tabID)
+        Task { await open(path, placement: placement) }
+    }
+
+    /// Opens the pictures of a tab's note in tabs of their own beside it, as a link to the picture's file opens.
+    func pictureTabOpening(fromTab tabID: UUID) -> PictureTabOpening {
         PictureTabOpening(open: { [weak self] path, placement in
-            guard let self else { return }
-            Task { await self.open(path, placement: placement) }
-        }, otherSideTitle: otherSideTitleIfOffered)
+            self?.open(path, fromTab: tabID, placement: placement)
+        }, otherSideTitle: offersOtherSide ? otherSideTitle(fromTab: tabID) : nil)
     }
 
     func document(for tabID: UUID) -> TabDocument {
@@ -320,9 +345,7 @@ extension WorkspaceModel {
     }
 
     func openNewTab(inGroup groupID: UUID? = nil) {
-        let previousTabID = layout.activeTab.id
-        layout.addTab(inGroup: groupID)
-        saveInBackground(previousTabID)
+        savingCoveredTabs { layout.addTab(inGroup: groupID) }
     }
 
     /// Shows the whole vault's graph in a tab of its own, as Obsidian does: the tab that
@@ -332,11 +355,10 @@ extension WorkspaceModel {
         openDocumentChoiceCount += 1
         let activeTab = layout.activeTab
         let isActiveTabEmpty = activeTab.path == nil && activeTab.coreView == nil && tabDocuments[activeTab.id]?.pluginViewIdentifier == nil
-        let graphTabID = layout.showCoreView(.graph, inEmptyTab: isActiveTabEmpty ? activeTab.id : nil)
+        let graphTabID = savingCoveredTabs { layout.showCoreView(.graph, inEmptyTab: isActiveTabEmpty ? activeTab.id : nil) }
         let graphDocument = document(for: graphTabID)
         if let filterText { graphDocument.graphFilterText = filterText }
         if let path { graphDocument.graphCenterRequest = GraphCenterRequest(identifier: path.rawValue) }
-        if layout.activeTab.id != activeTab.id { saveInBackground(activeTab.id) }
     }
 
     /// Stacks the group's tabs side by side, or unstacks them (Obsidian's "Stack tabs"); the
@@ -345,6 +367,8 @@ extension WorkspaceModel {
         let groupID = groupID ?? layout.focusedGroupID
         guard let group = layout.groups.first(where: { group in group.id == groupID }) else { return }
         layout.setStacked(!group.isStacked, inGroup: groupID)
+        // The tabs are drawn anew, and the note's editor leaves the window for a moment.
+        if groupID == layout.focusedGroupID { returnKeyboardToActiveNote() }
     }
 
     func togglePin(_ tabID: UUID) {
@@ -353,13 +377,15 @@ extension WorkspaceModel {
     }
 
     func moveTabToOtherGroup(_ tabID: UUID) {
-        layout.moveTabToOtherGroup(tabID)
+        savingCoveredTabs { layout.moveTabToOtherGroup(tabID) }
         closeOtherTabsOfItsSide(showingTheFileOf: tabID)
+        if layout.activeTab.id == tabID { returnKeyboardToActiveNote() }
     }
 
     func moveTab(_ tabID: UUID, toGroup groupID: UUID, at position: Int) {
-        layout.moveTab(tabID, toGroup: groupID, at: position)
+        savingCoveredTabs { layout.moveTab(tabID, toGroup: groupID, at: position) }
         closeOtherTabsOfItsSide(showingTheFileOf: tabID)
+        if layout.activeTab.id == tabID { returnKeyboardToActiveNote() }
     }
 
     /// Moves a tab to the place of another, as a card dropped on another in the tab overview. The tab in use, and the tab
@@ -388,8 +414,10 @@ extension WorkspaceModel {
         guard let group = layout.group(containing: tabID) else { return }
         let closingTabs = group.tabs.filter { tab in tab.id != tabID && !tab.isPinned }.map(\.id)
         guard await saveBeforeClosing(closingTabs) else { return }
+        let wasInFront = layout.activeTab.id == tabID
         // Only the tabs saved: one opened in the group while they were saved stays open.
         removeTabDocuments(layout.closeOtherTabs(keeping: tabID, onlyClosing: Set(closingTabs)))
+        if !wasInFront { returnKeyboardToActiveNote() }
     }
 
     /// Closes one side of the split with its tabs. A tab opened on that side while the
@@ -399,7 +427,9 @@ extension WorkspaceModel {
         while let group = layout.groups.first(where: { group in group.id == groupID }) {
             let unsavedTabs = group.tabs.map(\.id).filter { tabID in !savedTabs.contains(tabID) }
             if unsavedTabs.isEmpty {
+                let wasInFront = layout.focusedGroupID == groupID
                 removeTabDocuments(layout.closeGroup(groupID))
+                if wasInFront { returnKeyboardToActiveNote() }
                 return
             }
             guard await saveBeforeClosing(unsavedTabs) else { return }
@@ -433,7 +463,7 @@ extension WorkspaceModel {
     /// deleted in another app.
     func reopenClosedTab() async {
         guard let path = layout.popClosedPath(fileExists: fileExistsInVault) else { return }
-        await open(path, placement: .newTab)
+        await returnKeyboardToActiveNote { await open(path, placement: .newTab) }
     }
 
     func saveBeforeClosing(_ tabIDs: [UUID]) async -> Bool {
@@ -449,6 +479,15 @@ extension WorkspaceModel {
             }
         } while tabIDs.contains { tabID in tabDocuments[tabID]?.hasUnsavedChanges == true }
         return true
+    }
+
+    /// Changes the layout, and saves each tab that was in view on one side and is not any more: its editor, and the
+    /// editor's pending autosave, go away, on the side not in front too.
+    @discardableResult
+    func savingCoveredTabs<Result>(_ change: () -> Result) -> Result {
+        let tabsInView = layout.groups.map(\.activeTabID)
+        defer { for tabID in tabsInView where !layout.groups.map(\.activeTabID).contains(tabID) { saveInBackground(tabID) } }
+        return change()
     }
 
     func saveInBackground(_ tabID: UUID) {
@@ -474,16 +513,19 @@ extension WorkspaceModel {
         guard let target = layout.historyTarget(ofTab: tabID, steps: steps) else { return }
         if let otherTabID = tabAlreadyShowing(target, besides: tabID), otherTabID != tabID {
             activateTab(otherTabID)
+            returnKeyboardToActiveNote()
             return
         }
         let document = document(for: tabID)
         let move = HistoryMoveUnderWay(steps: (document.historyMoveUnderWay?.steps ?? 0) + steps)
         document.historyMoveUnderWay = move
         _ = layout.moveInHistory(ofTab: tabID, steps: steps)
+        let fieldTypedIn = fieldTypedIn
         let didOpen = await load(target, into: tabID, pdfPageIndex: nil, recordsHistory: false)
         // Back pressed again before this file loaded, or another file opened here: these steps are no longer this press's.
         guard document.historyMoveUnderWay?.identifier == move.identifier else { return }
         document.historyMoveUnderWay = nil
+        if didOpen, layout.activeTab.id == tabID { returnKeyboardToActiveNote(unlessTypingLeft: fieldTypedIn) }
         if !didOpen, layout.tab(withID: tabID)?.path != target {
             // The tab stays where it was. Only an entry whose file is gone is dropped: a load
             // can also fail for a while, as on a save conflict or a read error.
@@ -593,6 +635,10 @@ extension WorkspaceModel {
             // with the swap below, so what was typed in the meantime is saved first.
             try await document.saveAllChanges()
             guard document.requestIdentifier == requestIdentifier, layout.tab(withID: tabID) != nil else { return false }
+            if let movedPath = document.requestedPath, movedPath != path { // It moved since it was read.
+                return await load(movedPath, into: tabID, pdfPageIndex: pdfPageIndex, recordsHistory: recordsHistory, reportsFailure: reportsFailure,
+                                  editsOversizedNote: editsOversizedNote, filling: filling)
+            }
             // Another tab of this side may have opened the same file in the meantime; it keeps it. So does a tab of the
             // other side when this file cannot show twice: a drawing, a canvas, a note too large to edit.
             if let otherTabID = tabKeeping(path, insteadOf: tabID, showsTwice: newMarkdown != nil || newPDF != nil) {
@@ -639,6 +685,10 @@ extension WorkspaceModel {
             // A load stopped by its task's cancellation failed at nothing: no alert, and no tab saying it could not be opened (HUNT-332).
             return false
         } catch {
+            if let movedPath = await newPlace(ofFileMissingAt: path, in: store, askedForBy: requestIdentifier, in: document) {
+                return await load(movedPath, into: tabID, pdfPageIndex: pdfPageIndex, recordsHistory: recordsHistory, reportsFailure: reportsFailure,
+                                  editsOversizedNote: editsOversizedNote, filling: filling)
+            }
             if document.requestIdentifier == requestIdentifier { document.loadFailure = LoadFailure(path: path, message: error.localizedDescription) }
             if reportsFailure { errorMessage.report(error) }
             return false
@@ -646,12 +696,13 @@ extension WorkspaceModel {
     }
 
 
-    /// Puts the file in its tab, and in one change of the layout the tab in front when it was filled behind another.
+    /// Puts the file in its tab, and in one change of the layout the tab in front when it was filled behind another. That
+    /// one stayed open to typing while the file was read, so it is saved as it is covered.
     private func showLoaded(_ path: VaultPath, inTab tabID: UUID, recordsHistory: Bool, filling: UUID?) {
         var newLayout = layout
         newLayout.show(path, inTab: tabID, recordsHistory: recordsHistory)
         if let filling, documentsOnTheirWay.comesToFront(filling: filling, insteadOf: newLayout.activeTab.id) { newLayout.focus(tabID: tabID) }
-        layout = newLayout
+        savingCoveredTabs { layout = newLayout }
     }
 
     // MARK: Saving the layout

@@ -6,57 +6,12 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.18
+ * Version: 0.19
  * Date: 24/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
-
-/// The window's right sidebar (`NoteLinksInspector`) for the note in front. SwiftUI makes the views of a closed sidebar too,
-/// so the panels are made once the sidebar was first opened, and rest while it is closed.
-struct NoteLinksInspectorColumn<Panels: View>: ViewModifier {
-    /// The note in front; the sidebar closes without one.
-    let note: () -> MarkdownSession?
-    @Binding var showsInspector: Bool
-    /// The sidebar's panels for a note, and whether they are shown.
-    @ViewBuilder let panels: (_ note: MarkdownSession, _ isShown: Bool) -> Panels
-    /// Whether the sidebar was open in this window: its panels then stay, with their folded headings and their place.
-    @State private var wasShown = false
-
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        // No branch here: with one around the inspector a hidden sidebar did not come back (MacWindowToolbarAndSidebarTests).
-        besideInspector(content)
-        #else
-        // Which device this is never changes, so neither does the branch.
-        if SettingsDevice.current == .phone {
-            content.modifier(PhoneLinksPanel(isPresented: isPresented) { if let note = note() { panels(note, true) } })
-        } else {
-            besideInspector(content)
-        }
-        #endif
-    }
-
-    private func besideInspector(_ content: Content) -> some View {
-        content
-            .inspector(isPresented: isPresented) {
-                Group {
-                    if let note = note(), showsInspector || wasShown {
-                        panels(note, showsInspector)
-                    }
-                }
-                .inspectorColumnWidth(min: 240, ideal: 280)
-            }
-            .onChange(of: showsInspector, initial: true) { if showsInspector { wasShown = true } }
-    }
-
-    private var isPresented: Binding<Bool> {
-        Binding(get: { showsInspector && note() != nil }, set: { isPresented in
-            showsInspector = GraphiteRootView.inspectorRequest(afterPresentation: isPresented, showsNote: note() != nil, current: showsInspector)
-        })
-    }
-}
 
 /// Obsidian's right sidebar: outline, backlinks, outgoing links, tags.
 struct NoteLinksInspector: View {
@@ -91,6 +46,8 @@ struct NoteLinksInspector: View {
         let id: Int
         let level: Int
         let text: String
+        /// The heading's words, without the Markdown around them.
+        let shownText: String
         let anchor: String
         /// Which of the headings with `anchor` this is, from zero, for notes where several headings read the same.
         let occurrence: Int
@@ -349,7 +306,12 @@ struct NoteLinksInspector: View {
             Link(link.target, destination: location)
                 .contextMenu { Button("Copy Link", systemImage: "doc.on.doc") { Pasteboard.copy(location.absoluteString) } }
         } else {
-            Button(link.target) { jump { Task { await workspace.follow(link.followedTarget, from: session.path, isWiki: link.isWiki) } } }
+            Button { jump { Task { await workspace.follow(link.followedTarget, from: session.path, isWiki: link.isWiki) } } } label: {
+                Text(link.target).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .listRowButton()
                 .contextMenu { workspace.noteLinkMenuItems(target: link.followedTarget, isWiki: link.isWiki, source: session.path) }
         }
     }

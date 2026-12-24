@@ -3,11 +3,11 @@
  * -----------------------------------
  * Layer: Tests
  * Description: A bookmark is a top-level outline item labelled "Page " plus the page's label (or its number), with
- *              its destination at the top-left corner of the page as it is shown.
+ *              its destination at the top-left corner of the page as it is shown. An outline entry without a title has words.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 import XCTest
 import PDFKit
@@ -74,6 +74,14 @@ final class PDFSessionBookmarkTests: XCTestCase {
         XCTAssertEqual(session.outlineEntries.map(\.isBookmark), [true, true])
     }
 
+    /// An entry the PDF gives no title was an empty row in the outline.
+    func testAnOutlineEntryWithoutATitleShowsAsUntitled() {
+        func shownLabel(_ label: String) -> String { PDFOutlineEntry(path: [0], label: label, pageIndex: 0, hasChildren: false).shownLabel }
+        XCTAssertEqual(shownLabel(""), "Untitled")
+        XCTAssertEqual(shownLabel(" "), "Untitled")
+        XCTAssertEqual(shownLabel("Results"), "Results")
+    }
+
     func testABookmarkAddedAfterPageChangesCarriesThePagesNumberNow() async throws {
         let session = try await PDFSession.open(try makePDF(named: "Moved.pdf", hasRomanPageLabels: false))
         let otherLocation = try makePDF(named: "Other.pdf", hasRomanPageLabels: false)
@@ -109,6 +117,42 @@ final class PDFSessionBookmarkTests: XCTestCase {
             XCTAssertEqual(bookmark.point.x, expectedPoint.x, accuracy: 0.01, bookmark.label)
             XCTAssertEqual(bookmark.point.y, expectedPoint.y, accuracy: 0.01, bookmark.label)
         }
+    }
+
+    /// Removing a chapter took its sections with it at once, and Undo took back something else (seen 2026-12-23).
+    func testUndoPutsARemovedOutlineEntryBackWithTheEntriesUnderIt() async throws {
+        // Made anew: PDFKit writes no outline into a file that had none.
+        let document = PDFDocument()
+        for pageIndex in 0..<4 { document.insert(PDFPage(), at: pageIndex) }
+        func entry(_ label: String, page pageIndex: Int?) throws -> PDFOutline {
+            let entry = PDFOutline()
+            entry.label = label
+            if let pageIndex { entry.destination = PDFDestination(page: try XCTUnwrap(document.page(at: pageIndex)), at: CGPoint(x: 0, y: 700)) }
+            return entry
+        }
+        let root = PDFOutline(), chapter = try entry("Chapter", page: nil), section = try entry("Section", page: 1)
+        section.insertChild(try entry("Subsection", page: 2), at: 0)
+        chapter.insertChild(section, at: 0)
+        for (position, item) in [try entry("Preface", page: 0), chapter, try entry("Index", page: 3)].enumerated() { root.insertChild(item, at: position) }
+        document.outlineRoot = root
+        let location = directory.appendingPathComponent("Chapters.pdf")
+        XCTAssertTrue(document.write(to: location))
+        let session = try await PDFSession.open(location)
+        let entriesBefore = session.outlineEntries
+        XCTAssertEqual(entriesBefore.map(\.label), ["Preface", "Chapter", "Section", "Subsection", "Index"])
+
+        try session.removeOutlineEntry(entriesBefore[1])
+        XCTAssertEqual(session.outlineEntries.map(\.label), ["Preface", "Index"])
+        session.undoManager.undo()
+        XCTAssertEqual(session.outlineEntries, entriesBefore)
+        session.undoManager.redo()
+        XCTAssertEqual(session.outlineEntries.map(\.label), ["Preface", "Index"])
+        session.undoManager.undo()
+
+        XCTAssertNil(session.errorMessage)
+        try await session.save()
+        let savedSession = try await PDFSession.open(location)
+        XCTAssertEqual(savedSession.outlineEntries, entriesBefore)
     }
 
     func testABookmarkOfAnUnknownPageIsIgnored() async throws {

@@ -7,8 +7,8 @@
  *              window as the palette's does, and the Insert menu keeps its items, dimmed, while no note is edited.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -61,6 +61,29 @@ final class MenuBarPaletteItemsTests: XCTestCase {
         let deadline = Date().addingTimeInterval(5)
         while !workspace.layout.canReopenClosedTab, Date() < deadline { await Task.yield() }
         XCTAssertNotNil(workspace.tabMenuActions().reopenClosedTab)
+    }
+
+    /// Beside pinned tabs only, the item closed nothing.
+    func testCloseOtherTabsIsOfferedOnlyWhenATabThatIsNotPinnedWouldClose() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["One.md": "One.", "Two.md": "Two."])
+        _ = try await testBed.open("One.md", in: workspace)
+        workspace.tabMenuActions().togglePin?()
+        _ = await workspace.open(try VaultPath("Two.md"), placement: .newTab)
+        XCTAssertEqual(workspace.layout.focusedGroup.tabs.count, 2)
+
+        XCTAssertNil(workspace.tabMenuActions().closeOtherTabs)
+        XCTAssertFalse(offersCloseOtherTabsInThePalette(workspace))
+
+        workspace.togglePin(try XCTUnwrap(workspace.layout.focusedGroup.tabs.first).id)
+        XCTAssertNotNil(workspace.tabMenuActions().closeOtherTabs)
+        XCTAssertTrue(offersCloseOtherTabsInThePalette(workspace))
+    }
+
+    private func offersCloseOtherTabsInThePalette(_ workspace: WorkspaceModel) -> Bool {
+        let window = WindowActions(showQuickSwitcher: {}, showSettings: {}, showVaultManager: {}, toggleLinksInspector: {}, toggleSidebar: {},
+                                   showSidebar: {}, showLinksInspector: {}, create: { _ in }, showTemplatePicker: {}, showTabOverview: {},
+                                   toggleFocusMode: {}, isFocusModeActive: false)
+        return WorkspaceCommandList.commands(for: workspace, window: window).contains { command in command.id == "close-other-tabs" }
     }
 
     func testTheViewItemsShowThePanelsAndFoldTheNoteInFront() async throws {

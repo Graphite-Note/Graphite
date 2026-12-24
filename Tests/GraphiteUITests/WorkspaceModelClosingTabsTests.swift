@@ -1,5 +1,6 @@
 import XCTest
 import GraphiteCore
+import GraphiteTestSupport
 @testable import GraphiteUI
 
 /// Closing tabs: a tab closes only after its documents are saved, and only the tabs that
@@ -175,11 +176,11 @@ final class WorkspaceModelClosingTabsTests: XCTestCase {
         session.blockViews.setOpenFieldCommit(nil, ofProperty: "course")
     }
 
-    /// Quitting whose saves take too long keeps the canvas in a draft, and a canvas moved in the Finder loads again at its new place.
+    /// Quitting whose saves take too long keeps the canvas in a draft, and a renamed canvas goes on in its tab with the name being typed.
     func testAGroupsNameBeingTypedGoesIntoTheDraftAndIntoTheMovedCanvas() async throws {
         let board = "{\"nodes\":[{\"id\":\"9000000000000001\",\"type\":\"group\",\"x\":0,\"y\":0,\"width\":400,\"height\":300,\"label\":\"Topic\"}],"
             + "\"edges\":[]}"
-        let (workspace, _) = try await testBed.openedWorkspace(files: ["Board.canvas": board])
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Board.canvas": board])
         _ = try await testBed.open("Board.canvas", in: workspace)
         let session = try XCTUnwrap(workspace.canvasSession)
         session.isWriting = true
@@ -190,8 +191,14 @@ final class WorkspaceModelClosingTabsTests: XCTestCase {
 
         session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
         session.typedName = "Week 2"
-        let edits = workspace.unsavedEdits(inside: try VaultPath("Board.canvas"), movedTo: try VaultPath("Moved.canvas"), revisionsBeforeMove: [:])
-        XCTAssertEqual(edits.count, 1)
-        XCTAssertTrue(String(decoding: try XCTUnwrap(edits.first).data, as: UTF8.self).contains("\"Week 2\""))
+        // Before that a move is refused, as links to the canvas may be missed.
+        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan }
+        await workspace.move(try VaultPath("Board.canvas"), to: try VaultPath("Moved.canvas"))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(workspace.canvasSession === session)
+        session.endEditing()
+        try await session.save()
+        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("Moved.canvas"), encoding: .utf8).contains("\"Week 2\""))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Board.canvas").path))
     }
 }

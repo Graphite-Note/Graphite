@@ -5,8 +5,8 @@
  * Description: Vault switches take turns and only the latest pick opens its vault (HUNT-105).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -158,9 +158,24 @@ struct FileThatWaitsToBeRead {
     }
 
     /// Lets the reading end, and leaves nothing for another one to wait for.
+    ///
+    /// The pipe only gets another name: a reader may have found it and not wait in `open` yet. With the pipe gone, or its
+    /// writer closed, by the time it does, it waited for good, and its test with it. The thread waits in `open` for each
+    /// reader, however late, and ends once the test removes the folder; without a reader it stays there, which costs nothing.
     func stopWaiting() {
-        let writingEnd = open(location.path, O_RDWR | O_NONBLOCK)
-        unlink(location.path)
-        close(writingEnd)
+        let movedPath = location.deletingLastPathComponent().appendingPathComponent(".let-go-\(UUID().uuidString)").path
+        guard rename(location.path, movedPath) == 0 else { return }
+        Thread.detachNewThread {
+            while true {
+                let writingEnd = open(movedPath, O_WRONLY)
+                guard writingEnd >= 0 else {
+                    if errno == EINTR { continue }
+                    return
+                }
+                close(writingEnd)
+                // The reader sees the end of the file while the pipe is closed, now or the next time round.
+                sched_yield()
+            }
+        }
     }
 }

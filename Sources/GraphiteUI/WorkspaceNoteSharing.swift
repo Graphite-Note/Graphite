@@ -6,8 +6,8 @@
  *              reads of the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -56,7 +56,7 @@ extension WorkspaceModel {
 
     /// What a note's PDF is drawn with, the same for Export to PDF…, Print… and Share.
     var notePDFAppearance: NotePDFAppearance {
-        NotePDFAppearance(typography: noteTypography, codeColorTheme: preferences.codeColorTheme, accent: preferences.accentColor)
+        NotePDFAppearance(typography: noteTypography, codeColorTheme: preferences.codeColorTheme, accent: accentColor)
     }
 
     /// What sharing `note` reads of the open vault; nil while none is open.
@@ -91,7 +91,7 @@ extension WorkspaceModel {
                 guard let self, let vault = ReadingVault(folderAccess?.root, index, store: store) else { throw CancellationError() }
                 let pdfSource = try await NotePDFExportPresentation.source(
                     ofNoteAt: note, in: vault, focusedNote: openMarkdownSession(at: note), preferences: preferences,
-                    usesStrictLineBreaks: vaultSettings.usesStrictLineBreaks, appearance: notePDFAppearance)
+                    vaultSettings: vaultSettings, appearance: notePDFAppearance)
                 return try await NotePDFRenderer(source: pdfSource, options: preferences.notePDFExport.options).render(reportProgress: reportProgress).data
             })
     }

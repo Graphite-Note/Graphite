@@ -2,11 +2,11 @@
  * File: PDFSessionBookmarks.swift
  * -------------------------------
  * Layer: UI
- * Description: The bookmarks of a PDF: which pages have one, and adding one to a page.
+ * Description: The bookmarks of a PDF: which pages have one, adding one to a page, and removing one or another outline entry.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -26,5 +26,16 @@ extension PDFSession {
         let numberInItsFile = page.pageRef.map { corePage in "\(corePage.pageNumber)" }
         let pageLabel = page.label.flatMap { label in label.isEmpty || label == numberInItsFile ? nil : label } ?? "\(pageIndex + 1)"
         try apply(.bookmark(page: pageIndex, label: PDFOutlineEntry.bookmarkLabelPrefix + pageLabel))
+    }
+
+    /// Removes a bookmark, or an outline entry with every entry under it, as a step Undo takes back.
+    func removeOutlineEntry(_ entry: PDFOutlineEntry) throws {
+        let removedEntries = PDFRemovedPageDestinations(removingOutlineItemAt: entry.path, from: document)
+        try apply(.removeOutlineItem(path: entry.path))
+        registerStep(named: entry.isBookmark ? "Remove Bookmark" : "Remove from Outline") { session in
+            try session.apply(.restoreDestinations(removedEntries))
+        } redo: { session in
+            try session.apply(.removeOutlineItem(path: entry.path))
+        }
     }
 }

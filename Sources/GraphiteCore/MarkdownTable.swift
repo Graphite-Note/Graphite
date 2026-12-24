@@ -5,8 +5,8 @@
  * Description: A Markdown table read from its source, and the edits of its rows, columns and cells.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 23/12/2026
+ * Version: 0.11
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -352,8 +352,10 @@ public enum MarkdownTableEditing {
                 let location = line.trimmedRange.lowerBound
                 return MarkdownTableReplacement(range: location..<location, units: Array("| ".utf16) + cellUnits + Array(" | ".utf16))
             }
-            let location = line.cells[columnIndex].segmentRange.lowerBound
-            return MarkdownTableReplacement(range: location..<location, units: [MarkdownTableUnit.space] + cellUnits + Array(" |".utf16))
+            let cell = line.cells[columnIndex], location = cell.segmentRange.lowerBound
+            // `| %%note%%` reads as a lone pipe: the pipe written here would close the new cell and leave none for the line's own.
+            let closing = cell.isEmpty && !cell.isFollowedByPipe ? " | |" : " |"
+            return MarkdownTableReplacement(range: location..<location, units: [MarkdownTableUnit.space] + cellUnits + Array(closing.utf16))
         }
         guard columnIndex == line.cells.count || isRequired else { return nil }
         let location = line.trimmedRange.upperBound
@@ -662,13 +664,12 @@ struct MarkdownTableLayout {
     func replacements(settingCellTexts newTexts: [Int: String], in line: MarkdownTableLineLayout) -> [MarkdownTableReplacement] {
         var replacements: [MarkdownTableReplacement] = []
         let columns = newTexts.keys.sorted()
+        let lastColumnWithText = columns.last { column in column >= line.cells.count && !MarkdownTableLayout.isBlank(newTexts[column] ?? "") }
         for column in columns where column < line.cells.count {
-            if let replacement = replacement(settingCellAt: column, toText: newTexts[column] ?? "", in: line) {
+            if let replacement = replacement(settingCellAt: column, toText: newTexts[column] ?? "", in: line,
+                                             isFollowedByAddedCell: lastColumnWithText != nil) {
                 replacements.append(replacement)
             }
-        }
-        let lastColumnWithText = columns.last { column in
-            column >= line.cells.count && !MarkdownTableLayout.isBlank(newTexts[column] ?? "")
         }
         if let lastColumnWithText {
             let appendedTexts = (line.cells.count...lastColumnWithText).map { column in newTexts[column] ?? "" }
@@ -686,18 +687,23 @@ struct MarkdownTableLayout {
         text.utf16.allSatisfy { MarkdownTableUnit.isSpace($0) }
     }
 
-    private func replacement(settingCellAt column: Int, toText newText: String, in line: MarkdownTableLineLayout) -> MarkdownTableReplacement? {
+    /// - Parameter isFollowedByAddedCell: Whether the same edit adds a cell after the line's last one, whose pipe closes that one.
+    private func replacement(settingCellAt column: Int, toText newText: String, in line: MarkdownTableLineLayout,
+                             isFollowedByAddedCell: Bool) -> MarkdownTableReplacement? {
         let cell = line.cells[column]
-        let text = MarkdownTableLayout.isBlank(newText) ? "" : newText
+        // Without a pipe before it, a space first would indent the line: no table in a callout, and code from four on.
+        let writtenText = column == 0 && !line.hasLeadingPipe ? String(newText.drop { character in character == " " || character == "\t" }) : newText
+        let text = MarkdownTableLayout.isBlank(writtenText) ? "" : writtenText
         guard text != self.text(in: cell.textRange) else { return nil }
         guard !text.isEmpty else {
-            return clearingReplacement(ofCellAt: column, in: line)
+            return clearingReplacement(ofCellAt: column, in: line, isFollowedByAddedCell: isFollowedByAddedCell)
         }
         var textUnits = Array(text.utf16)
-        if ObsidianComments.isAll(of: text) {
-            if column == 0, !line.hasLeadingPipe { textUnits.insert(contentsOf: Array("| ".utf16), at: 0) }
-            if column == line.cells.count - 1, !line.hasTrailingPipe { textUnits += Array(" |".utf16) }
-        }
+        // The only pipe of `a \| b` goes with its text: without one the line ends the table.
+        let losesOnlyPipe = line.cells.count == 1 && !line.hasLeadingPipe && !textUnits.contains(MarkdownTableUnit.pipe)
+        let isOnlyComments = ObsidianComments.isAll(of: text)
+        if isOnlyComments, column == 0, !line.hasLeadingPipe { textUnits.insert(contentsOf: Array("| ".utf16), at: 0) }
+        if isOnlyComments || losesOnlyPipe, column == line.cells.count - 1, !line.hasTrailingPipe, !isFollowedByAddedCell { textUnits += Array(" |".utf16) }
         let isFollowedByPipeWithoutSpace = cell.textRange.upperBound < units.count && units[cell.textRange.upperBound] == MarkdownTableUnit.pipe
         if !cell.isEmpty {
             // A backslash right before a pipe would escape it.
@@ -718,10 +724,10 @@ struct MarkdownTableLayout {
 
     /// Empties a cell with text. At a line's edge without an outer pipe, the pipe that
     /// the empty cell needs to stay a cell is written in its place.
-    private func clearingReplacement(ofCellAt column: Int, in line: MarkdownTableLineLayout) -> MarkdownTableReplacement {
+    private func clearingReplacement(ofCellAt column: Int, in line: MarkdownTableLineLayout, isFollowedByAddedCell: Bool) -> MarkdownTableReplacement {
         let cell = line.cells[column]
         let needsLeadingPipe = column == 0 && !line.hasLeadingPipe
-        let needsTrailingPipe = column == line.cells.count - 1 && !line.hasTrailingPipe
+        let needsTrailingPipe = column == line.cells.count - 1 && !line.hasTrailingPipe && !isFollowedByAddedCell
         var clearedUnits: [UInt16] = []
         if needsLeadingPipe {
             clearedUnits += [MarkdownTableUnit.pipe, MarkdownTableUnit.space]

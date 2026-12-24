@@ -6,8 +6,8 @@
  *              the note has no Properties panel of its own. The icon and the cover are kinds of the Add Property sheet.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 09/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -23,15 +23,18 @@ struct NoteTitleAddProperty: View {
     let addProperty: () -> Void
     /// The Mac offers it under every title that has no Properties panel; the phone only under a new note's title.
     let isOfferedUnderEveryTitle: Bool
+    /// Whether the note's vault is set to "Right-to-left": the button then stands at the right, as the Properties panel does.
+    let runsFromRightToLeft: Bool
     /// Tells the text view how much room the button takes under the title, zero while it is hidden.
     let reportHeight: (CGFloat) -> Void
     @State private var hasInvited = false
 
-    init(session: MarkdownSession, addProperty: @escaping () -> Void, isOfferedUnderEveryTitle: Bool = false,
+    init(session: MarkdownSession, addProperty: @escaping () -> Void, isOfferedUnderEveryTitle: Bool = false, runsFromRightToLeft: Bool,
          reportHeight: @escaping (CGFloat) -> Void) {
         self.session = session
         self.addProperty = addProperty
         self.isOfferedUnderEveryTitle = isOfferedUnderEveryTitle
+        self.runsFromRightToLeft = runsFromRightToLeft
         self.reportHeight = reportHeight
     }
 
@@ -65,6 +68,7 @@ struct NoteTitleAddProperty: View {
                 .transition(.opacity)
             }
         }
+        .laidOutFromTheRight(runsFromRightToLeft)
         .frame(maxWidth: .infinity, alignment: .leading)
         // As large as the Properties panel's own Add Property: both follow every text size, the accessibility ones too.
         .animation(GraphiteMotion.animation(for: .control), value: invites)
@@ -93,7 +97,9 @@ final class NoteTitleAddPropertyHost: UIHostingController<NoteTitleAddProperty> 
     }
 
     private static func rootView(session: MarkdownSession, actions: NoteAdditionActions, textView: MarkdownTextView) -> NoteTitleAddProperty {
-        NoteTitleAddProperty(session: session, addProperty: actions.addDetails) { [weak textView] height in textView?.titleAccessoryHeight = height }
+        NoteTitleAddProperty(session: session, addProperty: actions.addDetails, runsFromRightToLeft: textView.runsFromRightToLeft) { [weak textView] height in
+            textView?.titleAccessoryHeight = height
+        }
     }
 }
 #endif

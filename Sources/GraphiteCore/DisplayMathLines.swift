@@ -16,8 +16,10 @@ public struct DisplayMathLines {
         /// Whether only indentation and `>` quote markers come before that `$$`. A block
         /// that opens there runs to the end when nothing closes it, as in Obsidian.
         public let isAtLineStart: Bool
-        /// The line holding the closing `$$`, or nil when the block runs to the end.
+        /// The line holding the closing `$$`, or nil when nothing closes the block.
         public let closingLineIndex: Int?
+        /// The block's last line: the closing one, else the last of the quote it was opened in, or of the text.
+        public let lastLineIndex: Int
     }
 
     public let lines: [String]
@@ -27,12 +29,17 @@ public struct DisplayMathLines {
     /// Filled from the end, so a note with many unmatched `$$` does not rescan the rest of
     /// the note for each one.
     private let closingLineIndexFromLine: [Int?]
+    /// Whether a block opened in a quote ends with it when nothing closes it there.
+    private let endsBlocksWithQuotes: Bool
 
     private static let dollarSignCodeUnit = UInt16(UInt8(ascii: "$"))
     private static let backslashCodeUnit = UInt16(UInt8(ascii: "\\"))
 
-    public init(_ lines: [String]) {
+    /// - Parameter endsBlocksWithQuotes: False for the editor, whose styles (`MarkdownStyleScanner`) follow an open `$$` out
+    ///   of its quote.
+    public init(_ lines: [String], endsBlocksWithQuotes: Bool = true) {
         self.lines = lines
+        self.endsBlocksWithQuotes = endsBlocksWithQuotes
         var counts = [Int](repeating: 0, count: lines.count)
         var closingIndices = [Int?](repeating: nil, count: lines.count + 1)
         for lineIndex in lines.indices.reversed() {
@@ -55,11 +62,34 @@ public struct DisplayMathLines {
         let textBefore = (line as NSString).substring(to: delimiterOffset)
         let isAtLineStart = textBefore.allSatisfy { character in character == ">" || character == " " || character == "\t" }
         let closingLineIndex = closingLineIndexFromLine[lineIndex + 1]
-        if isAtLineStart { return Opening(delimiterOffset: delimiterOffset, isAtLineStart: true, closingLineIndex: closingLineIndex) }
+        if isAtLineStart {
+            var lastLineIndex = closingLineIndex ?? lines.count - 1
+            if endsBlocksWithQuotes, textBefore.contains(">") {
+                lastLineIndex = self.lastLineIndex(ofQuoteHoldingLineAt: lineIndex, through: lastLineIndex)
+            }
+            return Opening(delimiterOffset: delimiterOffset, isAtLineStart: true,
+                           closingLineIndex: closingLineIndex == lastLineIndex ? closingLineIndex : nil, lastLineIndex: lastLineIndex)
+        }
         // The lines checked here end at the next line with an odd count, so the ranges of
         // successive openers do not overlap and the checks stay linear in the note.
         guard let closingLineIndex, !lines[(lineIndex + 1)..<closingLineIndex].contains(where: Self.endsParagraph) else { return nil }
-        return Opening(delimiterOffset: delimiterOffset, isAtLineStart: false, closingLineIndex: closingLineIndex)
+        return Opening(delimiterOffset: delimiterOffset, isAtLineStart: false, closingLineIndex: closingLineIndex, lastLineIndex: closingLineIndex)
+    }
+
+    /// The last line, up to `lastLineIndex`, of the quote that holds the line at `lineIndex`. As where a quote is drawn, text
+    /// without a marker right under quoted text belongs to it.
+    private func lastLineIndex(ofQuoteHoldingLineAt lineIndex: Int, through lastLineIndex: Int) -> Int {
+        func content(ofLineAt index: Int) -> String { lines[index].trimmingCharacters(in: .whitespacesAndNewlines) }
+        var quoteLineIndex = lineIndex
+        while quoteLineIndex < lastLineIndex {
+            let nextLine = content(ofLineAt: quoteLineIndex + 1)
+            if !nextLine.hasPrefix(">") {
+                let isUnderText = content(ofLineAt: quoteLineIndex).contains { character in character != ">" && character != " " && character != "\t" }
+                guard isUnderText, nextLine.hasPrefix("$$") || NoteBlocks.continuesTextLazily(nextLine) else { break }
+            }
+            quoteLineIndex += 1
+        }
+        return quoteLineIndex
     }
 
     /// An empty line or a code fence, which ends a paragraph.
@@ -79,6 +109,19 @@ public struct DisplayMathLines {
 
     private static func closesOpenBlock(delimiterCount: Int) -> Bool { delimiterCount % 2 == 1 }
 
+    /// Whether `line`, outside a block, opens one with nothing but indentation and quote markers before its `$$`.
+    static func opensBlockAtLineStart(_ line: String) -> Bool {
+        let offsets = delimiterOffsets(in: line, skippingCodeSpans: true)
+        guard offsets.count == 1, let delimiterOffset = offsets.first else { return false }
+        return line.utf16.prefix(delimiterOffset).allSatisfy { codeUnit in [0x3E, 0x20, 0x09].contains(codeUnit) }
+    }
+
+    /// The line that closes the block which the line at `lineIndex` opens at its start; nil when it opens none, and when
+    /// nothing closes it. For readers of headings and list items, which a block's lines (`=` or `- b` alone on one) are not.
+    func closingLineIndex(ofBlockOpenedAt lineIndex: Int) -> Int? {
+        opening(at: lineIndex).flatMap { opening in opening.isAtLineStart ? opening.closingLineIndex : nil }
+    }
+
     /// UTF-16 offset of the `$$` that closes an open block on `line`: the first one.
     public static func closingDelimiterOffset(in line: String) -> Int? {
         delimiterOffsets(in: line, skippingCodeSpans: false).first
@@ -89,8 +132,8 @@ public struct DisplayMathLines {
     /// `skippingCodeSpans`, which applies to text outside math, a `$$` in a backtick code
     /// span is ignored.
     public static func delimiterOffsets(in line: String, skippingCodeSpans: Bool) -> [Int] {
-        // Most lines have no `$`, and a byte search rules them out quickly.
-        guard line.utf8.contains(UInt8(ascii: "$")) else { return [] }
+        // Most lines have no `$$`, and a byte search rules them out quickly.
+        guard ASCIIMarkerSearch.contains("$$", inLine: line) else { return [] }
         var offsets: [Int] = []
         var precedingBackslashCount = 0
         var unpairedDollarOffset: Int?

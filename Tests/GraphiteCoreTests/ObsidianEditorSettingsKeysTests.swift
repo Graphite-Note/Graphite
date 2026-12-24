@@ -24,6 +24,18 @@ final class ObsidianEditorSettingsKeysTests: XCTestCase {
         XCTAssertEqual(settings.usesLivePreview, false)
     }
 
+    /// Obsidian's "Right-to-left" has no control in Graphite: it is read, and no save writes or takes out the key.
+    func testRightToLeftIsReadAndNeverWritten() throws {
+        XCTAssertFalse(try ObsidianSettings(applicationConfigurationData: Data("{}".utf8)).runsFromRightToLeft)
+        let file = Data("{\n  \"rightToLeft\": true\n}".utf8)
+        var settings = try ObsidianSettings(applicationConfigurationData: file)
+        XCTAssertTrue(settings.runsFromRightToLeft)
+        settings.confirmsDeletion = false
+        let merged = String(decoding: try settings.mergedApplicationConfigurationData(existingData: file), as: UTF8.self)
+        XCTAssertEqual(merged, "{\n  \"rightToLeft\": true,\n  \"promptDelete\": false\n}")
+        XCTAssertFalse(String(decoding: try settings.mergedApplicationConfigurationData(existingData: Data("{}".utf8)), as: UTF8.self).contains("rightToLeft"))
+    }
+
     func testAValueGraphiteDoesNotKnowIsLeftAlone() throws {
         let file = Data("{\"defaultViewMode\": \"future\"}".utf8)
         var settings = try ObsidianSettings(applicationConfigurationData: file)

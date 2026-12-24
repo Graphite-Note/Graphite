@@ -6,8 +6,8 @@
  *              rename wrote meanwhile. Where the cursor goes in a text written elsewhere.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -112,12 +112,51 @@ extension TextDifference {
 
         let oldStarts = lineStarts(of: oldLines), newStarts = lineStarts(of: newLines)
         let blocks = changedBlocks(from: oldLines[firstLine..<oldEnd], to: newLines[firstLine..<newEnd], tellsGrownLines: tellsGrownLines)
-        return blocks.compactMap { oldBlock, newBlock in
+        return blocks.flatMap { oldBlock, newBlock in
             let oldRange = NSRange(oldStarts[oldBlock.lowerBound]..<oldStarts[oldBlock.upperBound])
             let newRange = NSRange(newStarts[newBlock.lowerBound]..<newStarts[newBlock.upperBound])
-            guard let change = changedRanges(from: oldText.substring(with: oldRange) as NSString,
-                                             to: newText.substring(with: newRange) as NSString) else { return nil }
-            return (change.replacedRange.shifted(by: oldRange.location), change.replacementRange.shifted(by: newRange.location))
+            return placesChanged(from: oldText.substring(with: oldRange) as NSString, to: newText.substring(with: newRange) as NSString).map { place in
+                (place.replacedRange.shifted(by: oldRange.location), place.replacementRange.shifted(by: newRange.location))
+            }
+        }
+    }
+
+    /// Where changed lines differ: at each link by itself when nothing beside the links did, as after a rename. A paragraph is
+    /// one line, and a word typed between two of its links brought the question about two versions.
+    private static func placesChanged(from oldLines: NSString, to newLines: NSString) -> [ChangedPlace] {
+        let oldLinks = linkRanges(in: oldLines), newLinks = linkRanges(in: newLines)
+        guard oldLinks.count > 1, oldLinks.count == newLinks.count, textBetween(oldLinks, in: oldLines) == textBetween(newLinks, in: newLines) else {
+            return changedRanges(from: oldLines, to: newLines).map { change in [change] } ?? []
+        }
+        return zip(oldLinks, newLinks).compactMap { oldLink, newLink in
+            guard let change = changedRanges(from: oldLines.substring(with: oldLink) as NSString,
+                                             to: newLines.substring(with: newLink) as NSString) else { return nil }
+            return (change.replacedRange.shifted(by: oldLink.location), change.replacementRange.shifted(by: newLink.location))
+        }
+    }
+
+    /// The Wikilinks and the destinations of the Markdown links of a text, in order.
+    private static func linkRanges(in text: NSString) -> [NSRange] {
+        var links: [NSRange] = []
+        var location = 0
+        while location < text.length {
+            let rest = NSRange(location: location, length: text.length - location)
+            let starts = [("[[", "]]"), ("](", ")")].map { start, end in (range: text.range(of: start, range: rest), end: end) }
+            guard let start = starts.filter({ start in start.range.length > 0 }).min(by: { first, second in first.range.location < second.range.location })
+            else { break }
+            let end = text.range(of: start.end, range: NSRange(location: NSMaxRange(start.range), length: text.length - NSMaxRange(start.range)))
+            guard end.length > 0 else { break }
+            links.append(NSUnionRange(start.range, end))
+            location = NSMaxRange(end)
+        }
+        return links
+    }
+
+    private static func textBetween(_ links: [NSRange], in text: NSString) -> [NSString] {
+        var location = 0
+        return (links + [NSRange(location: text.length, length: 0)]).map { link in
+            defer { location = NSMaxRange(link) }
+            return text.substring(with: NSRange(location..<link.location)) as NSString
         }
     }
 

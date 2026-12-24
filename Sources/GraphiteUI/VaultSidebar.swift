@@ -267,7 +267,7 @@ struct VaultSidebar: View {
             }
             // A phone's search field at the bottom, with New Note beside it as on the note's bar.
             FileListPhoneBottomBar(isEnabled: isPhoneList && workspace.store != nil,
-                                   accent: workspace.preferences.accentColor) { workspace.beginNewNote(creation: $creation) }
+                                   accent: workspace.accentColor) { workspace.beginNewNote(creation: $creation) }
             #endif
             // Not on the Mac, whose View › Graph View (⇧⌘G) opens the graph (`DocumentsToolbarNewNoteButton`).
             if workspace.store != nil, showsToolbarButtons, workspace.preferences.isEnabled(.graph), SettingsDevice.current != .mac {
@@ -627,8 +627,7 @@ struct VaultSidebar: View {
                 if isCompactWidth {
                     PhoneEmptyVaultRow { workspace.beginNewNote(creation: $creation) }
                 } else {
-                    Text("This vault is empty. Create a note with the \(Image(systemName: "square.and.pencil")) button.")
-                        .foregroundStyle(.secondary).wrappingInList()
+                    EmptyVaultText(store: workspace.store, listingVersion: workspace.structureVersion)
                 }
             } else {
                 FileTreeRows(workspace: workspace) { kind, directory in creation = workspace.creationSheet(kind, in: directory) }
@@ -676,9 +675,9 @@ struct VaultSidebar: View {
             isSearchFocused = false
             workspace.revealFolder(folder)
         } menu: {
-            VaultEntryMenu(entry: VaultEntry(path: folder, isDirectory: true, size: 0, modified: .distantPast), workspace: workspace) { kind, directory in
-                creation = workspace.creationSheet(kind, in: directory)
-            }
+            VaultEntryMenu(entry: VaultEntry(path: folder, isDirectory: true, size: 0, modified: .distantPast), workspace: workspace,
+                           requestCreation: { kind, directory in creation = workspace.creationSheet(kind, in: directory) },
+                           actionWillRun: workspace.takeKeyboardFromNote(forUndoOf:))
         }
     }
 

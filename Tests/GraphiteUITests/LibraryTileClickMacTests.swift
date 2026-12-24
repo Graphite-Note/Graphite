@@ -4,11 +4,12 @@
  * Layer: Tests
  * Description: A library tile on the Mac answers the mouse as the Finder's icons do: a click highlights it without opening
  *              it, a double-click opens it, and VoiceOver's press opens it too. ⌘A and Escape are the grid's while it has
- *              the keyboard, and a text field's while one is typed in.
+ *              the keyboard, and a text field's while one is typed in. The menu of one of several chosen
+ *              tiles is for all of them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -181,6 +182,47 @@ final class LibraryTileClickMacTests: XCTestCase {
         try await waitUntil("both tiles are highlighted") { choice.selection.chosenCount == 2 }
         try press("\u{1B}", keyCode: 53, in: window)
         try await waitUntil("Escape clears the highlight") { choice.selection.chosenCount == 0 }
+    }
+
+    /// The titles of the menu a right-click opens at a point measured from the view's top left corner.
+    private func menuTitles(at point: CGPoint, in view: NSView) throws -> [String] {
+        let window = try XCTUnwrap(view.window)
+        let click = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: CGPoint(x: point.x, y: view.bounds.height - point.y), modifierFlags: [],
+                                                     timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        // The grid's scroll view holds views of its own, which the click reaches first.
+        var clickedView = view.hitTest(click.locationInWindow)
+        while let current = clickedView {
+            if let menu = current.menu(for: click) {
+                menu.update()
+                return menu.items.map(\.title)
+            }
+            clickedView = current === view ? nil : current.superview
+        }
+        return []
+    }
+
+    /// With every tile highlighted, a tile's menu had deleted or copied the one clicked alone.
+    func testTheMenuOfOneOfSeveralChosenTilesIsForAllOfThem() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text.", "Summary.md": "Text."])
+        let library = LibraryModel()
+        let window = SilentKeyWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(rootView: LibraryView(library: library, vault: workspace.libraryVault,
+                                                       actions: workspace.libraryActions(openFile: { _ in }, requestCreation: { _, _ in }),
+                                                       entries: workspace.libraryEntryPresentation { _, _ in }))
+        view.sizingOptions = []
+        window.contentView = view
+        window.showInvisibly()
+        windows.append(window)
+        let firstTile = CGPoint(x: 90, y: 100)
+        try await waitUntil("the first tile has its own menu") { try self.menuTitles(at: firstTile, in: view).contains("Rename…") }
+        XCTAssertEqual(try menuTitles(at: CGPoint(x: 600, y: 450), in: view), ["New Note", "New Notebook", "New Base", "New Canvas", "New Folder"],
+                       "Beside the tiles")
+        try await waitUntil("the grid takes the keyboard") { hasGridKeyboard(window) }
+        try selectAllFromTheEditMenu(in: window)
+        try await waitUntil("the menu is for both tiles") {
+            try self.menuTitles(at: firstTile, in: view) == ["Share…", "Duplicate", "Move to…", "Move to Trash"]
+        }
     }
 }
 #endif

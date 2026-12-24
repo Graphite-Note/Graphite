@@ -5,8 +5,8 @@
  * Description: Reads a note's links, headings, tags, aliases and properties, with where each link is written.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -493,9 +493,9 @@ enum MarkdownLinkSource {
 /// The constant patterns of `MarkdownSemantics`; `StaticPatternTests` compiles every case.
 enum MarkdownSemanticsPattern: String, StaticPatternSet {
     case frontmatterPattern = #"\A---\r?\n(?:([\s\S]*?)\r?\n)??(?:---|\.\.\.)[ \t]*(?:\r?\n|$)"#
-    case wikilinkPattern = #"(!?)\[\[([^\]\n]+)\]\]"#
+    case wikilinkPattern = #"(!?)\[\[([^\]\n]++)\]\]"#
     /// Group 1 is the alias of a wikilink that is not escaped.
-    case wikilinkAliasPattern = #"(?<!\\)\[\[[^\]|\n]+\|([^\]\n]+)\]\]"#
+    case wikilinkAliasPattern = #"(?<!\\)\[\[[^\]|\n]++\|([^\]\n]++)\]\]"#
 }
 
 /// The constant patterns of `MarkdownLinkSource`; `StaticPatternTests` compiles every case.

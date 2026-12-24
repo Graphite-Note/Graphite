@@ -51,6 +51,7 @@ extension StructuredText {
       WithInlineStyle(AttributedString(content)) {
         ProbeText(content: $0, width: width)
       }
+      .modifier(FiniteTextWidth(isNeeded: content.hasLineBreaks))
     }
   }
 
@@ -95,6 +96,9 @@ extension AttributedStringProtocol {
     }
   }
 
+  /// Whether the text has more than one line however wide it is.
+  var hasLineBreaks: Bool { characters.contains(where: \.isNewline) }
+
   /// Whether the text has a space or tab to wrap at, or a formula drawn in pieces; it is as
   /// wide as it can be narrow otherwise, unless an attachment in it shrinks.
   var hasWordBreaks: Bool {
@@ -108,23 +112,31 @@ extension AttributedStringProtocol {
   ///
   /// A non-breaking space is kept, as are the attachments. A formula drawn in pieces has a
   /// line break before each later piece, where its line may break.
+  ///
+  /// Several breaks in a row become one: SwiftUI tells no width for a right-to-left text with an empty line
+  /// (`StructuredText.FiniteTextWidth`), and a column with two spaces between words never wrapped.
   func breakingAfterEveryWord() -> AttributedString {
     var output = AttributedString()
+    var isAtLineStart = true
 
     for run in runs {
       if let attachment = run.textual.attachment {
-        if attachment.continuesFormula {
+        if attachment.continuesFormula, !isAtLineStart {
           var lineBreakAttributes = run.attributes
           lineBreakAttributes.textual.attachment = nil
           output.append(AttributedString("\n", attributes: lineBreakAttributes))
         }
         output.append(AttributedString(self[run.range]))
+        isAtLineStart = false
         continue
       }
-      let characters = String(self[run.range].characters[...]).map { character in
-        character.isWordBreak ? "\n" : character
+      var characters = ""
+      for character in self[run.range].characters {
+        let isBreak = character.isWordBreak || character.isNewline
+        if !isBreak { characters.append(character) } else if !isAtLineStart { characters.append("\n") }
+        isAtLineStart = isBreak
       }
-      output.append(AttributedString(String(characters), attributes: run.attributes))
+      if !characters.isEmpty { output.append(AttributedString(characters, attributes: run.attributes)) }
     }
 
     return output

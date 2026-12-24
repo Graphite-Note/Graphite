@@ -5,8 +5,8 @@
  * Description: A labeled text field for a setting.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -32,7 +32,9 @@ struct SettingsTextField: View {
     }
 
     private var field: some View {
+        // The row names the field: a Mac form writes a field's own label before it, so the name stood there twice.
         TextField(title, text: $text, prompt: Text(prompt))
+            .labelsHidden()
             .autocorrectionDisabled()
             #if canImport(UIKit)
             .textInputAutocapitalization(.never)

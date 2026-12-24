@@ -260,6 +260,28 @@ final class FileOperationTests: XCTestCase {
         XCTAssertEqual(reachedBeside, ["C#/Topic.md", "C#/Topic.md"])
     }
 
+    /// Regression: a Wikilink to a name with two backticks, or two links to a name with one, is read as code, so a rename to such
+    /// a name lost the links. They are written as Markdown links.
+    func testANoteRenamedToANameWithBackticksKeepsItsLinks() async throws {
+        try write("Notes/Draft.md", "# Part")
+        try write("Other/Reader.md", "[[Draft]] and [[Draft#Part|a part]], ![[Draft]]\n")
+        let reader = try VaultPath("Other/Reader.md")
+        _ = try await index.reconcile(root: vault)
+        for (name, label) in [("It`s", "It\\`s"), ("The `map` call", "The \\`map\\` call")] {
+            let reachedBefore = try await reachedFiles(of: read("Other/Reader.md"), in: reader)
+            _ = try await move(XCTUnwrap(reachedBefore.first), "Notes/\(name).md")
+            _ = try await index.reconcile(root: vault)
+            let reached = try await reachedFiles(of: read("Other/Reader.md"), in: reader)
+            XCTAssertEqual(reached, Array(repeating: "Notes/\(name).md", count: 3))
+            if name == "It`s" { XCTAssertTrue(try read("Other/Reader.md").hasPrefix("[\(label)](Notes/It%60s.md) and [a part](Notes/It%60s.md#Part)")) }
+        }
+        let text = try read("Other/Reader.md")
+        try write("Other/Reader.md", text + "[[Sibling]]")
+        _ = try await index.reconcile(root: vault)
+        _ = try await move("Notes/Sibling.md", "Notes/Brother.md")
+        XCTAssertEqual(try read("Other/Reader.md"), text + "[[Brother]]", "Another note's rename leaves these links as written.")
+    }
+
     /// The file each of the text's links reaches, in the text's order.
     private func reachedFiles(of text: String, in source: VaultPath) async throws -> [String] {
         var files: [String] = []

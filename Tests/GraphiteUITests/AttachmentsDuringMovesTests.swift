@@ -2,11 +2,12 @@
  * File: AttachmentsDuringMovesTests.swift
  * ---------------------------------------
  * Layer: Tests
- * Description: A picture pasted into a note while its folder moves goes to the note's new place.
+ * Description: A picture pasted into a note while its folder moves goes to the note's new place, and one added after a move
+ *              does not take the name of the one the note shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -65,6 +66,38 @@ final class AttachmentsDuringMovesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Archive/Pictures/Photo.png").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Course").path), "The old folder does not come back.")
         XCTAssertNotNil(workspace.errorMessage, "The person is told where the picture is and that the note does not show it.")
+    }
+
+    /// A note moved away from its picture went on showing it until another picture of that name was added beside the note.
+    func testAnAddedPictureDoesNotTakeTheNameAnotherPictureIsShownBy() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: [
+            "Course/Lecture.md": "![[Photo.png]]\n", "Course/Pictures/Photo.png": "first", "Archive/Other.md": "",
+            ".obsidian/app.json": #"{"attachmentFolderPath":"./Pictures"}"#
+        ])
+        let lecture = try VaultPath("Archive/Lecture.md"), firstPhoto = try VaultPath("Course/Pictures/Photo.png")
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        await workspace.move(try VaultPath("Course/Lecture.md"), to: lecture)
+        try await testBed.open(lecture.rawValue, in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        let isSaved = await workspace.saveAttachment(Data("second".utf8), stem: "Photo", fileExtension: "png", into: note)
+        XCTAssertTrue(isSaved)
+        try await note.save()
+
+        let secondPhoto = try XCTUnwrap(try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("Archive/Pictures").path).first)
+        XCTAssertNotEqual(secondPhoto, "Photo.png")
+        XCTAssertTrue(note.text.contains("![[Photo.png]]") && note.text.contains("![[\(secondPhoto)]]"), note.text)
+        let index = try XCTUnwrap(workspace.index)
+        try await index.refresh(paths: [lecture, try VaultPath("Archive/Pictures/" + secondPhoto)], root: vault)
+        let shown = try await index.resolve("Photo.png", from: lecture).first
+        XCTAssertEqual(shown, firstPhoto)
+
+        // Several at once go on counting: the next was "Photo 1 1.png".
+        for number in 2...3 { workspace.saveAttachmentInOrder(Data("\(number)".utf8), stem: "Photo", fileExtension: "png", into: note, at: NSRange(location: 0, length: 0)) }
+        try await workspace.saveOpenDocuments()
+        for number in 1...3 {
+            XCTAssertTrue(note.text.contains("![[Photo \(number).png]]"), note.text)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Archive/Pictures/Photo \(number).png").path))
+        }
     }
 
     /// Quitting gives a move five seconds and then goes on with the texts in drafts, which hold no picture.

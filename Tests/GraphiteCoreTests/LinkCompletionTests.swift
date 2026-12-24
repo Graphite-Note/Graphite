@@ -29,6 +29,19 @@ final class LinkCompletionTests: XCTestCase {
         XCTAssertNil(LinkCompletion.context(in: "# Heading" as NSString, cursor: 9))
     }
 
+    /// `[[Alpha]]` for the note beside this one reached the Alpha at the vault root.
+    func testARelativeLinkReachesTheFileBesideTheNoteWhereAnotherHasItsName() throws {
+        let note = try VaultPath("Courses/Overview.md")
+        let settings = ObsidianSettings(linkFormat: .relative)
+        for (path, target) in [("Courses/Alpha.md", "./Alpha"), ("Courses/Signals/Alpha.md", "./Signals/Alpha"), ("Alpha.md", "../Alpha")] {
+            let linkTarget = LinkCompletion.linkTarget(for: try VaultPath(path), from: note, settings: settings, isNameUnique: false)
+            XCTAssertEqual(linkTarget, target)
+            XCTAssertEqual(WikiLinkResolver.directCandidates(target: linkTarget, source: note).first?.rawValue, path)
+        }
+        XCTAssertEqual(AttachmentResolver().embed(attachment: try VaultPath("Courses/Photo.png"), note: note, settings: settings, isNameUniqueInVault: false),
+                       "![[./Photo.png]]")
+    }
+
     func testLinkTargetsFollowTheLinkFormat() throws {
         let path = try VaultPath("Courses/Signals/Lecture 3.md")
         let note = try VaultPath("Courses/Overview.md")

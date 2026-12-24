@@ -5,8 +5,8 @@
  * Description: Rewrites a note's tasks, colors and highlights for the reading view, and removes block identifiers.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -49,26 +49,26 @@ enum ReadingInlineMarking {
         let lines = markdown.components(separatedBy: "\n")
         let mathLines = DisplayMathLines(lines)
         var fenceTracker = CodeFenceTracker()
-        var mathClosingLineIndex: Int?
+        var lastMathLineIndex: Int?
         var outputLines: [String] = []
         outputLines.reserveCapacity(lines.count)
         for (lineIndex, line) in lines.enumerated() {
             let source = line as NSString
             var searchStart = 0
-            if let closingLineIndex = mathClosingLineIndex {
-                guard lineIndex == closingLineIndex, let closingOffset = DisplayMathLines.closingDelimiterOffset(in: line) else {
+            if let lastLineIndex = lastMathLineIndex {
+                if lineIndex == lastLineIndex { lastMathLineIndex = nil }
+                guard lineIndex == lastLineIndex, let closingOffset = DisplayMathLines.closingDelimiterOffset(in: line) else {
                     outputLines.append(line)
                     continue
                 }
                 // An identifier may follow the closing `$$` of a formula.
-                mathClosingLineIndex = nil
                 searchStart = closingOffset + 2
             } else if fenceTracker.isCodeLine(quotedLine: line) {
                 outputLines.append(line)
                 continue
             } else if let opening = mathLines.opening(at: lineIndex) {
                 // The end of the line, where an identifier would be, is inside the formula.
-                mathClosingLineIndex = opening.closingLineIndex ?? lines.count
+                if opening.lastLineIndex > lineIndex { lastMathLineIndex = opening.lastLineIndex }
                 outputLines.append(line)
                 continue
             }

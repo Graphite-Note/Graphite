@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.4
- * Date: 23/12/2026
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -136,6 +136,26 @@ final class SharedVaultIndexTests: XCTestCase {
 
         XCTAssertEqual(secondWindow.indexingMessage, "10 files")
         XCTAssertEqual(firstWindow.indexVersion, firstVersion, "No scan ran for the second window.")
+    }
+
+    /// The clock stands still, so no window looks at a reported change by itself.
+    func testAChangeAClosingWindowHadNotLookedAtReachesTheIndexOfTheWindowThatStays() async throws {
+        let vault = try makeVault(notes: Self.manyNotes(count: 5))
+        let clock = ManualClock()
+        let closingWindow = WorkspaceModel(processServices: processServices, clock: clock)
+        try await closingWindow.openFolderAsVault(vault)
+        try await waitUntil { closingWindow.hasCompletedIndexScan && !closingWindow.isIndexing }
+        let deletedNote = vault.appendingPathComponent("Notes/Note 3.md")
+        try FileManager.default.removeItem(at: deletedNote)
+        closingWindow.scheduleExternalRefresh(deletedNote)
+        let stayingWindow = WorkspaceModel(processServices: processServices, clock: clock)
+        try await stayingWindow.openFolderAsVault(vault)
+        try await waitUntil { stayingWindow.hasCompletedIndexScan && !stayingWindow.isIndexing }
+        let index = try XCTUnwrap(stayingWindow.index)
+
+        closingWindow.windowDidClose()
+
+        try await waitUntil { try await index.fileCount() == 4 }
     }
 
     func testClosingOneWindowKeepsTheIndexOfTheOtherAndTheLastClosesIt() async throws {

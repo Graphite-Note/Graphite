@@ -5,15 +5,15 @@
  * Description: The windows of the process, for what only one may run at a time and for quitting.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
 /// One window's part in what the windows of the process share: its name, and whether it
-/// records or reads aloud. Its workspace makes it and keeps it; the registry holds it weakly,
+/// records. Its workspace makes it and keeps it; the registry holds it weakly,
 /// so a window let go of leaves the list by itself.
 @MainActor
 final class OpenWindow {
@@ -32,6 +32,14 @@ final class OpenWindow {
     let saveCanvases: @MainActor (_ folder: URL) async -> [URL]
     /// Saves what the window holds of a file, or of those inside a folder, before it leaves Graphite.
     let saveEdits: @MainActor (_ item: URL) async throws -> Void
+    /// Closes the window's tabs of a file, or of those inside a folder, that another window has deleted.
+    let closeTabsOfDeletedItem: (_ item: URL) -> Void
+    /// Brings the window's file lists up to date with a file or folder that another window has made or deleted.
+    let showInListings: (_ item: URL) -> Void
+    /// The canvases in the window's tabs.
+    let openCanvases: () -> [CanvasSession]
+    /// The PDFs in the window's tabs.
+    let openPDFs: () -> [PDFSession]
     /// Whether what could not be saved is safe from quitting, kept outside the vault. The
     /// argument says whether it may also write copies of PDFs into the vault, which is left
     /// out when the vault's files are not answering.
@@ -68,7 +76,10 @@ final class OpenWindow {
          follow: @escaping @MainActor (_ url: URL) async -> Void,
          corePluginDidSwitch: @escaping (_ plugin: CorePlugin, _ isEnabled: Bool) -> Void,
          saveCanvases: @escaping @MainActor (_ folder: URL) async -> [URL] = { _ in [] },
-         saveEdits: @escaping @MainActor (_ item: URL) async throws -> Void = { _ in }) {
+         saveEdits: @escaping @MainActor (_ item: URL) async throws -> Void = { _ in },
+         closeTabsOfDeletedItem: @escaping (_ item: URL) -> Void = { _ in },
+         showInListings: @escaping (_ item: URL) -> Void = { _ in }, openCanvases: @escaping () -> [CanvasSession] = { [] },
+         openPDFs: @escaping () -> [PDFSession] = { [] }) {
         self.name = name
         self.isRecording = isRecording
         self.saveOpenDocuments = saveOpenDocuments
@@ -83,6 +94,10 @@ final class OpenWindow {
         self.corePluginDidSwitch = corePluginDidSwitch
         self.saveCanvases = saveCanvases
         self.saveEdits = saveEdits
+        self.closeTabsOfDeletedItem = closeTabsOfDeletedItem
+        self.showInListings = showInListings
+        self.openCanvases = openCanvases
+        self.openPDFs = openPDFs
     }
 }
 

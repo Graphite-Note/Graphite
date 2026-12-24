@@ -5,8 +5,8 @@
  * Description: Counts pieces of work that run at the same time, so that quitting can wait for all of them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 /// Work begun and not ended yet, such as a window's moves and renames.

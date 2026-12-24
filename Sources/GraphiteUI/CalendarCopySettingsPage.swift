@@ -6,8 +6,8 @@
  *              copy did, and removing the copied events.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -17,8 +17,8 @@ import GraphiteApple
 /// What Settings › Calendar Copy reads and changes.
 struct CalendarCopySettingsActions {
     let hasVault: Bool
-    /// The vault's choice (`copiedBase` in `.obsidian/graphite-calendar.json`).
-    let settings: @MainActor () async -> CalendarCopySettings
+    /// The vault's choice (`copiedBase` in `.obsidian/graphite-calendar.json`); nil while it cannot be read.
+    let settings: @MainActor () async -> CalendarCopySettings?
     let saveSettings: @MainActor (CalendarCopySettings) async -> String?
     /// The vault's `.base` files, at most `CalendarCopySettingsPage.maximumListedBases`.
     let baseFiles: @MainActor () async -> [VaultPath]
@@ -34,6 +34,8 @@ struct CalendarCopySettingsPage: View {
 
     let controller: CalendarCopyController
     let choice: CalendarCopyChoice
+    /// Changes when a settings file of the vault did, as by another window, another app or a sync.
+    var settingsReadingCount = 0
     @State private var confirmsRemoval = false
 
     private var actions: CalendarCopySettingsActions { choice.actions }
@@ -52,7 +54,7 @@ struct CalendarCopySettingsPage: View {
         } message: {
             Text("The notes stay as they are. Copy Now puts the events back.")
         }
-        .task {
+        .task(id: settingsReadingCount) {
             if actions.hasVault { await choice.load() }
         }
     }
@@ -129,6 +131,10 @@ struct CalendarCopySettingsPage: View {
 }
 
 extension WorkspaceModel {
+    func calendarCopySettingsPage() -> CalendarCopySettingsPage {
+        CalendarCopySettingsPage(controller: calendarCopy, choice: calendarCopyChoice(), settingsReadingCount: settingsReadingCount)
+    }
+
     /// The choice of the open vault, the same each time the page opens: an answer that comes after the page closed must not
     /// replace a choice made once it was open again.
     func calendarCopyChoice() -> CalendarCopyChoice {
@@ -143,7 +149,7 @@ extension WorkspaceModel {
         let store = store
         return CalendarCopySettingsActions(
             hasVault: store != nil,
-            settings: { (try? await store?.calendarCopySettings()) ?? CalendarCopySettings() }, // Unreadable: nothing chosen.
+            settings: { try? await store?.calendarCopySettings() }, // Unreadable: the page goes on showing what it has.
             saveSettings: { settings in
                 guard let store else { return "Open a vault first." }
                 do {

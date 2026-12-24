@@ -6,8 +6,8 @@
  *              ticked on the other, and reminders brought into a note as tasks.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -250,7 +250,7 @@ extension WorkspaceModel {
         let editedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
         _ = try await vaultStore.save(NoteTextEncoding.encode(editedText, hasByteOrderMark: decoded.hasByteOrderMark), at: path,
                                       expecting: .revision(snapshot.revision))
-        refreshIndex(for: [path])
+        await filesSavedOutsideEditors([path]).value
     }
 }
 

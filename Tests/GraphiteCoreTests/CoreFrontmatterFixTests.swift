@@ -215,6 +215,17 @@ final class CoreFrontmatterBlockTests: XCTestCase {
         XCTAssertEqual(NoteBlocks.blocks(in: text).map(\.kind), [.quote, .table, .listItem, .listItem, .list, .paragraph])
     }
 
+    /// The `^id` of a list named nothing when the list's last item had one of its own.
+    func testAListWhoseLastItemHasAnIdentifierIsNamedByItsOwn() throws {
+        for text in ["- one\n- two ^item\n\n^list\n\nAfter\n", "- one\n- two\n  ^item\n\n^list\n\nAfter\n", "- one\n- two\n\n  Text of two ^item\n\n^list\n"] {
+            let list = try XCTUnwrap(NoteBlocks.block(withIdentifier: "list", in: text), text)
+            XCTAssertEqual(list.kind, .list)
+            XCTAssertTrue(list.text.hasPrefix("- one\n- two"), list.text)
+            XCTAssertNotNil(NoteBlocks.block(withIdentifier: "item", in: text), text)
+        }
+        XCTAssertNil(NoteBlocks.block(withIdentifier: "other", in: "- one ^item\n\n  ^other\n"), "Indented, it stands in the item.")
+    }
+
     func testTableAndQuoteIdentifiersGoAfterABlankLine() throws {
         let tableText = "| a | b |\n| - | - |\n| 1 | 2 |\n\nafter\n"
         let blocks = NoteBlocks.blocks(in: tableText)

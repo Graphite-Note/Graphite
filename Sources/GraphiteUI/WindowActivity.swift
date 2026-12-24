@@ -58,7 +58,7 @@ extension WorkspaceModel {
     }
 
     var windowActivitySheets: WindowActivitySheets {
-        let accentColor = preferences.accentColor
+        let accentColor = self.accentColor
         let choice = Binding(get: { [weak self] in self?.noteAppImportChoice }, set: { [weak self] choice in self?.noteAppImportChoice = choice })
         return WindowActivitySheets(
             notebookImport: NotebookImportPresentation(session: notebookImport, accentColor: accentColor, openNotebook: openInWindow,

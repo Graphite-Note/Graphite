@@ -30,6 +30,7 @@ final class StaticPatternTests: XCTestCase {
         assertEveryCaseCompiles(FrontmatterRegionPattern.self)
         assertEveryCaseCompiles(MomentDateFormatPattern.self)
         assertEveryCaseCompiles(MarkdownSectionUnitsPattern.self)
+        assertEveryCaseCompiles(HeadingShownTextPattern.self)
         assertEveryCaseCompiles(HTMLToMarkdownPattern.self)
         assertEveryCaseCompiles(LaTeXCompatibilityPattern.self)
         assertEveryCaseCompiles(LinkLocatorPattern.self)

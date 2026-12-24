@@ -23,9 +23,33 @@ final class ParserNestingLimitsTests: XCTestCase {
         XCTAssertTrue(MarkdownNesting.exceedsSafeDepth(String(repeating: "> ", count: 33) + "x"))
     }
 
-    func testMarkdownIndentationCountsOneLevelPerTwoColumnsBeforeAMarker() {
-        XCTAssertFalse(MarkdownNesting.exceedsSafeDepth(String(repeating: " ", count: 62) + "- x"), "31 levels of indentation and the marker make 32.")
-        XCTAssertTrue(MarkdownNesting.exceedsSafeDepth(String(repeating: " ", count: 64) + "- x"), "32 levels of indentation and the marker make 33.")
+    /// A list of 17 levels set in with tabs was shown as plain text, as each tab counted as two levels.
+    func testAnItemIsInsideTheItemsAboveItThatStandFurtherLeft() {
+        func list(levels: Int, indentation: String, item: String = "- x", isAscending: Bool = true) -> String {
+            let lines = (0..<levels).map { level in String(repeating: indentation, count: level) + item }
+            return (isAscending ? lines : lines.reversed()).joined(separator: "\n")
+        }
+        for indentation in ["\t", "    ", "  "] {
+            XCTAssertFalse(MarkdownNesting.exceedsSafeDepth(list(levels: 32, indentation: indentation)), indentation.debugDescription)
+            XCTAssertTrue(MarkdownNesting.exceedsSafeDepth(list(levels: 33, indentation: indentation)), indentation.debugDescription)
+        }
+        XCTAssertFalse(MarkdownNesting.exceedsSafeDepth(list(levels: 32, indentation: "   ", item: "1. x")))
+        XCTAssertTrue(MarkdownNesting.exceedsSafeDepth(list(levels: 33, indentation: "   ", item: "1. x")))
+        XCTAssertFalse(MarkdownNesting.exceedsSafeDepth(list(levels: 60, indentation: "\t", isAscending: false)), "Each item ends the one before it.")
+        XCTAssertFalse(MarkdownNesting.exceedsSafeDepth(String(repeating: " ", count: 80) + "- x"), "Indentation alone is inside nothing.")
+        XCTAssertFalse(MarkdownNesting.exceedsSafeDepth(list(levels: 30, indentation: "\t") + "\n" + String(repeating: "\t", count: 30) + "> > x"))
+        XCTAssertTrue(MarkdownNesting.exceedsSafeDepth(list(levels: 30, indentation: "\t") + "\n" + String(repeating: "\t", count: 30) + "> > > x"))
+        XCTAssertTrue(MarkdownNesting.exceedsSafeDepth(list(levels: 30, indentation: "\t") + "\n" + String(repeating: "\t", count: 30) + "- - - x"))
+    }
+
+    func testAListOfThirtyTwoLevelsIsParsedOnAConcurrencySizedStack() {
+        let linkTargets = onConcurrencySizedStack { depth -> [String] in
+            let lines = (0..<depth).map { level in String(repeating: "\t", count: level) + "- [[Level \(level + 1)]]" }
+            return (try? MarkdownSemantics.parse(lines.joined(separator: "\n")))?.links.map(\.target) ?? []
+        }
+        XCTAssertEqual(linkTargets(32).last, "Level 32")
+        XCTAssertEqual(linkTargets(32).count, 32)
+        XCTAssertEqual(linkTargets(40).count, 40, "Beyond the limit the links are found another way.")
     }
 
     func testMarkdownIndentationInAQuoteCountsAsOutsideOne() {

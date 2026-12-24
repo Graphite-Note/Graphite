@@ -7,8 +7,8 @@
  *              found around the cursor (from its lines alone for a menu), and the colour taken away.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -18,11 +18,13 @@ import Foundation
 public enum TextColorEditing {
     /// The edit that colours the selection, or the word at the cursor, in `hex`. A selection inside text already
     /// coloured gives that colour's marker or span the new colour instead of nesting another. With no word at the
-    /// cursor, an empty coloured section is written with the cursor inside it, ready for typing.
+    /// cursor, an empty coloured section is written with the cursor inside it, ready for typing; with a `placeholder` that
+    /// word stands in it, selected, so typing takes its place.
     public static func coloring(in text: NSString, selection unclampedSelection: NSRange, hex: String,
-                                paletteHexByName: [String: String] = [:]) -> MarkdownTextEdit? {
+                                paletteHexByName: [String: String] = [:], placeholder: String = "") -> MarkdownTextEdit? {
         guard let canonicalHex = TextColorMarkup.canonicalHex(hex) else { return nil }
-        let selection = clamped(unclampedSelection, in: text)
+        // In a colour's own marks, as in the name `~={red}` has, the coloured text is meant.
+        let selection = MarkdownEditing.selectionInsideColorMarkers("~={", in: text, selection: clamped(unclampedSelection, in: text))
         if let section = innermostSection(around: selection, in: text, paletteHexByName: paletteHexByName) {
             let opening = "~={\(canonicalHex)}"
             let shift = opening.utf16.count - section.openingMarkerRange.length
@@ -35,17 +37,29 @@ public enum TextColorEditing {
             // A colour ends with its paragraph or list item, and before a list, quote or heading marker it would hide the
             // marker, so each line's text gets its own; a line coloured whole gets the new colour.
             let sections = TextColorMarkup.sections(in: text, paletteHexByName: paletteHexByName)
-            return MarkdownEditing.edit(rewriting: phrases, in: text, selection: selection) { phrase in
+            let wholePhrases = phrases.map { phrase in
+                let (line, phraseInLine) = MarkdownEditing.lineAlone(of: phrase, in: text)
+                return MarkdownEditing.moved(MarkdownEditing.selectionTakingCutElements("~={", in: line, selection: phraseInLine),
+                                             by: phrase.location - phraseInLine.location)
+            }.filter { phrase in phrase.length > 0 }
+            return MarkdownEditing.edit(rewriting: wholePhrases, in: text, selection: selection) { phrase in
                 let whole = sections.first { section in
                     section.openingMarkerRange.location == phrase.location && section.closingMarkerRange.map(NSMaxRange) == NSMaxRange(phrase)
                 }
                 return opening + text.substring(with: whole?.contentRange ?? phrase) + "=~"
             }
         }
-        let coloredRange = selection.length > 0 ? selection : (MarkdownEditing.wordRange(at: selection.location, in: text) ?? selection)
+        // A link, code or a phrase the selection cuts is coloured whole: a mark inside its brackets would take it apart.
+        let coloredRange = MarkdownEditing.selectionTakingCutElements(
+            "~={", in: text, selection: selection.length > 0 ? selection : (MarkdownEditing.wordRange(at: selection.location, in: text) ?? selection))
+        guard coloredRange.length > 0 else {
+            return MarkdownTextEdit(range: coloredRange, replacement: opening + placeholder + "=~",
+                                    selectionAfter: NSRange(location: coloredRange.location + opening.utf16.count, length: placeholder.utf16.count))
+        }
         let replacement = opening + text.substring(with: coloredRange) + "=~"
+        let textAfterwards = selection.length > 0 ? coloredRange : selection
         return MarkdownTextEdit(range: coloredRange, replacement: replacement,
-                                selectionAfter: NSRange(location: selection.location + opening.utf16.count, length: selection.length))
+                                selectionAfter: NSRange(location: textAfterwards.location + opening.utf16.count, length: textAfterwards.length))
     }
 
     /// The edit that takes the colour away from the selection or the cursor: the Colors syntax's markers first, else a

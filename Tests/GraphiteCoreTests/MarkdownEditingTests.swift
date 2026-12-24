@@ -352,4 +352,33 @@ final class MarkdownEditingCommandTests: XCTestCase {
                        "A selected empty pair is removed too.")
         XCTAssertEqual(applying(MarkdownEditing.togglingWrap("*", in: "a ** b" as NSString, selection: NSRange(location: 2, length: 2)), to: "a ** b"), "a  b")
     }
+
+    /// The heading's removal took the item's tab with it, and the item left the one it was in.
+    func testAHeadingPutOnANestedItemAndTakenOffKeepsItsIndentation() throws {
+        let list = "- a\n\t- b"
+        let heading = try XCTUnwrap(applying(MarkdownEditing.settingHeading(level: 2, in: list as NSString, selection: cursor(7)), to: list))
+        let otherLevel = try XCTUnwrap(applying(MarkdownEditing.settingHeading(level: 3, in: heading as NSString, selection: cursor(9)), to: heading))
+        XCTAssertEqual(applying(MarkdownEditing.settingHeading(level: 3, in: otherLevel as NSString, selection: cursor(9)), to: otherLevel), list)
+        XCTAssertEqual(applying(MarkdownEditing.settingHeading(level: 2, in: "##   Title", selection: cursor(6)), to: "##   Title"), "Title")
+    }
+
+    /// Two spaces in front of a tab reach no further than the tab, so Tab did not move the item.
+    func testTabOnAnItemIndentedWithTabsAddsItsSpacesAfterThem() throws {
+        let list = "\t- a\n\t- b"
+        let edit = MarkdownEditing.indenting(in: list as NSString, selection: cursor(8), indentUnit: "  ")
+        let indented = try XCTUnwrap(applying(edit, to: list))
+        XCTAssertEqual(indented, "\t- a\n\t  - b")
+        XCTAssertEqual(applying(MarkdownEditing.outdenting(in: indented as NSString, selection: edit.selectionAfter, indentUnit: "  "), to: indented), list)
+    }
+
+    func testTheLastLineMovesDownPastTheEmptyOneAndUpAgain() throws {
+        let text = "a\r\nb\r\n"
+        let down = try XCTUnwrap(MarkdownEditing.movingLines(up: false, in: text as NSString, selection: cursor(3)))
+        XCTAssertEqual(applying(down, to: text), "a\r\n\r\nb")
+        let moved = try XCTUnwrap(applying(down, to: text))
+        let up = try XCTUnwrap(MarkdownEditing.movingLines(up: true, in: moved as NSString, selection: down.selectionAfter))
+        XCTAssertEqual(applying(up, to: moved), text)
+        XCTAssertEqual(up.selectionAfter, cursor(3))
+        XCTAssertNil(MarkdownEditing.movingLines(up: false, in: moved as NSString, selection: down.selectionAfter))
+    }
 }

@@ -5,7 +5,7 @@
  * Description: What a base inside a note needs from the app, and the code block and embed views that show it.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 23/12/2026
  */
 
@@ -154,6 +154,7 @@ public struct BaseCodeBlockView: View {
                                  isIndexComplete: activeContext.isIndexComplete,
                              open: activeContext.open, filesChanged: activeContext.filesChanged, modelCache: activeContext.modelCache)
                 .environment(\.baseNoteServices, activeContext.noteServices)
+                .modifier(BaseMenusInNoteBlock())
         } else {
             Text(yaml)
                 .font(.callout.monospaced())
@@ -195,6 +196,7 @@ public struct BaseFileEmbedView: View {
                              open: activeContext.open, openBase: activeContext.openBase, filesChanged: activeContext.filesChanged,
                              modelCache: activeContext.modelCache)
                 .environment(\.baseNoteServices, activeContext.noteServices)
+                .modifier(BaseMenusInNoteBlock())
         } else if let openWithoutContext {
             Button { openWithoutContext(path) } label: {
                 Label(path.name + (viewName.map { name in " › " + name } ?? ""), systemImage: "tablecells")
@@ -203,6 +205,27 @@ public struct BaseFileEmbedView: View {
         } else {
             Label(path.name + (viewName.map { name in " › " + name } ?? ""), systemImage: "tablecells").foregroundStyle(.secondary)
         }
+    }
+}
+
+/// A base in Live Preview: tells the note's block where it is drawn, so that a right-click on a row, a card or a column's
+/// header opens the menu it has in reading view and in the base's own tab. The block's Edit Source had taken its place.
+struct BaseMenusInNoteBlock: ViewModifier {
+    @Environment(\.renderedBlockMenuContext) private var blockMenuContext
+    @State private var identifier = UUID()
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .onGeometryChange(for: CGRect.self) { geometry in
+                geometry.frame(in: .named(LivePreviewTableEditor.blockCoordinateSpaceName))
+            } action: { [blockMenuContext, identifier] frame in
+                blockMenuContext?.contentMenuFrames[identifier] = frame
+            }
+            .onDisappear { blockMenuContext?.contentMenuFrames[identifier] = nil }
+        #else
+        content
+        #endif
     }
 }
 

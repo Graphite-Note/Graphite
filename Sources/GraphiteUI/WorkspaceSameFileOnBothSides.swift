@@ -6,7 +6,7 @@
  *              of a PDF share, and Split Right carrying the focused file to the new side.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 23/12/2026
  */
 
@@ -163,6 +163,8 @@ extension WorkspaceModel {
         let shownDocument = activeDocument
         let shownPath = layout.activeTab.path
         layout.split(direction)
+        // The side in front has the keyboard, not the one it was opened from.
+        defer { returnKeyboardToActiveNote() }
         guard !wasSplit, layout.isSplit, let shownPath, Self.opensOnBothSides(shownPath), shownDocument.loadedPath == shownPath,
               shownDocument.markdownSession != nil || shownDocument.pdfSession != nil else { return }
         layout.show(shownPath, inTab: layout.activeTab.id, recordsHistory: true)

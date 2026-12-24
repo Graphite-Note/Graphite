@@ -43,7 +43,7 @@ extension LivePreviewTableEditor {
     func dragCursor(atPointInBlock pointInBlock: CGPoint) -> DragCursor? {
         guard let layout, isPointerOverTable else { return nil }
         let point = CGPoint(x: pointInBlock.x - tableOriginInBlock.x, y: pointInBlock.y - tableOriginInBlock.y)
-        let geometry = TableGripsGeometry(tableBounds: layout.bounds, placement: tablePlacement)
+        let geometry = TableGripsGeometry(layout: layout, placement: tablePlacement)
         let isOverGrip = [hoveredCell, editingCell].compactMap { $0 }.contains { cell in
             (cell.column < layout.numberOfColumns && geometry.columnGrip(for: layout.columnBounds(cell.column)).contains(point))
                 || (cell.row < layout.numberOfRows && geometry.rowGrip(for: layout.rowBounds(cell.row)).contains(point))

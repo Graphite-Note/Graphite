@@ -393,6 +393,8 @@ private struct BookmarkRows: View {
         }
         Button("Rename…", systemImage: "pencil") { overview.renamedBookmark = bookmark }
         Button(bookmark.type == "group" ? "Remove Group" : "Remove Bookmark", systemImage: "bookmark.slash", role: .destructive) {
+            // A group's bookmarks come back with Undo, which a note being typed in would answer.
+            if !bookmark.children.isEmpty { workspace.takeKeyboardFromNote(forUndoOf: .delete) }
             Task { await workspace.removeBookmark(bookmark) }
         }
     }

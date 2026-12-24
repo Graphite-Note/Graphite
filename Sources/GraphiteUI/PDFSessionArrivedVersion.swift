@@ -6,8 +6,8 @@
  *              drag of the lasso's selection), and the ink drawn meanwhile put on the page that takes its page's place.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -127,6 +127,8 @@ extension WorkspaceModel {
             reloadedSession.currentPageIndex = min(pdfSession.currentPageIndex, max(reloadedSession.pageCount - 1, 0))
             let placeOnPage = pdfSession.placeToRemember()
             reloadedSession.keptPlace = placeOnPage.pageIndex < reloadedSession.pageCount ? placeOnPage : nil
+            // The file may have moved since its new version was read: saved at the old place, it would be there again.
+            reloadedSession.followFile(to: pdfSession.location)
             replace(pdfSession, with: reloadedSession)
         })
     }

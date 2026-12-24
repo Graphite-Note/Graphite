@@ -75,6 +75,19 @@ final class SettingsAndAttachmentTests: XCTestCase {
         XCTAssertEqual(try NewNoteLocation.sameFolderAsCurrentFile.directory(currentFile: VaultPath("Courses/Note.md")).rawValue, "Courses")
     }
 
+    /// Going back to "In the folder specified below" offered an empty field, and choosing it emptied the folder in the file.
+    func testTheFolderForNewNotesIsRememberedWhileAnotherPlaceIsChosen() throws {
+        let file = Data(#"{"newFileLocation": "root", "newFileFolderPath": "/Inbox/"}"#.utf8)
+        var settings = try ObsidianSettings(applicationConfigurationData: file)
+        XCTAssertEqual(settings.newNoteLocation, .vaultFolder)
+        XCTAssertEqual(settings.folderForNewNotesLastSpecified, "Inbox")
+
+        settings.newNoteLocation = .specifiedFolder("Notes")
+        settings.newNoteLocation = .sameFolderAsCurrentFile
+        XCTAssertEqual(settings.folderForNewNotesLastSpecified, "Notes")
+        XCTAssertEqual(try ObsidianSettings(applicationConfigurationData: Data(#"{"newFileFolderPath": 3}"#.utf8)).folderForNewNotesLastSpecified, "")
+    }
+
     func testFileSortOrdersKeepFoldersFirst() {
         let old = Date(timeIntervalSince1970: 1), new = Date(timeIntervalSince1970: 2)
         let entries = [VaultEntry(path: try! VaultPath("b.md"), isDirectory: false, size: 0, modified: old, created: new),

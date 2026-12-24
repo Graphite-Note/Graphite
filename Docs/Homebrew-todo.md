@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status, 2026-12-22: the script, the cask and the documents are on `main`. Signing and notarizing work and need no setup. Nothing is published. Graphite 1.0.3 went through the whole script. The next step is the tap (section 3).
+Status, 2026-12-24: the scripts, the cask, the formula and the documents are ready, and the tap exists. Signing and notarizing work and need no setup. Neither the app nor the command is published. The command's release is made from `main` once the work in progress there has landed.
 
 ## Request
 
@@ -43,7 +43,7 @@ Issue: [#514](https://github.com/Graphite-Note/Graphite/issues/514)
   Done 2026-12-22: accepted for the first release only, see Decisions. Tried with `--dry-run`, made-up apps and a stand-in for `gh`: 50 MB passes without the option, 87.6 MB stops without it and passes with it, 90 MB stops with it, and the option is refused when a release has the app's zip or GitHub does not answer. The signed and notarized app has 87.9 MB.
 - [x] The repository `Graphite-Note/homebrew-tap`.
   Done 2026-12-22: https://github.com/Graphite-Note/homebrew-tap, public, with the README of `Homebrew/README.md` and a note that the first release is not out yet. The first `--publish` replaces that README and adds the cask.
-- [ ] The first GitHub release with the notarized zip, and the cask in the tap.
+- [ ] The first GitHub release with the notarized zip, and the cask in the tap. The note in `Homebrew/README.md` that the app is not out yet goes first: the script stops while it is there.
 - [ ] `brew audit --cask --online graphite-note/tap/graphite` passes against the published release.
 - [ ] A Mac or a macOS account that never had Graphite installs it with `brew install --cask graphite-note/tap/graphite`, and it opens without a warning.
 - [ ] A second version arrives with `brew upgrade --cask graphite`.
@@ -72,7 +72,12 @@ Issue: [#517](https://github.com/Graphite-Note/Graphite/issues/517)
 
 - [x] How it is packaged.
   Decided 2026-12-22, see Decisions: a formula `graphite-cli` in the same tap with a prebuilt, signed and notarized binary.
-- [ ] `Homebrew/Formula/graphite-cli.rb`, and the release script builds, signs, notarizes and attaches the tool. This waits for the tool.
+- [x] `Homebrew/Formula/graphite-cli.rb`, and a script that builds, signs, notarizes and attaches the tool.
+  Done 2026-12-24: `scripts/release-command-line-homebrew.sh`, a script of its own, ran completely without `--publish` for version 0.1.0. Apple notarized the command; the program has 19 MB and the zip 7 MB. A copy with a browser's download mark ran `check`, `move`, `attach` and `pdf` on a generated vault, and `spctl` answers "accepted, source=Notarized Developer ID". In a separate Homebrew the formula, with only the address changed to the local zip, was installed, tested with `brew test` and removed, the installed program is the notarized one byte for byte, and `brew audit --strict` passes. `--publish` was tried with a stand-in for GitHub and a local tap: the release, a file with another checksum, which stops it, the formula alone after that, and a second run. Not tried: the download mark set by a real browser, a Mac without network, another Mac.
+- [ ] The release `graphite-cli-0.1.0` with the zip, and the formula in the tap.
+- [ ] `brew install graphite-note/tap/graphite-cli` from the published tap, and `brew audit --formula --online` against it.
+- [ ] Graphite's README and `Agent-CLI.md` say how to install it.
+- [ ] A second version arrives with `brew upgrade graphite-cli`.
 - [ ] Shell completions, if the tool can print them.
 
 ## Decisions
@@ -89,4 +94,5 @@ Issue: [#517](https://github.com/Graphite-Note/Graphite/issues/517)
   - A formula, not a cask, because it has no window. Homebrew's own guidance puts command-line tools in formulas.
   - Prebuilt rather than built on the person's Mac. Building needs all of Xcode 27 (many gigabytes), downloads every Swift package and takes minutes, and a new Xcode can break it. The prebuilt one is a small download with the same signature as the app. Homebrew does not mark a formula's download as quarantined, and a single binary cannot be stapled, so notarization matters mostly for people who download the zip with a browser.
   - Named `graphite-cli`. Neither `graphite` nor `graphite-cli` is in Homebrew's own lists (checked 2026-12-22). Graphite.dev, an unrelated company, has a formula `graphite` in `withgraphite/tap`. It installs only `gt`, so the two can be installed together. Its npm package `@withgraphite/graphite-cli` does install a command named `graphite` as well as `gt`: with both, the first in the shell's `PATH` runs. The documents always use the full names `graphite-note/tap/graphite` and `graphite-note/tap/graphite-cli`.
-  - The same version as the app, attached to the same GitHub release.
+  - ~~The same version as the app, attached to the same GitHub release.~~ Changed 2026-12-24: the command counts its own versions (`CommandLineTool.version`, 0.1.0 first) and gets its own release `graphite-cli-<version>`. It changes at another pace than the app, and one can be released without the other. These releases are not marked as latest, since the app's cask looks there for its new version.
+  - 2026-12-24, signed inside a carrier app: the certificate is in Apple's cloud, and `xcodebuild` signs with it only what it can export, which a bare program is not. A certificate in the keychain and a password for `notarytool` would be the other way, with a key to protect.

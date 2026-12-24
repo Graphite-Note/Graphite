@@ -5,8 +5,8 @@
  * Description: A page named by steps of the undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 21/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 import Foundation
 import OSLog
@@ -99,8 +99,8 @@ struct PDFRemovedPageRun {
     let content: PDFHistoryPageContent
 }
 
-/// The outline entries that went with pages the history took out, for the step that puts the pages back. Adding or
-/// removing a bookmark is no step of the history, so they are read each time the pages go.
+/// The outline entries that went with pages the history took out, for the step that puts the pages back. Adding a
+/// bookmark is no step of the history, so they are read each time the pages go.
 @MainActor
 private final class PDFEntriesOfRemovedPages {
     var destinations: PDFRemovedPageDestinations?

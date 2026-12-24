@@ -60,14 +60,13 @@ public enum NoteFrontmatterEdit {
         return nil
     }
 
-    /// The length of `key` as written at the start of `line` (plain, or in single or double quotes) when a colon follows
-    /// it, so the line is that property's.
+    /// The length of `key` as written at the start of `line` (plain, or in quotes, where `'it''s'` is `it's`) when a colon
+    /// follows it, so the line is that property's.
     static func writtenKeyLength(of key: String, atStartOf line: String) -> Int? {
-        for writtenKey in [key, "\"" + key + "\"", "'" + key + "'"] where line.hasPrefix(writtenKey) {
-            let rest = line.dropFirst(writtenKey.count).drop { character in character == " " || character == "\t" }
-            if rest.hasPrefix(":") { return (writtenKey as NSString).length }
-        }
-        return nil
+        if line.hasPrefix("\"") || line.hasPrefix("'") { return PropertyRenaming.writtenKeyRange(of: key, inLine: line)?.length }
+        guard line.hasPrefix(key) else { return nil }
+        let rest = line.dropFirst(key.count).drop { character in character == " " || character == "\t" }
+        return rest.hasPrefix(":") ? (key as NSString).length : nil
     }
 
     static func parsedProperties(inFrontmatter frontmatter: String) -> [NoteProperty]? {

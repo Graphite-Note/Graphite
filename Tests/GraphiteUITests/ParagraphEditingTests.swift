@@ -24,6 +24,7 @@ final class ParagraphEditingTests: XCTestCase {
         XCTAssertEqual(bodyText(of: "## Title"), "Title")
         XCTAssertEqual(bodyText(of: "> # Title"), "> Title")
         XCTAssertEqual(bodyText(of: "> [!note] Name\n> > ### Title\n> text"), "> [!note] Name\n> > Title\n> text")
+        XCTAssertEqual(bodyText(of: "#   - nested item"), "  - nested item", "A list item keeps its indentation")
         XCTAssertNil(bodyText(of: "> text"))
         XCTAssertNil(bodyText(of: "#tag"))
     }

@@ -5,7 +5,7 @@
  * Description: What a Live Preview table's cell field tells its table: keys, where the caret goes, and copying and pasting cells.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 23/12/2026
  */
 
@@ -45,7 +45,9 @@ enum TableCellCaret: Equatable {
 /// after Tab with all of its text selected, and the next letter replaced what had been typed.
 @MainActor final class TableCellKeptSelection {
     /// Nil until the field has the keyboard after its cell was opened.
-    var range: NSRange?
+    var range: NSRange? {
+        didSet { if let rangePlacedByKey, range != rangePlacedByKey { hasMovedSinceKey = true } }
+    }
     /// Where the key that opened the cell put the caret at once, nil for a cell opened otherwise.
     private var rangePlacedByKey: NSRange?
     /// Whether a cell was opened and no key has put its caret yet. `range` does not tell: the Mac's field reports a selection
@@ -64,6 +66,7 @@ enum TableCellCaret: Equatable {
         range = nil
         rangePlacedByKey = nil
         awaitsCaretOfKey = true
+        hasMovedSinceKey = false
     }
 
     /// Runs `placement`, which puts the caret where a key that the table answered wants it.
@@ -74,11 +77,9 @@ enum TableCellCaret: Equatable {
     }
 
     /// Whether the cell was typed in, or its caret moved, since the key that opened it: the view's update for that key comes
-    /// later, and putting the caret there again selected the typed letters, which the next one replaced.
-    var hasMovedSinceKey: Bool {
-        guard let range, let rangePlacedByKey else { return false }
-        return range != rangePlacedByKey
-    }
+    /// later, and putting the caret there again selected the typed letters, which the next one replaced. A caret that came
+    /// back to where the key put it, as after a letter and Left, has moved too.
+    private(set) var hasMovedSinceKey = false
 }
 
 /// What the cell's field asks of its table besides keys: whether cells are selected (the

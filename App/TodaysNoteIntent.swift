@@ -7,8 +7,8 @@
  *              and Siri's phrases without the person making it in Shortcuts first.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import AppIntents
@@ -29,6 +29,9 @@ struct AddToTodaysNoteIntent: AppIntent {
     static let description = IntentDescription("Adds a line of text to the end of today's daily note without opening Graphite.",
                                                categoryName: "Notes")
     static var supportedModes: IntentModes { .background }
+
+    /// What Graphite's windows share, with the notes they have open; the app gives it at launch.
+    @Dependency private var processServices: ProcessServices
 
     @Parameter(title: "Text", requestValueDialog: "What do you want to add to today's note?")
     var text: String
@@ -51,7 +54,7 @@ struct AddToTodaysNoteIntent: AppIntent {
         }
         do {
             // The hop to the main actor is explicit: perform() itself is not isolated, and `add` reads the preferences there.
-            let outcome = try await TodaysNoteShortcut.add(text, date: .now)
+            let outcome = try await TodaysNoteShortcut.add(text, in: processServices, date: .now)
             return .result(dialog: "\(outcome.confirmation(adding: text))")
         } catch let failure as TodaysNoteShortcut.Failure {
             throw AddToTodaysNoteError(message: failure.message)

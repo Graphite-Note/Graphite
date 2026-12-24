@@ -6,8 +6,8 @@
  *              page. The values and failures the answers carry are in CommunityPluginVaultBridgeAnswers.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 28/11/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -222,6 +222,7 @@ public struct CommunityPluginVaultBridge: Sendable {
         let exists = FileManager.default.fileExists(atPath: location.path)
         var data: Data
         if let text = request.text {
+            if exists { try await refuseLosingLetters(of: path, by: text) }
             // A note that starts with a byte order mark keeps it, as Graphite's own saves do.
             let keepsByteOrderMark = exists && (try? Self.startsWithByteOrderMark(location)) == true
             data = keepsByteOrderMark && !text.hasPrefix("\u{FEFF}") ? Self.byteOrderMark + Data(text.utf8) : Data(text.utf8)
@@ -251,6 +252,16 @@ public struct CommunityPluginVaultBridge: Sendable {
             try await store.setFileTimes(modified: modified, created: request.created.map(Self.date(fromMilliseconds:)), at: path)
         }
         return ["revision": Self.revisionDictionary(revision), "stat": try Self.stat(of: location) ?? NSNull()]
+    }
+
+    /// A plugin reads a file that is not UTF-8 text, as one from an old Windows program, with a replacement character for
+    /// each letter it cannot tell. Text that carries them is not written over such a file: those letters would be gone.
+    private func refuseLosingLetters(of path: VaultPath, by text: String) async throws {
+        guard text.contains("\u{FFFD}") else { return }
+        let snapshot = try await store.read(path, maximumBytes: Self.maximumTransferredBytes)
+        guard String(data: snapshot.data, encoding: .utf8) == nil else { return }
+        throw BridgeFailure(kind: "notText", message: "“\(path.rawValue)” is not UTF-8 text, and the plugin's change would lose letters of it. "
+            + "Nothing was written.")
     }
 
     /// `appendBinary`: the bytes added at the end of the file in place, so a plugin writes a file larger than one

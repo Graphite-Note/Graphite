@@ -23,7 +23,7 @@ extension WorkspaceModel {
                       .addingNextOccurrences(in: decoded.text as NSString) else { return false }
             let tickedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
             _ = try await store.save(NoteTextEncoding.encode(tickedText, hasByteOrderMark: decoded.hasByteOrderMark), at: note, expecting: .revision(snapshot.revision))
-            refreshIndex(for: [note])
+            await filesSavedOutsideEditors([note]).value
             return true
         } catch {
             errorMessage.report(error)

@@ -5,8 +5,8 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.15
- * Date: 22/12/2026
+ * Version: 0.16
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -68,7 +68,7 @@ struct CommunityPluginsSettingsPage: View {
         }
         .sheet(isPresented: $isBrowsing) {
             CommunityPluginBrowser(workspace: workspace)
-                .tint(workspace.preferences.accentColor)
+                .tint(workspace.accentColor)
         }
         .confirmationDialog("Remove plugin?", isPresented: Binding(get: { pluginToRemove != nil }, set: { isPresented in if !isPresented { pluginToRemove = nil } }),
                             presenting: pluginToRemove) { plugin in
@@ -177,7 +177,7 @@ private struct InstalledCommunityPluginRow: View {
             }
             whatGraphiteLacks
             ForEach(host.runtimeProblems[plugin.id] ?? [], id: \.self) { problem in
-                Text(problem).font(.caption).foregroundStyle(.orange)
+                Text(problem).font(.caption).foregroundStyle(GraphiteChrome.warningText)
             }
             HStack {
                 if host.pluginsWithSettings.contains(plugin.id) {
@@ -196,7 +196,7 @@ private struct InstalledCommunityPluginRow: View {
     private var platformLine: some View {
         let line = CommunityPluginPlatformWording.line(for: plugin.compatibility, deviceName: CommunityPluginPlatformWording.currentDeviceName)
         return Label(line.text, systemImage: line.systemImage)
-            .font(.caption).foregroundStyle(line.runsHere ? Color.secondary : Color.orange)
+            .font(.caption).foregroundStyle(line.runsHere ? Color.secondary : GraphiteChrome.warningText)
             .accessibilityIdentifier("pluginPlatform-\(plugin.id)")
     }
 
@@ -242,7 +242,7 @@ private struct InstalledCommunityPluginRow: View {
     private var statusColor: Color {
         switch state {
         case .loaded: .green
-        case .failed, .notLoadable: .orange
+        case .failed, .notLoadable: GraphiteChrome.warningText
         default: .secondary
         }
     }

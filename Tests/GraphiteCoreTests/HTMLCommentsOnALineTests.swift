@@ -44,6 +44,13 @@ final class HTMLCommentsOnALineTests: XCTestCase {
         XCTAssertEqual(prepared("```\n<!-- a -->\n```\na <!-- never closed"), "```\n<!-- a -->\n```\na <!-- never closed")
     }
 
+    /// The words went, and the backslash stayed.
+    func testAMarkerAfterABackslashOpensNoComment() {
+        XCTAssertEqual(prepared("a \\<!-- b --> c <!-- d -->e"), "a \\<!-- b --> c e")
+        XCTAssertEqual(prepared("a \\\\<!-- b -->c"), "a \\\\c", "The backslash is itself escaped.")
+        XCTAssertEqual(ObsidianComments.rangesHidingText(inNoteText: "a \\<!-- b\nc --> d").intervals.count, 0)
+    }
+
     func testTextInACommentIsNoFootnote() {
         let note = "---\ntitle: x\n---\nOne[^a] <!-- not[^b] --> two[^c]\n\n<!--\nold[^b]\n\n[^c]: Old\n-->\n\n[^a]: Alpha\n<!-- a comment -->\n[^b]: Beta\n[^c]: Gamma"
         XCTAssertEqual(Footnotes.listed(in: note).map(\.note.text), ["Alpha", "Gamma", "Beta"])

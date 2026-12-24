@@ -5,11 +5,12 @@
  * Description: What renaming, moving and deleting files does to the tabs, selection and unlocked PDFs.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
+import Observation
 import GraphiteCore
 @testable import GraphiteUI
 import GraphiteTestSupport
@@ -47,6 +48,72 @@ final class WorkspaceFileManagementNavigationTests: XCTestCase {
 
         XCTAssertEqual(workspace.selection?.rawValue, "First.md")
         XCTAssertTrue(workspace.takeSelectionChangeFromFileManagement())
+    }
+
+    /// The words typed after the deletion had saved the note went with its tab: they were in no file, draft or trash.
+    func testWhatIsTypedWhileItsNoteIsBeingDeletedStaysInItsTab() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: [".obsidian/app.json": #"{"trashOption":"local"}"#, "Lecture.md": "Saved."])
+        try await testBed.open("Lecture.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        // The offer to undo comes once the file is gone, and before the tab closes.
+        withObservationTracking { _ = workspace.fileUndo.offer } onChange: { MainActor.assumeIsolated { note.text += " Typed." } }
+
+        await workspace.delete(try VaultPath("Lecture.md"))
+
+        XCTAssertEqual(try testBed.text(of: ".trash/Lecture.md", in: vault), "Saved.")
+        XCTAssertEqual(workspace.layout.allTabs.map(\.path), [try VaultPath("Lecture.md")])
+        XCTAssertEqual(workspace.markdownSession?.text, "Saved. Typed.")
+        try? await note.save() // Refused: the file is gone.
+        XCTAssertTrue(note.hasExternalConflict, "The tab offers to save a copy.")
+        await workspace.undoLastFileAction()
+        try await waitUntil { try self.testBed.text(of: "Lecture.md", in: vault) == "Saved. Typed." }
+    }
+
+    /// The setting read was that of the vault open by then, which deleted for good, and that vault's note of the name lost its tab.
+    func testAFileDeletedAsAnotherVaultOpensGoesWhereItsOwnVaultSays() async throws {
+        let (workspace, university) = try await testBed.openedWorkspace(files: [".obsidian/app.json": #"{"trashOption":"local"}"#, "Lecture.md": "University"])
+        let home = try testBed.makeVault(files: [".obsidian/app.json": #"{"trashOption":"none"}"#, "Lecture.md": "Home"])
+        let readStarted = expectation(description: "The note is being read for its copy")
+        readStarted.assertForOverFulfill = false
+        let presenter = PausingNotePresenter(location: university.appendingPathComponent("Lecture.md"), readStarted: readStarted)
+        NSFileCoordinator.addFilePresenter(presenter)
+        defer { presenter.resumeRead(); NSFileCoordinator.removeFilePresenter(presenter) }
+
+        let deleting = Task { await workspace.delete(try VaultPath("Lecture.md")) }
+        await fulfillment(of: [readStarted], timeout: 5)
+        try await workspace.openFolderAsVault(home)
+        try await testBed.open("Lecture.md", in: workspace)
+        presenter.resumeRead()
+        try await deleting.value
+
+        XCTAssertEqual(try testBed.text(of: ".trash/Lecture.md", in: university), "University")
+        XCTAssertEqual(workspace.markdownSession?.text, "Home")
+        XCTAssertEqual(try testBed.text(of: "Lecture.md", in: home), "Home")
+    }
+
+    /// The drafts are read last, and another vault may be open once they are: its note of the name lost its tab.
+    func testAVaultOpenedAsADeletionLooksForDraftsKeepsItsNoteOfTheSameName() async throws {
+        let (workspace, home) = try await testBed.openedWorkspace(files: ["Lecture.md": "Home"])
+        try await testBed.open("Lecture.md", in: workspace)
+        let university = try testBed.makeVault(files: [".obsidian/app.json": #"{"trashOption":"local"}"#, "Lecture.md": "University"])
+        try await workspace.openFolderAsVault(university)
+        let mayRead = DispatchSemaphore(value: 0)
+        let draftsHeld = workspace.processServices.unsavedDrafts.enqueue { mayRead.wait() }
+        let deleting = Task { await workspace.delete(try VaultPath("Lecture.md")) }
+        try await waitUntil("the note to be deleted") { workspace.fileUndo.offer != nil }
+
+        let opening = Task { try await workspace.openFolderAsVault(home) }
+        try await waitUntil("the other vault to open") {
+            workspace.markdownSession?.text == "Home" || workspace.layout.activeTab.path?.rawValue == "Lecture.md"
+        }
+        mayRead.signal()
+        await draftsHeld.value
+        try await deleting.value
+        try await opening.value
+
+        XCTAssertEqual(workspace.layout.allTabs.map(\.path), [try VaultPath("Lecture.md")])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: university.appendingPathComponent("Lecture.md").path))
+        XCTAssertEqual(try testBed.text(of: "Lecture.md", in: home), "Home")
     }
 
     func testMovingAFileThatIsNotOpenChangesNoSelection() async throws {

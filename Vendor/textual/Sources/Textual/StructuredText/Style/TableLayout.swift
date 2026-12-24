@@ -32,6 +32,9 @@ extension StructuredText {
     /// The number of columns in the table.
     public var numberOfColumns: Int { columns.count }
 
+    /// Graphite patch 64: whether the table begins with its rightmost column, as one in Arabic or Hebrew does.
+    public var runsRightToLeft: Bool { columns.count > 1 && columns[0].minX > columns[1].minX }
+
     private let rows: [Row]
     private let columns: [Column]
 
@@ -96,9 +99,11 @@ extension StructuredText {
 
       var dividers: [CGRect] = []
 
+      // Graphite patch 64: the first column of a table that runs from right to left is the rightmost.
       for column in columnIndices.dropLast() {
-        let leftMaxX = columns[column].minX + columns[column].width
-        let rightMinX = columns[column + 1].minX
+        let (left, right) = runsRightToLeft ? (column + 1, column) : (column, column + 1)
+        let leftMaxX = columns[left].minX + columns[left].width
+        let rightMinX = columns[right].minX
 
         let width = rightMinX - leftMaxX
         guard width > 0 else { continue }

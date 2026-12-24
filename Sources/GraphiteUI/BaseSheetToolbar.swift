@@ -7,8 +7,8 @@
  *              the newest one. The Mac's popover shows no navigation bar, so there they stand in a header of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -70,6 +70,7 @@ struct BaseControlPanelChrome: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content
+            .formStyle(.grouped) // The Mac's own, two columns, is wider than the popover and was cut off at both its sides.
             .navigationTitle(title)
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack {
@@ -100,6 +101,27 @@ struct BaseControlPanelChrome: ViewModifier {
     }
 }
 
+/// The explanation under the rows of a list in a piece of the base bar: the section's footer on the iPhone and the iPad, a
+/// row on the Mac, whose lists cut a footer to one line.
+struct BaseListExplanation: View {
+    enum Place { case row, footer }
+
+    let text: String
+    let place: Place
+
+    var body: some View {
+        if (SettingsDevice.current == .mac) == (place == .row) {
+            Text(text)
+                .explanatoryFooterText()
+                #if os(macOS)
+                .font(.callout)
+                .foregroundStyle(GraphiteChrome.explanatoryText)
+                .listRowSeparator(.hidden)
+                #endif
+        }
+    }
+}
+
 /// A page a piece of the base bar goes on to (a property picker, a condition): on the Mac, whose popovers show no
 /// navigation bar, a header with Back and the page's title; elsewhere the navigation bar's.
 struct BaseControlPage: ViewModifier {
@@ -109,6 +131,7 @@ struct BaseControlPage: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content
+            .formStyle(.grouped) // The Mac's own, two columns, is wider than the popover and was cut off at both its sides.
             .navigationTitle(title)
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack {

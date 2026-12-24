@@ -7,8 +7,8 @@
  *              the keyboard coming back to the board when a field on it closes.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -103,6 +103,39 @@ final class CanvasBoardMacKeysTests: XCTestCase {
         XCTAssertEqual(session.file.nodes.count, 3, "⌘Z brings the cards back.")
         keyView.redo(nil)
         XCTAssertTrue(session.file.nodes.isEmpty, "⇧⌘Z removes them again.")
+    }
+
+    private func rightClickMenu(at point: CGPoint, in keyView: CanvasBoardMacKeyNSView) throws -> [String]? {
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: keyView.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                                                     windowNumber: XCTUnwrap(keyView.window).windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        return keyView.menuBesideCards(for: event)?.items.filter { item in !item.isSeparatorItem }.map(\.title)
+    }
+
+    /// Only the cards had a menu: a group, a connection and the empty board did nothing (seen 2026-12-23).
+    func testARightClickBesideTheCardsOffersTheBoardsCommands() async throws {
+        let (session, keyView) = try await board()
+        XCTAssertEqual(try rightClickMenu(at: CGPoint(x: 700, y: 500), in: keyView), ["Zoom to Fit", "Actual Size"], "Read only: nothing to change.")
+        session.isWriting = true
+        session.selectedNodeIdentifiers = ["9000000000000001", "9000000000000002"]
+        let groupIdentifier = try XCTUnwrap(session.addGroup())
+        XCTAssertNotNil(session.nameRequest)
+        XCTAssertNil(try rightClickMenu(at: CGPoint(x: 700, y: 500), in: keyView), "The group's name is typed over the board.")
+        session.nameRequest = nil
+        session.clearSelection()
+
+        XCTAssertNil(try rightClickMenu(at: CGPoint(x: 150, y: 150), in: keyView), "A card has a menu of its own.")
+        XCTAssertEqual(try rightClickMenu(at: CGPoint(x: 700, y: 500), in: keyView), ["Add Text Card", "Select All", "Zoom to Fit", "Actual Size"])
+        let group = try XCTUnwrap(session.file.node(withIdentifier: groupIdentifier))
+        let border = session.viewport.viewPoint(forBoardPoint: CGPoint(x: group.frame.minX, y: group.frame.midY))
+        XCTAssertEqual(try rightClickMenu(at: border, in: keyView),
+                       ["Rename Group", "Zoom to Selection", "Duplicate", "Bring to Front", "Send to Back", "Delete"])
+        XCTAssertEqual(session.selectedNodeIdentifiers, [groupIdentifier], "The commands act on the group clicked.")
+
+        let menu = try XCTUnwrap(CanvasBoardMenu.menu(at: CGPoint(x: 700, y: 500), in: session))
+        menu.performActionForItem(at: 0)
+        let added = try XCTUnwrap(session.file.nodes.last)
+        let clickedPoint = session.viewport.boardPoint(forViewPoint: CGPoint(x: 700, y: 500))
+        XCTAssertLessThanOrEqual(hypot(added.frame.midX - clickedPoint.x, added.frame.midY - clickedPoint.y), CanvasGeometry.gridSpacing)
     }
 
     func testAClosedFieldGivesTheKeyboardBackToTheBoardUnlessAFieldElsewhereTookIt() async throws {

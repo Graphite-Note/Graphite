@@ -58,14 +58,17 @@ struct MacMapWindow: View {
                 Color.clear
             }
         }
-        .tint(processServices.preferences.accentColor)
-        .environment(\.accent, processServices.preferences.accentColor)
+        .tint(accentColor)
+        .environment(\.accent, accentColor)
         .environment(\.deviceLocation, processServices.deviceLocation)
         .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
         .onChange(of: content.map == nil, initial: true) { _, isEmpty in if isEmpty { dismiss() } }
         .onDisappear { content.windowClosed() }
         .closesWindowWithCommandW("Close Map")
     }
+
+    /// The accent color of the vault the map shows.
+    private var accentColor: Color { content.map?.workspace.accentColor ?? .accentColor }
 }
 
 /// Closes the map once its vault is closed or Map View is turned off.

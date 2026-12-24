@@ -56,6 +56,7 @@ private struct AttachmentViewsOverlay: ViewModifier {
                 layout: anchoredLayout.layout
               )
             }
+            .placedFromTheLeft()
           }
         }
     } else {

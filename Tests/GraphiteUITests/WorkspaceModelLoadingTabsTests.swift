@@ -6,14 +6,15 @@
  *              with its file, and a failure shows where the person looks.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
 import PDFKit
 import GraphiteCore
 @testable import GraphiteUI
+import GraphiteTestSupport
 
 /// Loading a file into a tab: the latest request wins, what the tab showed is saved before
 /// it is replaced, and a failure shows where the person looks.
@@ -62,6 +63,24 @@ final class WorkspaceModelLoadingTabsTests: XCTestCase {
         XCTAssertEqual(workspace.layout.activeTab.id, openedTabID)
         XCTAssertEqual(workspace.layout.tab(withID: shownTabID)?.path?.rawValue, "Here.md")
         XCTAssertNil(workspace.documentsOnTheirWay.tabFilledBehindTheFront)
+    }
+
+    /// The note in front stays open to typing while the file is read. Covered then, it lost its editor and the autosave
+    /// that waited there, and the last words stayed out of the file.
+    func testWhatIsTypedWhileAFileLoadsBehindIsSavedWhenItsTabComesToTheFront() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Here.md": "Here.", "Linked.md": "Linked."])
+        try await testBed.open("Here.md", in: workspace)
+        let shownNote = try XCTUnwrap(workspace.markdownSession)
+        let linkedPath = try VaultPath("Linked.md")
+
+        // Up to its first wait now: the note was saved by then, without the text typed next.
+        let opening = Task.immediate { @MainActor in await workspace.open(linkedPath, placement: .newTab) }
+        XCTAssertNotNil(workspace.documentsOnTheirWay.tabFilledBehindTheFront)
+        shownNote.text = "Here, typed on."
+        _ = await opening.value
+
+        XCTAssertEqual(workspace.selection, linkedPath)
+        try await waitUntil("the covered note is saved", timeoutSeconds: 5) { try self.testBed.text(of: "Here.md", in: vault) == "Here, typed on." }
     }
 
     /// Beside a pinned tab the first file came forward, and the one tapped after it stayed behind.
@@ -118,6 +137,71 @@ final class WorkspaceModelLoadingTabsTests: XCTestCase {
         XCTAssertTrue(didLoad)
         XCTAssertEqual(try testBed.text(of: "Old.md", in: vault), "Old, edited.")
         XCTAssertEqual(workspace.document(for: tabID).markdownSession?.path.rawValue, "New.md")
+    }
+
+    /// Its pending autosave goes with its editor, and only the tab in front was saved: the text waited for the app to be left.
+    func testTheNoteOfTheOtherSideIsSavedWhenATabCoversIt() async throws {
+        let newPath = try VaultPath("New.md")
+        let covering: [(String, (WorkspaceModel, UUID) async -> Void)] = [
+            ("a file opened on the other side", { workspace, _ in _ = await workspace.open(newPath, placement: .otherGroup) }),
+            ("a new tab on that side", { workspace, otherSide in workspace.openNewTab(inGroup: otherSide) }),
+            ("the tab in front moved there", { workspace, _ in workspace.moveTabToOtherGroup(workspace.layout.activeTab.id) }),
+            ("the graph, open behind it", { workspace, _ in workspace.showGraph() })
+        ]
+        for (way, cover) in covering {
+            let (workspace, vault) = try await testBed.openedWorkspace(files: ["Left.md": "Left.", "Front.md": "Front.", "Right.md": "Right.", "New.md": "New."])
+            try await testBed.open("Left.md", in: workspace)
+            try await testBed.open("Front.md", in: workspace, placement: .newTab)
+            let leftSide = workspace.layout.focusedGroupID
+            let rightTab = try await testBed.open("Right.md", in: workspace, placement: .otherGroup)
+            let rightSide = workspace.layout.focusedGroupID
+            workspace.showGraph()
+            workspace.activateTab(rightTab)
+            try XCTUnwrap(workspace.markdownSession).text = "Right, edited."
+            workspace.focusGroup(leftSide)
+
+            await cover(workspace, rightSide)
+
+            XCTAssertNotEqual(workspace.layout.groups.last?.activeTabID, rightTab, way)
+            try await waitUntil("the note is saved after \(way)", timeoutSeconds: 5) { try self.testBed.text(of: "Right.md", in: vault) == "Right, edited." }
+        }
+    }
+
+    /// A large picture is written for a while. The note's tab was covered by then, and nothing saved the embed that came in.
+    func testAPictureThatComesIntoANoteBehindAnotherTabIsSaved() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text.\n", "Other.md": "Other."])
+        try await testBed.open("Lecture.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        try await testBed.open("Other.md", in: workspace, placement: .newTab)
+
+        let isSaved = await workspace.saveAttachment(Data("picture".utf8), stem: "Photo", fileExtension: "png", into: note)
+
+        XCTAssertTrue(isSaved)
+        XCTAssertTrue(note.text.contains("![[Photo.png]]"), note.text)
+        XCTAssertEqual(try testBed.text(of: "Lecture.md", in: vault), note.text)
+    }
+
+    /// The picture's file was kept, but its note was no longer open once it was written: no embed, and a message about it.
+    func testAPictureJustPastedIsEmbeddedBeforeItsTabShowsAnotherNote() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text.\n", "Other.md": "Other."])
+        let tabID = try await testBed.open("Lecture.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        let (isWritten, writePicture) = AsyncStream.makeStream(of: Void.self)
+        note.lastAttachmentSave = Task { for await _ in isWritten {} } // The one before it, still being written.
+        workspace.saveAttachmentInOrder(Data("picture".utf8), stem: "Photo", fileExtension: "png", into: note, at: NSRange(location: 6, length: 0))
+        let pictureSave = try XCTUnwrap(note.lastAttachmentSave)
+
+        let otherPath = try VaultPath("Other.md")
+        let loading = Task.immediate { @MainActor in await workspace.load(otherPath, into: tabID, pdfPageIndex: nil, recordsHistory: true) }
+        // As much as the load reads itself, so that one that does not wait for the picture is over.
+        for _ in 0..<5 { _ = try await XCTUnwrap(workspace.store).read(otherPath) }
+        writePicture.finish()
+        let didLoad = await loading.value
+        await pictureSave.value
+
+        XCTAssertTrue(didLoad)
+        XCTAssertTrue(try testBed.text(of: "Lecture.md", in: vault).contains("![[Photo.png]]"))
+        XCTAssertNil(workspace.errorMessage)
     }
 
     func testTextTypedWhileTheNewFileLoadsIsSavedBeforeTheOldSessionGoes() async throws {

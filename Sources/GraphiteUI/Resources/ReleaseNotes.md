@@ -2,6 +2,87 @@
 
 ## 1.0.3
 
+### 2026-12-24 13:30
+
+- Added [Mac]: Siri can search your notes in Graphite. Ask "Search Graphite for …". It needs macOS 27.
+- Added [iPad, iPhone]: The Search Notes action in Shortcuts opens Graphite's search with the words you give it.
+- Fixed [Mac]: With two notes side by side, what you type goes into the side in front, also after Focus the Other Side, Split, a click on the other side or Open to the Right.
+- Fixed [Mac]: After Back, Forward, Duplicate, Reopen Closed Tab, Close Other Tabs, a daily note or a link opened in a new tab you can type at once, and a name you are typing meanwhile keeps the keyboard.
+- Fixed: Files moved or renamed right after each other, in two windows or while you type in a note that links to them, keep all links to them, and what you type in a note as it moves stays in it.
+- Fixed: A picture added to a note no longer takes the place of another picture of the same name.
+- Fixed: Arabic and Hebrew notes stand at the right in the reading view, exported PDFs and prints, with their bullets, quotes and tables, and formulas in them read in the right order.
+- Added: Obsidian's "Right-to-left" setting is followed for titles, numbers, properties and bases.
+- Fixed: The second and later lines of a long list item start under its text in the editor, not at the margin.
+- Fixed: Today's daily note no longer lands in the wrong folder, without its template, while its settings are still arriving from iCloud.
+- Fixed: Settings, bookmarks and shortcuts changed in Obsidian, on another device or in another window are used at once, and changing one no longer puts back older values of the others.
+- Fixed: Renaming the folder of your daily notes, templates, attachments or new notes keeps the settings on that folder.
+- Fixed: New notes and pictures show in search and the file list at once when a setting or link writes their folder in other capitals.
+- Fixed [Mac]: Undo brings back a file moved or deleted from its right-click menu, and a mark or page changed from a PDF's menus, instead of undoing your typing.
+- Fixed [Mac]: Undo and Redo show the text they change, also after you have scrolled away and in a folded section.
+- Fixed: A canvas keeps its Undo and what you type when something on it is renamed, and a base keeps its Undo and its view.
+- Added: Undo for Remove from Outline in a PDF and for Remove Group in the bookmarks.
+- Fixed: The graph beside a note stays readable when a linked note has a long name.
+- Fixed [Mac]: Tab from cell to cell keeps the keyboard in tables whose columns are aligned differently, and a word in a centered column no longer breaks while you edit it.
+- Fixed [Mac, iPad]: The inspector stays open when a note opens in a new tab.
+- Fixed [Mac, iPad]: Menus opened on the side that is not in front open files beside that side.
+- Fixed [Mac, iPad]: Color in the Format menu colors the whole word at the cursor.
+- Fixed: Insert Task in the command palette keeps the selected words.
+- Fixed: The menu of one of several chosen pages of a PDF acts on all of them, and on the Mac so does the menu of chosen tiles in the library.
+- Added [Mac]: Right-click menus on a canvas's board, groups and connections, below the file list and beside the library's tiles.
+- Fixed [Mac]: Right-click menus in Live Preview offer what they should on a base's rows and empty cells, on links in callouts and tables, and in the cell you are editing.
+- Fixed [Mac]: New Note in a closed folder opens the folder and asks for the name.
+- Fixed [Mac]: Stacked tabs show the active note beside the sidebar and right after stacking.
+- Fixed [Mac, iPad]: Closing, pinning and moving tabs no longer act on a tab hidden under the library.
+- Fixed [Mac, iPad]: A note deleted in one window closes in the others.
+- Fixed: When the folder of a note, a PDF or the whole vault is gone, Graphite says so, and a PDF's unsaved marks stay in the open PDF.
+- Fixed: The Outline lists headings without stars, brackets and dollar signs.
+- Fixed: Comments (%%) are gray in the editor, and code and formulas in headings are as large as the heading.
+- Fixed: Very deep lists keep their indentation in the editor and the reading view, which no longer shows such a note as source.
+- Fixed [Mac]: Text fields in Settings show their name once, and colors are listed by name.
+- Fixed [Mac]: The panels for a base's filters, groups, sorting and columns fit and scroll.
+- Fixed [Mac]: The window's title names the graph or the vault when no file is shown, and outgoing links are rows you can click anywhere.
+- Fixed [Mac, iPad]: The word count and the page number show with two documents side by side.
+- Fixed: Each window has the accent color of its own vault.
+- Fixed [Mac]: The search field over the results stays while you type another search.
+- Fixed: With "Path from current file", new links reach the file beside the note, also where another file has its name.
+- Fixed: Small things in the editor: headings after a deleted underline, code fences in a selection, open math blocks, pictures in quotes and tasks, and warnings that are easier to read.
+- Fixed: Words typed just as their note is deleted, covered by another file or written to by a base, a link or a shortcut are no longer lost and no longer bring a question about two versions.
+- Fixed: A picture, drawing or recording that comes into a note behind another tab is saved at once, and a picture gets into its note when you go on to another one right after pasting it.
+- Fixed: Export to PDF and Print show all of a long callout or embedded note that holds a wide table, and never cut a line in half between pages.
+- Fixed: Exported PDFs leave less of a page empty above code, lists and tables in a callout.
+- Fixed: An open PDF keeps its Undo and its unsaved changes when it or its folder is renamed or moved.
+- Fixed: A link or the Add to Today's Note shortcut that adds text to an open note leaves your cursor where it is, and no longer makes the note ask about two versions.
+- Fixed: Undo in a folded heading or list item no longer leaves lines out of sight.
+- Fixed: Strikethrough on colored text no longer turns the rest of the note into code.
+- Fixed: Bold, Highlight and colors keep a link whole when the cursor is in it, and Comment pressed twice gives the text back.
+- Fixed: Community plugins no longer remove the first sentences of a note that begins between two lines, or the accented letters of a note from an old Windows program.
+- Fixed: A numbered list keeps the number it started with when its first item is deleted or moved away.
+- Fixed: A list item moved by its handle no longer takes over the items below it, and Turn Into Quote or Callout keeps the list around it.
+- Fixed: On slides, wide tables are drawn smaller to fit, and a page of a PDF shows whole.
+- Fixed: Slides, prints and exported PDFs no longer lose lines of text pasted from old Mac programs, and link addresses no longer make an empty slide.
+- Fixed: A note opened while its folder is being renamed opens at its new place.
+- Fixed: Links to a paragraph, picture or heading work when its ^id stands on a line of its own below it, as in Obsidian.
+- Fixed: A copy kept as "Graphite edits", a note put back in the Finder and a note changed by a sync show in search and links at once.
+- Fixed: A file deleted just before you open another vault is deleted as its own vault's setting says.
+- Fixed: In the reading view, H~2~O shows as written, and a caret before a link no longer hides the paragraph.
+- Fixed: A formula over several lines no longer puts a heading in the Outline, and one left open in a quote ends with the quote.
+- Fixed: Changing the tag of a colored text changes its color in all its lines at once.
+- Fixed: Right below a quote with open code, the slash menu, spelling and math shortcuts work.
+- Fixed: Renaming a property to or from "tags" or "aliases" also reaches the notes that write it as text.
+- Fixed: Bases keep the comments you wrote in their files when you change them.
+- Fixed: Cells moved past the end of a short table row stay in sight.
+- Fixed [Mac, iPad]: A question about two versions answered in one window is answered in the others.
+- Fixed [Mac, iPad]: What one window writes into a note, such as a ticked task or a linked mention, shows at once in the others.
+- Fixed [Mac, iPad]: A file or folder made in one window shows in the file list of the others.
+- Fixed: Linking to a paragraph of the note beside leaves that note's cursor where it is.
+- Fixed: Open Calendar settings take in changes made on another device or in another window.
+- Fixed [Mac]: Text that arrives while you compose a Japanese word or an accent goes to its right place.
+- Fixed [Mac]: Replace in the find bar puts in a single *, ( or " instead of setting it around the match.
+- Fixed: A note renamed to a name with backticks keeps its links.
+- Fixed: Small things in the editor: Tab in lists indented with tabs, Move Line Down on the last line, headings taken off list items, and italic at the end of a bold phrase.
+- Fixed: What you type while another file opens in a new tab is saved.
+- Fixed [iPad, iPhone]: Drawings kept from a presentation are saved in a note you were reading.
+
 ### 2026-12-24 11:45
 
 - Added: Highlight selected text while reading, in the theme's color or one of six, or make it bold, italic, struck through or code, from its menu.

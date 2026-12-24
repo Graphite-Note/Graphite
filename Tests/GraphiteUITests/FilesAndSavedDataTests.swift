@@ -6,8 +6,8 @@
  *              temporary vault folders: renames and moves, windows on two vaults, versions, recovery.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -77,7 +77,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         // On a case-sensitive volume the old spelling is simply gone; the outcome is the same.
         let (workspace, _) = try await makeWorkspace(files: ["notes/idea.md": "body", "Other/Linker.md": "[[idea]]"])
         await renameAnsweringUpdateLinks(try VaultPath("notes/idea.md"), to: "Idea", in: workspace)
-        await workspace.indexRefreshFollowingMoves?.value
+        await workspace.vaultChangesInTurn.indexRefreshFollowingMoves?.value
         let index = try XCTUnwrap(workspace.index)
         let paths = try await index.paths(inside: try VaultPath("notes"))
         XCTAssertEqual(paths.map(\.rawValue), ["notes/Idea.md"])
@@ -260,18 +260,14 @@ final class FilesAndSavedDataTests: XCTestCase {
 
     /// A real rename of the PDF's folder, long enough to edit the PDF during it: 2,000 notes
     /// link to the PDF, so the move rewrites them before the tab follows. The edit made while
-    /// the move ran used to go with the session the tab let go of.
-    func testAnEditOfAnOpenPDFMadeWhileItsFolderIsRenamedIsKeptInACopyBesideIt() async throws {
+    /// the move runs goes on with the tab, and is saved in the PDF at its new place.
+    func testAnEditOfAnOpenPDFMadeWhileItsFolderIsRenamedIsSavedAtTheNewPlace() async throws {
         var files = ["Other.md": ""]
         for number in 0..<2_000 { files["Notes/Note \(number).md"] = "[[Course/Handout.pdf]]" }
         let vault = try makeVault(files: files)
         let course = vault.appendingPathComponent("Course")
         try FileManager.default.createDirectory(at: course, withIntermediateDirectories: true)
-        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
-        let context = try XCTUnwrap(CGContext(course.appendingPathComponent("Handout.pdf") as CFURL, mediaBox: &mediaBox, nil))
-        context.beginPDFPage(nil)
-        context.endPDFPage()
-        context.closePDF()
+        try writeEmptyPDF(at: course.appendingPathComponent("Handout.pdf"))
         let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
         try await waitUntil { workspace.hasCompletedIndexScan }
@@ -295,13 +291,194 @@ final class FilesAndSavedDataTests: XCTestCase {
         await answering.value
 
         let movedFolder = vault.appendingPathComponent("Course 2026")
-        let movedHandout = try XCTUnwrap(PDFDocument(url: movedFolder.appendingPathComponent("Handout.pdf")))
-        XCTAssertEqual(movedHandout.page(at: 0)?.rotation, 90, "The edit saved before the move went with the file")
+        XCTAssertTrue(workspace.tabDocuments.values.contains { document in document.pdfSession === pdf }, "The PDF goes on in its tab")
+        try await pdf.save()
         let pdfsBeside = try FileManager.default.contentsOfDirectory(at: movedFolder, includingPropertiesForKeys: nil).filter { location in location.pathExtension == "pdf" }
         let rotations = pdfsBeside.compactMap { location in PDFDocument(url: location)?.page(at: 0)?.rotation }
-        XCTAssertTrue(rotations.contains(180), "The edit made during the move is kept: \(pdfsBeside.map(\.lastPathComponent)) turned \(rotations)")
-        XCTAssertTrue(workspace.errorMessage?.contains("saved separately") == true, "The message names the copy: \(workspace.errorMessage ?? "none")")
+        XCTAssertEqual(rotations, [180], "The edits made before and during the move are in the PDF: \(pdfsBeside.map(\.lastPathComponent))")
+        XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(try text(of: "Notes/Note 1999.md", in: vault), "[[Course 2026/Handout.pdf]]")
+    }
+
+    /// The PDF is open in another window than the one that renames its folder. A save there during the move failed, as the file had
+    /// left its place, and what was changed went to a copy.
+    func testAPDFOpenInAnotherWindowIsSavedAtItsNewPlaceDuringARename() async throws {
+        let vault = try makeVault(files: ["Other.md": ""])
+        let folder = vault.appendingPathComponent("Course"), movedFolder = vault.appendingPathComponent("Course 2026")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try writeEmptyPDF(at: folder.appendingPathComponent("Handout.pdf"))
+        let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await workspace.openFolderAsVault(vault)
+        try await otherWindow.openFolderAsVault(vault)
+        try await waitUntil { workspace.hasCompletedIndexScan && otherWindow.hasCompletedIndexScan }
+        await otherWindow.open(try VaultPath("Course/Handout.pdf"))
+        let pdf = try XCTUnwrap(otherWindow.pdfSession)
+
+        // What `completeMove` does, with the save coming once the folder has left its place.
+        let course = try VaultPath("Course"), movedCourse = try VaultPath("Course 2026")
+        let heldSaves = workspace.holdSavesOfOpenNotes(inside: course)
+        try pdf.rotatePages([0], clockwise: true)
+        try FileManager.default.moveItem(at: folder, to: movedFolder)
+        let saving = Task { try await pdf.save() }
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertTrue(pdf.hasUnsavedChanges, "The save waits for the move")
+        workspace.followMoveInNavigation(from: course, to: movedCourse)
+        heldSaves.release()
+        try await saving.value
+
+        XCTAssertFalse(pdf.hasUnsavedChanges)
+        XCTAssertNil(pdf.errorMessage)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: movedFolder.path), ["Handout.pdf"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        let movedLocation = movedFolder.appendingPathComponent("Handout.pdf")
+        XCTAssertEqual(PDFDocument(url: movedLocation)?.page(at: 0)?.rotation, 90)
+
+        // The other window hears of the move later, and its tab goes on with the PDF, whose Undo is kept.
+        otherWindow.followMoveInNavigation(from: course, to: movedCourse)
+        XCTAssertEqual(otherWindow.tabDocuments.values.compactMap(\.loadedPath).map(\.rawValue), ["Course 2026/Handout.pdf"])
+        XCTAssertTrue(otherWindow.pdfSession === pdf)
+        pdf.undoManager.undo()
+        try await pdf.save()
+        XCTAssertEqual(PDFDocument(url: movedLocation)?.page(at: 0)?.rotation, 0)
+    }
+
+    /// A move that failed left the file where it was: what waited for it is saved there.
+    func testAPDFWhoseMoveFailedIsSavedWhereItIs() async throws {
+        let vault = try makeVault(files: ["Other.md": ""])
+        let location = vault.appendingPathComponent("Handout.pdf")
+        try writeEmptyPDF(at: location)
+        let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await workspace.openFolderAsVault(vault)
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        await workspace.open(try VaultPath("Handout.pdf"))
+        let pdf = try XCTUnwrap(workspace.pdfSession)
+        let heldSaves = workspace.holdSavesOfOpenNotes(inside: try VaultPath("Handout.pdf"))
+        try pdf.rotatePages([0], clockwise: true)
+        let saving = Task { try await pdf.save() }
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertTrue(pdf.hasUnsavedChanges, "The save waits for the move")
+        heldSaves.release()
+        try await saving.value
+        XCTAssertEqual(PDFDocument(url: location)?.page(at: 0)?.rotation, 90)
+        XCTAssertNil(pdf.moveHold)
+    }
+
+    /// Renaming an open PDF, or its folder, loaded it again: Undo knew nothing of the pages turned or the ink written before.
+    func testARenamedPDFKeepsItsUndoOnBothSidesAndSavesAtItsNewPlace() async throws {
+        let vault = try makeVault(files: ["Other.md": ""])
+        let course = vault.appendingPathComponent("Course")
+        try FileManager.default.createDirectory(at: course, withIntermediateDirectories: true)
+        try writeEmptyPDF(at: course.appendingPathComponent("Handout.pdf"))
+        let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await workspace.openFolderAsVault(vault)
+        try await waitUntil { workspace.hasCompletedIndexScan }
+        let handout = try VaultPath("Course/Handout.pdf"), slides = try VaultPath("Course/Slides.pdf"), movedSlides = try VaultPath("Course 2026/Slides.pdf")
+        await workspace.open(handout)
+        await workspace.open(handout, placement: .otherGroup)
+        let pdf = try XCTUnwrap(workspace.pdfSession)
+        try pdf.rotatePages([0], clockwise: true)
+
+        await workspace.rename(handout, to: "Slides")
+        XCTAssertEqual(workspace.tabDocuments.values.map(\.loadedPath), [slides, slides])
+        await workspace.rename(try VaultPath("Course"), to: "Course 2026")
+        XCTAssertEqual(workspace.tabDocuments.values.map(\.loadedPath), [movedSlides, movedSlides])
+        XCTAssertTrue(workspace.tabDocuments.values.allSatisfy { document in document.pdfSession === pdf }, "Both sides go on with the PDF")
+
+        let movedLocation = vault.appendingPathComponent("Course 2026/Slides.pdf")
+        XCTAssertEqual(PDFDocument(url: movedLocation)?.page(at: 0)?.rotation, 90)
+        pdf.undoManager.undo()
+        try await pdf.save()
+        XCTAssertEqual(PDFDocument(url: movedLocation)?.page(at: 0)?.rotation, 0, "The step undone is saved at the new place")
+
+        // A PDF the tab showed before the note it shows now goes on too.
+        await workspace.open(try VaultPath("Other.md"))
+        await workspace.rename(movedSlides, to: "Handout")
+        await workspace.open(try VaultPath("Course 2026/Handout.pdf"))
+        XCTAssertTrue(workspace.pdfSession === pdf)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("Course 2026").path), ["Handout.pdf"])
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    /// The Finder or another window renames the PDF: what was drawn and not saved yet goes to the file at its new place.
+    func testAPDFRenamedByAnotherAppIsSavedAtItsNewPlace() async throws {
+        let vault = try makeVault(files: ["Other.md": ""])
+        let oldLocation = vault.appendingPathComponent("Handout.pdf"), newLocation = vault.appendingPathComponent("Slides.pdf")
+        try writeEmptyPDF(at: oldLocation)
+        let workspace = WorkspaceModel(processServices: processServices, clock: ManualClock())
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Handout.pdf"))
+        let pdf = try XCTUnwrap(workspace.pdfSession)
+        try pdf.rotatePages([0], clockwise: true)
+        try FileManager.default.moveItem(at: oldLocation, to: newLocation)
+        await workspace.followExternalMove(from: oldLocation, to: newLocation)
+        XCTAssertTrue(workspace.pdfSession === pdf)
+        XCTAssertFalse(pdf.hasExternalConflict)
+        try await pdf.save()
+        XCTAssertEqual(PDFDocument(url: newLocation)?.page(at: 0)?.rotation, 90)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldLocation.path))
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    /// The pane of a tab counts its PDF among those the window shows. What was changed and not saved yet as the PDF was renamed went
+    /// to a copy too, and was then held for saved: the PDF itself never got it.
+    func testAPDFShownInAPaneTakesItsChangesToItsNewPlaceWithoutACopy() async throws {
+        let vault = try makeVault(files: ["Other.md": ""])
+        let oldLocation = vault.appendingPathComponent("Handout.pdf"), newLocation = vault.appendingPathComponent("Slides.pdf")
+        try writeEmptyPDF(at: oldLocation)
+        let workspace = WorkspaceModel(processServices: processServices, clock: ManualClock())
+        try await workspace.openFolderAsVault(vault)
+        await workspace.open(try VaultPath("Handout.pdf"))
+        let pdf = try XCTUnwrap(workspace.pdfSession)
+        workspace.embeddedPDFSessions.add(pdf) // As `PDFPane` does.
+        try pdf.rotatePages([0], clockwise: true)
+        try FileManager.default.moveItem(at: oldLocation, to: newLocation)
+        await workspace.followExternalMove(from: oldLocation, to: newLocation)
+        XCTAssertNil(workspace.errorMessage)
+        try await pdf.save()
+        XCTAssertEqual(PDFDocument(url: newLocation)?.page(at: 0)?.rotation, 90)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { name in name.hasSuffix(".pdf") }, ["Slides.pdf"])
+
+        // An embed of the PDF at its new place still has the tab's changes saved before it is written on.
+        try pdf.rotatePages([0], clockwise: true)
+        let embed = try await workspace.embeddedPDFSessions.openSession(at: newLocation)
+        workspace.embeddedPDFSessions.add(embed)
+        _ = try await workspace.embeddedPDFSessions.prepareToAnnotate(embed)
+        XCTAssertFalse(pdf.hasUnsavedChanges)
+        XCTAssertEqual(PDFDocument(url: newLocation)?.page(at: 0)?.rotation, 180)
+        workspace.embeddedPDFSessions.remove(pdf)
+        XCTAssertTrue(workspace.embeddedPDFSessions.otherSessions(showing: newLocation, besides: embed).isEmpty, "The pane that went is not counted")
+    }
+
+    /// The version another device wrote was read from the old place, and the PDF went on there once it was shown.
+    func testAPDFRenamedWhileItsNewVersionIsReadIsSavedAtItsNewPlace() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["Other.md": ""])
+        let location = vault.appendingPathComponent("Handout.pdf")
+        try writeEmptyPDF(at: location)
+        await workspace.open(try VaultPath("Handout.pdf"))
+        try writeEmptyPDF(at: location, pageCount: 2)
+        await workspace.checkOpenDocumentsForExternalChanges { location, password in
+            let newVersion = try await workspace.openPDFSession(at: location, password: password)
+            await workspace.rename(try VaultPath("Handout.pdf"), to: "Slides")
+            return newVersion
+        }
+        let pdf = try XCTUnwrap(workspace.pdfSession)
+        XCTAssertEqual(pdf.pageCount, 2)
+        XCTAssertEqual(pdf.location.lastPathComponent, "Slides.pdf")
+        try pdf.rotatePages([1], clockwise: true)
+        try await pdf.save()
+        XCTAssertEqual(PDFDocument(url: vault.appendingPathComponent("Slides.pdf"))?.page(at: 1)?.rotation, 90)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: location.path))
+    }
+
+    private func writeEmptyPDF(at location: URL, pageCount: Int = 1) throws {
+        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let context = try XCTUnwrap(CGContext(location as CFURL, mediaBox: &mediaBox, nil))
+        for _ in 0..<pageCount {
+            context.beginPDFPage(nil)
+            context.endPDFPage()
+        }
+        context.closePDF()
     }
 
     // MARK: HUNT-100: a move that takes a while

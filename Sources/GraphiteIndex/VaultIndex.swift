@@ -1190,7 +1190,7 @@ public actor VaultIndex {
 
     /// The file at `path` as a scan would index it. A sync reports a file again and again while it uploads
     /// it or changes its attributes; its rows are written again only when its size or date moved, as in a
-    /// scan. While a scan runs every file is written, so the scan's prune finds it with its generation.
+    /// scan, or a note holds other text (`holdsOtherText`). While a scan runs every file is written, so the scan's prune finds it with its generation.
     private func refreshedFile(at path: VaultPath, root: URL, writer: AtomicFileWriter) throws -> RefreshedFile {
         guard !path.isHidden, let location = Self.locationWithoutSymbolicLinks(of: path, root: root),
               let values = try? location.resourceValues(forKeys: [.isRegularFileKey, .isHiddenKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey,
@@ -1204,7 +1204,8 @@ public actor VaultIndex {
         let isNotDownloaded = (Self.readsText(of: path) || drawingRecordings.reads(path)) && cloudFileStatus.isNotDownloaded(location) // Asked as a scan asks it.
         if activeScanGeneration == nil, let storedContentState = try storedContentState(of: path, size: size, modified: modified) {
             switch storedContentState {
-            case .indexed, .unreadableAsText, .unreadableCanvas: return .unchanged
+            case .indexed: if try !holdsOtherText(path, at: location, isNotDownloaded: isNotDownloaded, writer: writer) { return .unchanged }
+            case .unreadableAsText, .unreadableCanvas: return .unchanged
             case .notDownloaded: if isNotDownloaded { return .unchanged }
             case .notRead: if !Self.readsText(of: path), DocumentKind(path: path) != .pdf { return .unchanged }
             }

@@ -7,8 +7,8 @@
  *              player with a platform view, which a page cannot hold.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -68,7 +68,8 @@ struct PrintedNestedEmbeds: Sendable {
         return keys(inside: block)
     }
 
-    private static func picture(ofPage pageIndex: Int, of location: URL) async -> ReadingThumbnail? {
+    /// A whole page as it is on paper or a slide; nil when the PDF cannot be read, or has no such page.
+    static func picture(ofPage pageIndex: Int, of location: URL) async -> ReadingThumbnail? {
         await Task.detached(priority: .userInitiated) { () -> ReadingThumbnail? in
             guard let fileData = try? Data(contentsOf: location, options: .mappedIfSafe), // Unreadable: printed as its name.
                   let page = PrintedPDFPage(fileData: fileData, pageIndex: pageIndex).page() else { return nil }

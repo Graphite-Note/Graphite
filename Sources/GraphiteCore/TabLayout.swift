@@ -6,8 +6,8 @@
  *              moving them changes the layout.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -63,6 +63,9 @@ public struct TabGroup: Identifiable, Equatable, Sendable {
 
     public var activeTab: WorkspaceTab { tabs.first { tab in tab.id == activeTabID } ?? tabs[0] }
     public var activeTabIndex: Int { tabs.firstIndex { tab in tab.id == activeTabID } ?? 0 }
+
+    /// Whether Close Other Tabs has a tab to close: pinned ones stay.
+    public func hasOtherTabsToClose(keeping tabID: UUID) -> Bool { tabs.contains { tab in tab.id != tabID && !tab.isPinned } }
 }
 
 /// How the two sides of a split share the window: Obsidian's "Split right" puts them side by

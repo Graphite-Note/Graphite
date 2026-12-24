@@ -235,6 +235,10 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         let text = "[[Topi"
         let choice = CompletionProvider.LinkChoice(wikilinkTarget: "C#/Topic", markdownPath: "C#/Topic.md", fragment: nil, label: "Topic")
         XCTAssertEqual(applying(CompletionProvider.linkEdit(query: try linkQuery(in: text), choice: choice, usesWikilinks: true), to: text), "[Topic](C%23/Topic.md)")
+        // Two backticks of a paragraph make code of what is between them, links included.
+        let codeChoice = CompletionProvider.LinkChoice(wikilinkTarget: "It`s", markdownPath: "It`s.md", fragment: nil, label: "It`s")
+        XCTAssertEqual(applying(CompletionProvider.linkEdit(query: try linkQuery(in: "[[It"), choice: codeChoice, usesWikilinks: true), to: "[[It"),
+                       "[It\\`s](It%60s.md)")
     }
 
     func testWikilinkToAHeadingIsUnchanged() throws {

@@ -7,8 +7,8 @@
  *              and a note made from a pin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 14/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -131,7 +131,7 @@ extension WorkspaceModel {
             let editedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
             _ = try await store.save(NoteTextEncoding.encode(editedText, hasByteOrderMark: decoded.hasByteOrderMark), at: path,
                                      expecting: .revision(snapshot.revision))
-            refreshIndex(for: [path])
+            await filesSavedOutsideEditors([path]).value
             return true
         } catch { errorMessage.report(error) }
         return false

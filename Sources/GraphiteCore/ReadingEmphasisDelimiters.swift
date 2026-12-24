@@ -3,11 +3,12 @@
  * -------------------------------------
  * Layer: Core
  * Description: Lets bold and italic close and open beside punctuation in the reading view, as Obsidian's reading view
- *              does, by putting an emphasis join beside each delimiter CommonMark would leave as text.
+ *              does, by putting an emphasis join beside each delimiter CommonMark would leave as text, and keeps a tilde
+ *              that stands alone as text.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -32,6 +33,37 @@ enum ReadingEmphasisDelimiters {
             if fenceTracker.isCodeLine(quotedLine: line) { return line }
             guard line.contains("*") || line.contains("__") else { return line }
             return joiningAtPunctuation(inLine: line)
+        }.joined(separator: "\n")
+    }
+
+    private static let tildePattern = ReadingEmphasisDelimitersPattern.tildePattern.compiled()
+    private static let addressPattern = ReadingEmphasisDelimitersPattern.addressPattern.compiled()
+
+    /// `markdown` with a backslash before each `~` that stands alone. Obsidian strikes text through between two `~~` only;
+    /// the parser took a single `~` for the same, so `H~2~O` lost its tildes and had its 2 struck through.
+    static func escapingSingleTildes(in markdown: String) -> String {
+        // Two are needed for a pair, and most notes have none.
+        guard markdown.utf8.lazy.filter({ byte in byte == UInt8(ascii: "~") }).prefix(2).count == 2 else { return markdown }
+        let mayHoldFences = ASCIIMarkerSearch.contains("```", inLine: markdown) || ASCIIMarkerSearch.contains("~~~", inLine: markdown)
+        var fenceTracker = CodeFenceTracker()
+        let lines = markdown.components(separatedBy: "\n")
+        return lines.enumerated().map { lineIndex, line in
+            if mayHoldFences, fenceTracker.isCodeLine(quotedLine: line) { return line }
+            guard line.utf8.contains(UInt8(ascii: "~")) else { return line }
+            let source = line as NSString
+            let wholeLine = NSRange(location: 0, length: source.length)
+            let tildes = tildePattern.matches(in: line, range: wholeLine).map(\.range.location)
+            guard !tildes.isEmpty, !ReadingMathPreparation.isIndentedCode(lineAt: lineIndex, of: lines) else { return line }
+            var skipped = MarkdownCodeRanges.codeSpans(in: source, range: wholeLine).map(\.range)
+            skipped += skippedPattern.matches(in: line, range: wholeLine).map(\.range)
+            if ASCIIMarkerSearch.contains("://", inLine: line) { skipped += addressPattern.matches(in: line, range: wholeLine).map(\.range) }
+            let skippedRanges = SortedRangeSet(skipped)
+            let output = NSMutableString(string: line)
+            for location in tildes.reversed()
+            where !skippedRanges.intersects(NSRange(location: location, length: 1)) && !MarkdownLinkSyntax.isEscaped(location, in: source) {
+                output.insert("\\", at: location)
+            }
+            return output as String
         }.joined(separator: "\n")
     }
 
@@ -99,7 +131,7 @@ enum ReadingEmphasisDelimiters {
         // Half of a pair of surrogates, an emoji or a rarer character, is not punctuation to the parser.
         guard let scalar = Unicode.Scalar(source.character(at: location)) else { return .other }
         if scalar.properties.isWhitespace { return .whitespace }
-        if ReadingMarkerPunctuation.inlineMarkers.contains(scalar) || scalar.isASCII && scalar.properties.generalCategory.isSymbolOrPunctuation {
+        if ReadingMarkerPunctuation.isInlineMarker(scalar) || scalar.isASCII && scalar.properties.generalCategory.isSymbolOrPunctuation {
             return .punctuation
         }
         return scalar.properties.generalCategory.isPunctuation ? .punctuation : .other
@@ -130,4 +162,8 @@ enum ReadingEmphasisDelimitersPattern: String, StaticPatternSet {
     /// A link's address in parentheses after its text, and a tag or an autolink in angle brackets: a delimiter there
     /// is part of an address, which a marker would break.
     case skippedPattern = #"\]\([^)\n]*\)|<[^<>\n]*>"#
+    /// A `~` with no other beside it.
+    case tildePattern = #"(?<!~)~(?!~)"#
+    /// A web address written as it is, such as `https://example.com/~name/`.
+    case addressPattern = #"[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s<>]*"#
 }

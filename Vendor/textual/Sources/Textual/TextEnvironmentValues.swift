@@ -29,6 +29,9 @@ public struct TextEnvironmentValues: Hashable, Sendable {
   /// Graphite addition: how much the host zooms its attachments, as when its text is zoomed; 1 by default.
   public var attachmentScale: Double
 
+  /// Graphite patch 64: the direction of the block the text is in, which its formulas keep apart from.
+  var layoutDirection: LayoutDirection
+
   /// A smaller environment value set used for color resolution.
   public var colorEnvironment: ColorEnvironmentValues {
     .init(
@@ -45,7 +48,8 @@ public struct TextEnvironmentValues: Hashable, Sendable {
     mathProperties: MathProperties = .init(),
     colorScheme: ColorScheme = .light,
     colorSchemeContrast: ColorSchemeContrast = .standard,
-    attachmentScale: Double = 1
+    attachmentScale: Double = 1,
+    layoutDirection: LayoutDirection = .leftToRight
   ) {
     self.font = font
     self.dynamicTypeSize = dynamicTypeSize
@@ -55,6 +59,7 @@ public struct TextEnvironmentValues: Hashable, Sendable {
     self.colorScheme = colorScheme
     self.colorSchemeContrast = colorSchemeContrast
     self.attachmentScale = attachmentScale
+    self.layoutDirection = layoutDirection
   }
 }
 
@@ -68,7 +73,8 @@ extension EnvironmentValues {
       mathProperties: mathProperties,
       colorScheme: colorScheme,
       colorSchemeContrast: colorSchemeContrast,
-      attachmentScale: textualAttachmentScale
+      attachmentScale: textualAttachmentScale,
+      layoutDirection: layoutDirection
     )
   }
 

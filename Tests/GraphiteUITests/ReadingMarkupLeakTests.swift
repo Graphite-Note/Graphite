@@ -7,8 +7,8 @@
  *              the HTML tags Obsidian draws, with or without attributes (#412).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -130,7 +130,41 @@ final class ReadingMarkupLeakTests: XCTestCase {
         for text in untouched { XCTAssertEqual(ReadingEmphasisDelimiters.joiningAtPunctuation(in: text), text, text) }
     }
 
+    /// Foundation read `^[text](address)` as text with attributes of its own, could not read the address as such, and gave
+    /// no text at all: the whole paragraph, table or list was missing.
+    func testACaretBeforeALinkDoesNotTakeTheTextAway() async throws {
+        for (source, text) in [("before ^[](https://example.com) after", "before ^ after"),
+                               ("before ^[a [b [c [d]]]](https://example.com) after `^[x](y)`", "before ^a [b [c [d]]] after ^[x](y)"),
+                               ("- item\n- before ^[two\nlines](https://example.com)", "itembefore ^twolines")] {
+            let blocks = try await drawnNote(source)
+            let characters = blocks.map { block in String(block.characters) }.joined()
+            XCTAssertEqual(characters.filter { character in !character.isNewline }, text)
+            XCTAssertTrue(source.contains("[]") || blocks.contains { block in block.runs.contains { run in run.link != nil } }, "And still a link: \(source)")
+        }
+    }
+
+    /// The parser strikes text through between two single tildes too; Obsidian and Live Preview do so only between two `~~`.
+    func testATildeThatStandsAloneIsText() throws {
+        for (source, text) in [("H~2~O and ~~gone~~ ~5~ km", "H~2~O and gone ~5~ km"), ("[a](https://a.b/~c~) `~d~` \\~e~", "a ~d~ ~e~"),
+                               ("https://a.b/~c/~d~ ~~e~f~~", "https://a.b/~c/~d~ e~f"), ("x\n\n    ~code~\n\n~y~", "x~code~\n~y~")] {
+            let drawn = try drawnText(source)
+            XCTAssertEqual(String(drawn.characters), text)
+            for run in drawn.runs where run.inlinePresentationIntent?.contains(.strikethrough) == true {
+                XCTAssertTrue(["gone", "e~f"].contains(String(drawn[run.range].characters)), source)
+            }
+        }
+    }
+
     // MARK: HTML
+
+    /// `\<b>` came out as `\*`, a span lost its tag but not its backslash, and a closing tag with nothing to close as `**`.
+    func testATagAfterABackslashIsText() throws {
+        for (source, text) in [(#"Write \<b>word\</b> for <b>bold</b>."#, "Write <b>word</b> for bold."),
+                               (#"\<span style="color:red">red\</span> \<mark>x\</mark> \<sub>1\</sub>"#, #"<span style="color:red">red</span> <mark>x</mark> <sub>1</sub>"#),
+                               (#"\<i>a</i> b</b> \\<b>c</b>"#, #"<i>a b \c"#)] {
+            XCTAssertEqual(String(try drawnText(source).characters), text)
+        }
+    }
 
     /// Tags with attributes, `<code>`, `<strike>`, `<ins>` and a web link were printed as written.
     func testTheHTMLTagsObsidianDrawsAreDrawnWithOrWithoutAttributes() throws {

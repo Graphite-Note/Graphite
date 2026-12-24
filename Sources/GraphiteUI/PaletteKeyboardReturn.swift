@@ -5,8 +5,8 @@
  * Description: Gives the Mac's keyboard back to what had it before a palette opened.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -49,6 +49,27 @@ final class PaletteKeyboardReturnView: NSView {
         // One that is only fading away has nothing more to give.
         cover.coverUnderIt = nil
         return true
+    }
+
+    /// The note's text that has the keyboard, itself or by a field in it.
+    static func noteText(with holder: NSResponder?) -> MarkdownMacTextView? {
+        var view = holder as? NSView
+        while let candidate = view {
+            if let noteText = candidate as? MarkdownMacTextView { return noteText }
+            view = candidate.superview
+        }
+        return nil
+    }
+
+    /// The palette's command went to a side without a note's text: once the palette has gone, the note it opened over,
+    /// on the side left, does not get the keyboard back.
+    static func forgetNotesWithKeyboard(where isOpenHere: (MarkdownMacTextView) -> Bool) {
+        for cover in shownViews.allObjects where noteText(with: cover.previousHolder).map(isOpenHere) == true { cover.previousHolder = nil }
+    }
+
+    /// The text field being typed in, if one has the window's keyboard.
+    static func fieldWithKeyboard(in window: NSWindow) -> NSView? {
+        (window.firstResponder as? NSTextView)?.isFieldEditor == true ? keyboardHolder(in: window) : nil
     }
 
     private static func covers(of window: NSWindow) -> [PaletteKeyboardReturnView] {

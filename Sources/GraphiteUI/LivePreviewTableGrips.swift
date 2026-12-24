@@ -34,7 +34,7 @@ struct LivePreviewTableGrips: View {
     @State private var drag: TableGripDrag?
 
     private var geometry: TableGripsGeometry {
-        TableGripsGeometry(tableBounds: layout.bounds, placement: editor.tablePlacement)
+        TableGripsGeometry(layout: layout, placement: editor.tablePlacement)
     }
 
     var body: some View {
@@ -70,6 +70,8 @@ struct LivePreviewTableGrips: View {
             .overlay(TableGripDots(kind: kind).fill(isDragged ? AnyShapeStyle(Color.white) : AnyShapeStyle(.tertiary))
                 .frame(width: TableGripDots.iconSize, height: TableGripDots.iconSize))
             .frame(width: frame.width, height: frame.height)
+            // The rounded corners of a row's grip are away from the table.
+            .scaleEffect(x: kind == .row && layout.runsRightToLeft ? -1 : 1)
             .contentShape(Rectangle())
             #if canImport(UIKit)
             // A view of UIKit's own, which the note's text view knows not to scroll for: a row's
@@ -132,8 +134,9 @@ struct LivePreviewTableGrips: View {
         switch drag.kind {
         case .column:
             let target = layout.columnBounds(drag.target)
+            let landsAtItsLeft = (drag.target < drag.index) != layout.runsRightToLeft
             RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: Self.dropLineWidth, height: bounds.height)
-                .offset(x: (drag.target < drag.index ? target.minX : target.maxX) - Self.dropLineWidth / 2, y: bounds.minY).allowsHitTesting(false)
+                .offset(x: (landsAtItsLeft ? target.minX : target.maxX) - Self.dropLineWidth / 2, y: bounds.minY).allowsHitTesting(false)
         case .row:
             let target = layout.rowBounds(drag.target)
             RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: bounds.width, height: Self.dropLineWidth)

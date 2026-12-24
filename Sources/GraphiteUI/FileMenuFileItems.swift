@@ -7,7 +7,7 @@
  *              keyboard, as in Finder, or else on the file in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 24/12/2026
  */
 
@@ -49,7 +49,7 @@ struct FileMenuFileActions {
 
 extension WorkspaceModel {
     /// Whether the library covers the focused side, whose document stays open under it. The window's title does not name
-    /// that document, and no command acts on it.
+    /// that document, and no command acts on it or on its tab, which the row of tabs does not mark.
     var isFocusedSideUnderLibrary: Bool { isLibraryOverFirstSide && layout.focusedGroup.id == layout.groups.first?.id }
 
     /// The focused tab's file while it is on screen, which commands may rename, move or delete.
@@ -91,6 +91,10 @@ extension WorkspaceModel {
                 // A second ⌘⌫ can come before the menu is drawn again without the row the first one deleted: it was meant
                 // for the list, not for the file in front.
                 if action == .delete, target?.isTreeRow == true, !targetNow.isTreeRow { return }
+                if action == .makeCopy, !targetNow.isTreeRow, let path = targetNow.path {
+                    Task { await self.duplicateFileInFront(path) }
+                    return
+                }
                 performOnChosenItems(action, paths: targetNow.paths, undoIsVisible: targetNow.isTreeRow || SettingsDevice.current == .mac)
             },
             revealInFinder: { [weak self] in

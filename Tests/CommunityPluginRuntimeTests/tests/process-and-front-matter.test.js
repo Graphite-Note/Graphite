@@ -184,3 +184,10 @@ test('processFrontMatter fills an empty block, takes away one without properties
         ['---\na: 1\n---\nPasted\r\ntext\n', (frontmatter) => { frontmatter.b = 2; }, '---\na: 1\nb: 2\n---\nPasted\r\ntext\n'],
     ]);
 });
+
+test('processFrontMatter keeps the text of a note that begins between two rules', async () => {
+    const markDone = (frontmatter) => { frontmatter.status = 'done'; };
+    const above = '---\nstatus: done\n---\n';
+    const notes = ['---\n# First thoughts\nMore of them.\n---\nBody\n', '---\n- one\n- two\n---\nBody\n'];
+    await assertPropertyChanges(notes.map((note) => [note, markDone, above + note]));
+});

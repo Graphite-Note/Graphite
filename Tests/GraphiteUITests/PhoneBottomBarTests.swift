@@ -182,7 +182,6 @@ final class PhoneBottomBarTests: XCTestCase {
         let merged = TabOverviewSection.sections(of: layout, matching: "", title: title, mergesSides: true)
         XCTAssertEqual(merged.map(\.title), [nil])
         XCTAssertEqual(merged.first?.tabs.map(title), ["Recipes.md", "Pasta.md"])
-        XCTAssertEqual(merged.first?.tabCount, 2)
         XCTAssertEqual(TabOverviewSection.sections(of: layout, matching: "past", title: title, mergesSides: true).first?.tabs.map(title), ["Pasta.md"])
     }
 

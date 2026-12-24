@@ -5,7 +5,7 @@
  * Description: Suggestions for what is being typed as a link or tag, and finding the link around a character.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.12
+ * Version: 0.13
  * Date: 23/12/2026
  */
 
@@ -393,7 +393,7 @@ public enum LinkCompletion {
         let target: String
         switch settings.linkFormat {
         case .shortest: target = isNameUnique ? path.name : path.rawValue
-        case .relative: target = path.relativePath(from: note.parent)
+        case .relative: target = WikiLinkResolver.relativeTarget(for: path, from: note, isNameUnique: isNameUnique)
         case .absolute: target = path.rawValue
         }
         return DocumentKind(path: path) == .markdown ? WikiLinkResolver.withoutNoteExtension(target) : target

@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.17
- * Date: 23/12/2026
+ * Version: 0.18
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -92,6 +92,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         textView.convertsPastedHTML = configuration.editingBehavior.convertsPastedHTML
         textView.allowsUndo = true
         textView.textContainerInset = CGSize(width: 32, height: 32)
+        textView.runsFromRightToLeft = configuration.runsFromRightToLeft
         textView.inlineTitle = inlineTitle
         textView.setAccessibilityLabel("Markdown note")
         // The text and the saved cursor go in before the delegate, which would otherwise
@@ -228,7 +229,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         private var containersInUse = EditorContainersInUse<MarkdownEditorContainerView>()
         /// The note's own history. AppKit text views otherwise record in the window's,
         /// which every note in the window shares.
-        let noteUndoManager = UndoManager()
+        let noteUndoManager = MacEditorUndoManager()
         var actions = EditorActions() {
             // The editor owns the pane's slash commands; the note's suggestions only point at them.
             didSet { session.completion.slashCommands = actions.slashCommands }
@@ -348,7 +349,10 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             containersInUse.remove(container)
             guard let scrollView = container.scrollViewShownHere else { return }
             if let remainingContainer = containersInUse.newest {
+                // A view taken out of its place loses the keyboard; the note asks for it again in the next one.
+                let hadKeyboard = scrollView.documentView.map { textView in textView.window?.firstResponder === textView } ?? false
                 remainingContainer.host(scrollView)
+                if hadKeyboard { session.startsEditingWhenShown = true }
                 return
             }
             suspend(scrollView)
@@ -454,7 +458,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             textView.textLayoutManager?.delegate = self
             textView.didMoveTextColumn = { [weak self, weak textView] in
                 guard let self, let textView else { return }
-                self.schedulePlacement(in: textView)
+                self.followMovedTextColumn(in: textView)
             }
             textView.didLayOutViewport = { [weak self, weak textView] in
                 guard let self, let textView else { return }
@@ -496,6 +500,14 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 guard let self, let textView else { return }
                 _ = self.applyPendingInsertions(to: textView)
             }
+            session.finishComposing = { [weak self, weak textView] in
+                guard let self, let textView, textView.hasMarkedText() else { return }
+                // The input method starts anew: it would put the word in a second time with the next key.
+                textView.inputContext?.discardMarkedText()
+                textView.unmarkText()
+                self.settleTextChange(in: textView)
+                self.publish(textView)
+            }
             offerCommandsOnEachSelection(of: textView)
             session.showTextFromElsewhere = { [weak self, weak textView] in
                 guard let self, let textView, !textView.hasMarkedText(), !self.session.text.isExactly(self.lastSynchronizedText) else { return }
@@ -534,7 +546,14 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// styling would disturb an input method's composition.
         private func settleTextChange(in textView: NSTextView) {
             guard !textView.hasMarkedText(), textState.cachesDescribeOldText || textState.hasUnstyledEdit else { return }
+            foldTracking.recordEditMadeWithoutAsking(textState.editSinceBlockScan, newSource: currentSource(of: textView), foldedKeys: session.foldedKeys)
             takeInText(of: textView)
+            let rangePutBack = noteUndoManager.leavesCursorToEditor ? textState.rangeOfUnstyledEdit : nil
+            defer {
+                if let rangePutBack { goToTextPutBack(at: rangePutBack, in: textView) }
+                // An Undo can make lines at the note's start its properties again, with the cursor in them.
+                keepSelectionOutOfConcealedProperties(in: textView)
+            }
             // A fold that moved to an edited line, or whose hidden text changed, restyles the
             // whole note rather than leaving the old section's lines hidden.
             let carried = foldTracking.carryFoldsAcrossEdit(textLength: textView.textStorage?.length ?? 0, foldedKeys: session.foldedKeys)
@@ -644,11 +663,11 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             let propertiesEntry = concealedPropertiesEntry(in: textView)
             if let propertiesEntry,
                NativeMarkdownEditor.cutsIntoRenderedProperties(affectedCharRange, propertiesEnd: NSMaxRange(propertiesEntry.range)) { return false }
-            // Characters only, not an attribute change; and the note's own typing, not the find
-            // bar's replace, which keeps the keyboard.
-            if let replacementString, !isMakingCommandEdit, actions.mathSnippets != nil,
+            // Characters only, not an attribute change; and the note's own typing, not the find bar's replace.
+            let isReplacingFoundText = (textView as? MarkdownMacTextView)?.isReplacingFoundText == true
+            if let replacementString, !isMakingCommandEdit, !isReplacingFoundText, actions.mathSnippets != nil,
                typeMathSnippet(replacing: affectedCharRange, with: replacementString, in: textView) { return false }
-            if !isMakingCommandEdit, let replacementString, !textView.hasMarkedText(), textView.window?.firstResponder === textView,
+            if !isMakingCommandEdit, !isReplacingFoundText, let replacementString, !textView.hasMarkedText(), textView.window?.firstResponder === textView,
                let edit = typingEdit(replacing: affectedCharRange, with: replacementString,
                                      belowProperties: propertiesEntry != nil, in: textView) {
                 perform(edit, in: textView)
@@ -932,6 +951,12 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                                                     configuration: configuration) { entry in
                 blockRootView(for: entry, environment: environment, textView: textView)
             }
+        }
+
+        /// The text column moved or changed its width: the indents it limits and the blocks follow it.
+        private func followMovedTextColumn(in textView: MarkdownMacTextView) {
+            styling.wrappedLineIndentation.followColumnWidth(of: textView.textLayoutManager)
+            schedulePlacement(in: textView)
         }
 
         /// Places the blocks after a change, on the next turn of the run loop; TextKit's

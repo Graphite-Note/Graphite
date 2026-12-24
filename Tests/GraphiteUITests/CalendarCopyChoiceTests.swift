@@ -6,8 +6,8 @@
  *              bases are read or the choice is saved. No calendar is asked: the page's actions are the test's own.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -26,7 +26,8 @@ final class CalendarCopyChoiceTests: XCTestCase {
     /// A vault of three bases whose answers wait until the test lets them through.
     @MainActor
     private final class Vault {
-        var saved = CalendarCopySettings()
+        /// Nil while the file cannot be read.
+        var saved: CalendarCopySettings? = CalendarCopySettings()
         var saves: [CalendarCopySettings] = []
         var copyCount = 0
         var saveFailure: String?
@@ -65,6 +66,17 @@ final class CalendarCopyChoiceTests: XCTestCase {
 
     private func settings(_ base: String, _ view: String) throws -> CalendarCopySettings {
         CalendarCopySettings(basePath: try VaultPath(base), viewName: view)
+    }
+
+    /// A settings file half written by a sync emptied the page, and the next choice was saved without the rest.
+    func testAFileThatCannotBeReadLeavesThePageAsItIs() async throws {
+        let vault = Vault()
+        vault.saved = try settings("Trips.base", "Travel")
+        let choice = try vault.choice()
+        await choice.load()
+        vault.saved = nil
+        await choice.load()
+        XCTAssertEqual(choice.settings, try settings("Trips.base", "Travel"))
     }
 
     /// The base chosen first was read last: it was saved over the one chosen after it.

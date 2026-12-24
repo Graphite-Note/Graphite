@@ -5,7 +5,7 @@
  * Description: Styles Markdown source in place, with attributes only, for the editor.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.26
+ * Version: 0.28
  * Date: 24/12/2026
  */
 
@@ -47,6 +47,8 @@ struct EditorConfiguration: Equatable {
     var inlineTitle: String?
     /// How far headings and the inline title grow past the text (held back on a phone at the accessibility sizes).
     var headingGrowth = HeadingGrowth.full
+    /// The vault's "Right-to-left": a line without a letter starts from the right.
+    var runsFromRightToLeft = false
 
     /// The editor's readable column at this text size: the reading view's text column (the
     /// theme's line width, else Graphite's, both grown and shrunk with the text, so pictures
@@ -283,17 +285,33 @@ struct MarkdownTextStyler {
     var drawsConcealedReplacements = true
     /// Concealed text stays in the document (so saving and undo are exact) but takes no
     /// visible room.
-    private static let concealedFont = PlatformFont.systemFont(ofSize: 0.01)
+    static let concealedFont = PlatformFont.systemFont(ofSize: 0.01)
+
+    /// The system's paragraph has a tab stop each 28 points, but only twelve of them: a tab after the last began a new line, so
+    /// a list item inside more than twelve others started again at the left.
+    static let tabInterval: CGFloat = 28
 
     var baseFont: PlatformFont { configuration.typography.textFont(ofSize: configuration.textSize) }
 
     var baseAttributes: [NSAttributedString.Key: Any] { baseAttributes(font: baseFont) }
+
+    /// What a typed letter has until its line is styled. The caret on an empty last line stands where these start a line: on
+    /// the vault's side.
+    var typingAttributes: [NSAttributedString.Key: Any] {
+        guard configuration.runsFromRightToLeft else { return baseAttributes }
+        var attributes = baseAttributes
+        let paragraphStyle = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+        paragraphStyle.baseWritingDirection = .rightToLeft
+        attributes[.paragraphStyle] = paragraphStyle
+        return attributes
+    }
 
     private func baseAttributes(font: PlatformFont) -> [NSAttributedString.Key: Any] {
         let paragraphStyle = NSMutableParagraphStyle()
         // The theme's line height, or Graphite's (Obsidian's 1.5).
         paragraphStyle.lineSpacing = configuration.theme?.lineSpacing(forTextSize: font.pointSize) ?? font.pointSize * 0.3
         paragraphStyle.paragraphSpacing = font.pointSize * 0.25
+        paragraphStyle.defaultTabInterval = Self.tabInterval
         return [.font: font, .foregroundColor: textColor, .paragraphStyle: paragraphStyle]
     }
 
@@ -357,29 +375,29 @@ struct MarkdownTextStyler {
         let concealedBlocks = Self.blocks(concealedBlocks, fitting: source)
         let foldedRegions = Self.regions(foldedRegions, fitting: source)
         var targetRange = restyleEverything ? NSRange(location: 0, length: source.length) : Self.linesRestyled(for: range, in: source)
-        // A block is styled as a unit, so extend to any concealed block the range touches.
-        for block in concealedBlocks where NSIntersectionRange(block.range, targetRange).length > 0 || NSLocationInRange(targetRange.location, block.range) {
-            targetRange = NSUnionRange(targetRange, block.range)
+        var spans: [MarkdownStyleSpan] = []
+        var styledRange = targetRange
+        var sections: [ColoredSection] = []
+        while true {
+            targetRange = Self.extended(targetRange, toBlocks: concealedBlocks, andFolds: foldedRegions, in: source)
+            spans = blockContextCheckpoints?.spans(in: textStorage, source: source, range: targetRange)
+                ?? MarkdownStyleScanner.spans(in: source, range: targetRange)
+            styledRange = spans.reduce(targetRange) { unionRange, span in NSUnionRange(unionRange, span.range) }
+            // A span's colours are HTML, drawn whatever the Colors core plugin says; the Colors syntax only while it is on.
+            let paragraphs = coloredParagraphs(around: styledRange, source: source, textStorage: textStorage, blockContextCheckpoints: blockContextCheckpoints)
+            sections = Self.sections(paragraphs.sections, touching: styledRange)
+            guard !restyleEverything, blockContextCheckpoints?.mayContainColorMarker(in: textStorage, source: source) != false else { break }
+            let rangeOfChangedColors = rangeWhereColorsChange(around: styledRange, paragraphs: paragraphs, in: textStorage, revealedMarkup: revealedMarkup)
+            guard rangeOfChangedColors != styledRange else { break }
+            targetRange = source.lineRange(for: rangeOfChangedColors)
         }
-        // A folded section is hidden as a unit, too.
-        for region in foldedRegions {
-            let foldRange = NSRange(location: region.headerRange.location, length: region.endLocation - region.headerRange.location)
-            if NSIntersectionRange(foldRange, targetRange).length > 0 || NSLocationInRange(targetRange.location, foldRange) {
-                targetRange = NSUnionRange(targetRange, foldRange)
-            }
-        }
-        targetRange = NSIntersectionRange(targetRange, NSRange(location: 0, length: source.length))
-        let spans = blockContextCheckpoints?.spans(in: textStorage, source: source, range: targetRange)
-            ?? MarkdownStyleScanner.spans(in: source, range: targetRange)
-        let styledRange = spans.reduce(targetRange) { unionRange, span in NSUnionRange(unionRange, span.range) }
         let fonts = MarkdownStyleFonts(baseFont: baseFont, typography: configuration.typography, theme: configuration.theme,
                                        headingGrowth: configuration.headingGrowth)
         textStorage.beginEditing()
         textStorage.setAttributes(baseAttributes(font: fonts.baseFont), range: styledRange)
         apply(spans, within: [styledRange], to: textStorage, source: source, revealedMarkup: revealedMarkup, fonts: fonts)
-        // A span's colours are HTML, drawn whatever the Colors core plugin says; the Colors syntax only while it is on.
-        let sections = coloredSections(touching: styledRange, source: source, textStorage: textStorage, blockContextCheckpoints: blockContextCheckpoints)
-        applyColors(of: sections, within: nil, to: textStorage, revealedMarkup: revealedMarkup)
+        applyColors(of: sections, within: [styledRange], to: textStorage, revealedMarkup: revealedMarkup)
+        setDirectionOfLinesBeginningWithMarkup(spans, colorMarkers: sections.flatMap(\.markerRanges), within: [styledRange], source: source, in: textStorage)
         let hiddenRanges = (configuration.mode == .livePreview ? concealedBlocks.map(\.range) : []) + foldedRegions.map(\.hiddenRange)
         // The box sets each code line's text color, which the tokens' colors then go over.
         if drawsConcealedReplacements {
@@ -398,6 +416,23 @@ struct MarkdownTextStyler {
         }
         textStorage.endEditing()
         return styledRange
+    }
+
+    /// `range` with every concealed block and folded section it touches: each is styled, or hidden, as a unit.
+    private static func extended(_ range: NSRange, toBlocks concealedBlocks: [ConcealedBlock], andFolds foldedRegions: [FoldableRegion],
+                                 in source: NSString) -> NSRange {
+        var extendedRange = range
+        for block in concealedBlocks
+        where NSIntersectionRange(block.range, extendedRange).length > 0 || NSLocationInRange(extendedRange.location, block.range) {
+            extendedRange = NSUnionRange(extendedRange, block.range)
+        }
+        for region in foldedRegions {
+            let foldRange = NSRange(location: region.headerRange.location, length: region.endLocation - region.headerRange.location)
+            if NSIntersectionRange(foldRange, extendedRange).length > 0 || NSLocationInRange(extendedRange.location, foldRange) {
+                extendedRange = NSUnionRange(extendedRange, foldRange)
+            }
+        }
+        return NSIntersectionRange(extendedRange, NSRange(location: 0, length: source.length))
     }
 
     /// Restyles the markup that starts or stops showing when the revealed markup goes from
@@ -430,8 +465,8 @@ struct MarkdownTextStyler {
         }
         func scannedLines(_ lines: NSRange) -> ScannedLines {
             let spans = blockContextCheckpoints?.spans(in: textStorage, source: source, range: lines) ?? MarkdownStyleScanner.spans(in: source, range: lines)
-            let sections = coloredSections(touching: lines, source: source, textStorage: textStorage, blockContextCheckpoints: blockContextCheckpoints)
-            return ScannedLines(lines: lines, spans: spans, coloredSections: sections)
+            let paragraphs = coloredParagraphs(around: lines, source: source, textStorage: textStorage, blockContextCheckpoints: blockContextCheckpoints)
+            return ScannedLines(lines: lines, spans: spans, coloredSections: Self.sections(paragraphs.sections, touching: lines))
         }
         var scans: [ScannedLines] = []
         var changingRanges: [NSRange] = []
@@ -465,6 +500,7 @@ struct MarkdownTextStyler {
             for restyledRange in rangesInLines { textStorage.setAttributes(baseAttributes(font: fonts.baseFont), range: restyledRange) }
             apply(scan.spans, within: rangesInLines, to: textStorage, source: source, revealedMarkup: revealedMarkup, fonts: fonts)
             applyColors(of: scan.coloredSections, within: rangesInLines, to: textStorage, revealedMarkup: revealedMarkup)
+            setDirectionOfLinesBeginningWithMarkup(scan.spans, colorMarkers: scan.colorMarkers, within: rangesInLines, source: source, in: textStorage)
             restyledRanges.append(contentsOf: rangesInLines)
         }
         textStorage.endEditing()
@@ -476,6 +512,7 @@ struct MarkdownTextStyler {
         let lines: NSRange
         let spans: [MarkdownStyleSpan]
         let coloredSections: [ColoredSection]
+        var colorMarkers: [NSRange] { coloredSections.flatMap(\.markerRanges) }
     }
 
     /// `ranges`, each grown to the whole of any span it holds a part of that is drawn as a
@@ -518,14 +555,14 @@ struct MarkdownTextStyler {
         return revealedMarkup?.shows(span) ?? false
     }
 
-    private func showsInlineElement(at elementRange: NSRange, revealedMarkup: RevealedMarkup?) -> Bool {
+    func showsInlineElement(at elementRange: NSRange, revealedMarkup: RevealedMarkup?) -> Bool {
         guard configuration.mode == .livePreview else { return true }
         return revealedMarkup?.showsInlineElement(at: elementRange) ?? false
     }
 
     /// The parts of `range` inside `restyledRanges`, which are in text order and do not
     /// overlap. A binary search, because selecting a whole note restyles every marker.
-    private static func pieces(of range: NSRange, within restyledRanges: [NSRange]) -> [NSRange] {
+    static func pieces(of range: NSRange, within restyledRanges: [NSRange]) -> [NSRange] {
         var lowerBound = 0
         var upperBound = restyledRanges.count
         // The first restyled range that ends after `range` starts.
@@ -562,8 +599,10 @@ struct MarkdownTextStyler {
                     conceal(piece, in: textStorage)
                     continue
                 }
-                if span.style == .math && isLivePreview && !isSpanShown && drawsConcealedReplacements && isWholeSpan,
-                   drawsInlineMath(over: span.range, source: source, baseFont: fonts.baseFont, in: textStorage) {
+                // A line of display math is no formula of its own: one that began with `$` lost its first and last characters.
+                if span.style == .math && span.inlineElementRange != nil && isLivePreview && !isSpanShown && drawsConcealedReplacements && isWholeSpan,
+                   drawsInlineMath(over: span.range, source: source,
+                                   baseFont: surroundingFont(at: piece.location, in: textStorage, fonts: fonts), in: textStorage) {
                     continue
                 }
                 apply(span.style, to: textStorage, range: piece, fonts: fonts)
@@ -580,7 +619,6 @@ struct MarkdownTextStyler {
                 }
             }
         }
-        if isLivePreview && drawsConcealedReplacements { indentWrappedLinesOfListItems(markedBy: spans, within: restyledRanges, in: textStorage) }
     }
 
     /// Hides a folded section: its text is concealed and its lines take no height.
@@ -602,184 +640,6 @@ struct MarkdownTextStyler {
         collapsedParagraph.paragraphSpacingBefore = 0
         collapsedParagraph.lineSpacing = 0
         textStorage.addAttribute(.paragraphStyle, value: collapsedParagraph, range: bodyLines)
-    }
-
-    /// A colored section where it is in the note, with the color its text takes.
-    private struct ColoredSection {
-        let openingMarkerRange: NSRange
-        let closingMarkerRange: NSRange?
-        let contentRange: NSRange
-        /// The text's colour; nil for a span that colours only its background.
-        let color: PlatformColor?
-        /// A span's background colour.
-        var background: PlatformColor?
-        /// The factor HTML scales the text's font by, with the factors of the sections it is in (`InlineHTMLStyleTags`).
-        var fontScale: Double?
-
-        var markerRanges: [NSRange] { [openingMarkerRange, closingMarkerRange].compactMap { markerRange in markerRange } }
-
-        /// The section with its markers: an inline element, whose markers show while the
-        /// selection touches it.
-        var elementRange: NSRange {
-            NSRange(location: openingMarkerRange.location, length: NSMaxRange(closingMarkerRange ?? contentRange) - openingMarkerRange.location)
-        }
-    }
-
-    /// The colored sections that touch `range`, outermost first, so a deeper section's
-    /// color wins where they overlap.
-    private func coloredSections(touching range: NSRange, source: NSString, textStorage: NSTextStorage,
-                                 blockContextCheckpoints: MarkdownBlockContextCheckpoints?) -> [ColoredSection] {
-        if let blockContextCheckpoints, !blockContextCheckpoints.mayContainColorMarker(in: textStorage, source: source) { return [] }
-        // A color cannot cross a blank line, so the colors touching `range` open and close
-        // between the blank lines around it.
-        let runStart = Self.paragraphRunStart(atLineContaining: range.location, in: source)
-        let runEnd = Self.paragraphRunEnd(atLineContaining: NSMaxRange(range), in: source)
-        // Without an opening marker or a span there is nothing to color: the common case, answered without parsing.
-        let runRange = NSRange(location: runStart, length: runEnd - runStart)
-        let hasColorsMarker = configuration.colorsEnabled && source.range(of: "~={", range: runRange).location != NSNotFound
-        let hasSpan = HTMLColorSpans.tagStarts.contains { tagStart in
-            source.range(of: tagStart, options: .caseInsensitive, range: runRange).location != NSNotFound
-        }
-        // Tags that size text are drawn in Live Preview only: source mode shows its HTML as written.
-        let hasStyleTag = configuration.mode == .livePreview && InlineHTMLStyleTags.tagStarts.contains { tagStart in
-            source.range(of: tagStart, options: .caseInsensitive, range: runRange).location != NSNotFound
-        }
-        guard hasColorsMarker || hasSpan || hasStyleTag else { return [] }
-        let contextStart = colorContextStart(from: runStart, source: source, textStorage: textStorage, blockContextCheckpoints: blockContextCheckpoints)
-        let contextText = source.substring(with: NSRange(location: contextStart, length: runEnd - contextStart)) as NSString
-        let colorsSections = hasColorsMarker ? TextColorMarkup.sections(in: contextText, paletteHexByName: configuration.paletteHexByName)
-            .sorted { firstSection, secondSection in firstSection.depth < secondSection.depth }.compactMap { section -> ColoredSection? in
-                guard let color = PlatformColor.legibleNoteText(hex: section.hexColor) else { return nil }
-                return ColoredSection(openingMarkerRange: section.openingMarkerRange.shifted(by: contextStart),
-                                      closingMarkerRange: section.closingMarkerRange?.shifted(by: contextStart),
-                                      contentRange: section.contentRange.shifted(by: contextStart), color: color)
-            } : []
-        let colorSpans = hasSpan ? HTMLColorSpans.spans(in: contextText).sorted { first, second in first.depth < second.depth } : []
-        let styleTags = hasStyleTag ? InlineHTMLStyleTags.found(in: contextText) : nil
-        // A colour span's size (`<span style="color:…; font-size:…">`) is its pair's in `styleTags`.
-        let spanFontScales = Dictionary(styleTags?.elements.map { element in (element.openingTagRange.location, element.fontScale) } ?? [],
-                                        uniquingKeysWith: { first, _ in first })
-        let spanSections = colorSpans.map { span in
-            ColoredSection(openingMarkerRange: span.openingTagRange.shifted(by: contextStart), closingMarkerRange: span.closingTagRange.shifted(by: contextStart),
-                           contentRange: span.contentRange.shifted(by: contextStart), color: span.textHex.flatMap(PlatformColor.legibleNoteText(hex:)),
-                           background: span.backgroundHex.flatMap(PlatformColor.noteBackground(hex:)),
-                           fontScale: spanFontScales[span.openingTagRange.location] ?? nil)
-        }
-        let colorSpanOpenings = Set(colorSpans.map(\.openingTagRange.location))
-        let styleSections = styleTags.map { tags in Self.sections(of: tags, besides: colorSpanOpenings, shiftedBy: contextStart) } ?? []
-        return Self.nestingFontScales(of: colorsSections + spanSections + styleSections)
-            .filter { section in NSIntersectionRange(section.elementRange, range).length > 0 }
-    }
-
-    /// The sections of HTML tags that size or colour text, other than the colour spans that open
-    /// at `colorSpanOpenings`, and of wrapper tags alone on their lines, whose only look is that
-    /// they are hidden while the cursor is away, as Obsidian draws such a tag as an empty block.
-    private static func sections(of styleTags: InlineHTMLStyleTags, besides colorSpanOpenings: Set<Int>, shiftedBy offset: Int) -> [ColoredSection] {
-        let elementSections = styleTags.elements.filter { element in !colorSpanOpenings.contains(element.openingTagRange.location) }.map { element in
-            ColoredSection(openingMarkerRange: element.openingTagRange.shifted(by: offset), closingMarkerRange: element.closingTagRange.shifted(by: offset),
-                           contentRange: element.contentRange.shifted(by: offset), color: element.colorHex.flatMap(PlatformColor.legibleNoteText(hex:)),
-                           fontScale: element.fontScale)
-        }
-        let wrapperSections = styleTags.wrapperTagRanges.map { tagRange in
-            ColoredSection(openingMarkerRange: tagRange.shifted(by: offset), closingMarkerRange: nil,
-                           contentRange: NSRange(location: NSMaxRange(tagRange) + offset, length: 0), color: nil)
-        }
-        return elementSections + wrapperSections
-    }
-
-    /// `sections` with each font scale multiplied by those of the sections it is inside, as a
-    /// browser draws `<small>` inside `<small>`, so a scale is applied once to the unscaled font.
-    private static func nestingFontScales(of sections: [ColoredSection]) -> [ColoredSection] {
-        let scaled = sections.enumerated().filter { _, section in section.fontScale != nil }
-        guard scaled.count > 1 else { return sections }
-        var nested = sections
-        for (index, section) in scaled {
-            for (outerIndex, outer) in scaled where outerIndex != index && outer.contentRange.location <= section.elementRange.location
-                && NSMaxRange(section.elementRange) <= NSMaxRange(outer.contentRange) {
-                nested[index].fontScale = (nested[index].fontScale ?? 1) * (outer.fontScale ?? 1)
-            }
-        }
-        return nested
-    }
-
-    /// Colors the sections' text and hides or tints their markers. Given `restyledRanges`
-    /// (in text order, not overlapping, already styled otherwise), only the parts inside
-    /// them change; given none, each section is colored whole, so a color just opened
-    /// reaches the lines after the restyled ones.
-    private func applyColors(of sections: [ColoredSection], within restyledRanges: [NSRange]?, to textStorage: NSTextStorage, revealedMarkup: RevealedMarkup?) {
-        let documentRange = NSRange(location: 0, length: textStorage.length)
-        func pieces(of range: NSRange) -> [NSRange] {
-            let rangeInDocument = NSIntersectionRange(range, documentRange)
-            guard let restyledRanges else { return rangeInDocument.length > 0 ? [rangeInDocument] : [] }
-            return Self.pieces(of: rangeInDocument, within: restyledRanges)
-        }
-        for section in sections {
-            for piece in pieces(of: section.contentRange) {
-                if let color = section.color { textStorage.addAttribute(.foregroundColor, value: color, range: piece) }
-                if let background = section.background { textStorage.addAttribute(.backgroundColor, value: background, range: piece) }
-            }
-            let showsMarkers = showsInlineElement(at: section.elementRange, revealedMarkup: revealedMarkup)
-            for piece in section.markerRanges.flatMap(pieces) {
-                if showsMarkers {
-                    textStorage.addAttribute(.foregroundColor, value: (section.color ?? Self.secondaryTextColor).withAlphaComponent(0.55), range: piece)
-                } else {
-                    conceal(piece, in: textStorage)
-                }
-            }
-        }
-        // Outer sections first, so a nested section's scale, which includes theirs, is the one its text keeps.
-        let scaledSections = sections.filter { section in section.fontScale != nil }
-            .sorted { first, second in first.openingMarkerRange.location < second.openingMarkerRange.location }
-        for section in scaledSections {
-            for piece in pieces(of: section.contentRange) { scaleFonts(in: piece, by: section.fontScale ?? 1, in: textStorage) }
-        }
-    }
-
-    /// The font a run had before HTML scaled it, kept on the run so that scaling it again, as a
-    /// section is coloured whole beyond the restyled lines, starts from it and not from the
-    /// scaled font. Restyling a range sets its attributes anew and drops it.
-    static let unscaledFontKey = NSAttributedString.Key("GraphiteUnscaledFont")
-
-    /// Scales the fonts of `range` by `scale` from their unscaled sizes; hidden markup, drawn
-    /// formulas and pictures keep theirs.
-    private func scaleFonts(in range: NSRange, by scale: Double, in textStorage: NSTextStorage) {
-        textStorage.enumerateAttributes(in: range) { attributes, runRange, _ in
-            guard let font = attributes[.font] as? PlatformFont, font.pointSize > Self.concealedFont.pointSize,
-                  attributes[ConcealedReplacement.mathAttributeKey] == nil, attributes[ConcealedReplacement.pictureAttributeKey] == nil else { return }
-            let unscaledFont = attributes[Self.unscaledFontKey] as? PlatformFont ?? font
-            textStorage.addAttribute(.font, value: Self.font(unscaledFont, scaledBy: scale), range: runRange)
-            textStorage.addAttribute(Self.unscaledFontKey, value: unscaledFont, range: runRange)
-        }
-    }
-
-    private static func font(_ font: PlatformFont, scaledBy scale: Double) -> PlatformFont {
-        let size = font.pointSize * CGFloat(scale)
-        #if canImport(UIKit)
-        return UIFont(descriptor: font.fontDescriptor, size: size)
-        #else
-        return NSFont(descriptor: font.fontDescriptor, size: size) ?? font
-        #endif
-    }
-
-    /// Blank lines tried, going back, for one outside fenced code and `$$` math before the
-    /// colors are parsed from the top of the note instead.
-    private static let maximumColorContextProbes = 8
-
-    /// Where color parsing starts: a blank-line boundary outside fenced code and `$$` math.
-    /// `TextColorMarkup` finds code and math blocks only from their opening lines, so a
-    /// context starting at a blank line inside a code block would read its closing fence as
-    /// an opening one, coloring the code and treating the prose after it as code.
-    private func colorContextStart(from runStart: Int, source: NSString, textStorage: NSTextStorage,
-                                   blockContextCheckpoints: MarkdownBlockContextCheckpoints?) -> Int {
-        var contextStart = runStart
-        for _ in 0..<Self.maximumColorContextProbes {
-            guard contextStart > 0 else { return 0 }
-            let blockContext = blockContextCheckpoints?.blockContext(atLineStart: contextStart, in: textStorage, source: source)
-                ?? MarkdownStyleScanner.blockContext(atLineContaining: contextStart, in: source)
-            if blockContext == .normal { return contextStart }
-            contextStart = Self.paragraphRunStart(atLineContaining: contextStart - 1, in: source)
-        }
-        return 0
     }
 
     /// The start of the first line after the nearest blank (whitespace-only) line before
@@ -851,7 +711,6 @@ struct MarkdownTextStyler {
         case .inlineMath: textColor
         }
         textStorage.addAttribute(ConcealedReplacement.colorAttributeKey, value: color, range: range)
-        if replacement == .quoteBar { indentWrappedLines(ofQuoteMarkedBy: range, in: textStorage) }
         if replacement == .checkedTask || replacement == .uncheckedTask, let checkboxStyle { textStorage.addAttribute(ConcealedReplacement.checkboxStyleKey, value: checkboxStyle, range: range) }
         guard replacement == .subpathSeparator else { return }
         // The separator is wider than `#`: kerning after it makes room without changing the text.
@@ -859,98 +718,6 @@ struct MarkdownTextStyler {
         let replacementWidth = (ConcealedReplacement.subpathSeparatorText as NSString).size(withAttributes: [.font: font]).width
         let markerWidth = textStorage.attributedSubstring(from: range).size().width
         textStorage.addAttribute(.kern, value: max(0, replacementWidth - markerWidth), range: range)
-    }
-
-    /// The length of a list item's marker at `location`: `- `, `1. ` or `1) `, and
-    /// a task's `[ ] ` after it; 0 when there is none. Read in place: a pattern needed the
-    /// whole note as a string, copied for every quoted line styled.
-    private static func listMarkerLength(at location: Int, before end: Int, in source: NSString) -> Int {
-        func isSpace(_ index: Int) -> Bool { index < end && (source.character(at: index) == 0x20 || source.character(at: index) == 0x09) }
-        func spacesEnd(from index: Int) -> Int {
-            var spaceEnd = index
-            while isSpace(spaceEnd) { spaceEnd += 1 }
-            return spaceEnd
-        }
-        guard location < end else { return 0 }
-        var markerEnd = location
-        let first = source.character(at: location)
-        if first == 0x2D || first == 0x2A || first == 0x2B {
-            markerEnd += 1
-        } else {
-            while markerEnd < end, (0x30...0x39).contains(source.character(at: markerEnd)) { markerEnd += 1 }
-            guard markerEnd > location, markerEnd < end, source.character(at: markerEnd) == 0x2E || source.character(at: markerEnd) == 0x29 else { return 0 }
-            markerEnd += 1
-        }
-        guard isSpace(markerEnd) else { return 0 }
-        markerEnd = spacesEnd(from: markerEnd)
-        // A task's checkbox: `[`, one character, `]`, then a space.
-        if markerEnd + 3 < end, source.character(at: markerEnd) == 0x5B, source.character(at: markerEnd + 2) == 0x5D, isSpace(markerEnd + 3) {
-            markerEnd = spacesEnd(from: markerEnd + 3)
-        }
-        return markerEnd - location
-    }
-
-    /// The lines a long quoted line wraps onto start under its text, as in Obsidian, not at
-    /// the margin, where the bars are drawn: the bar covered their first letter.
-    private func indentWrappedLines(ofQuoteMarkedBy markerRange: NSRange, in textStorage: NSTextStorage) {
-        let source = textStorage.mutableString
-        let lineRange = source.lineRange(for: markerRange)
-        var contentStart = NSMaxRange(markerRange)
-        while contentStart < NSMaxRange(lineRange), source.character(at: contentStart) == 0x20 || source.character(at: contentStart) == 0x09 { contentStart += 1 }
-        contentStart += Self.listMarkerLength(at: contentStart, before: NSMaxRange(lineRange), in: source)
-        let indent = textStorage.attributedSubstring(from: NSRange(location: lineRange.location, length: contentStart - lineRange.location)).size().width
-        guard indent > 0 else { return }
-        // TextKit takes a paragraph's style from its first character.
-        let paragraphStyle = (textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
-            ?? NSMutableParagraphStyle()
-        paragraphStyle.headIndent = indent
-        textStorage.addAttribute(.paragraphStyle, value: paragraphStyle, range: lineRange)
-    }
-
-    /// The lines a long list item or task wraps onto start under its text, as in Obsidian and in
-    /// the reading view, not under its bullet, number or checkbox. A quote's items are indented
-    /// with the quote (`indentWrappedLines(ofQuoteMarkedBy:in:)`).
-    private func indentWrappedLinesOfListItems(markedBy spans: [MarkdownStyleSpan], within restyledRanges: [NSRange], in textStorage: NSTextStorage) {
-        let source = textStorage.mutableString
-        var indentedLine = NSRange(location: NSNotFound, length: 0)
-        // By what stands before an item's text and how it is drawn: a long list measures `- ` once.
-        var measuredIndents: [ListItemPrefix: CGFloat] = [:]
-        for span in spans where span.style == .listMarker && NSMaxRange(span.range) <= source.length {
-            // A line's later markers (`- - item`) are part of what its first one is measured with.
-            guard !NSLocationInRange(span.range.location, indentedLine), !Self.pieces(of: span.range, within: restyledRanges).isEmpty else { continue }
-            let lineRange = source.lineRange(for: span.range)
-            indentedLine = lineRange
-            guard Self.isIndentation(from: lineRange.location, to: span.range.location, in: source) else { continue }
-            var contentStart = span.range.location
-            while case let markerLength = Self.listMarkerLength(at: contentStart, before: NSMaxRange(lineRange), in: source), markerLength > 0 {
-                contentStart += markerLength
-            }
-            let prefixRange = NSRange(location: lineRange.location, length: contentStart - lineRange.location)
-            // The bullet before a checkbox is hidden, and shown again while the cursor is at it.
-            let markerFont = textStorage.attribute(.font, at: span.range.location, effectiveRange: nil) as? PlatformFont
-            let prefix = ListItemPrefix(text: source.substring(with: prefixRange), markerFontSize: markerFont?.pointSize)
-            let indent = measuredIndents[prefix] ?? min(textStorage.attributedSubstring(from: prefixRange).size().width, Self.greatestListItemIndent)
-            measuredIndents[prefix] = indent
-            guard indent > 0 else { continue }
-            // TextKit takes a paragraph's style from its first character.
-            let currentStyle = textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle
-            let paragraphStyle = currentStyle?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
-            paragraphStyle.headIndent = indent
-            textStorage.addAttribute(.paragraphStyle, value: paragraphStyle, range: lineRange)
-        }
-    }
-
-    /// What stands before a list item's text, and the size its first marker is drawn at.
-    private struct ListItemPrefix: Hashable {
-        let text: String
-        let markerFontSize: CGFloat?
-    }
-
-    /// Past this, a deeply nested item's wrapped lines keep room for words beside an iPhone's margin.
-    private static let greatestListItemIndent: CGFloat = 240
-
-    private static func isIndentation(from start: Int, to end: Int, in source: NSString) -> Bool {
-        (start..<end).allSatisfy { location in source.character(at: location) == 0x20 || source.character(at: location) == 0x09 }
     }
 
     /// Measured formulas by font size and LaTeX; nil marks LaTeX that cannot be typeset,
@@ -1107,12 +874,16 @@ struct MarkdownTextStyler {
                 textStorage.addAttribute(.backgroundColor, value: color.background, range: range)
             }
         case .inlineCode, .codeBlock:
-            textStorage.addAttribute(.font, value: fonts.codeFont, range: range)
+            let codeFont = style == .inlineCode ? inlineCodeFont(at: range.location, in: textStorage, fonts: fonts) : fonts.codeFont
+            textStorage.addAttribute(.font, value: codeFont, range: range)
             textStorage.addAttribute(.backgroundColor, value: theme?.codeBackground ?? Self.codeBackgroundColor, range: range)
             if let codeColor = theme?.codeColor { textStorage.addAttribute(.foregroundColor, value: codeColor, range: range) }
         case .math:
             // Quiet, like code: the formula's source is not a link, so it takes no color of its own.
-            textStorage.addAttribute(.font, value: fonts.codeFont, range: range)
+            textStorage.addAttribute(.font, value: inlineCodeFont(at: range.location, in: textStorage, fonts: fonts), range: range)
+            textStorage.addAttribute(.foregroundColor, value: mutedColor, range: range)
+        case .comment:
+            // Fainter than the text, as in Obsidian: the reading view leaves it out.
             textStorage.addAttribute(.foregroundColor, value: mutedColor, range: range)
         case .link, .embed, .subpathSeparator:
             textStorage.addAttribute(.foregroundColor, value: linkColor, range: range)
@@ -1146,6 +917,15 @@ struct MarkdownTextStyler {
             textStorage.addAttribute(.baselineOffset, value: fonts.baseFont.pointSize * 0.35, range: range)
             textStorage.addAttribute(.foregroundColor, value: linkColor, range: range)
         }
+    }
+
+    /// The font of the text around code or a formula: a heading's inside one, whose span comes before those of what it holds.
+    private func surroundingFont(at location: Int, in textStorage: NSTextStorage, fonts: MarkdownStyleFonts) -> PlatformFont {
+        textStorage.attribute(.font, at: location, effectiveRange: nil) as? PlatformFont ?? fonts.baseFont
+    }
+
+    private func inlineCodeFont(at location: Int, in textStorage: NSTextStorage, fonts: MarkdownStyleFonts) -> PlatformFont {
+        fonts.codeFont(besideTextIn: surroundingFont(at: location, in: textStorage, fonts: fonts))
     }
 
     /// A highlight drawn by the layout fragment with rounded ends, the theme's corner radius at the note's text size.
@@ -1193,6 +973,7 @@ final class MarkdownStyleFonts {
     private(set) lazy var calloutTitleFont = typography.textFont(ofSize: baseFont.pointSize, weight: .semibold)
     private(set) lazy var footnoteFont = typography.textFont(ofSize: max(baseFont.pointSize * 0.72, GraphitePreferences.smallestNoteTextSize), weight: .semibold)
     private var headingFontsByLevel: [Int: PlatformFont] = [:]
+    private var codeFontsByTextFont: [PlatformFont: PlatformFont] = [:]
     private var traitFontsByKey: [TraitFontKey: PlatformFont] = [:]
 
     private struct TraitFontKey: Hashable {
@@ -1213,6 +994,21 @@ final class MarkdownStyleFonts {
         let font = HeadingTypography.font(level: clampedLevel, textSize: baseFont.pointSize, typography: typography, theme: theme,
                                           growth: headingGrowth)
         headingFontsByLevel[clampedLevel] = font
+        return font
+    }
+
+    /// The font of code among text in `textFont`: in a heading as large and as bold as the heading, as the reading view draws it.
+    func codeFont(besideTextIn textFont: PlatformFont) -> PlatformFont {
+        guard textFont != baseFont else { return codeFont }
+        if let font = codeFontsByTextFont[textFont] { return font }
+        #if canImport(UIKit)
+        let isBold = textFont.fontDescriptor.symbolicTraits.contains(.traitBold)
+        #else
+        let isBold = textFont.fontDescriptor.symbolicTraits.contains(.bold)
+        #endif
+        let regularFont = typography.monospaceFont(ofSize: textFont.pointSize * 0.9)
+        let font = isBold ? self.font(regularFont, addingBold: true) : regularFont
+        codeFontsByTextFont[textFont] = font
         return font
     }
 

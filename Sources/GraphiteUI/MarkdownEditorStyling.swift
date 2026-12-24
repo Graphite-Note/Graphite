@@ -5,8 +5,8 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.19
- * Date: 23/12/2026
+ * Version: 0.20
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -103,7 +103,11 @@ extension NSTextView: MarkdownStyledTextView {
 @MainActor
 final class MarkdownEditorStyling {
     var configuration: EditorConfiguration {
-        didSet { if configuration != oldValue { cachedStyler = nil } }
+        didSet {
+            guard configuration != oldValue else { return }
+            cachedStyler = nil
+            wrappedLineIndentation.follow(configuration)
+        }
     }
     /// What Live Preview's rendered blocks read; nil in Source mode.
     var environment: LivePreviewEnvironment?
@@ -132,6 +136,8 @@ final class MarkdownEditorStyling {
     let renderedBlocks: LivePreviewRenderedBlocks
     /// How far down the note TextKit laid out paragraphs, which each edit would move.
     var paragraphsBelowTheScreen = ParagraphsBelowTheScreen()
+    /// Sets the lines a list item or a quote wraps onto under its text, as TextKit lays them out.
+    let wrappedLineIndentation = WrappedLineIndentation()
     private var characterEditObserver: NSObjectProtocol?
     /// The text storage whose edits `characterEditObserver` hears, while it lives.
     private weak var observedTextStorage: NSTextStorage?
@@ -139,6 +145,7 @@ final class MarkdownEditorStyling {
     init(configuration: EditorConfiguration, propertiesSource: PropertiesSourceVisibility, detachedViewsBudgetMegabytes: Int) {
         self.configuration = configuration
         self.propertiesSource = propertiesSource
+        wrappedLineIndentation.follow(configuration)
         renderedBlocks = LivePreviewRenderedBlocks(detachedViewsBudgetMegabytes: detachedViewsBudgetMegabytes)
         renderedBlocks.decodedPictureMegabytes = { [weak self] in self?.environment?.decodedMegabytes(ofPictureIn: $0) }
     }
@@ -195,6 +202,7 @@ final class MarkdownEditorStyling {
         // editor's storage is edited on the main thread, so an edit away from it is another storage's, and on the main
         // thread the storage is compared with the one observed, which `self` holds weakly.
         observedTextStorage = textView.styledTextStorage
+        (textView.styledTextStorage.textStorageObserver as? NSTextContentStorage)?.delegate = wrappedLineIndentation
         characterEditObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification,
                                                                        object: textView.styledTextStorage, queue: nil) { [weak self, weak textView] notification in
             guard Thread.isMainThread, let textStorage = notification.object as? NSTextStorage,
@@ -268,13 +276,13 @@ final class MarkdownEditorStyling {
         if textState.cachesDescribeOldText { updateTextState(of: textView) }
         textState.discardUnstyledEdit()
         revealedMarkup = markupRevealedBySelection(in: textView)
-        codeBlockShowingFences = codeBlockTouchedBySelection(in: textView)
+        codeBlocksShowingFences = codeBlocksTouchedBySelection(in: textView)
         let textStorage = textView.styledTextStorage
         styler.applyStyles(to: textStorage, editedRange: NSRange(location: 0, length: 0), restyleEverything: true, revealedMarkup: revealedMarkup,
                            concealedBlocks: concealedBlocks(in: textView, restyledRange: NSRange(location: 0, length: textStorage.length)),
                            foldedRegions: foldedRegions(), inlinePictures: inlinePictures(revealedBy: revealedMarkup, in: textView),
                            blockContextCheckpoints: blockContextCheckpoints)
-        textView.typingAttributes = styler.baseAttributes
+        textView.typingAttributes = styler.typingAttributes
         didRestyle(textView)
     }
 
@@ -292,7 +300,7 @@ final class MarkdownEditorStyling {
         // Set only when styling moved it: setting the selection costs UIKit tens of
         // milliseconds far down a long note.
         if textView.styledSelection != selection { textView.styledSelection = selection }
-        textView.typingAttributes = styler.baseAttributes
+        textView.typingAttributes = styler.typingAttributes
         didRestyle(textView)
     }
 
@@ -338,7 +346,7 @@ final class MarkdownEditorStyling {
         let restyledRanges = styler.applyRevealedMarkupChange(to: textView.styledTextStorage, from: previousMarkup, to: newMarkup,
                                                               concealedBlocks: concealedBlocks(in: textView, restyledRange: nil), foldedRegions: foldedRegions(),
                                                               blockContextCheckpoints: blockContextCheckpoints)
-        codeBlockShowingFences = codeBlockTouchedBySelection(in: textView)
+        codeBlocksShowingFences = codeBlocksTouchedBySelection(in: textView)
         // An image line's embed shows its source or its picture as a unit: its line is restyled whole when that changes.
         let source = currentSource(of: textView)
         let linesChangingPictures = LivePreviewInlinePictures.linesChanging(from: inlinePictures(revealedBy: previousMarkup, in: textView),
@@ -346,33 +354,32 @@ final class MarkdownEditorStyling {
         for line in linesChangingPictures { restyle(line, in: textView) }
         guard !restyledBlockIndices.isEmpty || !restyledRanges.isEmpty || !linesChangingPictures.isEmpty else { return false }
         if textView.styledSelection != selection { textView.styledSelection = selection }
-        textView.typingAttributes = styler.baseAttributes
+        textView.typingAttributes = styler.typingAttributes
         didRestyle(textView)
         return true
     }
 
     // MARK: Code block fences
 
-    /// The code block whose fences Live Preview shows, because the selection touches it.
+    /// The code blocks whose fences Live Preview shows, because the selection starts or ends in them.
     /// A selection that moves restyles the fences it reaches and leaves itself
     /// (`applyRevealedMarkupChange`); an edit that moves it out of a block, such as Return
     /// at the end of the closing fence, restyles them here.
-    private var codeBlockShowingFences: FencedCodeBlock?
+    private var codeBlocksShowingFences: [FencedCodeBlock] = []
 
-    private func codeBlockTouchedBySelection(in textView: any MarkdownStyledTextView) -> FencedCodeBlock? {
-        guard configuration.mode == .livePreview, let revealedMarkup else { return nil }
-        return styler.fencedCodeBlock(touchedBy: revealedMarkup.selection, in: textView.styledTextStorage, source: currentSource(of: textView),
-                                      blockContextCheckpoints: blockContextCheckpoints)
+    private func codeBlocksTouchedBySelection(in textView: any MarkdownStyledTextView) -> [FencedCodeBlock] {
+        guard configuration.mode == .livePreview, let revealedMarkup else { return [] }
+        return styler.fencedCodeBlocks(touchedBy: revealedMarkup.selection, in: textView.styledTextStorage, source: currentSource(of: textView),
+                                       blockContextCheckpoints: blockContextCheckpoints)
     }
 
     /// Restyles the fence lines of the code block the selection entered and of the one it
     /// left after an edit.
     private func restyleCodeBlockFencesChangingVisibility(in textView: any MarkdownStyledTextView) {
         guard canStyle(textView) else { return }
-        let touchedBlock = codeBlockTouchedBySelection(in: textView)
-        guard touchedBlock?.codeStart != codeBlockShowingFences?.codeStart else { return }
-        let changedBlocks = [codeBlockShowingFences, touchedBlock].compactMap { block in block }
-        codeBlockShowingFences = touchedBlock
+        let touchedBlocks = codeBlocksTouchedBySelection(in: textView)
+        let changedBlocks = MarkdownTextStyler.blocksInOnlyOne(of: codeBlocksShowingFences, touchedBlocks)
+        codeBlocksShowingFences = touchedBlocks
         let source = currentSource(of: textView)
         for block in changedBlocks {
             for fenceLine in MarkdownTextStyler.fenceLineRanges(of: block, in: source) { restyle(fenceLine, in: textView) }
@@ -390,6 +397,10 @@ final class MarkdownEditorStyling {
     }
 
     private var visitedCodeBlock: VisitedCodeBlock?
+
+    /// Leaves the block the selection is in as it is: Undo and Redo go through a block's code without formatting it, which
+    /// would be a new edit and end what can be redone.
+    func forgetVisitedCodeBlock() { visitedCodeBlock = nil }
 
     /// Follows the selection into and out of fenced code. Returns the edit that formats the
     /// block the selection left, or the one it is in when `editingEnded`, when its code
@@ -421,7 +432,7 @@ final class MarkdownEditorStyling {
     func blockContext(atLineStart lineStart: Int, in textView: any MarkdownStyledTextView, source: NSString) -> MarkdownBlockContext {
         let textStorage = textView.styledTextStorage
         guard lineStart <= source.length, textStorage.length == source.length else {
-            return MarkdownStyleScanner.blockCheckpoint(atLineStart: min(lineStart, source.length), in: source, resumingFrom: nil).context
+            return MarkdownStyleScanner.blockContext(atLineContaining: min(lineStart, source.length), in: source)
         }
         return blockContextCheckpoints.blockContext(atLineStart: lineStart, in: textStorage, source: source)
     }
@@ -503,15 +514,18 @@ final class MarkdownEditorStyling {
     private func inlinePictures(revealedBy markup: RevealedMarkup?, in textView: any MarkdownStyledTextView) -> [InlinePicture] {
         guard rendersBlocks, let environment, !textState.cachesDescribeOldText else { return [] }
         let root = environment.root, source = currentSource(of: textView), columnWidth = textView.renderedBlockColumnWidth
-        let zoomScale = NoteFontSize.zoomScale(forTextSize: environment.textSize)
+        let zoomScale = NoteFontSize.zoomScale(forTextSize: environment.textSize), baseAttributes = styler.baseAttributes
+        let indentation = { [wrappedLineIndentation] (location: Int) in
+            wrappedLineIndentation.indentWithMarkersShown(ofLineAt: location, in: source, attributes: baseAttributes, columnWidth: columnWidth)
+        }
         var pictures = markup.map { markup in
             LivePreviewInlinePictures.pictures(in: textState.blockEntries, revealedMarkup: markup, source: source, columnWidth: columnWidth,
-                                               zoomScale: zoomScale) { embed in
+                                               zoomScale: zoomScale, indentation: indentation) { embed in
                 LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: root, from: environment.notePath)
             }
         } ?? []
         pictures += LivePreviewInlinePictures.pictures(keptAsTextFor: embedsKeptAsText(in: source), revealedMarkup: markup, source: source,
-                                                      columnWidth: columnWidth, zoomScale: zoomScale) { embed in
+                                                      columnWidth: columnWidth, zoomScale: zoomScale, indentation: indentation) { embed in
             LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: root, from: environment.notePath)
         } missing: { embed in
             findPictureKeptAsText(embed, environment: environment, columnWidth: columnWidth, in: textView)
@@ -520,24 +534,7 @@ final class MarkdownEditorStyling {
     }
 
     /// The pictures of quotes and tasks, found once each (`LivePreviewPicturesKeptAsText`).
-    private let picturesKeptAsText = LivePreviewPicturesKeptAsText()
-
-    private func embedsKeptAsText(in source: NSString) -> [EmbedReference] {
-        picturesKeptAsText.embeds(in: source, revision: textState.revision, blockEntries: textState.blockEntries)
-    }
-
-    /// Finds a quote's or a task's picture, then restyles the lines that embed it to draw it.
-    private func findPictureKeptAsText(_ embed: EmbedReference, environment: LivePreviewEnvironment, columnWidth: CGFloat,
-                                       in textView: any MarkdownStyledTextView) {
-        picturesKeptAsText.findPicture(of: embed, environment: environment, columnWidth: columnWidth) { [weak self, weak textView] target in
-            guard let self, let textView else { return }
-            let source = self.currentSource(of: textView)
-            let embedsOfTarget = self.embedsKeptAsText(in: source).filter { embedOfTarget in embedOfTarget.target == target }
-            for embedOfTarget in embedsOfTarget where NSMaxRange(embedOfTarget.range) <= source.length {
-                self.restyle(source.lineRange(for: embedOfTarget.range), in: textView)
-            }
-        }
-    }
+    let picturesKeptAsText = LivePreviewPicturesKeptAsText()
 
     /// The blocks whose source is concealed under their views, in note order: every block
     /// the selection is not in (all of them while the selection reveals nothing), none that

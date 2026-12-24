@@ -20,8 +20,8 @@ import Foundation
 /// belongs to a paragraph, and closes before a line that ends the paragraph: a blank line, a heading, a list item, a code
 /// fence. Only a comment never closed differs: Obsidian hides the rest of the note, here it is left as written.
 enum HTMLCommentsOverLines {
-    /// The UTF-16 ranges of the comments in `markdown`, markers included, in order. A marker in code, or in one of the
-    /// `%%` comments at `obsidianComments`, is text.
+    /// The UTF-16 ranges of the comments in `markdown`, markers included, in order. A marker in code, after a backslash,
+    /// or in one of the `%%` comments at `obsidianComments`, is text.
     static func ranges(in markdown: String, outside obsidianComments: [NSRange]) -> [NSRange] {
         guard leavesCommentOpenOnALine(markdown) else { return [] }
         let hiddenRanges = SortedRangeSet(obsidianComments)
@@ -113,7 +113,7 @@ enum HTMLCommentsOverLines {
             let opening = source.range(of: "<!--", options: .literal, range: NSRange(location: searchStart, length: source.length - searchStart))
             guard opening.location != NSNotFound else { return nil }
             searchStart = NSMaxRange(opening)
-            guard !codeSpans.intersects(opening),
+            guard !codeSpans.intersects(opening), !MarkdownLinkSyntax.isEscaped(opening.location, in: source),
                   !hiddenRanges.intersects(NSRange(location: lineStart + opening.location, length: opening.length)) else { continue }
             guard let place = place(ofCommentAfter: source.substring(to: opening.location), containerColumn: containerColumn,
                                     lineAbove: lineAbove) else { return nil }

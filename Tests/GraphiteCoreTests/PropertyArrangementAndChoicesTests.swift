@@ -172,4 +172,22 @@ final class PropertyArrangementAndChoicesTests: XCTestCase {
         let written = try await store.propertyChoices()
         XCTAssertEqual(written.choices(forKey: "kind")?.choices.map(\.value), ["a"])
     }
+
+    /// A sync's half of the file, as a property is renamed: it stays, and the message names it.
+    func testAHalfWrittenChoicesFileIsLeftAsItIsAndNamed() async throws {
+        let root = try TemporaryVault.make(prefix: "PropertyChoicesVault", for: self).root
+        let location = root.appendingPathComponent(PropertyChoiceList.configurationPath)
+        try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let half = Data("{\"properties\":{\"kin".utf8)
+        try half.write(to: location)
+
+        do {
+            _ = try await VaultStore(root: root).updatePropertyChoices { list in list.copyChoices(from: "kind", to: "sort") }
+            XCTFail("A file that cannot be read is not written.")
+        } catch {
+            XCTAssertEqual(error as? PropertyChoiceListError, .notAJSONObject)
+            XCTAssertTrue((error as? PropertyChoiceListError)?.errorDescription?.contains(PropertyChoiceList.configurationPath) == true)
+        }
+        XCTAssertEqual(try Data(contentsOf: location), half)
+    }
 }

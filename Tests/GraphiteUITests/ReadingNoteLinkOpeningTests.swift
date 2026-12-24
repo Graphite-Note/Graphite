@@ -8,8 +8,8 @@
  *              of the text runs its action when chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -28,7 +28,7 @@ final class ReadingNoteLinkOpeningTests: XCTestCase {
     private var opened: [(target: String, isWiki: Bool, placement: GraphiteUI.TabPlacement)] = []
 
     private var opening: ReadingNoteLinkOpening {
-        ReadingNoteLinkOpening { [weak self] target, isWiki, placement in self?.opened.append((target, isWiki, placement)) }
+        ReadingNoteLinkOpening(otherSideTitle: { "Open to the Left" }) { [weak self] target, isWiki, placement in self?.opened.append((target, isWiki, placement)) }
     }
 
     private func link(_ target: String, isWiki: Bool = true) throws -> URL {
@@ -55,13 +55,24 @@ final class ReadingNoteLinkOpeningTests: XCTestCase {
     func testTheMacsMenuOffersEveryPlaceAndOnlyForNoteLinks() throws {
         let entries = opening.menuEntries(for: try link("Lecture notes"))
         #if os(macOS)
-        XCTAssertEqual(entries.map(\.entry.title), ["Open Link", "Open in New Tab", "Open to the Right", "Open in New Window"])
+        XCTAssertEqual(entries.map(\.title), ["Open Link", "Open in New Tab", "Open to the Left", "Open in New Window"])
         entries[1].open()
         XCTAssertEqual(opened.map(\.placement), [.newTab])
         #else
         XCTAssertTrue(entries.isEmpty, "A long press on the iPad keeps what it did.")
         #endif
         XCTAssertTrue(opening.menuEntries(for: try XCTUnwrap(URL(string: "https://example.com"))).isEmpty)
+    }
+
+    /// Its menu had only what copies: nothing opened the page (seen 2026-12-23).
+    func testAWebLinksMenuOpensItAndCopiesItsAddressAsTheEditorsDoes() throws {
+        let titles = opening.menuItems(for: try XCTUnwrap(URL(string: "HTTPS://example.com/page"))).map(\.title)
+        #if os(macOS)
+        XCTAssertEqual(titles, ["Open Link", "Copy Link"])
+        #else
+        XCTAssertTrue(titles.isEmpty)
+        #endif
+        XCTAssertTrue(opening.menuItems(for: try XCTUnwrap(URL(string: GraphiteOpenLink.tagDestination(name: "exam")))).isEmpty)
     }
 
     func testThePicturesAndTheNotesInteractionsEachAnswerTheirOwnLinks() throws {

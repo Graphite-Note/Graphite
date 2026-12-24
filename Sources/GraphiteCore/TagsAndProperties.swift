@@ -138,9 +138,12 @@ public enum PropertyRenaming {
         let replacement = NoteProperties.quotedIfNeeded(newName)
         let renamedText = source.replacingCharacters(in: keyRange, with: replacement)
         // Only the name may change: every value, and the order, must read the same.
-        let renamedProperties = BasePropertyEditing.frontmatterYAML(in: renamedText).flatMap { renamedYAML in NoteProperties.parse(renamedYAML) }
-        let expectedProperties = properties.map { original in original.key == property.key ? NoteProperty(key: newName, value: original.value) : original }
-        guard renamedProperties == expectedProperties else {
+        // Read as they are written, as a name can have a type of its own: `topic: physics` is text, `tags: physics` a list.
+        let renamedEntries = BasePropertyEditing.frontmatterYAML(in: renamedText).flatMap(BaseFrontmatter.entries)
+        let expectedEntries = BaseFrontmatter.entries(fromYAML: yaml)?.map { original in
+            original.key == property.key ? BaseFrontmatterEntry(key: newName, node: original.node) : original
+        }
+        guard let renamedEntries, renamedEntries == expectedEntries else {
             throw GraphiteError.invalidFile("Renaming “\(property.key)” here would change other properties, so this note is left unchanged.")
         }
         let lengthChange = (replacement as NSString).length - keyRange.length
@@ -160,13 +163,19 @@ public enum PropertyRenaming {
             var lineEnd = 0, contentsEnd = 0
             source.getLineStart(nil, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
             let line = source.substring(with: NSRange(location: location, length: contentsEnd - location))
-            if let match = keyLinePattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
-                let keyText = (line as NSString).substring(with: match.range(at: 1))
-                if decodedKey(keyText) == key { return NSRange(location: location + match.range(at: 1).location, length: match.range(at: 1).length) }
+            if let writtenRange = writtenKeyRange(of: key, inLine: line) {
+                return NSRange(location: location + writtenRange.location, length: writtenRange.length)
             }
             location = lineEnd
         }
         return nil
+    }
+
+    /// Where `key` is written at the start of `line`, its quotes included, when the line is that property's.
+    static func writtenKeyRange(of key: String, inLine line: String) -> NSRange? {
+        guard let match = keyLinePattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)),
+              decodedKey((line as NSString).substring(with: match.range(at: 1))) == key else { return nil }
+        return match.range(at: 1)
     }
 
     /// The key a YAML parser reads from `keyText`, quotes and escapes resolved.

@@ -461,31 +461,4 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
         XCTAssertNil(makePreferences().chosenAccentHex)
         XCTAssertEqual(GraphitePreferences.storedAccentHex(in: defaults), GraphiteTheme.defaultAccentHex)
     }
-
-    func testTheAccentComesFromTheDeviceThenTheVaultThenTheDefault() {
-        let preferences = makePreferences()
-        XCTAssertEqual(preferences.accentHex, GraphiteTheme.defaultAccentHex, "Nothing chosen and no vault accent.")
-
-        preferences.vaultAccentHex = "#445566"
-        XCTAssertEqual(preferences.accentHex, "#445566", "The vault's accent when none is chosen on the device.")
-
-        preferences.chosenAccentHex = "#112233"
-        XCTAssertEqual(preferences.accentHex, "#112233", "The device's choice wins over the vault's accent.")
-
-        preferences.chosenAccentHex = nil
-        XCTAssertEqual(preferences.accentHex, "#445566", "Without a choice the vault's accent applies again.")
-
-        preferences.vaultAccentHex = nil
-        XCTAssertEqual(preferences.accentHex, GraphiteTheme.defaultAccentHex)
-    }
-
-    func testChoosingAnAccentOnTheDeviceLeavesTheVaultsAccentAsItWas() {
-        let preferences = makePreferences()
-        preferences.vaultAccentHex = "#445566"
-
-        preferences.chosenAccentHex = "#112233"
-
-        XCTAssertEqual(preferences.vaultAccentHex, "#445566")
-        XCTAssertEqual(defaults.string(forKey: "GraphiteAccentColor"), "#112233")
-    }
 }

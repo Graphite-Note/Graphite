@@ -6,8 +6,8 @@
  *              waits for a moment, and with them those it does not need.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -51,6 +51,7 @@ extension WorkspaceModel {
         let filesRevision = await store.settingsFilesRevision()
         guard store === self.store else { return }
         settingsFilesRevisionAtLastReading = filesRevision
+        settingsReadingCount += 1
     }
 
     private func reloadSettingsForDocuments(from store: VaultStore?) async {
@@ -77,6 +78,20 @@ extension WorkspaceModel {
         _ = await (templateReading, dailyNoteReading)
         guard store === self.store else { return }
         reportSettingsProblem(.templatesOrDailyNotes, message: unreadableSettingsMessage)
+    }
+
+    /// What the vault's settings folder names follows a renamed or moved folder or note: bookmarks, the looks given to
+    /// folders, and settings such as the daily notes' folder and template.
+    func followMoveInSettings(from oldPath: VaultPath, to newPath: VaultPath) {
+        followMoveInBookmarks(from: oldPath, to: newPath)
+        followMoveInFolderStyles(from: oldPath, to: newPath)
+        guard let store else { return }
+        Task {
+            do {
+                guard try await store.followMoveInSettings(from: oldPath, to: newPath), store === self.store else { return }
+                await reloadVaultSettings()
+            } catch { errorMessage.report(error) }
+        }
     }
 
     /// Obsidian's own settings (`.obsidian/app.json`).

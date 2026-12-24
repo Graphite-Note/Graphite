@@ -439,6 +439,25 @@ final class NotePreviewDocumentTests: XCTestCase {
         XCTAssertEqual(withDefinition.map(\.block), [.markdown("See [the site][1].\n\n[1]: https://example.com\n")])
     }
 
+    /// The outline listed the formula's line, and a link to the heading above showed its section up to there.
+    func testALineOfAFormulaIsNoHeadingOfTheOutline() {
+        let body = "# One\n\n$$\na\n=\nb\n-\nc\n$$\n\ntext\n\nTwo\n===\nlast\n"
+        XCTAssertEqual(NotePreviewDocument.outline(of: body).map(\.text), ["One", "Two"])
+        XCTAssertEqual(NotePreviewDocument.locatedSectionIfPresent(of: body, headingAnchor: "one")?.text, "# One\n\n$$\na\n=\nb\n-\nc\n$$\n\ntext\n")
+        XCTAssertEqual(NotePreviewDocument.outline(of: "$$\na\n\n# One\n\nTwo\n===\n").map(\.text), ["One", "Two"], "A formula that is not closed yet")
+    }
+
+    /// Printed and presented, the note lost its last paragraph.
+    func testNoLineIsLostAfterACarriageReturnThatStandsAlone() {
+        for body in ["one\rtwo\n\nthree\n\nfour\n", "- one\rtwo\n- three\n\nfour\n"] {
+            let divided = NotePreviewDocument.dividedIntoSections(NotePreviewDocument.locatedBlocks(from: body))
+            let text = divided.map { located in "\(located.block)" }.joined()
+            for word in ["one", "two", "three", "four"] { XCTAssertTrue(text.contains(word), "\(word) of \(body.debugDescription)") }
+        }
+        XCTAssertNil(MarkdownSectionUnits.units(of: "- one\rtwo\n- three\n- four"), "Its lines are not the parser's.")
+        XCTAssertEqual(MarkdownSectionUnits.units(of: "- one\r\n- two\r\n- three")?.unitCount, 3)
+    }
+
     func testRunsNestedPastTheSafeDepthStayWholeInsteadOfBeingParsedIntoSections() {
         let nestedQuotes = String(repeating: "> ", count: 64) + "deep"
         let nestedLists = String(repeating: "- ", count: 55) + "deep"
@@ -537,6 +556,22 @@ final class NotePreviewDocumentTests: XCTestCase {
 
     func testQuotedDisplayMathKeepsItsQuotePrefix() {
         XCTAssertEqual(ObsidianInlineMarkup.preparedForReading("> $$\n> x^2\n> $$", colorsEnabled: false, paletteHexByName: [:]), "> $$ x\\^2 $$")
+    }
+
+    /// All that followed the quote was taken into its formula, up to the next `$$` or to the end of the note.
+    func testAFormulaNothingClosesInAQuoteEndsWithTheQuote() {
+        func prepared(_ markdown: String) -> String {
+            ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: false, paletteHexByName: [:])
+        }
+        XCTAssertEqual(prepared("> $$\n> x_1\n\nAfter *it* ^id"), "> $$ x\\_1 $$\n\nAfter *it*")
+        XCTAssertEqual(prepared("> $$\n# Title"), "> $$  $$\n# Title")
+        XCTAssertEqual(prepared("> $$\nx_1\n$$ after"), "> $$ x\\_1 $$ after", "Lines right under quoted text belong to the quote.")
+        XCTAssertEqual(ObsidianPreviewText.applyingSoftLineBreaks(to: "> $$\n\none\ntwo"), "> $$\n\none  \ntwo  ")
+        let body = "> $$\n> x\n\nTitle\n===\n\n$$\ny\n$$\n\nend\n"
+        XCTAssertEqual(NotePreviewDocument.outline(of: body).map(\.text), ["Title"])
+        XCTAssertEqual(NotePreviewDocument.blocks(from: body), [
+            .markdown("> $$\n> x\n"), .heading(level: 1, text: "Title", anchor: "title"), .displayMath("$$\ny\n$$"), .markdown("\nend\n"),
+        ])
     }
 
     func testInlineMathIsProtectedButDollarAmountsAndCodeAreNot() {

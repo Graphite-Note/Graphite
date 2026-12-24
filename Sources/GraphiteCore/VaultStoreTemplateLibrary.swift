@@ -69,10 +69,11 @@ extension VaultStore {
     /// The Templates folder, written to Obsidian's Templates settings when they name none, so that Obsidian lists the note
     /// templates Graphite saves there.
     func adoptTemplateLibraryFolder() throws -> VaultPath {
-        var settings = try templateSettingsInTurn()
-        if let folder = settings.folderPath { return folder }
+        let settingsBefore = try templateSettingsInTurn()
+        if let folder = settingsBefore.folderPath { return folder }
+        var settings = settingsBefore
         settings.folder = TemplateLibraryLayout.defaultFolderName
-        try saveTemplateSettings(settings)
+        try saveTemplateSettings(settings, changedFrom: settingsBefore)
         return TemplateLibraryLayout.defaultFolder
     }
 

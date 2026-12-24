@@ -6,8 +6,8 @@
  *              ranked by how often and how lately each was chosen; the popup that lists them is `CompletionPopup.swift`.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 23/12/2026
+ * Version: 0.13
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -228,7 +228,8 @@ struct CompletionProvider {
             let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")
             let encodedPath = (choice.markdownPath.addingPercentEncoding(withAllowedCharacters: unreserved) ?? choice.markdownPath)
                 + (fragment.addingPercentEncoding(withAllowedCharacters: unreserved.union(CharacterSet(charactersIn: "#^"))) ?? fragment)
-            let link = (query.isEmbed ? "!" : "") + "[" + (alias ?? choice.label) + "](" + encodedPath + ")"
+            let linkText = alias ?? LinkRewriter.linkText(forName: choice.label)
+            let link = (query.isEmbed ? "!" : "") + "[" + linkText + "](" + encodedPath + ")"
             let range = NSRange(location: start, length: NSMaxRange(query.replacementRange) - start)
             return MarkdownTextEdit(range: range, replacement: link, selectionAfter: NSRange(location: start + link.utf16.count, length: 0))
         }
@@ -415,7 +416,8 @@ extension WorkspaceModel {
     func addBlockIdentifier(_ edit: MarkdownTextEdit, to path: VaultPath, expectingText text: String) async throws {
         if let session = openNoteTakingChanges(at: path) {
             guard session.text.isExactly(text) else { throw GraphiteError.conflict }
-            session.apply(edit)
+            // The note may be open beside the one being written: its cursor and its page stay where they are.
+            session.apply(edit.keepingSelection(session.selection))
             try await saveChange(in: session)
             return
         }
@@ -424,7 +426,7 @@ extension WorkspaceModel {
         guard let decoded = NoteTextEncoding.decode(snapshot.data), decoded.text.isExactly(text) else { throw GraphiteError.conflict }
         let updated = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
         _ = try await store.save(NoteTextEncoding.encode(updated, hasByteOrderMark: decoded.hasByteOrderMark), at: path, expecting: .revision(snapshot.revision))
-        refreshIndex(for: [path])
+        await filesSavedOutsideEditors([path]).value
     }
 }
 

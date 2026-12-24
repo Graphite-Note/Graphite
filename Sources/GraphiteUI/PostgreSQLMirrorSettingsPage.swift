@@ -5,8 +5,8 @@
  * Description: Settings > PostgreSQL Mirror: the server, a connection test, Copy Now and what the last copy did.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.3
- * Date: 04/11/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -40,6 +40,7 @@ struct PostgreSQLMirrorSettingsPage: View {
                 field("Address", prompt: "localhost or db.example.org", text: $draft.host)
                 LabeledContent("Port") {
                     TextField("Port", value: $draft.port, format: .number.grouping(.never), prompt: Text(String(PostgreSQLMirrorConfiguration.defaultPort)))
+                        .labelsHidden() // A Mac form writes the field's own label beside the row's.
                         .multilineTextAlignment(.trailing)
                         #if canImport(UIKit)
                         .keyboardType(.numberPad)
@@ -49,6 +50,7 @@ struct PostgreSQLMirrorSettingsPage: View {
                 field("User", prompt: "postgres", text: $draft.userName)
                 LabeledContent("Password") {
                     SecureField("Password", text: $password, prompt: Text("Optional"))
+                        .labelsHidden()
                         .multilineTextAlignment(.trailing)
                 }
                 Picker("Encryption", selection: $draft.transportSecurity) {

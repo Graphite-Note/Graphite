@@ -6,8 +6,8 @@
  *              Notion importer writes Notion's colours and Obsidian draws them: found, recoloured and removed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -34,15 +34,19 @@ public enum HTMLColorSpans {
     /// How the tags of the spans start: a text with none of them has no span.
     public static let tagStarts = ["<span", "<mark"]
 
-    /// The colour and background spans of `text`, in the order they open. A span in code stays text, and a span
-    /// that is never closed colours nothing, as in Obsidian. A `<mark>` without a background is a plain highlight and
-    /// not among them.
+    /// The colour and background spans of `text`, in the order they open. A span in code or after a backslash stays text, and a span
+    /// that is never closed colours nothing, as in Obsidian. A blank line closes every span, as `InlineHTMLStyleTags` says.
+    /// A `<mark>` without a background is a plain highlight and not among them.
     public static func spans(in text: NSString) -> [HTMLColorSpan] {
         guard text.length <= maximumScannedLength, ASCIIMarkerSearch.mayContainAnyCaseInsensitively(tagStarts, in: text) else { return [] }
         let codeRanges = MarkdownCodeRanges.rangeSet(in: text)
         var openTags: [(name: String, range: NSRange, textHex: String?, backgroundHex: String?)] = []
         var found: [HTMLColorSpan] = []
+        var previousEnd = 0
         for match in tagPattern.matches(in: text as String, range: NSRange(location: 0, length: text.length)) where !codeRanges.intersects(match.range) {
+            if InlineHTMLStyleTags.containsBlankLine(in: text, from: previousEnd, to: match.range.location) { openTags.removeAll() }
+            previousEnd = NSMaxRange(match.range)
+            if MarkdownLinkSyntax.isEscaped(match.range.location, in: text) { continue }
             if match.range(at: 1).location != NSNotFound {
                 let name = text.substring(with: match.range(at: 1)).lowercased()
                 guard let openingIndex = openTags.lastIndex(where: { openTag in openTag.name == name }) else { continue }
@@ -80,7 +84,7 @@ public enum HTMLColorSpans {
         let valueRange = match.range(at: 1).location != NSNotFound ? match.range(at: 1) : match.range(at: 2)
         var textHex: String?, backgroundHex: String?
         for declaration in source.substring(with: valueRange).split(separator: ";") {
-            let parts = declaration.split(separator: ":", maxSplits: 1).map { part in part.trimmingCharacters(in: .whitespaces).lowercased() }
+            let parts = declaration.split(separator: ":", maxSplits: 1).map { part in part.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             // `background: none` is no background, and takes a `<mark>` its highlight.
             guard parts.count == 2, let hex = parts[0] == "background" && parts[1] == "none" ? "#00000000" : hex(ofCSSColor: parts[1]) else { continue }
             switch parts[0] {
@@ -173,8 +177,8 @@ public enum HTMLColorSpans {
 /// The constant patterns of `HTMLColorSpans`; `StaticPatternTests` compiles every case.
 enum HTMLColorSpansPattern: String, StaticPatternSet {
     /// A closing `</span>` or `</mark>` with its name (group 1), or an opening one with its name and its attributes
-    /// (groups 2 and 3).
-    case tag = #"</(span|mark)\s*>|<(span|mark)(\s(?:[^<>"']|"[^"]*"|'[^']*')*)?>"#
+    /// (groups 2 and 3). A tag may go over lines, but not over a blank one, where its paragraph ends.
+    case tag = #"</(span|mark)\s*>|<(span|mark)((?=\s)(?:[^<>"'\n]++|"(?:[^"\n]++|\n(?!\h*\r?\n))*+"|'(?:[^'\n]++|\n(?!\h*\r?\n))*+'|\n(?!\h*\r?\n))*+)?>"#
     /// A `style` attribute, its value in double (group 1) or single (group 2) quotes.
     case style = #"style\s*=\s*(?:"([^"]*)"|'([^']*)')"#
 

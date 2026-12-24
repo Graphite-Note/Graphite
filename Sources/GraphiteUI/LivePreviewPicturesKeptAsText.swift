@@ -7,8 +7,8 @@
  *              once, as an image line's view does, for the editor to draw among the line's text (HUNT-380).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -49,6 +49,26 @@ final class LivePreviewPicturesKeptAsText {
                       for: embed, path: path, location: location, in: environment.root, from: environment.notePath,
                       displayPixelWidth: displayPixelWidth) else { return }
             found(embed.target)
+        }
+    }
+}
+
+extension MarkdownEditorStyling {
+    /// The picture embeds of the note's quotes and tasks.
+    func embedsKeptAsText(in source: NSString) -> [EmbedReference] {
+        picturesKeptAsText.embeds(in: source, revision: textState.revision, blockEntries: textState.blockEntries)
+    }
+
+    /// Finds a quote's or a task's picture, then restyles the lines that embed it to draw it.
+    func findPictureKeptAsText(_ embed: EmbedReference, environment: LivePreviewEnvironment, columnWidth: CGFloat,
+                               in textView: any MarkdownStyledTextView) {
+        picturesKeptAsText.findPicture(of: embed, environment: environment, columnWidth: columnWidth) { [weak self, weak textView] target in
+            guard let self, let textView else { return }
+            let source = self.currentSource(of: textView)
+            let embedsOfTarget = self.embedsKeptAsText(in: source).filter { embedOfTarget in embedOfTarget.target == target }
+            for embedOfTarget in embedsOfTarget where NSMaxRange(embedOfTarget.range) <= source.length {
+                self.restyle(source.lineRange(for: embedOfTarget.range), in: textView)
+            }
         }
     }
 }

@@ -6,27 +6,12 @@
  *              layout width, in light colours and without anything that only works on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
-
-/// Offers its content the layout width and is that wide, or as wide as the content when it
-/// cannot narrow to it. A flexible frame with only a least width kept the layout width.
-private struct NotePDFBlockWidthFrame: Layout {
-    let layoutWidth: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let contentSize = subviews.first?.sizeThatFits(ProposedViewSize(width: layoutWidth, height: nil)) ?? .zero
-        return CGSize(width: max(layoutWidth, contentSize.width), height: contentSize.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: layoutWidth, height: nil))
-    }
-}
 
 /// The fonts and colours a note is printed with: the vault's fonts, Graphite's light colours
 /// whatever the app's theme, and the person's accent for links.
@@ -43,6 +28,7 @@ struct NotePDFBlockView: View {
     let root: URL
     let layoutWidth: CGFloat
     let typography: NoteTypography
+    var runsFromRightToLeft = false
 
     private var textSize: Double { NotePDFOptions.layoutTextSize }
 
@@ -50,7 +36,7 @@ struct NotePDFBlockView: View {
     /// whose columns are at their narrowest: the renderer reads that width and draws the block
     /// smaller to fit the column (HUNT-404).
     var body: some View {
-        NotePDFBlockWidthFrame(layoutWidth: layoutWidth) { content }
+        ColumnWidthFrame(columnWidth: layoutWidth) { content.laidOutFromTheRight(runsFromRightToLeft) }
     }
 
     @ViewBuilder private var content: some View {
@@ -59,6 +45,7 @@ struct NotePDFBlockView: View {
             Text(title)
                 .font(InlineTitleStyle.swiftUIFont(textSize: textSize, typography: typography, theme: nil))
                 .padding(.bottom, 6)
+                .startingFromTheSide(ofFirstLetterIn: title)
         case .reading(.properties(let properties, _)):
             NotePDFProperties(properties: properties, textSize: textSize)
         case .reading(let renderedBlock):
@@ -66,6 +53,7 @@ struct NotePDFBlockView: View {
         case .section(let sectionUnits):
             ObsidianMarkdownText(markdown: sectionUnits.markdown(forUnits: units), root: root, textSize: textSize,
                                  navigate: { _, _ in }, scrollToHeading: { _ in })
+                .modifier(LaidOutFromItsSide(side: .text))
         case .callout(let type, let title, let body):
             blocks([.callout(id: 0, type: type, title: title, folding: .notFoldable, body: Array(body[units.clamped(to: body.indices)]))])
         case .transclusion(let path, let heading, let body):
@@ -76,6 +64,7 @@ struct NotePDFBlockView: View {
             EmbeddedImageView(image: thumbnail.image, aspectRatio: thumbnail.aspectRatio,
                               displayWidth: displaySize.map { size in CGFloat(size.fittedWidth(aspectRatio: thumbnail.aspectRatio)) },
                               edit: nil, view: nil)
+                .modifier(LaidOutFromItsSide(side: .left))
         case .base(let base):
             NotePDFBaseView(base: base, units: units)
         case .pdfPage:
@@ -85,6 +74,7 @@ struct NotePDFBlockView: View {
             Label(name, systemImage: systemImage)
                 .font(.system(size: textSize * 0.9))
                 .foregroundStyle(.secondary)
+                .modifier(LaidOutFromItsSide(side: .left))
         }
     }
 
@@ -122,9 +112,12 @@ struct NotePDFPrintedBlock: View {
     let root: URL
     let layoutWidth: CGFloat
     let appearance: NotePDFAppearance
+    /// Whether the note's vault is set to "Right-to-left".
+    var runsFromRightToLeft = false
 
     var body: some View {
-        NotePDFBlockView(block: block, units: units, root: root, layoutWidth: layoutWidth, typography: appearance.typography)
+        NotePDFBlockView(block: block, units: units, root: root, layoutWidth: layoutWidth, typography: appearance.typography,
+                         runsFromRightToLeft: runsFromRightToLeft)
             .printedNoteEnvironment(appearance, layoutWidth: layoutWidth)
             .environment(\.printedNestedBases, block.nestedBases)
             .environment(\.printedNestedEmbeds, block.nestedEmbeds)

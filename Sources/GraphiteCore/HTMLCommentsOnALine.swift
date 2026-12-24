@@ -13,7 +13,7 @@ import Foundation
 
 /// HTML comments (`<!-- … -->`) that open and close on one line; those over several lines are `HTMLCommentsOverLines`'.
 /// Of a comment and a code span that overlap the one that starts first counts, as in CommonMark: a marker in code
-/// (`` `<!--` ``) is text, and a backtick in a comment opens no code.
+/// (`` `<!--` ``) is text, and a backtick in a comment opens no code. A marker after a backslash (`\<!--`) is text too, as a tag is.
 enum HTMLCommentsOnALine {
     private static let opening = "<!--", closing = "-->"
 
@@ -54,6 +54,10 @@ enum HTMLCommentsOnALine {
             while let span = codeSpan, NSMaxRange(span) <= start { codeSpan = nextCodeSpan() }
             if let span = codeSpan, span.location < start {
                 searchStart = NSMaxRange(span)
+                continue
+            }
+            if MarkdownLinkSyntax.isEscaped(start, in: text) {
+                searchStart = start + opening.utf16.count
                 continue
             }
             // `<!-->` and `<!--->` are whole comments. Where no marker closes this one, none closes a later one.

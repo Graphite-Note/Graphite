@@ -5,8 +5,8 @@
  * Description: Settings > Colors: the palette notes and the Pencil tools offer, and the highlighter colors.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.6
- * Date: 09/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -116,6 +116,8 @@ struct ColorsSettingsPage: View {
                         }), supportsOpacity: false)
                         .labelsHidden()
                         TextField("Name", text: $color.name)
+                            .labelsHidden() // The color beside it says what is named; a Mac form wrote "Name" in every row.
+                            .multilineTextAlignment(.leading)
                             .autocorrectionDisabled()
                             #if canImport(UIKit)
                             .textInputAutocapitalization(.never)
@@ -153,6 +155,8 @@ struct ColorsSettingsPage: View {
                     }), supportsOpacity: false)
                     .labelsHidden()
                     TextField("Name", text: $color.name)
+                        .labelsHidden()
+                        .multilineTextAlignment(.leading)
                         .autocorrectionDisabled()
                         #if canImport(UIKit)
                         .textInputAutocapitalization(.never)

@@ -307,7 +307,7 @@ extension LivePreviewTableEditor {
     /// A grip's menu: a row's Row commands, a column's Column commands and the sorts.
     func gripMenuItems(at pointInTable: CGPoint, layout: TableCellGrid) -> [RenderedBlockMenuItem]? {
         guard let table, let cell = Self.cell(at: pointInTable, in: layout) else { return nil }
-        let grips = TableGripsGeometry(tableBounds: layout.bounds, placement: tablePlacement)
+        let grips = TableGripsGeometry(layout: layout, placement: tablePlacement)
         let menuCell: TableCellPosition
         let placements: [TableCellCommand.Placement]
         if grips.columnGrip(for: layout.columnBounds(cell.column)).contains(pointInTable) {
@@ -321,8 +321,9 @@ extension LivePreviewTableEditor {
         }
         let perform = commandAction(at: menuCell, in: table)
         return TableCellCommand.allCases.filter { placements.contains($0.placement) }.map { command in
-            RenderedBlockMenuItem(title: command.title, symbolName: command.symbolName, isEnabled: command.isAvailable(at: menuCell, in: table),
-                                  isChosen: command.isChosen(at: menuCell, in: table), action: { perform(command) })
+            let actingCommand = command.acting(inTableThatRunsRightToLeft: layout.runsRightToLeft)
+            return RenderedBlockMenuItem(title: command.title, symbolName: command.symbolName, isEnabled: actingCommand.isAvailable(at: menuCell, in: table),
+                                         isChosen: command.isChosen(at: menuCell, in: table), action: { perform(actingCommand) })
         }
     }
 }
@@ -353,6 +354,9 @@ struct TableGripsGeometry: Equatable {
     let tableBounds: CGRect
     let blockBounds: CGRect
     var topLimit: CGFloat? = nil
+    /// Whether the first column is the rightmost: a row's grip is then right of it, and the "+" strip that adds a column
+    /// at the left edge.
+    var runsRightToLeft = false
 
     /// Obsidian's `--table-drag-handle-size` (16 px, 24 px on touch screens) less the
     /// selection's 2 px border, against the table's edge.
@@ -378,6 +382,12 @@ struct TableGripsGeometry: Equatable {
                   topLimit: placement.pieceTopInTable.map { pieceTop in pieceTop - LivePreviewTableEditor.tablePieceSpacing / 2 })
     }
 
+    /// The grips of a table as last laid out.
+    init(layout: TableCellGrid, placement: TablePlacementInBlock) {
+        self.init(tableBounds: layout.bounds, placement: placement)
+        runsRightToLeft = layout.runsRightToLeft
+    }
+
     func columnGrip(for columnBounds: CGRect) -> CGRect {
         let top = max(blockBounds.minY, topLimit ?? blockBounds.minY)
         let start = Self.gripStart(edge: tableBounds.minY, blockEdge: top)
@@ -386,8 +396,10 @@ struct TableGripsGeometry: Equatable {
     }
 
     func rowGrip(for rowBounds: CGRect) -> CGRect {
-        CGRect(x: Self.gripStart(edge: tableBounds.minX, blockEdge: blockBounds.minX), y: rowBounds.minY,
-               width: Self.thickness, height: rowBounds.height)
+        let start = runsRightToLeft
+            ? -Self.gripStart(edge: -tableBounds.maxX, blockEdge: -blockBounds.maxX) - Self.thickness
+            : Self.gripStart(edge: tableBounds.minX, blockEdge: blockBounds.minX)
+        return CGRect(x: start, y: rowBounds.minY, width: Self.thickness, height: rowBounds.height)
     }
 
     /// Before the edge when it fits, else starting at the block's edge, and at most a grip's

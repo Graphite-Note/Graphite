@@ -5,8 +5,8 @@
  * Description: Which snippets run at which place of a note: text, formulas, the arguments of commands and code.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -74,7 +74,7 @@ final class MathSnippetPlaceTests: XCTestCase {
             ("| $a¦$ | b |\n| --- | --- |", inline), ("# Title $a¦$", inline), ("- [ ] $a¦$", inline),
             ("$$\na\n¦\n$$", display), ("$$\na\n$$\n¦", text), ("$$\na\n$$\ntext ¦\n$$\nb\n$$", text), ("$$\na\n$$\ntext\n$$\nb¦\n$$", display),
             ("> $$\n> a¦\n> $$", display), ("text $$a¦$$ text", display), ("text $$a$$ text¦", text), ("$$a¦$$", display),
-            ("$$\nnot closed¦", display), ("```python\ncost = \"$a¦$\"\n```", ["code"]), ("```latex\nx¦\n```\n$a$", ["code"]),
+            ("$$\nnot closed¦", display), ("```python\ncost = \"$a¦$\"\n```", ["code"]), ("```latex\nx¦\n```\n$a$", ["code"]), ("> ```\n> code\n¦", text),
             ("---\ntitle: a¦\n---\n", []), ("---\ntitle: a\n---\n¦", text), ("%% $a¦$ %%", inline)
         ]
         for row in rows { XCTAssertEqual(running(at: row.place), row.names, row.place) }

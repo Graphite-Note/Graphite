@@ -4,17 +4,20 @@
  * Layer: UI
  * Description: The reading view's links to notes open elsewhere than the current tab, as Live Preview's and Obsidian's do:
  *              ⌘-click opens a new tab (⌥⌘ the other side, ⇧⌥⌘ a new window), and on the Mac a secondary click offers Open Link,
- *              Open in New Tab, Open to the Right and Open in New Window. The text's part is in `MarkdownPreview.swift`.
+ *              Open in New Tab, Open to the Right and Open in New Window, and Open Link and Copy Link for a web address.
+ *              The text's part is in `MarkdownPreview.swift`.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
 
 /// Opens a link to a note of the reading view at a place; set by the pane that shows the note.
 struct ReadingNoteLinkOpening {
+    /// The window's wording for the side of its split the note is not on, asked for as the menu opens.
+    let otherSideTitle: @MainActor () -> String
     let open: @MainActor (_ target: String, _ isWiki: Bool, _ placement: TabPlacement) -> Void
 
     /// Whether the text offers a link's own menu: on the Mac, whose secondary click shows the text's menu with the link's
@@ -35,12 +38,25 @@ struct ReadingNoteLinkOpening {
     }
 
     /// The link's menu entries, each opening the note where its title says.
-    func menuEntries(for location: URL) -> [(entry: LinkMenuEntry, open: @MainActor () -> Void)] {
+    @MainActor func menuEntries(for location: URL) -> [(entry: LinkMenuEntry, title: String, open: @MainActor () -> Void)] {
         guard Self.offersMenu, let link = Self.noteTarget(of: location) else { return [] }
         return LinkMenuEntry.entries(offersOtherSide: true, offersNewWindow: true).map { entry in
-            (entry, { @MainActor [open] in open(link.target, link.isWiki, entry.placement) })
+            (entry, entry.title(otherSideTitle: otherSideTitle()), { @MainActor [open] in open(link.target, link.isWiki, entry.placement) })
         }
     }
+
+    /// The entries of a link's menu: those of a link to a note, or to open a web address and copy it, as a link's menu in the
+    /// editor offers (`EditorContextMenuContent.linkEntries`). None for a tag, a picture or a heading of the note.
+    @MainActor func menuItems(for location: URL) -> [(title: String, systemImage: String, perform: @MainActor () -> Void)] {
+        #if os(macOS)
+        if let scheme = location.scheme?.lowercased(), Self.webSchemes.contains(scheme) {
+            return [("Open Link", "safari", { NSWorkspace.shared.open(location) }), ("Copy Link", "doc.on.doc", { Pasteboard.copy(location.absoluteString) })]
+        }
+        #endif
+        return menuEntries(for: location).map { item in (item.title, item.entry.systemImage, item.open) }
+    }
+
+    private static let webSchemes: Set<String> = ["http", "https", "mailto"]
 
     /// Opens a link clicked with modifier keys where they say (`TabPlacement.forLink`); false for a link that is not to a
     /// note or keys that ask for nothing else, which the text then follows as a plain click.

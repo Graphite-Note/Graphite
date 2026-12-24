@@ -6,8 +6,8 @@
  *              unsaved state, with every write at the new place and none at the old one (HUNT-093).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -356,7 +356,7 @@ final class RenamingAnOpenNoteTests: XCTestCase {
         linker.blockViews.draftCommits = [:]
     }
 
-    /// A window on a vault with A.md and the note at `rawPath`, open in a session whose saves are not told to the window: the
+    /// A window on a vault with A.md and the note at `rawPath`, open in a session whose saves are told to the moves alone: the
     /// window has the index read a saved note on its own, which now and then ends in time for the move that is under test.
     private func windowWhoseIndexIsNotToldOfSaves(of rawPath: String, containing text: String) async throws
         -> (workspace: WorkspaceModel, vault: URL, note: MarkdownSession) {
@@ -364,14 +364,15 @@ final class RenamingAnOpenNoteTests: XCTestCase {
         workspace.vaultSettings.updatesLinksAutomatically = true
         _ = try await open(rawPath, in: workspace)
         let path = try VaultPath(rawPath), store = try XCTUnwrap(workspace.store)
-        let note = try MarkdownSession(path: path, snapshot: try await store.read(path), store: store) { _ in }
+        let note = try MarkdownSession(path: path, snapshot: try await store.read(path), store: store) { [weak workspace] savedPath in
+            workspace?.vaultChangesInTurn.filesWereWritten([savedPath])
+        }
         workspace.document(for: workspace.layout.activeTab.id).markdownSession = note
         return (workspace, vault, note)
     }
 
-    /// The fallback: text typed over a file the move rewrote goes to a copy, the session that
-    /// held it never writes again, and the tab loads the rewritten file.
-    func testASessionLeftBehindByTheMoveNeverWritesAgain() async throws {
+    /// Text typed over a file the move rewrote is saved with the links the move wrote, by the same session.
+    func testANoteTypedInAsTheMoveRewritesItKeepsTheTextAndTheNewLinks() async throws {
         var files = ["Lecture.md": "[other](Other.md)", "Other.md": "", "Sub/Existing.md": ""]
         for linkerNumber in 1...40 { files["Linker \(linkerNumber).md"] = "[lecture](Lecture.md)" }
         let (workspace, vault) = try await makeWindowAndVault(files: files)
@@ -383,14 +384,14 @@ final class RenamingAnOpenNoteTests: XCTestCase {
         note.text = "[other](Other.md) typed"
         let autosave = Task { @MainActor in try await note.save() }
         try await move.value
-        try await autosave.value
+        _ = try? await autosave.value // Refused when it comes before the new links are taken in; the move saves the text.
 
-        XCTAssertEqual(try text(of: "Sub/Lecture.md", in: vault), "[other](../Other.md)")
-        XCTAssertEqual(try text(of: "Sub/Lecture Graphite edits.md", in: vault), "[other](Other.md) typed")
+        XCTAssertEqual(try text(of: "Sub/Lecture.md", in: vault), "[other](../Other.md) typed")
+        XCTAssertFalse(exists("Sub/Lecture Graphite edits.md", in: vault))
         XCTAssertFalse(exists("Lecture.md", in: vault))
-        XCTAssertNil(workspace.openMarkdownSession(at: try VaultPath("Lecture.md")))
+        XCTAssertTrue(workspace.openMarkdownSession(at: try VaultPath("Sub/Lecture.md")) === note)
         let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
-        XCTAssertTrue(drafts.isEmpty, "The waiting save made no draft of text already in the copy.")
+        XCTAssertTrue(drafts.isEmpty, "The waiting save leaves no draft of text that is in the note.")
     }
 
     // MARK: What is remembered about the note

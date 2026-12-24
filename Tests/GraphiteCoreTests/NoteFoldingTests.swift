@@ -5,8 +5,8 @@
  * Description: What folds in a note and how its regions follow typing.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -118,6 +118,34 @@ final class NoteFoldingTests: XCTestCase {
             let moved = NoteFolding.regions(NoteFolding.regions(in: text), across: NSRange(location: (text as NSString).length, length: 0),
                                             replacementLength: 1, before: text as NSString, after: edited as NSString)
             XCTAssertEqual(moved, NoteFolding.regions(in: edited))
+        }
+    }
+
+    /// The section ended at the formula's `=`, and folded, it left the rest of the formula on screen.
+    func testALineOfAFormulaIsNoHeadingAndNoListItem() {
+        let text = "# One\n$$\na\n=\nb\n- c\n  d\n$$\nend\n\n# Two\nlast\n"
+        let regions = NoteFolding.regions(in: text)
+        XCTAssertEqual(regions.map(\.key), ["h1|# One|0", "h1|# Two|0"])
+        XCTAssertEqual(regions.first.map { region in hidden(region, in: text) }, "\n$$\na\n=\nb\n- c\n  d\n$$\nend")
+        // Not closed yet, or closed far below, a formula takes no section away.
+        XCTAssertEqual(NoteFolding.regions(in: "$$\na\n\n# One\ntext\n").map(\.key), ["h1|# One|0"])
+        XCTAssertEqual(NoteFolding.regions(in: "$$\na\n\n# One\ntext\n\n$$\nx\n$$\n").map(\.key), ["h1|# One|0"])
+        XCTAssertEqual(NoteFolding.regions(in: "```\n$$\n```\none\n=\n$$\nx\n$$\n").map(\.key), ["h1|one|0"], "Code opens no formula.")
+    }
+
+    func testRegionsMovedAcrossEditsBesideFormulasMatchRegionsFoundAgain() {
+        let text = "# One\nab\n- c\n  d\n$$\nx\n=\n- y\n  z\n$$\nu\n=\nw\n" as NSString
+        let regions = NoteFolding.regions(in: text as String)
+        for location in 0...text.length {
+            for replacedLength in 0...2 where location + replacedLength <= text.length {
+                for replacement in ["", "x", "$", "$$", "`"] {
+                    let replacedRange = NSRange(location: location, length: replacedLength)
+                    let edited = text.replacingCharacters(in: replacedRange, with: replacement) as NSString
+                    guard let moved = NoteFolding.regions(regions, across: replacedRange, replacementLength: (replacement as NSString).length,
+                                                          before: text, after: edited) else { continue }
+                    XCTAssertEqual(moved, NoteFolding.regions(in: edited as String), "Replacing \(replacedRange) with \(replacement.debugDescription)")
+                }
+            }
         }
     }
 

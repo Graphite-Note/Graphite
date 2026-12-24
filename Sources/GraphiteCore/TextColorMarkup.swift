@@ -94,6 +94,13 @@ public enum TextColorMarkup {
         return sections.sorted { firstSection, secondSection in firstSection.openingMarkerRange.location < secondSection.openingMarkerRange.location }
     }
 
+    /// The coloured texts of `text`, those in colours named by a palette that is not at hand included; `hexColor` says nothing for them.
+    static func sectionsOfAnyColorName(in text: NSString) -> [TextColorSection] {
+        let names = openingMarkerPattern.matches(in: text as String, range: NSRange(location: 0, length: text.length))
+            .map { match in (text.substring(with: match.range(at: 1)), "#000000") }
+        return sections(in: text, paletteHexByName: Dictionary(names) { hexColor, _ in hexColor })
+    }
+
     private static func appendSection(_ openSection: (openingRange: NSRange, hexColor: String?), closingRange: NSRange?, end: Int, depth: Int, to sections: inout [TextColorSection]) {
         // An unknown palette name is left as plain text, exactly as written.
         guard let hexColor = openSection.hexColor else { return }

@@ -7,8 +7,8 @@
  *              them went, and the empty line that keeps a rule on the first line from opening the note's properties.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -20,8 +20,9 @@ extension BlockHandleEditing {
                      to movedRange: NSRange) -> MarkdownTextEdit? {
         var result = result, cursor = movedRange.location
         if block.kind == .listItem {
-            let places = [ListCountingPlace(range: NSRange(location: min(oldPlace, result.length), length: 0), countsItemBelow: true),
-                          ListCountingPlace(range: movedRange)]
+            let places = [ListCountingPlace(range: NSRange(location: min(oldPlace, result.length), length: 0), countsItemBelow: true,
+                                            listStart: MarkdownEditing.listStart(losingItemsIn: block.range, of: text, tabSize: 4)),
+                          ListCountingPlace(range: movedRange, holdsMovedItems: true)]
             let counted = MarkdownEditing.countingLists(at: places, in: result, selection: NSRange(location: cursor, length: 0), tabSize: 4)
             (result, cursor) = (counted.text, counted.selection.location)
         }
@@ -58,22 +59,33 @@ extension BlockHandleEditing {
 
     /// Whether a line indented by `columns` at `location` is text of a list item above it: deeper than the item's marker,
     /// and not so deep under its text that it is code in the item.
-    private static func isTextOfListItem(columns: Int, above location: Int, in text: NSString) -> Bool {
-        guard columns > 0 else { return false }
+    static func isTextOfListItem(columns: Int, above location: Int, in text: NSString) -> Bool {
+        guard let itemLine = item(holdingLineIndentedBy: columns, above: location, in: text),
+              let listLine = MarkdownListSyntax.listLine(itemLine) else { return false }
+        return columns < ListItemContainers.leadingColumns(of: itemLine) + (listLine.marker + " ").utf16.count + codeColumns
+    }
+
+    /// The line of the list item that a line indented by `columns` at `location` is in: the closest above with its marker
+    /// further left that no text between them ended. Nil outside a list.
+    static func item(holdingLineIndentedBy columns: Int, above location: Int, in text: NSString) -> String? {
+        guard columns > 0 else { return nil }
+        // An item goes on as long as the lines under it are deeper than its marker.
+        var leastColumns = columns
         var lineStart = location
         while lineStart > 0 {
             let lineRange = text.lineRange(for: NSRange(location: lineStart - 1, length: 0))
             lineStart = lineRange.location
             if isBlank(lineRange, in: text) { continue }
             let lineAbove = line(at: lineStart, in: text), columnsAbove = ListItemContainers.leadingColumns(of: lineAbove)
-            if columnsAbove < columns, let listLine = MarkdownListSyntax.listLine(lineAbove), listLine.isListItem, listLine.quotePrefix.isEmpty {
-                return columns < columnsAbove + (listLine.marker + " ").utf16.count + codeColumns
-            }
-            // A line at the margin that is no item ends the list, unless it goes on with the item's text right above it.
-            if columnsAbove == 0, !NoteBlocks.continuesTextLazily(lineAbove) || !touchesText(aboveLineAt: lineStart, in: text)
-                || MarkdownFenceSyntax.opening(line(at: lineStart - 1, in: text).trimmingCharacters(in: .whitespaces)) != nil { return false }
+            guard columnsAbove < leastColumns else { continue }
+            if let listLine = MarkdownListSyntax.listLine(lineAbove), listLine.isListItem, listLine.quotePrefix.isEmpty { return lineAbove }
+            // A line that is no item ends the items it is not deeper than, unless it goes on with the text right above it.
+            guard !NoteBlocks.continuesTextLazily(lineAbove) || !touchesText(aboveLineAt: lineStart, in: text)
+                || MarkdownFenceSyntax.opening(line(at: lineStart - 1, in: text).trimmingCharacters(in: .whitespaces)) != nil else { continue }
+            guard columnsAbove > 0 else { return nil }
+            leastColumns = columnsAbove
         }
-        return false
+        return nil
     }
 
     /// A paragraph that its indentation makes code in a list item, which the note's blocks call text, as that code: with the
@@ -164,14 +176,14 @@ extension BlockHandleEditing {
     }
 
     /// The blank line that keeps the lines above and below `range`, the lines of `block`, two blocks once they are taken
-    /// out: text right under a table, formula or fence would go on with the paragraph above it, and a `---` there would
+    /// out: text right under a table, formula or fence, or an item that ends with one, would go on with the paragraph above it, and a `---` there would
     /// make a heading of that paragraph.
     static func separator(takingOut block: HandleBlock, lines range: NSRange, of text: NSString) -> String {
         let quoteSeparator = quoteSeparator(takingOut: range, of: text)
         guard quoteSeparator.isEmpty, range.location > FrontmatterLocator.length(in: text), NSMaxRange(range) < text.length else { return quoteSeparator }
         switch block.kind {
-        case .paragraph, .listItem, .heading: return ""
-        case .quote, .callout, .table, .code, .math, .rule: break
+        case .paragraph, .heading: return ""
+        case .listItem, .quote, .callout, .table, .code, .math, .rule: break
         }
         let lineAbove = line(at: range.location - 1, in: text), lineBelow = line(at: NSMaxRange(range), in: text)
         let isTextBelow = MarkdownHeadingSyntax.isParagraphText(lineBelow) || MarkdownHeadingSyntax.setextUnderlineLevel(lineBelow) != nil
@@ -180,7 +192,8 @@ extension BlockHandleEditing {
 
     /// Whether plain text right under `line` goes on with its block: a paragraph, a list item, a quote or a table.
     private static func takesTextBelow(_ line: String) -> Bool {
-        MarkdownHeadingSyntax.isParagraphText(line) || MarkdownListSyntax.isListItem(line) || line.hasPrefix(">")
+        // Without its indentation: four spaces before the text of a list item are no code.
+        MarkdownHeadingSyntax.isParagraphText(line.trimmingCharacters(in: .whitespaces)) || MarkdownListSyntax.isListItem(line) || line.hasPrefix(">")
     }
 
     /// `result` with an empty line before it when its first line, a rule, would open properties that `text` does not
