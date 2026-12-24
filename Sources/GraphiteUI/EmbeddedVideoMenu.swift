@@ -8,8 +8,8 @@
  *              played to its end starts it again.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import AVFoundation
@@ -164,6 +164,7 @@ struct EmbeddedVideoMenuPlacement: ViewModifier {
     let state: () -> EmbeddedVideoMenuState
     let perform: (EmbeddedVideoCommand) -> Void
     @Environment(\.renderedBlockMenuContext) private var blockMenuContext
+    @Environment(\.transcribeRecording) private var transcribeRecording
     @State private var identifier = UUID()
     /// The shown player's rate, followed so the context menu, which SwiftUI makes with the view, is made again and
     /// offers Play once the video pauses or ends.
@@ -193,6 +194,10 @@ struct EmbeddedVideoMenuPlacement: ViewModifier {
                 .contextMenu {
                     let _ = playerRate
                     EmbeddedVideoMenuItems(state: state(), perform: perform)
+                    if let transcribeRecording {
+                        Divider()
+                        Button(TranscribeRecordingAction.title, systemImage: TranscribeRecordingAction.systemImage) { transcribeRecording.choose(video) }
+                    }
                 }
                 .task(id: player.map(ObjectIdentifier.init)) { await followRate(of: player) }
         }
@@ -209,7 +214,8 @@ struct EmbeddedVideoMenuPlacement: ViewModifier {
     private var blockMenuItems: () -> [RenderedBlockMenuItem] {
         let state = state
         let perform = perform
-        return { state().blockMenuItems(perform: perform) }
+        let transcription = transcribeRecording?.blockMenuItem(for: video)
+        return { state().blockMenuItems(perform: perform) + [transcription].compactMap(\.self) }
     }
 }
 

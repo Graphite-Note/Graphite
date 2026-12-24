@@ -57,6 +57,8 @@ final class TabDocument {
     /// The tab's base as the person left it (the view chosen, a column's sort), while another
     /// document is in front and its view is gone.
     let baseModelCache = EmbeddedBaseModelCache(capacity: 1)
+    /// The player of the recording or video the tab shows, which a link to a time in it moves (`followTimeLink`).
+    @ObservationIgnored let recordingPlayers = ReadingMediaPlayers()
     /// A notebook to create from the tab's note, asked for by the note's menus or the
     /// command palette; the note's pane shows the New Notebook sheet for it.
     var notebookInsertion: NotebookInsertionRequest?
@@ -222,6 +224,9 @@ extension WorkspaceModel {
     /// Whether files offer to open on the other side of a split: not on a phone, which never shows one (the file would
     /// go to a hidden second side).
     var offersOtherSide: Bool { SettingsDevice.current != .phone }
+
+    /// Beside what is open: on the other side of the split, and in a tab of its own on a phone.
+    var placementBeside: TabPlacement { offersOtherSide ? .otherGroup : .newTab }
 
     /// `openOnOtherSideTitle` where files offer the other side, nil on a phone.
     var otherSideTitleIfOffered: String? { offersOtherSide ? openOnOtherSideTitle : nil }
@@ -519,9 +524,12 @@ extension WorkspaceModel {
     /// Opens `path` in a tab, replacing what it showed, and returns whether it did.
     /// - Parameter reportsFailure: False to show a failure only in the tab, not in an alert.
     /// - Parameter editsOversizedNote: True for Edit Anyway: a note over the limit for editing loads into the editor.
+    /// - Parameter filling: For a tab filled behind the one in front, which it replaces there with the file, unless
+    ///   another tab was chosen meanwhile: what `DocumentsOnTheirWay.beginFilling` named the load.
     @discardableResult
     func load(_ path: VaultPath, into tabID: UUID, pdfPageIndex: Int?, recordsHistory: Bool, reportsFailure: Bool = true,
-              editsOversizedNote: Bool = false) async -> Bool {
+              editsOversizedNote: Bool = false, filling: UUID? = nil) async -> Bool {
+        defer { documentsOnTheirWay.fileArrived(inTab: tabID) }
         guard let store, let folderAccess else { return false }
         let document = document(for: tabID)
         // A page asked for, as by a link, is shown at its top; otherwise the PDF opens where
@@ -609,7 +617,7 @@ extension WorkspaceModel {
             document.oversizedNote = newOversizedNote
             // The editor of the note this tab showed before goes with its session.
             markdownEditorRetention.discardStaleEditors()
-            layout.show(path, inTab: tabID, recordsHistory: recordsHistory)
+            showLoaded(path, inTab: tabID, recordsHistory: recordsHistory, filling: filling)
             recentFiles.record(path)
             recordFileUse(path)
             if let currentVaultIdentifier { vaultLibrary.setLastOpenedDocument(path, inVault: currentVaultIdentifier) }
@@ -622,7 +630,9 @@ extension WorkspaceModel {
             if document.requestIdentifier == requestIdentifier {
                 document.loadFailure = LoadFailure(path: path, message: passwordRequired.localizedDescription, needsPassword: true,
                                                    requestedPageIndex: pdfPageIndex ?? document.loadFailure?.requestedPageIndex)
-                if layout.tab(withID: tabID)?.path != path { layout.show(path, inTab: tabID, recordsHistory: recordsHistory) }
+                if layout.tab(withID: tabID)?.path != path {
+                    showLoaded(path, inTab: tabID, recordsHistory: recordsHistory, filling: filling)
+                }
             }
             return false
         } catch where error.isCancellation {
@@ -633,6 +643,15 @@ extension WorkspaceModel {
             if reportsFailure { errorMessage.report(error) }
             return false
         }
+    }
+
+
+    /// Puts the file in its tab, and in one change of the layout the tab in front when it was filled behind another.
+    private func showLoaded(_ path: VaultPath, inTab tabID: UUID, recordsHistory: Bool, filling: UUID?) {
+        var newLayout = layout
+        newLayout.show(path, inTab: tabID, recordsHistory: recordsHistory)
+        if let filling, documentsOnTheirWay.comesToFront(filling: filling, insteadOf: newLayout.activeTab.id) { newLayout.focus(tabID: tabID) }
+        layout = newLayout
     }
 
     // MARK: Saving the layout
@@ -668,6 +687,7 @@ extension WorkspaceModel {
             restoredLayout.show(document, inTab: restoredLayout.activeTab.id, recordsHistory: true)
             layout = restoredLayout
         }
+        documentsOnTheirWay.waitForFile(ofRestoredTab: layout.activeTab.path == nil ? nil : layout.activeTab.id)
         layoutVaultIdentifier = currentVaultIdentifier
         saveTabLayout()
     }

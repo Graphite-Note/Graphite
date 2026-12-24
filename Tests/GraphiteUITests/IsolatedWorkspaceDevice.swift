@@ -33,6 +33,9 @@ struct IsolatedWorkspaceDevice {
     let calendarStore: FakeCalendarStore
     /// The calendar Calendar Copy writes, in memory: no workspace made here writes the calendars of the machine.
     let calendarCopyStore: FakeCalendarCopyStore
+    /// The speech recognition of Recording Transcripts, which answers with made-up words: no workspace made here runs the
+    /// machine's or asks for a speech model.
+    let recordingTranscriber = FakeRecordingTranscriber()
     /// The photo library, in memory: no workspace made here asks for access to the machine's photo library or adds to it.
     /// Nil on the Mac, as in the app, whose menus then have no save to Photos. A test that needs a library there, or
     /// another answer, sets its own before making a workspace.
@@ -71,7 +74,8 @@ struct IsolatedWorkspaceDevice {
     /// is stored now.
     func makeServices() -> ProcessServices {
         ProcessServices(defaults: defaults, applicationFolders: applicationFolders, minimumSpacingOfSpacedScans: minimumSpacingOfSpacedScans,
-                        calendarStore: calendarStore, calendarCopyStore: calendarCopyStore, photoLibrary: photoLibrary)
+                        calendarStore: calendarStore, calendarCopyStore: calendarCopyStore, photoLibrary: photoLibrary,
+                        recordingTranscriber: recordingTranscriber)
     }
 
     /// A workspace on this device whose delays run on `clock`.

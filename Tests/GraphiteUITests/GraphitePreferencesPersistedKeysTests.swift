@@ -371,8 +371,9 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
             "postgreSQLMirror",
             "pagePreview",
             "slides", "pageLook",
-            "notionImport",
             "mathSnippets",
+            "recordingTranscripts",
+            "notionImport",
         ])
     }
 

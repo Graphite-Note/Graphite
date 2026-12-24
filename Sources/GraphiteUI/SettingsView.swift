@@ -72,7 +72,7 @@ struct SettingsView: View {
 
     /// Plugins that have options of their own, like Obsidian's plugin tabs.
     private static let configurablePlugins: [CorePlugin] = [.colors, .drawings, .audioRecorder, .templates, .dailyNotes, .properties,
-                                                            .calendar, .calendarCopy, .fileRecovery, .postgreSQLMirror, .mathSnippets]
+                                                            .calendar, .calendarCopy, .fileRecovery, .postgreSQLMirror, .mathSnippets, .recordingTranscripts]
 
     /// The plugin pages the sidebar's Core Plugins section lists: those of the plugins that
     /// are on, as in Obsidian.
@@ -269,6 +269,9 @@ struct SettingsView: View {
         case .plugin(.postgreSQLMirror):
             PostgreSQLMirrorSettingsPage(mirror: workspace.postgreSQLMirror, preferences: workspace.preferences, copyNow: workspace.copyToPostgreSQLMirrorNow)
         case .plugin(.mathSnippets): MathSnippetSettingsPage(library: workspace.mathSnippets)
+        case .plugin(.recordingTranscripts):
+            RecordingTranscriptsSettingsPage(preferences: workspace.processServices.recordingTranscriptPreferences,
+                                             transcriber: workspace.processServices.recordingTranscriber)
         case .plugin: CorePluginsSettingsPage(workspace: workspace, preferences: workspace.preferences)
         }
     }

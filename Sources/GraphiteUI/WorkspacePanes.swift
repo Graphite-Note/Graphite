@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.67
- * Date: 23/12/2026
+ * Version: 0.68
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -44,6 +44,10 @@ struct WorkspacePanes: View {
     /// the window's toolbar spans this area, whichever side is focused. Kept as its band
     /// (`DocumentToolbarLayout.widthBand`), which changes only where a rule's answer does.
     @State private var detailWidth: CGFloat?
+    #if canImport(UIKit)
+    /// Whether the panes were on screen already: a side that comes then was opened, and fades in.
+    @State private var hasShownPanes = false
+    #endif
 
     private var showsBothGroups: Bool { workspace.layout.isSplit && horizontalSizeClass != .compact }
 
@@ -93,6 +97,9 @@ struct WorkspacePanes: View {
         .onGeometryChange(for: CGFloat.self) { geometry in
             direction == .sideBySide ? geometry.size.width : geometry.size.height
         } action: { length in splitLength.points = length }
+        #if canImport(UIKit)
+        .onAppear { hasShownPanes = true }
+        #endif
         // On a partly folded display the divider sits on the fold, as a split view's
         // columns do, so neither side's document runs across it.
         .onGeometryChange(for: Double?.self) { geometry in
@@ -110,7 +117,8 @@ struct WorkspacePanes: View {
         } endDrag: { velocity in
             releaseDivider(velocity: velocity, availableLength: splitLength.shared, groups: groups)
         } setFraction: { fraction in
-            workspace.layout.splitFraction = fraction
+            // A double tap centres the divider: on the iPad it travels there, as it does when a finger lets go of it.
+            withAnimation(GraphiteMotion.commandAnimation(for: .thrown)) { workspace.layout.splitFraction = fraction }
         }
     }
 
@@ -153,6 +161,9 @@ struct WorkspacePanes: View {
                      create: create, showQuickSwitcher: showQuickSwitcher, showsTabBar: showsTabBar)
             .id(group.id)
             #if canImport(UIKit)
+            // The side that opens fades in; the one that stays takes its new width at once, so its text is laid out once
+            // and not for every frame of a slide. A side that closes is gone at once.
+            .modifier(OpeningSideFade(fadesIn: hasShownPanes))
             // Only the touch observer reads the frames, and only on the iPad: the Mac kept a frame that changed at every
             // frame of a sidebar's slide, and each change updated the panes.
             .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .global) } action: { frame in groupFrames[group.id] = frame }
@@ -160,6 +171,25 @@ struct WorkspacePanes: View {
             #endif
     }
 }
+
+#if canImport(UIKit)
+/// Fades a side of the split in as it opens. A transition did not: the split changes without an animation, which would slide
+/// the side that stays, and SwiftUI then showed the new side at once, also with an animation of the transition's own (seen in
+/// the simulator, 2026-12-24).
+private struct OpeningSideFade: ViewModifier {
+    let fadesIn: Bool
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isShown || !fadesIn ? 1 : 0)
+            .onAppear {
+                guard fadesIn else { return isShown = true }
+                withAnimation(GraphiteMotion.animation(for: .surface)) { isShown = true }
+            }
+    }
+}
+#endif
 
 /// The length of the documents area along its split, in points.
 @MainActor
@@ -658,7 +688,9 @@ struct TabDocumentView: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { if document.isOpening && !isLoadingFirstFile { DelayedProgressView() } }
-            .overlay { TabLoadingCover(isLoading: isLoadingFirstFile) }
+            .overlay { TabLoadingCover(isLoading: isLoadingFirstFile, earlierWait: restoringWait) }
+            // A file that opens in a new tab comes to the front once it is there; a slow one shows here that it is on its way.
+            .overlay { if isFocused && workspace.documentsOnTheirWay.tabFilledBehindTheFront != nil { DelayedProgressView() } }
             .task(id: TabLoadKey(tabID: tab.id, path: tab.path)) {
                 // A file opened in a tab that showed a plugin's view replaces the view, which closes.
                 if tab.path != nil, let pluginViewIdentifier = document.pluginViewIdentifier {
@@ -669,6 +701,11 @@ struct TabDocumentView: View {
                 await workspace.loadDocumentIfNeeded(for: tab.id)
                 workspace.giveKeyboardAfterLoading(tabID: tab.id)
             }
+    }
+
+    /// The wait that began while the vault opened, for the tab it opens on.
+    private var restoringWait: DocumentsOnTheirWay? {
+        workspace.documentsOnTheirWay.tabBeingRestored == tab.id ? workspace.documentsOnTheirWay : nil
     }
 
     /// Whether the tab waits for its file with nothing of it, or of the one before, to show.
@@ -728,7 +765,7 @@ struct TabDocumentView: View {
                          showsLinksInspector: $showsLinksInspector)
         } else if let session = document.pdfSession {
             PDFPane(session: session, viewer: document.pdfViewer, isFocused: isFocused, focus: { workspace.activateTab(tab.id) },
-                    linkActions: pdfLinkActions(for: path)) { location in
+                    linkActions: pdfLinkActions(for: path), isRecording: workspace.isRecordingInAnyWindow) { location in
                 Task { await workspace.resolvePDFConflict(opening: location, inTab: tab.id) }
             }
             .environment(\.pdfSignatureStore, workspace.processServices.pdfSignatures)
@@ -756,17 +793,7 @@ struct TabDocumentView: View {
                     .environment(\.propertySuggestionLookup, workspace.propertySuggestionLookup).environment(\.baseNoteServices, workspace.baseNoteServices)
                 }
             case .media:
-                // One player per file: its playback, size and duration are not carried over
-                // when the tab opens another recording or video.
-                Group {
-                    if DocumentKind.audioFileExtensions.contains(path.fileExtension) {
-                        EmbeddedAudioPlayer(location: location, name: path.name)
-                    } else {
-                        EmbeddedMediaPlayer(location: location)
-                    }
-                }
-                .id(path)
-                .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+                RecordingTabView(path: path, location: location, players: document.recordingPlayers)
             case .image, .pdf:
                 // A PDF reaches here only when it is a Graphite drawing (see WorkspaceModel.load).
                 // Drawn again when its own file changes, or a file that cannot be told by name (HUNT-426).
@@ -779,6 +806,30 @@ struct TabDocumentView: View {
                 FilePreviewPane(location: location)
             }
         }
+    }
+}
+
+/// A recording or a video in a tab of its own.
+private struct RecordingTabView: View {
+    let path: VaultPath
+    let location: URL
+    /// The tab's player, which a link to a time in the recording may have made and moved before this view shows it.
+    let players: ReadingMediaPlayers
+
+    var body: some View {
+        // One player per file: its playback, size and duration are not carried over
+        // when the tab opens another recording or video.
+        Group {
+            if DocumentKind.audioFileExtensions.contains(path.fileExtension) {
+                EmbeddedAudioPlayer(location: location, name: path.name)
+            } else {
+                EmbeddedMediaPlayer(location: location)
+            }
+        }
+        .environment(\.readingMediaPlayers, players)
+        .onDisappear { players.release(location) }
+        .id(path)
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -813,7 +864,12 @@ extension TabDocumentView {
             addImageToNote: note.map { note in
                 { pngData, name in Task { await workspace.addLassoPicture(pngData, named: name, to: note) } }
             },
-            sectionLinks: sectionLinkActions(besidePDF: pdf))
+            sectionLinks: sectionLinkActions(besidePDF: pdf),
+            newLinkedNote: document.pdfSession.map { session in
+                { pageIndex in Task { await workspace.createLinkedNote(for: pdf, pageIndex: pageIndex, in: session) } }
+            },
+            markNotes: PDFMarkNoteActions(indexVersion: { workspace.indexVersion }, linksToMarks: { await workspace.linksToPlaces(in: pdf) },
+                                          open: { link in Task { await workspace.open(link.note, at: link.match, placement: workspace.placementBeside) } }))
     }
 
     /// Keeps the PDF's pictures of notes' sections up to date (`PDFSectionPictureRefresh`).
@@ -951,79 +1007,20 @@ private struct EmptyTabView: View {
     }
 }
 
-#if canImport(UIKit)
-/// Reports where touches begin anywhere in the window, without taking part in gesture
-/// recognition: the recognizer fails at once and never delays or cancels a touch.
-struct WindowTouchObserver: UIViewRepresentable {
-    let touchBegan: (CGPoint) -> Void
-
-    func makeUIView(context: Context) -> ObserverAnchorView {
-        let view = ObserverAnchorView()
-        view.isUserInteractionEnabled = false
-        view.touchBegan = touchBegan
-        return view
-    }
-
-    func updateUIView(_ view: ObserverAnchorView, context: Context) {
-        view.touchBegan = touchBegan
-    }
-
-    static func dismantleUIView(_ view: ObserverAnchorView, coordinator: ()) {
-        view.removeRecognizer()
-    }
-
-    final class ObserverAnchorView: UIView {
-        var touchBegan: ((CGPoint) -> Void)? {
-            didSet { recognizer.touchBegan = touchBegan }
-        }
-        private let recognizer = PassiveTouchRecognizer()
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            recognizer.view?.removeGestureRecognizer(recognizer)
-            window?.addGestureRecognizer(recognizer)
-        }
-
-        func removeRecognizer() {
-            recognizer.view?.removeGestureRecognizer(recognizer)
-        }
-    }
-
-    final class PassiveTouchRecognizer: UIGestureRecognizer {
-        var touchBegan: ((CGPoint) -> Void)?
-
-        override init(target: Any? = nil, action: Selector? = nil) {
-            super.init(target: target, action: action)
-            cancelsTouchesInView = false
-            delaysTouchesBegan = false
-            delaysTouchesEnded = false
-        }
-
-        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-            defer { state = .failed }
-            // Only touches on the window's own content: a sheet, a menu, or a popover in
-            // front of the panes does not focus the side beneath it.
-            guard let touch = touches.first, let window = view as? UIWindow, let rootViewController = window.rootViewController,
-                  rootViewController.presentedViewController == nil,
-                  let touchedView = touch.view, touchedView.isDescendant(of: rootViewController.view) else { return }
-            touchBegan?(touch.location(in: window))
-        }
-
-        override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-        override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-    }
-}
-#endif
-
-/// Appears only when opening takes long enough to notice, avoiding a flash.
+/// Fades in only when opening takes long enough to notice, avoiding a flash.
 struct DelayedProgressView: View {
+    /// The wait this view begins and shares with what stands in after it, as at a launch; nil for one of its own.
+    var sharedWait: DocumentsOnTheirWay? = nil
     @State private var isVisible = false
     var body: some View {
         ProgressView().controlSize(.large)
             .opacity(isVisible ? 1 : 0)
             .task {
-                do { try await Task.sleep(for: .milliseconds(300)) } catch { return } // the view went away first
-                isVisible = true
+                sharedWait?.beginWait()
+                let delay = sharedWait?.remainingDelay ?? .seconds(DelayedAppearance.delaySeconds)
+                do { try await Task.sleep(for: delay) } catch { return } // the view went away first
+                // Opacity alone, so Reduce Motion keeps it. A wheel that goes on for the one before it does not fade in again.
+                withAnimation(delay > .zero ? GraphiteMotion.spring(for: .control) : nil) { isVisible = true }
             }
     }
 }

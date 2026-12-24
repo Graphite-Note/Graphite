@@ -5,8 +5,8 @@
  * Description: Links to a page of a PDF or a place on it, and quotes from a PDF, as Obsidian writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -24,21 +24,26 @@ public enum PDFCitation {
     ///   - displayName: The PDF's name without extension, shown in the link.
     ///   - pageNumber: One-based.
     public static func pageLink(linkTarget: String, displayName: String, pageNumber: Int, usesWikilinks: Bool) -> String {
-        link(linkTarget: linkTarget, fragment: "page=\(pageNumber)", label: "\(displayName), p.\(pageNumber)", usesWikilinks: usesWikilinks)
+        FileFragmentLink.text(linkTarget: linkTarget, fragment: "page=\(pageNumber)", label: "\(displayName), p.\(pageNumber)", usesWikilinks: usesWikilinks)
+    }
+
+    /// The name of a note made for a page of a PDF, as a link to the page reads ("Paper, p.3"): without the characters a
+    /// note's name cannot have, and cut where the file system would not store it.
+    public static func pageNoteName(displayName: String, pageNumber: Int) -> String {
+        let suffix = ", p.\(pageNumber)"
+        let replacements: [Character: Character] = ["[": "(", "]": ")", "|": " ", "^": " ", "#": " "]
+        var name = String(displayName.map { character in replacements[character] ?? character })
+            .split(separator: " ").joined(separator: " ")
+        let maximumNameBytes = FileNameRules.maximumFileNameBytes - FileNameRules.reservedSuffixBytes - suffix.utf8.count
+        while name.utf8.count > maximumNameBytes { name.removeLast() }
+        return (name.isEmpty ? "PDF" : name) + suffix
     }
 
     /// The link text a note gets for a place on a page, showing the text there, or the file
     /// and page without any (a mark on a scanned page, or the link under a quote).
     public static func placeLink(linkTarget: String, displayName: String, place: PDFLinkPlace, quotedText: String?, usesWikilinks: Bool) -> String {
         let label = quotedText.flatMap(label(quoting:)) ?? "\(displayName), p.\(place.pageNumber)"
-        return link(linkTarget: linkTarget, fragment: place.fragment, label: label, usesWikilinks: usesWikilinks)
-    }
-
-    private static func link(linkTarget: String, fragment: String, label: String, usesWikilinks: Bool) -> String {
-        if usesWikilinks, LinkRewriter.canBeWrittenInWikilink(linkTarget) { return "[[\(linkTarget)#\(fragment)|\(label)]]" }
-        let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")
-        let destination = linkTarget.addingPercentEncoding(withAllowedCharacters: unreserved) ?? linkTarget
-        return "[\(escapedLabel(label))](\(destination)#\(fragment))"
+        return FileFragmentLink.text(linkTarget: linkTarget, fragment: place.fragment, label: label, usesWikilinks: usesWikilinks)
     }
 
     /// A passage as a link shows it: one line, cut at a word, without the characters that
@@ -93,9 +98,5 @@ public enum PDFCitation {
         return paragraphs.map { paragraph in
             paragraph.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
         }
-    }
-
-    private static func escapedLabel(_ label: String) -> String {
-        label.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
     }
 }
