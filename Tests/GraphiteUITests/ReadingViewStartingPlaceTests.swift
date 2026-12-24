@@ -5,7 +5,7 @@
  * Description: The reading view of a long note starts at the line the editor was at when the note switched to reading.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 24/12/2026
  */
 
@@ -106,6 +106,61 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         }
     }
 
+    @Observable
+    final class Jumps {
+        var request: HeadingScrollRequest?
+    }
+
+    private struct JumpingPreview: View {
+        @Bindable var jumps: Jumps
+        @State private var handledToken: UUID?
+        let source: String
+        let path: VaultPath
+        let root: URL
+        let index: VaultIndex
+        let position: ReadingPosition
+
+        var body: some View {
+            MarkdownPreview(source: source, path: path, root: root, index: index, configuration: ReadingConfiguration(),
+                            headingScrollRequest: $jumps.request, handledScrollToken: $handledToken, navigate: { _, _ in },
+                            openPDF: { _, _ in }, updateProperties: nil, savedPosition: position)
+        }
+    }
+
+    /// A jump from far off begins close to the heading (`ReadingJumpApproach`); down the note, up it and to a heading near
+    /// by, it ends with the heading at the top and stays there.
+    func testAJumpDownAndUpALongNoteEndsAtTheHeading() async throws {
+        let vault = try TemporaryVault.make(prefix: "ReadingJump", for: self).root
+        let note = (0..<120).map { section in
+            "## Section \(section)\n\nNotes for section \(section). This paragraph gives the reading view enough text to scroll over.\n\n"
+        }.joined()
+        let jumps = Jumps(), position = ReadingPosition()
+        let preview = JumpingPreview(jumps: jumps, source: note, path: try VaultPath("Note.md"), root: vault,
+                                     index: try VaultIndex(databaseURL: vault.appendingPathComponent("index.sqlite")), position: position)
+        let hosting = NSHostingView(rootView: preview.frame(width: Self.windowSize.width, height: Self.windowSize.height))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.windowSize), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        windows.append(window)
+        window.contentView = hosting
+        window.showInvisibly()
+        try await waitUntil("the note is laid out") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return position.hasLaidOutBlocks
+        }
+        for section in [90, 10, 12] {
+            let location = (note as NSString).range(of: "## Section \(section)\n").location
+            jumps.request = HeadingScrollRequest(anchor: NotePreviewDocument.anchor(forHeading: "Section \(section)"))
+            var arrivedAt: ContinuousClock.Instant?
+            try await waitUntil("section \(section) came to the top and stayed for a second", timeoutSeconds: 30 * SharedRunner.waitScale) {
+                window.contentView?.layoutSubtreeIfNeeded()
+                guard position.topLocation() == location else { arrivedAt = nil; return false }
+                let arrival = arrivedAt ?? .now
+                arrivedAt = arrival
+                return arrival.duration(to: .now) >= .seconds(1)
+            }
+        }
+    }
+
     /// After the jump to the starting row, 26,073 points down the long note, the scroll view reported again with its old
     /// offset of 0 in the same layout as the content's new top: the place was read as the note's top, and the editor
     /// went back to the first line (this test's long note failed so in the full suite). Each step is one turn of the
@@ -147,6 +202,40 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         underBar.recordContentTop(100)
         XCTAssertEqual(underBar.visibleTop, 100)
         XCTAssertEqual(underBar.shownVerticalOffset, 0)
+    }
+
+    /// A jump to a heading scrolled over the whole way there, and built every row it passed. From far off it begins a
+    /// screen away, on the side the view comes from; near by it scrolls from where the view is.
+    func testAJumpFromFarOffBeginsNearTheHeading() {
+        let position = ReadingPosition()
+        XCTAssertNil(position.approach(toBlock: "last"), "Nothing is laid out yet")
+        position.blockLocations = ["first", "second", "middle", "last"].enumerated().map { index, identifier in
+            ReadingBlockLocation(blockIdentifier: identifier, noteOffset: index * 1_000, lineNoteOffsets: [])
+        }
+        position.visibleHeight = 800
+        position.record(CGRect(x: 0, y: 0, width: 300, height: 40), ofBlock: "first")
+        position.record(CGRect(x: 0, y: 1_200, width: 300, height: 40), ofBlock: "second")
+        XCTAssertNil(position.approach(toBlock: "second"), "A screen and a half away")
+        XCTAssertEqual(position.approach(toBlock: "last"), .fromAbove)
+        XCTAssertNil(position.approach(toBlock: "of another note"))
+
+        position.record(CGRect(x: 0, y: 5_000, width: 300, height: 40), ofBlock: "last")
+        XCTAssertEqual(position.approach(toBlock: "last"), .fromAbove, "Laid out, but six screens down")
+
+        // The stack let the second row go without a word, and scrolled on: its frame is from where the view was.
+        for step in 1...4 {
+            position.record(CGRect(x: 0, y: -CGFloat(step) * 3_000, width: 300, height: 40), ofBlock: "first")
+            position.record(CGRect(x: 0, y: 5_000 - CGFloat(step) * 1_000, width: 300, height: 40), ofBlock: "last")
+        }
+        XCTAssertNotNil(position.approach(toBlock: "second"))
+
+        // Down the note, with the first rows let go.
+        position.forget("first")
+        position.forget("second")
+        position.verticalOffset = 9_000
+        position.record(CGRect(x: 0, y: 0, width: 300, height: 700), ofBlock: "last")
+        XCTAssertEqual(position.approach(toBlock: "first"), .fromBelow)
+        XCTAssertEqual(position.approach(toBlock: "middle"), .fromBelow)
     }
 
     /// A nested list of one item is as tall as its item's text, and its baseline is the bullet's. Which of the two told

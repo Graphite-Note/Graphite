@@ -24,6 +24,8 @@ How to read the figures:
 | Scrolling a long note in the reading view, iPhone and iPad | 6.1 to 7.8 ms | 2.1 to 2.7 ms |
 | Scrolling text with links, tags and code, iPhone and iPad ([section 9](Snappiness-iPhone-and-iPad-todo.md)) | 13.8 to 19.7 ms | 3.4 to 4.4 ms |
 | Scrolling a note full of formulas, iPhone and iPad ([section 10](Snappiness-iPhone-and-iPad-todo.md)) | 9.4 to 15.6 ms | 3.0 to 5.7 ms |
+| A jump to a heading far off in the reading view, longest stop, iPhone ([section 11](Snappiness-iPhone-and-iPad-todo.md)) | 333 and 367 ms | 83 and 117 ms |
+| The same, iPad | 300 and 317 ms | 116 and 133 ms |
 | First letter in the Files filter over 30,000 files, longest wait, iPhone ([section 7](Snappiness-iPhone-and-iPad-todo.md)) | 1,522 ms | 200 ms |
 | The same, iPad | 1,801 ms | 304 ms |
 | Zooming a canvas of 60 text cards, longest stop, iPhone ([section 8](Snappiness-iPhone-and-iPad-todo.md)) | 267 and 283 ms | 50 and 50 ms |

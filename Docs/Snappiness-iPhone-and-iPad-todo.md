@@ -242,6 +242,8 @@ SwiftUI makes the views of a closed sidebar too and keeps updating them. So each
 
 While 60 letters were typed into the long lecture, the closed panel was updated and its reading started 60 times before, and never now. Two pairs of runs in turns: on the iPad in Live Preview a frame's main thread (95th percentile) took 16.5 and 16.2 ms before, 15.8 and 13.5 ms now, with 22 and 14 of 240 frames late before and 29 and 2 now; on the iPhone 12.2 and 11.9 ms before, 11.5 and 11.3 ms now. The iPad's frames differ more from run to run than between the two ways.
 
+On the Mac (2026-12-24, in turns, load 5 to 38, medians before and now): the sidebar's first opening in a window takes 18 % more instructions, 4,272 and 5,061 million, as its panels are made then; opened again its longest step is 29 and 15.5 ms, closed 28 and 19. A letter and the pause after it take 462 and 330 million instructions with the sidebar never opened, 548 and 350 once it is closed again, and the same while it is open.
+
 ## 7. The Files panel's filter: a letter no longer makes every row
 
 Issue: [#538](https://github.com/Graphite-Note/Graphite/issues/538)
@@ -335,6 +337,23 @@ Two rounds of two runs each way in turns in one build (2026-12-24, load 18 to 26
 
 At the simulator's 60 frames a second few frames came late either way (0 to 6 of 300 before, 0 to 4 after). On canvases, whose cards had one formula each, no clear difference.
 
+## 11. A jump to a heading in Reading begins close to it
+
+Issue: [#555](https://github.com/Graphite-Note/Graphite/issues/555)
+
+A jump scrolled over the whole way to the heading on its spring, and built every row it passed. In a long note that is one frame of 350 ms, after which the scroll was nearly over: it was seen as a stop and a leap.
+
+- [x] From more than two screens away, show the place a screen before the heading first and scroll the rest, on the side the view comes from. Near jumps, jumps that open a note and Reduce Motion stay as they are. On the Mac too.
+  Done 2026-12-24: `ReadingPosition.approach(toBlock:)` and `ReadingJumpApproach`. Tests: `ReadingHeadingJumpHostedTests` (iPhone and iPad simulators: the sections seen in each frame of a jump down and up, a note of pictures, diagrams, formulas and tables, a second jump during the first, the note opened again where it was left) and `ReadingViewStartingPlaceTests.testAJumpDownAndUpALongNoteEndsAtTheHeading` and `testAJumpFromFarOffBeginsNearTheHeading` (Mac). Not timed on the Mac.
+
+Fifteen far jumps in the long lecture a run, two runs each way in turns in one build (2026-12-24, load 88 to 313), medians in milliseconds:
+
+| Far jump | iPhone | iPad |
+| --- | --- | --- |
+| Longest frame | 333 and 367; now 83 and 117 | 300 and 317; now 116 and 133 |
+| Until it settled | 567 and 600; now 317 and 367 | 550 and 583; now 316 and 350 |
+| Main thread | 452 and 490; now 157 and 221 | 430 and 460; now 180 and 216 |
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -357,3 +376,7 @@ At the simulator's 60 frames a second few frames came late either way (0 to 6 of
 - 2026-12-24, not built: changing the width of the iPad's window. The first small step takes 33 to 50 ms, and a step of 200 points 200 to 350 ms, nearly all of it the system's own bars and columns.
 - 2026-12-24, not built: the first letters typed after a large vault opens. The letters themselves take 5 to 18 ms; the wait is for the keyboard's first appearance (130 to 400 ms, and about a second the first time after a start), all of it in the system's making of the keyboard.
 - 2026-12-24, notes full of formulas: every attachment a view as before, placed from the text's kept layout. A frame of a scroll cost about a quarter less on the iPhone (10.1 to 13.2 ms before, 6.7 to 12.4 after) and nothing clear on the iPad, and a change of width took up to a third longer. Section 10 went to the cost itself, the views.
+- 2026-12-24, opening Settings on the iPad: the page beside the list built from a task as it appears, and the General page without its three sheets (tour, What's New, Guide). Neither made it shorter: the longest frame is 332 ms as it is, 433 and 448 with them (medians of six openings in turns, load 35 to 60, ranges overlap). With no page at all it is 267, with a short list 298, with neither 200, and a sheet of two plain rows takes 100. The first opening after a launch takes 514 to 629 ms. Most of it is the system's layout of the sheet and the split view.
+- 2026-12-24, not built: the quick switcher's first opening on the iPad (230 ms for its longest frame, 33 to 50 later). Nearly half of the work that shows it is the system making the keyboard. Showing the palette before the keyboard would lose the first letters typed.
+- 2026-12-24, scrolling the reading view: a long stretch of text made over several frames instead of one. Every step cost about as much as the whole stretch, since the row is laid out again each time: 29 and 30 of 300 frames came late on the iPhone before and 27 and 33 after, 35 and 38 and then 39 and 44 on the iPad.
+- 2026-12-24, not built: the text of the reading view parsed away from the main thread. Parsing is about 6 % of what a new stretch costs (0.85 of 15 ms). What is left of a late frame is SwiftUI's making and layout of the new paragraphs, 17 ms of work scrolling down and 24 up. The late frames in which no text is made mostly wait: 10 ms of work, most of it drawing the text made before.
