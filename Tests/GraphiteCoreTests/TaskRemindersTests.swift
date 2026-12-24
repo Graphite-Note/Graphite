@@ -32,6 +32,11 @@ final class TaskRemindersTests: XCTestCase {
         XCTAssertNil(done.dueDay)
         XCTAssertNil(done.blockIdentifier)
         XCTAssertEqual(MarkdownTaskLine(line: "* [ ] Call 📆 2026-11-13")?.dueDay, CalendarDay(year: 2026, month: 11, day: 13))
+        XCTAssertEqual(MarkdownTaskLine(line: "- [ ] Water the plants 🔁 every week on Friday 📅 2026-11-13")?.description, "Water the plants",
+                       "The rule is no part of a reminder's title.")
+        XCTAssertEqual(MarkdownTaskLine(line: "- [ ] Plan 🆔 abc1 ⛔ def2, ghi3 🔁 Every week 📅 2026-11-13")?.description, "Plan")
+        XCTAssertEqual(MarkdownTaskLine(line: "- [ ] 🔁 every day Water the plants")?.description, "🔁 every day Water the plants",
+                       "Words that are no rule are the task's.")
         for line in ["- Plain item", "Text [ ] not a task", "- [] Missing status", "- [ ]NoSpace"] {
             XCTAssertNil(MarkdownTaskLine(line: line), line)
         }

@@ -6,8 +6,8 @@
  *              and the chosen day's events once the person lets Graphite read their calendars.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -78,9 +78,21 @@ final class CalendarPanelModel {
     }
 
     /// Keeps `today` right while the panel shows, past midnight too: nothing else draws a window left open overnight again.
-    func followToday(reading currentDay: @MainActor () -> CalendarDay) async {
-        today = currentDay()
-        for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) { today = currentDay() }
+    func followToday(actions: CalendarPanelActions, reading currentDay: @MainActor () -> CalendarDay) async {
+        await moveToday(to: currentDay(), actions: actions)
+        for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) { await moveToday(to: currentDay(), actions: actions) }
+    }
+
+    /// Today became `day`. While today was the chosen day, the new today is chosen: yesterday's events stayed under
+    /// yesterday's name in the morning (HUNT-1234). A day the person chose stays, and so does a month they turned to.
+    private func moveToday(to day: CalendarDay, actions: CalendarPanelActions) async {
+        guard day != today else { return }
+        let previousDay = today
+        today = day
+        guard selectedDay == previousDay else { return }
+        selectedDay = day
+        if shownMonth == CalendarMonth(containing: previousDay) { shownMonth = CalendarMonth(containing: day) }
+        await loadEvents(actions: actions)
     }
 
     /// Reads the chosen day's events again after the Mac or the iPad came to another time zone, for as long as the panel
