@@ -11,6 +11,7 @@
  */
 
 import XCTest
+import Textual
 @testable import GraphiteUI
 
 final class NoteOutlineSectionTests: XCTestCase {
@@ -49,6 +50,14 @@ final class NoteOutlineSectionTests: XCTestCase {
         let rows = NoteLinksInspector.visibleOutlineHeadings(of: outline, collapsed: [try key("Part A")])
         XCTAssertEqual(rows.last?.heading.text, "Part A")
         XCTAssertEqual(rows.last?.heading.occurrence, 1)
+    }
+
+    /// Only a heading's formulas are drawn: the rest is text, a number at its start too, which Markdown reads as a list.
+    @MainActor func testAHeadingsFormulasAreDrawnAndTheRestIsAsWritten() throws {
+        let heading = try OutlineHeadingParser().attributedString(for: #"1. Nombres ($\mathbb{N}$) *a* $5"#)
+        XCTAssertEqual(heading.runs.compactMap { run in run.textual.attachment?.description }, [#"$\mathbb{N}$"#])
+        XCTAssertTrue(String(heading.characters).hasPrefix("1. Nombres ("))
+        XCTAssertTrue(String(heading.characters).hasSuffix(") *a* $5"))
     }
 
     /// A heading without nested headings in the set folds nothing.

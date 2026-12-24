@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-24.
 
+## Formulas in links to headings and in the Outline: 2026-12-24
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 53 ([#554](https://github.com/Graphite-Note/Graphite/issues/554)).
+
+- **Built:** a link to a heading, `[[#Integers ($\mathbb{Z}$)]]`, draws the heading's formulas in Reading, in Live Preview and in its drawn blocks (`HeadingLinkFormulas`), and so does the Outline. A note's name and an alias stay as written.
+- **Automated tests, passing on macOS:** the core tests and 140 UI test classes about reading, links, styles and Live Preview, among them the four of HUNT-1901.
+- **Seen:** in the iPad simulator (iOS 27.2), a table of contents in both views and in a callout, taps on its formulas, and the Outline.
+- **Not established:** the look on the Mac and on an iPhone.
+
 ## Highlighting and formatting selected text in the reading view: 2026-12-24
 
 [Reading-view-formatting-todo.md](Reading-view-formatting-todo.md) section 1 ([#548](https://github.com/Graphite-Note/Graphite/issues/548)).

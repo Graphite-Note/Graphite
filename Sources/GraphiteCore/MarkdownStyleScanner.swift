@@ -645,6 +645,9 @@ public enum MarkdownStyleScanner {
                 add(NSRange(location: match.range.location, length: openingLength), .concealableMarker, in: match.range)
                 add(contentRange, isEmbed ? .embed : .link, in: match.range)
             }
+            // A heading's formulas are drawn over the link's own spans, and show their source with the whole link.
+            let formulaRanges = isEmbed || !characters.contains("$") ? [] : HeadingLinkFormulas.ranges(inLinkContent: contentRange, of: line)
+            for formulaRange in formulaRanges { add(formulaRange, .math, in: match.range) }
             add(NSRange(location: NSMaxRange(match.range) - 2, length: 2), .concealableMarker, in: match.range)
             claimedRanges.insert(match.range)
         }

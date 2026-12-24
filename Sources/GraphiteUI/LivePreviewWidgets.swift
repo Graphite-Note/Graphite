@@ -640,7 +640,7 @@ enum LivePreviewText {
             if alias != nil, target.hasSuffix("\\") { target.removeLast() }
             // Labelled, escaped and percent-encoded as in reading view, so a backslash at the
             // end of the label or an unbalanced parenthesis in the target keeps the link whole.
-            let label = ReadingViewBuilder.escapedLabel(ReadingViewBuilder.displayText(target: target, alias: alias))
+            let label = ReadingViewBuilder.wikilinkLabel(target: target, alias: alias)
             output.replaceCharacters(in: match.range, with: "[\(label)](\(GraphiteOpenLink.markdownDestination(target: target)))")
         }
         // Links to a path or heading of the note are followed as in the reading view; an embed or

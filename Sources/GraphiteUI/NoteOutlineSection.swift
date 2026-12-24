@@ -123,10 +123,12 @@ struct NoteOutlineSection<HeadingMenu: View>: View {
             }
             InspectorPlainRow(action: { jumpToHeading(heading) }) {
                 // Headings read as text, as in Obsidian's outline, not as tinted links, and a coloured heading without its tags.
-                Text(HTMLColorSpans.textWithoutTags(heading.text)).lineLimit(2)
+                OutlineHeadingText(text: HTMLColorSpans.textWithoutTags(heading.text)).lineLimit(2)
                     .interfaceFont(.callout, weight: heading.level == 1 ? .semibold : nil)
                     .foregroundStyle(heading.level <= 2 ? .primary : .secondary)
             }
+            // A drawn formula has no words: VoiceOver reads its source, as before it was drawn.
+            .accessibilityLabel(HTMLColorSpans.textWithoutTags(heading.text))
             .contextMenu { headingMenu(heading) }
         }
         .padding(.leading, CGFloat(heading.level - 1) * Self.indentWidth)
