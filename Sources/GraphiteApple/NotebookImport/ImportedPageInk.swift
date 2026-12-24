@@ -19,14 +19,22 @@ enum ImportedPageInk {
     /// How far apart the strokes of a page are dated, as strokes drawn by hand are: strokes of one date are one placed
     /// signature to the Mac's Sign tool, which took a page's whole imported handwriting for one.
     static let secondsBetweenStrokes: TimeInterval = 0.01
+    /// How far apart strokes are dated that a recording gives one time, as the pieces of a stroke cut at the page's edge: apart
+    /// for the same reason, and by less than a moment of the recording.
+    static let secondsBetweenStrokesOfOneTime: TimeInterval = 0.000_01
 
     static func apply(_ strokes: [ImportedStroke], toPageAt pageIndex: Int, of document: PDFDocument, pageSize: CGSize,
-                      strokeCreationDate: Date) throws {
+                      strokeCreationDate: Date, recordings: ImportedInkRecordings) throws {
         guard !strokes.isEmpty, let page = document.page(at: pageIndex) else { return }
         let coordinates = try PageCoordinates(cropBox: page.bounds(for: .cropBox), overlaySize: pageSize)
         // A stroke without a usable sample has no PencilKit stroke and so no annotation.
+        var strokeCountByDate: [Date: Int] = [:]
         let builtStrokes = strokes.enumerated().compactMap { strokeIndex, importedStroke in
-            let creationDate = strokeCreationDate.addingTimeInterval(Double(strokeIndex) * secondsBetweenStrokes)
+            let importDate = strokeCreationDate.addingTimeInterval(Double(strokeIndex) * secondsBetweenStrokes)
+            let writingDate = recordings.creationDate(of: importedStroke, importDate: importDate)
+            let earlierStrokeCount = strokeCountByDate[writingDate, default: 0]
+            strokeCountByDate[writingDate] = earlierStrokeCount + 1
+            let creationDate = writingDate.addingTimeInterval(Double(earlierStrokeCount) * secondsBetweenStrokesOfOneTime)
             return ImportedStrokeBuilder.stroke(for: importedStroke, creationDate: creationDate).map { pencilStroke in
                 (planned: importedStroke, pencil: pencilStroke)
             }

@@ -5,8 +5,8 @@
  * Description: A file's text read into what the index's rows hold, before the transaction that writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -33,7 +33,7 @@ extension VaultIndex {
         }
 
         /// The text full-text search reads. A canvas has none: its JSON is not prose, and
-        /// Obsidian does not search canvases either.
+        /// Obsidian does not search canvases either. Nor has a drawing, read for its recordings only.
         var searchableText: String {
             VaultIndex.searchableText(of: file, isRead: semantics != nil)
         }
@@ -52,8 +52,17 @@ extension VaultIndex {
     }
 
     private static func searchableText(of file: IndexedFile, isRead: Bool) -> String {
-        !isRead || DocumentKind(path: file.path) == .canvas ? "" : file.markdown ?? ""
+        isRead && !isReadForLinksOnly(file.path) ? file.markdown ?? "" : ""
     }
+
+    /// Whether what is read of the file is not text to search: a canvas, and a drawing saved as a picture.
+    static func isReadForLinksOnly(_ path: VaultPath) -> Bool {
+        DocumentKind(path: path) == .canvas || DrawingRecordingReader.isPossibleDrawing(path)
+    }
+
+    /// The same of the column `files.basename`, in a query.
+    static let isNotReadForLinksOnly = (["canvas"] + DrawingFormat.allCases.filter { format in format != .pdf }.map(\.fileExtension))
+        .map { fileExtension in "files.basename NOT LIKE '%.\(fileExtension)'" }.joined(separator: " AND ")
 
     /// Whether a scan reads the file's text: notes, canvases for the links their cards make,
     /// and PDFs for the text of their text boxes (`PDFIndexText`).
@@ -71,6 +80,9 @@ extension VaultIndex {
             let semantics: NoteSemantics?
             if let text = file.markdown, DocumentKind(path: file.path) == .canvas {
                 semantics = try? CanvasLinks.semantics(ofCanvasText: text) // Unreadable: no links, and `isUnreadableCanvas` records it.
+            } else if DrawingRecordingReader.isPossibleDrawing(file.path) {
+                // A picture that names no recording stays one the index has nothing of, as every picture was.
+                semantics = try file.markdown.flatMap { text in text.isEmpty ? nil : try NoteSemantics.pdfText(text) }
             } else if DocumentKind(path: file.path) == .pdf {
                 semantics = try file.markdown.map(NoteSemantics.pdfText)
             } else {

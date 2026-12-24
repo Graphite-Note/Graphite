@@ -5,8 +5,8 @@
  * Description: Recordings Graphite did not finish, offered back when their vault is open.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -50,10 +50,15 @@ extension WorkspaceModel {
             let stem = intended?.stem ?? "Recovered recording " + unfinished.startedAt.formatted(.iso8601.year().month().day().dateSeparator(.dash))
             try await store.createDirectory(directory)
             let path = try await store.uniquePath(directory: directory, stem: stem, extension: unfinished.kind.fileExtension)
-            try await recording.recover(unfinished, to: try path.url(in: root))
+            let location = try path.url(in: root)
+            try await recording.recover(unfinished, to: location)
             refreshIndex(for: [path])
             await open(path)
             await showInListings(path)
+            // One of a vault that is no longer known is saved in this one, whose PDFs were not the ones written on.
+            if unfinished.manifest?.vaultIdentifier == currentVaultIdentifier {
+                await linkWriting(recordedIn: location, manifest: unfinished.manifest, vaultRoot: root, waitsForDownloads: true)
+            }
         } catch {
             errorMessage.report(error)
             recordingsNotOfferedAgain.insert(unfinished.id)

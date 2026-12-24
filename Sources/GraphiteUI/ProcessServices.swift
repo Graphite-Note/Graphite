@@ -5,7 +5,7 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.21
+ * Version: 0.22
  * Date: 23/12/2026
  */
 
@@ -69,6 +69,8 @@ public final class ProcessServices {
     #endif
     /// The notes open in every window, so a note open in two windows is one text.
     let openNotes = OpenNoteFiles()
+    /// The turns of the PDFs whose ink is drawn, in every window: one copy of a PDF with its strokes in memory at a time.
+    let pdfInkCopyTurns = PDFInkCopyTurns()
     /// The videos the players of every window have open, which no window's pass offloads.
     let openVideos = OpenVideos()
     /// The page Settings was last left on, so it opens there again (`SettingsOpening`).
@@ -85,6 +87,9 @@ public final class ProcessServices {
     let calendar: CalendarServices
     /// The Calendar Copy core plugin's calendar, shared by every window; it makes no event store until a copy runs.
     let calendarCopyStore: any CalendarCopyStore
+    /// The device's speech recognition for the Recording Transcripts core plugin; it loads nothing until a transcript runs.
+    let recordingTranscriber: any RecordingTranscribing
+    let recordingTranscriptPreferences: RecordingTranscriptPreferences
     /// The photo library Save All Images to Photos adds a note's pictures to, shared by every window; nil where Graphite
     /// does not save to it (the Mac). The live library asks for access only at the first save.
     let photoLibrarySaving: PhotoLibrarySaving?
@@ -95,7 +100,8 @@ public final class ProcessServices {
     /// - Parameter calendarStore: The live store for the app; tests give one that answers for Calendar and Reminders.
     /// - Parameter photoLibrary: The live library on iOS (`livePhotoLibrary()`); tests give one that answers for it.
     init(defaults: UserDefaults, applicationFolders: ApplicationFolders, minimumSpacingOfSpacedScans: Duration = .seconds(30), calendarStore: any CalendarStore,
-         calendarCopyStore: any CalendarCopyStore = LiveCalendarCopyStore(), photoLibrary: (any PhotoLibrary)?) {
+         calendarCopyStore: any CalendarCopyStore = LiveCalendarCopyStore(), photoLibrary: (any PhotoLibrary)?,
+         recordingTranscriber: any RecordingTranscribing = OnDeviceRecordingTranscriber()) {
         self.defaults = defaults
         preferences = GraphitePreferences(defaults: defaults)
         vaultLibrary = VaultLibrary(defaults: defaults)
@@ -104,12 +110,15 @@ public final class ProcessServices {
         vaultUsageStore = VaultUsageStore(defaults: defaults)
         self.applicationFolders = applicationFolders
         addOns = .standard(applicationFolders: applicationFolders, defaults: defaults)
-        vaultIndexes = VaultIndexRegistry(cachesFolder: applicationFolders.cachesFolder, minimumSpacingOfSpacedScans: minimumSpacingOfSpacedScans)
+        vaultIndexes = VaultIndexRegistry(cachesFolder: applicationFolders.cachesFolder, minimumSpacingOfSpacedScans: minimumSpacingOfSpacedScans,
+                                           drawingRecordings: DrawingRecordingReader(recordings: DrawingMetadataReader.inkRecordings(atCoordinatedLocation:)))
         drawingDrafts = DrawingEditorDraftStore(directory: DrawingEditorDraftStore.directory(in: applicationFolders))
         unsavedDrafts = UnsavedDocumentDraftStore(directory: UnsavedDocumentDraftStore.directory(in: applicationFolders))
         communityPluginHosts = CommunityPluginHosts(defaults: defaults)
         calendar = CalendarServices(store: calendarStore)
         self.calendarCopyStore = calendarCopyStore
+        self.recordingTranscriber = recordingTranscriber
+        recordingTranscriptPreferences = RecordingTranscriptPreferences(defaults: defaults)
         photoLibrarySaving = photoLibrary.map(PhotoLibrarySaving.init)
     }
 

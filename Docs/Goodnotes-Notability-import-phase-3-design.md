@@ -66,9 +66,9 @@ Pages are planned and written one at a time, so the source is never decoded whol
 ## Built so far (steps 3 to 6, 2026-10-20)
 
 - **Pictures (step 3):** `GoodnotesPicturePlanner` and `NotabilityPagePlanner` give each picture its file, frame, angle, crop and flips (`ImportedPicture`). The writer prepares each image (`ImportedPictureImage`: turned upright by its orientation, cropped, flipped, a GIF as its first frame) and places it as a Graphite picture before the page's ink (`ImportedPagePictures`, invariants M-14 and M-15).
-  - Reported: a Goodnotes picture drawn over ink (`picturesMovedUnderInk`), an animated picture kept still, a picture whose file is not in the notebook, and one whose file does not decode (`picturesNotDecodable`). Those last two are left out; the rest of the page is written.
+  - Reported: a Goodnotes picture between strokes (since 2026-12-22, below; before, every picture drawn over ink was moved under it), an animated picture kept still, a picture whose file is not in the notebook, and one whose file does not decode (`picturesNotDecodable`). Those last two are left out; the rest of the page is written.
   - A picture whose plan is unusable (frame, angle or crop), or one too large even made smaller, is a typed error.
-- **Shapes (step 4):** a Goodnotes shape with geometry and a width becomes one ink stroke along its outline (`ShapeOutlineSampling`: straight sides get a point every 2 points or less, arcs and ellipses within 0.1 point). A Notability line shape becomes ink too, straight or a quadratic through its control point, cut at the page edges like a curve, and drawn just before the curve it precedes (`NotabilityShapeSampling`).
+- **Shapes (step 4; since 2026-12-22 only for the shapes Graphite has no editable kind for, below):** a Goodnotes shape with geometry and a width becomes one ink stroke along its outline (`ShapeOutlineSampling`: straight sides get a point every 2 points or less, arcs and ellipses within 0.1 point). A Notability line shape becomes ink too, straight or a quadratic through its control point, cut at the page edges like a curve, and drawn just before the curve it precedes (`NotabilityShapeSampling`).
   - Reported: every shape drawn as ink (`shapesDrawnAsInk`), and dashes drawn solid.
   - A shape without geometry or width, or of a kind not described, is counted as left out.
 - **Notability paper (step 5):** ruled and grid paper are drawn by Graphite's paper system. `PaperSpecification` has an optional `PaperRuling`: line colour, line width, where the rows start and end, and the grid's column anchor. Without it, every template draws as before, byte for byte (`PDFTemplateGeneratorGoldenTests`), and older data decodes unchanged. `NotabilityPaperRuling` gives the ruling Notability's export draws ("Paper" in `Notability-format.md`). A line style not described is plain paper, reported.
@@ -77,7 +77,7 @@ Pages are planned and written one at a time, so the source is never decoded whol
 ## Built so far (step 7, 2026-10-20)
 
 - **Plan (GraphiteCore):** `GoodnotesRecordingPlanner` and `NotabilityRecordingPlanner` give a notebook's recordings as `ImportedRecording` values: the file, a name safe as a file name ("Recording 1", or Notability's own name for it) and the duration.
-  - The report lists recordings whose file the notebook does not name (`recordingFilesMissing`), and how many elements were timed against a recording (`recordingTimingNotKept`, decision 3 of 2026-10-20).
+  - The report lists recordings whose file the notebook does not name (`recordingFilesMissing`), and how many elements were timed against a recording (`recordingTimingNotKept`, decision 3 of 2026-10-20). **Since 2026-12-23** a stroke's timing is kept, in its date and a link on its page ("Replaying a recording with its writing" in `Architecture.md`), and the entry counts only what has no date: text, pictures, shapes.
 - **Writer (GraphiteApple):** `NotebookImportRecordingWriter` writes one recording as an `.m4a` file, its bytes the source's, unchanged. It refuses a file that does not start with an MPEG-4 `ftyp` box, and it never replaces a file. Where the file goes (the vault's attachment setting, next to the imported PDF) is the caller's choice, in Phase 4.
 - **Large files are not held whole (CC-IMPORT-13):**
   - A stored file (Notability's recordings, PDFs and pictures) is read as a slice of the memory-mapped notebook, not a copy (`ZipArchive.data(of:)`).
@@ -103,7 +103,7 @@ Pages are planned and written one at a time, so the source is never decoded whol
 ## Phase 4 decisions (2026-10-21, taken without confirmation, as nobody was available to decide)
 
 - **Where the files go:** a chosen notebook's PDF goes into the folder Import was chosen in (or the folder the files were dropped on), under a free name: the notebook's file name without its extension and without a ".pdf" an app kept ("Past exam.pdf.goodnotes" becomes "Past exam.pdf"). A chosen folder becomes a new folder of its name, under a free name ("Semester 1" when "Semester" is taken), with its subfolders, so importing a library twice never mixes the two.
-- **Recordings** go next to the PDF as "<PDF name> - <recording name>.m4a", not into the vault's attachment folder: they belong to that notebook, and a notebook moved in Files keeps them beside it. A recording that cannot be copied is reported (`recordingsNotCopied`); the PDF stays.
+- **Recordings** go next to the PDF as "<PDF name> - <recording name>.m4a", not into the vault's attachment folder: they belong to that notebook, and a notebook moved in Files keeps them beside it. A recording that cannot be copied is reported (`recordingsNotCopied`); the PDF stays. Since 2026-12-23 the recordings are copied before the PDF is written, so its pages can name the files they became.
 - **No Markdown note** with properties and an embed (decision 4 of 2026-10-20 holds).
 - **A folder imports only its notebooks**: other files in it are counted in the report and left where they are; a folder without notebooks makes nothing.
 - **One import at a time.** Choosing more while one runs is refused with a message; leaving the vault is refused until it ends.
@@ -122,7 +122,7 @@ Pages are planned and written one at a time, so the source is never decoded whol
 | 4 | Shapes: lines, arcs, rectangles, ellipses, Notability lines and curves, as ink strokes sampled from their geometry | Editable shapes, dashed ink, filled shapes | Shapes arrive as ink. Dashes and fills are reported |
 | 5 | Notability paper (white or black, ruled every width / 17, grid, #A3B7D3, 0.5 and 0.4 points) | `PaperSpecification` with a free line colour and line width: a small addition to the paper system (`PaperRuling`, added) | Exact on the letter samples |
 | 6 | Links, bookmarks, outline: bookmarks become outline items (`PDFEdit.bookmark`), and outline entries outline items on their page and point (2026-10-21). A link on a Goodnotes text box becomes a `/Link` annotation with step 8, as it sits on the text box | Nothing new | Exact for bookmarks and outline entries; links wait for step 8 |
-| 7 | Audio: Notability `.m4a` and Goodnotes MP4 audio copied as `.m4a` where the vault's attachment policy says; no companion note (decision 4 of 2026-10-20) | Synchronised replay for stroke timing (not planned) | The audio is exact (byte for byte on the samples). Stroke timing is not kept, and the report says so |
+| 7 | Audio: Notability `.m4a` and Goodnotes MP4 audio copied as `.m4a` where the vault's attachment policy says; no companion note (decision 4 of 2026-10-20) | Synchronised replay for stroke timing (not planned) | The audio is exact (byte for byte on the samples). Stroke timing is not kept, and the report says so (kept since 2026-12-23) |
 | 8 | Text boxes, sticky notes, older RTF text boxes, Notability typed text | Text boxes on PDF pages (built 2026-10-21) | Built 2026-11-12 ("Built so far (step 8)" below); styles a box does not draw, a sticky note's author and a reflowable note's width are reported |
 | 9 | The import report value (per page: converted, simplified, skipped, with the reason), for Phase 4 to show | Nothing new | Built (`NotebookImportReport`) |
 
@@ -162,6 +162,19 @@ Text boxes on PDF pages now exist (`PDFTextBox`), so step 8 is no longer blocked
 - **Measured against the exports** (`NotebookConversionSampleTests`, the supplied samples): the first line of each upright box is where the export draws it, Georgia and Notability's text within 0.25 point, Goodnotes' Helvetica Neue 0.5 to 0.75 point higher (Graphite's first baseline is the padding plus the font's ascent; Goodnotes' sits a little lower for a font with line gap); the pages with typed text differ from the exports by 0% of content pixels where nothing else is left out.
 - **Tests:** `GoodnotesTextPlannerTests`, `NotabilityTextPlannerTests`, `SyntheticTextNotebooksTests` (the synthetic notebooks with text of `Tests/SyntheticNotebooks`, built from the documented formats), `NotebookImportTextWriterTests`, `NotebookImportEndToEndTests`, `NotebookImportHostedTests`.
 
+## Built since: editable shapes, stacking and the older ink (2026-12-22)
+
+Issue [#215](https://github.com/Graphite-Note/Graphite/issues/215), the import's part, on what Graphite gained since: editable shapes (`PDFShape`) and stacking with the ink as one layer (`PDFStackingOrder`).
+
+- **Plan:** `ImportedPagePlan` has the pictures and shapes under the ink (`objectsUnderInk`) and over it (`objectsOverInk`), each in drawing order.
+- **Shapes:** `GoodnotesShapePlanner` makes an editable shape (`ImportedShape`) of what `PDFShape` draws the same: an upright rectangle or ellipse, one turned by quarter turns, a circle at any angle (a corner may move 0.1 point at most), and a line of two points. Colour, width, opacity and dashes are kept. The rest stays ink, with the reason in the report (`shapesDrawnAsInk(reason:count:)`): turned, with corners, curved, highlighter, under 2 points, across pages (Notability). Arrows are never made: neither format documents one.
+- **Fills:** joined with their outline when both are the same box within half a point; else a box without a border. A fill of a polygon or a turned box is left out and counted, as before.
+- **Stacking rule** (`ImportedInkStacking`): for each picture and shape, the length of ink inside the area it covers is measured, the part drawn before it and the part drawn after it. Under the ink the first part is wrong, since it shows; over the ink the second, since it is hidden. The side with less wrong is taken; equal parts, none at all included, go under the ink, where later writing on the object shows. Objects whose rectangles touch keep their order: such a group is parted at one place in it. An object left with a point or more of ink on the wrong side is reported (`stackedUnderInk`, `stackedOverInk`), except an outline without a fill, which covers ink no wider than its line.
+- **Older varying-width ink** (`OutlineCenterLine`): each closed piece of the outline is folded where its two sides lie closest, and the middle between the sides and the distance across are PencilKit's points and widths; pieces whose ends meet are one stroke. The outline stays the PDF's appearance. An outline whose area is not the area of the ink traced from it (40% apart or more) is no pen's, and the stroke is left out and counted.
+- **Writer:** `ImportedPageObjects` places the objects under the ink, then the ink is added, then the objects over it, then the text boxes.
+- **Not verified:** nothing here was compared with an export. That needs the private samples, or pages made for it: the older ink, the dash pattern's unit, and BUG-IMPORT-04, for which the format notes give the direction (darker with force) and not the amount.
+- **Tests:** `GoodnotesShapePlannerTests`, `ImportedInkStackingTests`, `OutlineCenterLineTests`, `NotabilityPaperAndShapePlannerTests`, `NotebookImportShapeWriterTests`, `NotebookImportShapeSessionTests`, `NotebookImportWordingTests`.
+
 ## Tests
 
 - **Planner** (GraphiteCore): value tests on synthetic reader values. They cover every unit conversion, the page cutting, Bézier sampling within a stated tolerance and the report entries.
@@ -176,5 +189,5 @@ The answer, word for word: "Leave typed text out until Graphite has real text bo
 
 1. **Typed text** is not imported for now, and there is no `/FreeText` stand-in. Goodnotes text boxes, older RTF text boxes, sticky notes and Notability's typed text are listed in the import report as left out, with the reason. Step 8 stays blocked on real text boxes on PDF pages. The readers' text model, rotation included, stays ready for it.
 2. **Highlighter:** a plain see-through highlighter is fine; the report notes that Graphite does not multiply it as Goodnotes does.
-3. **Audio:** the `.m4a` is kept, and the timing of strokes during a recording is dropped for now.
+3. **Audio:** the `.m4a` is kept, and the timing of strokes during a recording is dropped for now. (Kept since 2026-12-23.)
 4. **No companion Markdown note:** the import writes the PDF (and the audio), and its report is shown after the import.

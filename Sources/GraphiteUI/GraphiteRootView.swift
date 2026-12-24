@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.97
- * Date: 23/12/2026
+ * Version: 0.99
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -143,6 +143,7 @@ struct GraphiteRootView: View {
                 }
                 #endif
                 .environment(\.vaultNameBeingRestored, vaultNameBeingRestored)
+                .overlay { if isCompactWidth && preferredCompactColumn == .sidebar { workspace.windowActivityCards } }
         } detail: {
             detailColumn
                 .tint(workspace.preferences.accentColor)
@@ -217,8 +218,8 @@ struct GraphiteRootView: View {
         .modifier(TabOverviewLayer(model: tabOverview, overview: TabOverviewOverlay(model: tabOverview, workspace: workspace),
                                    dismissed: workspace.returnKeyboardToActiveNote))
         // Inside the export's scope, so the palette lists Export as PDF and Print (`NotePDFPaletteCommands` reads its action).
-        // The template sheets and New Note from Template's palette: not on the detail column, which a phone's file list hides.
-        .overlay { paletteOverlay }.modifier(noteTemplatePresentation)
+        // The template sheets, New Note from Template's palette and the imports' sheets: not on the detail column, which a phone's file list hides.
+        .overlay { paletteOverlay }.modifier(noteTemplatePresentation).modifier(workspace.windowActivitySheets)
         // Export to PDF and Print for the note in front or a note in the file list.
         .modifier(WindowNotePDFExport(source: { workspace.notePDFExportSource }, cover: windowCover))
         // A phone's palette rises with the keyboard as one surface (`PaletteOverlay`), so it takes the surface spring.
@@ -238,7 +239,7 @@ struct GraphiteRootView: View {
                 .sheetMinimumSize(width: 480, height: 360)
                 .closesSheetWithCommandW()
         }
-        .sheet(item: $creation) { request in creationSheet(for: request) }
+        .sheet(item: $creation) { request in creationSheet(for: request).tint(workspace.preferences.accentColor) }
         .modifier(FileManagementPresentation(workspace: workspace))
         .modifier(LinkClipboardQuestionPresentation(question: $workspace.linkClipboardQuestion))
         .modifier(CommunityPluginPresentation(workspace: workspace) { showSettings() })
@@ -247,10 +248,7 @@ struct GraphiteRootView: View {
             VaultMapScreen(workspace: workspace).tint(workspace.preferences.accentColor)
         }
         #else
-        .sheet(isPresented: $workspace.isMapPresented) {
-            // A map wants room: the page size a Mac sheet offers, not its content's size.
-            VaultMapScreen(workspace: workspace).tint(workspace.preferences.accentColor).presentationSizing(.page)
-        }
+        .modifier(MacMapWindowOpening(isMapAskedFor: $workspace.isMapPresented, map: VaultMapScreen(workspace: workspace, isInWindowOfItsOwn: true)))
         #endif
         .sheet(item: $workspace.fileRecoveryRequest) { request in
             FileRecoverySheet(workspace: workspace, request: request)
@@ -259,7 +257,8 @@ struct GraphiteRootView: View {
         }
         #if canImport(UIKit)
         .fullScreenCover(item: $workspace.drawingEditorRequest) { request in
-            DrawingEditor(request: request, noteDestination: workspace.lassoNoteDestination(for: request), clock: workspace.clock) { content, format in
+            DrawingEditor(request: request, noteDestination: workspace.lassoNoteDestination(for: request), clock: workspace.clock,
+                          replaySurroundings: DrawingReplaySurroundings(vaultRoot: workspace.folderAccess?.root) { workspace.isRecordingInAnyWindow }) { content, format in
                 try await workspace.saveDrawing(content, format: format, for: request)
             } saveAsNewDrawing: { content, format in
                 try await workspace.saveDrawingAsNewFile(content, format: format, for: request)
@@ -294,6 +293,7 @@ struct GraphiteRootView: View {
         .task {
             if restoresLastVault { await openVaultOfWindow() }
             isRestoringVault = false
+            if workspace.store == nil { workspace.documentsOnTheirWay.waitForFile(ofRestoredTab: nil) }
             showFileListWhenNothingIsOpen()
             // Links that arrived while the last vault reopened, as when one launched Graphite.
             isVaultRestored = true
@@ -303,7 +303,7 @@ struct GraphiteRootView: View {
             isLaunchSettled = true
         }
         .modifier(WindowRequestsFollowing(requests: { workspace.windowRequests }, takesPluginRequests: { workspace.isWindowOfItsPlugins },
-                                          showSidebar: showSidebar, showDocumentColumn: showDocumentColumn, layoutWasSaved: {
+                                          showSidebar: showSidebar, showDocumentColumn: showDocumentColumn, showLinkedFile: showLinkedFile, layoutWasSaved: {
             // The scene keeps the window's tabs, for its own restoration after a relaunch.
             keptWindowTabs = workspace.windowTabsToKeep()
             tabOverview.thumbnails.keepThumbnails(of: workspace.layout.allTabs)
@@ -350,6 +350,7 @@ struct GraphiteRootView: View {
         }
         .preferredColorScheme(workspace.preferences.appearanceMode.windowColorScheme(isPhone: PencilToolbarStyle.isPhone))
         .modifier(PageLookLayer(isEnabled: workspace.preferences.isEnabled(.pageLook)) { [workspace] in workspace.noteIconSource })
+        .modifier(StickerLayer(store: { [workspace] in workspace.store }, makeStickers: { [workspace] in workspace.makeStickerCollection() }))
         // Outermost, so the window's sheets (the welcome tour, Settings) read the add-on packs and the shortcuts the
         // tooltips name (`CommandHelp`) too. Every window shares one library (`ProcessServices`).
         .environment(workspace.processServices.addOns).environment(workspace.keyboardShortcuts)
@@ -401,15 +402,9 @@ struct GraphiteRootView: View {
             // Nothing a document view holds carries over to another vault.
             .id(workspace.currentVaultIdentifier)
             .overlay { RecordingPreviewOverlay(workspace: workspace) }
-            .overlay { NoticeBanner(notice: $workspace.notice).placedBesideDisplayFold(alignment: .top) }
-            .modifier(NotebookImportPresentation(session: workspace.notebookImport, openNotebook: { path in Task { _ = await workspace.open(path) } },
-                                                 close: workspace.endNotebookImport))
-            .modifier(NotionImportPresentation(choice: $workspace.notionImportChoice, session: workspace.notionImport,
-                                               makePluginOffer: workspace.makeNotionImporterPluginOffer,
-                                               start: { sources, directory in workspace.importNotionExport(sources, into: directory) },
-                                               startAPI: workspace.startNotionAPIImport, earlierImports: workspace.earlierNotionImports(in:),
-                                               openReport: { path in Task { _ = await workspace.open(path) } }, close: workspace.endNotionImport))
-            .onChange(of: workspace.selection) { workspace.clearNoticeOnSelectionChange() }
+            .overlay { workspace.windowActivityCards }
+            .environment(\.transcribeRecording, workspace.transcribeRecordingAction)
+            .onChange(of: workspace.selection) { workspace.clearNoticeOnSelectionChange(); workspace.shownRecordingTranscripts?.dismissSaved() }
             // Editable, so the title bar's menu offers Rename, as for documents in Files.
             .modifier(DocumentTitle(title: titleBinding, isCompactWidth: isCompactWidth,
                                     noteNamedInItsText: workspace.showsInlineTitle ? workspace.markdownSession?.path : nil, openFile: workspace.selection))
@@ -479,8 +474,12 @@ struct GraphiteRootView: View {
         library.isShownAsHome && workspace.preferences.library.presentation == .library && !isCompactWidth
     }
 
+    /// While a phone opens on the file it was left on: the file's name stood alone over the empty page for a moment, before
+    /// the note's own buttons took its place in the bar.
+    private var isFrontFileBeingRestored: Bool { isCompactWidth && workspace.documentsOnTheirWay.isRestoringFile(ofTab: workspace.activeTabID) }
+
     private var titleBinding: Binding<String> {
-        Binding(get: { isLibraryHomeShown ? "" : workspace.selection.map(windowTitle(for:)) ?? "" }, set: { newTitle in
+        Binding(get: { isLibraryHomeShown || isFrontFileBeingRestored ? "" : workspace.selection.map(windowTitle(for:)) ?? "" }, set: { newTitle in
             guard let path = workspace.selection else { return }
             let fileExtension = (path.name as NSString).pathExtension
             var newName = newTitle.trimmingCharacters(in: .whitespaces)
@@ -562,7 +561,10 @@ struct GraphiteRootView: View {
     /// The phone's Back, to the previous note, and Home, its button and the swipe from the left edge, to the file list at
     /// the vault's root (`PhoneBackNavigationBar`).
     private var phoneBackNavigationBar: PhoneBackNavigationBar {
-        PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar, history: workspace.history, displayName: workspace.preferences.displayName(for:),
+        // Also while the vault reopens: the system's Back stood there for a moment before Home took its place.
+        let isPhoneRestoringVault = isCompactWidth && PencilToolbarStyle.isPhone && vaultNameBeingRestored != nil
+        return PhoneBackNavigationBar(isEnabled: usesPhoneBottomBar || isPhoneRestoringVault, history: workspace.history,
+                               displayName: workspace.preferences.displayName(for:),
                                actions: PhoneBackActions(moveInHistory: { steps in Task { await workspace.moveInHistory(steps: steps) } },
                                                          goHome: { workspace.showVaultRootForPhoneHome(); showSidebar() },
                                                          showInFileList: { workspace.revealCurrentFile() }),
@@ -581,6 +583,7 @@ struct GraphiteRootView: View {
                                                           } : nil,
                                                           find: { activePalette = .quickSwitcher }, showTabs: showTabOverview,
                                                           newNote: { workspace.beginNewNote(creation: $creation) }))
+                .modifier(ShownOnceNoteIsAtRest(isWaitingForFile: workspace.isLayingOutVaultTabs || isFrontFileBeingRestored))
         }
     }
 
@@ -703,7 +706,7 @@ struct GraphiteRootView: View {
         // While the vault reopens and until its tabs are laid out: the vault manager, or one
         // empty tab that the vault's tabs then replace, would otherwise flash up first.
         if vaultNameBeingRestored != nil || workspace.isLayingOutVaultTabs {
-            DelayedProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            DelayedProgressView(sharedWait: workspace.documentsOnTheirWay).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if workspace.store == nil {
             VaultManagerView(workspace: workspace, isPresentedAsSheet: false).centredInEmptyWindow()
         } else {
@@ -713,6 +716,9 @@ struct GraphiteRootView: View {
                            acceptsFocusTouches: activePalette == nil, showsTabBar: !focusMode.isActive && !isCompactWidth && !hidesChromeWhileTyping)
             .modifier(WindowPaletteCommandsOffer(offersSplit: !isCompactWidth) { [workspace, windowActions] offersSplit in
                 WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: offersSplit) })
+            #if canImport(UIKit)
+            .overlay(alignment: .bottom) { if usesPhoneBottomBar { newNoteUndoBar } }
+            #endif
             #if os(macOS)
             // The documents never get narrower than the toolbar's controls need: AppKit then keeps the window at least
             // as wide as the sidebar, the documents and the inspector together, and widens it when a panel opens, so the
@@ -721,6 +727,19 @@ struct GraphiteRootView: View {
             #endif
         }
     }
+
+    #if canImport(UIKit)
+    /// Undo of a note the phone has just made, over the note itself while nothing is written in it. New Note and a pull of
+    /// the list open the note over the list whose bar offers Undo, so a pull that went further than meant could be taken
+    /// back only by going back to the list first (decided 2026-12-22). The bar stands above the keyboard the note opens
+    /// with, and leaves with the first letter typed or when the offer's time is over; the list keeps its own. It leads back
+    /// to the note before, or to the list when there is none.
+    private var newNoteUndoBar: some View {
+        FileUndoBar(model: workspace.fileUndo, shows: { [workspace] offer in workspace.isOfferForEmptyOpenNote(offer) }, isOverNote: true) {
+            Task { if !(await workspace.undoNewNoteInFront()) { showSidebar() } }
+        }
+    }
+    #endif
 
     private var windowActions: WindowActions {
         // Focus is offered where it can be seen and ended; a compact width has neither.
@@ -768,6 +787,16 @@ struct GraphiteRootView: View {
         if workspace.viewedImage != nil { closeImageZoom() }
         if activePalette != nil { activePalette = nil }
         if tabOverview.isPresented { tabOverview.dismiss() }
+    }
+
+    /// A file a link opened: what lay over the documents was for the file in front before. The template list, left open, put
+    /// its template in the linked note, and Settings hid the note (HUNT-1239).
+    private func showLinkedFile() {
+        uncoverDocuments()
+        #if canImport(UIKit)
+        showsSettings = false
+        #endif
+        showDocumentColumn()
     }
 
     private func showTabOverview() { workspace.presentTabOverview(tabOverview) }
@@ -963,7 +992,8 @@ struct GraphiteRootView: View {
                 // Focus keeps the documents alone in either shape.
                 let turned = Self.sidebarVisibility(afterTurningUpright: isTallerThanWide, from: columnVisibility, keptSideways: sidewaysColumnVisibility,
                                                     presentation: workspace.preferences.library.presentation)
-                columnVisibility = turned.shown
+                // With the turn, which is still under way: set without motion, the documents jumped by the sidebar's width in it.
+                withAnimation(GraphiteMotion.animation(for: .surface)) { columnVisibility = turned.shown }
                 sidewaysColumnVisibility = turned.keptSideways
             }
         }
@@ -1033,7 +1063,7 @@ struct GraphiteRootView: View {
     /// vault, the last tab closed) its file list is in front. An iPad window as narrow as a phone keeps its empty tab.
     private func showFileListWhenNothingIsOpen() {
         guard isCompactWidth, PencilToolbarStyle.isPhone, workspace.store != nil, workspace.selection == nil,
-              workspace.activeCoreView == nil else { return }
+              workspace.activeCoreView == nil, workspace.fileBeingOpened == nil else { return }
         showSidebar()
     }
 

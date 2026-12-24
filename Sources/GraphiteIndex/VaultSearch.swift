@@ -5,7 +5,7 @@
  * Description: Places in the note that matched, in order. Empty when only the name matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
+ * Version: 0.16
  * Date: 23/12/2026
  */
 
@@ -286,8 +286,8 @@ extension VaultIndex {
             // A note that was not read (a cloud placeholder or an oversized note) has no
             // known text, like an attachment: its empty indexed body is not its content.
             let isContentIndexed = row["contentIndexed"] as Int == IndexedContentState.indexed.rawValue
-            // A PDF's text is that of its text boxes and notes; a canvas is read for its links only.
-            let content = isContentIndexed && DocumentKind(path: path) != .canvas ? bodies[rowIdentifier] ?? "" : nil
+            // A PDF's text is that of its text boxes and notes; a canvas and a drawing are read for their links only.
+            let content = isContentIndexed && !Self.isReadForLinksOnly(path) ? bodies[rowIdentifier] ?? "" : nil
             files[rowIdentifier] = SearchableFile(path: path, content: content, tags: tagsByPath[pathText] ?? [], properties: propertiesByPath[pathText] ?? [])
         }
         return files
@@ -372,16 +372,16 @@ enum SearchSQLCompiler {
             let pattern = RegularExpressionFunction.argument(pattern: term.text, isCaseSensitive: false)
             let function = regularExpressionFunctionName
             // Attachments and unread notes are indexed with an empty body, which is not their
-            // text, and a canvas has no searchable text (`PreparedFile.searchableText`): a pattern
+            // text, and a canvas or a drawing has no searchable text (`PreparedFile.searchableText`): a pattern
             // that matches empty text must not find them, as the matcher gives them no content.
-            let contentCondition = "files.contentIndexed = 1 AND files.basename NOT LIKE '%.canvas' "
+            let contentCondition = "files.contentIndexed = 1 AND \(VaultIndex.isNotReadForLinksOnly) "
                 + "AND files.rowid IN (SELECT rowid FROM search WHERE \(function)(?, body))"
             switch target {
             case .contentPart:
                 // `^` and `$` stand at the ends of the part there, and a task's text starts within its
                 // line, so the matcher tries the pattern on each part. Only text that every match holds
                 // narrows the notes.
-                let readNotes = "files.contentIndexed = 1 AND files.basename NOT LIKE '%.canvas'"
+                let readNotes = "files.contentIndexed = 1 AND \(VaultIndex.isNotReadForLinksOnly)"
                 guard RegularExpressionFunction.cache.pattern(for: pattern)?.requiredText != nil else {
                     return SearchSQLCondition(sql: readNotes, arguments: [], isExact: false)
                 }

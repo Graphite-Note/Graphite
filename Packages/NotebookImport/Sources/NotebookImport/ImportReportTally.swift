@@ -1,11 +1,22 @@
+/**
+ * File: ImportReportTally.swift
+ * -----------------------------
+ * Layer: Planning
+ * Description: Gathers a page's report entries and counts while it is planned.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import Foundation
 
 /// Gathers a page's report while it is planned: counted kinds (strokes of an ink, elements of a kind) become one
 /// entry each with their count, and every other entry is kept once, in first-reported order.
 struct ImportReportTally {
     enum CountedKind: Hashable {
-        case highlighter, pencil, tape, olderVaryingWidthInk, dashes, pictureMovedUnderInk, animatedPicture, pictureFileMissing, shapeAsInk
-        case textStyle, stickyNote, textBoxNotPlaced, pointsFarOutsidePage
+        case highlighter, pencil, tape, olderVaryingWidthInkLeftOut, olderVaryingWidthInkTraced, dashes, animatedPicture, pictureFileMissing
+        case shapeAsInk(ImportShapeAsInkReason), stackedUnderInk(ImportedPageObject.Kind), stackedOverInk(ImportedPageObject.Kind)
+        case textStyle, stickyNote, textBoxNotPlaced, pointsFarOutsidePage, writingTimeNotKept
         case element(ImportElementKind)
     }
 
@@ -40,16 +51,19 @@ struct ImportReportTally {
         case .highlighter: .highlighterNotMultiplied(strokeCount: count)
         case .pencil: .pencilTextureNotKept(strokeCount: count)
         case .tape: .tapeLeftOut(strokeCount: count)
-        case .olderVaryingWidthInk: .olderVaryingWidthInkLeftOut(strokeCount: count)
+        case .olderVaryingWidthInkTraced: .olderVaryingWidthInkTraced(strokeCount: count)
+        case .olderVaryingWidthInkLeftOut: .olderVaryingWidthInkLeftOut(strokeCount: count)
         case .dashes: .dashesNotKept(strokeCount: count)
-        case .pictureMovedUnderInk: .picturesMovedUnderInk(count: count)
+        case .stackedUnderInk(let objectKind): .stackedUnderInk(kind: objectKind, count: count)
+        case .stackedOverInk(let objectKind): .stackedOverInk(kind: objectKind, count: count)
         case .animatedPicture: .animatedPicturesKeptStill(count: count)
         case .pictureFileMissing: .pictureFilesMissing(count: count)
-        case .shapeAsInk: .shapesDrawnAsInk(count: count)
+        case .shapeAsInk(let reason): .shapesDrawnAsInk(reason: reason, count: count)
         case .textStyle: .textStylesNotKept(runCount: count)
         case .stickyNote: .stickyNotesAsTextBoxes(count: count)
         case .textBoxNotPlaced: .textBoxesNotPlaced(count: count)
         case .pointsFarOutsidePage: .pointsFarOutsidePageLeftOut(strokeCount: count)
+        case .writingTimeNotKept: .recordingTimingNotKept(timedElementCount: count)
         case .element(let elementKind): .elementsNotYetConverted(kind: elementKind, count: count)
         }
     }

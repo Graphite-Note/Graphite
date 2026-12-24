@@ -19,7 +19,7 @@ The formats are undocumented. What is known about them, and how each statement w
 
 ## Not converted
 
-Typed text (Goodnotes text boxes, sticky notes, older RTF text boxes and Notability's typed text), tape, the older Goodnotes varying-width ink and the timing of strokes against a recording are counted in the report as left out. Shapes are planned as ink along their outline, and dashes as solid ink.
+Typed text (Goodnotes text boxes, sticky notes, older RTF text boxes and Notability's typed text), tape, the older Goodnotes varying-width ink and the timing of text, pictures and shapes against a recording are counted in the report as left out. A stroke's timing is kept: `ImportedWritingTime` names the recording and the seconds from its start. Shapes are planned as ink along their outline, and dashes as solid ink.
 
 ## What the package does not do
 

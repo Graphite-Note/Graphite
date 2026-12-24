@@ -3,20 +3,21 @@
  * --------------------------------
  * Layer: Apple
  * Description: A PDF document Graphite shows, and which of its pages have their ink drawn in one layer per page on the
- *              Mac rather than by PDFKit, stroke by stroke.
+ *              Mac rather than by PDFKit, stroke by stroke. It also holds which strips of tape are uncovered.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
 import Synchronization
 
 /// A document Graphite shows and never writes (`PDFPageManager.prepareForDisplay`), with the state of its pages' ink
-/// layers (`PDFPageInkLayerState`).
+/// layers (`PDFPageInkLayerState`) and which of its strips of tape are uncovered (`PDFTapeCovering`).
 public final class PDFShownDocument: PDFDocument {
     public let pageInkLayers = PDFPageInkLayerState()
+    public let tapeCovering = PDFTapeCovering()
 }
 
 /// Which pages of a shown document have their Graphite ink drawn by a layer of their own on the Mac.
@@ -36,6 +37,8 @@ public final class PDFPageInkLayerState: Sendable {
         /// Pages PDFKit draws again, by identity: edited since the file was read, zoomed in too far for one picture, or
     /// whose layer could not be drawn.
         var pagesDrawnByPDFKit = Set<ObjectIdentifier>()
+        /// Pages whose ink a replay shows, while its pictures are over them.
+        var pagesHiddenForReplay = Set<ObjectIdentifier>()
     }
 
     private let fields = Mutex(Fields())
@@ -74,6 +77,19 @@ public final class PDFPageInkLayerState: Sendable {
         fields.withLock { fields in _ = fields.pagesDrawnByPDFKit.remove(identifier) }
     }
 
+    /// A replay of a recording shows the page's ink itself (`InkReplayPages`), so PDFKit draws none of it, or no longer.
+    public func setHiddenForReplay(_ isHidden: Bool, _ page: PDFPage) {
+        let identifier = ObjectIdentifier(page)
+        fields.withLock { fields in
+            if isHidden { fields.pagesHiddenForReplay.insert(identifier) } else { fields.pagesHiddenForReplay.remove(identifier) }
+        }
+    }
+
+    public func isHiddenForReplay(_ page: PDFPage) -> Bool {
+        let identifier = ObjectIdentifier(page)
+        return fields.withLock { fields in fields.pagesHiddenForReplay.contains(identifier) }
+    }
+
     /// Whether PDFKit draws this page's ink because of `letPDFKitDraw(_:)`.
     public func isDrawnByPDFKit(_ page: PDFPage) -> Bool {
         let identifier = ObjectIdentifier(page)
@@ -91,11 +107,21 @@ public final class PDFPageInkLayerState: Sendable {
 
 public extension PDFAnnotation {
     /// Whether this is Graphite's ink on a page whose ink is drawn by the page's layer on the Mac
-    /// (`PDFPageInkLayerState`), so its own layer draws nothing.
+    /// (`PDFPageInkLayerState`), or shown by a replay instead, so its own layer draws nothing.
     var isDrawnByPageInkLayer: Bool {
         #if os(macOS)
         guard let page, let document = page.document as? PDFShownDocument, value(forAnnotationKey: PDFPageManager.groupKey) != nil else { return false }
-        return document.pageInkLayers.drawsInk(of: page, in: document)
+        return document.pageInkLayers.isHiddenForReplay(page) || document.pageInkLayers.drawsInk(of: page, in: document)
+        #else
+        return false
+        #endif
+    }
+
+    /// Whether a replay shows this ink instead, on the Mac: a stroke of an edited page, which PDFKit draws, is hidden then.
+    var isHiddenForReplay: Bool {
+        #if os(macOS)
+        guard let page, let document = page.document as? PDFShownDocument else { return false }
+        return document.pageInkLayers.isHiddenForReplay(page)
         #else
         return false
         #endif

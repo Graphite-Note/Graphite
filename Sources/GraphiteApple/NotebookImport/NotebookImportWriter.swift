@@ -1,18 +1,29 @@
+/**
+ * File: NotebookImportWriter.swift
+ * --------------------------------
+ * Layer: Apple
+ * Description: Writes the planned pages of an imported notebook into one PDF: papers, pictures, shapes, ink, text and tape.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.3
+ * Date: 23/12/2026
+ */
 import Foundation
 import PDFKit
 import GraphiteCore
 import NotebookImport
 
 /// Writes an imported notebook as a new ordinary PDF that Graphite's own PDF code wrote: each planned page is a PDF
-/// page of its size with its background as page content (`ImportedBackgroundPages`), its pictures are Graphite's
-/// picture stamps (`ImportedPagePictures`), its strokes are standard `/Ink` annotations over them with Graphite's
-/// re-editing record (`ImportedPageInk`), and its typed text is Graphite's text boxes over the ink (`ImportedPageText`),
+/// page of its size with its background as page content (`ImportedBackgroundPages`), its pictures and
+/// shapes are Graphite's picture stamps and shape annotations under its ink or over it (`ImportedPageObjects`), its strokes
+/// are standard `/Ink` annotations with Graphite's re-editing record (`ImportedPageInk`), its typed text is Graphite's
+/// text boxes over them (`ImportedPageText`), and its tape is Graphite's tape over everything (`ImportedPageTape`),
 /// so the PDF opens, re-edits and saves like a notebook made in Graphite. Typed text that flows past the last page
 /// (Notability's body text) gets pages of its own. A page whose plan leaves it out is not written, and the notebook's
 /// outline entries become the PDF's first outline items (`ImportedOutlineItems`).
 ///
 /// Every page is planned first and its paper gathered (`ImportedPaperDocument`), so the document written owns its pages
-/// and PDFKit writes them in time linear in their strokes; then each page gets its pictures, ink and text, and its plan
+/// and PDFKit writes them in time linear in their strokes; then each page gets its pictures, shapes, ink and text, and its plan
 /// and PencilKit drawing are released once it has them. The notebook's plans are held together meanwhile: about 3 KB a
 /// stroke, 140 MB for the densest sample notebook's 46,101 strokes. The file is written as `PDFFileService` writes a
 /// copy: verified and compacted, then moved into place only when nothing is at the destination. The notebook's files
@@ -31,10 +42,12 @@ public struct NotebookImportWriter: Sendable {
     ///     page its outcome leaves out is not written and keeps its report.
     ///   - outline: The notebook's outline entries, written before the bookmarks.
     ///   - sourceFiles: Reads the files the plans' backgrounds and pictures name.
-    ///   - strokeCreationDate: The PencilKit creation date of a page's first imported stroke; the others follow it.
-    ///   - pageWillBeWritten: Hears each source page's index, in order, before its strokes, pictures and text are written.
+    ///   - strokeCreationDate: The PencilKit creation date of a page's first imported stroke; the others not written during a
+    ///     recording follow it.
+    ///   - recordings: The dates of those that were, and the recordings their pages name (`PDFPageManager.addInkRecording`).
+    ///   - pageWillBeWritten: Hears each source page's index, in order, before its strokes, pictures, shapes and text are written.
     public func write(sourcePageCount: Int, outcomeForPage: (Int) throws -> ImportedPageOutcome, outline: [ImportedOutlineEntry],
-                      sourceFiles: any ImportSourceFiles, strokeCreationDate: Date, to destination: URL,
+                      sourceFiles: any ImportSourceFiles, strokeCreationDate: Date, recordings: ImportedInkRecordings = .none, to destination: URL,
                       pageWillBeWritten: (Int) -> Void = { _ in }) throws -> NotebookImportWriting {
         guard sourcePageCount > 0 else { throw NotebookImportWriterError.noPages }
         // Checked first so a notebook is not converted only to be refused; the writer checks again as it moves the file.
@@ -56,7 +69,7 @@ public struct NotebookImportWriter: Sendable {
                     notebookEntries.append(.outlineEntriesWithoutPage(count: paperDocument.outlineEntriesWithoutPage))
                 }
                 var written = DocumentBeingWritten(document: paperDocument.document, sourceFiles: sourceFiles, strokeCreationDate: strokeCreationDate,
-                                                   pageIndexesWithoutTheirBackground: papers.pageIndexesWithoutTheirBackground)
+                                                   recordings: recordings, pageIndexesWithoutTheirBackground: papers.pageIndexesWithoutTheirBackground)
                 for sourcePageIndex in outcomes.indices {
                     try Task.checkCancellation()
                     guard let outcome = outcomes[sourcePageIndex] else { continue }
@@ -84,6 +97,7 @@ private struct DocumentBeingWritten {
     let document: PDFDocument
     let sourceFiles: any ImportSourceFiles
     let strokeCreationDate: Date
+    let recordings: ImportedInkRecordings
     private var backgrounds: ImportedBackgroundPages
     private var flowingText = ImportedFlowingTextPlacement()
     /// How many pages have their contents: the next planned page is the paper at this index.
@@ -92,11 +106,13 @@ private struct DocumentBeingWritten {
     private var pageIndexesWithoutTheirBackground: Set<Int>
 
     /// `document` holds every planned page's paper, in order (`ImportedPaperDocument`).
-    init(document: PDFDocument, sourceFiles: any ImportSourceFiles, strokeCreationDate: Date, pageIndexesWithoutTheirBackground: Set<Int>) {
+    init(document: PDFDocument, sourceFiles: any ImportSourceFiles, strokeCreationDate: Date, recordings: ImportedInkRecordings,
+         pageIndexesWithoutTheirBackground: Set<Int>) {
         self.document = document
         self.pageIndexesWithoutTheirBackground = pageIndexesWithoutTheirBackground
         self.sourceFiles = sourceFiles
         self.strokeCreationDate = strokeCreationDate
+        self.recordings = recordings
         backgrounds = ImportedBackgroundPages(sourceFiles: sourceFiles)
     }
 
@@ -126,8 +142,9 @@ private struct DocumentBeingWritten {
         return reports
     }
 
-    /// The page at the next index gets its contents: the pictures before its ink, and the text boxes after it, so the ink
-    /// is over the pictures and the text over both (invariant M-15, and decision 5 of `Docs/PDF-text-boxes-todo.md`). A
+    /// The page at the next index gets its contents from the bottom up: the pictures and shapes under its ink, the ink, the
+    /// pictures and shapes over it, the text boxes, and the tape, which covers everything (invariant M-15, and decision 5 of
+    /// `Docs/PDF-text-boxes-todo.md`). A
     /// planned page's bookmark was made with its paper (`ImportedPaperDocument`); a page of text left over adds its own.
     private mutating func appendPage(_ plan: ImportedPagePlan, addsBookmark: Bool) throws -> ImportedPageReport {
         let pageIndex = pagesWrittenOn
@@ -135,9 +152,16 @@ private struct DocumentBeingWritten {
         if addsBookmark {
             try PDFPageManager.apply(.bookmark(page: pageIndex, label: PDFPageManager.bookmarkLabelPrefix + "\(pageIndex + 1)"), to: document)
         }
-        let picturesLeftOut = try ImportedPagePictures.place(plan.pictures, onPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints,
-                                                             sourceFiles: sourceFiles)
-        try ImportedPageInk.apply(plan.strokes, toPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints, strokeCreationDate: strokeCreationDate)
+        // Before everything else, so the index finds them on a page of any number of strokes.
+        if let page = document.page(at: pageIndex) {
+            for recording in recordings.recordings(of: plan.strokes) { PDFPageManager.addInkRecording(recording, to: page) }
+        }
+        var objects = try ImportedPageObjects.place(plan.objectsUnderInk, .underInk, onPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints,
+                                                    sourceFiles: sourceFiles)
+        try ImportedPageInk.apply(plan.strokes, toPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints, strokeCreationDate: strokeCreationDate,
+                                  recordings: recordings)
+        objects.add(try ImportedPageObjects.place(plan.objectsOverInk, .overInk, onPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints,
+                                                  sourceFiles: sourceFiles))
         var text = try ImportedPageText.place(plan.textBoxes, onPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints)
         var flowingTextTop = 0.0
         if let startingText = plan.flowingText {
@@ -145,14 +169,13 @@ private struct DocumentBeingWritten {
             flowingTextTop = startingText.top
         }
         text.add(try flowingText.placeLines(onPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints, top: flowingTextTop))
-        let placedPictureCount = plan.pictures.count - picturesLeftOut.missingFileCount - picturesLeftOut.notDecodableCount
-        var plannedReport = plan.report
-        if pageIndexesWithoutTheirBackground.contains(pageIndex), !plannedReport.contains(.backgroundFileMissing) {
-            plannedReport.append(.backgroundFileMissing)
-        }
+        try ImportedPageTape.place(plan.tapes, onPageAt: pageIndex, of: document, pageSize: plan.sizeInPoints)
+        var entries = ImportedPageObjects.report(of: plan, placed: objects)
+        if pageIndexesWithoutTheirBackground.contains(pageIndex), !entries.contains(.backgroundFileMissing) { entries.append(.backgroundFileMissing) }
         return ImportedPageReport(sourcePageNumber: plan.sourcePageNumber,
-                                  written: ImportedPageContents(strokeCount: plan.strokes.count, pictureCount: placedPictureCount,
-                                                                textBoxCount: text.boxCount, isBookmarked: plan.isBookmarked),
-                                  entries: ImportedPageText.report(ImportedPagePictures.report(plannedReport, adding: picturesLeftOut), adding: text))
+                                  written: ImportedPageContents(strokeCount: plan.strokes.count, pictureCount: objects.pictureCount,
+                                                                textBoxCount: text.boxCount, shapeCount: objects.shapeCount,
+                                                                isBookmarked: plan.isBookmarked),
+                                  entries: ImportedPageText.report(entries, adding: text))
     }
 }

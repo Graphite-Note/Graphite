@@ -5,7 +5,7 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.27
+ * Version: 0.30
  * Date: 23/12/2026
  */
 import Foundation
@@ -76,6 +76,11 @@ public enum PDFEdit: Sendable {
     /// Puts a note in the place of one, Graphite's or another application's, as when its text is edited or it is moved
     /// or recoloured; the new one keeps the former's author and icon.
     case replaceNote(PDFAnnotationReference, with: PDFNote)
+    /// Says on the page that some of its ink was written during a recording, with a hidden link after its other annotations,
+    /// so none of their places in the page's order changes.
+    case addInkRecording(page: Int, recording: InkRecording)
+    /// Gives the page's hidden links to a recording its ink was written during the file's new address (`InkRecording`).
+    case relinkInkRecordings(page: Int, from: String, to: String)
     case bookmark(page: Int, label: String)
     /// Removes the outline item at this path of child indices from the outline root.
     case removeOutlineItem(path: [Int])
@@ -110,8 +115,17 @@ public enum PDFEdit: Sendable {
         case .addPicture, .movePicture, .replacePicture, .arrange, .arrangeInk, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox,
              .nameTextBox, .removeTextBox, .addShape, .replaceShape, .removeAnnotation: true
         case .insert, .duplicate, .delete, .move, .replacePages, .rotate, .updateInk, .addMarkup, .recolorMarkup, .restoreMarkupColor, .bookmark,
-             .removeOutlineItem, .restoreDestinations, .addNote, .replaceNote: false
+             .removeOutlineItem, .restoreDestinations, .addNote, .replaceNote, .addInkRecording, .relinkInkRecordings: false
         }
+    }
+
+    /// Adds, recolours or removes a highlight, underline or strikethrough. Any annotation taken off a page counts.
+    public var changesTextMarks: Bool {
+        if case .addMarkup = self { return true }
+        if case .recolorMarkup = self { return true }
+        if case .restoreMarkupColor = self { return true }
+        if case .removeAnnotation = self { return true }
+        return false
     }
 
     /// The page whose appearance the edit changes, for thumbnail invalidation.
@@ -172,7 +186,9 @@ public enum PDFPageManager {
     /// renames it `/RC` in the saved file (`PDFObjectCompaction`).
     public static let textBoxRichTextKey = PDFAnnotationKey(rawValue: "GraphiteRichTextV1")
     /// On a `/Link` over a text box's text: the name of the box it belongs to.
-    public static let textBoxLinkOwnerKey = PDFAnnotationKey(rawValue: "GraphiteTextBoxLinkOwner")
+    public static let textBoxLinkOwnerKey = PDFAnnotationKey(rawValue: PDFTypedAnnotationText.textBoxLinkOwnerKey)
+    /// On the `/Square` or `/Line` of a strip of tape (`PDFShape.isTape`), a standard shape that other applications draw covering.
+    public static let tapeKey = PDFAnnotationKey(rawValue: "GraphiteTape")
     /// The standard default style of a `/FreeText`, which PDFKit keeps but does not read.
     static let defaultStyleKey = PDFAnnotationKey(rawValue: "/DS")
     /// The standard quarter turns of an annotation, which PDFKit keeps but does not read.
@@ -280,6 +296,9 @@ public enum PDFPageManager {
             try replaceShape(reference, with: shape, on: page(at: reference.pageIndex), authorName: author.name)
         case .addNote(let pageIndex, let note): addNote(note, to: try page(at: pageIndex), authorName: author.name)
         case .replaceNote(let reference, let note): try replaceNote(reference, with: note, on: page(at: reference.pageIndex), authorName: author.name)
+        case .addInkRecording(let pageIndex, let recording): addInkRecording(recording, to: try page(at: pageIndex))
+        case .relinkInkRecordings(let pageIndex, let address, let newAddress):
+            try relinkInkRecordings(at: address, to: newAddress, on: page(at: pageIndex))
         case .bookmark(let pageIndex, let label):
             let targetPage = try page(at: pageIndex)
             let outline = PDFOutline()
@@ -446,7 +465,7 @@ public enum PDFPageManager {
     static let graphiteAnnotationKeys = [groupKey, drawingKey, strokeNamesKey, inkMultipliesKey, inkMonolineKey, annotationNameKey,
                                          pictureKey, turnedPictureKey, pictureTurnsKey, pictureRotationKey, pictureWidthKey, pictureHeightKey,
                                          textBoxRecordKey, textBoxRichTextKey, textBoxLinkOwnerKey, sectionLinkKey, sectionTextDigestKey,
-                                         sectionLinkOwnerKey, defaultStyleKey, rotateKey]
+                                         sectionLinkOwnerKey, inkRecordingKey, tapeKey, defaultStyleKey, rotateKey]
 
     /// When a write also rewrites the page tree, PDFKit drops keys it does not know from
     /// annotations it read from the file, unless they were set again since. Setting

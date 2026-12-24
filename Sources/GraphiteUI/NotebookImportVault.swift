@@ -9,6 +9,9 @@ struct NotebookImportVault: Sendable {
     /// Makes the folder and the folders above it; a folder that exists is kept.
     let makeFolder: @Sendable (VaultPath) async throws -> Void
     let location: @Sendable (VaultPath) throws -> URL
+    /// The address a PDF's page links to the file at the path by, as the links to notes on its pages are written
+    /// (`SectionLink.openingURL(inVaultNamed:)`).
+    let linkAddress: @Sendable (VaultPath) -> String?
     let fileWriter: AtomicFileWriter
     /// Called on the main actor after each notebook, with the files it wrote, so they show while the import goes on.
     let filesDidChange: @MainActor @Sendable ([VaultPath]) async -> Void

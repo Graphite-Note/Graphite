@@ -7,8 +7,8 @@
  *              ink groups and the objects over the ink.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -47,6 +47,24 @@ final class PDFPageOverlayView: UIView {
     }
     /// The view whose bounds are what is on screen: the PDF view; the window without it.
     weak var visibleAreaView: UIView?
+    /// Whether a replay shows the page's ink instead of the canvas (`InkReplayPages`): the canvas, and the pictures laid
+    /// over it while it is drawn again, are clear. Its ink is not touched.
+    var isInkHidden = false {
+        didSet {
+            guard isInkHidden != oldValue else { return }
+            for subview in subviews where showsInk(subview) { subview.alpha = isInkHidden ? 0 : 1 }
+        }
+    }
+
+    private func showsInk(_ subview: UIView) -> Bool {
+        subview !== guideView && subview !== combinedInkView && subview !== objectsOverInkView
+    }
+
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        if isInkHidden, showsInk(subview) { subview.alpha = 0 }
+    }
+
     /// Whether the canvas's content size was set for a part of the page, to be set back.
     private var hasContentSizeForAPart = false
 

@@ -5,7 +5,7 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, copies and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.37
+ * Version: 0.38
  * Date: 23/12/2026
  */
 
@@ -99,13 +99,14 @@ struct EditDuringMove {
 /// File explorer actions: new folders, renaming and moving with link updates, copies,
 /// and deletion, following the vault's Obsidian settings.
 extension WorkspaceModel {
-    /// The PDFs whose section pictures link to a note of the move, read from the index before
-    /// anything moves (the index records them, `PDFTypedAnnotationText.indexedText`).
-    func pdfsLinkingToSections(of moves: [VaultPath: VaultPath]) async -> Set<VaultPath> {
+    /// The PDFs whose pages link to a note of the move, or to a recording their ink was written during, and the drawings
+    /// written during one, read from the index before anything moves (the index records them, `PDFTypedAnnotationText.indexedText`
+    /// and `DrawingInkRecordings.indexedText`).
+    func filesLinkingFromInk(toFilesOf moves: [VaultPath: VaultPath]) async -> Set<VaultPath> {
         guard let index else { return [] }
-        let movedNotes = Set(moves.keys.filter { movedPath in DocumentKind(path: movedPath) == .markdown })
-        let linking = (try? await index.linkingNotes(toAnyOf: movedNotes)) ?? [] // Unanswered: its PDFs stay, as an unfound link does.
-        return linking.filter { source in DocumentKind(path: source) == .pdf }
+        let movedFiles = Set(moves.keys.filter(Self.canBeLinkedByPDFPages))
+        let linking = (try? await index.linkingNotes(toAnyOf: movedFiles)) ?? [] // Unanswered: the files stay, as an unfound link does.
+        return linking.filter { source in DrawingFormat(fileExtension: source.fileExtension) != nil }
     }
 
     var fileOperations: VaultFileOperations? {
@@ -209,7 +210,7 @@ extension WorkspaceModel {
             defer { heldSaves.release() }
             await heldSaves.waitForSavesInFlight()
             let revisionsBeforeMove = await revisionsOfOpenDocuments(inside: path)
-            let sectionLinkPDFs = updatesLinks ? await pdfsLinkingToSections(of: plan.moves) : []
+            let linkingFiles = updatesLinks ? await filesLinkingFromInk(toFilesOf: plan.moves) : []
             // Told first: the links are rewritten after the item has moved, and the file list may be read again meanwhile.
             fileTreeNaming?.itemIsMoved(path, to: destination)
             let report = try await fileOperations.move(path, to: destination, applying: updatesLinks ? plan : nil)
@@ -237,7 +238,7 @@ extension WorkspaceModel {
             // Without link updates the report lists only the moved item itself; the plan
             // lists every indexed file inside a moved folder.
             let movedFiles = report.moves.merging(plan.moves) { reportedDestination, _ in reportedDestination }
-            let relinked = await relinkSectionPictures(in: sectionLinkPDFs, after: movedFiles)
+            let relinked = updatesLinks ? await relinkPDFsAndDrawings(linkingFiles, after: movedFiles) : (written: [], problems: [])
             refreshIndexFollowingMove(Array(movedFiles.keys) + Array(movedFiles.values) + report.updatedNotes + keptEditPaths + keptPDFPaths + relinked.written)
             await checkOpenDocuments(changedByMove: Set(report.updatedNotes + keptEditPaths))
             await refreshDirectory()
@@ -324,8 +325,9 @@ extension WorkspaceModel {
             // The item's PDFs of other windows too. One that cannot be saved does not hold up the move: its window keeps it.
             try? await saveEditsInEveryWindow(of: [path])
             guard isVaultOpen(fileOperations) else { return refuseMoveInClosedVault(of: path) }
-            // Links just typed into those notes are planned only once the index has read them.
-            if let index, let root = folderAccess?.root, !savedNotePaths.isEmpty { try await index.refresh(paths: savedNotePaths, root: root) }
+            // Links just typed into those notes, or put on a page of an open PDF, are planned only once the index has read them.
+            let savedPaths = savedNotePaths + openPDFsToIndex(beforeMoving: path)
+            if let index, let root = folderAccess?.root, !savedPaths.isEmpty { try await index.refresh(paths: savedPaths, root: root) }
             // The index must know where the last move put things, or the notes it moved would
             // be looked for at their old paths and their links silently left broken.
             await indexRefreshFollowingMoves?.value

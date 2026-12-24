@@ -1,3 +1,13 @@
+/**
+ * File: ImportedPagePlan.swift
+ * ----------------------------
+ * Layer: Planning
+ * Description: One page of an imported notebook as plain values, as Graphite will write it.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.3
+ * Date: 23/12/2026
+ */
 import CoreGraphics
 import Foundation
 
@@ -15,35 +25,63 @@ public struct ImportedPagePlan: Sendable, Equatable {
     public let recordedPaperColor: NotebookImportColor?
     /// In drawing order.
     public let strokes: [ImportedStroke]
-    /// Under the ink, in drawing order (the first drawn first): Graphite draws a page's pictures under its ink.
-    public let pictures: [ImportedPicture]
-    /// Over the ink, in drawing order: Graphite draws a page's text boxes over its ink and pictures.
+    /// The pictures and shapes under the ink, in drawing order (the first drawn first).
+    public let objectsUnderInk: [ImportedPageObject]
+    /// The pictures and shapes over the ink, in drawing order. All of a page's ink is one layer in Graphite.
+    public let objectsOverInk: [ImportedPageObject]
+    /// The positions in `objectsUnderInk` of the objects the report counts as `stackedUnderInk`, so that a picture that
+    /// cannot be written is not counted there as well.
+    public let countedPositionsUnderInk: Set<Int>
+    /// The same for `objectsOverInk` and `stackedOverInk`.
+    public let countedPositionsOverInk: Set<Int>
+    /// Over everything else, in drawing order.
     public let textBoxes: [ImportedTextBox]
     /// Typed text that starts on this page and flows onto the next ones (Notability's body text).
     public let flowingText: ImportedFlowingText?
     /// Web links over parts of the page.
     public let links: [ImportedLink]
+    /// Over everything else on the page, in drawing order.
+    public let tapes: [ImportedTape]
     /// The source bookmarks the page (Goodnotes' favorites, Notability's bookmarked PDF pages).
     public let isBookmarked: Bool
     /// What was simplified or left out on this page, and why.
     public let report: [ImportReportEntry]
 
-    /// A page with no recorded paper colour, pictures, text or links, and not bookmarked, unless they are given.
+    /// A page with no recorded paper colour, pictures, shapes, text, links or tape, and not bookmarked, unless they are given.
     public init(sourcePageNumber: Int, sizeInPoints: CGSize, background: ImportedPageBackground,
                 recordedPaperColor: NotebookImportColor? = nil, strokes: [ImportedStroke],
-                pictures: [ImportedPicture] = [], textBoxes: [ImportedTextBox] = [], flowingText: ImportedFlowingText? = nil,
-                links: [ImportedLink] = [], isBookmarked: Bool = false, report: [ImportReportEntry]) {
+                objectsUnderInk: [ImportedPageObject] = [], objectsOverInk: [ImportedPageObject] = [],
+                countedPositionsUnderInk: Set<Int> = [], countedPositionsOverInk: Set<Int> = [], textBoxes: [ImportedTextBox] = [],
+                flowingText: ImportedFlowingText? = nil, links: [ImportedLink] = [], tapes: [ImportedTape] = [], isBookmarked: Bool = false,
+                report: [ImportReportEntry]) {
         self.sourcePageNumber = sourcePageNumber
         self.sizeInPoints = sizeInPoints
         self.background = background
         self.recordedPaperColor = recordedPaperColor
         self.strokes = strokes
-        self.pictures = pictures
+        self.objectsUnderInk = objectsUnderInk
+        self.objectsOverInk = objectsOverInk
+        self.countedPositionsUnderInk = countedPositionsUnderInk
+        self.countedPositionsOverInk = countedPositionsOverInk
         self.textBoxes = textBoxes
         self.flowingText = flowingText
         self.links = links
+        self.tapes = tapes
         self.isBookmarked = isBookmarked
         self.report = report
+    }
+
+    /// Every picture and shape of the page, those under the ink first.
+    public var objects: [ImportedPageObject] { objectsUnderInk + objectsOverInk }
+
+    /// Every picture of the page, those under the ink first.
+    public var pictures: [ImportedPicture] {
+        objects.compactMap { object in if case .picture(let picture) = object { picture } else { nil } }
+    }
+
+    /// Every editable shape of the page, those under the ink first.
+    public var shapes: [ImportedShape] {
+        objects.compactMap { object in if case .shape(let shape) = object { shape } else { nil } }
     }
 }
 
@@ -158,12 +196,23 @@ public struct ImportedStroke: Sendable, Equatable {
     /// The exact filled outline the source app draws, closed subpaths in page points, when the source stores one. The
     /// writer gives it to the stroke's PDF annotation as its appearance, so every PDF reader shows the source's shape.
     public let outline: [[CGPoint]]?
+    /// When the stroke was written during a recording of the notebook; nil when it was not.
+    public private(set) var writingTime: ImportedWritingTime?
 
-    public init(ink: Ink, color: NotebookImportColor, samples: [ImportedStrokeSample], outline: [[CGPoint]]?) {
+    public init(ink: Ink, color: NotebookImportColor, samples: [ImportedStrokeSample], outline: [[CGPoint]]?,
+                writingTime: ImportedWritingTime? = nil) {
         self.ink = ink
         self.color = color
         self.samples = samples
         self.outline = outline
+        self.writingTime = writingTime
+    }
+
+    /// The same stroke, written at `writingTime`.
+    public func written(at writingTime: ImportedWritingTime?) -> ImportedStroke {
+        var timed = self
+        timed.writingTime = writingTime
+        return timed
     }
 }
 
@@ -184,11 +233,11 @@ extension ImportedStroke {
         let usableOutline = outline.flatMap { subpaths in
             subpaths.allSatisfy { subpath in subpath.allSatisfy(Self.isUsable) } ? subpaths : nil
         }
-        return ImportedStroke(ink: ink, color: color, samples: usableSamples, outline: usableOutline)
+        return ImportedStroke(ink: ink, color: color, samples: usableSamples, outline: usableOutline, writingTime: writingTime)
     }
 
     /// False for a number that is not finite as well: it compares as neither smaller nor equal.
-    private static func isUsable(_ point: CGPoint) -> Bool {
+    static func isUsable(_ point: CGPoint) -> Bool {
         abs(point.x) <= greatestDistanceInPoints && abs(point.y) <= greatestDistanceInPoints
     }
 }

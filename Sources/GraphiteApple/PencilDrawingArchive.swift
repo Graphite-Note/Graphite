@@ -7,11 +7,12 @@
  *              that ink again with their path, transform, mask and random seed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import Foundation
 import PencilKit
+import GraphiteCore
 
 /// PencilKit's archive of a drawing gives a monoline stroke back as pen ink (iPadOS 27.2; every other ink comes back as
 /// it was), which draws it otherwise and no longer matches the stroke that was drawn. A drawing file's editing record
@@ -40,6 +41,17 @@ public enum PencilDrawingArchive {
             hasChanged = true
         }
         return hasChanged ? PKDrawing(strokes: strokes) : archivedDrawing
+    }
+
+    /// The recordings during which one of the drawing's strokes was written.
+    public static func recordings(among recordings: [InkRecording], of drawing: PKDrawing) -> [InkRecording] {
+        guard !recordings.isEmpty else { return [] }
+        return DrawingInkRecordings.named(among: recordings, byStrokesWrittenAt: strokeDates(of: drawing))
+    }
+
+    /// When each of the drawing's strokes was written, in seconds since the reference date.
+    static func strokeDates(of drawing: PKDrawing) -> [Double] {
+        drawing.strokes.map { stroke in stroke.path.creationDate.timeIntervalSinceReferenceDate }
     }
 
     /// The stroke with monoline ink of its color, and everything else of its own.

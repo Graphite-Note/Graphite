@@ -5,8 +5,8 @@
  * Description: The key names Graphite writes into PDF annotations.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 15/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 import XCTest
 import PDFKit
@@ -16,7 +16,7 @@ import GraphiteCore
 /// The key names Graphite writes into PDF annotations. Files saved by earlier builds, and
 /// by other readers that keep unknown keys, are found again only by these exact names.
 final class PDFAnnotationKeyRegistryTests: XCTestCase {
-    func testGraphiteKeysAreExactlyTheseFifteenNames() {
+    func testGraphiteKeysAreExactlyTheseSeventeenNames() {
         let keysByName: [(key: PDFAnnotationKey, name: String)] = [
             (PDFPageManager.drawingKey, "GraphitePencilDrawingV1"),
             (PDFPageManager.groupKey, "GraphiteInkGroup"),
@@ -33,9 +33,11 @@ final class PDFAnnotationKeyRegistryTests: XCTestCase {
             (PDFPageManager.textBoxRecordKey, "GraphiteTextBoxV1"),
             (PDFPageManager.textBoxRichTextKey, "GraphiteRichTextV1"),
             (PDFPageManager.textBoxLinkOwnerKey, "GraphiteTextBoxLinkOwner"),
+            (PDFPageManager.tapeKey, "GraphiteTape"),
+            (PDFPageManager.inkRecordingKey, "GraphiteInkRecordingV1"),
         ]
         for (key, name) in keysByName { XCTAssertEqual(key.rawValue, name) }
-        XCTAssertEqual(Set(keysByName.map(\.name)).count, 15)
+        XCTAssertEqual(Set(keysByName.map(\.name)).count, 17)
         XCTAssertEqual(PDFPageManager.defaultStyleKey.rawValue, "/DS", "The standard keys of a text box PDFKit keeps but does not read.")
         XCTAssertEqual(PDFPageManager.rotateKey.rawValue, "/Rotate")
         XCTAssertEqual(PDFPageManager.storedPictureKeys.map(\.rawValue), ["GraphitePictureV2", "GraphitePictureV1"],
