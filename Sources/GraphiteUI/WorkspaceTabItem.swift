@@ -7,8 +7,8 @@
  *              look at touch-down while the choice waits for the lift.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -48,7 +48,7 @@ struct TabItem: View {
     let close: () -> Void
     /// The widest the tab grows; beside the Pencil tools, what their tab area shows, so a
     /// long name ends with an ellipsis and keeps its close button instead of being cut off.
-    var maximumWidth: CGFloat = 220
+    var maximumWidth: CGFloat = TabRowGeometry.maximumTabWidth
     /// The width of a tab just closed at this place, held while the pointer stays over the row (`ClosedTabRoom`).
     var heldWidth: CGFloat?
     @Environment(\.accent) private var accent
@@ -156,7 +156,7 @@ struct TabFace: View {
             }
         }
         .padding(.leading, 12).padding(.trailing, tab.isPinned ? 12 : 2)
-        .frame(minWidth: heldWidth ?? min(88, maximumWidth), maxWidth: heldWidth ?? maximumWidth, minHeight: 32,
+        .frame(minWidth: heldWidth ?? min(TabRowGeometry.minimumTabWidth, maximumWidth), maxWidth: heldWidth ?? maximumWidth, minHeight: 32,
                alignment: heldWidth == nil ? .center : .leading)
     }
 }

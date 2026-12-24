@@ -8,8 +8,8 @@
  *              the highlight, which the grid gives the File menu while it has the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 09/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -45,7 +45,7 @@ struct LibraryGridMove {
     /// How many columns an adaptive grid lays out in `width`, as `LazyVGrid` fits them.
     static func columnCount(width: CGFloat, padding: CGFloat, minimumColumnWidth: CGFloat, spacing: CGFloat) -> Int {
         DisplayFoldLayout.columnCount(availableWidthPoints: width - 2 * padding, minimumColumnWidthPoints: minimumColumnWidth,
-                                      spacingPoints: spacing, isDividedByFold: false)
+                                      spacingPoints: spacing)
     }
 }
 

@@ -8,8 +8,8 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.6
- * Date: 12/12/2026
+ * Version: 1.7
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -150,6 +150,14 @@ enum DocumentToolbarLayout {
     /// buttons and the controls take about 250 points.
     static let minimumTabBarWidthForControls: CGFloat = 480
 
+    /// The narrowest on a phone, one whole tab beside them: iPhone Duo upright with its links beside the note, or split in
+    /// two, has 330 to 370 points a side, and Undo and Redo stood alone in a third row there.
+    static let minimumPhoneTabBarWidthForControls: CGFloat = 320
+
+    static func minimumTabBarWidthForControls(on device: SettingsDevice) -> CGFloat {
+        device == .phone ? minimumPhoneTabBarWidthForControls : minimumTabBarWidthForControls
+    }
+
     /// Whether the controls leave the window's toolbar for the tab bar or a row below it.
     /// A compact width never does: there, as on a phone, the navigation bar holds only the
     /// document's controls, and moving between files happens in the bottom bar.
@@ -159,18 +167,24 @@ enum DocumentToolbarLayout {
     /// - Parameters:
     ///   - detailWidth: The width of the documents area, nil when unknown.
     ///   - verticalSizeClass: The window's vertical size class, nil when unknown.
+    ///   - barsStandOnSide: Whether the system stands the bars on the side (`sideBarsEdge`): their length is then the
+    ///     window's height, not the documents' width, and a row would take height from a display 669 points high.
     ///   - toolbar: The toolbar the controls would be in, this platform's unless asked.
     static func usesControlRow(detailWidth: CGFloat?, horizontalSizeClass: UserInterfaceSizeClass?,
-                               verticalSizeClass: UserInterfaceSizeClass? = nil, toolbar: Toolbar = .current) -> Bool {
-        if horizontalSizeClass == .compact || verticalSizeClass == .compact { return false }
+                               verticalSizeClass: UserInterfaceSizeClass? = nil, barsStandOnSide: Bool = false,
+                               toolbar: Toolbar = .current) -> Bool {
+        if horizontalSizeClass == .compact || verticalSizeClass == .compact || barsStandOnSide { return false }
         guard let detailWidth else { return false }
         return detailWidth < toolbar.minimumDetailWidthForControls
     }
 
     /// Whether the navigation bar and the tab bar give way while the keyboard is up: in a window of compact height, a
     /// phone held sideways, where the keyboard and its format toolbar leave the note about 40 of 400 points otherwise.
-    static func hidesChromeWhileTyping(verticalSizeClass: UserInterfaceSizeClass?, isKeyboardShown: Bool) -> Bool {
-        verticalSizeClass == .compact && isKeyboardShown
+    /// Bars on the side stay: the camera keeps their column empty whether they are there or not, so hiding them gave the
+    /// note no room and took Home and the More menu away.
+    static func hidesChromeWhileTyping(verticalSizeClass: UserInterfaceSizeClass?, isKeyboardShown: Bool,
+                                       barsStandOnSide: Bool = false) -> Bool {
+        verticalSizeClass == .compact && isKeyboardShown && !barsStandOnSide
     }
 
     /// Narrower than this, a document's secondary toolbar actions (a PDF's pages, find and
@@ -216,7 +230,8 @@ enum DocumentToolbarLayout {
     /// (measured 2026-12-12, 42 to 108 ms stalls and every frame late in a Debug build).
     static func widthBand(of width: CGFloat) -> CGFloat {
         let thresholds = [minimumDetailWidthForToolbarControls, minimumMacDetailWidthForToolbarControls, minimumDetailWidthForSecondaryActions,
-                          minimumTabBarWidthForControls, minimumDetailWidthForFindAndPages(sidebarIsBeside: true),
+                          minimumTabBarWidthForControls, minimumPhoneTabBarWidthForControls,
+                          minimumDetailWidthForFindAndPages(sidebarIsBeside: true),
                           minimumDetailWidthForFindAndPages(sidebarIsBeside: false)]
         return thresholds.filter { threshold in threshold <= width }.max() ?? 0
     }
@@ -225,9 +240,10 @@ enum DocumentToolbarLayout {
     /// A row of their own would take a strip of the page for three controls; the tab bar is
     /// there anyway and mostly empty.
     /// - Parameter tabBarWidth: The width of that side, nil when unknown.
-    static func showsControlsInTabBar(usesControlRow: Bool, showsTabBar: Bool, tabBarWidth: CGFloat?) -> Bool {
+    static func showsControlsInTabBar(usesControlRow: Bool, showsTabBar: Bool, tabBarWidth: CGFloat?,
+                                      on device: SettingsDevice) -> Bool {
         guard usesControlRow, showsTabBar, let tabBarWidth else { return false }
-        return tabBarWidth >= minimumTabBarWidthForControls
+        return tabBarWidth >= minimumTabBarWidthForControls(on: device)
     }
 }
 

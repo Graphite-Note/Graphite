@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.67
- * Date: 23/12/2026
+ * Version: 0.68
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -31,6 +31,7 @@ struct WorkspacePanes: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.isSidebarBesideDocuments) private var isSidebarBesideDocuments
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
     /// The divider drag in progress, whose split the layout takes when it ends.
     @State private var dividerDrag = SplitDividerDrag()
     /// The part of the area the first side takes when the divider sits on a display's fold; nil on every other display.
@@ -57,7 +58,8 @@ struct WorkspacePanes: View {
                 detailWidth = band
             }
             .environment(\.usesDocumentControlRow, DocumentToolbarLayout.usesControlRow(detailWidth: detailWidth, horizontalSizeClass: horizontalSizeClass,
-                                                                                        verticalSizeClass: verticalSizeClass))
+                                                                                        verticalSizeClass: verticalSizeClass,
+                                                                                        barsStandOnSide: sideBarsEdge != nil))
             .environment(\.sharesWindowWithOtherSide, showsBothGroups)
             .environment(\.foldsSecondaryToolbarActions, DocumentToolbarLayout.foldsSecondaryActions(detailWidth: detailWidth, horizontalSizeClass: horizontalSizeClass))
             .environment(\.foldsFindAndPagesFromToolbar, foldsFindAndPagesFromToolbar)
@@ -203,6 +205,7 @@ private struct TabGroupPane: View {
         Task { await workspace.open(path, placement: placement) }
     }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
     /// This side's width, which decides whether its tab bar has room for Write, Undo and
     /// Redo, kept as its band (`DocumentToolbarLayout.widthBand`).
     @State private var width: CGFloat?
@@ -212,9 +215,9 @@ private struct TabGroupPane: View {
         let usesControlRow = usesDocumentControlRowSetting ?? DocumentToolbarLayout.usesControlRow(detailWidth: nil, horizontalSizeClass: horizontalSizeClass)
         let showsOwnTabBar = showsTabBar && TabBarVisibility.isShown(on: SettingsDevice.current, tabCount: group.tabs.count, isSplit: workspace.layout.isSplit,
                                                                      isStacked: group.isStacked, showsLibraryHome: showsLibraryHomeButton,
-                                                                     holdsDocumentControls: usesControlRow)
+                                                                     holdsDocumentControls: usesControlRow, barsStandOnSide: sideBarsEdge != nil)
         let showsDocumentControlsInTabBar = DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: usesControlRow, showsTabBar: showsOwnTabBar,
-                                                                                        tabBarWidth: width)
+                                                                                        tabBarWidth: width, on: SettingsDevice.current)
         VStack(spacing: 0) {
             if showsOwnTabBar {
                 TabBar(workspace: workspace, group: group, isFocused: isFocused, showsBothGroups: showsBothGroups,
@@ -264,7 +267,7 @@ extension TabGroupPane {
                                                       }),
                     entries: workspace.libraryEntryPresentation { kind, directory in
                         create(CreationRequest(kind: kind, directory: directory, opensInNewTab: true))
-                    })
+                    }, isBesideDocument: showsBothGroups)
     }
 
     /// Every tab side by side when the side is stacked, as Obsidian's stacked tabs. Otherwise
@@ -315,6 +318,8 @@ private struct TabBar: View {
     @State private var insertionMark = TabInsertionMark()
     /// The tabs' places, measured as they are laid out.
     @State private var tabRowGeometry = TabRowGeometry()
+    /// The widest a tab gets in the row's width. Kept rather than the width, which changes at every step of a resize.
+    @State private var maximumTabWidth = TabRowGeometry.maximumTabWidth
     /// The room of the tab last closed with the pointer, until the pointer leaves the row.
     @State private var closedTabRoom: ClosedTabRoom?
     @State private var isPointerOverTabs = false
@@ -347,7 +352,7 @@ private struct TabBar: View {
         }
     }
     /// The room at each end of the row of tabs.
-    private static let tabsInset: CGFloat = 8
+    nonisolated private static let tabsInset: CGFloat = 8
     private static let tabSpacing: CGFloat = 2
     private static let tabsCoordinateSpaceName = "TabRow"
 
@@ -410,6 +415,9 @@ private struct TabBar: View {
                 isPointerOverTabs = isOver
                 if !isOver, closedTabRoom != nil { withAnimation(GraphiteMotion.animation(for: .control)) { closedTabRoom = nil } }
             }
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                TabRowGeometry.maximumTabWidth(inRowOfWidth: geometry.size.width, inset: Self.tabsInset)
+            } action: { width in maximumTabWidth = width }
             .onChange(of: tabIDs) { _, shownTabIDs in tabRowGeometry.keepExtents(ofTabs: shownTabIDs) }
             .onChange(of: group.activeTabID) { _, activeTabID in
                 #if os(macOS)
@@ -456,7 +464,7 @@ private struct TabBar: View {
                 marksFocus: isFocused && showsBothGroups, position: position, count: group.tabs.count,
                 activate: { library?.leaveHome(); workspace.chooseTab(tab.id) },
                 close: { closeFromRow(tab.id) },
-                maximumWidth: 220, heldWidth: closedTabRoom?.heldWidth(ofTab: tab.id, among: tabIDs))
+                maximumWidth: maximumTabWidth, heldWidth: closedTabRoom?.heldWidth(ofTab: tab.id, among: tabIDs))
             .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .named(Self.tabsCoordinateSpaceName)) } action: { frame in
                 tabRowGeometry.setExtent(frame, ofTab: tab.id)
             }
@@ -948,82 +956,5 @@ private struct EmptyTabView: View {
     private func focusThen(_ action: () -> Void) {
         workspace.activateTab(tabID)
         action()
-    }
-}
-
-#if canImport(UIKit)
-/// Reports where touches begin anywhere in the window, without taking part in gesture
-/// recognition: the recognizer fails at once and never delays or cancels a touch.
-struct WindowTouchObserver: UIViewRepresentable {
-    let touchBegan: (CGPoint) -> Void
-
-    func makeUIView(context: Context) -> ObserverAnchorView {
-        let view = ObserverAnchorView()
-        view.isUserInteractionEnabled = false
-        view.touchBegan = touchBegan
-        return view
-    }
-
-    func updateUIView(_ view: ObserverAnchorView, context: Context) {
-        view.touchBegan = touchBegan
-    }
-
-    static func dismantleUIView(_ view: ObserverAnchorView, coordinator: ()) {
-        view.removeRecognizer()
-    }
-
-    final class ObserverAnchorView: UIView {
-        var touchBegan: ((CGPoint) -> Void)? {
-            didSet { recognizer.touchBegan = touchBegan }
-        }
-        private let recognizer = PassiveTouchRecognizer()
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            recognizer.view?.removeGestureRecognizer(recognizer)
-            window?.addGestureRecognizer(recognizer)
-        }
-
-        func removeRecognizer() {
-            recognizer.view?.removeGestureRecognizer(recognizer)
-        }
-    }
-
-    final class PassiveTouchRecognizer: UIGestureRecognizer {
-        var touchBegan: ((CGPoint) -> Void)?
-
-        override init(target: Any? = nil, action: Selector? = nil) {
-            super.init(target: target, action: action)
-            cancelsTouchesInView = false
-            delaysTouchesBegan = false
-            delaysTouchesEnded = false
-        }
-
-        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-            defer { state = .failed }
-            // Only touches on the window's own content: a sheet, a menu, or a popover in
-            // front of the panes does not focus the side beneath it.
-            guard let touch = touches.first, let window = view as? UIWindow, let rootViewController = window.rootViewController,
-                  rootViewController.presentedViewController == nil,
-                  let touchedView = touch.view, touchedView.isDescendant(of: rootViewController.view) else { return }
-            touchBegan?(touch.location(in: window))
-        }
-
-        override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-        override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-    }
-}
-#endif
-
-/// Appears only when opening takes long enough to notice, avoiding a flash.
-struct DelayedProgressView: View {
-    @State private var isVisible = false
-    var body: some View {
-        ProgressView().controlSize(.large)
-            .opacity(isVisible ? 1 : 0)
-            .task {
-                do { try await Task.sleep(for: .milliseconds(300)) } catch { return } // the view went away first
-                isVisible = true
-            }
     }
 }

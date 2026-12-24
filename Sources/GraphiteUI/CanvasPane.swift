@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.26
- * Date: 23/12/2026
+ * Version: 0.27
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -29,6 +29,7 @@ struct CanvasPane: View {
     @State private var filePicker: CanvasFilePicker.Kind?
     @State private var showsReloadConfirmation = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.renameDocument) private var renameDocument
     @Environment(\.usesDocumentControlRow) private var usesDocumentControlRowSetting
@@ -69,11 +70,29 @@ struct CanvasPane: View {
         }
     }
 
+    /// The edges the board itself reaches beyond the safe area, its controls staying inside it: on iPhone Duo the bottom,
+    /// under the home indicator, as a PDF's pages. Not over a bar at the bottom, which would hide cards after Zoom to Fit.
+    private var boardEdges: Edge.Set {
+        let hasBarAtBottom = horizontalSizeClass == .compact && sideBarsEdge == nil
+        return PencilToolbarStyle.isPhone && !hasBarAtBottom ? .bottom : []
+    }
+
+    /// The edges the board's color reaches beyond the board: the bottom, and the side with the bars. Not the sidebar's side,
+    /// whose glass keeps the window's color.
+    private var boardColorEdges: Edge.Set {
+        switch sideBarsEdge {
+        case .leading: [.bottom, .leading]
+        case .trailing: [.bottom, .trailing]
+        case nil: .bottom
+        }
+    }
+
     // MARK: What the cards need
 
     /// The board, with its zoom controls, the bars of the Write mode and the field of a label typed where it is drawn.
     private func board(_ cardEnvironment: CanvasCardEnvironment) -> some View {
         CanvasBoardHost(session: session, environment: cardEnvironment)
+            .ignoresSafeArea(.container, edges: boardEdges)
             .overlay(alignment: .topTrailing) { CanvasZoomControls(session: session).padding(12) }
             .overlay(alignment: .bottom) {
                 if session.isWriting { CanvasAddBar(session: session, chooseFile: { kind in filePicker = kind }).padding(.bottom, 16) }
@@ -91,6 +110,9 @@ struct CanvasPane: View {
                 }
             }
             .overlay { CanvasLabelField(session: session) }
+            // The board's color also under bars that stand on the side; the board itself ends beside them, so Zoom to Fit
+            // puts no card behind them.
+            .background { CanvasPalette.board.ignoresSafeArea(.container, edges: boardColorEdges) }
             .background {
                 if session.isWriting, isFocused {
                     CanvasFurtherSelectAll(session: session, keyboardShortcuts: workspace.keyboardShortcuts, plugins: workspace.communityPlugins)
@@ -183,7 +205,9 @@ struct CanvasPane: View {
         ToolbarItemGroup(placement: .primaryAction) { Group {
             #if canImport(UIKit)
             if !usesDocumentControlRow {
-                if session.isWriting { UndoRedoButtons(availability: session.undoAvailability) }
+                if session.isWriting, sideBarsEdge == nil || session.undoAvailability.hasStep {
+                    UndoRedoButtons(availability: session.undoAvailability)
+                }
                 DocumentModeToggle(isWriting: $session.isWriting, meaning: .arranging)
             }
             #else

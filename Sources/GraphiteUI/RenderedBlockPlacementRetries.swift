@@ -7,8 +7,8 @@
  *              and the Mac alike.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -18,7 +18,7 @@ import AppKit
 #endif
 
 /// The placement passes an editor runs after one that left a block in view without its
-/// view, or moved one. TextKit can finish laying out the viewport after a pass, after a
+/// view, moved one, or placed one on lines laid out for an earlier width. TextKit can finish laying out the viewport after a pass, after a
 /// jump or a restyle, and a placed view can change the height it reserves, which moves the
 /// text after the pass; the next passes follow. A block still missing after the quick
 /// passes is tried again once the view has settled, rather than left blank until the next
@@ -44,16 +44,16 @@ struct RenderedBlockPlacementRetries {
     private var delayedTries = 0
 
     mutating func nextPass(after placement: RenderedBlockPlacement) -> NextPass {
-        if (placement.isMissingBlock || placement.didMoveView) && quickPasses < Self.quickPassLimit {
+        if !placement.isSettled && quickPasses < Self.quickPassLimit {
             quickPasses += 1
             return .nextTurn
         }
-        if placement.isMissingBlock && delayedTries < Self.delayedTryLimit {
+        if (placement.isMissingBlock || placement.isOnOutdatedLines) && delayedTries < Self.delayedTryLimit {
             delayedTries += 1
             quickPasses = 0
             return .afterDelay
         }
-        guard !placement.isMissingBlock && !placement.didMoveView else { return .none }
+        guard placement.isSettled else { return .none }
         reset()
         return .settled
     }

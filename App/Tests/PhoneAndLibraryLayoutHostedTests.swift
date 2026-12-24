@@ -7,8 +7,8 @@
  *              swatch of the Pencil bar in dark appearance with the size of its buttons.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -198,6 +198,26 @@ final class PhoneAndLibraryLayoutHostedTests: SettingsHostedTestCase {
         XCTAssertGreaterThanOrEqual(backFrame.minY, tabStrip.maxY - 1, "Back is below the tab strip, in the library's row")
         XCTAssertLessThan(backFrame.minY - tabStrip.maxY, 44, "Back is in the row right under the tab strip, not under a band.")
         XCTAssertEqual(backFrame.midY, titleFrame.midY, accuracy: 12, "Back shares the library's row with its title.")
+    }
+
+    /// A note open beside the library is a note in use: its view control, Links and More menu are in the window's bar, which
+    /// left with the library's own row (2026-12-24).
+    func testANoteBesideTheLibraryKeepsItsBar() async throws {
+        guard !isPhone else { return }
+        let workspace = try await libraryWorkspace()
+        let bounds = try libraryWindowBounds()
+        let controller = try host(GraphiteRootView(workspace: workspace), size: bounds.size, horizontalSizeClass: .regular)
+        await workspace.open(try VaultPath("Note 01.md"))
+        workspace.splitRight()
+        try await waitUntil("the second side shows the note", timeoutSeconds: 15) { workspace.markdownSession?.path.rawValue == "Note 01.md" }
+        let house = try await element(in: controller, "the house of the first side") { object in
+            object.accessibilityLabel == "Library" && object.accessibilityTraits.contains(.button)
+        }
+        XCTAssertTrue(house.accessibilityActivate())
+        _ = try await element(in: controller, "the library's View Options") { object in object.accessibilityLabel == "View Options" }
+        try await waitUntil("the window's bar shows above the note") { self.visibleNavigationBars().contains { shown in shown.height >= 40 } }
+        attachScreenshot(named: "A note beside the library on an iPad")
+        XCTAssertTrue(workspace.layout.isSplit)
     }
 
     /// The library's grid: the largest view that scrolls up and down. The grid of the folder left can stay in the window

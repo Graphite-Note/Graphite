@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.97
- * Date: 23/12/2026
+ * Version: 0.98
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -79,6 +79,7 @@ struct GraphiteRootView: View {
     @Environment(\.windowClosing) private var windowClosing
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #if os(macOS)
     @Environment(\.openSettings) private var openSettings
@@ -98,7 +99,8 @@ struct GraphiteRootView: View {
     /// of height. While the keyboard is up the note then gets the format toolbar as its only chrome: the navigation
     /// bar and the tab bar would leave it one line of text. They come back with the keyboard's going.
     private var hidesChromeWhileTyping: Bool {
-        DocumentToolbarLayout.hidesChromeWhileTyping(verticalSizeClass: verticalSizeClass, isKeyboardShown: isKeyboardShown)
+        DocumentToolbarLayout.hidesChromeWhileTyping(verticalSizeClass: verticalSizeClass, isKeyboardShown: isKeyboardShown,
+                                                     barsStandOnSide: sideBarsEdge != nil)
     }
 
     /// The root view of one window of a launch in `launchMode`, over the window's workspace
@@ -187,11 +189,22 @@ struct GraphiteRootView: View {
                 focusMode.leave(columnVisibility: &columnVisibility, showsInspector: &showsInspector)
                 columnVisibility = requestedVisibility
             }
+            #if os(iOS)
+            if isSidebarBesideDocuments, PencilToolbarStyle.isPhone { showsInspector = false }
+            // iPhone Duo open and upright: the files come over the note, and typing ends as it does when a phone goes to its
+            // file list. The keyboard and the note's keyboard bar lay across the files.
+            if isSidebarOverDocuments, PencilToolbarStyle.isPhone {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
+            #endif
         }
         .onChange(of: isCompactWidth) { _, isCompact in
             focusMode.widthDidChange(isCompactWidth: isCompact, columnVisibility: &columnVisibility, showsInspector: &showsInspector)
+            if !isRestoringVault { keepWhatIsInFront(isCompact: isCompact) }
+            makeRoomForLinksPanel()
         }
         .onChange(of: showsInspector) { _, requestedInspector in
+            makeRoomForLinksPanel()
             if focusMode.isActive, requestedInspector {
                 focusMode.leave(columnVisibility: &columnVisibility, showsInspector: &showsInspector)
                 showsInspector = true
@@ -199,6 +212,10 @@ struct GraphiteRootView: View {
         }
         .modifier(LibraryModeSidebarVisibility(presentation: workspace.preferences.library.presentation, isCompactWidth: isCompactWidth,
                                                columnVisibility: $columnVisibility, sidewaysColumnVisibility: $sidewaysColumnVisibility))
+        .modifier(SidebarMakesWayAtFold(showsSidesBesideEachOther: showsSidesBesideEachOther, isSidebarBesideDocuments: isSidebarBesideDocuments,
+                                        isSidebarUnwanted: focusMode.isActive || showsInspector || workspace.preferences.library.presentation == .library,
+                                        isWindowTallerThanWide: isWindowTallerThanWide, columnVisibility: $columnVisibility,
+                                        sidewaysColumnVisibility: $sidewaysColumnVisibility))
         .environment(\.accent, workspace.preferences.accentColor)
         .environment(\.isSidebarBesideDocuments, isSidebarBesideDocuments)
         .environment(library)
@@ -318,7 +335,9 @@ struct GraphiteRootView: View {
             if !isRestoringVault { showFileListWhenNothingIsOpen() }
         }
         #if canImport(UIKit)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isKeyboardShown = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if KeyboardNotice.isOfAKeyboardInUse { isKeyboardShown = true }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isKeyboardShown = false }
         #endif
         .onOpenURL { url in
@@ -412,7 +431,8 @@ struct GraphiteRootView: View {
             .onChange(of: workspace.selection) { workspace.clearNoticeOnSelectionChange() }
             // Editable, so the title bar's menu offers Rename, as for documents in Files.
             .modifier(DocumentTitle(title: titleBinding, isCompactWidth: isCompactWidth,
-                                    noteNamedInItsText: workspace.showsInlineTitle ? workspace.markdownSession?.path : nil, openFile: workspace.selection))
+                                    noteNamedInItsText: workspace.showsInlineTitle ? workspace.markdownSession?.path : nil, openFile: workspace.selection,
+                                    isNamedByTabs: showsRowOfTabsBesideSideBars))
             #if canImport(UIKit)
             // The app switcher names each window after its document, as it does Files' and Preview's.
             .background { WindowSceneTitle(title: titleBinding.wrappedValue) }
@@ -424,6 +444,7 @@ struct GraphiteRootView: View {
             .toolbar { detailToolbar }
             #if canImport(UIKit)
             .toolbar { compactBottomBar }
+            .toolbar { phoneSideBar }
             .safeAreaBar(edge: .bottom, spacing: 0) { phoneBottomBar }
             .onPreferenceChange(PhoneBottomEdgeNeededPreferenceKey.self) { isNeeded in documentNeedsPhoneBottomEdge = isNeeded }
             .modifier(phoneBackNavigationBar)
@@ -438,7 +459,8 @@ struct GraphiteRootView: View {
             // The phone's note menu ends with Settings: the file list's gear is a screen away there.
             .environment(\.openSettingsFromNote, PencilToolbarStyle.isPhone ? SettingsOpeningAction { showSettings() } : nil)
             #endif
-            .environment(\.renameDocument, isCompactWidth ? DocumentRenameAction {
+            // In ••• where the bar has no title to rename in: a phone's width, and bars on the side.
+            .environment(\.renameDocument, isCompactWidth || sideBarsEdge != nil ? DocumentRenameAction {
                 if let path = workspace.selection { workspace.fileSheet = .rename(path) }
             } : nil)
             .modifier(NoteLinksInspectorColumn(note: { workspace.markdownSession }, showsInspector: $showsInspector) { note, isShown in
@@ -459,10 +481,11 @@ struct GraphiteRootView: View {
 
     /// Whether the library, as the window's home on the iPad, draws Back, Forward and the recording control in its own row:
     /// the navigation bar over it would be a band with only that small capsule in it. Focus keeps its controls
-    /// in the bar, so it keeps the bar.
+    /// in the bar, so it keeps the bar. So does a note beside the library: its mode switch, links and More menu are there.
+    /// A bar at the side takes no height and holds the library's own controls.
     private var libraryHomeDrawsNavigationControls: Bool {
         #if canImport(UIKit)
-        isLibraryHomeShown && workspace.store != nil && !focusMode.isActive
+        isLibraryHomeShown && workspace.store != nil && !focusMode.isActive && !workspace.layout.isSplit && sideBarsEdge == nil
         #else
         false
         #endif
@@ -474,13 +497,18 @@ struct GraphiteRootView: View {
                                   recordingControl: showsRecordingControl ? AnyView(RecordingControl(workspace: workspace)) : nil)
     }
 
-    /// While the library is the window's home, the title bar names no document.
+    /// Whether the library is the window's home, over the documents of its first side.
     private var isLibraryHomeShown: Bool {
         library.isShownAsHome && workspace.preferences.library.presentation == .library && !isCompactWidth
     }
 
+    /// Whether the library covers the document the window's title would name; a note in use beside the library keeps its name.
+    private var isDocumentInUseUnderLibrary: Bool {
+        isLibraryHomeShown && (!workspace.layout.isSplit || workspace.isFocusedSideUnderLibrary)
+    }
+
     private var titleBinding: Binding<String> {
-        Binding(get: { isLibraryHomeShown ? "" : workspace.selection.map(windowTitle(for:)) ?? "" }, set: { newTitle in
+        Binding(get: { isDocumentInUseUnderLibrary ? "" : workspace.selection.map(windowTitle(for:)) ?? "" }, set: { newTitle in
             guard let path = workspace.selection else { return }
             let fileExtension = (path.name as NSString).pathExtension
             var newName = newTitle.trimmingCharacters(in: .whitespaces)
@@ -517,7 +545,7 @@ struct GraphiteRootView: View {
             }
             // Notes, PDFs and canvases end their own More menu with these commands; other
             // documents and an empty tab have no menu of their own, so the window shows one.
-            if !focusedDocumentHasMoreMenu { WindowMoreMenu() }
+            if showsWindowMoreMenu { WindowMoreMenu() }
         }
         if workspace.store != nil && showsRecordingControl {
             ToolbarItem(placement: .primaryAction) {
@@ -525,6 +553,16 @@ struct GraphiteRootView: View {
                     .tint(.primary)
             }
         }
+    }
+
+    /// Whether the toolbar has the window's own More menu. On the iPhone and the iPad also over a document the library
+    /// covers, whose menu goes with it; the Mac has these commands in its menu bar.
+    private var showsWindowMoreMenu: Bool {
+        #if os(macOS)
+        !focusedDocumentHasMoreMenu
+        #else
+        !focusedDocumentHasMoreMenu || isDocumentInUseUnderLibrary
+        #endif
     }
 
     /// Whether the focused document puts a More menu of its own in the toolbar.
@@ -535,7 +573,19 @@ struct GraphiteRootView: View {
     private var workspaceMoreMenuActions: WorkspaceMoreMenuActions {
         WorkspaceMoreMenuActions(showQuickSwitcher: { activePalette = .quickSwitcher },
                                  showCommandPalette: { activePalette = .commandPalette },
-                                 toggleFocusMode: toggleFocusMode)
+                                 toggleFocusMode: toggleFocusMode,
+                                 tabs: sideBarsEdge == nil || showsRowOfTabsBesideSideBars ? nil : WorkspaceTabCommands(
+                                    openNewTab: { workspace.openNewTab(inGroup: workspace.layout.focusedGroupID) },
+                                    splitRight: { workspace.splitRight() }, showAllTabs: showTabOverview))
+    }
+
+    /// Whether the documents have a row of tabs above them where the bars stand on the side: the open files' names are
+    /// there, and the tabs' commands.
+    private var showsRowOfTabsBesideSideBars: Bool {
+        guard !isCompactWidth, !focusMode.isActive, let group = workspace.layout.groups.first else { return false }
+        return TabBarVisibility.isShown(on: .current, tabCount: group.tabs.count, isSplit: workspace.layout.isSplit, isStacked: group.isStacked,
+                                        showsLibraryHome: workspace.preferences.library.presentation == .library, holdsDocumentControls: false,
+                                        barsStandOnSide: true)
     }
 
     /// Whether the window's toolbar shows the recording control. A compact width shows it
@@ -570,18 +620,30 @@ struct GraphiteRootView: View {
     }
 
     @ViewBuilder private var phoneBottomBar: some View {
-        if usesPhoneBottomBar {
-            let showsLinks = workspace.markdownSession != nil && workspace.preferences.isEnabled(.backlinks)
-            PhoneBottomBar(tabCount: workspace.openTabCount,
-                           isShown: !isKeyboardShown && workspace.markdownSession?.isTyping != true && !documentNeedsPhoneBottomEdge,
+        if usesPhoneBottomBar && sideBarsEdge == nil {
+            PhoneBottomBar(tabCount: workspace.openTabCount, isShown: !isTypingOnPhone && !documentNeedsPhoneBottomEdge,
                            documentIdentity: workspace.selection?.rawValue, accent: workspace.preferences.accentColor,
-                           actions: PhoneBottomBarActions(showLinks: showsLinks ? {
-                                                              workspace.sidePanels.inspectorPanel = .backlinks
-                                                              showsInspector = true
-                                                          } : nil,
-                                                          find: { activePalette = .quickSwitcher }, showTabs: showTabOverview,
-                                                          newNote: { workspace.beginNewNote(creation: $creation) }))
+                           actions: phoneBottomBarActions)
         }
+    }
+
+    /// The same buttons in the system's column, where the bars stand on the side. A document that needs the bottom of the
+    /// screen leaves them: the column is beside it.
+    private var phoneSideBar: PhoneSideBar {
+        PhoneSideBar(isShown: usesPhoneBottomBar && sideBarsEdge != nil && !isTypingOnPhone, tabCount: workspace.openTabCount,
+                     accent: workspace.preferences.accentColor, actions: phoneBottomBarActions)
+    }
+
+    private var isTypingOnPhone: Bool { isKeyboardShown || workspace.markdownSession?.isTyping == true }
+
+    private var phoneBottomBarActions: PhoneBottomBarActions {
+        let showsLinks = workspace.markdownSession != nil && workspace.preferences.isEnabled(.backlinks)
+        return PhoneBottomBarActions(showLinks: showsLinks ? {
+                                         workspace.sidePanels.inspectorPanel = .backlinks
+                                         showsInspector = true
+                                     } : nil,
+                                     find: { activePalette = .quickSwitcher }, showTabs: showTabOverview,
+                                     newNote: { workspace.beginNewNote(creation: $creation) })
     }
 
     /// Obsidian mobile's navigation bar: back and forward through the files seen, find a
@@ -661,9 +723,11 @@ struct GraphiteRootView: View {
                                vaultActions: workspace.welcomeTourVaultActions)
     }
 
-    /// What the phone's `>` ranks its commands for: the document in front, or the file list when that is in front or nothing is open.
+    /// What the phone's `>` ranks its commands for: the document in front, or the file list when that is in front or nothing
+    /// is open. iPhone Duo's open display has the document beside the file list, unless the library covers it.
     private var paletteCommandContext: PaletteCommandContext {
-        preferredCompactColumn == .detail && workspace.selection != nil ? .document : .fileList
+        let isDocumentInFront = isCompactWidth ? preferredCompactColumn == .detail : !isDocumentInUseUnderLibrary
+        return isDocumentInFront && workspace.selection != nil ? .document : .fileList
     }
 
     private var recentCommandIdentifiers: Binding<[String]> {
@@ -672,11 +736,12 @@ struct GraphiteRootView: View {
 
     /// The quick switcher; on a phone also the command palette, behind a first ">" in its field, as the phone has no ⌘ button.
     @ViewBuilder private var quickSwitcher: some View {
-        if isCompactWidth {
+        // The phone's by the device, not the width: iPhone Duo opened with Find in front keeps the text typed in it (#542).
+        if isCompactWidth || PencilToolbarStyle.isPhone {
             NotePDFPaletteCommands(hasNoteInFront: workspace.noteInFront != nil, shortcuts: workspace.keyboardShortcuts) { noteCommands in
                 // Opening the quick switcher from inside it would only close it.
-                let allCommands = WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: false) + noteCommands
-                let commands = SettingsDevice.current == .phone ? WorkspaceCommandList.phoneCommands(allCommands)
+                let allCommands = WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: !isCompactWidth) + noteCommands
+                let commands = SettingsDevice.current == .phone ? WorkspaceCommandList.phoneCommands(allCommands, isCompactWidth: isCompactWidth)
                     : allCommands.filter { command in command.id != "switcher" }
                 QuickSwitcher(workspace: workspace, phone: QuickSwitcherPhone(commands: commands, recentCommandIdentifiers: recentCommandIdentifiers,
                                                                              showNewNoteFromTemplate: showNewNoteTemplatePicker,
@@ -934,6 +999,16 @@ struct GraphiteRootView: View {
     }
     #endif
 
+    /// iPhone Duo's open display holds the note and one panel beside it, 951 points: with the files on one side and Links
+    /// and Outline on the other the note had 260. Opening one puts the other away.
+    private func makeRoomForLinksPanel() {
+        if showsInspector, PencilToolbarStyle.isPhone, isSidebarBesideDocuments { columnVisibility = .detailOnly }
+    }
+
+    private var showsSidesBesideEachOther: Bool {
+        !isCompactWidth && workspace.layout.isSplit && workspace.layout.splitDirection == .sideBySide
+    }
+
     private var isSidebarBesideDocuments: Bool {
         #if os(iOS)
         // Upright an iPad's sidebar shows over the documents (`SidebarOverDocumentUpright`), never beside them.
@@ -975,6 +1050,7 @@ struct GraphiteRootView: View {
         #endif
         hasMeasuredWindowShape = true
         isWindowTallerThanWide = isTallerThanWide
+        makeRoomForLinksPanel()
     }
 
     /// A file opened from the list, a link or a search shows on a phone at once; a rename, a move or a deletion that
@@ -1032,9 +1108,31 @@ struct GraphiteRootView: View {
     /// A phone never shows an empty tab ("No file is open"): with nothing open (a launch with no note to reopen, a new
     /// vault, the last tab closed) its file list is in front. An iPad window as narrow as a phone keeps its empty tab.
     private func showFileListWhenNothingIsOpen() {
-        guard isCompactWidth, PencilToolbarStyle.isPhone, workspace.store != nil, workspace.selection == nil,
-              workspace.activeCoreView == nil else { return }
+        guard isCompactWidth, PencilToolbarStyle.isPhone, workspace.store != nil, !isSomethingOpen else { return }
         showSidebar()
+    }
+
+    /// Whether the active tab shows a file, the graph or another of Graphite's own views, or a plugin's view.
+    private var isSomethingOpen: Bool {
+        workspace.selection != nil || workspace.activeCoreView != nil || workspace.activeDocument.pluginViewIdentifier != nil
+    }
+
+    /// Closing or opening iPhone Duo, and any window that becomes as narrow as a phone or wide again, goes on with what was in
+    /// front. The two widths keep it in places of their own: the narrow one in its column, the wide one in the library,
+    /// which is the narrow one's file list. A note opened on the open display was behind the file list once closed, and the
+    /// library behind "No file is open" once opened (2026-12-24).
+    private func keepWhatIsInFront(isCompact: Bool) {
+        let isLibraryTheHome = workspace.preferences.library.presentation == .library
+        if isCompact {
+            let isLibraryInFront = isLibraryTheHome && library.isShownAsHome && workspace.layout.focusedGroup.id == workspace.layout.groups.first?.id
+            if isLibraryInFront { showSidebar() } else if isSomethingOpen { showDocumentColumn() } else { showFileListWhenNothingIsOpen() }
+        } else {
+            // A note Home was still taking to the file list stays in its tab, which the wide window has: closing it now
+            // would put "No file is open" over the library.
+            workspace.keepDocumentLeftForFileList()
+            guard isLibraryTheHome else { return }
+            if preferredCompactColumn == .sidebar { library.comeBackHome() } else if isSomethingOpen { library.leaveHome() }
+        }
     }
 
     #if os(iOS)

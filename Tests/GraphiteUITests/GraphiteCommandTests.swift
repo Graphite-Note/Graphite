@@ -6,8 +6,8 @@
  *              shortcuts, where each is listened for, and on which platform it exists.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 09/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 import XCTest
 import SwiftUI
@@ -154,6 +154,9 @@ final class GraphiteCommandTests: XCTestCase {
         XCTAssertEqual(GraphiteCommand.toggleLeftSidebar.macMenuTitles, ["Show Sidebar", "Hide Sidebar"])
         XCTAssertEqual(GraphiteCommand.toggleRightSidebar.macMenuTitles, ["Show Inspector", "Hide Inspector"])
         XCTAssertEqual(LinksInspectorToolbarButton.title, "Inspector", "The same name on the Mac and the iPad.")
+        XCTAssertEqual(LinksInspectorToolbarButton.title(on: .pad), "Inspector")
+        XCTAssertEqual(LinksInspectorToolbarButton.title(on: .phone), "Links and Outline", "iPhone Duo's button keeps its name when it opens.")
+        XCTAssertEqual(LinksInspectorToolbarButton.systemImage(on: .phone), "link")
         XCTAssertEqual(LinksInspectorToolbarButton.help(isShown: false), "Show Inspector")
         XCTAssertEqual(LinksInspectorToolbarButton.help(isShown: true), "Hide Inspector")
     }

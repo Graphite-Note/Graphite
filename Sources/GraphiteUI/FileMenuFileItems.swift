@@ -7,8 +7,8 @@
  *              keyboard, as in Finder, or else on the file in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -50,7 +50,7 @@ struct FileMenuFileActions {
 extension WorkspaceModel {
     /// Whether the library covers the focused side, whose document stays open under it. The window's title does not name
     /// that document, and no command acts on it.
-    private var isFocusedSideUnderLibrary: Bool { isLibraryOverFirstSide && layout.focusedGroup.id == layout.groups.first?.id }
+    var isFocusedSideUnderLibrary: Bool { isLibraryOverFirstSide && layout.focusedGroup.id == layout.groups.first?.id }
 
     /// The focused tab's file while it is on screen, which commands may rename, move or delete.
     var fileInFront: VaultPath? { isFocusedSideUnderLibrary ? nil : selection }

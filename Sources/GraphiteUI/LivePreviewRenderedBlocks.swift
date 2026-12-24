@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.44
- * Date: 23/12/2026
+ * Version: 0.45
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -173,6 +173,19 @@ struct RenderedBlockPlacement {
     var didMoveView = false
     /// Whether a concealed block in the viewport's characters got no view.
     var isMissingBlock = false
+    /// Whether a block's line does not start where the line above it ends: its frame is from before the text was laid
+    /// out again, as after a change of width, and so is its view's place. The pass after TextKit's layout corrects it.
+    var isOnOutdatedLines = false
+
+    /// Whether every view in the viewport is where it belongs, so no further pass is needed.
+    var isSettled: Bool { !isMissingBlock && !didMoveView && !isOnOutdatedLines }
+
+    /// Whether a line that starts at `top` was laid out with the line above it, which ends at `endOfLineAbove`; nil for
+    /// the first line of the viewport. Lines laid out together touch, within a rounded point.
+    static func isLaidOut(lineStartingAt top: CGFloat, belowLineEndingAt endOfLineAbove: CGFloat?) -> Bool {
+        guard let endOfLineAbove else { return true }
+        return abs(top - endOfLineAbove) <= 1
+    }
 }
 
 /// Live Preview's rendered blocks, for the editor on every platform: the views drawn over
@@ -504,7 +517,10 @@ final class LivePreviewRenderedBlocks {
               let contentManager = textLayoutManager.textContentManager else { return nil }
         var placement = RenderedBlockPlacement()
         let documentStart = contentManager.documentRange.location
+        var endOfLineAbove: CGFloat?
         textLayoutManager.enumerateTextLayoutFragments(from: viewportRange.location, options: []) { fragment in
+            let isOnCurrentLines = RenderedBlockPlacement.isLaidOut(lineStartingAt: fragment.layoutFragmentFrame.minY, belowLineEndingAt: endOfLineAbove)
+            endOfLineAbove = fragment.state == .layoutAvailable ? fragment.layoutFragmentFrame.maxY : nil
             // A fragment from the viewport's end on is not laid out with it; rendered
             // blocks there appear as it scrolls.
             guard fragment.rangeInElement.location.compare(viewportRange.endLocation) == .orderedAscending else { return false }
@@ -521,6 +537,7 @@ final class LivePreviewRenderedBlocks {
                 placement.keysAwaitingLayout.insert(entry.key)
                 return true
             }
+            if !isOnCurrentLines { placement.isOnOutdatedLines = true }
             let reservedHeight = reservedHeight(of: entry, columnWidth: column.width, configuration: configuration)
             if let keptHeight = heightsKeptInText[entry.key], abs(keptHeight - reservedHeight) > 1 { placement.entriesToRestyle.append(entry) }
             // The view takes the height its lines reserve now, so it covers them exactly.
@@ -537,13 +554,21 @@ final class LivePreviewRenderedBlocks {
             if placedView.superview !== textView { textView.addRenderedBlockView(placedView) }
             return true
         }
+        placement.isMissingBlock = !placement.keysAwaitingLayout.isEmpty
+            || Self.hasBlock(of: concealedEntries, in: viewportRange, contentManager: contentManager, besides: placement.keysInUse)
+        return placement
+    }
+
+    /// Whether the viewport holds a block that is not among those placed.
+    private static func hasBlock(of entries: [LivePreviewBlockEntry], in viewportRange: NSTextRange, contentManager: NSTextContentManager,
+                                 besides placedKeys: Set<LivePreviewBlockKey>) -> Bool {
+        let documentStart = contentManager.documentRange.location
         let viewportStart = contentManager.offset(from: documentStart, to: viewportRange.location)
         let viewportEnd = contentManager.offset(from: documentStart, to: viewportRange.endLocation)
         let viewportCharacters = NSRange(location: viewportStart, length: max(0, viewportEnd - viewportStart))
-        placement.isMissingBlock = !placement.keysAwaitingLayout.isEmpty || concealedEntries.contains { entry in
-            NSIntersectionRange(entry.range, viewportCharacters).length > 0 && !placement.keysInUse.contains(entry.key)
+        return entries.contains { entry in
+            NSIntersectionRange(entry.range, viewportCharacters).length > 0 && !placedKeys.contains(entry.key)
         }
-        return placement
     }
 
     /// Whether a view's frame is the frame given, but for the hundredth of a point a view

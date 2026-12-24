@@ -6,8 +6,8 @@
  *              where a dragged tab would go.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import CoreGraphics
@@ -18,6 +18,18 @@ import Foundation
 final class TabRowGeometry {
     /// Each tab's horizontal extent, in the row's own coordinates, which scrolling does not change.
     private(set) var extents: [UUID: ClosedRange<CGFloat>] = [:]
+
+    /// The widest a tab gets.
+    nonisolated static let maximumTabWidth: CGFloat = 220
+    /// The narrowest: its close button and the start of its title.
+    nonisolated static let minimumTabWidth: CGFloat = 88
+
+    /// The widest a tab gets in a row this wide: a row narrower than one whole tab (a side of iPhone Duo upright) shows
+    /// the title shortened with its close button, rather than one end of the tab.
+    nonisolated static func maximumTabWidth(inRowOfWidth rowWidth: CGFloat, inset: CGFloat) -> CGFloat {
+        guard rowWidth > 0 else { return maximumTabWidth }
+        return min(maximumTabWidth, max(minimumTabWidth, rowWidth - 2 * inset))
+    }
 
     func setExtent(_ frame: CGRect, ofTab tabID: UUID) { extents[tabID] = frame.minX...max(frame.maxX, frame.minX) }
 

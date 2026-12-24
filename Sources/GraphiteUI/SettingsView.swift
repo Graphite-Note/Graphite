@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.66
- * Date: 22/12/2026
+ * Version: 0.67
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -130,6 +130,9 @@ struct SettingsView: View {
                     // On a narrow screen a page goes back to the list with its back button, and Done is the list's: a
                     // Done on each page closed all of Settings when the person meant to go back.
                     .toolbar { if !isPhoneList { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
+                    // A phone's pages have their title in the bar, as the list has: on iPhone Duo half open the first page
+                    // had it there and the next ones a large title, which on the closed display took a fifth of the height.
+                    .navigationBarTitleDisplayMode(isPhoneList ? .inline : .automatic)
                     #else
                     // The Mac's sidebar list draws no section footer, so the window's title names the vault
                     // the pages change, under the page's name: with two windows open, the one in front (HUNT-252).
@@ -246,7 +249,7 @@ struct SettingsView: View {
             }, startGettingStartedTour: {
                 // Settings closes first: the tour points at the note's buttons, which Settings covers.
                 dismiss()
-                GettingStartedTour.showAgainOnceSettingsClose(on: SettingsDevice.current)
+                GettingStartedTour.showAgainOnceSettingsClose()
             })
         case .editor: EditorSettingsPage(workspace: workspace, preferences: workspace.preferences, vaultSettingsChanges: vaultSettingsChanges)
         case .filesAndLinks: FilesAndLinksSettingsPage(workspace: workspace, vaultSettingsChanges: vaultSettingsChanges)
@@ -313,7 +316,7 @@ private struct GeneralSettingsPage: View {
                 Text("Vault")
             } footer: {
                 Text("A vault is an ordinary folder. Graphite edits its files in place, so Obsidian and other apps see the same notes. "
-                    + SettingsDevice.current.text(onPhone: "Switch vaults from the vault's name at the top of the file list.",
+                    + SettingsDevice.current.text(onPhone: "Switch vaults from the vault's name in the file list.",
                                                   elsewhere: "Switch vaults from the vault name at the bottom of the sidebar."))
                     .formFooterAlignment()
             }
@@ -463,10 +466,6 @@ struct AccentColorGrid: View {
 
 private struct DrawingsSettingsPage: View {
     @Bindable var preferences: GraphitePreferences
-    /// Also changed from the highlighter's options on the fixed bar, so read where it is kept.
-    @AppStorage(EvenHighlighterPreference.key) private var highlighterIgnoresTilt = false
-    /// Read by every page as each touch lands (`PalmRejectionPreference`), so it applies at once.
-    @AppStorage(PalmRejectionPreference.key) private var rejectsPalms = true
 
     var body: some View {
         Form {
@@ -528,62 +527,10 @@ private struct DrawingsSettingsPage: View {
                 Text("For new notebooks and for pages inserted into a PDF. The paper is part of the PDF's pages, as printed paper is, so every PDF reader shows it.")
                     .formFooterAlignment()
             }
-            // An iPhone cannot be written on with Apple Pencil, so the Pencil's options are the iPad's.
+            // Of the iPhones only the Duo is written on with Apple Pencil, so no other lists the Pencil's options.
             #if canImport(UIKit)
-            if SettingsDevice.current.writesWithApplePencil {
-                Section {
-                    Picker("Tools", selection: $preferences.pencilToolbarStyle) {
-                        ForEach(PencilToolbarStyle.allCases) { style in Text(style.title).tag(style) }
-                    }
-                } header: {
-                    Text("Pencil Tools")
-                } footer: {
-                    SettingsExplanation("The floating palette can be moved or minimized. The fixed bar is one row above the page.",
-                                        detail: "The palette is the system's, with every tool of Apple Notes. The bar has your drawing tools, the eraser "
-                                                + "and the lasso, three widths, and your colors from Settings › Colors. Tap the tool in use again to make it "
-                                                + "any ink of Apple Notes, in any width and opacity, or to add another tool. In a window too narrow for the "
-                                                + "bar, the palette is used. A split always uses the fixed bar, so each side keeps its tools. With the "
-                                                + "sidebar open, the palette can cover the sidebar's lower part: drag it aside, minimize it, or choose the "
-                                                + "fixed bar.")
-                }
-                Section {
-                    Toggle("Hold to Make a Shape", isOn: $preferences.makesShapesOnHold)
-                } header: {
-                    Text("Shapes")
-                } footer: {
-                    Text("Draw a line, a circle, an ellipse, a triangle or a rectangle and keep the Pencil still at the end: the clean shape appears, and takes the stroke's place when you lift. The Shapes button of the tools does the same for every stroke, without holding.")
-                        .formFooterAlignment()
-                }
-                Section {
-                    Toggle("Scribble to Erase", isOn: $preferences.erasesByScribbling)
-                } header: {
-                    Text("Erasing")
-                } footer: {
-                    Text("Scribble back and forth over ink with a pen or pencil and lift: the strokes under it go. Undo brings them back.")
-                        .formFooterAlignment()
-                }
-                Section {
-                    Toggle("Highlighter Ignores Tilt", isOn: $highlighterIgnoresTilt)
-                } header: {
-                    Text("Highlighter")
-                } footer: {
-                    Text("The highlighter draws the width you chose however Apple Pencil is tilted or turned, so highlights over lines of text match. Each stroke takes that width when you lift the Pencil.")
-                        .formFooterAlignment()
-                }
-                Section {
-                    Toggle("Double-Tap or Squeeze to Draw in Notes", isOn: $preferences.drawsOnPencilDoubleTap)
-                } header: {
-                    Text("Apple Pencil")
-                } footer: {
-                    Text("While you write a note, double-tap Apple Pencil, or squeeze Apple Pencil Pro, to start a drawing where the cursor is or where the Pencil hovers. When the gesture is set to something else in the Apple Pencil settings of iPadOS, Graphite leaves it alone.")
-                        .formFooterAlignment()
-                }
-                Section {
-                    Toggle("Palm Rejection", isOn: $rejectsPalms)
-                } footer: {
-                    Text("While Apple Pencil writes on a page, a hand resting on it does not scroll, zoom, tap or select.")
-                        .formFooterAlignment()
-                }
+            if PageWritingInput.current.takesApplePencil {
+                PencilSettingsSections(preferences: preferences)
                 TouchUndoSettingsSection()
             }
             #endif

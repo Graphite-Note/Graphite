@@ -7,8 +7,8 @@
  *              box and, on the iPad, Use Fixed Bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -89,7 +89,7 @@ enum PencilToolPalette {
                 let inkSelection = PaletteInkSelection.of(button?.window?.windowScene)
                 provideElements(toolPicker.map { toolPicker in
                     menuElements(for: toolPicker, inkSelection: inkSelection, offersTextBoxes: offersTextBoxes,
-                                 offersFixedBar: SettingsDevice.current.writesWithApplePencil)
+                                 offersFixedBar: PageWritingInput.current.takesApplePencil)
                 } ?? [])
             },
         ])

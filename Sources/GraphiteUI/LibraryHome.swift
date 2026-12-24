@@ -6,8 +6,8 @@
  *              and what the library's top row offers of the window.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -68,6 +68,11 @@ struct LibraryModeSidebarVisibility: ViewModifier {
             // A window opened as narrow as a phone was not answered above, and shows its sidebar by itself once wide.
             .onChange(of: isCompactWidth) { _, isCompactWidth in
                 if !isCompactWidth, presentation == .library { columnVisibility = .detailOnly }
+            }
+            // In a window as narrow as a phone the system writes that every column shows, and writes it again once the window
+            // is wide, after the answer above: iPhone Duo opened with the sidebar beside its library.
+            .onChange(of: columnVisibility) { _, shownColumns in
+                if isCompactWidth, presentation == .library, shownColumns != .detailOnly { columnVisibility = .detailOnly }
             }
     }
 

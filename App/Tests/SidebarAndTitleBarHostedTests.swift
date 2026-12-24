@@ -7,8 +7,8 @@
  *              name at the same place at the start of the bar in Reading, Live Preview and Source, in landscape and portrait.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 15/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -91,6 +91,29 @@ final class SidebarAndTitleBarHostedTests: SettingsHostedTestCase {
             XCTAssertLessThanOrEqual((edges.max() ?? 0) - (edges.min() ?? 0), 1, "The name moves between views \(situation): \(leftEdges)")
             let reading = try XCTUnwrap(leftEdges[.reading])
             XCTAssertLessThan(reading, controller.view.bounds.midX, "The name is at the start of the bar \(situation), not centred.")
+        }
+    }
+
+    // MARK: The sidebar put away and shown again
+
+    private func splitViewController(in controller: UIViewController) -> UISplitViewController? {
+        (controller as? UISplitViewController) ?? controller.children.lazy.compactMap(splitViewController(in:)).first
+    }
+
+    /// On the Mac a branch around the inspector kept a hidden sidebar from coming back (2026-12-24); the iPad has that
+    /// branch (`NoteLinksInspectorColumn`).
+    func testASidebarPutAwayComesBackAndStays() async throws {
+        guard !isPhone else { return }
+        let workspace = try await openNote("Week 1")
+        let controller = try host(GraphiteRootView(workspace: workspace), size: Self.landscape, horizontalSizeClass: .regular)
+        try await showSidebar(in: controller)
+        let split = try XCTUnwrap(splitViewController(in: controller))
+        for round in 1...2 {
+            split.hide(.primary)
+            try await waitUntil("the sidebar is put away, round \(round)", timeoutSeconds: 10) { split.displayMode == .secondaryOnly }
+            split.show(.primary)
+            try await waitUntil("the sidebar is back, round \(round)", timeoutSeconds: 10) { split.displayMode == .oneBesideSecondary }
+            try await expectThroughout(seconds: 1, "the sidebar stays, round \(round)") { split.displayMode == .oneBesideSecondary }
         }
     }
 

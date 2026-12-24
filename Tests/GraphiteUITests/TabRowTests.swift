@@ -7,8 +7,8 @@
  *              chosen as the button goes down and closed by the middle button.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import SwiftUI
 import XCTest
@@ -117,6 +117,14 @@ final class TabItemMacTests: XCTestCase {
         await ManualClock.letResumedTasksRun()
         XCTAssertEqual(asked.activations, 1)
         XCTAssertEqual(asked.closings, 0)
+    }
+
+    /// A side of iPhone Duo upright leaves its tabs less than one tab's width beside Undo, Redo and the row's buttons.
+    func testATabIsNoWiderThanItsRow() {
+        XCTAssertEqual(TabRowGeometry.maximumTabWidth(inRowOfWidth: 600, inset: 8), 220)
+        XCTAssertEqual(TabRowGeometry.maximumTabWidth(inRowOfWidth: 140, inset: 8), 124, "The whole tab shows, its title shortened.")
+        XCTAssertEqual(TabRowGeometry.maximumTabWidth(inRowOfWidth: 60, inset: 8), 88, "Never narrower than its close button and the start of its title.")
+        XCTAssertEqual(TabRowGeometry.maximumTabWidth(inRowOfWidth: 0, inset: 8), 220, "Before the row is laid out.")
     }
 
     /// A press of the middle button, as AppKit gives it to the view under the pointer.

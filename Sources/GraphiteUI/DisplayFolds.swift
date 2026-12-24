@@ -6,8 +6,8 @@
  *              modifier that lays a view drawn over others out beside the fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -27,6 +27,13 @@ enum DisplayFolds {
     }
 }
 
+extension GridItem {
+    /// The columns of a grid beside a fold, their tops level. The grid takes `alignment: .leading`, as their places are exact.
+    static func columns(_ columns: [FoldedGridColumn]) -> [GridItem] {
+        columns.map { column in GridItem(.fixed(column.widthPoints), spacing: column.spacingAfterPoints, alignment: .top) }
+    }
+}
+
 extension EnvironmentValues {
     /// Folds that stand in for the system's, in the coordinates of the view placed beside them: a
     /// made-up fold for a test on a display that is not partly folded. Nil, the default, reads the
@@ -41,6 +48,19 @@ extension View {
     /// a banner, a floating player), which would otherwise sit across the fold.
     func placedBesideDisplayFold(alignment: Alignment) -> some View {
         modifier(BesideDisplayFoldPlacement(alignment: alignment))
+    }
+}
+
+/// Keeps a bar as wide as the view on the side of a fold its container leaves whole (`region`), so no button and no field
+/// lies across the fold; with no fold the region is the whole container.
+struct WholeSideOfFold: ViewModifier {
+    let region: CGRect
+    let widthPoints: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: region.width)
+            .frame(maxWidth: .infinity, alignment: region.minX > 0 ? .trailing : region.width < widthPoints ? .leading : .center)
     }
 }
 

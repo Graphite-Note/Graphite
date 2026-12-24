@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.04
- * Date: 23/12/2026
+ * Version: 1.05
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -26,6 +26,7 @@ struct MarkdownPane: View {
     @Binding var showsLinksInspector: Bool
     /// What the pane holds for the note it shows, replaced whole when it shows another note.
     @State private var noteState = MarkdownPaneNoteState()
+    @State private var wordCount = NoteWordCount()
     /// What the note's text says about footnotes and callouts, read once for all its rendered blocks.
     @State private var noteSnapshots = NoteReadingSnapshots()
     #if canImport(UIKit)
@@ -38,6 +39,8 @@ struct MarkdownPane: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesDocumentControlRow) private var usesDocumentControlRowSetting
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
+    @Environment(\.foldsSecondaryToolbarActions) private var foldsSecondaryToolbarActions
     @Environment(\.showsDocumentControlsInTabBar) private var showsDocumentControlsInTabBar
     @Environment(\.isActiveInItsSide) private var isActiveInItsSide
     @Environment(\.windowPaletteCommands) private var windowPaletteCommands
@@ -85,7 +88,7 @@ struct MarkdownPane: View {
         .overlay(alignment: .topLeading) { CompletionPopupOverlay(model: session.completion) }
         #if os(iOS)
         // Under the phone's glass bars, as the reading view is: a hidden bottom bar leaves no blank band.
-        .runningUnderPhoneBars(isCompactWidth: isCompactWidth)
+        .runningUnderPhoneBars()
         #endif
         .onAppear { session.completion.suggest(from: workspace, for: session) }
         // The pane stays when the tab shows another note; its editor does not, so the
@@ -151,9 +154,14 @@ struct MarkdownPane: View {
         // Under the title, as a PDF shows its page there, rather than over the note's text. Not on a phone in a compact
         // width: Back, Add, the three views and ••• leave the title no room, and a clipped count read as broken
         // letters (2026-12-02).
-        .modifier(WordCountDisplay(session: session,
-                                   isShown: preferences.isEnabled(.wordCount) && isFocused && !(isCompactWidth && PencilToolbarStyle.isPhone),
-                                   isCompactWidth: isCompactWidth))
+        // With the bars on the side it is in •••: the count alone kept a row open above the note there.
+        .modifier(NoteWordCountDisplay(session: session, count: wordCount,
+                                       isCounted: preferences.isEnabled(.wordCount) && isFocused
+                                           && (sideBarsEdge != nil || !(isCompactWidth && PencilToolbarStyle.isPhone)),
+                                       isInTheBar: sideBarsEdge == nil,
+                                       // iPhone Duo open and upright cut the characters off: "201 words · 1,077 ch…".
+                                       isCompactWidth: isCompactWidth || (foldsSecondaryToolbarActions && PencilToolbarStyle.isPhone)))
+        .gettingStartedSideCard(mode: isFocused ? viewMode : nil)
         .toolbar { if isFocused { toolbarContent } }
         #if os(macOS)
         .onChange(of: editorMenuRegistrationKey, initial: true) { _, key in updateEditorMenuRegistration(key) }
@@ -714,7 +722,7 @@ struct MarkdownPane: View {
             // On an iPad the keyboard's toolbar formats and inserts while typing, so
             // Format and Insert wait in More, as on a phone; the Mac has no such toolbar.
             // Drawn by the system in the bar: its tooltip and hint, no bubble (see LinksInspectorToolbarButton).
-            if isEditing && !isCompactWidth { drawButton.explained(.draw, showsOnLongPress: false) }
+            if showsDrawOnBar { drawButton.explained(.draw, showsOnLongPress: false) }
             #endif
             if !usesDocumentControlRow {
                 #if canImport(UIKit)
@@ -738,7 +746,7 @@ struct MarkdownPane: View {
         if usesPhoneNoteBar {
             ToolbarItem(placement: .primaryAction) { NoteBarAddMenu(runner: addEntryRunner(actions: editorActions)).tint(.primary) }
         }
-        ToolbarItem(placement: .primaryAction) { NoteViewModeControl(mode: viewMode) { newMode in viewMode = newMode }.tint(.primary) }
+        ToolbarItem(placement: .primaryAction) { viewModeItem.tint(.primary) }
             .keptInViewWhenNarrow()
         if !isCompactWidth {
             ToolbarItem(placement: .primaryAction) {
@@ -752,6 +760,15 @@ struct MarkdownPane: View {
         // material in the dark, reached them past the bar's own (HUNT-280).
         ToolbarOverflowMenu { noteMenuItems.tint(.primary) }
         #endif
+    }
+
+    /// The three views side by side, or one button where the bars stand on the side.
+    @ViewBuilder private var viewModeItem: some View {
+        if sideBarsEdge == nil {
+            NoteViewModeControl(mode: viewMode) { newMode in viewMode = newMode }
+        } else {
+            NoteViewModeMenu(mode: viewMode) { newMode in viewMode = newMode }
+        }
     }
 
     #if os(macOS)
@@ -780,6 +797,8 @@ struct MarkdownPane: View {
     }
 
     #if canImport(UIKit)
+    private var showsDrawOnBar: Bool { isEditing && !isCompactWidth }
+
     /// Edits the drawing at the cursor, draws on the image there, or starts a new drawing.
     @ViewBuilder private var drawButton: some View {
         if preferences.isEnabled(.drawings) {
@@ -827,6 +846,7 @@ struct MarkdownPane: View {
 
     /// The phone's note menu (`PhoneNoteMoreMenu`: one screen, one level of submenus), else the More menu.
     @ViewBuilder private var noteMenuItems: some View {
+        if sideBarsEdge != nil { NoteWordCountMenuLine(count: wordCount, path: session.path) }
         if isCompactWidth && PencilToolbarStyle.isPhone {
             PhoneNoteMoreMenu(isEditing: isEditing,
                 commands: workspace.phoneNoteMenuCommands(for: session, rename: renameDocument) { showsLinksInspector = true },
@@ -849,7 +869,10 @@ struct MarkdownPane: View {
             // A phone's menu keeps the same entries whether the note is written or read.
             PhoneNoteMenuWritingEntries(isEditing: isEditing, lineWidth: { [workspace] changes in workspace.lineWidthBinding(changes: changes) }) {
                 formatMenuItems
-            } insert: { insertMenuItems } draw: { drawButton }
+            } insert: { insertMenuItems } draw: {
+                // Only once: the bar's own Draw comes into this menu by itself when the bar has no room for it.
+                if !showsDrawOnBar { drawButton }
+            }
         } else if isEditing {
             Section {
                 Menu("Format", systemImage: "textformat") {
@@ -888,7 +911,7 @@ struct MarkdownPane: View {
                      showFileRecovery: preferences.isEnabled(.fileRecovery) ? { workspace.fileRecoveryRequest = FileRecoveryRequest(path: session.path) } : nil,
                      share: SettingsDevice.current == .mac ? nil : { workspace.shareNote(at: session.path) },
                      saveImagesToPhotos: workspace.saveNoteImagesCommand(for: session),
-                     rename: isCompactWidth ? renameDocument.map { renameDocument in { renameDocument.rename() } } : nil,
+                     rename: renameDocument.map { renameDocument in { renameDocument.rename() } },
                      move: { workspace.perform(.moveTo, on: session.path) },
                      deleteTitle: VaultEntryAction.deletionTitle(method: workspace.vaultSettings.deletionMethod),
                      delete: { workspace.perform(.delete, on: session.path) })
@@ -1022,88 +1045,9 @@ private struct DrawingAtCursorTracker: View {
     }
 }
 
-/// Obsidian's status-bar word and character count, without frontmatter. The text changes
-/// with every keystroke, so it is counted off the main thread, once typing pauses.
-/// The note's word and character counts, as Obsidian's Word count plugin shows them: under
-/// the window's title, as its subtitle. A phone shows only the words, which fit beside the
-/// title's width. Only this modifier reads the text, so typing does not rebuild the pane.
-private struct WordCountDisplay: ViewModifier {
-    let session: MarkdownSession
-    let isShown: Bool
-    let isCompactWidth: Bool
-    @State private var counts: NoteTextCounts?
-    /// The note `counts` were made of: another note's are not shown, and its first count does not wait for a pause.
-    @State private var countedPath: VaultPath?
-    /// How long typing must pause before the note is counted again.
-    private static let typingPause = Duration.milliseconds(300)
-
-    func body(content: Content) -> some View {
-        // The text is read by the counter behind the note, not here: the subtitle set again
-        // at every keystroke laid out the window's toolbar again and rebuilt its menus.
-        countedContent(content)
-            .background { WordCounter(session: session, isShown: isShown, counts: $counts, countedPath: $countedPath) }
-    }
-
-    /// Counts the note once typing pauses.
-    private struct WordCounter: View {
-        let session: MarkdownSession
-        let isShown: Bool
-        @Binding var counts: NoteTextCounts?
-        @Binding var countedPath: VaultPath?
-
-        var body: some View {
-            Color.clear.task(id: isShown ? NoteTextSource(path: session.path, text: session.exactText) : nil) {
-                guard isShown else { return }
-                // The first count, when the note opens, does not wait for a pause.
-                if counts != nil, countedPath == session.path {
-                    do { try await Task.sleep(for: WordCountDisplay.typingPause) } catch { return }
-                }
-                let textToCount = session.text
-                let newCounts = await Task.detached(priority: .utility) { NoteTextCounts(countingBodyOf: textToCount) }.value
-                guard !Task.isCancelled else { return }
-                if newCounts != counts { counts = newCounts }
-                if countedPath != session.path { countedPath = session.path }
-            }
-        }
-    }
-
-    @ViewBuilder private func countedContent(_ content: Content) -> some View {
-        // Always the same view, with an empty subtitle when there is nothing to show:
-        // switching between the note with and without a subtitle made SwiftUI build the
-        // note's editor again, losing its cursor and revealed markup.
-        let subtitle = isShown && countedPath == session.path ? counts.map(summary(of:)) ?? "" : ""
-        content.navigationSubtitle(Text(subtitle))
-            #if os(macOS)
-            .background { WindowsMenuTitle(subtitle: subtitle) }
-            #endif
-    }
-
-    private func summary(of counts: NoteTextCounts) -> String {
-        let words = counts.wordCount == 1 ? "1 word" : "\(counts.wordCount.formatted()) words"
-        let characters = counts.characterCount == 1 ? "1 character" : "\(counts.characterCount.formatted()) characters"
-        return isCompactWidth ? words : "\(words) · \(characters)"
-    }
-}
-
 /// What a note's counts, or the outline and links beside it, were read from. The path belongs to it: what was read is shown
 /// for the path it was read of, so a renamed note, or a copy with the same text, has to be read again.
 struct NoteTextSource: Equatable {
     let path: VaultPath
     let text: ExactText
-}
-
-/// A note's words and characters as Obsidian's status bar counts them: after the frontmatter,
-/// words by Obsidian's own rule (`NoteWordCountRule`), characters as a person sees them (an
-/// emoji is one, where Obsidian counts the two halves of its UTF-16 pair).
-struct NoteTextCounts: Equatable, Sendable {
-    let wordCount: Int
-    let characterCount: Int
-
-    /// Counts the text after the frontmatter, without parsing Markdown.
-    init(countingBodyOf text: String) {
-        let source = text as NSString
-        let body = source.substring(from: FrontmatterLocator.length(in: source))
-        wordCount = NoteWordCountRule.wordCount(in: body)
-        characterCount = body.count
-    }
 }

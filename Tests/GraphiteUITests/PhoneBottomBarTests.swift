@@ -5,8 +5,8 @@
  * Description: The iPhone's bottom bar: when a scroll hides it and brings it back, and the back button's history menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -150,6 +150,8 @@ final class PhoneBottomBarTests: XCTestCase {
         XCTAssertEqual(phoneCommands.map(\.id), ["toggle-right-sidebar", "new-note"])
         XCTAssertEqual(phoneCommands.first?.title, "Links and Outline")
         XCTAssertEqual(phoneCommands.last?.title, "New Note", "The phone names it in plain words (`PhoneCommandWording`).")
+        XCTAssertEqual(WorkspaceCommandList.phoneCommands(commands, isCompactWidth: false).map(\.id), commands.map(\.id).filter { identifier in identifier != "switcher" },
+                       "iPhone Duo's open display has a sidebar and rows of tabs.")
     }
 
     func testThePhonesTabOverviewListsBothSidesAsOneWithoutLeftAndRight() throws {

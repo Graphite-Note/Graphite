@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 22/12/2026
+ * Version: 0.22
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -146,6 +146,8 @@ struct QuickPalette: View {
         #else
         // At once on a touch screen: the keyboard rises with the palette as one surface.
         .onAppear { isFieldFocused = true }
+        // iPhone Duo opened or closed over the palette: the keyboard left with the other display.
+        .onChange(of: horizontalSizeClass) { isFieldFocused = true }
         #endif
         .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false; droppedRowCount = 0 }
         .onChange(of: keyPresses) { _, presses in

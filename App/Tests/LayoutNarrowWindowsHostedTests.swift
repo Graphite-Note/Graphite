@@ -6,8 +6,8 @@
  *              sideways, the smallest zoom, a split PDF turned to landscape and back, and the three-dot menu's icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 23/12/2026
+ * Version: 0.12
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -249,6 +249,10 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
         defer { keyboardNotifications.stop() }
         for shownWindow in try scene.windows { shownWindow.endEditing(true) }
         try await waitUntilSettled("the device's keyboard is quiet", quietMilliseconds: 1_000) { CGFloat(keyboardNotifications.count) }
+        // A notice counts as a keyboard's only while something takes text (`KeyboardNotice`).
+        let editor = try XCTUnwrap(descendants(of: controller.view, matching: MarkdownTextView.self).first)
+        editor.beginEditing()
+        XCTAssertTrue(editor.isFirstResponder, "The note takes the cursor")
         let notificationsBeforeTheShow = keyboardNotifications.count
         var countAfterTheLastShow = 0
         var postedShows = 0

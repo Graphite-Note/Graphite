@@ -8,8 +8,8 @@
  *              phone's layout in a compact width and the name written as the author of what is added to a PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 15/12/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -106,7 +106,8 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         XCTAssertLessThanOrEqual(labelFrame.maxY, fieldFrame.minY + 2, "At a compact width the label is above the field, so it is not cut to “Template folder loc…”.")
         XCTAssertGreaterThan(labelFrame.width, (("Date Format" as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .body)]).width) - 2,
                              "The whole label shows.")
-        XCTAssertGreaterThan(fieldFrame.width, 250, "The field has the row's width under it.")
+        // 246 points beside iPhone Duo's column of bars, more on every other simulator.
+        XCTAssertGreaterThan(fieldFrame.width, 240, "The field has the row's width under it.")
     }
 
     /// HUNT-248 at a phone's width: Core Plugins names the Links and Outline sheet, not a right sidebar a phone does not
@@ -264,15 +265,15 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         (view as? UISlider) ?? view.subviews.compactMap(fontSizeControl).first
     }
 
-    // MARK: HUNT-255: Pencil sections for the iPad
+    // MARK: HUNT-255: Pencil sections where an Apple Pencil writes: the iPad and iPhone Duo
 
-    func testThePencilSectionsAreForTheIPadOnly() async throws {
+    func testThePencilSectionsAreWhereAnApplePencilWrites() async throws {
         let workspace = device.makeWorkspace()
         workspace.setCorePluginEnabled(.drawings, true)
         let controller = try settings(of: workspace)
         try await open(isPhone ? "Drawings" : "Pencil Drawings", in: controller)
 
-        if isPhone {
+        if !PageWritingInput.current.takesApplePencil {
             _ = try await element(in: controller, "the Paper section") { $0.accessibilityLabel == "Paper" }
             try await scrollToEnd(in: controller)
             for pencilOnly in ["Palm Rejection", "Hold to Make a Shape", "Pencil Tools", "Highlighter Ignores Tilt", "Tap with Two Fingers to Undo",

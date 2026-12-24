@@ -5,11 +5,12 @@
  * Description: What each window's sidebar and inspector list, kept with the window, and where a new window starts.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
+import GraphiteCore
 
 /// The tabs one window's sidebar and inspector show. Each window has its own and keeps them for its relaunch
 /// (`WindowSidePanelsKeeping`). The device remembers those last used, which a new window starts with.
@@ -31,7 +32,15 @@ final class WindowSidePanels {
     var showsUnlinkedMentions: Bool {
         didSet { if showsUnlinkedMentions != oldValue { rememberAsLastUsed() } }
     }
+    /// The Outline's folded headings and the note they are of: folding is a way of looking, kept in memory as in Obsidian.
+    /// Here rather than in the panel, which an iPhone makes again each time it opens.
+    var foldedOutline: FoldedOutline?
     private let deviceDefaults: UserDefaults
+
+    struct FoldedOutline: Equatable {
+        let path: VaultPath
+        let headings: Set<NoteLinksInspector.OutlineHeadingKey>
+    }
 
     /// A plugin's view of the sidebar. Its identifier is new each time the plugins start; its type is not.
     struct SidebarPluginView: Equatable {

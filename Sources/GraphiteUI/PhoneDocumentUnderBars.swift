@@ -6,8 +6,8 @@
  *              reading view's scroll view does, so the space a hidden bottom bar leaves shows the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -20,11 +20,13 @@ import SwiftUI
 /// navigation bar, its last line still scrolls clear of the bottom bar, the text shows under the glass, and nothing
 /// moves when a bar hides or shows.
 enum PhoneDocumentUnderBars {
-    /// The edges to reach: on a phone as wide as a phone, the top (status and navigation bars) and the bottom (the
-    /// bottom bar and the home indicator). The keyboard's safe area is kept, so text being typed stays above the
-    /// keyboard. The iPad and the Mac keep their layout.
-    static func edges(isPhone: Bool, isCompactWidth: Bool) -> Edge.Set {
-        isPhone && isCompactWidth ? [.top, .bottom] : []
+    /// The edges to reach: on every phone the top (status and navigation bars) and the bottom (the bottom bar and the
+    /// home indicator), in every width: iPhone Duo's open display ended the text above the home indicator, a blank band
+    /// its closed one does not have. Only an edge the document itself lies against counts, so a row of tabs above the
+    /// note stays above it. The keyboard's safe area is kept, so text being typed stays above the keyboard. The iPad and
+    /// the Mac keep their layout.
+    static func edges(isPhone: Bool) -> Edge.Set {
+        isPhone ? [.top, .bottom] : []
     }
 
     /// The text view's bottom content inset: the covered height while the view reaches the window's bottom edge, under
@@ -68,7 +70,7 @@ private struct RunningUnderPhoneBars: ViewModifier {
     let edges: Edge.Set
     @State private var coveredInsets = EdgeInsets()
 
-    /// One chain whatever the edges: a branch here would make the editor again when the width class changes.
+    /// One chain whatever the edges, so nothing here can make the editor again.
     func body(content: Content) -> some View {
         content
             .environment(\.phoneBarsCoveredInsets, edges.isEmpty ? EdgeInsets() : coveredInsets)
@@ -79,8 +81,8 @@ private struct RunningUnderPhoneBars: ViewModifier {
 
 extension View {
     /// Lets a document hosted from UIKit run under the phone's bars (`PhoneDocumentUnderBars`).
-    func runningUnderPhoneBars(isCompactWidth: Bool) -> some View {
-        modifier(RunningUnderPhoneBars(edges: PhoneDocumentUnderBars.edges(isPhone: PencilToolbarStyle.isPhone, isCompactWidth: isCompactWidth)))
+    func runningUnderPhoneBars() -> some View {
+        modifier(RunningUnderPhoneBars(edges: PhoneDocumentUnderBars.edges(isPhone: PencilToolbarStyle.isPhone)))
     }
 }
 #endif

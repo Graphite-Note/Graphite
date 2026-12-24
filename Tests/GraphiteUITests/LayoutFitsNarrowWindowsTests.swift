@@ -6,8 +6,8 @@
  *              where they stand, and the phone's palette and bookmarks.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -108,6 +108,8 @@ final class LayoutFitsNarrowWindowsTests: XCTestCase {
         XCTAssertFalse(DocumentToolbarLayout.hidesChromeWhileTyping(verticalSizeClass: .compact, isKeyboardShown: false), "They come back with the keyboard's going.")
         XCTAssertFalse(DocumentToolbarLayout.hidesChromeWhileTyping(verticalSizeClass: .regular, isKeyboardShown: true), "An iPad or a phone held upright keeps them.")
         XCTAssertFalse(DocumentToolbarLayout.hidesChromeWhileTyping(verticalSizeClass: nil, isKeyboardShown: true))
+        XCTAssertFalse(DocumentToolbarLayout.hidesChromeWhileTyping(verticalSizeClass: .compact, isKeyboardShown: true, barsStandOnSide: true),
+                       "iPhone Duo held sideways: its column beside the camera is empty without them.")
     }
 
     // MARK: HUNT-281, HUNT-287

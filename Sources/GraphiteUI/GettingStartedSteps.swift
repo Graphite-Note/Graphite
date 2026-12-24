@@ -2,12 +2,12 @@
  * File: GettingStartedSteps.swift
  * -------------------------------
  * Layer: UI
- * Description: The steps of the getting-started tour, in order, for the iPhone, the iPad and the Mac: what each step
- *              says and which step comes after it.
+ * Description: The steps of the getting-started tour, in order, for the iPhone, the iPad and the Mac and for bars that
+ *              stand on the side: what each step says and which step comes after it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -20,21 +20,24 @@ enum GettingStartedStep: String, CaseIterable, Sendable {
     static let notStarted = -1
     static let finished = 1_000
 
-    /// The steps a device shows. The phone names its bottom bar's Find Note and New Note too. The iPad's and the Mac's
+    /// The step the tour starts with, on every screen.
+    static let first = GettingStartedStep.reading
+
+    /// The steps a screen shows. The phone names its bottom bar's Find Note and New Note too. The iPad's and the Mac's
     /// other bar buttons are drawn by the system, where a popover cannot be pointed (the Inspector's step never showed on
-    /// the iPad, 2026-12-19), so their tour is the view control's. Each ends by saying how to learn any other button.
-    static func steps(for device: SettingsDevice) -> [GettingStartedStep] {
-        switch device {
-        case .phone: [.reading, .livePreview, .source, .findNote, .newNote, .holdForHelp]
-        case .pad, .mac: [.reading, .livePreview, .source, .holdForHelp]
-        }
+    /// the iPad, 2026-12-19), so their tour is the view control's. Each ends by saying how to learn any other button, but
+    /// with the bars on the side, whose buttons do nothing more when held.
+    static func steps(for screen: GettingStartedScreen) -> [GettingStartedStep] {
+        [.reading, .livePreview, .source]
+            + (screen.hasPhoneBar ? [.findNote, .newNote] : [])
+            + (screen.barsStandOnSide ? [] : [.holdForHelp])
     }
 
-    /// The step to show for a number kept from before: a step this device has not (a tour moved between versions)
-    /// goes on to the device's next one.
-    static func resolvedNumber(_ number: Int, on device: SettingsDevice) -> Int {
+    /// The step to show for a number kept from before: a step this screen has not (a tour moved between versions,
+    /// iPhone Duo opened or closed during it) goes on to the screen's next one.
+    static func resolvedNumber(_ number: Int, on screen: GettingStartedScreen) -> Int {
         guard number >= 0, number != finished else { return number }
-        return steps(for: device).first { step in step.number >= number }?.number ?? finished
+        return steps(for: screen).first { step in step.number >= number }?.number ?? finished
     }
 
     /// The tour's number for this step: its place among all steps, the same on every device.
@@ -50,18 +53,18 @@ enum GettingStartedStep: String, CaseIterable, Sendable {
     static let skipAction = "skip"
 
     /// The step shown after this one's action: Next moves on, and ends the tour after the last step; Skip Tour ends it.
-    func numberAfter(_ actionIdentifier: String, on device: SettingsDevice) -> Int {
-        actionIdentifier == Self.nextAction ? nextNumber(on: device) : Self.finished
+    func numberAfter(_ actionIdentifier: String, on screen: GettingStartedScreen) -> Int {
+        actionIdentifier == Self.nextAction ? nextNumber(on: screen) : Self.finished
     }
 
-    /// The number of the step after this one on `device`, or `finished` after the last.
-    func nextNumber(on device: SettingsDevice) -> Int {
-        let steps = Self.steps(for: device)
+    /// The number of the step after this one on `screen`, or `finished` after the last.
+    func nextNumber(on screen: GettingStartedScreen) -> Int {
+        let steps = Self.steps(for: screen)
         guard let index = steps.firstIndex(of: self), index + 1 < steps.count else { return Self.finished }
         return steps[index + 1].number
     }
 
-    func isLast(on device: SettingsDevice) -> Bool { Self.steps(for: device).last == self }
+    func isLast(on screen: GettingStartedScreen) -> Bool { Self.steps(for: screen).last == self }
 
     var title: String {
         switch self {
@@ -74,30 +77,36 @@ enum GettingStartedStep: String, CaseIterable, Sendable {
         }
     }
 
-    /// What the step says, as the device is used: a finger holds a button, a pointer rests on it.
-    func message(on device: SettingsDevice) -> String {
-        let tap = device == .mac ? "Click" : "Tap"
+    /// What the step says, as the device is used: a finger holds a button, a pointer rests on it. With the bars on the
+    /// side the three views are one button's menu.
+    func message(on screen: GettingStartedScreen) -> String {
+        let tap = screen.device == .mac ? "Click" : "Tap"
         switch self {
+        case .reading where screen.barsStandOnSide:
+            return "The button with this symbol, beside the note, has its three views. Choose Reading for a finished page, whose links, checkboxes and pictures answer a tap."
+        case .livePreview where screen.barsStandOnSide: return "Choose Live Preview to write. Formatting shows as you type."
+        case .source where screen.barsStandOnSide: return "Choose Source to see the note’s plain text, with every mark that formats it."
         case .reading: return "\(tap) the book to read the note as a finished page. Links, checkboxes and pictures answer a \(tap.lowercased())."
         case .livePreview: return "\(tap) the page with a pen to write. Formatting shows as you type."
         case .source: return "\(tap) </> to see the note’s plain text, with every mark that formats it."
         case .findNote: return "Opens any note from a few letters of its name."
         case .newNote: return "Starts a new note."
         case .holdForHelp:
-            return device == .mac ? "Rest the pointer on any button to see what it does."
+            return screen.device == .mac ? "Rest the pointer on any button to see what it does."
                 : "Hold any button for a moment to see what it does. Letting go then does not press it."
         }
     }
 
-    /// The step's symbol: the last step's is what the device uses to learn a button, a finger or the pointer.
-    func systemImage(on device: SettingsDevice) -> String {
+    /// The step's symbol: the last step's is what the device uses to learn a button, a finger or the pointer. With the
+    /// bars on the side the views' steps show the one button they are about, which has the symbol of `shownView`.
+    func systemImage(on screen: GettingStartedScreen, shownView: NoteViewMode? = nil) -> String {
         switch self {
-        case .reading: "book"
-        case .livePreview: "long.text.page.and.pencil"
-        case .source: "chevron.left.forwardslash.chevron.right"
-        case .findNote: "magnifyingglass"
-        case .newNote: "square.and.pencil"
-        case .holdForHelp: device == .mac ? "cursorarrow" : "hand.point.up.left"
+        case .reading, .livePreview, .source:
+            let ownMode: NoteViewMode = self == .reading ? .reading : self == .source ? .source : .livePreview
+            return NoteViewModeSegment.segment(for: screen.barsStandOnSide ? shownView ?? ownMode : ownMode).symbolName
+        case .findNote: return "magnifyingglass"
+        case .newNote: return "square.and.pencil"
+        case .holdForHelp: return screen.device == .mac ? "cursorarrow" : "hand.point.up.left"
         }
     }
 

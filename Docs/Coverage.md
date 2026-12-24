@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-24.
 
+## iPhone Duo in every pose: 2026-12-24
+
+[iPhone-Duo-layout-todo.md](iPhone-Duo-layout-todo.md) sections 5 to 9 ([#541](https://github.com/Graphite-Note/Graphite/issues/541), [#540](https://github.com/Graphite-Note/Graphite/issues/540), [#542](https://github.com/Graphite-Note/Graphite/issues/542), [#543](https://github.com/Graphite-Note/Graphite/issues/543), [#545](https://github.com/Graphite-Note/Graphite/issues/545)).
+
+- **Built:** where the system stands the bars on the side, a note's controls, the open tabs, Find Note and New Note stand in that column, and no row above the note or the keyboard repeats them (`SideBars`, `PhoneSideBar`, `NoteViewModeMenu`, `TabBarVisibility`). The open display has the iPad's sidebar, and Links and Outline as a panel beside the note in place of the system's inspector, with which a half-open device froze when it was turned (`PhoneLinksPanel`). Beside a fold: two notes, the panel, the library's tiles, the tab overview and Settings, each on its own half (`SidebarAtFold`, `DisplayFoldLayout`). Opening and closing the device keeps the keyboard, the cursor, the text in Find and what was in front. Settings › Drawings has the settings of Apple Pencil on the Duo (`PageWritingInput`).
+- **Automated tests:** the hosted tests of the phone's bars, the library, Settings, typing and folding ran on iOS 27.2 simulators: iPhone Duo 62, iPhone 18 Pro Max 84, iPad 72, none failing. The Mac package suite without the classes that record, speak or play: 8,715 tests, 4 failing: `GuideVaultTests.testThePackListsEveryFileOfTheVaultAsItIs`, until the next commit pins the guide pack, and three with a time limit on a Mac under heavy load (`PixelEraserPassTests`, `CommunityPluginBasesEmbedTests`, `UiPdfSessionFixTests`), whose classes then passed three times out of three on their own. New: `SidebarAtFoldTests`, `SideBarsLayoutTests`, `PageWritingInputTests`, `KeyboardNoticeHostedTests`, `PhoneLinksPanelHostedTests`, `PlaceKeptAcrossDisplaysHostedTests`, `DeviceOpenedWhileTypingHostedTests`. `SidebarAndTitleBarHostedTests` now also checks that a sidebar put away comes back and stays.
+- **Checked by hand:** in an iPhone Duo simulator (iOS 27.2), the guide's vault, in each pose of the table in section 9: closed upright and sideways both ways, open sideways and upright, half open like a book and like a laptop. In them a note, two notes, the library with and without a note, the sidebar, Links and Outline, the tab overview, Find, typing, Settings and What's New; also dark, at the largest text size and right to left.
+- **Not checked:** a real iPhone Duo, Apple Pencil on it, Graphite beside another app in Split View or under a picture in picture, and a language written from right to left beyond the mirrored layout. The iPhone and the iPad by eye: their simulators were only tested.
+
 ## A smaller PostgreSQL client of Graphite's own: 2026-12-23
 
 [App-size-todo.md](App-size-todo.md) section 3 ([#216](https://github.com/Graphite-Note/Graphite/issues/216)).

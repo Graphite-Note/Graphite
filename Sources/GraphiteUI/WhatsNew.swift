@@ -6,8 +6,8 @@
  *              came since the last update marked; and its opening once after every update.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import GraphiteCore
@@ -154,6 +154,9 @@ struct WhatsNewPage: View {
             .navigationTitle("What’s New")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.large)
+            // The pinned version headers' own color: on iPhone Duo half open the system draws the sheet in glass, and each
+            // header was a white box on it.
+            .containerBackground(.background, for: .navigation)
             #endif
             .toolbar {
                 if showsDoneButton {

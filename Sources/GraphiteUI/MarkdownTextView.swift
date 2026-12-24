@@ -6,8 +6,8 @@
  *              MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.12
- * Date: 23/12/2026
+ * Version: 0.13
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -99,6 +99,8 @@ final class MarkdownTextView: UITextView {
     /// or when Graphite asks.
     private var lastTouchUptime: TimeInterval = -.infinity
     private var isEditingRequested = false
+    /// When typing last ended, for a note whose window changes displays (`TypingAcrossDisplays.swift`).
+    var typingBeforeAMove = TypingBeforeAMove()
     /// True while the note's view goes away and the text view gives up the keyboard. Ending
     /// editing in an embedded PDF hands focus on to the text view around it, and a note
     /// touched a moment before took it: it began editing and made its own tab active again,
@@ -168,6 +170,7 @@ final class MarkdownTextView: UITextView {
     override func resignFirstResponder() -> Bool {
         let didResign = super.resignFirstResponder()
         if didResign, keyboardPanelHost === self { keyboardPanelDidClose() }
+        if didResign { typingBeforeAMove.typingEnded(at: Self.currentUptime, width: traitCollection.horizontalSizeClass) }
         return didResign
     }
 
@@ -250,6 +253,7 @@ final class MarkdownTextView: UITextView {
         guard window != nil else { return }
         isFindInteractionEnabled = true
         didMoveIntoWindow?(self)
+        takeTheKeyboardBackAfterTheDeviceClosed()
         // A jump asked for while the view was off-window runs from the next layout pass.
         setNeedsLayout()
     }

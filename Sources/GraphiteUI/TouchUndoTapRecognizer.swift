@@ -6,8 +6,8 @@
  *              with: the pane's history it undoes and redoes, the finger stroke it takes back, and the banner it shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -20,7 +20,7 @@ import UIKit.UIGestureRecognizerSubclass
 /// drawing go on as if it were not there, and it fails whenever they take the touches.
 final class TouchUndoTapRecognizer: UIGestureRecognizer {
     /// Whether the setting is on, asked as the first finger lands.
-    var isTurnedOn: @MainActor () -> Bool = { TouchUndoPreference.isOn(device: SettingsDevice.current) }
+    var isTurnedOn: @MainActor () -> Bool = { TouchUndoPreference.isOn(takesApplePencil: PageWritingInput.current.takesApplePencil) }
     /// Whether fingers are the hand writing with Apple Pencil (`TouchUndoTapRule.isWritingHand`), asked as each
     /// finger lands and lifts.
     var isWritingHand: @MainActor () -> Bool = {
@@ -126,7 +126,7 @@ final class TouchUndoTaps: NSObject {
     static func install(in paneView: UIView, history: @escaping @MainActor () -> UndoAvailability?,
                         isPageMoving: @escaping @MainActor () -> Bool,
                         secondFingerDidLand: @escaping @MainActor () -> Void) -> TouchUndoTaps? {
-        guard SettingsDevice.current.writesWithApplePencil else { return nil }
+        guard PageWritingInput.current.takesApplePencil else { return nil }
         return TouchUndoTaps(paneView: paneView, history: history, isPageMoving: isPageMoving, secondFingerDidLand: secondFingerDidLand)
     }
 

@@ -8,8 +8,8 @@
  *              it off.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -223,7 +223,7 @@ enum TouchUndoPreference {
     static let key = "GraphiteTwoFingerTapUndo"
 
     /// Read as the fingers land, so a change applies to the next tap without opening the page again.
-    static func isOn(in defaults: UserDefaults = .standard, device: SettingsDevice) -> Bool {
-        device.writesWithApplePencil && (defaults.object(forKey: key) as? Bool ?? true)
+    static func isOn(in defaults: UserDefaults = .standard, takesApplePencil: Bool) -> Bool {
+        takesApplePencil && (defaults.object(forKey: key) as? Bool ?? true)
     }
 }

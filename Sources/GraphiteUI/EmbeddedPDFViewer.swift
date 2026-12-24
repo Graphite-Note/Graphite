@@ -5,8 +5,8 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.25
- * Date: 23/12/2026
+ * Version: 0.26
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -80,7 +80,7 @@ struct EmbeddedPDFViewer: View {
     @State private var conflictNotice: ConflictNotice?
     @State private var thumbnailRenderer = PDFThumbnailRenderer()
     @FocusState private var isEditingPageNumber: Bool
-    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = SettingsDevice.current.drawsWithFingerByDefault
+    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = PageWritingInput.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.drawsShapes) private var drawsShapes = false
     @AppStorage(PDFAnnotationPreferenceKey.writingGuidePattern) private var writingGuidePattern = DrawingPaperPattern.plain
     @AppStorage(PDFAnnotationPreferenceKey.writingGuideSpacing) private var writingGuideSpacing = DrawingPaperSpacing.standard

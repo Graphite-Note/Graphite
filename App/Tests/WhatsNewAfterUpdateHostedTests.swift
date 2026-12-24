@@ -6,8 +6,8 @@
  *              open over the window kept the page from showing.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -86,8 +86,11 @@ final class WhatsNewAfterUpdateHostedTests: XCTestCase {
         try await waitUntil("the popover is open") { popover.viewIfLoaded?.window != nil }
 
         launch.isSettled = true
-        try await expectThroughout(seconds: 2, "the update is not recorded while the popover keeps the page away") {
-            self.recordedBuild(in: preferences) == Self.earlierBuild && controller.presentedViewController === popover
+        // SwiftUI may close the popover after a moment, for any sheet it could not present (iOS 27.2); the page still has to
+        // come before the update counts.
+        try await expectThroughout(seconds: 2, "the update is not recorded while no page is on the screen") {
+            let page = controller.presentedViewController === popover ? nil : controller.presentedViewController
+            return self.recordedBuild(in: preferences) == Self.earlierBuild || page?.viewIfLoaded?.window != nil
         }
     }
 }

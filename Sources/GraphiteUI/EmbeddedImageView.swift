@@ -6,8 +6,8 @@
  *              zooms into it or edits the drawing, and its menu and hover buttons open it in a tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -116,6 +116,8 @@ struct EmbeddedImageView: View {
                     }
                     .buttonStyle(.pressedFeedback)
                     .padding(10)
+                    // At the largest text sizes the button covered half the drawing in a phone's width.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .accessibilityLabel("Edit Drawing")
                 } else if let view, isHovered {
                     PictureHoverButtons(zoom: view, openInNewTab: tabbedPicture.map { picture in { picture.opening.open(picture.path, .newTab) } })

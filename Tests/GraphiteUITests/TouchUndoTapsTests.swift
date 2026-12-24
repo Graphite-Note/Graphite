@@ -7,8 +7,8 @@
  *              double tap, the setting's default and where it is offered.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 15/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -201,13 +201,12 @@ final class TouchUndoTapsTests: XCTestCase {
 
     func testTheSettingIsOnByDefaultAndOnlyOnTheIPad() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "TouchUndoTapsTests-\(UUID().uuidString)"))
-        XCTAssertTrue(TouchUndoPreference.isOn(in: defaults, device: .pad), "On unless turned off.")
-        XCTAssertFalse(TouchUndoPreference.isOn(in: defaults, device: .phone), "The phone keeps shake to undo.")
-        XCTAssertFalse(TouchUndoPreference.isOn(in: defaults, device: .mac))
+        XCTAssertTrue(TouchUndoPreference.isOn(in: defaults, takesApplePencil: true), "On unless turned off.")
+        XCTAssertFalse(TouchUndoPreference.isOn(in: defaults, takesApplePencil: false), "A phone and the Mac keep their own ways to undo.")
         defaults.set(false, forKey: TouchUndoPreference.key)
-        XCTAssertFalse(TouchUndoPreference.isOn(in: defaults, device: .pad))
+        XCTAssertFalse(TouchUndoPreference.isOn(in: defaults, takesApplePencil: true))
         defaults.set(true, forKey: TouchUndoPreference.key)
-        XCTAssertTrue(TouchUndoPreference.isOn(in: defaults, device: .pad))
+        XCTAssertTrue(TouchUndoPreference.isOn(in: defaults, takesApplePencil: true))
         XCTAssertEqual(TouchUndoPreference.key, "GraphiteTwoFingerTapUndo")
     }
 }

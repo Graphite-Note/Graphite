@@ -3,12 +3,12 @@
  * -----------------------------
  * Layer: Core
  * Description: Where content goes on a display that folds, as iPhone Duo's inner display does: the largest part no
- *              fold crosses, the split fraction that puts a divider on the fold (down the split or across it), and an
- *              even column count over it.
+ *              fold crosses, the split fraction that puts a divider on the fold (down the split or across it), and a
+ *              grid's columns on either side of it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import CoreGraphics
@@ -63,15 +63,51 @@ public enum DisplayFoldLayout {
         return allowedRange.contains(fraction) ? fraction : nil
     }
 
-    /// How many columns of at least `minimumColumnWidthPoints`, `spacingPoints` apart, fit in
-    /// `availableWidthPoints`. Over a fold the count is even, so the fold falls between two
-    /// columns rather than through tiles; one column stays one.
-    public static func columnCount(availableWidthPoints: CGFloat, minimumColumnWidthPoints: CGFloat, spacingPoints: CGFloat,
-                                   isDividedByFold: Bool) -> Int {
+    /// The narrowest a panel beside a document may be, and the least it leaves the document.
+    private static let minimumPanelWidthPoints: CGFloat = 240
+    private static let preferredPanelWidthPoints: CGFloat = 300
+
+    /// Where a panel at the trailing end of a document stands: 300 points wide, or on the whole of its own side of a fold
+    /// that runs down between the two, when both sides have room.
+    public static func trailingPanelPlace(availableWidthPoints: CGFloat, divisions: [CGRect]) -> TrailingPanelPlace {
+        if let fold = divisions.first(where: isFoldDownTheMiddle), fold.minX >= minimumPanelWidthPoints,
+           availableWidthPoints - fold.maxX >= minimumPanelWidthPoints {
+            return TrailingPanelPlace(widthPoints: availableWidthPoints - fold.maxX, gapPoints: fold.width)
+        }
+        let widthLeftByDocument = max(availableWidthPoints - minimumPanelWidthPoints, 0)
+        return TrailingPanelPlace(widthPoints: min(preferredPanelWidthPoints, max(widthLeftByDocument, min(minimumPanelWidthPoints, availableWidthPoints))),
+                                  gapPoints: 0)
+    }
+
+    /// How many columns of at least `minimumColumnWidthPoints`, `spacingPoints` apart, fit in `availableWidthPoints`.
+    public static func columnCount(availableWidthPoints: CGFloat, minimumColumnWidthPoints: CGFloat, spacingPoints: CGFloat) -> Int {
         guard minimumColumnWidthPoints > 0 else { return 1 }
-        let fittingCount = max(Int(((availableWidthPoints + spacingPoints) / (minimumColumnWidthPoints + spacingPoints)).rounded(.down)), 1)
-        guard isDividedByFold, fittingCount > 1 else { return fittingCount }
-        return fittingCount - fittingCount % 2
+        return max(Int(((availableWidthPoints + spacingPoints) / (minimumColumnWidthPoints + spacingPoints)).rounded(.down)), 1)
+    }
+
+    /// The columns of a grid on a display folded down its middle: as many as fit on each side of the fold, all of one
+    /// width, with the fold between the last on the left and the first on the right. The sides need not be equal, as the
+    /// system's bars stand at one edge. Nil with no such fold, or when a side has no room for a column.
+    public static func gridColumns(besidesFoldIn divisions: [CGRect], viewWidthPoints: CGFloat, paddingPoints: CGFloat,
+                                   columnWidthPoints: ClosedRange<CGFloat>, spacingPoints: CGFloat) -> [FoldedGridColumn]? {
+        guard let fold = divisions.first(where: { division in isFoldDownTheMiddle(division) && division.maxX > 0 && division.minX < viewWidthPoints })
+        else { return nil }
+        let gapPoints = max(fold.width, spacingPoints)
+        let trailingSideStart = fold.midX + gapPoints / 2
+        let leadingSideWidth = fold.midX - gapPoints / 2 - paddingPoints
+        let trailingSideWidth = viewWidthPoints - paddingPoints - trailingSideStart
+        guard min(leadingSideWidth, trailingSideWidth) >= columnWidthPoints.lowerBound else { return nil }
+        let counts = [leadingSideWidth, trailingSideWidth].map { width in
+            columnCount(availableWidthPoints: width, minimumColumnWidthPoints: columnWidthPoints.lowerBound, spacingPoints: spacingPoints)
+        }
+        let widthsThatFill = zip([leadingSideWidth, trailingSideWidth], counts).map { width, count in
+            (width - CGFloat(count - 1) * spacingPoints) / CGFloat(count)
+        }
+        let columnWidth = widthsThatFill.reduce(columnWidthPoints.upperBound, min)
+        let leadingColumnsEnd = paddingPoints + CGFloat(counts[0]) * columnWidth + CGFloat(counts[0] - 1) * spacingPoints
+        return (0..<counts[0] + counts[1]).map { index in
+            FoldedGridColumn(widthPoints: columnWidth, spacingAfterPoints: index == counts[0] - 1 ? trailingSideStart - leadingColumnsEnd : spacingPoints)
+        }
     }
 
     /// Whether any fold runs down the middle of a view `widthPoints` wide.
@@ -93,5 +129,27 @@ public enum DisplayFoldLayout {
         let top = CGRect(x: region.minX, y: region.minY, width: region.width, height: max(division.minY - region.minY, 0))
         let bottom = CGRect(x: region.minX, y: division.maxY, width: region.width, height: max(region.maxY - division.maxY, 0))
         return [top, bottom].filter { part in part.height > 0 }
+    }
+}
+
+/// The width of a panel at the trailing end of a document, and the fold's width between the two.
+public struct TrailingPanelPlace: Equatable, Sendable {
+    public let widthPoints: CGFloat
+    public let gapPoints: CGFloat
+
+    public init(widthPoints: CGFloat, gapPoints: CGFloat) {
+        self.widthPoints = widthPoints
+        self.gapPoints = gapPoints
+    }
+}
+
+/// A column of a grid beside a fold, and the space after it: the grid's own spacing, or the fold's gap.
+public struct FoldedGridColumn: Equatable, Sendable {
+    public let widthPoints: CGFloat
+    public let spacingAfterPoints: CGFloat
+
+    public init(widthPoints: CGFloat, spacingAfterPoints: CGFloat) {
+        self.widthPoints = widthPoints
+        self.spacingAfterPoints = spacingAfterPoints
     }
 }

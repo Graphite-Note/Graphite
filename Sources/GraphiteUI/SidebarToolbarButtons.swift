@@ -6,8 +6,8 @@
  *              Graph View while the Mac's sidebar is hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -127,14 +127,18 @@ struct LinksInspectorToolbarButton: View {
     @Binding var isShown: Bool
 
     var body: some View {
-        Button(Self.title, systemImage: "sidebar.right") { isShown.toggle() }
+        Button(Self.title(on: SettingsDevice.current), systemImage: Self.systemImage(on: SettingsDevice.current)) { isShown.toggle() }
             // The system draws it in the bar, where no bubble can be pointed: the VoiceOver hint alone, and its own tooltip,
             // which names the keyboard shortcut.
-            .explained(.inspector, showsOnLongPress: false, setsHelp: false)
+            .explained(SettingsDevice.current == .phone ? .linksAndOutline : .inspector, showsOnLongPress: false, setsHelp: false)
             .help(Self.help(isShown: isShown), command: .toggleRightSidebar)
     }
 
     static let title = "Inspector"
+
+    /// An iPhone names and draws it as its bottom bar does: iPhone Duo shows the one button closed and the other open.
+    static func title(on device: SettingsDevice) -> String { device == .phone ? ControlExplanation.linksAndOutline.title : title }
+    static func systemImage(on device: SettingsDevice) -> String { device == .phone ? "link" : "sidebar.right" }
 
     static func help(isShown: Bool) -> String { isShown ? "Hide Inspector" : "Show Inspector" }
 }

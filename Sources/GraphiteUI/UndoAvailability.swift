@@ -8,6 +8,8 @@ import Observation
 final class UndoAvailability {
     private(set) var canUndo = false
     private(set) var canRedo = false
+    /// Whether there is a step to undo or redo: a column on the side, short of places, has the two buttons only then.
+    var hasStep: Bool { canUndo || canRedo }
     /// The name of the step Undo would reverse, such as "Rotate Page"; empty when unnamed.
     private(set) var undoActionName = ""
     private(set) var redoActionName = ""

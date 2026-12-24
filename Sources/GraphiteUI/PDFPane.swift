@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.47
- * Date: 23/12/2026
+ * Version: 0.48
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -78,7 +78,7 @@ private struct PDFPaneContent: View {
     @State private var showsPageJump = false
     @State private var showsReloadConfirmation = false
     @State private var showsSignatureConfirmation = false
-    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = SettingsDevice.current.drawsWithFingerByDefault
+    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = PageWritingInput.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.showsToolPicker) private var showsToolPicker = true
     @Environment(\.renameDocument) private var renameDocument
     /// The window's registry of embedded PDFs; nil outside a window's workspace.
@@ -96,6 +96,7 @@ private struct PDFPaneContent: View {
     /// The fixed bar takes the place of the floating palette; a phone's compact layout keeps the palette.
     private var usesFixedToolbar: Bool { toolbarStyle.shown(horizontalSizeClass: horizontalSizeClass, isPhone: PencilToolbarStyle.isPhone) == .fixed }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
     @Environment(\.usesDocumentControlRow) private var usesDocumentControlRowSetting
     @Environment(\.foldsSecondaryToolbarActions) private var foldsSecondaryToolbarActions
     @Environment(\.foldsFindAndPagesFromToolbar) private var foldsFindAndPagesFromToolbar
@@ -371,13 +372,7 @@ private struct PDFPaneContent: View {
                     #endif
                 }
                 #if canImport(UIKit)
-                if !usesDocumentControlRow {
-                    // The floating palette has Undo and Redo of its own.
-                    if !annotationInput.showsToolPicker && (!isCompactWidth || session.isWriting) {
-                        UndoRedoButtons(availability: session.undoAvailability)
-                    }
-                    DocumentModeToggle(isWriting: $session.isWriting, meaning: .ink)
-                }
+                if !usesDocumentControlRow && showsUndoInToolbar { UndoRedoButtons(availability: session.undoAvailability) }
                 // The Mac's toolbar has no Undo and Redo, as for notes and canvases: Edit › Undo and ⌘Z reach the PDF's
                 // history while it has the keyboard (`GraphiteMacPDFView.undo(_:)`), as in Preview.
                 #endif
@@ -387,6 +382,12 @@ private struct PDFPaneContent: View {
             #endif
         }.tint(.primary) }
         #if os(iOS)
+        // An item of its own, the last to leave the bar: iPhone Duo's column drops its lowest buttons into ••• first, and
+        // Write went before the greyed Undo and Redo above it.
+        if !session.isProtected && !usesDocumentControlRow {
+            ToolbarItem(placement: .primaryAction) { DocumentModeToggle(isWriting: $session.isWriting, meaning: .ink).tint(.primary) }
+                .keptInViewWhenNarrow()
+        }
         // The system's overflow menu (•••) holds the More commands together with whatever the
         // bar has no room for, so there is one such menu, also on iPhone Duo's side bar.
         // Its icons take the tint of the items themselves: the column's accent, faint on the menu's
@@ -394,6 +395,17 @@ private struct PDFPaneContent: View {
         ToolbarOverflowMenu { moreMenuItems.tint(.primary) }
         #endif
     }
+
+    #if canImport(UIKit)
+    /// Whether Undo and Redo are on the bar: never beside the floating palette, which has its own, and in a compact width
+    /// only while writing. A column on the side has room for seven buttons, so there they also wait for a step to undo.
+    private var showsUndoInToolbar: Bool {
+        guard !annotationInput.showsToolPicker else { return false }
+        if session.isWriting { return true }
+        guard !isCompactWidth else { return false }
+        return sideBarsEdge == nil || session.undoAvailability.hasStep
+    }
+    #endif
 
     #if !os(iOS)
     /// The Mac's markup button, More, and Find in PDF beside the vault's search.

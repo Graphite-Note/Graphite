@@ -6,8 +6,8 @@
  *              keyboard does not turn the window sideways.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -56,7 +56,9 @@ final class SidebarAtKeyboardHostedTests: XCTestCase {
         let textView = try XCTUnwrap(noteTextView(in: window))
         try await waitUntilSettled("the upright layout has settled") { textView.convert(textView.bounds, to: window) }
         let uprightFrame = textView.convert(textView.bounds, to: window)
-        XCTAssertEqual(uprightFrame.width, window.bounds.width, accuracy: 1, "Upright the note has the window's width")
+        // iPhone Duo's bars stand in a column of their own beside the note.
+        func widthForTheNote() -> CGFloat { window.bounds.width - controller.view.safeAreaInsets.left - controller.view.safeAreaInsets.right }
+        XCTAssertEqual(uprightFrame.width, widthForTheNote(), accuracy: 1, "Upright the note has the window's width")
 
         // A tap in the note: the cursor, and the keyboard with it, whose room the keyboard's layout guide tells.
         textView.selectedRange = NSRange(location: 12, length: 0)
@@ -84,7 +86,7 @@ final class SidebarAtKeyboardHostedTests: XCTestCase {
         try await waitUntilSettled("the layout with the keyboard has settled") { textView.convert(textView.bounds, to: window) }
         let typingFrame = textView.convert(textView.bounds, to: window)
         XCTAssertEqual(typingFrame.minX, uprightFrame.minX, accuracy: 1, "No sidebar opened beside the note: \(typingFrame)")
-        XCTAssertEqual(typingFrame.width, window.bounds.width, accuracy: 1, "The note keeps the window's width while typing")
+        XCTAssertEqual(typingFrame.width, widthForTheNote(), accuracy: 1, "The note keeps the window's width while typing")
     }
 
     private func noteTextView(in root: UIView) -> MarkdownTextView? {

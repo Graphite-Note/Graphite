@@ -7,8 +7,8 @@
  *              goes back to the note left.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -48,6 +48,14 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         find(in: controller) { object in self.identifier(of: object) == "phoneBackButton" || object.accessibilityLabel?.hasPrefix("Back to ") == true }
     }
 
+    /// Presses a button of the bar. In iPhone Duo's side column Back is a bar button of UIKit's own, which answers a finger
+    /// but neither `accessibilityActivate` nor a synthesized touch: its control is told that it was pressed.
+    private func press(_ button: NSObject) async {
+        func control(in view: UIView) -> UIControl? { (view as? UIControl) ?? view.subviews.lazy.compactMap(control(in:)).first }
+        if button.accessibilityActivate() { return }
+        if let control = (button as? UIView).flatMap(control(in:)) { control.performPrimaryAction() } else { await tap(button) }
+    }
+
     private func swipeAnchors(in view: UIView) -> [PhoneBackSwipeAnchorView] {
         ((view as? PhoneBackSwipeAnchorView).map { anchor in [anchor] } ?? []) + view.subviews.flatMap(swipeAnchors)
     }
@@ -75,7 +83,7 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         // A note opened from the list goes back to the note left, then Back goes there.
         await workspace.open(try VaultPath(third))
         try await waitUntil("Back to Second", timeoutSeconds: 10) { self.backButton(in: controller)?.accessibilityLabel == "Back to Second" }
-        await follow(try XCTUnwrap(backButton(in: controller)))
+        await press(try XCTUnwrap(backButton(in: controller)))
         try await waitUntil("Second in front", timeoutSeconds: 10) { workspace.selection?.name == second }
         XCTAssertEqual(workspace.history.entries.map(\.name), [first, second, third])
     }

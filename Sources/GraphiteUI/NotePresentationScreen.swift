@@ -7,8 +7,8 @@
  *              keys and the corner controls that move, choose the Pencil's tool and end.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -73,7 +73,7 @@ struct PresentedSlide: View {
     /// Where controls are drawn over the slide, in global coordinates: their touches are not the slide's.
     var controlRegions: [CGRect] = []
     #if canImport(UIKit)
-    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = SettingsDevice.current.drawsWithFingerByDefault
+    @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = PageWritingInput.current.drawsWithFingerByDefault
     #endif
 
     var body: some View {

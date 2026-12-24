@@ -3,11 +3,11 @@
  * -----------------------
  * Layer: UI
  * Description: Library mode's file browser: the folder's files and folders as a grid of pictures, as the Files app
- *              shows them, with an even number of columns over a display's fold.
+ *              shows them, with whole columns on either side of a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 21/12/2026
+ * Version: 0.23
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -21,15 +21,18 @@ struct LibraryView: View {
     let vault: LibraryVault
     let actions: LibraryActions
     let entries: LibraryEntryPresentation
+    /// Whether a document stands beside the library on the window's other side: the window's bar is that document's then.
+    var isBesideDocument = false
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
     @Environment(\.libraryWindowActions) private var windowActions
     @State private var isDropTargeted = false
     /// The tiles chosen or highlighted, the deletion asked for and the clicks, shared with LibraryViewSelection.swift.
     @State var selection = LibrarySelection()
     @State var isConfirmingDeletion = false
     @State private var isBackTargeted = false
-    /// How many columns the grid has over a display's fold, nil when no fold runs down it.
-    @State private var columnCountOverFold: Int?
+    /// The grid's columns on either side of a display's fold, nil when no fold runs down it.
+    @State private var columnsBesideFold: [FoldedGridColumn]?
     /// The tile renamed in place, and a count each click on a tile raises so the grid takes the keyboard (the Mac's).
     @State private var naming = LibraryTileNaming()
     @State var gridClickCount = 0
@@ -41,13 +44,11 @@ struct LibraryView: View {
     private nonisolated static let gridPaddingPoints: CGFloat = 20
     private nonisolated static let columnSpacingPoints: CGFloat = 20
 
-    /// As many columns as tiles fit; over a fold an even number, so the fold falls between
-    /// two columns rather than through a row of tiles.
+    /// As many columns as tiles fit; on a folded display as many on each half, so the fold falls between two columns
+    /// rather than through a row of tiles.
     private var gridColumns: [GridItem] {
-        let column = GridItem(columnCountOverFold == nil ? .adaptive(minimum: tileWidth, maximum: tileWidth * 1.3)
-                                                         : .flexible(minimum: tileWidth, maximum: tileWidth * 1.3),
-                              spacing: Self.columnSpacingPoints, alignment: .top)
-        return Array(repeating: column, count: columnCountOverFold ?? 1)
+        if let columnsBesideFold { return GridItem.columns(columnsBesideFold) }
+        return [GridItem(.adaptive(minimum: tileWidth, maximum: tileWidth * 1.3), spacing: Self.columnSpacingPoints, alignment: .top)]
     }
 
     var body: some View {
@@ -56,6 +57,9 @@ struct LibraryView: View {
             // A folder's tiles fade in as they are listed; the ones before it are gone at once, so none can be tapped by mistake.
             content.animation(GraphiteMotion.spring(for: .control), value: library.hasListedFolder)
         }
+        #if os(iOS)
+        .toolbar { if holdsControlsInSideBar { sideBarItems } }
+        #endif
         #if os(macOS)
         // The Finder's way: the folder names the window, and its controls are the toolbar's, with no row of their own.
         .navigationTitle(title(of: library.folder))
@@ -84,37 +88,15 @@ struct LibraryView: View {
         } message: {
             Text(vault.deletionMethod.confirmationExplanation(itemCount: selection.chosenCount))
         }
-        .alert(noticeTitle, isPresented: Binding(get: { noticeMessage != nil }, set: { isShown in
-            if !isShown { library.dismissFailure() }
-        })) {
+        .alert(library.failure?.noticeTitle ?? "", isPresented: isNoticeShown) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(noticeMessage ?? "")
+            Text(library.failure?.noticeMessage ?? "")
         }
     }
 
-    private var noticeTitle: String {
-        switch library.failure {
-        case .styleNotSaved: "Folder Look Not Saved"
-        case .finderLookNotWritten: "Finder Not Updated"
-        case .folderStylesSetAside, .folderStylesUnreadable, .folderUnreadable, nil: "Folder Colors Reset"
-        }
-    }
-
-    /// What the library tells the person once; a folder it cannot list is shown in place instead.
-    private var noticeMessage: String? {
-        switch library.failure {
-        case .styleNotSaved:
-            "Graphite could not write the folder's color to “.obsidian/graphite-folder-styles.json”. The folder is unchanged."
-        case .finderLookNotWritten:
-            "The folder's look is saved for Graphite, but Finder could not be given it, so Finder still shows the folder as before."
-        case .folderStylesSetAside(let keptCopyName):
-            "“.obsidian/graphite-folder-styles.json” was not in a form Graphite can read, so it was kept as “\(keptCopyName)” and the folders show plain."
-        case .folderStylesUnreadable:
-            "“.obsidian/graphite-folder-styles.json” is not in a form Graphite can read, so the folders show plain. The file is left as it is."
-        case .folderUnreadable, nil:
-            nil
-        }
+    private var isNoticeShown: Binding<Bool> {
+        Binding(get: { library.failure?.noticeMessage != nil }, set: { isShown in if !isShown { library.dismissFailure() } })
     }
 
     // MARK: Header
@@ -141,6 +123,8 @@ struct LibraryView: View {
                 Spacer(minLength: 8)
                 headerControls
             }
+            // As high as with the controls, so the name keeps its distance from the tabs above while they are in the bar.
+            .frame(minHeight: holdsControlsInSideBar ? GraphiteChrome.minimumTarget : nil)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     backButton
@@ -198,7 +182,13 @@ struct LibraryView: View {
 
     /// The symbols keep a size a finger can hit; only the title and the tiles follow the text size beyond that.
     @ViewBuilder private var headerControls: some View {
-        headerControlButtons.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        if !holdsControlsInSideBar { headerControlButtons.dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+    }
+
+    /// Whether the library's controls stand in the window's bar at the side (the open iPhone Duo) instead of beside the
+    /// folder's name: the bar is there anyway, and the tiles need the height. Choosing tiles has a bar of its own.
+    private var holdsControlsInSideBar: Bool {
+        sideBarsEdge != nil && horizontalSizeClass != .compact && !isBesideDocument && !selection.isSelecting
     }
 
     @ViewBuilder private var headerControlButtons: some View {
@@ -212,30 +202,22 @@ struct LibraryView: View {
             .accessibilityLabel("New")
     }
 
-    /// What the grid shows and in which order.
     private var viewOptionsMenu: some View {
-        Menu {
-            Button("Select", systemImage: "checkmark.circle") { selection.begin() }
-                .disabled(library.items.isEmpty)
-            Divider()
-            Picker("Show", selection: Binding(get: { library.filter }, set: { filter in library.filter = filter })) {
-                ForEach(LibraryFilter.allCases) { filter in Label(filter.title, systemImage: filter.systemImage).tag(filter) }
-            }
-            Picker("Sort By", selection: Binding(get: { vault.sortOrder }, set: { sortOrder in actions.setSortOrder(sortOrder) })) {
-                ForEach(FileSortOrder.allCases) { sortOrder in Text(sortOrder.title).tag(sortOrder) }
-            }
-            .pickerStyle(.menu)
-            // The sidebar held these; in Library mode there is none.
-            if let windowActions, horizontalSizeClass != .compact {
-                Divider()
-                Button("Vaults…", systemImage: "books.vertical", action: windowActions.showVaults)
-            }
-        } label: {
-            Image(systemName: library.filter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        Menu { viewOptions } label: {
+            Image(systemName: viewOptionsSymbol)
                 .frame(width: GraphiteChrome.minimumTarget, height: GraphiteChrome.minimumTarget)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("View Options")
+    }
+
+    private var viewOptionsSymbol: String {
+        library.filter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill"
+    }
+
+    private var viewOptions: some View {
+        LibraryViewOptions(library: library, sortOrder: vault.sortOrder, setSortOrder: actions.setSortOrder, select: { selection.begin() },
+                           showVaults: horizontalSizeClass == .compact ? nil : windowActions?.showVaults)
     }
 
     private func title(of folder: VaultPath) -> String {
@@ -290,7 +272,7 @@ struct LibraryView: View {
         let minimumColumnWidth = tileWidth
         return ScrollViewReader { scrollProxy in
             ScrollView {
-                LazyVGrid(columns: gridColumns, spacing: 28) {
+                LazyVGrid(columns: gridColumns, alignment: columnsBesideFold == nil ? .center : .leading, spacing: 28) {
                     ForEach(library.items) { entry in tile(for: entry) }
                 }
                 .padding(Self.gridPaddingPoints)
@@ -302,13 +284,11 @@ struct LibraryView: View {
         }
         // Each folder scrolls from its top, whatever the folder before it was scrolled to.
         .id(library.folder)
-        .onGeometryChange(for: Int?.self) { geometry in
-            guard DisplayFoldLayout.hasFoldDownTheMiddle(DisplayFolds.activeDivisions(in: geometry), widthPoints: geometry.size.width)
-            else { return nil }
-            return DisplayFoldLayout.columnCount(availableWidthPoints: geometry.size.width - 2 * Self.gridPaddingPoints,
-                                                 minimumColumnWidthPoints: minimumColumnWidth, spacingPoints: Self.columnSpacingPoints,
-                                                 isDividedByFold: true)
-        } action: { columnCount in columnCountOverFold = columnCount }
+        .onGeometryChange(for: [FoldedGridColumn]?.self) { geometry in
+            DisplayFoldLayout.gridColumns(besidesFoldIn: DisplayFolds.activeDivisions(in: geometry), viewWidthPoints: geometry.size.width,
+                                          paddingPoints: Self.gridPaddingPoints, columnWidthPoints: minimumColumnWidth...(minimumColumnWidth * 1.3),
+                                          spacingPoints: Self.columnSpacingPoints)
+        } action: { columns in columnsBesideFold = columns }
         .modifier(LibraryGridDragContainer(entries: entries, chosenRawPaths: selection.chosenPaths.map(\.rawValue)))
         .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
         .modifier(LibraryDropRing(isTargeted: isDropTargeted))
@@ -387,6 +367,39 @@ extension DocumentKind {
         }
     }
 }
+
+#if os(iOS)
+// MARK: The bar at the side
+
+extension LibraryView {
+    /// The library's controls in the window's bar at the side of an open iPhone Duo, each with a title for the overflow menu.
+    /// New and finding a file stay in view when the bar is short; Settings goes first.
+    @ToolbarContentBuilder private var sideBarItems: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            NewItemButton(firstKind: vault.firstCreatedKind, isEnabled: vault.isPluginEnabled, actions: newItemActions) {
+                Label("New", systemImage: "plus")
+            }
+            .tint(.primary)
+        }
+        .keptInViewWhenNarrow()
+        if let windowActions {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Find a File", systemImage: "magnifyingglass", action: windowActions.showSearch).tint(.primary)
+            }
+            .keptInViewWhenNarrow()
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Menu("View Options", systemImage: viewOptionsSymbol) { viewOptions }.tint(.primary)
+        }
+        if let windowActions {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Settings", systemImage: "gearshape", action: windowActions.showSettings).tint(.primary)
+            }
+            .foldedFirstWhenNarrow()
+        }
+    }
+}
+#endif
 
 #if os(macOS)
 // MARK: The Mac's toolbar
