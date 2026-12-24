@@ -7,8 +7,8 @@
  *              vault, or into the vault the person chooses.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -189,7 +189,7 @@ extension WorkspaceModel {
     }
 
     private func importStagedOpenedFiles(_ files: DroppedFileBatch) async {
-        let directory = newFileDirectory(nil)
+        let directory = directoryForFilesAskedForFromOutside
         for file in files.files {
             // A ZIP archive is unpacked by the importers by file type, as an archive chosen with Import is.
             let staged = DroppedFileBatch(files: [file])

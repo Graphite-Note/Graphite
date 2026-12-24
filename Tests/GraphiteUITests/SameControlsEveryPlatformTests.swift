@@ -6,8 +6,8 @@
  *              the inspector's tab names, the calendar panel's name.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 import XCTest
 @testable import GraphiteUI
@@ -35,7 +35,6 @@ final class SameControlsEveryPlatformTests: XCTestCase {
     }
 
     func testTheCalendarPanelIsCalledCalendarOnEveryPlatform() {
-        XCTAssertEqual(FileListPhoneTab(choice: 0, panel: .calendar).title, SidebarPanel.calendar.title)
         XCTAssertEqual(SidebarPanel.calendar.title, "Calendar")
     }
 }

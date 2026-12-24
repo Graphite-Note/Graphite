@@ -2,12 +2,12 @@
  * File: SearchSuggestionPlanTests.swift
  * -------------------------------------
  * Layer: Tests
- * Description: What the iPhone's search field offers: recent searches before anything is typed, the operators one tap away,
- *              and what a search that found nothing suggests.
+ * Description: What the iPhone's search field offers: Tags, Properties and recent searches before anything is typed, the
+ *              operators one tap away, and what a search that found nothing suggests.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -24,6 +24,27 @@ final class SearchSuggestionPlanTests: XCTestCase {
         XCTAssertTrue(closed.operators.isEmpty, "Not eleven operators at once.")
         let open = SearchSuggestionPlan(query: "", recentSearches: searches, usesPhoneLayout: true, isOperatorListOpen: true)
         XCTAssertEqual(open.operators, SearchOperatorSuggestion.all)
+    }
+
+    func testTheListsReachedFromSearchAreOfferedOnlyBeforeAnythingIsTyped() {
+        func panels(query: String) -> [SidebarPanel] {
+            SearchSuggestionPlan(query: query, recentSearches: searches, usesPhoneLayout: true, isOperatorListOpen: false,
+                                 offeredPanels: [.tags, .properties]).panels
+        }
+        XCTAssertEqual(panels(query: ""), [.tags, .properties])
+        XCTAssertTrue(panels(query: "pack").isEmpty, "The results show, and nothing covers them.")
+        XCTAssertTrue(panels(query: "pack ").isEmpty)
+        XCTAssertTrue(SearchSuggestionPlan(query: "", recentSearches: searches, usesPhoneLayout: true, isOperatorListOpen: false).panels.isEmpty,
+                      "An iPad's narrow sidebar, which passes none, has them beside its files.")
+    }
+
+    func testSearchLeadsToTagsAndPropertiesWhileTheirPluginsAreOnAndToBookmarksOnlyWhereTheyAreNotAboveTheFiles() {
+        XCTAssertEqual(SidebarPanel.reachedFromSearch(among: SidebarPanel.allCases, listsBookmarksAboveFiles: true), [.tags, .properties])
+        XCTAssertEqual(SidebarPanel.reachedFromSearch(among: [.files, .properties, .calendar], listsBookmarksAboveFiles: true), [.properties],
+                       "Tags View is off.")
+        XCTAssertEqual(SidebarPanel.reachedFromSearch(among: SidebarPanel.allCases, listsBookmarksAboveFiles: false), [.tags, .properties, .bookmarks],
+                       "The library has no rows to list them above.")
+        XCTAssertTrue(SidebarPanel.reachedFromSearch(among: [.files], listsBookmarksAboveFiles: false).isEmpty)
     }
 
     func testWhileAWordIsTypedNoSuggestionCoversTheResults() {

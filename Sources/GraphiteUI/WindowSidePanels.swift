@@ -5,7 +5,7 @@
  * Description: What each window's sidebar and inspector list, kept with the window, and where a new window starts.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -35,6 +35,9 @@ final class WindowSidePanels {
     /// The Outline's folded headings and the note they are of: folding is a way of looking, kept in memory as in Obsidian.
     /// Here rather than in the panel, which an iPhone makes again each time it opens.
     var foldedOutline: FoldedOutline?
+    /// The panel asked for last: a new value each time, also for the panel shown already, which an iPhone answers by unfolding
+    /// the bookmarks above its files again, or by going from one property's values back to every property.
+    private(set) var lastRequest: PanelRequest?
     private let deviceDefaults: UserDefaults
 
     struct FoldedOutline: Equatable {
@@ -47,6 +50,13 @@ final class WindowSidePanels {
         /// Nil until the view is chosen in this run.
         var identifier: String?
         var viewType: String?
+    }
+
+    /// A request for a panel of the sidebar, by a command, a menu or a tab.
+    struct PanelRequest: Equatable {
+        let panel: SidebarPanel
+        /// How many came before it in this window.
+        let earlierCount: Int
     }
 
     /// The device settings of the panels last used.
@@ -64,6 +74,12 @@ final class WindowSidePanels {
         pluginView = deviceDefaults.string(forKey: LastUsedKey.sidebarPluginViewType).map { viewType in SidebarPluginView(viewType: viewType) }
         inspectorPanel = deviceDefaults.string(forKey: LastUsedKey.inspectorPanel).flatMap(NoteLinksInspector.InspectorPanel.init(rawValue:)) ?? .outline
         showsUnlinkedMentions = deviceDefaults.bool(forKey: LastUsedKey.showsUnlinkedMentions)
+    }
+
+    /// Chooses a panel of the sidebar because it was asked for.
+    func show(_ panel: SidebarPanel) {
+        sidebarPanel = panel
+        lastRequest = PanelRequest(panel: panel, earlierCount: lastRequest.map { request in request.earlierCount + 1 } ?? 0)
     }
 
     /// Makes this window's panels those a new window starts with: as one of them changes, as the window comes to the

@@ -38,6 +38,8 @@ public final class ProcessServices {
     let writingGuideStore: WritingGuideStore
     /// The recently opened files of each vault, one list for every window on the vault.
     let recentFilesStore: RecentFilesStore
+    /// The note a phone opens each vault on when nothing was left open, for the vaults that have one chosen.
+    let openingNoteStore: OpeningNoteStore
     /// What each vault's files and commands were used for (the quick switcher's and the palette's ranking) and its recent searches.
     let vaultUsageStore: VaultUsageStore
     /// Each vault's graph groups, for every window. Built the first time a graph or a vault's
@@ -112,6 +114,7 @@ public final class ProcessServices {
         documentPlaceStore = DocumentPlaceStore(defaults: defaults)
         writingGuideStore = WritingGuideStore(defaults: defaults)
         recentFilesStore = RecentFilesStore(defaults: defaults)
+        openingNoteStore = OpeningNoteStore(defaults: defaults)
         vaultUsageStore = VaultUsageStore(defaults: defaults)
         self.applicationFolders = applicationFolders
         addOns = .standard(applicationFolders: applicationFolders, defaults: defaults)
@@ -142,7 +145,7 @@ public final class ProcessServices {
     }
 
     /// Drops what the device keeps for a vault taken off the list: its index, its File recovery copies, its folds, tabs,
-    /// places, writing guides, recent files and graph groups, and its plugins' consent.
+    /// places, writing guides, recent files, opening note and graph groups, and its plugins' consent.
     func forgetVault(_ vaultIdentifier: UUID) {
         // Its File recovery copies would otherwise stay on the device with nothing to show them.
         if let fileRecovery = try? FileRecoveryStore.forVault(identifier: vaultIdentifier, in: applicationFolders.applicationSupportFolder) {
@@ -162,6 +165,7 @@ public final class ProcessServices {
         documentPlaceStore.forgetVault(vaultIdentifier)
         writingGuideStore.forgetVault(vaultIdentifier)
         recentFilesStore.forgetVault(vaultIdentifier)
+        openingNoteStore.forgetVault(vaultIdentifier)
         vaultUsageStore.forgetVault(vaultIdentifier)
         graphColorGroups.forgetVault(vaultIdentifier)
     }

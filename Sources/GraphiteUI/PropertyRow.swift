@@ -6,8 +6,8 @@
  *              on Map after a place's value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.10
- * Date: 23/12/2026
+ * Version: 0.11
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -72,6 +72,20 @@ struct PropertyRow: View {
     /// At the accessibility text sizes a name goes above its value, so neither is cut short.
     private var stacksNameAboveValue: Bool { Self.stacksNameAboveValue(at: dynamicTypeSize) }
 
+    /// The room around a row that is tapped on the phone: 44 points, the name's own touch target, with none added.
+    /// Under its name (the accessibility sizes) a value keeps the full gap, which tells it from the next row's name.
+    static func verticalPadding(isPhoneControlRow: Bool, stacksNameAboveValue: Bool) -> CGFloat {
+        guard isPhoneControlRow else { return 7 }
+        return stacksNameAboveValue ? 7 : 0
+    }
+
+    /// The room a value that can wrap over several lines (a list's tags, a long text) keeps above and below it on the
+    /// phone, so two rows of such values do not touch. A value of one line stays within the row's 44 points.
+    private var wrappingValuePadding: CGFloat { isPhoneControlRow && !stacksNameAboveValue ? 4 : 0 }
+
+    /// A row of the phone's that can be changed; one only shown (the reading view) keeps the room around its text.
+    private var isPhoneControlRow: Bool { usesPhoneEditing && controls != nil }
+
     /// Whether a row at `size` puts its name above its value, where the name wraps over as many lines as it needs.
     static func stacksNameAboveValue(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
@@ -86,7 +100,7 @@ struct PropertyRow: View {
             nameColumn.frame(width: stacksNameAboveValue ? nil : keyColumnWidth, alignment: .leading)
             valueColumn
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, Self.verticalPadding(isPhoneControlRow: isPhoneControlRow, stacksNameAboveValue: stacksNameAboveValue))
         .contentShape(Rectangle())
         // On the phone a tap anywhere on a calm row opens it, alongside whatever the tap does there.
         // Elsewhere only the tap is off: `.none` would also switch off the gestures of the row's own controls.
@@ -254,6 +268,7 @@ struct PropertyRow: View {
             // Only shown, as in the phone's reading view: text rather than a field that cannot be typed in.
             Text(shownText.isEmpty ? "Empty" : shownText)
                 .foregroundStyle(shownText.isEmpty ? AnyShapeStyle(GraphiteChrome.explanatoryText) : AnyShapeStyle(.primary))
+                .padding(.vertical, wrappingValuePadding)
         } else if isEditable, let emptyDateEditor = Self.emptyDateEditor(for: property, declaredType: declaredType, commit: commit) {
             emptyDateEditor
         } else if phoneControls != nil, let phoneEditor = Self.phoneValueEditor(for: property, declaredType: declaredType, commit: commit) {
@@ -270,13 +285,13 @@ struct PropertyRow: View {
         case .empty where isEmptyCheckbox:
             checkbox(isChecked: false)
         case .list(let items):
-            listEditor(items)
+            listEditor(items).padding(.vertical, wrappingValuePadding)
         case .date(let dateText):
             dateEditor(dateText, includesTime: false)
         case .dateTime(let dateText):
             dateEditor(dateText, includesTime: true)
         case .unsupported(let yaml):
-            Text(yaml).font(.callout.monospaced()).foregroundStyle(.secondary)
+            Text(yaml).font(.callout.monospaced()).foregroundStyle(.secondary).padding(.vertical, wrappingValuePadding)
         case .number:
             TextField("Empty", text: $draftText)
                 .focused($isTextFocused)
@@ -291,11 +306,12 @@ struct PropertyRow: View {
             // A link reads as a link, as in Obsidian. On the Mac a click follows it and the row's menu changes it; on the
             // iPhone and the iPad a tap opens its own menu, as the row's long press does not reach it on the phone.
             PropertyLink(item: text, follow: follow, findPicture: suggestions?.pictureLocation, editing: linkEditing)
+                .padding(.vertical, wrappingValuePadding)
         case .text(let text) where !isEditingLinkText && PropertyTextLinks.containsLink(text):
             // Addresses, Markdown links and links inside other text open too (asked for 2026-12-14).
-            PropertyLinkedText(text: text, follow: follow, editText: linkEditing?.editText)
+            PropertyLinkedText(text: text, follow: follow, editText: linkEditing?.editText).padding(.vertical, wrappingValuePadding)
         case .text, .empty:
-            textField
+            textField.padding(.vertical, wrappingValuePadding)
         }
     }
 

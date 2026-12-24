@@ -6,6 +6,15 @@ Your files show in one of two ways. Switch in Settings › Theme and Fonts › *
 
 Obsidian's file list: folders that open and close, files by name. Touch and hold a file or folder for **Rename…**, **Move to…**, **Make a Copy** and **Delete**; drag a file onto a folder to move it. Swipe a file towards the left for **Delete** and **Move to…**, or towards the right for **Bookmark**; deleting and moving act at once, and the **Undo** bar at the bottom of the list puts the file back. Pull the list down for search, and further for a new note; the **New Note** button sits beside the search field.
 
+### What is above and beside your files
+
+- **Bookmarks** is the first row when you have some. Tap it to fold it away.
+- **•••** at the top opens your **Calendar**, **Tags** and **Properties**. **‹ Files** brings you back.
+
+### The note Graphite opens on
+
+Graphite opens where you left it. If you left no note open, it opens the last one you read. To always start on the same note, open that note and choose **•••** › **File** › **Set as Opening Note**. Settings › **Opening Note** changes it.
+
 ## Library
 
 Folders and files as tiles, as the Files app shows them, with a thumbnail of each note's and PDF's first page. Open a folder to go in; the back arrow goes up again. From a document, the house button at the start of the tab bar (**Library**) brings the library back.

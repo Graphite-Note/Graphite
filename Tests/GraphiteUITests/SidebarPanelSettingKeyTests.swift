@@ -11,6 +11,10 @@ final class SidebarPanelSettingKeyTests: XCTestCase {
         XCTAssertEqual(SidebarPanelSettingKey.propertySortOrder, "propertiesViewSortOrder")
     }
 
+    func testThePhonesUnfoldedBookmarksAreKeptUnderAKeyOfGraphitesOwn() {
+        XCTAssertEqual(SidebarPanelSettingKey.showsBookmarksAboveFiles, "GraphiteShowsBookmarksAboveFiles")
+    }
+
     func testTheLeftSidebarRemembersItsPanelByTheseRawValues() {
         XCTAssertEqual(SidebarPanel.allCases.map(\.rawValue), ["files", "tags", "properties", "bookmarks", "calendar"])
     }

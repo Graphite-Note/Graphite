@@ -5,8 +5,8 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.15
- * Date: 23/12/2026
+ * Version: 0.16
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -115,6 +115,8 @@ enum SidebarPanelSettingKey {
     static let tagSortOrder = "tagsViewSortOrder"
     static let showsNestedTags = "tagsViewShowsNestedTags"
     static let propertySortOrder = "propertiesViewSortOrder"
+    /// Whether the bookmarks above a phone's files are unfolded (`FileListPhoneBookmarks`); a key of Graphite's own.
+    static let showsBookmarksAboveFiles = "GraphiteShowsBookmarksAboveFiles"
 }
 
 // MARK: Loading
@@ -128,8 +130,8 @@ final class VaultOverviewModel {
     var hasLoadedTags = false
     var properties: [PropertySummary] = []
     var hasLoadedProperties = false
-    /// The property the phone's Properties tab shows the values of (`VaultPropertyValuesList`).
-    var openedProperty: PropertySummary?
+    /// The property the phone's list of properties shows the values of (`VaultPropertyValuesList`).
+    private(set) var openedProperty: PropertySummary?
     /// The property whose Rename alert is shown.
     var renamedProperty: PropertySummary?
     var newPropertyName = ""
@@ -137,6 +139,19 @@ final class VaultOverviewModel {
     var renamedBookmark: Bookmark?
     var newBookmarkTitle = ""
     var isCreatingBookmarkGroup = false
+
+    /// Shows New Group's alert with an empty name.
+    func askForNewBookmarkGroup() {
+        newBookmarkTitle = ""
+        isCreatingBookmarkGroup = true
+    }
+
+    /// Shows a property's values, or every property again for nil, as whenever a panel is asked for: the list of properties
+    /// opened on the property looked at last.
+    func openProperty(_ property: PropertySummary?) {
+        if openedProperty != property { openedProperty = property }
+    }
+
     private var loadedVaultIdentifier: UUID?
     /// The nested tags last built, kept until the counts or the order change: building them sorts
     /// every level by name, and the Tags view asks at each of its updates.
@@ -263,7 +278,7 @@ struct VaultPropertiesList: View {
 
     private func choose(_ property: PropertySummary) {
         guard opensValues else { return workspace.searchForProperty(property.key) }
-        withAnimation(GraphiteMotion.animation(for: .control)) { overview.openedProperty = property }
+        withAnimation(GraphiteMotion.animation(for: .control)) { overview.openProperty(property) }
     }
 
     @ViewBuilder private func menu(for property: PropertySummary) -> some View {
@@ -331,15 +346,25 @@ struct VaultBookmarksList: View {
         Section {
             BookmarkRows(bookmarks: workspace.bookmarks.items, workspace: workspace, overview: overview, expandedGroups: $expandedGroups)
             if workspace.bookmarks.items.isEmpty {
-                Text("No bookmarks yet. Bookmark a note from its More menu, or a file or folder from its menu in Files. Bookmarks are shared with Obsidian.")
-                    .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
+                BookmarksEmptyText()
             }
         }
     }
 }
 
-private struct BookmarkRows: View {
+/// How to bookmark something, where there are no bookmarks to list.
+struct BookmarksEmptyText: View {
+    var body: some View {
+        Text("No bookmarks yet. Bookmark a note from its More menu, or a file or folder from its menu in Files. Bookmarks are shared with Obsidian.")
+            .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
+    }
+}
+
+/// The vault's bookmarks as rows of a list: under the Bookmarks panel, and above a phone's files (`FileListPhoneBookmarks`).
+struct BookmarkRows: View {
     let bookmarks: [Bookmark]
+    /// How deep the rows are among a phone's files, which they are then drawn as; nil in the Bookmarks panel.
+    var fileListDepth: Int?
     @Bindable var workspace: WorkspaceModel
     let overview: VaultOverviewModel
     @Binding var expandedGroups: Set<String>
@@ -347,7 +372,9 @@ private struct BookmarkRows: View {
     var body: some View {
         // Two identical bookmarks could share an identity; their position tells them apart.
         ForEach(Array(bookmarks.enumerated()), id: \.offset) { _, bookmark in
-            if bookmark.type == "group" {
+            if bookmark.type == "group", let fileListDepth {
+                fileListGroup(bookmark, depth: fileListDepth)
+            } else if bookmark.type == "group" {
                 DisclosureGroup(isExpanded: Binding(get: { expandedGroups.contains(bookmark.id) }, set: { expands in
                     if expands { expandedGroups.insert(bookmark.id) } else { expandedGroups.remove(bookmark.id) }
                 })) {
@@ -362,12 +389,30 @@ private struct BookmarkRows: View {
                     }
                 }
             } else if overview.renamedBookmark == bookmark {
-                Label { nameField(for: bookmark) } icon: { Image(systemName: bookmark.sidebarSystemImage) }
+                BookmarkRowLabel(symbol: bookmark.sidebarSystemImage, fileListDepth: fileListDepth) { nameField(for: bookmark) }
             } else {
-                BookmarkRow(bookmark: bookmark, workspace: workspace)
+                BookmarkRow(bookmark: bookmark, fileListDepth: fileListDepth, workspace: workspace)
                     .contextMenu { menu(for: bookmark) }
                     .rowHoverHighlight()
             }
+        }
+    }
+
+    /// A group above a phone's files: a folder's row, and its bookmarks as the folder's contents.
+    @ViewBuilder private func fileListGroup(_ group: Bookmark, depth: Int) -> some View {
+        let isExpanded = expandedGroups.contains(group.id)
+        if overview.renamedBookmark == group {
+            BookmarkRowLabel(symbol: "rectangle.stack", isFolder: true, fileListDepth: depth) { nameField(for: group) }
+        } else {
+            FileListFoldingRow(title: group.displayTitle, symbol: "rectangle.stack", depth: depth, isExpanded: isExpanded) {
+                withAnimation(GraphiteMotion.animation(for: .control)) {
+                    if isExpanded { expandedGroups.remove(group.id) } else { expandedGroups.insert(group.id) }
+                }
+            }
+            .contextMenu { menu(for: group) }
+        }
+        if isExpanded {
+            BookmarkRows(bookmarks: group.children, fileListDepth: depth + 1, workspace: workspace, overview: overview, expandedGroups: $expandedGroups)
         }
     }
 
@@ -402,7 +447,10 @@ private struct BookmarkRows: View {
 
 private struct BookmarkRow: View {
     let bookmark: Bookmark
+    let fileListDepth: Int?
     @Bindable var workspace: WorkspaceModel
+    @Environment(\.noteIcons) private var noteIcons
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         switch bookmark.type {
@@ -423,13 +471,13 @@ private struct BookmarkRow: View {
     }
 
     private func label(subtitle: String?) -> some View {
-        Label {
+        BookmarkRowLabel(symbol: fileListDepth == nil ? bookmark.sidebarSystemImage : bookmark.fileListSymbol, isFolder: bookmark.type == "folder",
+                         noteIcon: bookmark.wholeFile.flatMap { path in noteIcons?.icon(of: path) }, fileListDepth: fileListDepth) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(bookmark.displayTitle).lineLimit(1)
+                Text(bookmark.displayTitle)
+                    .lineLimit(fileListDepth == nil ? 1 : FileTreeRowLabel<EmptyView, EmptyView>.nameLineLimit(at: dynamicTypeSize))
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText) }
             }
-        } icon: {
-            Image(systemName: bookmark.sidebarSystemImage)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -441,6 +489,14 @@ private struct BookmarkRow: View {
 }
 
 private extension Bookmark {
+    /// The file bookmarked, when it is the file itself and no heading or block in it.
+    var wholeFile: VaultPath? { type == "file" && subpath == nil ? vaultPath : nil }
+
+    /// The symbol above a phone's files, where a file has the one its own row has.
+    var fileListSymbol: String {
+        wholeFile.map { path in DocumentKind(path: path).listSymbol(fileExtension: path.fileExtension) } ?? sidebarSystemImage
+    }
+
     /// The symbol the sidebar lists the bookmark with.
     var sidebarSystemImage: String {
         switch type {

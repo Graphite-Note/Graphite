@@ -3,11 +3,11 @@
  * -------------------------------
  * Layer: Tests
  * Description: The phone's file list after the review of 2026-12-02: the Undo bar's time, the one search field's names,
- *              the property values of the Properties tab, the labelled tabs and the search field's clear button.
+ *              the property values of the Properties list, the menus of its lists and the search field's clear button.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 10/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -145,17 +145,15 @@ final class FileListReviewTests: XCTestCase {
         XCTAssertEqual(workspace.searchQuery, "[stage:\"in the ground\"]")
     }
 
-    // MARK: Tabs and Settings
+    // MARK: Lists and Settings
 
-    func testThePhoneNamesItsTabsAndGivesPropertiesAListSymbol() {
-        XCTAssertEqual(FileListPhoneTab(choice: 0, panel: .calendar).title, "Calendar", "The Mac's and the iPad's name.")
-        XCTAssertEqual(FileListPhoneTab(choice: 0, panel: .properties).title, "Properties")
+    func testPropertiesHasAListSymbol() {
         XCTAssertEqual(SidebarPanel.properties.systemImage, "list.bullet", "The same plain list on every platform.")
     }
 
     /// Found in the review of 2026-12-03: Daily Notes' ••• menu had only Today, Tags' and Properties' only a sort order, so
-    /// what the menu offered changed from tab to tab. On a phone every tab's menu ends with New…, which the Files tab's starts with.
-    func testEveryPhoneTabsOptionsMenuOffersTheNewPickerAfterItsOwnItems() {
+    /// what the menu offered changed from list to list. On a phone every list's menu ends with New…, which the files' starts with.
+    func testEveryPhoneListsOptionsMenuOffersTheNewPickerAfterItsOwnItems() {
         for panel in SidebarPanel.allCases {
             XCTAssertEqual(SidebarPanelMenu<EmptyView>.endsWithNewItemPicker(panel: panel, hasNewItemPicker: true), panel != .files,
                            "\(panel): the Files menu starts with New… and does not end with it again.")

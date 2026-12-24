@@ -5,7 +5,7 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.20
+ * Version: 0.21
  * Date: 24/12/2026
  */
 
@@ -97,7 +97,7 @@ struct PropertiesPanel: View {
         // A property added, removed, renamed or moved: its row fades and the others slide to their places.
         .animation(GraphiteMotion.animation(for: .control), value: shownProperties.map(\.key))
         .animation(GraphiteMotion.animation(for: .control), value: isAddingProperty)
-        .padding(.bottom, 18)
+        .padding(.bottom, isPhone ? 8 : 18)
         // Every text size, the accessibility sizes included, on the phone too: stopped at Extra Extra Extra Large so
         // names stayed beside their values, the phone's panel cut them ("minut…", "servi…") where the system's largest
         // sizes are asked for (the review of 2026-12-03). At those sizes each name goes above its value
@@ -251,7 +251,9 @@ struct PropertiesPanel: View {
 
     /// The heading, which folds the properties as in Obsidian.
     private var heading: some View {
-        PropertiesPanelHeading(isExpanded: isExpanded, propertyCount: shownProperties.count, startsFolded: startsFolded) {
+        PropertiesPanelHeading(isExpanded: isExpanded, propertyCount: shownProperties.count, startsFolded: startsFolded,
+                               // The phone's heading and rows are 44 points each, so little room is needed between them.
+                               roomBelowWhenExpanded: isPhone && startsFolded ? 0 : 10) {
             entry?.calmRows()
             setExpanded(!isExpanded)
         }
@@ -419,6 +421,7 @@ private struct PropertiesPanelHeading: View {
     let propertyCount: Int
     /// The panel starts folded, so the chevron says the heading opens it.
     let startsFolded: Bool
+    let roomBelowWhenExpanded: CGFloat
     let toggle: () -> Void
 
     var body: some View {
@@ -439,6 +442,6 @@ private struct PropertiesPanelHeading: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(isExpanded ? "Hides the properties" : "Shows the properties")
-        .padding(.bottom, isExpanded ? 10 : 0)
+        .padding(.bottom, isExpanded ? roomBelowWhenExpanded : 0)
     }
 }

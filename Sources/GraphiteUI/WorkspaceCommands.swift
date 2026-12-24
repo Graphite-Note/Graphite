@@ -5,7 +5,7 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.33
+ * Version: 0.34
  * Date: 24/12/2026
  */
 
@@ -124,15 +124,14 @@ enum WorkspaceCommandList {
             }
         }
         if workspace.preferences.isEnabled(.map) {
-            commands.append(PaletteCommand(id: "map-open", command: .openMap, systemImage: "map") {
-                workspace.isMapPresented = true
-            })
+            commands.append(PaletteCommand(id: "map-open", command: .openMap, systemImage: "map") { workspace.isMapPresented = true })
             if workspace.noteInFront != nil {
                 commands.append(PaletteCommand(id: "map-local", command: .openLocalMap, systemImage: "mappin.and.ellipse") {
                     window.showLinksInspector(.map, in: workspace.sidePanels)
                 })
             }
         }
+        commands += workspace.sidebarListCommands(showSidebar: window.showSidebar)
         if workspace.preferences.isEnabled(.bookmarks) {
             commands.append(PaletteCommand(id: "bookmarks-show", command: .showBookmarks, systemImage: "bookmark") {
                 workspace.showSidebarPanel(.bookmarks)
@@ -411,8 +410,22 @@ fileprivate extension MarkdownSession {
     }
 }
 
-/// The palette's split commands, the workspace being the one they act on.
+/// The palette's commands for the sidebar's lists and the split, the workspace being the one they act on.
 fileprivate extension WorkspaceModel {
+    /// Show Tags and Show Properties, beside Show Bookmarks and Show Calendar.
+    func sidebarListCommands(showSidebar: @escaping () -> Void) -> [PaletteCommand] {
+        func showing(_ panel: SidebarPanel, _ command: GraphiteCommand, id: String) -> PaletteCommand {
+            PaletteCommand(id: id, command: command, systemImage: panel.systemImage) {
+                self.showSidebarPanel(panel)
+                showSidebar()
+            }
+        }
+        var commands: [PaletteCommand] = []
+        if preferences.isEnabled(.tags) { commands.append(showing(.tags, .showTags, id: "tags-show")) }
+        if preferences.isEnabled(.properties) { commands.append(showing(.properties, .showProperties, id: "properties-show")) }
+        return commands
+    }
+
     /// Obsidian's split commands: going to or closing the other side, splitting right or down,
     /// and moving the tab across.
     func paletteSplitCommands(offersSplit: Bool) -> [PaletteCommand] {

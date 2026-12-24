@@ -71,7 +71,7 @@ struct MarkdownPane: View {
     #endif
     /// The chosen note text size, grown with the system text size.
     private var noteTextSize: Double { GraphitePreferences.noteTextSize(Double(workspace.noteBaseFontSize), for: dynamicTypeSize) }
-    /// Headings held back on a phone at the accessibility text sizes, while the text keeps growing.
+    /// Headings a step smaller on a phone, and held back further at the accessibility text sizes while the text grows.
     private var headingGrowth: HeadingGrowth { HeadingGrowth.shown(isPhone: SettingsDevice.current == .phone, dynamicTypeSize: dynamicTypeSize) }
     private var isEditing: Bool { viewMode != .reading }
 

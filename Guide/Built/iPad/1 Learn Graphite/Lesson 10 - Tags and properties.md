@@ -24,7 +24,7 @@ It is called a **base**. When you want one of your own, see [[Bases]].
 
 ## Your turn
 
-- [ ] Tag the [[Practice note]] with `#practice`, then find it in the **Tags** panel.
+- [ ] Tag the [[Practice note]] with `#practice`, then find it in **Tags**.
 - [ ] Open [[The Quiet Harbour]], change its rating, and look at the books again.
 
 **Next:** [[Lesson 11 - Your own vault]]

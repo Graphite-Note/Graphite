@@ -1411,8 +1411,9 @@ struct MarkdownPreview: View {
     /// Where the view is scrolled, and how often by hand; kept out of the view's state, which each would otherwise
     /// update as the note scrolls.
     @State private var scrollState = ReadingScrollState()
-    /// Held back on a phone at the accessibility text sizes (`HeadingGrowth`), as the headings are.
-    @Environment(\.headingGrowth) private var headingGrowth
+    /// The title's growth is the headings' (`HeadingGrowth`).
+    @Environment(\.headingGrowth) private var setHeadingGrowth
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var errorMessage: String?
     /// Whether the last build had embeds it could not find, which may appear once indexed.
     @State private var hasMissingEmbeds = false
@@ -1455,7 +1456,8 @@ struct MarkdownPreview: View {
                     ReadingPageHeader(pageLook: pageLook, notePath: path, textSize: configuration.textSize, topInset: Self.verticalPaddingPoints)
                     if let inlineTitle = configuration.inlineTitle {
                         Text(inlineTitle)
-                            .font(InlineTitleStyle.swiftUIFont(textSize: configuration.textSize, typography: typography, theme: theme, growth: headingGrowth))
+                            .font(InlineTitleStyle.swiftUIFont(textSize: configuration.textSize, typography: typography, theme: theme,
+                                                              growth: HeadingGrowth.shown(setFor: setHeadingGrowth, dynamicTypeSize: dynamicTypeSize)))
                             .foregroundStyle(theme?.inlineTitleColor.map { color in AnyShapeStyle(Color(color)) } ?? AnyShapeStyle(.primary))
                             .accessibilityAddTraits(.isHeader)
                             .padding(.bottom, 6)
@@ -3047,7 +3049,7 @@ struct ObsidianHeadingStyle: StructuredText.HeadingStyle {
             configuration.label
         }
         .textCase(ornament?.isUppercase == true ? .uppercase : nil)
-        .modifier(HeadingGrowthScale(scale: HeadingTypography.fontScale(level: level, theme: theme)))
+        .modifier(HeadingGrowthScale(level: level, theme: theme))
         .modifier(OptionalFontFamily(family: family, textSize: textSize))
         .fontWeight(Self.swiftUIWeight(HeadingTypography.weight(level: level, theme: theme)))
         .italic(theme?.headingItalic[index] == true)
@@ -4088,11 +4090,14 @@ extension ObsidianMarkdownParser {
 
 /// A reading view heading's scale over the text, as the environment's `headingGrowth` lets it grow.
 struct HeadingGrowthScale: ViewModifier {
-    let scale: CGFloat
-    @Environment(\.headingGrowth) private var growth
+    let level: Int
+    let theme: NoteThemeStyle?
+    @Environment(\.headingGrowth) private var setGrowth
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
-        content.textual.fontScale(growth.scale(scale))
+        let growth = HeadingGrowth.shown(setFor: setGrowth, dynamicTypeSize: dynamicTypeSize)
+        content.textual.fontScale(HeadingTypography.shownScale(level: level, theme: theme, growth: growth))
     }
 }
 

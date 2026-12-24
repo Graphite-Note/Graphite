@@ -2,12 +2,13 @@
  * File: SearchSuggestionPlan.swift
  * --------------------------------
  * Layer: UI
- * Description: What the iPhone's search field offers around the query: the recent searches before anything is typed, the
- *              operators one tap away instead of all eleven at once, and, when nothing matched, what to try instead.
+ * Description: What the iPhone's search field offers around the query: before anything is typed the lists that find notes by
+ *              tag or property and the recent searches, the operators one tap away instead of all eleven at once, and,
+ *              when nothing matched, what to try instead.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -15,6 +16,8 @@ import GraphiteCore
 
 /// The suggestions listed under the search field for the query as typed.
 struct SearchSuggestionPlan: Equatable {
+    /// The lists that find notes another way than by words (Tags, Properties), while the query is empty.
+    let panels: [SidebarPanel]
     /// Searches run before, newest first, while the query is empty; none once something is typed.
     let recentSearches: [String]
     /// Whether a row opens and closes the list of operators.
@@ -30,7 +33,10 @@ struct SearchSuggestionPlan: Equatable {
     ///   - usesPhoneLayout: False elsewhere than on a phone: the operators are listed whenever a term could begin, as before,
     ///     and no recent searches are offered.
     ///   - isOperatorListOpen: Whether the person opened the list of operators.
-    init(query: String, recentSearches: RecentSearches, usesPhoneLayout: Bool, isOperatorListOpen: Bool) {
+    ///   - offeredPanels: The lists an iPhone reaches from its search (`SidebarPanel.reachedFromSearch`); none elsewhere, where
+    ///     they are beside the files.
+    init(query: String, recentSearches: RecentSearches, usesPhoneLayout: Bool, isOperatorListOpen: Bool, offeredPanels: [SidebarPanel] = []) {
+        panels = query.isEmpty ? offeredPanels : []
         guard usesPhoneLayout else {
             self.recentSearches = []
             offersOperatorList = false
@@ -42,6 +48,14 @@ struct SearchSuggestionPlan: Equatable {
         // A term can begin on an empty query and after a space; in the middle of a word the operators do not apply.
         offersOperatorList = query.isEmpty || query.hasSuffix(" ")
         operators = offersOperatorList && isOperatorListOpen ? SearchOperatorSuggestion.all : []
+    }
+}
+
+extension SidebarPanel {
+    /// The lists a phone reaches from its search, of those `available`: Tags and Properties, which find notes as a search does,
+    /// and Bookmarks where they are not listed above the files, as with the library in the list's place.
+    static func reachedFromSearch(among available: [SidebarPanel], listsBookmarksAboveFiles: Bool) -> [SidebarPanel] {
+        available.filter { panel in panel == .tags || panel == .properties || (panel == .bookmarks && !listsBookmarksAboveFiles) }
     }
 }
 

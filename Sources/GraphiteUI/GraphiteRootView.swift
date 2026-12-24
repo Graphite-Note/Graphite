@@ -1122,8 +1122,8 @@ struct GraphiteRootView: View {
         columnVisibility = Self.sidebarVisibility(revealing: columnVisibility, automaticHidesSidebar: automaticHidesSidebar)
     }
 
-    /// A phone never shows an empty tab ("No file is open"): with nothing open (a launch with no note to reopen, a new
-    /// vault, the last tab closed) its file list is in front. An iPad window as narrow as a phone keeps its empty tab.
+    /// A phone never shows an empty tab ("No file is open"): with nothing open (a vault with no note to open on,
+    /// `WorkspaceModel.landingNote`, or the last tab closed) its file list is in front. An iPad window as narrow as a phone keeps its empty tab.
     private func showFileListWhenNothingIsOpen() {
         guard isCompactWidth, PencilToolbarStyle.isPhone, workspace.store != nil, !isSomethingOpen else { return }
         showSidebar()

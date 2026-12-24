@@ -6,7 +6,7 @@
  *              sideways, the smallest zoom, a split PDF turned to landscape and back, and the three-dot menu's icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
+ * Version: 0.13
  * Date: 24/12/2026
  */
 
@@ -403,8 +403,8 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
     // phone has its own floating bar.
 
     /// HUNT-155: while the sidebar's search shows its results, no panel of the picker above them is lit; choosing a panel
-    /// ends the search and lights that panel. The iPhone's panels are tabs of their own (`FileListPhoneTabs`), checked by
-    /// `FileListPhoneAccessibilityHostedTests`.
+    /// ends the search and lights that panel. An iPhone has no such row (`FileListPhoneNavigationTests`,
+    /// `FileListPhoneAccessibilityHostedTests`).
     func testWhileSearchingNoPanelOfTheSidebarsPickerIsLitAndChoosingOneEndsTheSearch() async throws {
         guard SettingsDevice.current == .pad else { return }
         let directory = try makeDirectory("SidebarSearchPicker")

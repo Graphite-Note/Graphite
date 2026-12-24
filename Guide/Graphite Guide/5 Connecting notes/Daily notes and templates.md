@@ -9,7 +9,7 @@ A daily note is one note per day, named by its date: a place for what happened, 
 
 ## The calendar
 
-⟦iphone duo: The **Calendar** tab above your files⟧⟦ipad mac: The left sidebar's **Calendar** panel⟧ shows a month, with a dot on the days that have a note; a tap opens that day. Once you allow it, it also shows Apple Calendar's events, and a template can list them with `{{events}}`. Settings › Calendar chooses where notes for events go and which Reminders list tasks are sent to.
+⟦iphone: **•••** above your files › **Calendar**⟧⟦duo: The **Calendar** tab above your files (**•••** › **Calendar** while your iPhone Duo is closed)⟧⟦ipad mac: The left sidebar's **Calendar** panel⟧ shows a month, with a dot on the days that have a note; a tap opens that day. Once you allow it, it also shows Apple Calendar's events, and a template can list them with `{{events}}`. Settings › Calendar chooses where notes for events go and which Reminders list tasks are sent to.
 
 ## Templates
 
