@@ -27,4 +27,13 @@ A link can open a PDF at a page: [[Week 1 slides.pdf#page=4|the slide on capacit
 It works the other way too. Drag a heading of your note onto the slide, and the slide shows that section, linked back to your note.
 
 1. Open the note and the PDF side by side (see [[Library and list#Tabs and splits]]).
-2. While reading, Next: [[Recording a lecture]].
+2. While reading, drag the heading onto the page. While writing, select the heading's text first, and drag that.
+3. Let go where it should be. You can move it and change its size like any picture on a page.
+
+To go back to the section, choose **Text Selection** in the markup row and click the picture.
+
+Change the section in your note, and the slide shows the new version the next time you look at it. Rename or move the note, and the link follows. Rename the heading, and it does not: the picture then says the section can't be found. Text dragged from a paragraph or a list links just that part.
+
+The link is a standard PDF link to Obsidian's address of the section, `obsidian://open?vault=…&file=…`, and the picture is part of the page, so other PDF apps show it too.
+
+Next: [[Recording a lecture]].

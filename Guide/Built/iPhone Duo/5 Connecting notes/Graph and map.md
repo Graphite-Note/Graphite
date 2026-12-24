@@ -7,7 +7,7 @@ The graph draws every note as a dot and every link as a line. Notes that link to
 - **Open it**: the **graph** button at the top of your files, or ⇧⌘G.
 - **Open a note from it**: tap a dot. The note opens beside the graph, which stays open.
 - **One note's neighbours**: **Links and Outline** › **Graph** (⌥⌘G) shows only the open note and what it links to.
-- **Only some notes**: touch and hold a tag in the **Tags** panel or a folder in your files › **Show in Graph**. The filter at the top of the graph takes `tag:#name` and `path:` too.
+- **Only some notes**: touch and hold a tag in **Tags** or a folder in your files › **Show in Graph**. The filter at the top of the graph takes `tag:#name` and `path:` too.
 - **Colours**: the graph's **settings** › **New Group**, with a search such as `path:"6 Everyday examples/Recipes"`, gives those notes a colour.
 
 Tags are dots too, in green. Tap one to bring its notes forward; the **#** button hides them.
@@ -30,7 +30,7 @@ The restaurants of the examples have one. Their base has a map view, drawn from 
 
 ![[Restaurants.base#Map]]
 
-- Tap **Find Note**, type `>` and run **Map View**.
+- Tap **Commands** in the bar above the keyboard and run **Map View**.
 - **Links and Outline** › **Map** shows the open note's places.
 - The map can centre on where you are, once you allow it.
 

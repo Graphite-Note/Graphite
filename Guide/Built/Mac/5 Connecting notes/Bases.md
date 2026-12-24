@@ -28,7 +28,7 @@ A base shows notes as a table, cards, a list, a board or a map, built from their
 
 ## Make one
 
-1. Choose the menu of the **New Note** button › **New Base** and name it. It starts as a table of your notes.
+1. Choose **New Base** in the menu of the **New Note** button and name it. It starts as a table of your notes.
 2. **View Options** › **Edit View…** chooses the **Layout** (Table, Cards, List, Kanban or Map), which properties show, the **Sort**, **Group By** and **Filters for This View**. 
 3. **New View** adds another view of the same notes; the view's name at the top switches between them.
 

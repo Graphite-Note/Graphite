@@ -1,10 +1,12 @@
 # Lesson 7: Notebooks and PDFs
 
+<iframe title="Notebooks and PDFs" src="https://graphite-note.github.io/GuideVideos/notebooks-and-pdfs/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 Sometimes you want a whole page of paper, not a drawing in a note. That is a notebook.
 
 ## Make a notebook
 
-1. In your files, choose **New…**, then **Notebook**.
+1. Tap **New**, then **Notebook** (closed: **•••** › **New…** in your files).
 2. Give it a name and pick a paper: lined, squared, dotted, Cornell.
 3. Tap the checkmark, and write.
 

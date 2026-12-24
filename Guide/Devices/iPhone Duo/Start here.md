@@ -15,7 +15,7 @@ Your iPhone Duo is two things in one, and so is Graphite on it. **Closed**, it i
 
 **Pencil in hand?** Open your iPhone Duo and [[Lesson 6 - Writing by hand|try writing by hand]].
 
-**Have notes somewhere else?** Bring them: [[Moving in from Goodnotes and Notability|from Goodnotes or Notability]], [[Moving in from Notion|from Notion]], [[What Graphite opens|from Obsidian]].
+**Have notes somewhere else?** Bring them: [[Moving in from Goodnotes and Notability|from Goodnotes or Notability]], [[Moving in from Notion|from Notion]], [[What Graphite opens|from Obsidian]], [[Moving in from another app|from another app]].
 
 ## What will you keep in it?
 

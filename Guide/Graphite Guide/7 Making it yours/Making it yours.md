@@ -1,6 +1,6 @@
 # Making it yours
 
-Open Settings ⟦ipad: with the gear beside the vault's name, at the bottom of the sidebar⟧⟦iphone duo: with the gear in the list of your files, or **Settings** in a note's ••• menu⟧⟦mac: with Graphite › **Settings…** (⌘,)⟧.
+Open Settings ⟦ipad: with the gear beside the vault's name, at the bottom of the sidebar⟧⟦iphone: with the gear in the list of your files, or **Settings** in a note's ••• menu⟧⟦duo: with the gear in the list of your files⟧⟦mac: with Graphite › **Settings…** (⌘,)⟧.
 
 | Note | What it shows |
 | --- | --- |

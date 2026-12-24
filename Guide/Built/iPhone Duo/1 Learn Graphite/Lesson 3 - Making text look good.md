@@ -1,12 +1,12 @@
 # Lesson 3: Making text look good
 
+<iframe title="Making text look good" src="https://graphite-note.github.io/GuideVideos/making-text-look-good/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 Open the [[Practice note]] and double-tap a word to select it. Now make it bold:
 
-**Closed:** Tap **Aa** in the bar above the keyboard, then **Bold**. The same panel has headings, highlighting, colours, lists and checklists.
+Tap **Aa** in the bar above the keyboard, then **Bold**. The same panel has headings, highlighting, colours, lists and checklists. With a keyboard attached, press ⌘B.
 
 ![[iPhone - The keyboard bar.jpg|300]]
-
-**Open:** Tap **Bold** in the bar above the keyboard. Its neighbours make headings, highlights, lists and checklists. With a keyboard attached, press ⌘B.
 
 ## A shortcut you will like
 

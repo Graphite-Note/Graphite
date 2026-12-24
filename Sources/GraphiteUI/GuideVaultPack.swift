@@ -6,8 +6,8 @@
  *              pinned commit.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -32,6 +32,16 @@ extension GuideDevice {
 struct GuideVaultFileGroup {
     let devices: Set<GuideDevice>
     let files: [AddOnFile]
+}
+
+/// The versions of the file at a path that the guides pinned before had.
+struct GuideVaultEarlierFile {
+    let name: String
+    let versions: [(byteCount: Int64, sha256: String)]
+
+    var files: [AddOnFile] {
+        versions.map { version in AddOnFile(name: name, byteCount: version.byteCount, sha256: version.sha256) }
+    }
 }
 
 /// The Graphite Guide vaults (Docs/Guide-vault-todo.md): notes that show each feature beside the syntax that makes it, a
@@ -79,6 +89,6 @@ enum GuideVaultPack {
     /// The versions of files that a guide pinned before had and the device's guide does not have now, at a path.
     static func earlierFiles(for device: GuideDevice) -> [AddOnFile] {
         let current = Set(files(for: device))
-        return filesPinnedBefore.filter { file in !current.contains(file) }
+        return filesPinnedBefore.flatMap(\.files).filter { file in !current.contains(file) }
     }
 }

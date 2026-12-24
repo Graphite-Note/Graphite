@@ -1,5 +1,7 @@
 # Lesson 1: Finding your way around
 
+<iframe title="Finding your way around" src="https://graphite-note.github.io/GuideVideos/finding-your-way-around/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 Your **files** are on the left. The **note** you are reading is on the right. That is most of Graphite already.
 
 ![[iPad - The screen.jpg|600]]

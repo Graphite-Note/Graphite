@@ -1,6 +1,6 @@
 # Making it yours
 
-Open Settings with the gear in the list of your files, or **Settings** in a note's ••• menu.
+Open Settings with the gear in the list of your files.
 
 | Note | What it shows |
 | --- | --- |

@@ -11,7 +11,8 @@ built from here, so a page that is the same everywhere is kept in one place (Doc
 - `Guide/Built/<device>` is what this script writes, and what Graphite downloads. Never edit it by hand.
 
 iPhone Duo is an iPhone and, opened, a small iPad with Apple Pencil: its guide takes the iPhone's words where both are
-written, everything only the iPad has, and the steps of both where they differ. `⟦duo: …⟧` says something else for it.
+written, everything only the iPad has, and the steps of both where they differ. `⟦duo: …⟧`, or the callout `> [!duo]-`
+beside the others, says something else for it, and an empty `⟦duo:⟧` says nothing. Tests: `scripts/test-device-guides.py`.
 
 `⟦video: your-first-note⟧` on a line of its own shows that clip of `Guide/videos.json`, in a frame that streams it from GitHub,
 where the clip exists for the device, and nothing where it does not.
@@ -62,8 +63,10 @@ DECORATED_PAGES = {
 }
 SPAN = re.compile(r"⟦([a-z ]+):((?:(?![⟦⟧]).)*)⟧", re.DOTALL)
 SPAN_RUN = re.compile(r"(?:⟦[a-z ]+:(?:(?![⟦⟧]).)*⟧)+", re.DOTALL)
+# An iPhone's clip as wide as the page would be taller than the screen, with none of the lesson beside it.
+UPRIGHT_VIDEO_WIDTH = 240
 VIDEO_LINE = re.compile(r"^⟦video: ?([a-z0-9-]+)⟧\n", re.MULTILINE)
-DEVICE_CALLOUT = re.compile(r"^> \[!(iphone|ipad|mac)\][-+]?.*$")
+DEVICE_CALLOUT = re.compile(r"^> \[!(iphone|ipad|mac|duo)\][-+]?.*$")
 LEFT_OUT = "\0"
 # A Mac has no touch: its pages say so without every page writing it twice.
 MAC_WORDS = [("Touch and hold", "Right-click"), ("touch and hold", "right-click"), ("Tap", "Click"), ("tap", "click")]
@@ -82,13 +85,15 @@ def files_below(folder):
 
 
 def choose_spans(text, device):
-    """The text with each run of `⟦device: …⟧` replaced by the part written for `device`, or by nothing."""
+    """The text with each run of `⟦device: …⟧` replaced by the parts written for `device`, or by nothing.
+
+    Every part that names the device is kept: parts for `ipad mac` and for `ipad` that follow each other are one sentence."""
     def choice(run):
         parts = [(names.split(), words[1:] if words.startswith(" ") else words) for names, words in SPAN.findall(run.group(0))]
         for name in TEXT_NAMES[device]:
-            for names, words in parts:
-                if name in names:
-                    return words
+            words_for_name = [words for names, words in parts if name in names]
+            if words_for_name:
+                return "".join(words_for_name) or LEFT_OUT
         return LEFT_OUT
     chosen = SPAN_RUN.sub(choice, text)
     lines = [line.replace(LEFT_OUT, "") for line in chosen.split("\n") if LEFT_OUT not in line or line.replace(LEFT_OUT, "").strip(" >")]
@@ -137,7 +142,9 @@ def choose_device_callouts(text, device):
             bodies[name] = callout_body(lines[start:index])
             if index + 1 < len(lines) and not lines[index] and DEVICE_CALLOUT.match(lines[index + 1]):
                 index += 1
-        if device == "duo" and bodies.get("iphone") and bodies.get("ipad") and bodies["iphone"] != bodies["ipad"]:
+        if device in bodies:
+            output.append(bodies[device] or LEFT_OUT)
+        elif device == "duo" and bodies.get("iphone") and bodies.get("ipad") and bodies["iphone"] != bodies["ipad"]:
             output += [labelled("Closed", bodies["iphone"]), "", labelled("Open", bodies["ipad"])]
         elif device == "duo":
             output.append(bodies.get("iphone") or bodies.get("ipad") or LEFT_OUT)
@@ -154,8 +161,11 @@ def show_videos(text, device, videos):
             return ""
         address = f"{videos['address']}/{match.group(1)}/{name}.html"
         width, height = clip["devices"][name]["width"], clip["devices"][name]["height"]
-        return f'<iframe title="{clip["title"]}" src="{address}" width="{width}" style="aspect-ratio: {width} / {height}; border-radius: 12px"></iframe>\n'
-    return VIDEO_LINE.sub(frame, text)
+        shown_width = UPRIGHT_VIDEO_WIDTH if height > width else width
+        # The blank line ends the HTML: without it, Markdown takes the line under the frame as part of it.
+        return (f'<iframe title="{clip["title"]}" src="{address}" width="{shown_width}" '
+                f'style="aspect-ratio: {width} / {height}; border-radius: 12px"></iframe>\n\n')
+    return re.sub(r"</iframe>\n{3,}", "</iframe>\n\n", VIDEO_LINE.sub(frame, text))
 
 
 def page_for(text, device, videos):

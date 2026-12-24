@@ -1,5 +1,7 @@
 # Lesson 9: Finding anything
 
+<iframe title="Finding anything" src="https://graphite-note.github.io/GuideVideos/finding-anything/iphone.html" width="240" style="aspect-ratio: 720 / 1688; border-radius: 12px"></iframe>
+
 You will forget where you put things. That is fine.
 
 ## You remember its name

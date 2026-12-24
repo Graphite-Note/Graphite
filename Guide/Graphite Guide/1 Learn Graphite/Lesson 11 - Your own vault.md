@@ -5,7 +5,7 @@ Last one. Until now you have been writing in this guide. Your notes deserve a ho
 
 That home is called a **vault**. It is just a folder. Every note in it is an ordinary file you can see in ⟦iphone ipad duo: the Files app⟧⟦mac: the Finder⟧, and it belongs to you.
 
-1. ⟦iphone duo: In your files, tap the vault's name at the top⟧⟦ipad: Tap the vault's name at the bottom of your files⟧⟦mac: Click the vault's name at the bottom of your files⟧, then **Manage Vaults…**.
+1. ⟦iphone: In your files, tap the vault's name at the top⟧⟦duo: In your files, tap the vault's name (at the top when closed, at the bottom when open)⟧⟦ipad: Tap the vault's name at the bottom of your files⟧⟦mac: Click the vault's name at the bottom of your files⟧, then choose **Manage Vaults…** there.
 2. Choose **Create New Vault**, and give it a name, such as *Notes*.
 3. Choose where it lives, then **Create**.
 

@@ -1,5 +1,7 @@
 # Lesson 7: Notebooks and PDFs
 
+<iframe title="Notebooks and PDFs" src="https://graphite-note.github.io/GuideVideos/notebooks-and-pdfs/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 Sometimes you want a whole page of paper, not a drawing in a note. That is a notebook.
 
 ## Make a notebook

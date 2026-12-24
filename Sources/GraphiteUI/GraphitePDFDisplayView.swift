@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's PDFView: its pages, zoom across resizes, and where touches go.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 24/12/2026
  */
 
@@ -303,16 +303,20 @@ final class GraphitePDFDisplayView: PDFView {
         documentView?.resignFirstResponder()
     }
 
-    /// The system's menu for text selected with PDFKit's own selection (when not
-    /// annotating) gets the links and quotes too.
+    /// The system's menu for text selected with PDFKit's own selection (when not annotating) gets Highlight, Underline and
+    /// Strikethrough, as a note's reading view does, and the links and quotes. On an iPhone, whose finger draws while
+    /// writing, this is where text is highlighted (2026-12-24).
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
         if builder.system == .context, holdsEmptiedSelection { Task { endEmptiedSelection() } }
-        guard builder.system == .context, let linkActions = annotationCoordinator?.linkActions, let document, let selection = currentSelection else { return }
-        let linkElements = linkActions.menuElements(for: selection, in: document)
-        guard !linkElements.isEmpty else { return }
-        builder.insertSibling(UIMenu(title: "", identifier: UIMenu.Identifier("com.graphite.study.pdf-links"), options: .displayInline,
-                                     children: linkElements), afterMenu: .standardEdit)
+        guard builder.system == .context, let annotationCoordinator, let linkActions = annotationCoordinator.linkActions, let document,
+              let selection = currentSelection else { return }
+        // Each goes right after Copy, so the last one put in comes first.
+        for (name, elements) in [("pdf-links", linkActions.menuElements(for: selection, in: document)), ("pdf-marks", annotationCoordinator.textMarkingItems)]
+        where !elements.isEmpty {
+            builder.insertSibling(UIMenu(title: "", identifier: UIMenu.Identifier("com.graphite.study." + name), options: .displayInline, children: elements),
+                                  afterMenu: .standardEdit)
+        }
     }
 
     /// UIKit cannot tell a Pencil from a finger during hit-testing (the event carries no

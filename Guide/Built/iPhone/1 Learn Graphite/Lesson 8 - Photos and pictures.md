@@ -1,5 +1,7 @@
 # Lesson 8: Photos and pictures
 
+<iframe title="Photos and pictures" src="https://graphite-note.github.io/GuideVideos/photos-and-pictures/iphone.html" width="240" style="aspect-ratio: 720 / 1688; border-radius: 12px"></iframe>
+
 Put the cursor where the picture should go, then:
 
 Tap **Attach**, the paperclip above the keyboard. Pick from **Photos**, or **Take Photo** right there.

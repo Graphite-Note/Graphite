@@ -1,10 +1,12 @@
 # Lesson 11: Your own vault
 
+<iframe title="Your own vault" src="https://graphite-note.github.io/GuideVideos/your-own-vault/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 Last one. Until now you have been writing in this guide. Your notes deserve a home of their own.
 
 That home is called a **vault**. It is just a folder. Every note in it is an ordinary file you can see in the Files app, and it belongs to you.
 
-1. In your files, tap the vault's name at the top, then **Manage Vaults…**.
+1. In your files, tap the vault's name (at the top when closed, at the bottom when open), then choose **Manage Vaults…** there.
 2. Choose **Create New Vault**, and give it a name, such as *Notes*.
 3. Choose where it lives, then **Create**.
 

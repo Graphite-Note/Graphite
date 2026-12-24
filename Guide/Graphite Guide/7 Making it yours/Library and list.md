@@ -28,18 +28,20 @@ Coming from Goodnotes, the library will feel familiar: your notebooks as covers,
 
 ## Tabs and splits
 
-Several files can be open in tabs. **Split Right** shows two side by side, such as a PDF and the note about it; **Split Down** shows them one above the other, as Obsidian's *Split down* does.⟦ipad:  Touch and hold **Split Right** in the tab bar for **Split Down**.⟧⟦mac:  Both are in the View menu.⟧ Choosing the other one turns a split around and keeps both sides' tabs. Drag the line between the sides to share the space differently, and **Close This Side** ends the split. **More** › **Focus** hides everything but the page.
+Several files can be open in tabs.⟦ipad mac duo:  **Split Right** shows two side by side, such as a PDF and the note about it; **Split Down** shows them one above the other, as Obsidian's *Split down* does.⟧⟦ipad:  Touch and hold **Split Right** in the tab bar for **Split Down**.⟧⟦mac:  Both are in the View menu.⟧⟦ipad mac duo:  Choosing the other one turns a split around and keeps both sides' tabs. Drag the line between the sides to share the space differently, and **Close This Side** ends the split.⟧ **More** › **Focus** hides everything but the page.
 
-⟦duo: Closed, your iPhone shows one side at a time.⟧
+⟦ipad mac duo: To open a file beside the one in front of you, ⟧⟦ipad duo: touch and hold⟧⟦mac: right-click⟧⟦ipad mac duo:  it in your files, or a link to it in a note, and choose **Open to the Right**.
 
-## Pinned tabs, stacked tabs and all your tabs
+⟧⟦duo: Two files side by side need your iPhone Duo open. Your files step out of the way for them, and come back when you close one of the two. Closed, it shows one side at a time.
 
-Touch and hold a tab to **Pin** it, so it stays first and is not closed by mistake⟦ipad mac duo: , to move it to the other side of a split⟧⟦ipad mac: , or to **Open in New Window**⟧. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does.⟦mac:  View › **Show All Tabs** (⇧⌘\) shows all your tabs at once.⟧⟦iphone duo:  **Show All Tabs** is in the bottom bar once two notes are open.⟧
+⟧## Pinned tabs, stacked tabs and all your tabs
+
+Touch and hold a tab to **Pin** it, so it stays first and is not closed by mistake⟦ipad mac duo: , to move it to the other side of a split⟧⟦ipad mac: , or to **Open in New Window**⟧. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does.⟦mac:  View › **Show All Tabs** (⇧⌘\) shows all your tabs at once.⟧⟦iphone:  **Show All Tabs** is in the bottom bar once two notes are open.⟧⟦duo:  **Show All Tabs** is beside the note when closed, once two notes are open, and under **•••** there when open.⟧
 
 ⟦ipad mac: ## Several windows
 
 File › **New Window** (⌥⌘N) opens another window, on the same vault or another one: a PDF in one window and your notes in the other, or one vault on each screen.
-⟧
+⟧⟦duo:⟧
 ## Bigger or smaller text
 
 ⟦mac: View › **Make Text Bigger** (⌘+), **Make Text Smaller** (⌘–) and **Default Text Size** (⌘0).⟧⟦iphone duo: Turn on Settings › Theme and Fonts › **Quick Font Size Adjustment**, then pinch the note.⟧⟦ipad: Turn on Settings › Appearance › Font › **Quick Font Size Adjustment**, then pinch the note.⟧

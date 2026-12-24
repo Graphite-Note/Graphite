@@ -19,7 +19,7 @@ The **Calendar** tab above your files (**•••** › **Calendar** while your
 
 ## Your calendar and reminders in your notes
 
-With the **Calendar** feature on, these commands are in **Find Note**, once you type `>`:
+With the **Calendar** feature on, these commands are in **Commands**, in the bar above the keyboard:
 
 | Command | What it does |
 | --- | --- |

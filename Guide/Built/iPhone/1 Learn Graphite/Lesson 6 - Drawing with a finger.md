@@ -1,5 +1,7 @@
 # Lesson 6: Drawing with a finger
 
+<iframe title="Writing by hand" src="https://graphite-note.github.io/GuideVideos/writing-by-hand/iphone.html" width="240" style="aspect-ratio: 720 / 1688; border-radius: 12px"></iframe>
+
 Some things are quicker to draw than to describe: how to get to the café, which shelf, that shape.
 
 1. Open the [[Practice note]] and put the cursor where the drawing should go.

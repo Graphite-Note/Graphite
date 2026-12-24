@@ -8,7 +8,7 @@ Sometimes you want a whole page of paper, not a drawing in a note. That is a not
 
 ## Make a notebook
 
-1. ⟦ipad: Tap **New**, then **Notebook**.⟧⟦duo: In your files, choose **New…**, then **Notebook**.⟧
+1. ⟦ipad: Tap **New**, then **Notebook**.⟧⟦duo: Tap **New**, then **Notebook** (closed: **•••** › **New…** in your files).⟧
 2. Give it a name and pick a paper: lined, squared, dotted, Cornell.
 3. Tap the checkmark, and write.
 

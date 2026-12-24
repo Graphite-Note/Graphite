@@ -1,5 +1,7 @@
 # Lesson 4: Folders and files
 
+<iframe title="Folders and files" src="https://graphite-note.github.io/GuideVideos/folders-and-files/iphone.html" width="240" style="aspect-ratio: 720 / 1688; border-radius: 12px"></iframe>
+
 You have a note now. Soon you will have fifty, so let's make a place for them.
 
 ## Make a folder

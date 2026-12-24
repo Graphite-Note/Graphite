@@ -254,4 +254,4 @@ $$
 
 To see a finished page as plain text, open it and tap `</>` (**Source**) in the note's **View** control.
 
-Coming from Notion? **Import from Notion…** writes exactly this Markdown: covers, icons, columns, link lists with icons, coloured text, callouts and databases as bases. An imported Notion page and a dashboard built by hand are the same kind of note. See [[Moving in from Notion]].
+Coming from Notion? The import writes exactly this Markdown: covers, icons, columns, link lists with icons, coloured text, callouts and databases as bases. An imported Notion page and a dashboard built by hand are the same kind of note. See [[Moving in from Notion]].

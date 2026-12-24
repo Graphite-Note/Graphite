@@ -4,6 +4,8 @@ banner: "[[Attachments/Cover - Graphite Guide.png]]"
 ---
 # Welcome to Graphite
 
+<iframe title="Getting to know Graphite" src="https://graphite-note.github.io/GuideVideos/getting-to-know-graphite/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 Hi! This is a notebook about Graphite, made in Graphite. Poke around: it is your own copy, and nothing you do here can break anything.
 
 Your iPhone Duo is two things in one, and so is Graphite on it. **Closed**, it is a quick notebook for your pocket. **Open**, it is a page big enough to write on with Apple Pencil.
@@ -14,7 +16,7 @@ Your iPhone Duo is two things in one, and so is Graphite on it. **Closed**, it i
 
 **Pencil in hand?** Open your iPhone Duo and [[Lesson 6 - Writing by hand|try writing by hand]].
 
-**Have notes somewhere else?** Bring them: [[Moving in from Goodnotes and Notability|from Goodnotes or Notability]], [[Moving in from Notion|from Notion]], [[What Graphite opens|from Obsidian]].
+**Have notes somewhere else?** Bring them: [[Moving in from Goodnotes and Notability|from Goodnotes or Notability]], [[Moving in from Notion|from Notion]], [[What Graphite opens|from Obsidian]], [[Moving in from another app|from another app]].
 
 ## What will you keep in it?
 

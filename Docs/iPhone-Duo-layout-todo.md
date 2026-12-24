@@ -100,6 +100,8 @@ Decision: the phone's list is for a window as narrow as a phone. The open displa
   Done 2026-12-24: the sidebar makes way as it does on the fold and is back when one side is left (`SidebarMakesWayAtFold`). Shown by hand, it stays. Seen in the iPhone Duo simulator (iOS 27.2).
 - [x] Files, search results, bookmarks, pictures, Find and links in a note offer Open to the Right while the device is open. They left it out on every iPhone.
   Done 2026-12-24: by the window's width (`WorkspaceModel.offersOtherSide`). Hosted test: `DeviceOpenedWhileTypingHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] A command keeps its name when the device is opened, and a note's ••• has Add Property on the open display too. By the window's width, the open display had the iPad's names ("Map view: Open map view" for "Map View"), and Add Property was left out.
+  Done 2026-12-24: by the device, not the width (`CommandPalette.listed(_:on:isCompactWidth:)`, `SettingsDevice.noteMenuOffersAddProperty(isCompactWidth:)`). Tests: `PhoneBottomBarTests`. Seen in the iPhone Duo simulator (iOS 27.2), open: **Add Property…** in the menu and **Map View** in the Command Palette.
 
 ## 7. Opening and closing the device while typing
 
