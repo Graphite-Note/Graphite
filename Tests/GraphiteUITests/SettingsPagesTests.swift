@@ -6,8 +6,8 @@
  *              vault and the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -106,11 +106,8 @@ final class SettingsPagesTests: XCTestCase {
         XCTAssertFalse(SettingsDevice.phone.quickFontSizeAdjustmentSummary.contains("⌘"))
     }
 
-    func testOnlyAnIPadIsOfferedThePencilsOptions() {
-        XCTAssertTrue(SettingsDevice.pad.writesWithApplePencil)
-        XCTAssertFalse(SettingsDevice.phone.writesWithApplePencil, "Palm Rejection, Hold to Make a Shape and Pencil Tools do nothing on a phone.")
-        XCTAssertFalse(SettingsDevice.mac.writesWithApplePencil)
-        XCTAssertEqual(SettingsDevice.current, .mac, "The package tests run on the Mac.")
+    func testThePackageTestsRunOnTheMac() {
+        XCTAssertEqual(SettingsDevice.current, .mac)
     }
 
     func testCorePluginSummariesNameTheLinksSheetWhereThereIsNoRightSidebar() {

@@ -6,11 +6,12 @@
  *              columns fit, how wide they are, and the place of a row whose height is known or still estimated.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import CoreGraphics
+import GraphiteCore
 
 /// The columns of the grid in a width.
 struct LibraryGridColumns: Equatable {
@@ -23,24 +24,41 @@ struct LibraryGridColumns: Equatable {
     /// A column grows to this share of its least width before another one fits.
     static let maximumWidthShare: CGFloat = 1.3
 
-    let count: Int
     let width: CGFloat
-    /// The first column's left edge.
-    let firstColumnLeading: CGFloat
+    /// Each column's left edge.
+    private let leadings: [CGFloat]
 
-    /// As many columns as tiles fit; `countOverFold` when a display's fold runs down the grid, an even number then, so the
-    /// fold falls between two columns.
-    init(gridWidth: CGFloat, minimumTileWidth: CGFloat, countOverFold: Int?) {
-        count = max(countOverFold ?? LibraryGridMove.columnCount(width: gridWidth, padding: Self.paddingPoints, minimumColumnWidth: minimumTileWidth,
-                                                                 spacing: Self.spacingPoints), 1)
+    var count: Int { leadings.count }
+
+    /// As many columns as tiles fit, in the middle of the grid; the columns `besideFold` when a display's fold runs down it.
+    init(gridWidth: CGFloat, minimumTileWidth: CGFloat, besideFold foldedColumns: [FoldedGridColumn]?) {
+        if let foldedColumns, let firstColumn = foldedColumns.first {
+            width = firstColumn.widthPoints
+            var leading = Self.paddingPoints
+            leadings = foldedColumns.map { column in
+                defer { leading += column.widthPoints + column.spacingAfterPoints }
+                return leading
+            }
+            return
+        }
+        let fittingCount = max(LibraryGridMove.columnCount(width: gridWidth, padding: Self.paddingPoints, minimumColumnWidth: minimumTileWidth,
+                                                           spacing: Self.spacingPoints), 1)
         let availableWidth = max(gridWidth - 2 * Self.paddingPoints, 0)
-        let columnsWidth = availableWidth - Self.spacingPoints * CGFloat(count - 1)
-        width = min(max(columnsWidth / CGFloat(count), minimumTileWidth), minimumTileWidth * Self.maximumWidthShare)
-        let tilesWidth = width * CGFloat(count) + Self.spacingPoints * CGFloat(count - 1)
-        firstColumnLeading = Self.paddingPoints + (availableWidth - tilesWidth) / 2
+        let columnsWidth = availableWidth - Self.spacingPoints * CGFloat(fittingCount - 1)
+        let columnWidth = min(max(columnsWidth / CGFloat(fittingCount), minimumTileWidth), minimumTileWidth * Self.maximumWidthShare)
+        let tilesWidth = columnWidth * CGFloat(fittingCount) + Self.spacingPoints * CGFloat(fittingCount - 1)
+        let firstLeading = Self.paddingPoints + (availableWidth - tilesWidth) / 2
+        width = columnWidth
+        leadings = (0..<fittingCount).map { column in firstLeading + CGFloat(column) * (columnWidth + Self.spacingPoints) }
     }
 
-    func leading(ofColumn column: Int) -> CGFloat { firstColumnLeading + CGFloat(column) * (width + Self.spacingPoints) }
+    /// The columns on either side of a fold among `divisions`, as many as fit on each half; nil when none runs down the grid.
+    static func besideFold(in divisions: [CGRect], gridWidth: CGFloat, minimumTileWidth: CGFloat) -> [FoldedGridColumn]? {
+        DisplayFoldLayout.gridColumns(besidesFoldIn: divisions, viewWidthPoints: gridWidth, paddingPoints: paddingPoints,
+                                      columnWidthPoints: minimumTileWidth...(minimumTileWidth * maximumWidthShare), spacingPoints: spacingPoints)
+    }
+
+    func leading(ofColumn column: Int) -> CGFloat { leadings[column] }
 
     func rowCount(itemCount: Int) -> Int { (itemCount + count - 1) / count }
 

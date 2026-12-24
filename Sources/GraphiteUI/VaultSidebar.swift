@@ -297,6 +297,9 @@ struct VaultSidebar: View {
             bottomBar(showsStatusBars: showsFileStatusBars, vaultSwitcherPlace: vaultSwitcherPlace, openSettings: settingsBesideVaultName) {
                 showsVaultManager = true
             }
+            // The system's search field lies over the foot of the sidebar on iPhone Duo's open display, higher than the
+            // room it keeps for it: the number of files stood half under it.
+            .padding(.bottom, isBesideDocumentsOnPhone ? Self.roomUnderVaultNameOnPhone : 0)
         }
         .modifier(FileUndoWindowHistory(model: workspace.fileUndo) { [weak workspace] in await workspace?.undoLastFileAction() })
     }
@@ -420,8 +423,12 @@ struct VaultSidebar: View {
         workspace.store == nil ? 0 : 1 + (isPhoneList ? 0 : 1) + (workspace.preferences.isEnabled(.graph) ? 1 : 0)
     }
     /// An iPhone's list, with its search field and New Note at the bottom (`FileListPhoneBottomBar`); not an iPad window
-    /// as narrow as a phone.
-    private var isPhoneList: Bool { isCompactWidth && PencilToolbarStyle.isPhone }
+    /// as narrow as a phone, nor the sidebar beside the documents on iPhone Duo's open display, whose column is narrow too.
+    private var isPhoneList: Bool { isWindowCompact && PencilToolbarStyle.isPhone }
+    /// The sidebar of iPhone Duo's open display.
+    private var isBesideDocumentsOnPhone: Bool { !isWindowCompact && PencilToolbarStyle.isPhone }
+    /// What the search field takes of the bar above it there, measured in the simulator (iOS 27.2).
+    private static let roomUnderVaultNameOnPhone: CGFloat = 16
     /// Where the sidebar's bar puts Graph View, New and •••: at its start on the iPad, in line with the search field under it
     /// and away from Hide Sidebar at its end (2026-12-15: at the end, the capsule left the bar's start empty, "like there's a
     /// bubble that you just want to put something there"); at the end on a phone, after the vault's name, and on the Mac.
@@ -441,7 +448,7 @@ struct VaultSidebar: View {
         #endif
     }
     /// The phone's bar title, or the bottom of the sidebar.
-    private var vaultSwitcherPlace: VaultSwitcherPlace { .of(isCompactWidth: isCompactWidth, isPhone: PencilToolbarStyle.isPhone) }
+    private var vaultSwitcherPlace: VaultSwitcherPlace { .of(isCompactWidth: isWindowCompact, isPhone: PencilToolbarStyle.isPhone) }
 
     /// Whether the sidebar's buttons are in the window's toolbar. A hidden sidebar keeps its part of the Mac's toolbar,
     /// which AppKit squeezes beside the window's buttons and empties into the overflow menu (») however wide the window,

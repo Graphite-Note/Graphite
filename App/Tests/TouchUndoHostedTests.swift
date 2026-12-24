@@ -10,8 +10,8 @@
  *              `undo:` and `redo:` sent from the first responder reach its history.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -446,7 +446,7 @@ final class TouchUndoHostedTests: XCTestCase {
     private func useOwnPreferences(on view: UIView) throws {
         let recognizer = try XCTUnwrap(touchUndoTaps(on: view), "Installed on the iPad.")
         let preferences = try XCTUnwrap(preferences)
-        recognizer.isTurnedOn = { TouchUndoPreference.isOn(in: preferences, device: .pad) }
+        recognizer.isTurnedOn = { TouchUndoPreference.isOn(in: preferences, takesApplePencil: true) }
     }
 
     /// Waits until the page has stopped gliding from a scroll, and for as long after as fingers

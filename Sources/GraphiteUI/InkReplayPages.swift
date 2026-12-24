@@ -5,8 +5,8 @@
  * Description: Shows a replay's writing over the pages of a PDF view: the pages on screen and the ones beside them, following and the choice of a stroke.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import PDFKit
@@ -97,7 +97,7 @@ final class InkReplayPages: NSObject, InkReplayDisplay {
         guard let view, let page = view.document?.page(at: pageIndex) else { return }
         let pageFrame = view.convert(page.bounds(for: .cropBox), from: page)
         if view.pageIndicesInView?.contains(pageIndex) == true, Self.isSufficientlyInView(pageFrame: pageFrame, viewBounds: view.bounds) { return }
-        view.go(to: page)
+        view.showTop(of: page)
     }
 
     /// Whether enough of a page is on screen to see what is written on it.

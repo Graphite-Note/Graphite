@@ -4,6 +4,24 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-24.
 
+## Highlighting and formatting selected text in the reading view: 2026-12-24
+
+[Reading-view-formatting-todo.md](Reading-view-formatting-todo.md) section 1 ([#548](https://github.com/Graphite-Note/Graphite/issues/548)).
+
+- **Built:** the menu of text selected in the reading view has Highlight (Remove Highlight inside one), Highlight Color and Format with Bold, Italic, Strikethrough and Code, on the iPhone, the iPad and the Mac (`ReadingSelectionSource`, `ReadingSelectionFormatting`, Textual patch 59).
+- **Automated tests:** `ReadingSelectionSourceTests` (13: links, tags, tables, lists, callouts, the same words at two places, formulas and code declined), `ReadingSelectionFormattingTests` (6), and `ReadingTasksAndEquationsTests.testSelectedTextIsHighlightedAndFormattedFromItsMenu`, which picks the menu's entries in a paragraph, a callout and a list in Graphite's reading view and reads the file, on the iPhone and iPad simulators. `ReadingSelectionMenuMacTests` does the same on the Mac with a double click and the right-click menu.
+- **Seen:** in Graphite on an iPhone simulator (iOS 27.2), with a paragraph, a callout and a list.
+- **Not established:** how the menu looks on the iPad and the Mac, a selection made with the Apple Pencil or a trackpad, and VoiceOver's way to the menu.
+
+## iPhone Duo in every pose: 2026-12-24
+
+[iPhone-Duo-layout-todo.md](iPhone-Duo-layout-todo.md) sections 5 to 9 ([#541](https://github.com/Graphite-Note/Graphite/issues/541), [#540](https://github.com/Graphite-Note/Graphite/issues/540), [#542](https://github.com/Graphite-Note/Graphite/issues/542), [#543](https://github.com/Graphite-Note/Graphite/issues/543), [#545](https://github.com/Graphite-Note/Graphite/issues/545)).
+
+- **Built:** where the system stands the bars on the side, a note's controls, the open tabs, Find Note and New Note stand in that column, and no row above the note or the keyboard repeats them (`SideBars`, `PhoneSideBar`, `NoteViewModeMenu`, `TabBarVisibility`). The open display has the iPad's sidebar, and Links and Outline as a panel beside the note in place of the system's inspector, with which a half-open device froze when it was turned (`PhoneLinksPanel`). Beside a fold: two notes, the panel, the library's tiles, the tab overview and Settings, each on its own half (`SidebarAtFold`, `DisplayFoldLayout`). Opening and closing the device keeps the keyboard, the cursor, the text in Find and what was in front. Settings › Drawings has the settings of Apple Pencil on the Duo (`PageWritingInput`).
+- **Automated tests:** run on the code joined with the open issues of December. The hosted tests of the phone's bars, the library, Settings, typing and folding, on iOS 27.2 simulators: iPhone Duo 95, iPhone 18 Pro Max 124, iPad 114, none failing. The Mac package suite without the classes that record, speak or play: 9,033 tests, 1 failing, `GuideVaultTests.testThePackListsEveryFileOfTheVaultAsItIs`, which passes since the guide pack is pinned to the new Lesson 3. New: `SidebarAtFoldTests`, `SideBarsLayoutTests`, `PageWritingInputTests`, `KeyboardNoticeHostedTests`, `PhoneLinksPanelHostedTests`, `PlaceKeptAcrossDisplaysHostedTests`, `DeviceOpenedWhileTypingHostedTests`, `LibraryCollectionGridHostedTests.testNoTileLiesAcrossADisplaysFold`. `SidebarAndTitleBarHostedTests` now also checks that a sidebar put away comes back and stays, and `NoteMotionPhoneHostedTests` that a phone's bars count once above and below a note.
+- **Checked by hand:** in an iPhone Duo simulator (iOS 27.2), the guide's vault, in each pose of the table in section 9: closed upright and sideways both ways, open sideways and upright, half open like a book and like a laptop. In them a note, two notes, the library with and without a note, the sidebar, Links and Outline, the tab overview, Find, typing, Settings and What's New; also dark, at the largest text size and right to left.
+- **Not checked:** the joined code by eye: the walk above was made before it was joined, and what changed since (the library's new grid beside a fold, a note under the keyboard on the open display, the keyboard given back as the device opens) was only tested. Also not a real iPhone Duo, Apple Pencil on it, Graphite beside another app in Split View or under a picture in picture, and a language written from right to left beyond the mirrored layout. The iPhone and the iPad by eye: their simulators were only tested.
+
 ## A sync that only touches files: 2026-12-24
 
 [Vault-index-speed-todo.md](Vault-index-speed-todo.md) section 8 ([#544](https://github.com/Graphite-Note/Graphite/issues/544)).

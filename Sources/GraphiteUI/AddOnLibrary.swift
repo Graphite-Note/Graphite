@@ -5,8 +5,8 @@
  * Description: The add-on packs on this device, those that came with the app included, and their downloads.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -70,7 +70,9 @@ final class AddOnLibrary {
     /// The files in so far of each pack downloading now.
     private(set) var downloadProgress: [AddOnPack.ID: AddOnDownloadProgress] = [:]
     @ObservationIgnored private let store: AddOnPackStore?
-    @ObservationIgnored private let session: URLSession
+    /// Made for the first download: making it took 10 to 19 ms of every start (2026-12-24).
+    @ObservationIgnored private lazy var session = makeSession()
+    @ObservationIgnored private let makeSession: () -> URLSession
     @ObservationIgnored private let includedCopies: AddOnIncludedCopies
     @ObservationIgnored private var fetches: [AddOnPack.ID: Task<Void, Never>] = [:]
     /// Packs a feature asked for while Settings was looking for their tag: fetched once that look finds nothing.
@@ -79,10 +81,10 @@ final class AddOnLibrary {
     /// A library over the packs in `applicationFolders` and those that came with the app, downloading with `session`.
     /// It reads only what is on disk: whether a tag installed with the app is still there is looked at once a pack is
     /// asked for or Settings lists it, so a launch that needs no pack asks the system nothing.
-    init(packs: [AddOnPack], applicationFolders: ApplicationFolders, session: URLSession, includedCopies: AddOnIncludedCopies) {
+    init(packs: [AddOnPack], applicationFolders: ApplicationFolders, session: @escaping @autoclosure () -> URLSession, includedCopies: AddOnIncludedCopies) {
         self.packs = packs
         self.store = try? AddOnPackStore.inApplicationSupport(applicationFolders.applicationSupportFolder)
-        self.session = session
+        self.makeSession = session
         self.includedCopies = includedCopies
         settleStates()
     }

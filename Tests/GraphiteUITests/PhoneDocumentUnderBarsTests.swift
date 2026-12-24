@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 22/12/2026
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -15,11 +15,10 @@ import XCTest
 @testable import GraphiteUI
 
 final class PhoneDocumentUnderBarsTests: XCTestCase {
-    func testOnlyAPhoneAsWideAsAPhoneRunsTheNoteUnderItsBars() {
-        XCTAssertEqual(PhoneDocumentUnderBars.edges(isPhone: true, isCompactWidth: true), [.top, .bottom])
-        XCTAssertEqual(PhoneDocumentUnderBars.edges(isPhone: true, isCompactWidth: false), [], "A wide phone in landscape has no bottom bar.")
-        XCTAssertEqual(PhoneDocumentUnderBars.edges(isPhone: false, isCompactWidth: true), [], "An iPad window as narrow as a phone keeps its layout.")
-        XCTAssertEqual(PhoneDocumentUnderBars.edges(isPhone: false, isCompactWidth: false), [])
+    /// In every width: iPhone Duo's open display is as wide as a small iPad and has the same home indicator to run under.
+    func testAPhoneRunsTheNoteUnderItsBarsAndAnIPadDoesNot() {
+        XCTAssertEqual(PhoneDocumentUnderBars.edges(isPhone: true), [.top, .bottom])
+        XCTAssertEqual(PhoneDocumentUnderBars.edges(isPhone: false), [], "An iPad window as narrow as a phone keeps its layout.")
     }
 
     /// Under the bottom bar or the keyboard the last line scrolls above it; a view that ends above them is covered by

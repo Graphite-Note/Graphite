@@ -2,6 +2,34 @@
 
 ## 1.0.3
 
+### 2026-12-24 11:45
+
+- Added: Highlight selected text while reading, in the theme's color or one of six, or make it bold, italic, struck through or code, from its menu.
+- Added [iPhone]: On iPhone Duo, Settings › Drawings has the settings for Apple Pencil, and drawings and PDFs follow Only Draw with Apple Pencil.
+- Changed: Notes with many formulas, links, tags or code scroll more smoothly in the reading view.
+- Changed [Mac]: Graphite needs far less memory while it starts with a note that has formulas.
+- Changed [iPad, iPhone]: The first key after switching between Live Preview and Source in a long note responds sooner.
+- Changed [iPhone]: On iPhone Duo, Links, Find Note, your open tabs and New Note stand in the column beside the note, and the three views are one button there, so more of the note shows.
+- Changed [iPhone]: Open and held sideways, iPhone Duo shows a row of tabs only from the second tab on, and Undo and Redo no longer take a row above the keyboard.
+- Changed [iPhone]: On the open display of iPhone Duo, the sidebar is the iPad's, with the vault's name and Settings at the bottom.
+- Changed [iPhone]: On the open display of iPhone Duo, Links and Outline is a panel beside the note, on its own side of the fold when the display is half open.
+- Changed [iPhone]: Notes and canvases reach the bottom of iPhone Duo's open display.
+- Changed [iPhone]: Two notes side by side sit on the two halves of a half-open iPhone Duo, and the sidebar steps aside for them.
+- Changed [iPhone]: On a half-open iPhone Duo, the library's folders and the open tabs stand on either side of the fold, not across it.
+- Fixed [iPad, iPhone]: Zooming or moving a canvas full of text cards no longer freezes.
+- Fixed: On a busy device, Graphite no longer mistakes one of its own saves for another app's change.
+- Fixed [iPad, iPhone]: Going to another page of a zoomed-in PDF shows that page, from its top.
+- Fixed [iPad, iPhone]: A very long PDF page, such as a saved web page, no longer closes Graphite when you zoom in.
+- Fixed [iPad, iPhone]: While reading, only one piece of text is selected at a time, and a tap elsewhere ends the selection.
+- Fixed [iPhone]: Opening or closing iPhone Duo while you type keeps the keyboard, the cursor and the text in Find.
+- Fixed [iPhone]: Opening or closing iPhone Duo goes on with the note or the library that was in front.
+- Fixed [iPhone]: Turning a half-open iPhone Duo with the sidebar shown no longer freezes Graphite.
+- Fixed [iPhone]: The getting-started tour no longer stops halfway on the open display of iPhone Duo.
+- Fixed [iPhone]: Drawings in a note no longer lie over the text after iPhone Duo is folded with two notes side by side.
+- Fixed [iPhone]: On the closed display of iPhone Duo, a short note no longer moves as the keyboard rises.
+- Fixed [iPad, iPhone]: A note open beside the library keeps its view button, Links and the ••• menu.
+- Fixed [iPad, iPhone]: At the largest text sizes, Links and Outline shows whole note names, and Edit no longer covers half of a drawing.
+
 ### 2026-12-24 06:38
 
 - Added: Import from Another App: beside Notion, notes from Apple Notes (on the Mac), Evernote, Bear, Google Keep, Roam Research, Logseq, Apple Journal, Tomboy, OneNote and Airtable, and folders of Markdown, HTML and CSV files.

@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.143
+ * Version: 0.144
  * Date: 24/12/2026
  */
 
@@ -1324,6 +1324,8 @@ struct MarkdownPreview: View {
     /// Ticks or unticks a task of this note, or of a note it embeds; nil draws checkboxes
     /// as pictures. False when the note no longer has the task at that place.
     var toggleTask: (@MainActor (VaultPath, ReadingTasks.Location) async -> Bool)? = nil
+    /// Highlights and formats the text selected in the note; nil where a selection is only copied and shared.
+    var selectionEditing: ReadingSelectionEditing? = nil
     /// How long a jump to a heading lets the lazy stack lay out between its scrolls.
     static let headingScrollSettlingDelay = Duration.milliseconds(80)
     /// How long an animated jump to a heading is left to run before the stack's place is checked.
@@ -1378,6 +1380,8 @@ struct MarkdownPreview: View {
     @State private var blocksVersion = 0
     /// What the blocks do when tapped, in one object that stays (`ReadingNoteBlocks`).
     @State private var blockActions = ReadingBlockActions()
+    /// What the menu of a selection offers (`selectionEditing`), in one object that stays likewise.
+    @State private var selectionFormatting = ReadingSelectionFormatting()
     /// The note's players, which Live Preview shares (`MarkdownSession.mediaPlayers`); the view's own where none is given.
     @Environment(\.readingMediaPlayers) private var notePlayers
     @State private var ownPlayers = ReadingMediaPlayers()
@@ -1419,6 +1423,7 @@ struct MarkdownPreview: View {
                         let target = HeadingScrollRequest.readingScrollTarget(forLinkAnchor: anchor, in: blocks)
                         Task { await scroll(toTarget: target, scrollProxy: scrollProxy, isAnimated: true) }
                     }, openPDF: openPDF, updateProperties: updateProperties, toggleFold: folding?.toggle)
+                    let _ = selectionFormatting.update(editing: selectionEditing.map(showingEditsAtOnce), blockOffsets: blockOffsets)
                     ReadingNoteBlocks(blocks: blocks, blocksVersion: blocksVersion, root: root, textSize: configuration.textSize,
                                       foldedKeys: folding?.foldedKeys, declaredPropertyTypes: configuration.declaredPropertyTypes,
                                       canUpdateProperties: updateProperties != nil, blockPositions: savedPosition, actions: blockActions)
@@ -1483,6 +1488,7 @@ struct MarkdownPreview: View {
             }
             .environment(\.baseEmbedContext, baseContext)
             .environment(\.readingFoldKeys, foldKeys)
+            .environment(\.readingSelectionFormatting, selectionEditing == nil ? nil : selectionFormatting)
             .environment(\.readingSectionDrags, ReadingSectionDrags(notePath: path, noteText: source, vaultRoot: root, blockOffsets: blockOffsets))
             .environment(\.readingMediaPlayers, mediaPlayers)
             .environment(\.webFramePresentation, .live)
@@ -1665,6 +1671,14 @@ struct MarkdownPreview: View {
         #if canImport(UIKit)
         diagramPictures.showNote(build.blocks)
         #endif
+    }
+
+    /// The same editing, with the note drawn again after an edit without the delay typing gets.
+    private func showingEditsAtOnce(_ editing: ReadingSelectionEditing) -> ReadingSelectionEditing {
+        ReadingSelectionEditing(noteText: editing.noteText, chosenHighlightColor: editing.chosenHighlightColor) { command, range in
+            buildsWithoutDelay = true
+            editing.format(command, range)
+        }
     }
 
     /// Ticks a task and has the note drawn again without the delay typing gets.
@@ -1902,6 +1916,8 @@ struct ReadingBlocksView: View {
                 .padding(.bottom, spacing[entry.block.id]?.bottom ?? 0)
                 .modifier(ReadingBlockPositionReporter(blockIdentifier: entry.block.id, positions: blockPositions,
                                                        roomAbove: spacing[entry.block.id]?.top ?? 0))
+                // The note's own block, which the blocks inside a callout of it keep.
+                .transformEnvironment(\.readingNoteBlockIdentifier) { identifier in if blockPositions != nil { identifier = entry.block.id } }
         }
     }
 
@@ -2189,6 +2205,8 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
     @Environment(\.readingNoteLinkOpening) private var noteLinkOpening
     @Environment(\.renderedBlockMenuContext) private var renderedBlockMenu
     @Environment(\.textBlockFrameReceiver) private var blockFrameReceiver
+    @Environment(\.readingSelectionFormatting) private var selectionFormatting
+    @Environment(\.readingNoteBlockIdentifier) private var noteBlockIdentifier
 
     /// The same text. The closures are left out: their owners make
     /// new ones at every update, which do the same.
@@ -2234,6 +2252,21 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
                                                                         searchTag: tagSearch?.search, zoomImage: imageActions?.viewImage))
                 .textual.linkInteractions(TextLinkInteractions.combining([pictureLinkInteractions, noteLinkOpening?.textLinkInteractions]))
                 .textual.copiedLinks { location in TextCopiedLink(GraphiteOpenLink.copiedLink(for: location)) }
+                .textual.selectionMenu(selectionMenu)
+        }
+    }
+
+    /// Highlighting and formatting the selected text, in the reading view of a note.
+    private var selectionMenu: TextSelectionMenu? {
+        guard let selectionFormatting, let noteBlockIdentifier else { return nil }
+        return TextSelectionMenu { selection in
+            let entries = selectionFormatting.entries(for: .init(before: selection.before, selected: selection.selected, after: selection.after),
+                                                      inBlock: noteBlockIdentifier, endSelection: selection.endSelection)
+            #if canImport(UIKit)
+            return entries.map { entry in entry.menuElement() }
+            #else
+            return NSMenu.menuItems(for: entries)
+            #endif
         }
     }
 

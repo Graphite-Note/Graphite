@@ -13,33 +13,28 @@ struct TextLinkInteraction: ViewModifier {
   @Environment(\.openURL) private var openURL
   /// Graphite patch: whether the text has a link; without one, its layout is not read.
   let isNeeded: Bool
+  let mark: TextFragmentMark
 
   func body(content: Content) -> some View {
     #if TEXTUAL_ENABLE_LINKS
       // Graphite patch 46: whoever reads the text's layout is updated in every frame the text moves in, so a text with
       // no link makes no reader of it, not only no geometry.
       if isNeeded {
-        content
-          .overlayPreferenceValue(Text.LayoutKey.self) { value in
-            if let anchoredLayout = value.first {
-              GeometryReader { geometry in
-                let origin = geometry[anchoredLayout.origin]
-                Color.clear
-                  // Graphite patch: attachments that take their own touches are holes in
-                  // the tap area, so their views, drawn under it, receive them.
-                  .contentShape(
-                    LinkTapArea(holes: Self.framesOfAttachmentsTakingTheirOwnTouches(in: anchoredLayout.layout, origin: origin)),
-                    eoFill: true
-                  )
-                  .gesture(
-                    tap(
-                      origin: origin,
-                      layout: anchoredLayout.layout
-                    )
-                  )
-              }
+        // Graphite patch 58: the layout is kept once read, not read in every frame the text moves in.
+        Text.LayoutKey._delay { layouts in
+          content.overlay {
+            KeptTextLayoutReader(layouts: layouts, mark: mark) { layout, origin in
+              Color.clear
+                // Graphite patch: attachments that take their own touches are holes in
+                // the tap area, so their views, drawn under it, receive them.
+                .contentShape(
+                  LinkTapArea(holes: Self.framesOfAttachmentsTakingTheirOwnTouches(in: layout, origin: origin)),
+                  eoFill: true
+                )
+                .gesture(tap(origin: origin, layout: layout))
             }
           }
+        }
       } else {
         content
       }

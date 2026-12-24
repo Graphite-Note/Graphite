@@ -31,6 +31,7 @@ struct WorkspacePanes: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.isSidebarBesideDocuments) private var isSidebarBesideDocuments
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
     /// The divider drag in progress, whose split the layout takes when it ends.
     @State private var dividerDrag = SplitDividerDrag()
     /// The part of the area the first side takes when the divider sits on a display's fold; nil on every other display.
@@ -61,7 +62,8 @@ struct WorkspacePanes: View {
                 detailWidth = band
             }
             .environment(\.usesDocumentControlRow, DocumentToolbarLayout.usesControlRow(detailWidth: detailWidth, horizontalSizeClass: horizontalSizeClass,
-                                                                                        verticalSizeClass: verticalSizeClass))
+                                                                                        verticalSizeClass: verticalSizeClass,
+                                                                                        barsStandOnSide: sideBarsEdge != nil))
             .environment(\.sharesWindowWithOtherSide, showsBothGroups)
             .environment(\.foldsSecondaryToolbarActions, DocumentToolbarLayout.foldsSecondaryActions(detailWidth: detailWidth, horizontalSizeClass: horizontalSizeClass))
             .environment(\.foldsFindAndPagesFromToolbar, foldsFindAndPagesFromToolbar)
@@ -233,6 +235,7 @@ private struct TabGroupPane: View {
         Task { await workspace.open(path, placement: placement) }
     }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
     /// This side's width, which decides whether its tab bar has room for Write, Undo and
     /// Redo, kept as its band (`DocumentToolbarLayout.widthBand`).
     @State private var width: CGFloat?
@@ -242,9 +245,9 @@ private struct TabGroupPane: View {
         let usesControlRow = usesDocumentControlRowSetting ?? DocumentToolbarLayout.usesControlRow(detailWidth: nil, horizontalSizeClass: horizontalSizeClass)
         let showsOwnTabBar = showsTabBar && TabBarVisibility.isShown(on: SettingsDevice.current, tabCount: group.tabs.count, isSplit: workspace.layout.isSplit,
                                                                      isStacked: group.isStacked, showsLibraryHome: showsLibraryHomeButton,
-                                                                     holdsDocumentControls: usesControlRow)
+                                                                     holdsDocumentControls: usesControlRow, barsStandOnSide: sideBarsEdge != nil)
         let showsDocumentControlsInTabBar = DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: usesControlRow, showsTabBar: showsOwnTabBar,
-                                                                                        tabBarWidth: width)
+                                                                                        tabBarWidth: width, on: SettingsDevice.current)
         VStack(spacing: 0) {
             if showsOwnTabBar {
                 TabBar(workspace: workspace, group: group, isFocused: isFocused, showsBothGroups: showsBothGroups,
@@ -294,7 +297,7 @@ extension TabGroupPane {
                                                       }),
                     entries: workspace.libraryEntryPresentation { kind, directory in
                         create(CreationRequest(kind: kind, directory: directory, opensInNewTab: true))
-                    })
+                    }, isBesideDocument: showsBothGroups)
     }
 
     /// Every tab side by side when the side is stacked, as Obsidian's stacked tabs. Otherwise
@@ -345,6 +348,8 @@ private struct TabBar: View {
     @State private var insertionMark = TabInsertionMark()
     /// The tabs' places, measured as they are laid out.
     @State private var tabRowGeometry = TabRowGeometry()
+    /// The widest a tab gets in the row's width. Kept rather than the width, which changes at every step of a resize.
+    @State private var maximumTabWidth = TabRowGeometry.maximumTabWidth
     /// The room of the tab last closed with the pointer, until the pointer leaves the row.
     @State private var closedTabRoom: ClosedTabRoom?
     @State private var isPointerOverTabs = false
@@ -377,7 +382,7 @@ private struct TabBar: View {
         }
     }
     /// The room at each end of the row of tabs.
-    private static let tabsInset: CGFloat = 8
+    nonisolated private static let tabsInset: CGFloat = 8
     private static let tabSpacing: CGFloat = 2
     private static let tabsCoordinateSpaceName = "TabRow"
 
@@ -440,6 +445,9 @@ private struct TabBar: View {
                 isPointerOverTabs = isOver
                 if !isOver, closedTabRoom != nil { withAnimation(GraphiteMotion.animation(for: .control)) { closedTabRoom = nil } }
             }
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                TabRowGeometry.maximumTabWidth(inRowOfWidth: geometry.size.width, inset: Self.tabsInset)
+            } action: { width in maximumTabWidth = width }
             .onChange(of: tabIDs) { _, shownTabIDs in tabRowGeometry.keepExtents(ofTabs: shownTabIDs) }
             .onChange(of: group.activeTabID) { _, activeTabID in
                 #if os(macOS)
@@ -486,7 +494,7 @@ private struct TabBar: View {
                 marksFocus: isFocused && showsBothGroups, position: position, count: group.tabs.count,
                 activate: { library?.leaveHome(); workspace.chooseTab(tab.id) },
                 close: { closeFromRow(tab.id) },
-                maximumWidth: 220, heldWidth: closedTabRoom?.heldWidth(ofTab: tab.id, among: tabIDs))
+                maximumWidth: maximumTabWidth, heldWidth: closedTabRoom?.heldWidth(ofTab: tab.id, among: tabIDs))
             .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .named(Self.tabsCoordinateSpaceName)) } action: { frame in
                 tabRowGeometry.setExtent(frame, ofTab: tab.id)
             }
@@ -1004,23 +1012,5 @@ private struct EmptyTabView: View {
     private func focusThen(_ action: () -> Void) {
         workspace.activateTab(tabID)
         action()
-    }
-}
-
-/// Fades in only when opening takes long enough to notice, avoiding a flash.
-struct DelayedProgressView: View {
-    /// The wait this view begins and shares with what stands in after it, as at a launch; nil for one of its own.
-    var sharedWait: DocumentsOnTheirWay? = nil
-    @State private var isVisible = false
-    var body: some View {
-        ProgressView().controlSize(.large)
-            .opacity(isVisible ? 1 : 0)
-            .task {
-                sharedWait?.beginWait()
-                let delay = sharedWait?.remainingDelay ?? .seconds(DelayedAppearance.delaySeconds)
-                do { try await Task.sleep(for: delay) } catch { return } // the view went away first
-                // Opacity alone, so Reduce Motion keeps it. A wheel that goes on for the one before it does not fade in again.
-                withAnimation(delay > .zero ? GraphiteMotion.spring(for: .control) : nil) { isVisible = true }
-            }
     }
 }

@@ -6,8 +6,8 @@
  *              turns, and a window in List mode still shows its sidebar beside the documents sideways.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -113,8 +113,9 @@ final class LibraryModeSidebarHostedTests: SettingsHostedTestCase {
         XCTAssertTrue(isShownSideways)
     }
 
+    /// An iPad's window made wide, or iPhone Duo started closed and then opened: the system writes that every column shows
+    /// while the window is narrow, and once more when it is wide (seen on iPhone Duo, 2026-12-24).
     func testALibraryWindowOpenedNarrowHasNoSidebarOnceWide() async throws {
-        guard !isPhone else { return }
         let workspace = try await makeWorkspace(showingFilesAs: .library)
         let controller = try host(GraphiteRootView(workspace: workspace), size: CGSize(width: 400, height: 834), horizontalSizeClass: .compact)
         _ = try await showsSidebar(in: controller, "Library opened narrow")

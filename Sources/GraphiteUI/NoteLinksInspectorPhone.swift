@@ -6,8 +6,8 @@
  *              labelled tabs (Outline, Backlinks, Links, Tags, Footnotes, Graph, Map) instead of a row of bare icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -52,6 +52,8 @@ struct NoteLinksInspectorPhoneTabs: View {
     let panels: [NoteLinksInspector.InspectorPanel]
     @Binding var selection: NoteLinksInspector.InspectorPanel
     let done: () -> Void
+    /// Beside the note the panel closes with a cross, whose room shows a third tab where Done left two and a half.
+    var isBesideNote = false
     @Environment(\.accent) private var accent
     /// The width over which the tabs fade out before Done and, scrolled, at the left edge.
     private static let fadeWidth: CGFloat = 28
@@ -67,10 +69,9 @@ struct NoteLinksInspectorPhoneTabs: View {
                 wholeTabs(showsSymbols: false)
                 scrollingTabs
             }
-            Button("Done", action: done)
+            closeButton
                 .fontWeight(.semibold)
                 .frame(minHeight: 44)
-                .buttonStyle(.glass)
                 .fixedSize()
                 .padding(.trailing, 12)
                 .accessibilityShowsLargeContentViewer()
@@ -81,6 +82,19 @@ struct NoteLinksInspectorPhoneTabs: View {
         // at the accessibility sizes Done took half the row and less than one tab showed beside it (checked 2026-12-02).
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .sensoryFeedback(HapticMoment.selection.sensoryFeedback, trigger: selection)
+    }
+
+    @ViewBuilder private var closeButton: some View {
+        if isBesideNote {
+            Button("Close", systemImage: "xmark", action: done)
+                .labelStyle(.iconOnly)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.circle)
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            Button("Done", action: done).buttonStyle(.glass)
+        }
     }
 
     /// Every tab whole in one row that does not scroll, as wide as its tabs.

@@ -6,8 +6,8 @@
  *              its Rename menu elsewhere; on a phone a note's name shows once, without `.md`.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -24,15 +24,33 @@ struct DocumentTitle: ViewModifier {
     var noteNamedInItsText: VaultPath? = nil
     /// The open file, whose name the phone shows without `.md` when it is a note.
     var openFile: VaultPath? = nil
+    /// Whether a row of tabs names the open files.
+    var isNamedByTabs = false
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        content.navigationTitle($title)
+        #else
+        // Behind the document, not around it: a branch around it made the whole document again when the width class
+        // changed, so opening iPhone Duo while typing closed the keyboard and lost the cursor (#542).
+        content.background { titleOfTheBar }
+        #endif
+    }
+
+    #if !os(macOS)
+    @ViewBuilder private var titleOfTheBar: some View {
         if isCompactWidth {
-            content.navigationTitle(Self.compactTitle(title, openFile: openFile, noteNamedInItsText: noteNamedInItsText,
-                                                      isPhone: SettingsDevice.current == .phone))
+            Color.clear.navigationTitle(Self.compactTitle(title, openFile: openFile, noteNamedInItsText: noteNamedInItsText,
+                                                          isPhone: SettingsDevice.current == .phone))
+        } else if sideBarsEdge != nil && (isNamedByTabs || noteNamedInItsText != nil && noteNamedInItsText == openFile) {
+            // With the bars on the side the title would be a row of its own, over the tabs or the note that name the file.
+            Color.clear.navigationTitle("")
         } else {
-            content.navigationTitle($title)
+            Color.clear.navigationTitle($title)
         }
     }
+    #endif
 
     /// The bar's title in a compact width. On a phone a note's name shows once: in the note, above its text, while
     /// Settings › Appearance › Show Inline Title is on, so the bar names nothing; in the bar otherwise, without `.md`,

@@ -7,8 +7,8 @@
  *              sorted by modified time, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 23/12/2026
+ * Version: 0.14
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -161,7 +161,9 @@ extension WorkspaceModel {
             foldersToListAgain.formUnion(folders)
             foldersToListAgain.formUnion(expandedFolders.filter { expandedFolder in folders.contains { folder in expandedFolder.isInside(folder) } })
             await refreshListings(changedItems: files + folders, foldersToListAgain: foldersToListAgain)
-            await redrawWhatTheChangesShow(files: files, folders: folders)
+            await redrawWhatTheChangesShow(files)
+            // A folder may hold anything an open document shows, and a sync reports folders in which nothing changed.
+            if !folders.isEmpty, index == nil || !scanFollowUp.waitToRedraw() { drawingVersion += 1 }
             // A note another device made or changed may still be in the cloud: once the index has the report, it is asked for.
             if !files.isEmpty {
                 Task(priority: .utility) {
@@ -190,7 +192,7 @@ extension WorkspaceModel {
         guard store === self.store else { return }
         if isRootUnmoved {
             directoryVersion += 1
-            isRefreshWaitingForScan = true
+            scanFollowUp.isRefreshWaiting = true
         } else {
             await refreshDirectory()
             drawingVersion += 1
@@ -198,13 +200,12 @@ extension WorkspaceModel {
     }
 
     /// A scan found the vault different from the index, so what is keyed on the index runs again.
-    func indexScanFoundChanges() async {
+    func indexScanFoundChanges(isAnotherScanQueued: Bool) async {
         recordIndexChange(paths: nil)
         if !searchQuery.isEmpty { await search(followsChanges: true) }
-        guard isRefreshWaitingForScan else { return }
-        isRefreshWaitingForScan = false
-        await listRoot()
-        drawingVersion += 1
+        let due = scanFollowUp.scanFoundChanges(isAnotherScanQueued: isAnotherScanQueued)
+        if due.listsRoot { await listRoot() }
+        if due.redraws { drawingVersion += 1 }
     }
 
     /// Whether a scan of this launch has finished, after waiting for the one under way when the
@@ -263,21 +264,20 @@ extension WorkspaceModel {
     /// again by each embed of it alone (`EmbeddedFileChanges`): every picture of an open note was drawn again whenever
     /// iCloud reported a change anywhere in the vault (HUNT-426). The open documents are rebuilt whole only for what
     /// cannot be told by name (`changeShowsInWholeOpenDocuments`).
-    func redrawWhatTheChangesShow(files: [VaultPath], folders: [VaultPath]) async {
+    func redrawWhatTheChangesShow(_ files: [VaultPath]) async {
         let changedContent = files.filter(Self.isShownAsContent)
         embeddedFileChanges.recordChanges(of: changedContent)
         if await changeShowsInWholeOpenDocuments(changedNotes: files.filter { path in DocumentKind(path: path) == .markdown },
-                                                 changedContent: changedContent, folders: folders) {
+                                                 changedContent: changedContent) {
             drawingVersion += 1
         }
     }
 
     /// Whether what changed shows in an open document in a way its embeds cannot tell by their own file's name, so the
-    /// document is rebuilt with every picture in it: a folder, which may hold anything shown; a note an open note
-    /// embeds, directly or through another note; a picture or PDF an open note shows through an embedded note; or
-    /// anything while a canvas is open, which may have a card of it. A note syncing elsewhere in the vault shows in none.
-    private func changeShowsInWholeOpenDocuments(changedNotes: [VaultPath], changedContent: [VaultPath], folders: [VaultPath]) async -> Bool {
-        guard folders.isEmpty else { return true }
+    /// document is rebuilt with every picture in it: a note an open note embeds, directly or through another note; a
+    /// picture or PDF an open note shows through an embedded note; or anything while a canvas is open, which may have a
+    /// card of it. A note syncing elsewhere in the vault shows in none.
+    private func changeShowsInWholeOpenDocuments(changedNotes: [VaultPath], changedContent: [VaultPath]) async -> Bool {
         if await changedNotesShow(changedNotes) { return true }
         return await changedContentShowsThroughEmbeddedNotes(changedContent)
     }

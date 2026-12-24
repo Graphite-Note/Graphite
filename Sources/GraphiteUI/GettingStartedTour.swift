@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: The getting-started tour: Apple's TipKit popovers, with an arrow at the real controls of the note's
  *              screen, one after another (`GettingStartedStep`), the first time a note shows after the welcome tour.
- *              Next moves on, Skip Tour or the popover's close button ends it, Settings shows it again.
+ *              A card where the bars stand on the side. Next moves on, Skip Tour or the popover's close button ends it,
+ *              Settings shows it again.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -64,35 +65,36 @@ public enum GettingStartedTour {
     @MainActor static var isRunning: Bool { currentStep != nil }
 
     /// The first time a note shows, once the welcome tour has closed: the first step. After an update, at the launch after it.
-    @MainActor static func startIfNeverShown(on device: SettingsDevice) {
-        guard isConfigured, showsInThisLaunch, let first = GettingStartedStep.steps(for: device).first else { return }
+    /// A step the screen has no control for goes on to the next, when iPhone Duo opens or closes during the tour too.
+    @MainActor static func startIfNeverShown(on screen: GettingStartedScreen) {
+        guard isConfigured, showsInThisLaunch else { return }
         let current = GettingStartedTip.currentStep
-        let resolved = current == GettingStartedStep.notStarted ? first.number : GettingStartedStep.resolvedNumber(current, on: device)
+        let resolved = current == GettingStartedStep.notStarted ? GettingStartedStep.first.number : GettingStartedStep.resolvedNumber(current, on: screen)
         if resolved != current { GettingStartedTip.currentStep = resolved }
     }
 
     /// Settings' Getting Started Tour: a new round from the first step.
-    @MainActor static func showAgain(on device: SettingsDevice, defaults: UserDefaults = .standard) {
-        guard isConfigured, let first = GettingStartedStep.steps(for: device).first else { return }
+    @MainActor static func showAgain(defaults: UserDefaults = .standard) {
+        guard isConfigured else { return }
         // Before the round, whose change makes the controls look at it again.
         showsInThisLaunch = true
         defaults.set(defaults.integer(forKey: roundKey) + 1, forKey: roundKey)
-        GettingStartedTip.currentStep = first.number
+        GettingStartedTip.currentStep = GettingStartedStep.first.number
     }
 
     /// Settings' Getting Started Tour, once Settings has closed over the note: its popovers would otherwise open over
     /// Settings, pointing at the note's buttons behind it (seen on the iPad, 2026-12-19).
-    @MainActor static func showAgainOnceSettingsClose(on device: SettingsDevice, clock: any ApplicationClock = LiveApplicationClock()) {
+    @MainActor static func showAgainOnceSettingsClose(clock: any ApplicationClock = LiveApplicationClock()) {
         Task { @MainActor in
             try? await clock.sleep(for: startDelay) // never cancelled: nothing holds this task
-            showAgain(on: device)
+            showAgain()
         }
     }
 
     /// A step's button: Next shows the next step, Skip Tour ends the tour.
-    @MainActor static func perform(_ actionIdentifier: String, at step: GettingStartedStep, on device: SettingsDevice) {
+    @MainActor static func perform(_ actionIdentifier: String, at step: GettingStartedStep, on screen: GettingStartedScreen) {
         guard GettingStartedTip.currentStep == step.number else { return }
-        GettingStartedTip.currentStep = step.numberAfter(actionIdentifier, on: device)
+        GettingStartedTip.currentStep = step.numberAfter(actionIdentifier, on: screen)
     }
 
     /// The popover's close button: the whole tour ends, not only the step.
@@ -112,12 +114,14 @@ struct GettingStartedTip: Tip {
 
     let step: GettingStartedStep
     let round: Int
-    let device: SettingsDevice
+    let screen: GettingStartedScreen
+    /// The view of the note a card is beside, whose symbol the one view button shows; a popover's arrow needs no symbol.
+    var shownView: NoteViewMode?
 
     var id: String { "GettingStarted.\(round).\(step.rawValue)" }
     var title: Text { Text(step.title) }
-    var message: Text? { Text(step.message(on: device)) }
-    var image: Image? { Image(systemName: step.systemImage(on: device)) }
+    var message: Text? { Text(step.message(on: screen)) }
+    var image: Image? { Image(systemName: step.systemImage(on: screen, shownView: shownView)) }
 
     var rules: [Rule] {
         let number = step.number
@@ -125,7 +129,7 @@ struct GettingStartedTip: Tip {
     }
 
     var actions: [Action] {
-        step.isLast(on: device)
+        step.isLast(on: screen)
             ? [Action(id: Self.nextAction, title: "Done")]
             : [Action(id: Self.nextAction, title: "Next"), Action(id: Self.skipAction, title: "Skip Tour")]
     }
@@ -148,27 +152,35 @@ extension View {
     func startsGettingStartedTour() -> some View {
         modifier(GettingStartedTourStart())
     }
+
+    /// The close button of `tip`'s popover or card ends the tour, not only the step.
+    func endsGettingStartedTourWhenClosed(_ tip: GettingStartedTip) -> some View {
+        task(id: tip.id) {
+            for await status in tip.statusUpdates {
+                if case .invalidated(let reason) = status, reason == .tipClosed { GettingStartedTour.finish() }
+            }
+        }
+    }
 }
 
 private struct GettingStartedTipAnchor: ViewModifier {
     let step: GettingStartedStep
     let arrowEdge: Edge
     @AppStorage(GettingStartedTour.roundKey) private var round = 0
+    @Environment(\.gettingStartedScreen) private var screen
 
     func body(content: Content) -> some View {
-        let device = SettingsDevice.current
         // Set once at launch, so the content's identity never changes with it.
-        if GettingStartedTour.isConfigured, GettingStartedStep.steps(for: device).contains(step) {
-            let tip = GettingStartedTip(step: step, round: round, device: device)
+        if GettingStartedTour.isConfigured {
+            let tip = GettingStartedTip(step: step, round: round, screen: screen)
+            // Beside a side column the steps are a card (`GettingStartedSideCard`): the control was still there for a moment
+            // when iPhone Duo opened, and its popover stayed, pointing at nothing.
+            let isOnScreen = !screen.barsStandOnSide && GettingStartedStep.steps(for: screen).contains(step)
             content
-                .popoverTip(tip.shown(inThisLaunch: GettingStartedTour.showsInThisLaunch), arrowEdge: arrowEdge) { action in
-                    GettingStartedTour.perform(action.id, at: step, on: device)
+                .popoverTip(isOnScreen ? tip.shown(inThisLaunch: GettingStartedTour.showsInThisLaunch) : nil, arrowEdge: arrowEdge) { action in
+                    GettingStartedTour.perform(action.id, at: step, on: screen)
                 }
-                .task(id: tip.id) {
-                    for await status in tip.statusUpdates {
-                        if case .invalidated(let reason) = status, reason == .tipClosed { GettingStartedTour.finish() }
-                    }
-                }
+                .endsGettingStartedTourWhenClosed(tip)
         } else {
             content
         }
@@ -176,14 +188,21 @@ private struct GettingStartedTipAnchor: ViewModifier {
 }
 
 private struct GettingStartedTourStart: ViewModifier {
+    /// What the start waits for and is asked again with: the welcome tour's end, and the screen.
+    private struct Start: Hashable {
+        let welcomeTourShown: Bool
+        let screen: GettingStartedScreen
+    }
+
     @AppStorage(WelcomeTourPreference.shownKey) private var welcomeTourShown = false
+    @Environment(\.gettingStartedScreen) private var screen
 
     func body(content: Content) -> some View {
-        content.task(id: welcomeTourShown) {
+        content.task(id: Start(welcomeTourShown: welcomeTourShown, screen: screen)) {
             guard welcomeTourShown, GettingStartedTour.isConfigured else { return }
             try? await LiveApplicationClock().sleep(for: GettingStartedTour.startDelay) // cancelled when the control leaves the screen: checked below
             guard !Task.isCancelled else { return }
-            GettingStartedTour.startIfNeverShown(on: SettingsDevice.current)
+            GettingStartedTour.startIfNeverShown(on: screen)
         }
     }
 }

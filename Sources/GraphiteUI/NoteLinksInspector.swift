@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.17
- * Date: 23/12/2026
+ * Version: 0.18
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -25,10 +25,22 @@ struct NoteLinksInspectorColumn<Panels: View>: ViewModifier {
     @State private var wasShown = false
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        // No branch here: with one around the inspector a hidden sidebar did not come back (MacWindowToolbarAndSidebarTests).
+        besideInspector(content)
+        #else
+        // Which device this is never changes, so neither does the branch.
+        if SettingsDevice.current == .phone {
+            content.modifier(PhoneLinksPanel(isPresented: isPresented) { if let note = note() { panels(note, true) } })
+        } else {
+            besideInspector(content)
+        }
+        #endif
+    }
+
+    private func besideInspector(_ content: Content) -> some View {
         content
-            .inspector(isPresented: Binding(get: { showsInspector && note() != nil }, set: { isPresented in
-                showsInspector = GraphiteRootView.inspectorRequest(afterPresentation: isPresented, showsNote: note() != nil, current: showsInspector)
-            })) {
+            .inspector(isPresented: isPresented) {
                 Group {
                     if let note = note(), showsInspector || wasShown {
                         panels(note, showsInspector)
@@ -37,6 +49,12 @@ struct NoteLinksInspectorColumn<Panels: View>: ViewModifier {
                 .inspectorColumnWidth(min: 240, ideal: 280)
             }
             .onChange(of: showsInspector, initial: true) { if showsInspector { wasShown = true } }
+    }
+
+    private var isPresented: Binding<Bool> {
+        Binding(get: { showsInspector && note() != nil }, set: { isPresented in
+            showsInspector = GraphiteRootView.inspectorRequest(afterPresentation: isPresented, showsNote: note() != nil, current: showsInspector)
+        })
     }
 }
 
@@ -63,9 +81,8 @@ struct NoteLinksInspector: View {
     @Environment(\.accent) private var accent
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.closesLinksPanelBesideNote) private var closesPanelBesideNote
     @State private var outline: [OutlineHeading] = []
-    /// The Outline's folded headings, for the note shown: folding is a way of looking, kept in memory as in Obsidian.
-    @State private var collapsedOutlineHeadings: Set<OutlineHeadingKey> = []
     /// The note whose outline, links, tags and footnotes are read: until they are, the panels say nothing rather than
     /// "No headings", which showed for a moment at every note opened.
     @State private var notePartsReadPath: VaultPath?
@@ -145,14 +162,26 @@ struct NoteLinksInspector: View {
 
     private var availablePanels: [InspectorPanel] { InspectorPanel.allCases.filter { panel in workspace.preferences.isEnabled(panel.plugin) } }
 
+    /// The folded headings of the note shown.
+    private var foldedOutlineHeadings: Binding<Set<OutlineHeadingKey>> {
+        Binding(get: {
+            let folded = workspace.sidePanels.foldedOutline
+            return folded?.path == session.path ? folded?.headings ?? [] : []
+        }, set: { headings in workspace.sidePanels.foldedOutline = WindowSidePanels.FoldedOutline(path: session.path, headings: headings) })
+    }
+
     /// The iPhone's sheet: half height, labelled tabs, snippets drawn as text, and a jump that closes the sheet first.
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
     /// Runs a jump into the note, or to another one; on a phone the sheet closes first, so the jump is seen, not hidden
-    /// behind it.
+    /// behind it. The panel beside the note hides nothing and stays.
     private func jump(_ action: @escaping () -> Void) {
-        if isPhone { dismiss() }
+        if isPhone && closesPanelBesideNote == nil { dismiss() }
         action()
+    }
+
+    private func close() {
+        if let closesPanelBesideNote { closesPanelBesideNote() } else { dismiss() }
     }
 
     var body: some View {
@@ -161,7 +190,8 @@ struct NoteLinksInspector: View {
                 ContentUnavailableView("No Panels", systemImage: "sidebar.right",
                                        description: Text("Turn on Outline, Backlinks, Outgoing Links, or Tags View in \(SettingsDevice.corePluginsPath)."))
             } else if isPhone {
-                NoteLinksInspectorPhoneTabs(panels: availablePanels, selection: Bindable(workspace.sidePanels).inspectorPanel) { dismiss() }
+                NoteLinksInspectorPhoneTabs(panels: availablePanels, selection: Bindable(workspace.sidePanels).inspectorPanel, done: close,
+                                            isBesideNote: closesPanelBesideNote != nil)
                 panelBody
             } else if DocumentToolbarLayout.Toolbar.current == .mac {
                 // The sidebar's row of icons: seven segments ran past the inspector's edge (2026-12-12).
@@ -186,7 +216,7 @@ struct NoteLinksInspector: View {
                 panelBody
             }
         }
-        .modifier(NoteLinksInspectorPhoneDetents(isEnabled: isPhone))
+        .modifier(NoteLinksInspectorPhoneDetents(isEnabled: isPhone && closesPanelBesideNote == nil))
         .onAppear { selectAvailablePanel() }
         // Settings can turn off the shown panel's plugin while the sidebar stays open.
         .onChange(of: availablePanels) { selectAvailablePanel() }
@@ -206,7 +236,7 @@ struct NoteLinksInspector: View {
         // Another note's outline, links and mentions are not shown under this one while
         // its own are read.
         .onChange(of: session.path) {
-            outline = []; outgoing = []; tags = []; footnotes = []; collapsedOutlineHeadings = []
+            outline = []; outgoing = []; tags = []; footnotes = []
             linkedMentions = []; linkingNoteCount = 0; unlinkedMentions = []; unlinkedMentionsAreCut = false
         }
     }
@@ -222,6 +252,10 @@ struct NoteLinksInspector: View {
                     #if os(macOS)
                     // No lines between rows, as the Mac's sidebars and Obsidian's outline: the inset list parted every heading.
                     .listRowSeparator(.hidden)
+                    #else
+                    // Beside the note the system gives the cards no margin on the note's side. The window's side keeps the
+                    // system's, which clears the bars at the edge of an iPhone Duo: a margin of the app's put rows under them.
+                    .listSectionMargins(.leading, closesPanelBesideNote == nil ? nil : 12)
                     #endif
             }
         }
@@ -273,7 +307,7 @@ struct NoteLinksInspector: View {
         VStack(alignment: .leading, spacing: 4) {
             Button { jump { Task { await workspace.open(group.path) } } } label: {
                 HStack {
-                    Text(workspace.preferences.displayName(for: group.path)).lineLimit(1).interfaceFont(.body)
+                    Text(workspace.preferences.displayName(for: group.path)).interfaceFont(.body).lineLimitForTextSize(1).multilineTextAlignment(.leading)
                     Spacer(minLength: 4)
                     if group.matches.count > 1 {
                         Text(group.matches.count.formatted()).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
@@ -288,7 +322,7 @@ struct NoteLinksInspector: View {
                     Button { jump { Task { await workspace.open(group.path, at: match) } } } label: {
                         // Read as text on every platform, as the sidebar's search results (2026-12-12).
                         Text(match.readableExcerpt().highlightedExcerpt(accent: accent))
-                            .interfaceFont(.caption).foregroundStyle(Color.secondary).lineLimit(4)
+                            .interfaceFont(.caption).foregroundStyle(Color.secondary).lineLimitForTextSize(4)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .matchingLineBackground()
@@ -334,7 +368,7 @@ struct NoteLinksInspector: View {
     @ViewBuilder private var panelContent: some View {
         switch selectedPanel {
         case .outline:
-            NoteOutlineSection(outline: outline, notePartsAreRead: notePartsAreRead, collapsed: $collapsedOutlineHeadings,
+            NoteOutlineSection(outline: outline, notePartsAreRead: notePartsAreRead, collapsed: foldedOutlineHeadings,
                                jumpToHeading: { heading in
                                    jump { workspace.headingScrollRequest = HeadingScrollRequest(anchor: heading.anchor, occurrence: heading.occurrence) }
                                }, headingMenu: { heading in headingBookmarkButton(heading) })

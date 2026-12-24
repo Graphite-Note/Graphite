@@ -6,8 +6,8 @@
  *              getting-started tour on each device.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -78,40 +78,77 @@ final class ControlExplanationTests: XCTestCase {
 
     // MARK: The tour's steps
 
+    private let phone = GettingStartedScreen(device: .phone, isCompactWidth: true)
+    private let pad = GettingStartedScreen(device: .pad, isCompactWidth: false)
+    private let mac = GettingStartedScreen(device: .mac, isCompactWidth: false)
+    private let duoClosed = GettingStartedScreen(device: .phone, isCompactWidth: true, barsStandOnSide: true)
+    private let duoOpen = GettingStartedScreen(device: .phone, isCompactWidth: false, barsStandOnSide: true)
+    private let duoOpenUpright = GettingStartedScreen(device: .phone, isCompactWidth: false)
+    private var allScreens: [GettingStartedScreen] { [phone, pad, mac, duoClosed, duoOpen, duoOpenUpright] }
+
     func testThePhoneTourNamesTheThreeViewsThenFindAndNewNoteAndEndsWithHoldingAButton() {
-        XCTAssertEqual(GettingStartedStep.steps(for: .phone), [.reading, .livePreview, .source, .findNote, .newNote, .holdForHelp])
-        XCTAssertEqual(GettingStartedStep.steps(for: .pad), [.reading, .livePreview, .source, .holdForHelp])
-        XCTAssertEqual(GettingStartedStep.steps(for: .mac), GettingStartedStep.steps(for: .pad))
+        XCTAssertEqual(GettingStartedStep.steps(for: phone), [.reading, .livePreview, .source, .findNote, .newNote, .holdForHelp])
+        XCTAssertEqual(GettingStartedStep.steps(for: pad), [.reading, .livePreview, .source, .holdForHelp])
+        XCTAssertEqual(GettingStartedStep.steps(for: mac), GettingStartedStep.steps(for: pad))
+        XCTAssertEqual(GettingStartedStep.steps(for: GettingStartedScreen(device: .pad, isCompactWidth: true)), GettingStartedStep.steps(for: pad),
+                       "An iPad's narrow window has no phone bar.")
     }
 
-    func testNextGoesThroughTheDevicesStepsInOrderAndEndsAfterTheLast() {
-        for device in [SettingsDevice.phone, .pad, .mac] {
-            let steps = GettingStartedStep.steps(for: device)
-            var number = steps[0].number
+    /// Open, iPhone Duo has no Find Note and no New Note at the bottom: the tour waited for them and never ended.
+    func testTheTourOfAFoldingPhoneNamesOnlyWhatTheDisplayInUseShows() {
+        XCTAssertEqual(GettingStartedStep.steps(for: duoClosed), [.reading, .livePreview, .source, .findNote, .newNote])
+        XCTAssertEqual(GettingStartedStep.steps(for: duoOpen), [.reading, .livePreview, .source])
+        XCTAssertEqual(GettingStartedStep.steps(for: duoOpenUpright), GettingStartedStep.steps(for: pad))
+    }
+
+    func testAFoldingPhoneOpenedDuringTheTourGoesOnToAStepItHasOrEndsTheTour() {
+        let findNote = GettingStartedStep.findNote.number
+        XCTAssertEqual(GettingStartedStep.resolvedNumber(findNote, on: duoClosed), findNote)
+        XCTAssertEqual(GettingStartedStep.resolvedNumber(findNote, on: duoOpen), GettingStartedStep.finished)
+        XCTAssertEqual(GettingStartedStep.resolvedNumber(findNote, on: duoOpenUpright), GettingStartedStep.holdForHelp.number)
+        XCTAssertEqual(GettingStartedStep.resolvedNumber(GettingStartedStep.source.number, on: duoOpen), GettingStartedStep.source.number)
+    }
+
+    /// Beside the column of buttons the three views are one button, which has the symbol of the view in use.
+    func testBesideASideColumnTheViewsStepsNameTheMenuAndShowTheButtonsSymbol() {
+        for step in [GettingStartedStep.reading, .livePreview, .source] {
+            XCTAssertTrue(step.message(on: duoClosed).contains("Choose \(step.title)"), "\(step)")
+            XCTAssertEqual(step.systemImage(on: duoClosed, shownView: .livePreview), "long.text.page.and.pencil", "\(step)")
+            XCTAssertNotEqual(step.message(on: phone), step.message(on: duoClosed), "\(step)")
+        }
+        XCTAssertEqual(GettingStartedStep.reading.systemImage(on: phone, shownView: .livePreview), "book", "The arrow is at the book itself.")
+        XCTAssertEqual(GettingStartedStep.findNote.systemImage(on: duoClosed, shownView: .livePreview), "magnifyingglass")
+    }
+
+    func testNextGoesThroughTheScreensStepsInOrderAndEndsAfterTheLast() {
+        for screen in allScreens {
+            let steps = GettingStartedStep.steps(for: screen)
+            XCTAssertEqual(steps.first, GettingStartedStep.first, "\(screen)")
+            var number = GettingStartedStep.first.number
             var visited: [GettingStartedStep] = []
             while let step = GettingStartedStep.step(numbered: number) {
                 visited.append(step)
-                number = step.nextNumber(on: device)
+                number = step.nextNumber(on: screen)
             }
-            XCTAssertEqual(visited, steps, "\(device)")
+            XCTAssertEqual(visited, steps, "\(screen)")
             XCTAssertEqual(number, GettingStartedStep.finished)
-            XCTAssertTrue(steps.last?.isLast(on: device) == true)
+            XCTAssertTrue(steps.last?.isLast(on: screen) == true)
         }
     }
 
-    func testAStepKeptFromBeforeThatThisDeviceHasNotGoesOnToItsNextStep() {
-        XCTAssertEqual(GettingStartedStep.resolvedNumber(GettingStartedStep.findNote.number, on: .pad), GettingStartedStep.holdForHelp.number)
-        XCTAssertEqual(GettingStartedStep.resolvedNumber(GettingStartedStep.source.number, on: .pad), GettingStartedStep.source.number)
-        XCTAssertEqual(GettingStartedStep.resolvedNumber(GettingStartedStep.notStarted, on: .phone), GettingStartedStep.notStarted)
-        XCTAssertEqual(GettingStartedStep.resolvedNumber(GettingStartedStep.finished, on: .mac), GettingStartedStep.finished)
-        XCTAssertEqual(GettingStartedStep.resolvedNumber(57, on: .phone), GettingStartedStep.finished)
+    func testAStepKeptFromBeforeThatThisScreenHasNotGoesOnToItsNextStep() {
+        XCTAssertEqual(GettingStartedStep.resolvedNumber(GettingStartedStep.findNote.number, on: pad), GettingStartedStep.holdForHelp.number)
+        XCTAssertEqual(GettingStartedStep.resolvedNumber(GettingStartedStep.source.number, on: pad), GettingStartedStep.source.number)
+        XCTAssertEqual(GettingStartedStep.resolvedNumber(GettingStartedStep.notStarted, on: phone), GettingStartedStep.notStarted)
+        XCTAssertEqual(GettingStartedStep.resolvedNumber(GettingStartedStep.finished, on: mac), GettingStartedStep.finished)
+        XCTAssertEqual(GettingStartedStep.resolvedNumber(57, on: phone), GettingStartedStep.finished)
     }
 
     func testSkipTourAndDoneEndTheTourFromAnyStep() {
-        for device in [SettingsDevice.phone, .pad, .mac] {
-            for step in GettingStartedStep.steps(for: device) {
-                XCTAssertEqual(step.numberAfter(GettingStartedStep.skipAction, on: device), GettingStartedStep.finished, "\(step) on \(device)")
-                XCTAssertEqual(step.numberAfter(GettingStartedStep.nextAction, on: device), step.nextNumber(on: device))
+        for screen in allScreens {
+            for step in GettingStartedStep.steps(for: screen) {
+                XCTAssertEqual(step.numberAfter(GettingStartedStep.skipAction, on: screen), GettingStartedStep.finished, "\(step) on \(screen)")
+                XCTAssertEqual(step.numberAfter(GettingStartedStep.nextAction, on: screen), step.nextNumber(on: screen))
             }
         }
     }
@@ -122,12 +159,12 @@ final class ControlExplanationTests: XCTestCase {
     }
 
     func testTheMacSaysClickAndRestThePointerWhereTheTouchScreensSayTapAndHold() {
-        XCTAssertTrue(GettingStartedStep.reading.message(on: .mac).hasPrefix("Click the book"))
-        XCTAssertTrue(GettingStartedStep.reading.message(on: .phone).hasPrefix("Tap the book"))
-        XCTAssertTrue(GettingStartedStep.holdForHelp.message(on: .mac).contains("pointer"))
-        XCTAssertTrue(GettingStartedStep.holdForHelp.message(on: .pad).hasPrefix("Hold any button"))
-        XCTAssertEqual(GettingStartedStep.holdForHelp.systemImage(on: .mac), "cursorarrow", "The Mac's step speaks of the pointer and draws one.")
-        XCTAssertEqual(GettingStartedStep.holdForHelp.systemImage(on: .pad), "hand.point.up.left")
+        XCTAssertTrue(GettingStartedStep.reading.message(on: mac).hasPrefix("Click the book"))
+        XCTAssertTrue(GettingStartedStep.reading.message(on: phone).hasPrefix("Tap the book"))
+        XCTAssertTrue(GettingStartedStep.holdForHelp.message(on: mac).contains("pointer"))
+        XCTAssertTrue(GettingStartedStep.holdForHelp.message(on: pad).hasPrefix("Hold any button"))
+        XCTAssertEqual(GettingStartedStep.holdForHelp.systemImage(on: mac), "cursorarrow", "The Mac's step speaks of the pointer and draws one.")
+        XCTAssertEqual(GettingStartedStep.holdForHelp.systemImage(on: pad), "hand.point.up.left")
     }
 
     /// The first launch after an update opens What's New over the note: the tour's popover showed on top of it.
@@ -144,11 +181,11 @@ final class ControlExplanationTests: XCTestCase {
 
     /// A tour left at a step showed that step's popover in the launch after an update too, and What's New could not open.
     func testATourLeftAtAStepShowsNoPopoverInTheLaunchThatBelongsToWhatsNew() {
-        for device in [SettingsDevice.phone, .pad, .mac] {
-            for step in GettingStartedStep.steps(for: device) {
-                let tip = GettingStartedTip(step: step, round: 0, device: device)
-                XCTAssertNil(tip.shown(inThisLaunch: false), "\(step) on \(device)")
-                XCTAssertEqual(tip.shown(inThisLaunch: true)?.id, tip.id, "\(step) on \(device)")
+        for screen in allScreens {
+            for step in GettingStartedStep.steps(for: screen) {
+                let tip = GettingStartedTip(step: step, round: 0, screen: screen)
+                XCTAssertNil(tip.shown(inThisLaunch: false), "\(step) on \(screen)")
+                XCTAssertEqual(tip.shown(inThisLaunch: true)?.id, tip.id, "\(step) on \(screen)")
             }
         }
     }

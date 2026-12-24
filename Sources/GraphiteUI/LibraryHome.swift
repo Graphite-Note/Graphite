@@ -73,6 +73,11 @@ struct LibraryModeSidebarVisibility: ViewModifier {
                 // (logged on iPhone Duo as it is unfolded, 2026-12-24), so it is asked again after that update.
                 DispatchQueue.main.async { columnVisibility = .detailOnly }
             }
+            // In a window as narrow as a phone the system writes that every column shows, and writes it again once the window
+            // is wide, after the answer above: iPhone Duo opened with the sidebar beside its library.
+            .onChange(of: columnVisibility) { _, shownColumns in
+                if isCompactWidth, presentation == .library, shownColumns != .detailOnly { columnVisibility = .detailOnly }
+            }
     }
 
     /// Where the sidebar's files are, counting the update in which the switch to Library is made and the column is about to

@@ -6,8 +6,8 @@
  *              sections of a document's More menu, and the window's More menu for a document without one.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -15,13 +15,24 @@ import SwiftUI
 /// The workspace's own commands, which a regular-width window keeps in the More menu rather
 /// than in the toolbar, so the toolbar holds the document's controls and the title has room:
 /// finding a file, the command palette, and Focus. A compact width has the first two in its
-/// bottom bar; all three are in the menu bar with their keyboard shortcuts. They always act on the same window, so any two
-/// values are equal and views that read them do not update needlessly.
+/// bottom bar; all three are in the menu bar with their keyboard shortcuts. They always act on the same window, so two
+/// values with the same commands are equal and views that read them do not update needlessly.
 struct WorkspaceMoreMenuActions: Equatable {
     let showQuickSwitcher: () -> Void
     let showCommandPalette: () -> Void
     let toggleFocusMode: () -> Void
-    static func == (leftActions: WorkspaceMoreMenuActions, rightActions: WorkspaceMoreMenuActions) -> Bool { true }
+    /// The tabs' commands while no row of tabs has them; nil elsewhere.
+    var tabs: WorkspaceTabCommands?
+    static func == (leftActions: WorkspaceMoreMenuActions, rightActions: WorkspaceMoreMenuActions) -> Bool {
+        (leftActions.tabs == nil) == (rightActions.tabs == nil)
+    }
+}
+
+/// The buttons of a row of tabs, for a window that shows no such row (`TabBarVisibility`).
+struct WorkspaceTabCommands {
+    let openNewTab: () -> Void
+    let splitRight: () -> Void
+    let showAllTabs: () -> Void
 }
 
 extension EnvironmentValues {
@@ -37,6 +48,13 @@ struct WorkspaceMoreMenuItems: View {
 
     var body: some View {
         if let actions {
+            if let tabs = actions.tabs {
+                Section {
+                    Button("New Tab", menuSymbol: "plus") { tabs.openNewTab() }
+                    Button("Split Right", menuSymbol: "rectangle.split.2x1") { tabs.splitRight() }
+                    Button("Show All Tabs", menuSymbol: "square.on.square") { tabs.showAllTabs() }
+                }
+            }
             Section {
                 Button("Quick Switcher…", menuSymbol: "magnifyingglass") { actions.showQuickSwitcher() }
                 Button("Command Palette…", menuSymbol: "command") { actions.showCommandPalette() }

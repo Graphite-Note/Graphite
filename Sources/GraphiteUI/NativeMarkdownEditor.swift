@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.101
- * Date: 23/12/2026
+ * Version: 0.103
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -87,6 +87,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         textView.backgroundColor = .clear
         textView.alwaysBounceVertical = true
         textView.bottomEdgeEffect.style = MarkdownTextView.bottomEdgeStyle(on: SettingsDevice.current)
+        textView.contentInsetAdjustmentBehavior = MarkdownTextView.insetAdjustment(on: SettingsDevice.current)
         textView.keyboardDismissMode = .interactive
         textView.smartQuotesType = .no
         textView.smartDashesType = .no
@@ -965,6 +966,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     return self.session.blockViews.tableCellCommandTarget
                 }, run: run)
                 bar.undoAvailability = self?.session.undoAvailability
+                bar.noteBarsStandOnSide = { [weak textView] in textView?.traitCollection.standsBarsOnSide ?? false }
                 return bar
             }
             if textView.isFirstResponder { textView.reloadInputViews() }

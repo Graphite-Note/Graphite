@@ -45,8 +45,10 @@ struct TabOverview: View {
         GeometryReader { proxy in
             let cardAspectRatio = Self.cardAspectRatio(documentArea: model.thumbnails.aspectRatio(ofGroup: layout.focusedGroupID),
                                                        overview: proxy.size)
+            let divisions = DisplayFolds.activeDivisions(in: proxy)
+            let columnsBesideFold = Self.columnsBesideFold(in: divisions, widthPoints: proxy.size.width, isCompactWidth: isCompactWidth)
             ScrollViewReader { scrollProxy in
-                ScrollView { cardGrid(sections: sections, layout: layout, aspectRatio: cardAspectRatio) }
+                ScrollView { cardGrid(sections: sections, layout: layout, aspectRatio: cardAspectRatio, columnsBesideFold: columnsBesideFold) }
                     #if canImport(UIKit)
                     .scrollDismissesKeyboard(.immediately)
                     #endif
@@ -54,7 +56,11 @@ struct TabOverview: View {
             }
             #if canImport(UIKit)
             // The cards scroll on under the bar, which lets them show through its glass.
-            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar(tabCount: layout.allTabs.count) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottomBar(tabCount: layout.allTabs.count)
+                    .modifier(WholeSideOfFold(region: DisplayFoldLayout.largestUndividedRegion(of: CGRect(origin: .zero, size: proxy.size),
+                                                                                              divisions: divisions), widthPoints: proxy.size.width))
+            }
             #endif
         }
         #if os(macOS)
@@ -69,15 +75,17 @@ struct TabOverview: View {
         #else
         .background { PaletteKeyboardReturn { [model] in model.isPresented } }
         #endif
-        .onAppear {
-            #if canImport(UIKit)
-            // Keys typed now go to the overview's search, not to a note behind it.
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            #else
-            isSearchFieldFocused = true
-            #endif
-        }
+        .onAppear { takeTheKeyboard() }
         .accessibilityAddTraits(.isModal)
+    }
+
+    /// Keys typed now go to the overview's search, not to a note behind it.
+    private func takeTheKeyboard() {
+        #if canImport(UIKit)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #else
+        isSearchFieldFocused = true
+        #endif
     }
 
     // The grid's measures, which a card's place follows.
@@ -96,7 +104,15 @@ struct TabOverview: View {
         return min(max(shape, 0.62), 1.6)
     }
 
-    private func cardGrid(sections: [TabOverviewSection], layout: TabLayout, aspectRatio: CGFloat) -> some View {
+    /// The cards' columns on either side of a display's fold, nil when no fold runs down the overview.
+    static func columnsBesideFold(in divisions: [CGRect], widthPoints: CGFloat, isCompactWidth: Bool) -> [FoldedGridColumn]? {
+        DisplayFoldLayout.gridColumns(besidesFoldIn: divisions, viewWidthPoints: widthPoints,
+                                      paddingPoints: horizontalPaddingPoints(isCompactWidth: isCompactWidth),
+                                      columnWidthPoints: minimumCardWidthPoints(isCompactWidth: isCompactWidth)...maximumCardWidthPoints,
+                                      spacingPoints: cardSpacingPoints)
+    }
+
+    private func cardGrid(sections: [TabOverviewSection], layout: TabLayout, aspectRatio: CGFloat, columnsBesideFold: [FoldedGridColumn]?) -> some View {
         VStack(alignment: .leading, spacing: Self.sectionSpacingPoints) {
             ForEach(sections) { section in
                 VStack(alignment: .leading, spacing: 12) {
@@ -106,7 +122,7 @@ struct TabOverview: View {
                             .fontWeight(.semibold)
                             .padding(.leading, 4)
                     }
-                    LazyVGrid(columns: [cardColumn], alignment: .leading, spacing: Self.rowSpacingPoints) {
+                    LazyVGrid(columns: columnsBesideFold.map(GridItem.columns) ?? [cardColumn], alignment: .leading, spacing: Self.rowSpacingPoints) {
                         ForEach(section.tabs) { tab in
                             card(for: tab, in: section, isActive: tab.id == layout.activeTab.id, aspectRatio: aspectRatio).id(tab.id)
                                 .transition(GraphiteMotion.isReduced ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))

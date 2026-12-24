@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.12
- * Date: 22/12/2026
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -119,11 +119,13 @@ final class LibraryModel {
     /// The house button, as a tab bar's tab: from a document it brings the library back at
     /// the folder it was showing; on the library it goes up to the vault's root.
     func showHome() async {
-        guard isShownAsHome else {
-            isShownAsHome = true
-            return
-        }
+        guard isShownAsHome else { return comeBackHome() }
         await show(.root)
+    }
+
+    /// The library in front at the folder it was showing.
+    func comeBackHome() {
+        if !isShownAsHome { isShownAsHome = true }
     }
 
     /// A document tab was chosen or a file opened: the library steps back.

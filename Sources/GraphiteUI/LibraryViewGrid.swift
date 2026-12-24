@@ -5,8 +5,8 @@
  * Description: The tiles of the library's folder: a collection view on the iPad and the iPhone, SwiftUI's lazy grid on the Mac.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -15,26 +15,19 @@ import GraphiteCore
 extension LibraryView {
     /// The folder's tiles, in as many columns as fit.
     var grid: some View {
-        let minimumColumnWidth = tileWidth
-        return tiles
-        // Each folder scrolls from its top, whatever the folder before it was scrolled to.
-        .id(library.folder)
-        .onGeometryChange(for: Int?.self) { geometry in
-            guard DisplayFoldLayout.hasFoldDownTheMiddle(DisplayFolds.activeDivisions(in: geometry), widthPoints: geometry.size.width)
-            else { return nil }
-            return DisplayFoldLayout.columnCount(availableWidthPoints: geometry.size.width - 2 * Self.gridPaddingPoints,
-                                                 minimumColumnWidthPoints: minimumColumnWidth, spacingPoints: Self.columnSpacingPoints,
-                                                 isDividedByFold: true)
-        } action: { columnCount in columnCountOverFold = columnCount }
-        .modifier(LibraryDropRing(isTargeted: isDropTargeted))
+        tiles
+            // Each folder scrolls from its top, whatever the folder before it was scrolled to.
+            .id(library.folder)
+            .modifier(LibraryDropRing(isTargeted: isDropTargeted))
     }
 
     #if os(iOS)
     /// A collection view, whose cells are reused as the folder scrolls (`LibraryGridController`).
     private var tiles: some View {
-        LibraryCollectionGrid(inputs: LibraryGridInputs(
+        let minimumColumnWidth = tileWidth
+        return LibraryCollectionGrid(inputs: LibraryGridInputs(
             library: library, entries: entries, items: library.items, sortOrder: vault.sortOrder, selection: selection, minimumTileWidth: tileWidth,
-            artworkHeight: LibraryTileSize.artworkHeight(textScale: textScale), columnCountOverFold: columnCountOverFold,
+            artworkHeight: LibraryTileSize.artworkHeight(textScale: textScale), columnsBesideFold: columnsBesideFold,
             actions: LibraryGridActions(open: { entry in open(entry) }, toggleChoice: { entry in choose(entry, with: .toggle) },
                                         customizeFolder: { entry, tileFrame in
                                             customizedFolder = LibraryCustomizedFolder(path: entry.path, tileFrame: tileFrame)
@@ -48,6 +41,10 @@ extension LibraryView {
             }
             // Under the home indicator and, on a phone held sideways, beside the display's cutout, as a scroll view lies.
             .ignoresSafeArea(.container, edges: [.bottom, .horizontal])
+            .onGeometryChange(for: [FoldedGridColumn]?.self) { geometry in
+                LibraryGridColumns.besideFold(in: DisplayFolds.activeDivisions(in: geometry), gridWidth: geometry.size.width,
+                                              minimumTileWidth: minimumColumnWidth)
+            } action: { columns in columnsBesideFold = columns }
     }
     #else
     private var tiles: some View {
@@ -67,13 +64,10 @@ extension LibraryView {
         .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
     }
 
-    /// As many columns as tiles fit; over a fold an even number, so the fold falls between
-    /// two columns rather than through a row of tiles.
+    /// As many columns as tiles fit.
     private var gridColumns: [GridItem] {
-        let column = GridItem(columnCountOverFold == nil ? .adaptive(minimum: tileWidth, maximum: tileWidth * LibraryGridColumns.maximumWidthShare)
-                                                         : .flexible(minimum: tileWidth, maximum: tileWidth * LibraryGridColumns.maximumWidthShare),
-                              spacing: Self.columnSpacingPoints, alignment: .top)
-        return Array(repeating: column, count: columnCountOverFold ?? 1)
+        [GridItem(.adaptive(minimum: tileWidth, maximum: tileWidth * LibraryGridColumns.maximumWidthShare), spacing: Self.columnSpacingPoints,
+                  alignment: .top)]
     }
 
     private func tile(for entry: VaultEntry) -> some View {

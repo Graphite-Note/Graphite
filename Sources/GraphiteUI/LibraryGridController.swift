@@ -6,8 +6,8 @@
  *              and choosing tiles, telling the library which tiles are on screen, and bringing a tile into view.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -89,7 +89,7 @@ final class LibraryGridController: NSObject {
         newInputs.library.drawNotePages(for: LibraryNotePageAppearance(pixelHeight: Int((sizing.artworkHeight * sizing.displayScale).rounded()),
                                                                        accentColor: newAccentColor, isRightToLeft: newInputs.isRightToLeft))
         layout.minimumTileWidth = newInputs.minimumTileWidth
-        layout.columnCountOverFold = newInputs.columnCountOverFold
+        layout.columnsBesideFold = newInputs.columnsBesideFold
         layout.isRightToLeft = newInputs.isRightToLeft
         list(newInputs.items, after: previousInputs?.items)
         updateShownCells()

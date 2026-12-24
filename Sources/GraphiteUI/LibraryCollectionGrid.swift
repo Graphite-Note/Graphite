@@ -6,8 +6,8 @@
  *              hands it, and its collection view. The Mac's grid stays SwiftUI's own (`LibraryTile`).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -26,8 +26,8 @@ struct LibraryGridInputs {
     /// The least width of a column, at the text size.
     let minimumTileWidth: CGFloat
     let artworkHeight: CGFloat
-    /// How many columns the grid has over a display's fold, nil when none runs down it.
-    let columnCountOverFold: Int?
+    /// The grid's columns on either side of a display's fold, nil when none runs down it.
+    let columnsBesideFold: [FoldedGridColumn]?
     /// Whether the first tile of a row is at its right, as in a language written from right to left.
     var isRightToLeft = false
     let actions: LibraryGridActions

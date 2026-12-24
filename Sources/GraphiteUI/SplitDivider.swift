@@ -6,8 +6,8 @@
  *              when it lets go, double-tapped to even them, adjusted by VoiceOver, and held still on a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -46,6 +46,8 @@ struct SplitDivider: View {
         ZStack {
             Rectangle().fill(.separator)
                 .frame(width: isSideBySide ? 1 : nil, height: isSideBySide ? nil : 1)
+                // To the screen's edge on a phone, as the notes beside it run there.
+                .ignoresSafeArea(.container, edges: isSideBySide && PencilToolbarStyle.isPhone ? .bottom : [])
             #if !os(macOS)
             Capsule().fill(.tertiary)
                 .frame(width: isSideBySide ? Self.handleThickness : Self.handleLength, height: isSideBySide ? Self.handleLength : Self.handleThickness)

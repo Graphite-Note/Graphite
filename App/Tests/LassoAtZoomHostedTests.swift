@@ -6,8 +6,8 @@
  *              zoomed far in over part of the page, each taken by loops through the lasso's recognizer.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -59,7 +59,8 @@ final class LassoAtZoomHostedTests: XCTestCase {
         let overlay = try XCTUnwrap(canvas.overlayView)
         pdfView.autoScales = false
         let fittedZoom = pdfView.scaleFactorForSizeToFit
-        let deepZoom = min(8, pdfView.maxScaleFactor)
+        // A word 60 points long and the loop around it fit across the screen, also an iPhone's.
+        let deepZoom = min(8, pdfView.maxScaleFactor, (pdfView.bounds.width - 40) / 70)
         let pageSize = page.bounds(for: .cropBox).size
 
         // One word at each zoom, each at its own place on the page, in the page's points from its top-left corner.
@@ -82,7 +83,8 @@ final class LassoAtZoomHostedTests: XCTestCase {
             let intended = InkLasso.bounds(of: written)
             XCTAssertEqual(placed.midX, intended.midX, accuracy: 3, "The word written at zoom \(zoom) is where it was written, across")
             XCTAssertEqual(placed.midY, intended.midY, accuracy: 3, "and down")
-            XCTAssertEqual(placed.width, intended.width, accuracy: 4, "and as long")
+            // PencilKit rounds a stroke's ends off by a few points of the screen, which are more of a page shown small.
+            XCTAssertEqual(placed.width, intended.width, accuracy: max(4, 9 / zoom), "and as long")
         }
         XCTAssertEqual(canvas.drawing.strokes.count, words.count)
 
@@ -310,6 +312,7 @@ final class LassoAtZoomHostedTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "LassoAtZoom", for: self)
         let location = try vault.writeFile("Lasso at zoom.pdf", data: PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank)))
         let session = try await PDFSession.open(location)
+        session.isWriting = true // An iPhone opens a PDF for reading, where its pages take no tool.
         let controller = UIHostingController(rootView: AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

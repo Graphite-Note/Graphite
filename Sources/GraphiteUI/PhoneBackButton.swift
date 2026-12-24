@@ -7,8 +7,8 @@
  *              the vault's root, and its long press offers Show in File List, the note's place in the list.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 07/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -87,6 +87,7 @@ struct PhoneBackButton: View {
     /// The width of the window's document column, which decides whether the name fits beside the bar's other items.
     var columnWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.sideBarsEdge) private var sideBarsEdge
 
     /// The side of each button's touch area.
     static let side: CGFloat = 44
@@ -132,7 +133,11 @@ struct PhoneBackButton: View {
     }
 
     @ViewBuilder private var label: some View {
-        if Self.showsName(columnWidth: columnWidth, isAccessibilityTextSize: dynamicTypeSize.isAccessibilitySize) {
+        if sideBarsEdge != nil {
+            // A title and a symbol, the one kind of label the system stands in its side column; Back drawn as a view of its
+            // own kept a row above the note for itself.
+            Label("Back", systemImage: "chevron.backward").labelStyle(.iconOnly)
+        } else if Self.showsName(columnWidth: columnWidth, isAccessibilityTextSize: dynamicTypeSize.isAccessibilitySize) {
             HStack(spacing: 3) {
                 Image(systemName: "chevron.backward").fontWeight(.semibold)
                 Text(target.title(displayName: displayName))
@@ -207,8 +212,10 @@ struct PhoneBackNavigationBar: ViewModifier {
                             PhoneBackButton(target: target, menu: PhoneHistoryMenuContent(history: history, title: displayName),
                                             displayName: displayName, actions: actions, columnWidth: columnWidth)
                         }
+                        .keptInViewWhenNarrow()
                     }
                     ToolbarItem(placement: .topBarLeading) { PhoneHomeButton(actions: actions) }
+                        .keptInViewWhenNarrow()
                 }
             }
             .background {

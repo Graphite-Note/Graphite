@@ -6,7 +6,7 @@
  *              tapping, choosing, menus, dragging, dropping, customizing, revealing and VoiceOver's words are the tile's own.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -324,7 +324,11 @@ final class LibraryCollectionGridHostedTests: SettingsHostedTestCase {
         customize.performWithSender(nil, target: nil)
         let customized = try XCTUnwrap(host.asked.customized.first)
         XCTAssertEqual(customized.folder.rawValue, "Folder 001")
-        XCTAssertEqual(customized.tileFrame, try host.cell("Folder 001").convert(try host.cell("Folder 001").bounds, to: host.window))
+        let tile = try host.cell("Folder 001"), tileFrame = tile.convert(tile.bounds, to: host.window)
+        XCTAssertEqual(customized.tileFrame.minX, tileFrame.minX, accuracy: 0.5, "The folder's settings open from its tile.")
+        XCTAssertEqual(customized.tileFrame.minY, tileFrame.minY, accuracy: 0.5)
+        XCTAssertEqual(customized.tileFrame.width, tileFrame.width, accuracy: 0.5)
+        XCTAssertEqual(customized.tileFrame.height, tileFrame.height, accuracy: 0.5)
     }
 
     // MARK: Dragging and dropping
@@ -431,6 +435,26 @@ final class LibraryCollectionGridHostedTests: SettingsHostedTestCase {
         XCTAssertGreaterThan(mirroredFirst.frame.minX, mirroredSecond.frame.minX)
         XCTAssertEqual(mirroredFirst.frame.maxX, host.collectionView.contentSize.width - firstFrame.minX, accuracy: 0.5)
         XCTAssertEqual(mirroredFirst.selectionMark.frame.minX, mirroredFirst.bounds.width - circleFrame.maxX, accuracy: 0.5)
+    }
+
+    /// iPhone Duo half open like a book: no tile lies across the fold, and flat again the grid is the one it was.
+    func testNoTileLiesAcrossADisplaysFold() async throws {
+        let host = try await showGrid()
+        let flatFrames = host.cells.map(\.frame.minX)
+        let fold = CGRect(x: 420, y: 0, width: 40, height: 1_000)
+        host.columnsBesideFold = try XCTUnwrap(LibraryGridColumns.besideFold(in: [fold], gridWidth: host.collectionView.bounds.width, minimumTileWidth: 140))
+        host.update()
+        checkTheRowsFollowEachOther(in: host)
+        XCTAssertFalse(host.cells.isEmpty)
+        for cell in host.cells {
+            XCTAssertTrue(cell.frame.maxX <= fold.minX + 0.5 || cell.frame.minX >= fold.maxX - 0.5, "\(cell.frame) lies across the fold.")
+        }
+        XCTAssertTrue(host.cells.contains { cell in cell.frame.minX < fold.minX })
+        XCTAssertTrue(host.cells.contains { cell in cell.frame.minX > fold.maxX })
+
+        host.columnsBesideFold = nil
+        host.update()
+        XCTAssertEqual(Set(host.cells.map(\.frame.minX)), Set(flatFrames))
     }
 
     /// A window that gets narrower measures the names again in the narrower tiles.

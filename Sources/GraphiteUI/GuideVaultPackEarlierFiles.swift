@@ -43,6 +43,8 @@ extension GuideVaultPack {
                   sha256: "fe6a6094a68e891fb62a6600dd5daa066903cf5f3978ac89cfc2cc47f572031a"),
         AddOnFile(name: "1 Learn Graphite/Lesson 2 - Your first note.md", byteCount: 1923,
                   sha256: "b673a993fc69e6535a9075f8077e3f0f8c1ee53fbc5b2d18c6bc631635a81a31"),
+        AddOnFile(name: "1 Learn Graphite/Lesson 3 - Making text look good.md", byteCount: 1547,
+                  sha256: "76b4a73a60b0817d3cb717d4fffd6731e1a136953ed90f83061e4850d5c95f72"),
         AddOnFile(name: "1 Learn Graphite/Lesson 3 - Making text look good.md", byteCount: 3058,
                   sha256: "1fc8e354c88ba795c6a91c202ffd04265a0e87641604825c72edda0308787576"),
         AddOnFile(name: "1 Learn Graphite/Lesson 3 - Making text look good.md", byteCount: 3073,

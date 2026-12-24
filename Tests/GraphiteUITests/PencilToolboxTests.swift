@@ -5,8 +5,8 @@
  * Description: The Pencil bar's state, presets, undo steps and where the document controls go.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 16/11/2026
+ * Version: 0.13
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -522,14 +522,16 @@ final class PencilToolboxTests: XCTestCase {
 
     func testDocumentControlsGoToTheTabBarWhereItHasRoom() {
         let minimumWidth = DocumentToolbarLayout.minimumTabBarWidthForControls
-        XCTAssertTrue(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: 1_032), "iPad portrait")
-        XCTAssertTrue(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: 510), "Half of iPad portrait")
-        XCTAssertTrue(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: minimumWidth))
-        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: minimumWidth - 1))
-        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: 402), "Too narrow beside two tabs")
-        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: false, tabBarWidth: 1_032), "Focus hides the tab bar")
-        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: false, showsTabBar: true, tabBarWidth: 1_376), "The toolbar has room")
-        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: nil), "Not measured yet")
+        XCTAssertTrue(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: 1_032, on: .pad), "iPad portrait")
+        XCTAssertTrue(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: 510, on: .pad), "Half of iPad portrait")
+        XCTAssertTrue(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: minimumWidth, on: .pad))
+        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: minimumWidth - 1, on: .pad))
+        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: 402, on: .pad), "Too narrow beside two tabs")
+        XCTAssertTrue(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: 334, on: .phone),
+                      "Half of iPhone Duo open and upright: beside its one tab, not a third row")
+        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: false, tabBarWidth: 1_032, on: .pad), "Focus hides the tab bar")
+        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: false, showsTabBar: true, tabBarWidth: 1_376, on: .pad), "The toolbar has room")
+        XCTAssertFalse(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: nil, on: .pad), "Not measured yet")
     }
 
     /// The tool kinds and the stored state as main, without the laser pointer, reads them.

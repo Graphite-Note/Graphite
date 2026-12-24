@@ -23,21 +23,10 @@ public enum InlineMathRendering {
     return Metrics(width: bounds.width, ascent: bounds.ascent, descent: bounds.descent)
   }
 
-  /// The formula drawn in `color`, `ascent + descent` points tall.
-  @MainActor
-  public static func image(for latex: String, fontSize: CGFloat, color: Color, scale: CGFloat) -> CGImage? {
-    let renderer = ImageRenderer(
-      content: Math(latex)
-        .mathFont(font(size: fontSize))
-        .mathTypesettingStyle(.text)
-        .mathRenderingMode(.multicolor(base: color))
-        .foregroundStyle(color)
-        // The part of an `\href` too: what follows a click on this picture is the host's affair.
-        .tint(color)
-        .fixedSize()
-    )
-    renderer.scale = scale
-    return renderer.cgImage
+  /// The formula drawn in `color`, `ascent + descent` points tall: the part of an `\href` too, as what follows a click on
+  /// this picture is the host's affair. Drawn on the processor, not through SwiftUI's `ImageRenderer` (patch 62).
+  public static func image(for latex: String, fontSize: CGFloat, color: CGColor, scale: CGFloat) -> CGImage? {
+    Math.image(for: latex, font: font(size: fontSize), style: .text, color: color, scale: scale)
   }
 
   private static func font(size: CGFloat) -> Math.Font {

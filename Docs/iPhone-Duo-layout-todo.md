@@ -57,3 +57,150 @@ Request (2026-12-24): the welcome pages adapted to the Duo, one page seen at a t
 - [x] With no vault open, the inner display shows the welcome screen alone, not beside a sidebar that says to open a vault; the sidebar comes with the vault (`GraphiteRootView.sidebarPresentation`). Seen 2026-12-24: the split view shows its sidebar again in the same update as the device is unfolded, so it is folded once more after it (`LibraryModeSidebarVisibility`), which also holds in Library mode. With the sidebar opened by hand, the welcome screen's cards keep 20 points from it (`centredInEmptyWindow`).
 
 Done 2026-12-24: built as described above. Tests, all passing: `WelcomeTourPhoneLayoutTests`, `SidebarAcrossTurnTests.testAPhoneShowsItsWelcomeScreenWithoutTheSidebar`, `FileListPhoneTests.testTabsAreAsWideAsTheirNamesAndOtherwiseEven`, and hosted on an iPad simulator `WelcomeTourDuoLayoutHostedTests` (4) and `WelcomeTourPhoneLayoutHostedTests` (2). Seen in Graphite in the iPhone Duo simulator (iOS 27.2) as a first launch: the four pages closed; pages 2, 3 and 4 unfolded; page 4 half open and closed again; Take the Tour unfolded on page 3; the welcome screen alone on the open display and beside a sidebar opened by hand; the sidebar coming with a new vault. The device held upright was looked at only in a small app with the tour's own views, not in Graphite.
+
+## 5. Bars on the side
+
+Issue: [#541](https://github.com/Graphite-Note/Graphite/issues/541)
+
+Request (2026-12-24): study and improve the look and the feel of Graphite on iPhone Duo, which is neither an iPhone nor an iPad. The study ran main 1bd16866 on the iPhone Duo simulator (iOS 27.2) closed, open in both orientations and half open.
+
+What the study found: the closed display and the open one in landscape stand the system's bars in a column on the side, and Graphite kept laying out for bars at the top and the bottom. On the closed display, the note's bottom bar lay over the text while half of the side column was empty, and the three view icons, a wide item that cannot stand in the column, held a row of 58 points of their own. On the open display in landscape, the title row and a tab bar with one tab took 127 of 669 points; with the keyboard up the note kept about 220 points, and about 170 half open, where Undo and Redo took a third row.
+
+Decisions:
+
+- The system says where its bars stand (`EnvironmentValues.toolbarVerticalEdge` in SwiftUI, `UITraitCollection.verticalBarEdge` in UIKit, iOS 27.1). Views read it as `sideBarsEdge`; no rule asks for the device's name. In portrait on the open display, and on every other iPhone and iPad, the value is nil and nothing changes.
+- With the bars on the side, a note's three views are one button showing the view in use, whose menu names all three. The three icons stay where bars are horizontal.
+- With the bars on the side, a row of tabs shows from the second tab on, as on the Mac, and names the open files, so the bar has no title above it. A single note is named in its text. New Tab, Split Right and Show All Tabs are in ••• while the row is away.
+
+- [x] The closed display: Links and Outline, Find Note, the open tabs (from two) and New Note stand in the system's side column, not in a bar over the text.
+  Done 2026-12-24: `PhoneSideBar`. Seen in the iPhone Duo simulator (iOS 27.2), upright and sideways both ways. Where the column is short, Links and Outline is in •••.
+- [x] A note's view button takes one place in the side column, on both displays, and the row above the note goes.
+  Done 2026-12-24: `NoteViewModeMenu`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] The open display in landscape: Undo and Redo in the side column, with no row of their own, also half open; no row for one tab; no second row for a title.
+  Done 2026-12-24: `DocumentToolbarLayout.usesControlRow`, `TabBarVisibility`. Tests: `SideBarsLayoutTests`. Seen flat and half open, typing.
+- [x] New Tab, Split Right and Show All Tabs in ••• while there is no row of tabs, and Rename while the bar has no title.
+  Done 2026-12-24: `WorkspaceTabCommands`. Tests: `SideBarsLayoutTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] The getting-started tour beside the column: a card without an arrow, as the system draws the column's buttons and gives no popover a place to point at (tried 2026-12-24 with the buttons, a menu and a wrapped view). Its steps are those of the screen in use. On the open display the tour waited for Find Note and New Note, which are not there, and never ended.
+  Done 2026-12-24: `GettingStartedSideCard`, `GettingStartedScreen`. Seen from its first step on the closed display, opened during the tour, to Done on the open one.
+- [x] The Duo's guide: Lesson 3 says where the three views are.
+  Done 2026-12-24: the page is changed; the app downloads it once the guides are pinned to a commit that has it.
+
+## 6. The sidebar on the open display
+
+Issue: [#540](https://github.com/Graphite-Note/Graphite/issues/540)
+
+What the study found: the sidebar beside the documents was the phone's whole-screen list squeezed into a column. The labelled tabs collided ("PropertiesBookmarks"), file rows showed through them, and the vault's name and Settings were folded into •••.
+
+Decision: the phone's list is for a window as narrow as a phone. The open display is wide, so its sidebar is the iPad's.
+
+- [x] The sidebar beside the documents has the iPad's panel switch, filter field and vault bar with Settings; the closed display keeps the phone's list.
+  Done 2026-12-24: by the window's width, no longer by the device. Seen in the iPhone Duo simulator (iOS 27.2).
+
+## 7. Opening and closing the device while typing
+
+Issue: [#542](https://github.com/Graphite-Note/Graphite/issues/542)
+
+What the study found: opening the device while typing in a note closed the keyboard and lost the cursor, and text typed in Find was gone. The note's title was set through two branches, one per width, so SwiftUI made the whole document again when the width changed; Find had one branch per width too.
+
+- [x] The keyboard and the cursor stay in a note when the device opens or closes.
+  Done 2026-12-24: `DocumentTitle` sets the title from behind the document. UIKit ends the typing as the note's view moves to the other display's column, before or after the view has its new width, and the note takes the keyboard back (`TypingBeforeAMove`). Hosted test: `DeviceOpenedWhileTypingHostedTests`, four times in a row on the Duo.
+- [x] A note that was in front stays in front when the device is opened upright. The split view showed its sidebar by itself there, over the note.
+  Done 2026-12-24: `GraphiteRootView.keepNoteInFrontOfFiles`. Hosted test: `DeviceOpenedWhileTypingHostedTests`. Not looked at in the simulator.
+- [x] The text typed in Find stays when the device opens or closes, and `>` lists the commands on both displays.
+  Done 2026-12-24: hosted test: `DeviceOpenedWhileTypingHostedTests`.
+
+## 8. Apple Pencil on the Duo
+
+Issue: [#543](https://github.com/Graphite-Note/Graphite/issues/543)
+
+Apple Pencil (USB-C) writes on both displays of iPhone Duo (Apple's technical specifications of iPhone Duo, read 2026-12-24); it has no double tap and no squeeze, and the Duo does not support its hover. Graphite treated the Duo as a phone no Pencil writes on.
+
+Decisions:
+
+- What writes on a page (`PageWritingInput`) is separate from which device the settings are worded for (`SettingsDevice`).
+- On the Duo a finger draws until "Only Draw with Apple Pencil" is on in the system's settings; from then on a finger scrolls, and a PDF opens ready to write on, as on the iPad. A choice made with Draw with Finger is kept.
+
+- [x] Settings › Drawings lists the Pencil's settings on the Duo: tools, shapes, erasing, highlighter, palm rejection and the two-finger tap; not the double tap and the squeeze.
+  Done 2026-12-24: `SettingsDevice`, `PageWritingInput`. Tests: `PageWritingInputTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] A PDF and a drawing follow "Only Draw with Apple Pencil" on the Duo.
+  Done 2026-12-24: `PageWritingInput`. Tests: `PageWritingInputTests`. The simulator has no Apple Pencil to try it with.
+
+## 9. Every pose
+
+Issue: [#545](https://github.com/Graphite-Note/Graphite/issues/545)
+
+Request (2026-12-24): go through Apple's [Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo) and prepare Graphite for every pose of the device.
+
+The poses, each looked at in the iPhone Duo simulator (iOS 27.2), and where the system stands the bars:
+
+| Pose | Bars | What Graphite shows |
+| --- | --- | --- |
+| Closed, upright | right | One column: the file list or a document |
+| Closed, sideways, camera on the left | left | The same, the column on the left |
+| Closed, sideways, camera on the right (a tent stands this way) | right | The same |
+| Open, sideways | right | The sidebar beside the document, or Links and Outline beside the note |
+| Half open like a book | right | The same, the sidebar or the panel on its own side of the fold |
+| Open, upright | top | The document, the sidebar over it, or Links and Outline beside the note |
+| Half open like a laptop | top | The same; the keyboard fills the lower half |
+
+What the walk found:
+
+- **The app froze for good** when the half-open device was turned while the sidebar showed. A split view with an inspector column, shown or not, leaves UIKit solving the columns' layout without end (`-[_UISplitViewControllerAdaptiveImpl _solveLayout]`). An app of thirty lines without Graphite's code freezes the same way, whatever the columns' widths and the split view's style, so it is the system's fault; folding, unfolding and turning the flat device are fine. An iPhone cannot tell beforehand whether it folds.
+- Turning or unfolding the device posts `keyboardWillShowNotification` with no keyboard, at times with a whole keyboard's frame, and no notice that it left. Graphite took its buttons away until something was typed. A notice now counts when something that takes text has the focus (`KeyboardNotice`), the system's find bar included.
+- While typing on the closed display held sideways, the column with Home and ••• went, though the camera keeps its place empty anyway.
+- The keyboard lay over the files when the sidebar was opened over a note being typed in.
+- Two notes on the two halves: a drawing in a note stayed at its earlier place, over the text, after the device was folded. The drawings were placed by the lines laid out for the earlier width, and nothing placed them again.
+- Two notes on the two halves with the sidebar shown: the sidebar took one half and both notes shared the other, 230 points each.
+- Two tabs in a side as narrow as a half: the second title was cut off by the end of the row.
+- The tab overview's cards and its search field, and the library's tiles when their number of columns was odd, lay across the fold.
+- With the library shown, the window's bar went away. The column at the side stood empty, and a note open beside the library had no view button, no Links and no ••• (on an iPad too).
+- Opening the device with the Links and Outline sheet up showed the panel for half a second and closed it: SwiftUI reports the sheet's end late, through the binding from before the device was open.
+- Library mode, started on the closed display: opening the device showed the sidebar beside the library, as the system writes that every column shows.
+- What's New, half open: the system draws that sheet in glass there, and the pinned version headers were white boxes on it.
+- Opening and closing the device did not go on with what was in front. A note opened on the open display was behind the file list once the device was closed. In Library mode the library in front became the note once closed, and "No file is open" once open.
+- At the largest text sizes, the names in Links and Outline were cut to "Ideas for…", all alike, and the Edit button covered half of a drawing on the closed display.
+
+Decisions:
+
+- No iPhone uses the system's inspector. Links and Outline is a sheet in a phone's width and a panel beside the note on the open display (`PhoneLinksPanel`): 300 points wide, or the whole side beyond the fold of a book. The sidebar and the panel take turns, as the display has no room for both beside a note. The Mac takes the inspector without a branch around it: with one, a sidebar that was hidden did not come back (found by `MacWindowToolbarAndSidebarTests`; the iPad, which has the branch, is checked by `SidebarAndTitleBarHostedTests`).
+- A button keeps its name and its symbol on both displays: Links and Outline is a link closed and open, not Inspector.
+- The column drops its lowest buttons into ••• first, so what a document is opened for stays: a note's view, a PDF's Write. Greyed Undo and Redo wait for a step to undo in a PDF.
+- With two notes side by side, a book's fold is between them: the sidebar goes when the device folds and is back when it is flat (`SidebarAtFold`). Shown by hand while folded, it stays. After Focus, the library or Links and Outline was opened on the folded display, it stays away.
+- A grid beside a fold has the same number of columns on each half, placed on its own half (`DisplayFoldLayout.gridColumns`), so a number of columns that is odd needs no exception.
+- What is in front on one display is in front on the other: the note, or the library, which is the closed display's file list. A note that Home is still closing when the device opens stays in its tab.
+- The library's New, Find a File, View Options and Settings stand in the column at the side while the library fills the window. With a note beside it, the bar is the note's and the library keeps them beside its folder's name. The iPad's bar stays for a note beside the library as well.
+
+- [x] Turning the half-open device never freezes, with the sidebar shown and hidden, and with Links and Outline shown.
+  Done 2026-12-24: no inspector on any iPhone. Turned in the simulator with the sidebar shown and hidden, with two notes and with Links and Outline.
+- [x] Links and Outline beside the note, flat, like a book with the fold between them, and upright; closing the device makes it the sheet and opening it the panel again.
+  Done 2026-12-24: `PhoneLinksPanel`. Hosted test: `PhoneLinksPanelHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2). The sheet swiped away on the closed display stays away.
+- [x] The buttons stay after the device is turned or unfolded.
+  Done 2026-12-24: `KeyboardNotice`. Tests: `KeyboardNoticeHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] The column stays while typing on the closed display held sideways, and opening the sidebar over a note ends the typing.
+  Done 2026-12-24: Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] A PDF's Write stays in the column; Draw is in a note's ••• once, not twice.
+  Done 2026-12-24: Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] Undo and Redo stay in the row of tabs on the upright display with the panel beside the note, or two sides, not in a third row.
+  Done 2026-12-24: Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] A note, and a canvas's board, reach the bottom of the open display, as on the closed one; the board's color goes on under the bars. Where a bar stands at the bottom, as on every other iPhone, the board ends above it.
+  Done 2026-12-24: Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] A note starts right below the closed display's status bar and stays where it is as the keyboard rises. The bar's 24 points and the home indicator's 34 counted twice: once from Graphite and once from UIKit, which also left 34 points too many below a note on every iPhone.
+  Done 2026-12-24: `MarkdownTextView.insetAdjustment`. Hosted test, failing before on the Duo: `NoteMotionPhoneHostedTests.testAShortNoteStaysWhereItIsAsTheKeyboardRises`. Not looked at in the simulator.
+- [x] The words under the title of the upright display are whole ("201 words"), not cut short.
+  Done 2026-12-24: Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] Two notes on the two halves: the divider on the fold and down to the bottom edge, no sidebar beside them, whole tab titles, and each drawing at its own line after folding.
+  Done 2026-12-24: `SidebarAtFold`, `RenderedBlockPlacement.isOnOutdatedLines`. Tests: `SidebarAtFoldTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] The tab overview's cards, its bar and the library's tiles stand beside the fold.
+  Done 2026-12-24: `DisplayFoldLayout.gridColumns`. Tests: `DisplayFoldLayoutTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] Library mode: the library's controls in the column at the side, and a note's own while it is open beside the library, on the Duo and the iPad.
+  Done 2026-12-24: `LibraryView.sideBarItems`. Hosted test: `PhoneAndLibraryLayoutHostedTests`. Seen on the Duo; the iPad by the test.
+- [x] Library mode started on the closed display has no sidebar beside the library once the device is open.
+  Done 2026-12-24: hosted test: `LibraryModeSidebarHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] What's New in one color on the half-open display.
+  Done 2026-12-24: the page has a background of its own. Seen in the iPhone Duo simulator (iOS 27.2). Hosted test, that an update still counts as seen only once the page shows: `WhatsNewAfterUpdateHostedTests`.
+- [x] Settings beside the fold: opened flat, the list is on one half and the page on the other once the device is folded like a book; opened half open, the system gives the sheet one half. Each page's title is in its bar.
+  Done 2026-12-24: hosted test: `SettingsPagesHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] What was in front, a note or the library, is in front after the device is opened or closed.
+  Done 2026-12-24: `GraphiteRootView.keepWhatIsInFront`. Hosted test: `PlaceKeptAcrossDisplaysHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
+- [x] The largest text sizes: whole names in Links and Outline, and a drawing not covered by its Edit button. Dark appearance and a right-to-left language in the same poses.
+  Done 2026-12-24: `lineLimitForTextSize`. Seen in the iPhone Duo simulator (iOS 27.2).

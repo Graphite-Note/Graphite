@@ -30,7 +30,7 @@ The marks show only where you are typing. Everywhere else you see the result.
 
 ## Reading and writing
 
-At the top of every note are three buttons:
+⟦iphone ipad mac: At the top of every note are three buttons:⟧⟦duo: Beside every note is a column of buttons. The one with a small page on it opens a list of three views. (Open and held upright, your iPhone Duo has them as three buttons at the top.)⟧
 
 ⟦ipad: ![[iPad - The view switch.jpg|420]]
 

@@ -6,8 +6,8 @@
  *              pinned and recent notes, and a first ">" in its field turns it into the command palette.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -23,7 +23,7 @@ struct QuickSwitcherPhone {
     /// What is in front, which orders the commands behind ">" before anything follows it.
     var commandContext: PaletteCommandContext = .document
 
-    static let prompt = "Find or type > for commands"
+    static let prompt = "Find, or > for commands"
     static let searchInsideNotesIdentifier = "search-inside-notes"
 }
 

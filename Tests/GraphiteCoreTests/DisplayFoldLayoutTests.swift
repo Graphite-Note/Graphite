@@ -3,11 +3,11 @@
  * ----------------------------------
  * Layer: Tests
  * Description: Placing content around the fold of a partly folded display: the region left beside a fold, the
- *              divider held on it (down a split side by side, across one above the other), and even columns over it.
+ *              divider held on it (down a split side by side, across one above the other), and whole columns on either side of it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -96,19 +96,54 @@ final class DisplayFoldLayoutTests: XCTestCase {
                      "A fold down the middle does not separate sides one above the other.")
     }
 
-    func testColumnsOverAFoldAreEven() {
-        // Five columns of 140 points 20 apart fit in 800 points; over a fold, four.
-        XCTAssertEqual(DisplayFoldLayout.columnCount(availableWidthPoints: 800, minimumColumnWidthPoints: 140, spacingPoints: 20,
-                                                     isDividedByFold: false), 5)
-        XCTAssertEqual(DisplayFoldLayout.columnCount(availableWidthPoints: 800, minimumColumnWidthPoints: 140, spacingPoints: 20,
-                                                     isDividedByFold: true), 4)
-        XCTAssertEqual(DisplayFoldLayout.columnCount(availableWidthPoints: 100, minimumColumnWidthPoints: 140, spacingPoints: 20,
-                                                     isDividedByFold: true), 1)
+    func testAsManyColumnsAsFit() {
+        // Five columns of 140 points 20 apart fit in 800 points.
+        XCTAssertEqual(DisplayFoldLayout.columnCount(availableWidthPoints: 800, minimumColumnWidthPoints: 140, spacingPoints: 20), 5)
+        XCTAssertEqual(DisplayFoldLayout.columnCount(availableWidthPoints: 100, minimumColumnWidthPoints: 140, spacingPoints: 20), 1)
+    }
+
+    /// Beside the system's bars the grid is 868 of iPhone Duo's 951 points wide, so its middle is not the fold.
+    func testAGridHasWholeColumnsOnEachSideOfTheFold() throws {
+        let columns = try XCTUnwrap(DisplayFoldLayout.gridColumns(besidesFoldIn: [bookFold], viewWidthPoints: 868, paddingPoints: 20,
+                                                                  columnWidthPoints: 140...182, spacingPoints: 20))
+        XCTAssertEqual(columns.count, 4)
+        var edge: CGFloat = 20
+        let frames = columns.map { column in
+            defer { edge += column.widthPoints + column.spacingAfterPoints }
+            return edge...(edge + column.widthPoints)
+        }
+        XCTAssertTrue(frames.allSatisfy { frame in frame.upperBound <= bookFold.minX || frame.lowerBound >= bookFold.maxX }, "\(frames)")
+        XCTAssertLessThanOrEqual(try XCTUnwrap(frames.last).upperBound, 848.01)
+        XCTAssertEqual(Set(columns.map(\.widthPoints)).count, 1)
+    }
+
+    func testAGridWithoutRoomBesideTheFoldKeepsItsOwnColumns() {
+        XCTAssertNil(DisplayFoldLayout.gridColumns(besidesFoldIn: [], viewWidthPoints: 868, paddingPoints: 20, columnWidthPoints: 140...182, spacingPoints: 20))
+        XCTAssertNil(DisplayFoldLayout.gridColumns(besidesFoldIn: [bookFold], viewWidthPoints: 600, paddingPoints: 20, columnWidthPoints: 140...182,
+                                                   spacingPoints: 20), "The right side has 85 points.")
     }
 
     func testOnlyAFoldDownTheMiddleWithinTheWidthCounts() {
         XCTAssertTrue(DisplayFoldLayout.hasFoldDownTheMiddle([bookFold], widthPoints: 951))
         XCTAssertFalse(DisplayFoldLayout.hasFoldDownTheMiddle([bookFold], widthPoints: 400))
         XCTAssertFalse(DisplayFoldLayout.hasFoldDownTheMiddle([CGRect(x: 0, y: 300, width: 951, height: 40)], widthPoints: 951))
+    }
+
+    /// Links and Outline beside a note: 300 points on the flat display, the whole side beyond the fold of a book, with the
+    /// fold itself left empty between the two.
+    func testAPanelBesideTheNoteTakesTheSideBeyondTheFold() {
+        XCTAssertEqual(DisplayFoldLayout.trailingPanelPlace(availableWidthPoints: 951, divisions: []), TrailingPanelPlace(widthPoints: 300, gapPoints: 0))
+        XCTAssertEqual(DisplayFoldLayout.trailingPanelPlace(availableWidthPoints: 951, divisions: [bookFold]),
+                       TrailingPanelPlace(widthPoints: 456, gapPoints: 40))
+        XCTAssertEqual(DisplayFoldLayout.trailingPanelPlace(availableWidthPoints: 669, divisions: [CGRect(x: 0, y: 455, width: 669, height: 40)]),
+                       TrailingPanelPlace(widthPoints: 300, gapPoints: 0), "A fold across a laptop's display parts nothing here.")
+    }
+
+    func testAPanelBesideTheNoteLeavesTheNoteItsRoom() {
+        let narrow = DisplayFoldLayout.trailingPanelPlace(availableWidthPoints: 500, divisions: [])
+        XCTAssertEqual(narrow, TrailingPanelPlace(widthPoints: 260, gapPoints: 0), "The note keeps 240 points.")
+        XCTAssertEqual(DisplayFoldLayout.trailingPanelPlace(availableWidthPoints: 600, divisions: [CGRect(x: 100, y: 0, width: 40, height: 669)]),
+                       TrailingPanelPlace(widthPoints: 300, gapPoints: 0), "A fold too near the edge, as with the sidebar beside the note.")
+        XCTAssertLessThanOrEqual(DisplayFoldLayout.trailingPanelPlace(availableWidthPoints: 120, divisions: []).widthPoints, 120)
     }
 }

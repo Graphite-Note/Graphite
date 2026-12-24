@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.32
- * Date: 23/12/2026
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -136,7 +136,7 @@ struct DrawingEditor: View {
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var showsImageFilePicker = false
     @State private var showsStickers = false
-    @AppStorage("GraphiteDrawingDrawsWithFinger") private var drawsWithFinger = SettingsDevice.current.drawsWithFingerByDefault
+    @AppStorage("GraphiteDrawingDrawsWithFinger") private var drawsWithFinger = PageWritingInput.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.drawsShapes) private var drawsShapes = false
     @AppStorage(PencilToolbarStyle.preferenceKey) private var toolbarStyle = PencilToolbarStyle.floating
     @State private var showsToolPicker = true

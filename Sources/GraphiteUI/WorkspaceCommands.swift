@@ -5,8 +5,8 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.31
- * Date: 22/12/2026
+ * Version: 0.32
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -384,11 +384,15 @@ extension WorkspaceCommandList {
     /// sidebar's. The quick switcher too, as the phone's palette is the quick switcher.
     static let commandsHiddenOnPhone: Set<String> = ["toggle-stacked-tabs", "toggle-left-sidebar", "switcher"]
 
-    /// The commands as the phone's palette lists them: without `commandsHiddenOnPhone`, under the phone's own names
+    /// What iPhone Duo's open display leaves out: it has a sidebar and rows of tabs.
+    static let commandsHiddenOnOpenPhone: Set<String> = ["switcher"]
+
+    /// The commands as the phone's palette lists them: without what this width has no place for, under the phone's own names
     /// (`PhoneCommandWording`), the links panel named as in the note's menu, where the phone shows it as a sheet rather than
     /// a right sidebar.
-    static func phoneCommands(_ commands: [PaletteCommand]) -> [PaletteCommand] {
-        PhoneCommandWording.apply(to: commands.filter { command in !commandsHiddenOnPhone.contains(command.id) })
+    static func phoneCommands(_ commands: [PaletteCommand], isCompactWidth: Bool = true) -> [PaletteCommand] {
+        let hiddenCommands = isCompactWidth ? commandsHiddenOnPhone : commandsHiddenOnOpenPhone
+        return PhoneCommandWording.apply(to: commands.filter { command in !hiddenCommands.contains(command.id) })
     }
 }
 

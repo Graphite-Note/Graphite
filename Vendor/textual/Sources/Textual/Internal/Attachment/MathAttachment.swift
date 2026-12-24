@@ -1,5 +1,5 @@
 import SwiftUI
-@_spi(Textual) private import SwiftUIMath
+@_spi(Textual) internal import SwiftUIMath
 
 struct MathAttachment: Attachment {
   enum DisplayStyle: Sendable {
@@ -124,7 +124,7 @@ struct MathAttachment: Attachment {
     return Math.links(
       for: latex,
       fitting: displayStyle == .inline || isScaled ? .unspecified : ProposedViewSize(size),
-      font: font(in: environment),
+      font: Self.font(in: environment),
       style: .init(displayStyle)
     ).compactMap { link in
       Self.url(ofLinkTo: link.address).map { url in
@@ -133,7 +133,7 @@ struct MathAttachment: Attachment {
     }
   }
 
-  private func font(in environment: TextEnvironmentValues) -> Math.Font {
+  static func font(in environment: TextEnvironmentValues) -> Math.Font {
     .init(
       name: .init(environment.mathProperties.fontName),
       size: FontScaled(environment.mathProperties.fontScale).resolve(in: environment)
@@ -152,7 +152,7 @@ struct MathAttachment: Attachment {
     Math.typographicBounds(
       for: latex,
       fitting: proposal,
-      font: font(in: environment),
+      font: Self.font(in: environment),
       style: .init(displayStyle)
     )
   }
@@ -164,12 +164,7 @@ private struct MathView: View {
   let latex: String
   let style: MathAttachment.DisplayStyle
 
-  private var font: Math.Font {
-    .init(
-      name: .init(environment.mathProperties.fontName),
-      size: FontScaled(environment.mathProperties.fontScale).resolve(in: environment)
-    )
-  }
+  private var font: Math.Font { MathAttachment.font(in: environment) }
 
   /// Graphite patch: the formula's width on one line, which a formula scaled to its column
   /// is scaled from.

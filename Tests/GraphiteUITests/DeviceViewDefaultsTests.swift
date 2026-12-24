@@ -7,8 +7,8 @@
  *              where its text can be read, and a finger that draws on a phone, where a PDF opens to read.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 14/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -27,22 +27,6 @@ final class DeviceViewDefaultsTests: XCTestCase {
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
             XCTAssertEqual(Row.nameLineLimit(at: size), 3, "\(size): the name wraps")
         }
-    }
-
-    /// A finger stroke on a new drawing scrolled the iPhone's page and drew nothing: Draw with Finger was off on every
-    /// device, and an iPhone has no Pencil (second persona review, 2026-12-11).
-    func testAFingerDrawsByDefaultOnlyOnThePhone() {
-        XCTAssertTrue(SettingsDevice.phone.drawsWithFingerByDefault)
-        XCTAssertFalse(SettingsDevice.pad.drawsWithFingerByDefault)
-        XCTAssertFalse(SettingsDevice.mac.drawsWithFingerByDefault)
-    }
-
-    /// A PDF opened on the iPhone was ready to write on, and the phone's finger draws while writing, so the first swipe drew
-    /// a stroke instead of scrolling (reported 2026-12-14). The iPad and the Mac, Pencil-first, still open one to write.
-    func testAPDFOpensToReadOnThePhoneAndToWriteOnTheIPadAndTheMac() {
-        XCTAssertFalse(SettingsDevice.phone.opensPDFsWriting)
-        XCTAssertTrue(SettingsDevice.pad.opensPDFsWriting)
-        XCTAssertTrue(SettingsDevice.mac.opensPDFsWriting)
     }
 
     /// The iPad's open panel took about a quarter of the screen above every note's text.

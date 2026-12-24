@@ -7,8 +7,8 @@
  *              welcome screen's words on where vaults live.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 15/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -87,6 +87,8 @@ enum VaultSwitcherPlace: Equatable {
     case titleOfTheBar
     case bottomOfTheSidebar
 
+    /// - Parameter isCompactWidth: Whether the window is as narrow as a phone; a sidebar's own column always is, on iPhone
+    ///   Duo's open display too.
     static func of(isCompactWidth: Bool, isPhone: Bool) -> VaultSwitcherPlace {
         isCompactWidth && isPhone ? .titleOfTheBar : .bottomOfTheSidebar
     }

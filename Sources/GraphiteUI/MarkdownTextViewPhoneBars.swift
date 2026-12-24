@@ -7,8 +7,8 @@
  *              and brings it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -29,6 +29,13 @@ extension MarkdownTextView: PhoneBottomBarFollowing {
     /// the glass (persona review, 2026-12-04). Rendered blocks stay under the effect (`addRenderedBlockView`).
     static func bottomEdgeStyle(on device: SettingsDevice) -> UIScrollEdgeEffect.Style {
         device == .phone ? .soft : .automatic
+    }
+
+    /// The phone's bars are counted once, as the content inset below (`applyPhoneBarsInsets`). Left to itself UIKit added
+    /// iPhone Duo's status bar and home indicator a second time: 48 points above a note for a bar of 24, and a short note
+    /// moved as the keyboard rose (2026-12-24).
+    static func insetAdjustment(on device: SettingsDevice) -> UIScrollView.ContentInsetAdjustmentBehavior {
+        device == .phone ? .never : .automatic
     }
 
     var isPhoneBottomBarHiddenByScroll: Bool {

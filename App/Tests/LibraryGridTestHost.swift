@@ -6,7 +6,7 @@
  *              a record of what the grid asks of the library.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -40,6 +40,8 @@ final class LibraryGridTestHost {
     private(set) var selection = LibrarySelection()
     var accentColor = Color.blue
     var isRightToLeft = false
+    /// The grid's columns beside a display's fold, nil for a flat one.
+    var columnsBesideFold: [FoldedGridColumn]?
     private let source: LibraryModel.Source
 
     /// Lists the root of the open vault of `workspace` and shows it in a window of `size`.
@@ -88,7 +90,8 @@ final class LibraryGridTestHost {
                                              return true
                                          }), setDropTargeted: { isTargeted in asked.isDropTargeted = isTargeted })
         let inputs = LibraryGridInputs(library: library, entries: entries, items: library.items, sortOrder: .alphabetical, selection: selection,
-                                       minimumTileWidth: 140, artworkHeight: LibraryTileSize.baseArtworkHeightPoints, columnCountOverFold: nil, isRightToLeft: isRightToLeft, actions: actions,
+                                       minimumTileWidth: 140, artworkHeight: LibraryTileSize.baseArtworkHeightPoints, columnsBesideFold: columnsBesideFold,
+                                       isRightToLeft: isRightToLeft, actions: actions,
                                        menuSurroundings: VaultEntryMenuSurroundings(supportsMultipleWindows: true))
         let sizing = LibraryGridTileSizing(artworkHeight: inputs.artworkHeight, dynamicTypeSize: .large, legibilityWeight: .regular,
                                            displayScale: window.traitCollection.displayScale)

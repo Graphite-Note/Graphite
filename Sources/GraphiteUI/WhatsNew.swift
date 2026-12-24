@@ -156,6 +156,9 @@ struct WhatsNewPage: View {
             .navigationTitle("What’s New")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.large)
+            // The pinned version headers' own color: on iPhone Duo half open the system draws the sheet in glass, and each
+            // header was a white box on it.
+            .containerBackground(.background, for: .navigation)
             #endif
             .toolbar {
                 if showsDoneButton {

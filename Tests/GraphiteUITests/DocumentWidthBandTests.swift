@@ -7,8 +7,8 @@
  *              instead of at every frame.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -37,8 +37,10 @@ final class DocumentWidthBandTests: XCTestCase {
                 XCTAssertEqual(DocumentToolbarLayout.foldsFindAndPages(detailWidth: band, horizontalSizeClass: .regular, sidebarIsBeside: sidebarIsBeside),
                                DocumentToolbarLayout.foldsFindAndPages(detailWidth: width, horizontalSizeClass: .regular, sidebarIsBeside: sidebarIsBeside))
             }
-            XCTAssertEqual(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: band),
-                           DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: width))
+            for device in [SettingsDevice.pad, .phone, .mac] {
+                XCTAssertEqual(DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: band, on: device),
+                               DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: true, showsTabBar: true, tabBarWidth: width, on: device))
+            }
         }
     }
 
@@ -48,6 +50,6 @@ final class DocumentWidthBandTests: XCTestCase {
         let slide = stride(from: 1_252, through: 1_512, by: 2).map { width in DocumentToolbarLayout.widthBand(of: CGFloat(width)) }
         XCTAssertEqual(Set(slide).count, 1)
         let everyWidth = Set(widths.map(DocumentToolbarLayout.widthBand(of:)))
-        XCTAssertLessThanOrEqual(everyWidth.count, 7, "A band per rule's width, and none below the narrowest")
+        XCTAssertLessThanOrEqual(everyWidth.count, 8, "A band per rule's width, and none below the narrowest")
     }
 }

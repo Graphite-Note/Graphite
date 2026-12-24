@@ -6,8 +6,8 @@
  *              its text, a page that stays where it is as the keyboard rises, and one picture of a row lifted alone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -59,6 +59,8 @@ final class NoteMotionPhoneHostedTests: XCTestCase {
     /// the keyboard rose, the text view having taken its small height at once.
     func testAShortNoteStaysWhereItIsAsTheKeyboardRises() async throws {
         let hosted = try await HostedNoteEditor.open("# Short\n\nOne line.\n\nAnother line.\n", for: self)
+        // Counted twice on iPhone Duo, whose status bar moved the note by 24 points.
+        XCTAssertEqual(hosted.editor.adjustedContentInset, hosted.editor.contentInset, "Each bar counts once.")
         let offset = hosted.editor.contentOffset, height = hosted.editor.bounds.height
         hosted.editor.selectedRange = NSRange(location: (hosted.editor.text as NSString).length, length: 0)
         hosted.editor.beginEditing()

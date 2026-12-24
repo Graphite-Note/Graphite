@@ -6,8 +6,8 @@
  *              section 15) that only UIKit shows: where touches go, and how a picture is fitted.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -67,14 +67,15 @@ final class ReleaseVaultFindingsHostedTests: XCTestCase {
     /// note drew it. It is fitted to the window, less its margins.
     func testTheZoomFitsASmallPictureToTheWindow() async throws {
         let folder = try TemporaryVault.make(prefix: "ZoomFit", for: self)
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 480, height: 270), format: {
+        // Smaller than a phone's window too.
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 135), format: {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             return format
         }())
         let pngData = renderer.pngData { context in
             UIColor.systemBlue.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 480, height: 270))
+            context.fill(CGRect(x: 0, y: 0, width: 240, height: 135))
         }
         let location = try folder.writeFile("Small.png", data: pngData)
         let host = try show(AnyView(ImageZoomOverlay(location: location, title: "Small.png", close: {})))
@@ -89,8 +90,8 @@ final class ReleaseVaultFindingsHostedTests: XCTestCase {
         }
         let shown = try XCTUnwrap(scrollView)
         shown.layoutIfNeeded()
-        let shownSize = CGSize(width: 480 * shown.zoomScale, height: 270 * shown.zoomScale)
-        XCTAssertGreaterThan(shownSize.width, 480, "A picture smaller than the window is enlarged.")
+        let shownSize = CGSize(width: 240 * shown.zoomScale, height: 135 * shown.zoomScale)
+        XCTAssertGreaterThan(shownSize.width, 240, "A picture smaller than the window is enlarged.")
         XCTAssertTrue(abs(shownSize.width - (shown.bounds.width - 48)) < 2 || abs(shownSize.height - (shown.bounds.height - 48)) < 2,
                       "Fitted to the window less its margins: \(shownSize) in \(shown.bounds.size)")
     }

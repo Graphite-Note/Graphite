@@ -7,8 +7,8 @@
  *              and the block button put the writing panels in the keyboard's place.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -45,6 +45,10 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     let feedback: KeyboardBarFeedback
     /// The note's history, for Undo's and Redo's Move Through Changes… (a long press, as on the toolbar's buttons).
     weak var undoAvailability: UndoAvailability?
+    /// Whether the note's window has its bars on the side; asked of the note, as the keyboard's window has no such bars.
+    var noteBarsStandOnSide: () -> Bool = { false } {
+        didSet { updateUndoAndRedoVisibility() }
+    }
     let glass = UIVisualEffectView(effect: UIGlassEffect())
     let hideKeyboardGlass = UIVisualEffectView(effect: UIGlassEffect())
     let buttonRow = UIStackView()
@@ -165,11 +169,11 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
         ])
     }
 
-    /// Undo and Redo show while the note's toolbar has none: in a compact width, not on iPhone Duo's open screen.
+    /// Undo and Redo show while the note's toolbar has none: in a compact width, and where the bars stand on the side, whose
+    /// column the keyboard shortens until Undo and Redo go into •••; not on iPhone Duo open and upright.
     private func updateUndoAndRedoVisibility() {
-        let isShown = traitCollection.horizontalSizeClass != .regular
-        buttons[.undo]?.isHidden = !isShown
-        buttons[.redo]?.isHidden = !isShown
+        let isShown = traitCollection.horizontalSizeClass != .regular || noteBarsStandOnSide()
+        for button in [buttons[.undo], buttons[.redo]] where button?.isHidden != !isShown { button?.isHidden = !isShown }
     }
 
     // MARK: Taps
@@ -272,6 +276,8 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
     }
 
     override func layoutSubviews() {
+        // iPhone Duo turned while typing keeps its width class, and its bars change sides: the bar's width changes then.
+        updateUndoAndRedoVisibility()
         super.layoutSubviews()
         // The phone was turned with a panel up: the panel takes the height it has that way round.
         if shownPanel != nil { panels?.setHeight(panelHeight) }

@@ -6,12 +6,13 @@
  *              highest tile, its names measured shortly before the row scrolls on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
 import UIKit
+import GraphiteCore
 
 /// The collection view's layout. Only the rows within a screen of what is shown are measured (`LibraryGridRows`); a row
 /// above the screen that turns out higher or lower than estimated moves the scroll place with it, so what is read stays.
@@ -21,13 +22,13 @@ final class LibraryGridLayout: UICollectionViewLayout {
     /// The height of a tile measured before in a column of this width, nil for one that was not.
     var knownTileHeight: (_ position: Int, _ width: CGFloat) -> CGFloat? = { _, _ in nil }
     var minimumTileWidth: CGFloat = 140 { didSet { if minimumTileWidth != oldValue { measureAgain() } } }
-    var columnCountOverFold: Int? { didSet { if columnCountOverFold != oldValue { measureAgain() } } }
+    var columnsBesideFold: [FoldedGridColumn]? { didSet { if columnsBesideFold != oldValue { measureAgain() } } }
     /// Whether the first tile of a row is at its right.
     var isRightToLeft = false { didSet { if isRightToLeft != oldValue { invalidateLayout() } } }
     /// The height a row not measured yet counts as.
     var estimatedTileHeight: CGFloat = 200 { didSet { if estimatedTileHeight != oldValue { measureAgain() } } }
 
-    private(set) var columns = LibraryGridColumns(gridWidth: 0, minimumTileWidth: 140, countOverFold: nil)
+    private(set) var columns = LibraryGridColumns(gridWidth: 0, minimumTileWidth: 140, besideFold: nil)
     private(set) var rows = LibraryGridRows(rowCount: 0, estimatedHeight: 0)
     private var itemCount = 0
     private var needsMeasuring = true
@@ -45,7 +46,7 @@ final class LibraryGridLayout: UICollectionViewLayout {
         guard let collectionView else { return }
         let shownItemCount = collectionView.numberOfSections > 0 ? collectionView.numberOfItems(inSection: 0) : 0
         let shownColumns = LibraryGridColumns(gridWidth: contentWidth(for: collectionView.bounds.width), minimumTileWidth: minimumTileWidth,
-                                              countOverFold: columnCountOverFold)
+                                              besideFold: columnsBesideFold)
         if needsMeasuring || shownItemCount != itemCount || shownColumns != columns {
             needsMeasuring = false
             itemCount = shownItemCount
@@ -113,7 +114,7 @@ final class LibraryGridLayout: UICollectionViewLayout {
     }
 
     private func columnsChange(for bounds: CGRect) -> Bool {
-        columns != LibraryGridColumns(gridWidth: contentWidth(for: bounds.width), minimumTileWidth: minimumTileWidth, countOverFold: columnCountOverFold)
+        columns != LibraryGridColumns(gridWidth: contentWidth(for: bounds.width), minimumTileWidth: minimumTileWidth, besideFold: columnsBesideFold)
     }
 
     override func invalidationContext(forBoundsChange newBounds: CGRect) -> UICollectionViewLayoutInvalidationContext {
