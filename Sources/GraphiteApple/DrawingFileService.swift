@@ -93,6 +93,8 @@ public enum DrawingMetadataReader {
         return coordinationError == nil ? reading : nil
     }
 
+    /// The same, without asking for coordinated access: for a caller that is inside one, or that may not ask for it because
+    /// a file provider answers by downloading the file (`DrawingEditingDataCheck`).
     static func readMetadata(atCoordinatedLocation location: URL, format: DrawingFormat) -> DrawingMetadataReading? {
         guard let fileSize = try? location.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               fileSize <= maximumFileBytes(for: format) else { return nil }

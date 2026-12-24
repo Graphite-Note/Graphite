@@ -7,8 +7,8 @@
  *              linked by name (AVKit), and the setting that makes a warning in any of its targets fail the build.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.25
- * Date: 23/12/2026
+ * Version: 0.26
+ * Date: 24/12/2026
  */
 import PackageDescription
 
@@ -19,7 +19,9 @@ let package = Package(
         .library(name: "GraphiteUI", targets: ["GraphiteUI"]),
         .library(name: "GraphiteCore", targets: ["GraphiteCore"]),
         .library(name: "GraphiteApple", targets: ["GraphiteApple"]),
-        .executable(name: "GraphiteBenchmarks", targets: ["GraphiteBenchmarks"])
+        .executable(name: "GraphiteBenchmarks", targets: ["GraphiteBenchmarks"]),
+        // The `graphite` command for Terminal, scripts and agents (Docs/Agent-CLI.md), a download of its own beside the app.
+        .executable(name: "graphite", targets: ["GraphiteCommandLine"])
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.8.0"),
@@ -60,6 +62,7 @@ let package = Package(
                 // load it on macOS 27.2: without this link the Swift runtime aborts as it builds the player (HUNT-398).
                 linkerSettings: [.linkedFramework("AVKit")]),
         .executableTarget(name: "GraphiteBenchmarks", dependencies: ["GraphiteCore", "GraphiteIndex"]),
+        .executableTarget(name: "GraphiteCommandLine", dependencies: ["GraphiteCore", "GraphiteIndex", "GraphiteApple"]),
         // Fakes and helpers the test targets share (temporary vaults, isolated preferences, the one polling
         // wait, the conflict-version fake). It imports XCTest, so only test targets depend on it.
         .target(name: "GraphiteTestSupport", dependencies: ["GraphiteCore", "GraphiteApple"], path: "Tests/GraphiteTestSupport"),
@@ -69,8 +72,9 @@ let package = Package(
         .testTarget(name: "GraphiteIndexTests", dependencies: ["GraphiteIndex", "GraphiteBenchmarks", "GraphiteTestSupport", "GraphiteFixtures"]),
         .testTarget(name: "GraphiteAppleTests", dependencies: ["GraphiteApple", "GraphiteTestSupport", "GraphiteFixtures",
                                                           .product(name: "NotebookImport", package: "NotebookImport")]),
+        .testTarget(name: "GraphiteCommandLineTests", dependencies: ["GraphiteCommandLine", "GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphiteTestSupport", "GraphiteFixtures"]),
         .testTarget(name: "GraphitePostgreSQLMirrorTests", dependencies: ["GraphitePostgreSQLMirror", "GraphiteIndex", "GraphiteTestSupport"]),
-        .testTarget(name: "GraphiteUITests", dependencies: ["GraphiteUI", "GraphiteTestSupport", "GraphiteFixtures", .product(name: "Textual", package: "textual"),
+        .testTarget(name: "GraphiteUITests", dependencies: ["GraphiteUI", "GraphiteCommandLine", "GraphiteTestSupport", "GraphiteFixtures", .product(name: "Textual", package: "textual"),
                                                        .product(name: "NotebookImport", package: "NotebookImport"),
                                                        .product(name: "MermaidDiagrams", package: "MermaidDiagrams"),
                                                        .product(name: "Importer", package: "Importer")])

@@ -22,6 +22,16 @@ Last updated: 2026-12-24.
 - **In simulators (iOS 27.2):** `NotionImportCoverHostedTests` (1) passes on an iPad and an iPhone simulator. The menu of apps, Notion's steps and the Airtable form were seen in the app on an iPhone simulator (2026-12-24).
 - **Not established:** an export made by any of these apps apart from Notion. Every one read so far is made up from what is published about the format. No real Airtable base was read, only made-up answers. No real library of Apple Notes was read either. No section made by OneNote was read, only sections the tests write after Microsoft's specifications, and nothing goes through Microsoft Graph.
 
+## A command that checks and changes a vault, for scripts and AI agents: 2026-12-24
+
+[Agent-CLI-todo.md](Agent-CLI-todo.md) ([#505](https://github.com/Graphite-Note/Graphite/issues/505), [#506](https://github.com/Graphite-Note/Graphite/issues/506), [#507](https://github.com/Graphite-Note/Graphite/issues/507)). How to use it is in [Agent-CLI.md](Agent-CLI.md).
+
+- **Built:** `graphite`, a program of its own beside the app: `check` finds broken links, headings, blocks, properties, bases and canvases, `move` renames with the links, `attach` adds files as the vault's settings say, `pdf` changes pages and keeps ink. A skill and a hook for Claude Code (`AgentSkills/graphite-vault`). The app does nothing new.
+- **Automated tests:** 49 of the command, its hook and its rules, and 4 that run it beside the app with unsaved edits in the same note. The package suite without the classes that record, speak or play: 8,729 tests, all passing but four that pass when repeated alone, three times out of three (three limits of speed, and `testSavesThroughTheVaultWriterAreNotReportedToTheVaultPresenter`). The iOS app builds.
+- **Compared with Obsidian 1.15.1** on a generated vault: 69 findings the same, 10 different, each of them listed in the todo file.
+- **Checked by hand:** the hook in a real Claude Code session on a generated vault.
+- **Not checked:** files that really are only in iCloud Drive, a real privacy prompt, Codex, unsaved ink in an open PDF, and a signed download.
+
 ## A smaller PostgreSQL client of Graphite's own: 2026-12-23
 
 [App-size-todo.md](App-size-todo.md) section 3 ([#216](https://github.com/Graphite-Note/Graphite/issues/216)).
