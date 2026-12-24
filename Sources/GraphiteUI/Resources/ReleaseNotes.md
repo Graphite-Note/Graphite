@@ -2,6 +2,41 @@
 
 ## 1.0.3
 
+### 2026-12-24 06:38
+
+- Added: Import from Another App: beside Notion, notes from Apple Notes (on the Mac), Evernote, Bear, Google Keep, Roam Research, Logseq, Apple Journal, Tomboy, OneNote and Airtable, and folders of Markdown, HTML and CSV files.
+- Added: Transcripts of recordings, made on your device. Turn on Recording Transcripts in Settings › Core Plugins, then choose Transcribe Recording in a recording's menu.
+- Added: Replay Recording plays a lecture with the handwriting made during it, in PDFs written on while Graphite records and in imported Goodnotes and Notability notebooks.
+- Added [iPad, iPhone]: Replay Recording works in drawings too.
+- Added: Start Recording and Stop Recording in Shortcuts.
+- Added: Tape on PDF pages hides an answer until you tap it.
+- Added: Stickers: save pictures and handwriting as stickers and put them on PDF pages and drawings.
+- Added [iPad, iPhone]: Hold the pen at the end of a stroke on a PDF page and the line, box, oval or polygon it becomes can be moved, resized and recolored later.
+- Added: The page sidebar of a PDF lists its highlights and the notes that link to them, and New Linked Note makes a note beside the page.
+- Added: A task with a repeat rule adds its next date when you tick it.
+- Added [iPad, iPhone]: Keep Ink in Note saves what you wrote while presenting a note.
+- Changed: Goodnotes and Notability notebooks arrive with shapes you can edit, tape, and pictures in their place over or under the ink.
+- Changed: The library scrolls more smoothly, and bases with filters use less memory.
+- Changed [iPhone]: Lists, notes and pictures appear without jumps, and rows answer the touch at once.
+- Changed [iPad, iPhone]: Typing in the filter of the Files panel keeps up with you in a vault with many files.
+- Changed: Graphite does much less work while iCloud Drive uploads or downloads files whose contents did not change.
+- Fixed [iPhone]: Undoing a new table while typing in it no longer loses what you type next.
+- Fixed [iPhone]: Renaming a file low in the list keeps the list still and the name above the keyboard.
+- Fixed [iPhone]: Import, its progress and notices show over the file list too.
+- Fixed [iPhone]: A video on a web page in a note shows while it plays.
+- Fixed [iPad, iPhone]: The lasso selects again right after the tap that ended a selection.
+- Fixed: SVG pictures from some other apps that were not shown at all are drawn.
+- Fixed: The calendar moves on to the new day at midnight.
+- Fixed: VoiceOver reaches a note's properties on the iPhone, and stays in the search and the command list while they are open.
+- Fixed: A link from another app closes what is open over the note it shows.
+- Fixed [iPad, iPhone]: Letters typed quickly into the name of a new file keep their order.
+- Fixed: The lines a long list item or task wraps onto start under its text while you write, not under its bullet.
+- Fixed [iPad, iPhone]: A note's preview in the library no longer stays blank now and then.
+- Fixed: In a note with pictures still in iCloud, the pictures already on your device show at once.
+- Fixed [iPhone]: On iPhone Duo the welcome tour shows one whole page at a time, clear of the fold, and stays open on its page when you unfold the device.
+- Fixed [iPhone]: On iPhone Duo the welcome screen has the open display to itself, and the names of the sidebar's panels no longer touch.
+- Fixed [Mac, iPhone]: A note whose heading has a colon where its file name has a dash shows its title once.
+
 ### 2026-12-24 00:56
 
 - Changed: Graphite takes up less space.
