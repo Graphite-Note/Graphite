@@ -27,6 +27,10 @@ extension GuideVaultPack {
             (3411, "7dc42956566ce4d140fb18823e0533a52be035e71b86dd06fca84b0a99978f54"),
             (3174, "1101381b04e6cfae1dae4699976cc6a6b0dfdf106e337cbeb778f19b710462ab")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 10 - Tags and properties.md", versions: [
+            (1291, "724b37807e3c3edd8cec176d9f094febf6fc6773691b081c00f2b549f509016a"),
+            (1343, "8114d3403798a6daaa60360dc5bfd3e0cb0ec51de4f06b709b77899278fa9ed5"),
+            (1283, "b9c8bb32dce4719890f1526d6c41da571f907a685454ab5d98d75ff339034509"),
+            (1100, "cfc149ed0e7800afd42b738c46f39b43626ac1c7b93898864df7e39808013d14"),
             (1097, "d76aa7586f642ce898a487303edfb64adc5210d9c206b7c49e5a37ae13bd4ab9"),
             (1149, "7fc70066b1ccb964de613261311b3b8dce6fbf0882799126a2e90ae7bc4ab024"),
             (1088, "15b15b0668c9ad1349a30e47248f4ea681dc29153247609650923890b2d01cfc"),
@@ -340,6 +344,8 @@ extension GuideVaultPack {
         GuideVaultEarlierFile(name: "5 Connecting notes/Daily notes and templates.md", versions: [
             (1733, "957d654f1f478f0a1ff0f4e002c1160f1313619319a8e5a532d1a2009067159e"),
             (1688, "15fd4338c5d1b5ede3f5b619514b5ed1d43f26a4d3215fe36d88ca868d328345"),
+            (1930, "6d584714a17383a3288a5259f541252e59e7bfc17a46ff98e625cefdd1a227a8"),
+            (1794, "43d8ed7a8014ec6d4401c85929b968b14b1067e2e23d0d8091fd682f73177a21"),
             (1837, "cfcb45b6726c2c62ea8aa2416a9af342807eb957a9215e73fdd56baf8073bcba"),
             (1866, "4c7cdd301de5c2ee3045ea2a7f035e1f338b8a98e9c9de406619f6f165d867d8"),
             (1481, "dc0548055c9324da9f61588b1885bbfc0838e0075683131f6c6ebfdf95311923"),
@@ -348,7 +354,11 @@ extension GuideVaultPack {
             (1732, "e074bc22301e58f3a2bee64c149db4396383ad786786c4fa3af24001e6012b6c"),
             (1708, "6c695f49017eda48a970cfd48c51d9cfddb93d2b0703b693d28fd07881fb64ee")]),
         GuideVaultEarlierFile(name: "5 Connecting notes/Graph and map.md", versions: [
+            (2135, "5b7fefe4bceb9cea4f91230828e1387be8a5c64ef59c67033f3c7b5d90009229"),
+            (2131, "8222e03afc1b56414adbf9d0e6d6e59c9c6646e61534440c33e66fe075ab39f0"),
             (2112, "21331b552a3444e8aaee33b3fc23245b3f55a72dadae673e2597cbd73c0bb241"),
+            (2112, "2abb37b088cc40965fcd82ebebf66fc0bcdaaea2effeb596adad19be0a8bd7ad"),
+            (2090, "e2c5971ff4ada08caa378e6cd4246281307dfad83b27e4e0dd00c4c0467fbdcf"),
             (2506, "0152a5b2b0dd547c804a70575e63e0698df1192325351021b9cc3e0a6ed32174"),
             (1874, "93acf6848bf25eee510fb923a69067b23efde4d03a213da977b704df086a1c04"),
             (2620, "c1b46bca0043a0c3e8047a3d66e1da30ccb7d63c45637ec6c9bedb9b0a2e02d6"),
@@ -359,16 +369,19 @@ extension GuideVaultPack {
             (1759, "92e8a852d3899977c027b309b83a7353668fee85fe37e2bb560572cdd188d63f"),
             (1801, "aafedf032bf3a4376f86b5a7fb1378594e1ca7659565660d5161c5471bd45572")]),
         GuideVaultEarlierFile(name: "5 Connecting notes/Quick capture and calendar.md", versions: [
+            (2277, "75ce80b185dd8e18e6fe4c8ae9a22b5f87dc50505b6a4824cd795acfa5eaf365"),
             (2266, "ed84d0aff85ad5af541ee23787195eba40c845da77a162f7fb7792463452c202"),
             (2547, "919f9565bac7e78fab8ab81c3964c74ce48026945b8dc34acce17d89c9ffeb13")]),
         GuideVaultEarlierFile(name: "5 Connecting notes/Search.md", versions: [
             (1522, "a03b262a93234388b054d8d19f5a6d35a81f189447b68b1c9e6486523fed770b"),
+            (1411, "29cc0634bab5630ca78042b3f1459e88d2023dc843d96f4cbe24944482e54418"),
             (1388, "2b8539f484cc997f434e542d0259a4c9242bb045af07d5a5c5e3292fcbde9d5b"),
             (1733, "191e969440dc8a3cd99fe7c6155236bb45f8b0f46c4c0acddd97e60aef6d53d2"),
             (1856, "abf0666efefc1df6309833630191ab33241f55a63d7dd852002fdd2a015bda30"),
             (1850, "af0122dbd5cff92f32edf09820730e8f777389bdef581229bd527e63bb3c6af6"),
             (1875, "29ce1cc27a218108e89bb1d5bac022d670678a6c53d953ad5f3851882e4dfed6")]),
         GuideVaultEarlierFile(name: "5 Connecting notes/Tags and properties.md", versions: [
+            (1789, "750011bcda1bd59405e817321a50904060d57c00626343494c98c2bee09adf73"),
             (1592, "4d0068297fa15a79db0ca93d81837914dc1e3fdf3e2afb048227acd89a866153"),
             (1901, "d09ab6a0850c623f25f1152e87480e2c9071ba9c5f56ce969b4eac5a21ff7b0e")]),
         GuideVaultEarlierFile(name: "6 Everyday examples/Balcony Garden/Balcony Garden.md", versions: [
@@ -503,7 +516,9 @@ extension GuideVaultPack {
         GuideVaultEarlierFile(name: "7 Making it yours/Library and list.md", versions: [
             (2109, "2357b3aa865eaf500a1da65a059f9e404ec8cb495131dfcfcbb6be17067126f3"),
             (2076, "4c98603740c61f85ad05267573c5ce38756629131af8234b27629eefa8fa9825"),
+            (1716, "e75b1131a00df42dc64b8111e5804ab65656615c79f4d3f116e1782117c152db"),
             (2049, "2f20d98ac6eab48d64c124a3dc46f90aa402defa511de4c5794ee84fcdfe9b9a"),
+            (2458, "c6cf9d0aaa3cfbbde473a8830c5861c63c8fe59afacffbb4da73b305e51d374d"),
             (2444, "023aa26a399eeb16f66a8f243fed53b5d72752db0f385fa5f640ab5d1895adee"),
             (2392, "1447f2140e2a9074cc3af8537b948bc1793506885012db42c3d1ba4da86d6b6e"),
             (1981, "a150e937a49cb918b42e64cce1fccbc55350d670a04083593cd5c0bc6d64048f"),
@@ -550,9 +565,13 @@ extension GuideVaultPack {
         GuideVaultEarlierFile(name: "8 Files and other apps/Using both apps.md", versions: [
             (1601, "16bd4aedf53df94521a6dbead7e543f4921894c9022b3c893e89ce9ee8e558f4")]),
         GuideVaultEarlierFile(name: "8 Files and other apps/What Graphite adds.md", versions: [
+            (1893, "0ab98fcdf40da35ae994d3b69b22980261fc3dcab996b397f3d65d92fffb1206"),
             (1968, "1a98d53b2a0cedd7fac37b5344c9cc6843be400be389999a1505cd0f09d138ec"),
+            (2071, "5d7f2679f6f6c47a84c58d8947a8f2b24af1305822d9d8616711b38cb4995456"),
             (2146, "a8b7d072b43a128e176b8489dcb78244d1582bca037b2254cb203b23ec647a18"),
+            (2264, "417c9c62c08a4728819eb3aecc9da5139083fa130526b7186792757d9cfcccb7"),
             (2339, "6ee862d6c6a692db5e21a8d77e8901bf9ae45211f1b3d57ad28b882596130d5e"),
+            (2246, "d9978793526fe16394fe6197b524fc1ec6ade701c98f2d104b962e345c80b790"),
             (2321, "3af1d3b87105b52d694eac7ebb8160e23a32db823b2abf5647a1d69e1ea6dc2e"),
             (2547, "9ce955aedbd41b32ecb62ad84f8f81764f972624ef8b0b30e44287a9b4cf42d7")]),
         GuideVaultEarlierFile(name: "8 Files and other apps/What Graphite opens.md", versions: [
