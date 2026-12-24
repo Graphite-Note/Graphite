@@ -6,8 +6,8 @@
  *              selected text and highlights.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -26,6 +26,8 @@ struct PDFLinkActions {
     /// Inserts the quote into the note open on the other side, named `noteName`.
     let quoteInNote: ((PDFLinkedText) -> Void)?
     let noteName: String?
+    /// Live views of parts of its pages, for notes.
+    var liveView: PDFLiveViewActions? = nil
     /// Adds a picture taken with the lasso to that note, as an attachment.
     var addImageToNote: ((_ pngData: Data, _ name: String) -> Void)? = nil
     /// Draws and opens the sections of the vault's notes that pages link to.
@@ -76,6 +78,7 @@ extension PDFLinkActions {
         if let quoteInNote, let noteName {
             elements.append(UIAction(title: "Quote in “\(noteName)”", image: UIImage(systemName: "text.badge.plus")) { _ in quoteInNote(selectedText) })
         }
+        if let liveView, let place = selectedText.place { elements.append(liveView.menuElement(for: place)) }
         return elements
     }
 

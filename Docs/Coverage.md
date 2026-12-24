@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-24.
 
+## A PDF on each side of a split, and parts of a page in a note: 2026-12-24
+
+[PDF-annotation-todo.md](PDF-annotation-todo.md) section 11 ([#551](https://github.com/Graphite-Note/Graphite/issues/551)).
+
+- **Built:** a shorter pull adds a page while writing, and a pull adds one to a notebook that is being read (`PDFPullToAddPageController`). On the iPad, Show Pages is left of the pen on each side of a split, each with its own list (`PDFPagesListButton`). Writing guides are chosen for one PDF (`WritingGuideMemory`, `WritingGuideStore`). Selected text and areas marked with the lasso are dragged into a note as live views, or put there from their menu (`PDFLiveViewDrag`, `PDFLiveViewActions`). The popover of the getting-started tour closes with the control it points at (`StrandedTipPopover`); it used to stay and take every touch of the window. The pen bar builds only the forms that may fit its width (`PencilToolRowLayout.arrangementsThatMayFit`).
+- **Automated:** 68 hosted iPad tests of the PDF pull, the live-view drag, the paper check, the tour's popover, the pen bar, its toolbox and colors, narrow windows, ink choices and the text highlighter, and the Mac package tests of the writing guides, the page at the end, the controls of a split, document places, PDF sessions and links, embedded PDFs, the pen bar's fit and button help. A synthesized touch starts no system drag, so the hosted tests ask the drag interaction what it carries.
+- **Seen in the simulator:** iPad Pro 11-inch, iOS 27.2, with real touches: both pulls, both drags into a note, Show Pages on each side upright and on its side, guides on one PDF of two, and the freeze of the tour's popover before the change and gone after it.
+- **Not established:** a real iPad with Apple Pencil, and whether the freeze reported in #403 as a pen is chosen is the one that was found.
+
 ## Highlighting and formatting selected text in the reading view: 2026-12-24
 
 [Reading-view-formatting-todo.md](Reading-view-formatting-todo.md) section 1 ([#548](https://github.com/Graphite-Note/Graphite/issues/548)).

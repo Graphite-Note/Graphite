@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.169
+ * Version: 0.170
  * Date: 24/12/2026
  */
 
@@ -2069,6 +2069,7 @@ final class WorkspaceModel {
             refreshIndex(for: [savedPath])
         }
         session.recordedWriting.follower = pdfWritingFollower
+        session.writingGuides.place = writingGuidesPlace(ofPDFAt: vaultPath(for: location))
         return session
     }
 
@@ -2078,7 +2079,9 @@ final class WorkspaceModel {
         EmbeddedPDFSessions.VaultSaving(writer: writer, openNeighbour: { [weak self] address, pdf in
             guard let self, let path = vaultPath(for: pdf) else { return }
             Task { await self.openNeighbour(at: address, ofPDF: path) }
-        }, writingFollower: pdfWritingFollower) { [weak self] savedLocation in
+        }, writingFollower: pdfWritingFollower, writingGuidesPlace: { [weak self] pdf in
+            self.flatMap { workspace in workspace.writingGuidesPlace(ofPDFAt: workspace.vaultPath(for: pdf)) }
+        }) { [weak self] savedLocation in
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
             embeddedFileChanges.recordSave(of: savedPath)
             filesSavedOutsideEditors([savedPath])

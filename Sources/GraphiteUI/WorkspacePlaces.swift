@@ -7,8 +7,8 @@
  *              place of the side used last.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -72,17 +72,19 @@ extension WorkspaceModel {
         return place
     }
 
-    /// Keeps places with their documents when a file or folder is renamed or moved.
+    /// Keeps places and writing guides with their documents when a file or folder is renamed or moved.
     func followMoveInPlaces(from oldPath: VaultPath, to newPath: VaultPath) {
         var memory = placeMemory
         memory.followMove(from: oldPath, to: newPath)
         placeMemory = memory
+        if let currentVaultIdentifier { processServices.writingGuideStore.followMove(from: oldPath, to: newPath, inVault: currentVaultIdentifier) }
     }
 
     func forgetPlaces(inside removedPath: VaultPath) {
         var memory = placeMemory
         memory.forget(inside: removedPath)
         placeMemory = memory
+        if let currentVaultIdentifier { processServices.writingGuideStore.forget(inside: removedPath, inVault: currentVaultIdentifier) }
     }
 }
 

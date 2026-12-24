@@ -7,8 +7,8 @@
  *              sideways inside it), and which controls move, least used first, into the one control that opens the rest.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import GraphiteCore
@@ -238,9 +238,19 @@ enum PencilToolRowLayout {
         return .compactWithScrollingColors(visibleSwatchCount: fittingCount)
     }
 
+    /// The forms worth building for a bar `availableWidth` wide: those of `preferredArrangements` that may fit. A form
+    /// holds a button for every tool and color, and a side of a split is too narrow for most of them, so building each
+    /// one to find that out was most of the work of choosing a pen there, once for every bar on screen. All of them
+    /// while the width is not known yet. The tool's own choices, which only the bar measures, count for nothing here
+    /// (`Contents.toolChoicesWidth`), so a form that fits is never left out.
+    static func arrangementsThatMayFit(_ availableWidth: Double, holding contents: Contents) -> [Arrangement] {
+        guard availableWidth > 0 else { return preferredArrangements }
+        return preferredArrangements.filter { arrangement in (width(of: arrangement, holding: contents) ?? .infinity) <= availableWidth + 0.5 }
+    }
+
     /// The form a bar `availableWidth` wide shows: the first of `preferredArrangements` that fits, else the compact form
     /// with scrolling colors, else the condensed one. The bar decides with `ViewThatFits` in the same order, measuring
-    /// the views built at these widths.
+    /// the views built at these widths (`arrangementsThatMayFit`).
     static func arrangement(forWidth availableWidth: Double, holding contents: Contents) -> Arrangement {
         let fitting = preferredArrangements.first { arrangement in
             (width(of: arrangement, holding: contents) ?? .infinity) <= availableWidth + 0.5

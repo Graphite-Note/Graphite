@@ -8,7 +8,7 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.7
+ * Version: 1.8
  * Date: 24/12/2026
  */
 
@@ -169,11 +169,15 @@ enum DocumentToolbarLayout {
     ///   - verticalSizeClass: The window's vertical size class, nil when unknown.
     ///   - barsStandOnSide: Whether the system stands the bars on the side (`sideBarsEdge`): their length is then the
     ///     window's height, not the documents' width, and a row would take height from a display 669 points high.
+    ///   - showsBothSides: Whether two documents show at once. On the iPad each side then has its own controls at any
+    ///     width: the window's toolbar serves only the side in use, so changing the other side's tool took two taps, one
+    ///     of them at the top of the screen (issue #403).
     ///   - toolbar: The toolbar the controls would be in, this platform's unless asked.
     static func usesControlRow(detailWidth: CGFloat?, horizontalSizeClass: UserInterfaceSizeClass?,
                                verticalSizeClass: UserInterfaceSizeClass? = nil, barsStandOnSide: Bool = false,
-                               toolbar: Toolbar = .current) -> Bool {
+                               showsBothSides: Bool = false, toolbar: Toolbar = .current) -> Bool {
         if horizontalSizeClass == .compact || verticalSizeClass == .compact || barsStandOnSide { return false }
+        if showsBothSides && toolbar == .iPad { return true }
         guard let detailWidth else { return false }
         return detailWidth < toolbar.minimumDetailWidthForControls
     }
@@ -311,6 +315,7 @@ struct TabBarDocumentControls: View {
                                                                 horizontalSizeClass: horizontalSizeClass, isFocused: isFocused) {
                             UndoRedoButtons(availability: session.undoAvailability)
                         }
+                        if PDFPagesListButton.isBesidePen(usesDocumentControlRow: true) { PDFPagesListButton(viewer: document.pdfViewer) }
                     }
                 }
                 #endif

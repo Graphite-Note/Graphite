@@ -6,8 +6,8 @@
  *              documents area narrows on the iPad and the Mac.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -46,6 +46,21 @@ final class WorkspaceFocusModeTests: XCTestCase {
         XCTAssertFalse(DocumentToolbarLayout.usesControlRow(detailWidth: threshold, horizontalSizeClass: .regular, toolbar: .iPad))
         XCTAssertFalse(DocumentToolbarLayout.usesControlRow(detailWidth: 1_376, horizontalSizeClass: .regular, toolbar: .iPad), "iPad landscape without the sidebar")
         XCTAssertFalse(DocumentToolbarLayout.usesControlRow(detailWidth: nil, horizontalSizeClass: .regular, toolbar: .iPad), "Not measured yet")
+    }
+
+    /// The window's toolbar serves only the side in use, so in an iPad's split each side has its controls in a bar of its
+    /// own at any width (issue #403).
+    func testEachSideOfAnIPadsSplitHasItsOwnControls() {
+        XCTAssertTrue(DocumentToolbarLayout.usesControlRow(detailWidth: 1_376, horizontalSizeClass: .regular, showsBothSides: true, toolbar: .iPad))
+        XCTAssertFalse(DocumentToolbarLayout.usesControlRow(detailWidth: 1_376, horizontalSizeClass: .compact, showsBothSides: true, toolbar: .iPad))
+        XCTAssertFalse(DocumentToolbarLayout.usesControlRow(detailWidth: 1_376, horizontalSizeClass: .regular, showsBothSides: true, toolbar: .mac))
+    }
+
+    /// The pages button goes with the pen, so it is on each side too; a phone's bar has no room for it.
+    @MainActor func testThePagesButtonIsBesideThePenOnTheIPad() {
+        XCTAssertTrue(PDFPagesListButton.isBesidePen(usesDocumentControlRow: true, on: .pad))
+        XCTAssertFalse(PDFPagesListButton.isBesidePen(usesDocumentControlRow: false, on: .pad))
+        XCTAssertFalse(PDFPagesListButton.isBesidePen(usesDocumentControlRow: true, on: .phone))
     }
 
     /// The Mac's toolbar has no Undo and Redo and holds Write whole in a narrower documents area, so the right sidebar

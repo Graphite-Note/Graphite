@@ -6,7 +6,7 @@
  *              for a picture of an area), moved, resized and removed as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
+ * Version: 0.11
  * Date: 24/12/2026
  */
 #if canImport(UIKit)
@@ -38,7 +38,7 @@ extension PDFPageCanvasView: LassoCanvasContent {
         return CGRect(x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y)
     }
 
-    private func pageRectangle(fromDrawing rectangle: CGRect, coordinates: PageCoordinates) -> CGRect {
+    func pageRectangle(fromDrawing rectangle: CGRect, coordinates: PageCoordinates) -> CGRect {
         let bottomLeft = coordinates.pdfPoint(fromOverlay: CGPoint(x: rectangle.minX, y: rectangle.maxY))
         let topRight = coordinates.pdfPoint(fromOverlay: CGPoint(x: rectangle.maxX, y: rectangle.minY))
         return CGRect(x: bottomLeft.x, y: bottomLeft.y, width: topRight.x - bottomLeft.x, height: topRight.y - bottomLeft.y)

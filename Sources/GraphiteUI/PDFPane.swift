@@ -6,7 +6,7 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.48
+ * Version: 0.49
  * Date: 24/12/2026
  */
 
@@ -22,9 +22,6 @@ enum PDFAnnotationPreferenceKey {
     static let showsToolPicker = "GraphitePDFShowsToolPicker"
     /// Shared with the drawing editor: the shape tool is on or off for every canvas.
     static let drawsShapes = "GraphiteDrawsShapes"
-    /// Lines or dots shown on PDF pages while writing, and their spacing; never saved.
-    static let writingGuidePattern = "GraphitePDFWritingGuidePattern"
-    static let writingGuideSpacing = "GraphitePDFWritingGuideSpacing"
     /// The mark the Mac's highlight button and the iPad's text highlighter make (`PDFMarkupStyle`), kept on each device.
     static let markupStyle = "GraphitePDFMarkupStyle"
     /// The colours saved for highlights, underlines and strikethroughs (`PDFTextMarkColors`).
@@ -33,11 +30,6 @@ enum PDFAnnotationPreferenceKey {
     static let markupInkStyle = "GraphitePDFMarkupInkStyle"
     /// The shape, colours and width of the Mac's Shapes tool (`PDFMarkupShapeStyle`).
     static let markupShapeStyle = "GraphitePDFMarkupShapeStyle"
-
-    /// Light gray, so the guides stay behind the page's own content.
-    static func writingGuides(pattern: DrawingPaperPattern, spacing: DrawingPaperSpacing) -> DrawingPaper {
-        DrawingPaper(pattern: pattern, appearsInSavedDrawing: false, spacing: spacing, lineColor: .gray, lineStrength: .light)
-    }
 }
 
 /// A PDF open as a notebook or slide deck: Pencil ink on every page, text markup, page
@@ -77,7 +69,6 @@ private struct PDFPaneContent: View {
     let resolveConflict: (URL) -> Void
     @State private var commands: PDFPageCommands
     @State private var thumbnailRenderer = PDFThumbnailRenderer()
-    @State private var showsPages = false
     @State private var showsPageJump = false
     @State private var showsReloadConfirmation = false
     @State private var showsSignatureConfirmation = false
@@ -89,8 +80,6 @@ private struct PDFPaneContent: View {
     @Environment(\.embeddedPDFSessions) private var embeddedPDFSessions
     #if canImport(UIKit)
     @AppStorage(PDFAnnotationPreferenceKey.drawsShapes) private var drawsShapes = false
-    @AppStorage(PDFAnnotationPreferenceKey.writingGuidePattern) private var writingGuidePattern = DrawingPaperPattern.plain
-    @AppStorage(PDFAnnotationPreferenceKey.writingGuideSpacing) private var writingGuideSpacing = DrawingPaperSpacing.standard
     @AppStorage(PencilToolbarStyle.preferenceKey) private var chosenToolbarStyle = PencilToolbarStyle.floating
     @State private var toolbox = PencilToolbox.shared
     @State private var pictureSource: PDFPictureSource?
@@ -169,7 +158,7 @@ private struct PDFPaneContent: View {
             PDFPaneBanner(session: session, saveSeparateCopy: saveSeparateCopy,
                           confirmEditingSigned: { showsSignatureConfirmation = true }, confirmReload: { showsReloadConfirmation = true })
             HStack(spacing: 0) {
-                if showsPages && !presentsPagesAsSheet {
+                if viewer.showsPagesList && !presentsPagesAsSheet {
                     pagesSidebar()
                         .frame(width: 210)
                         .transition(GraphiteMotion.slide(from: .leading))
@@ -182,7 +171,7 @@ private struct PDFPaneContent: View {
                                 initialPageIndex: { viewer.pageIndex > 0 ? viewer.pageIndex : nil }, beginInteraction: focus,
                                 linkActions: linkActions,
                                 beginWritingWithPencil: session.isProtected ? nil : { focus(); session.isWriting = true },
-                                addPageAtEnd: annotationInput.isEnabled ? { commands.addPageAtEnd() } : nil)
+                                addPageAtEnd: session.isProtected ? nil : { commands.addPageAtEnd() })
                     .ignoresSafeArea(edges: .bottom)
                     // A view found to take no touches is built again (`PDFPaneHealthMonitor`).
                     .id(session.viewGeneration)
@@ -222,15 +211,20 @@ private struct PDFPaneContent: View {
                         EmptyView()
                     } trailingControls: {
                         HStack(spacing: 12) {
-                            UndoRedoButtons(availability: session.undoAvailability)
-                                .buttonStyle(.borderless)
-                                .tint(.secondary)
+                            Group {
+                                UndoRedoButtons(availability: session.undoAvailability)
+                                if pagesButtonIsBesidePen { PDFPagesListButton(viewer: viewer) }
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .tint(.secondary)
                             DocumentModeToggle(isWriting: $session.isWriting, drawsOwnBackground: true, meaning: .ink)
                         }
                     }
                 } else if showsControlRow {
                     DocumentControlRow(isWriting: $session.isWriting, meaning: .ink) {
                         UndoRedoButtons(availability: session.undoAvailability)
+                        if pagesButtonIsBesidePen { PDFPagesListButton(viewer: viewer) }
                     }
                 } else if showsFixedToolbar {
                     PencilToolbar(toolbox: toolbox, drawsShapes: $drawsShapes,
@@ -280,20 +274,22 @@ private struct PDFPaneContent: View {
         }
         .onDisappear {
             thumbnailRenderer.removeThumbnails()
+            if presentsPagesAsSheet { viewer.showsPagesList = false } // A sheet does not come back with its tab, as the column does.
             embeddedPDFSessions?.remove(session)
             #if os(macOS)
             textFinder.endSearch()
             #endif
         }
         .toolbar { if isFocused { toolbarContent } }
-        .sheet(isPresented: Binding(get: { showsPages && presentsPagesAsSheet }, set: { isShown in if !isShown { showsPages = false } })) {
+        .sheet(isPresented: Binding(get: { viewer.showsPagesList && presentsPagesAsSheet },
+                                    set: { isShown in if !isShown { viewer.showsPagesList = false } })) {
             NavigationStack {
-                pagesSidebar(didChoosePage: { showsPages = false })
+                pagesSidebar(didChoosePage: { viewer.showsPagesList = false })
                     .navigationTitle("Pages")
                     #if canImport(UIKit)
                     .navigationBarTitleDisplayMode(.inline)
                     #endif
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showsPages = false } } }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { viewer.showsPagesList = false } } }
             }
             // The pane under this sheet cannot present anything until the sheet closes, so the pages' menus ask from here.
             .modifier(PDFPageCommandDialogs(commands: commands))
@@ -310,8 +306,8 @@ private struct PDFPaneContent: View {
         // The page shown sits under the title rather than in the toolbar, which leaves the
         // title room; a phone shows it in More, beside Go to Page.
         .modifier(PDFPageSubtitle(session: session, viewer: viewer, isShown: isFocused && !isCompactWidthOnAnyPlatform))
-        .modifier(PDFPageCommandDialogs(commands: commands, isPresenting: !(showsPages && presentsPagesAsSheet)))
-        .modifier(PDFTemplateDraftPresentation(commands: commands, isPresenting: !(showsPages && presentsPagesAsSheet)))
+        .modifier(PDFPageCommandDialogs(commands: commands, isPresenting: !(viewer.showsPagesList && presentsPagesAsSheet)))
+        .modifier(PDFTemplateDraftPresentation(commands: commands, isPresenting: !(viewer.showsPagesList && presentsPagesAsSheet)))
         .confirmationDialog(session.hasExternalConflict ? "Reload the PDF and discard the unsaved edits in this editor?" : "Discard the edits that could not be saved and reload the PDF?",
                             isPresented: $showsReloadConfirmation, titleVisibility: .visible) {
             Button(session.hasExternalConflict ? "Reload External Version" : "Discard Edits", role: .destructive) { resolveConflict(session.location) }
@@ -332,7 +328,7 @@ private struct PDFPaneContent: View {
                                       && session.textBoxActivity == .idle,
                                   drawsShapes: drawsShapes, isFocused: isFocused && isAnnotating,
                                   fixedTool: usesFixedToolbar ? toolbox.selection : nil,
-                                  writingGuides: PDFAnnotationPreferenceKey.writingGuides(pattern: writingGuidePattern, spacing: writingGuideSpacing),
+                                  writingGuides: session.writingGuides.chosen.paper,
                                   markupStyle: markupStyle)
         #else
         return PDFAnnotationInput(isEnabled: isAnnotating, drawsWithFinger: drawsWithFinger, showsToolPicker: false,
@@ -371,10 +367,7 @@ private struct PDFPaneContent: View {
             }
             #endif
             if !foldsFindAndPages {
-                Button(showsPages ? "Hide Pages" : "Show Pages", systemImage: "square.grid.2x2") {
-                    withAnimation(GraphiteMotion.commandAnimation(for: .control)) { showsPages.toggle() }
-                }
-                .help(showsPages ? "Hide Pages" : "Show Pages")
+                if !pagesButtonIsBesidePen { PDFPagesListButton(viewer: viewer) }
                 #if canImport(UIKit)
                 Button("Find in PDF", systemImage: "magnifyingglass") { presentFindNavigator() }
                 #endif
@@ -441,11 +434,7 @@ private struct PDFPaneContent: View {
         InkReplayMenuItems(replay: replay, open: replayRecording).disabled(isRecording)
         if foldsSecondaryActions {
             Section {
-                if foldsFindAndPages {
-                    Button(showsPages ? "Hide Pages" : "Show Pages", systemImage: "square.grid.2x2") {
-                        withAnimation(GraphiteMotion.commandAnimation(for: .control)) { showsPages.toggle() }
-                    }
-                }
+                if foldsFindAndPages && !pagesButtonIsBesidePen { PDFPagesListButton(viewer: viewer) }
                 goToPageButton
                 #if canImport(UIKit)
                 if foldsFindAndPages {
@@ -472,17 +461,7 @@ private struct PDFPaneContent: View {
             }
             Toggle("Draw with Finger", systemImage: "hand.draw", isOn: $drawsWithFinger)
             Toggle("Draw Shapes", systemImage: "square.on.circle", isOn: $drawsShapes)
-            Menu("Writing Guides", systemImage: "square.grid.3x3") {
-                Picker("Writing Guides", selection: $writingGuidePattern) {
-                    ForEach(DrawingPaperPattern.allCases) { pattern in
-                        Label(pattern == .plain ? "None" : pattern.title, systemImage: pattern.symbolName).tag(pattern)
-                    }
-                }
-                Picker("Spacing", selection: $writingGuideSpacing) {
-                    ForEach(DrawingPaperSpacing.allCases) { spacing in Text(spacing.title).tag(spacing) }
-                }
-                .disabled(writingGuidePattern == .plain)
-            }
+            PDFWritingGuidesMenu(guides: session.writingGuides)
             if session.isWriting {
                 Menu("Add Image", systemImage: "photo.badge.plus") {
                     PDFAddImageMenuContent(session: session, source: $pictureSource)
@@ -528,6 +507,15 @@ private struct PDFPaneContent: View {
     private var foldsSecondaryActions: Bool {
         #if canImport(UIKit)
         isCompactWidth || foldsSecondaryToolbarActions
+        #else
+        false
+        #endif
+    }
+
+    /// Whether the button for the pages is with the pen, in this side's own row or tab bar, so each side of a split has one.
+    private var pagesButtonIsBesidePen: Bool {
+        #if canImport(UIKit)
+        !session.isProtected && PDFPagesListButton.isBesidePen(usesDocumentControlRow: usesDocumentControlRow)
         #else
         false
         #endif

@@ -5,8 +5,8 @@
  * Description: A page's own paper as a new empty page: what is under the ink and the markup, when that is paper only.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -41,6 +41,14 @@ public enum PDFPlainPaper {
         guard text.allSatisfy(\.isWhitespace), let writtenPage = written.pageRef, !holdsPicture(writtenPage),
               !PlainPaperDrawingSearch.holdsDrawing(writtenPage) else { return nil }
         return data
+    }
+
+    /// Whether a page is paper only, under whatever ink and markup it has, so `pageData(withPaperOf:)` gives its paper.
+    /// A slide or a scan is told from paper by the page itself, without a copy of it being written.
+    public static func isPaperOnly(_ page: PDFPage) -> Bool {
+        if let pageContent = page.pageRef, holdsPicture(pageContent) || PlainPaperDrawingSearch.holdsDrawing(pageContent) { return false }
+        if page.annotations.isEmpty, page.numberOfCharacters > 0 { return false }
+        return ((try? pageData(withPaperOf: page)) ?? nil) != nil // A page that cannot be copied is no paper to repeat.
     }
 
     private static func holdsPicture(_ page: CGPDFPage) -> Bool {

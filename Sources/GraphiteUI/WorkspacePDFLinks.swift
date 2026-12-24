@@ -6,8 +6,8 @@
  *              one to its page and its place on it, and opening a file a PDF's page links to.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -28,6 +28,12 @@ extension WorkspaceModel {
         guard let place = linkedText.place else { return await pdfPageLink(to: pdf, pageIndex: linkedText.pageIndex, for: note) }
         return PDFCitation.placeLink(linkTarget: await pdfLinkTarget(for: pdf, from: note), displayName: pdf.stem, place: place,
                                      quotedText: showsText ? linkedText.text : nil, usesWikilinks: vaultSettings.usesWikilinks)
+    }
+
+    /// The embed of a part of a PDF's page, which a note shows as the page is then: a live view.
+    func pdfLiveViewEmbed(of pdf: VaultPath, _ place: PDFLinkPlace, for note: VaultPath?) async -> String {
+        "!" + PDFCitation.placeLink(linkTarget: await pdfLinkTarget(for: pdf, from: note), displayName: pdf.stem, place: place,
+                                    quotedText: nil, usesWikilinks: vaultSettings.usesWikilinks)
     }
 
     private func pdfLinkTarget(for pdf: VaultPath, from note: VaultPath?) async -> String {

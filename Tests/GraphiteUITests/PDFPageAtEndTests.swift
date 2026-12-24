@@ -6,8 +6,8 @@
  *              it adds, its one undo step, and the zoom saved for writing.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -33,10 +33,23 @@ final class PDFPageAtEndTests: XCTestCase {
         XCTAssertEqual(pull(to: 2_110).distance, 30)
         XCTAssertFalse(pull(to: 2_080 + PDFPullPastEnd.showingDistance - 1).isShown, "The give at the end of a scroll shows nothing.")
         XCTAssertTrue(pull(to: 2_080 + PDFPullPastEnd.showingDistance).isShown)
-        XCTAssertFalse(pull(to: 2_080 + PDFPullPastEnd.addingDistance - 1).addsPage)
-        XCTAssertTrue(pull(to: 2_080 + PDFPullPastEnd.addingDistance).addsPage)
-        XCTAssertEqual(pull(to: 2_080 + PDFPullPastEnd.addingDistance).progress, 1)
+        XCTAssertFalse(pull(to: 2_080 + PDFPullPastEnd.addingDistanceAfterScroll - 1).addsPage)
+        XCTAssertTrue(pull(to: 2_080 + PDFPullPastEnd.addingDistanceAfterScroll).addsPage)
+        XCTAssertEqual(pull(to: 2_080 + PDFPullPastEnd.addingDistanceAfterScroll).progress, 1)
         XCTAssertEqual(pull(to: 2_080).progress, 0)
+    }
+
+    /// A pull that begins with the pages at their end needs less than the end of a scroll (issue #403).
+    func testAPullFromTheEndOfThePagesIsShorter() {
+        func pull(to contentOffset: CGFloat, addingDistance: CGFloat = PDFPullPastEnd.addingDistanceAfterScroll) -> PDFPullPastEnd {
+            PDFPullPastEnd(contentOffset: contentOffset, contentHeight: 3_000, viewHeight: 1_000, topInset: 0, bottomInset: 0, addingDistance: addingDistance)
+        }
+        XCTAssertTrue(pull(to: 2_000).isAtEnd)
+        XCTAssertTrue(pull(to: 1_992).isAtEnd, "A finger moves a little before it is known to scroll.")
+        XCTAssertFalse(pull(to: 1_950).isAtEnd)
+        XCTAssertFalse(pull(to: 2_060).addsPage)
+        XCTAssertTrue(pull(to: 2_060, addingDistance: PDFPullPastEnd.addingDistanceFromEnd).addsPage)
+        XCTAssertEqual(pull(to: 2_060, addingDistance: PDFPullPastEnd.addingDistanceFromEnd).progress, 1)
     }
 
     func testPagesShorterThanTheViewArePulledFromItsTop() {
@@ -96,6 +109,7 @@ final class PDFPageAtEndTests: XCTestCase {
         let lastPage = try XCTUnwrap(session.document.page(at: 1)), newPage = try XCTUnwrap(session.document.page(at: 2))
         XCTAssertFalse(lastPage.annotations.isEmpty, "The page written on keeps its ink.")
         XCTAssertTrue(newPage.annotations.isEmpty)
+        XCTAssertTrue(PDFPlainPaper.isPaperOnly(lastPage), "Ink on it leaves a page paper.")
         XCTAssertEqual(newPage.bounds(for: .cropBox).size, lastPage.bounds(for: .cropBox).size)
         XCTAssertEqual(try picture(of: newPage), emptyPicture, "The new page is the last page's paper.")
 
@@ -127,6 +141,7 @@ final class PDFPageAtEndTests: XCTestCase {
             let session = try await openNotebook(try slide(holdsPicture: holdsPicture))
             let slidePage = try XCTUnwrap(session.document.page(at: 0))
             XCTAssertNil(try PDFPlainPaper.pageData(withPaperOf: slidePage))
+            XCTAssertFalse(PDFPlainPaper.isPaperOnly(slidePage))
             try await session.addPageAtEnd(otherPaper: otherPaper)
             let newPage = try XCTUnwrap(session.document.page(at: 1))
             XCTAssertEqual(newPage.bounds(for: .cropBox).size, CGSize(width: 960, height: 540))
@@ -150,6 +165,7 @@ final class PDFPageAtEndTests: XCTestCase {
             let data = try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: template), pageCount: 1)
             let page = try XCTUnwrap(PDFDocument(data: data)?.page(at: 0))
             XCTAssertNotNil(try PDFPlainPaper.pageData(withPaperOf: page), "\(template)")
+            XCTAssertTrue(PDFPlainPaper.isPaperOnly(page), "\(template)")
         }
     }
 

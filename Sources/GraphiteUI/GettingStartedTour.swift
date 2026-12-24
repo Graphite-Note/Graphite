@@ -8,7 +8,7 @@
  *              Settings shows it again.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -181,6 +181,7 @@ private struct GettingStartedTipAnchor: ViewModifier {
                     GettingStartedTour.perform(action.id, at: step, on: screen)
                 }
                 .endsGettingStartedTourWhenClosed(tip)
+                .closesItsTipWhenItLeaves()
         } else {
             content
         }

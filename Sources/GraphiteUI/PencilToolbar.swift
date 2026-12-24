@@ -7,8 +7,8 @@
  *              colors with its plus, the ruler and Add Image staying on the bar, then a condensed form.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
- * Date: 22/12/2026
+ * Version: 0.21
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -108,8 +108,9 @@ struct PencilToolRow: View {
         // ink or eraser in use stay on the bar in every form but the last two (HUNT-310), and every
         // color and the ruler in every form but the condensed ones (HUNT-317).
         let contents = layoutContents
+        let arrangements = PencilToolRowLayout.arrangementsThatMayFit(availableWidth, holding: contents)
         ViewThatFits(in: .horizontal) {
-            ForEach(PencilToolRowLayout.preferredArrangements, id: \.self) { arrangement in row(arrangement, holding: contents) }
+            ForEach(arrangements, id: \.self) { arrangement in row(arrangement, holding: contents) }
             if let scrollingColors = PencilToolRowLayout.scrollingColorsArrangement(forWidth: availableWidth, holding: contents) {
                 row(scrollingColors, holding: contents)
             }

@@ -7,7 +7,7 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.68
+ * Version: 0.69
  * Date: 24/12/2026
  */
 
@@ -63,7 +63,8 @@ struct WorkspacePanes: View {
             }
             .environment(\.usesDocumentControlRow, DocumentToolbarLayout.usesControlRow(detailWidth: detailWidth, horizontalSizeClass: horizontalSizeClass,
                                                                                         verticalSizeClass: verticalSizeClass,
-                                                                                        barsStandOnSide: sideBarsEdge != nil))
+                                                                                        barsStandOnSide: sideBarsEdge != nil,
+                                                                                        showsBothSides: showsBothGroups))
             .environment(\.sharesWindowWithOtherSide, showsBothGroups)
             .environment(\.foldsSecondaryToolbarActions, DocumentToolbarLayout.foldsSecondaryActions(detailWidth: detailWidth, horizontalSizeClass: horizontalSizeClass))
             .environment(\.foldsFindAndPagesFromToolbar, foldsFindAndPagesFromToolbar)
@@ -869,6 +870,7 @@ extension TabDocumentView {
                 }
             },
             noteName: note.map { note in workspace.preferences.displayName(for: note.path) },
+            liveView: liveViewActions(ofPDF: pdf, besideNote: note),
             addImageToNote: note.map { note in
                 { pngData, name in Task { await workspace.addLassoPicture(pngData, named: name, to: note) } }
             },
@@ -878,6 +880,23 @@ extension TabDocumentView {
             },
             markNotes: PDFMarkNoteActions(indexVersion: { workspace.indexVersion }, linksToMarks: { await workspace.linksToPlaces(in: pdf) },
                                           open: { link in Task { await workspace.open(link.note, at: link.match, placement: workspace.placementBeside) } }))
+    }
+
+    /// Live views of parts of the PDF's pages, for the note on the other side when there is one.
+    private func liveViewActions(ofPDF pdf: VaultPath, besideNote note: MarkdownSession?) -> PDFLiveViewActions {
+        let workspace = workspace
+        return PDFLiveViewActions(
+            embed: { place in await workspace.pdfLiveViewEmbed(of: pdf, place, for: note?.path) },
+            addToNote: note.map { note in
+                { place in
+                    Task {
+                        let embed = await workspace.pdfLiveViewEmbed(of: pdf, place, for: note.path)
+                        let endOfNote = NSRange(location: (note.text as NSString).length, length: 0)
+                        note.insertBlock(embed, at: note.hasPlacedCursor ? nil : endOfNote, separatedByBlankLines: true)
+                    }
+                }
+            },
+            noteName: note.map { note in workspace.preferences.displayName(for: note.path) })
     }
 
     /// Keeps the PDF's pictures of notes' sections up to date (`PDFSectionPictureRefresh`).
