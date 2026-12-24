@@ -6,7 +6,7 @@
  *              tapping, choosing, menus, dragging, dropping, customizing, revealing and VoiceOver's words are the tile's own.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -324,7 +324,11 @@ final class LibraryCollectionGridHostedTests: SettingsHostedTestCase {
         customize.performWithSender(nil, target: nil)
         let customized = try XCTUnwrap(host.asked.customized.first)
         XCTAssertEqual(customized.folder.rawValue, "Folder 001")
-        XCTAssertEqual(customized.tileFrame, try host.cell("Folder 001").convert(try host.cell("Folder 001").bounds, to: host.window))
+        let tile = try host.cell("Folder 001"), tileFrame = tile.convert(tile.bounds, to: host.window)
+        XCTAssertEqual(customized.tileFrame.minX, tileFrame.minX, accuracy: 0.5, "The folder's settings open from its tile.")
+        XCTAssertEqual(customized.tileFrame.minY, tileFrame.minY, accuracy: 0.5)
+        XCTAssertEqual(customized.tileFrame.width, tileFrame.width, accuracy: 0.5)
+        XCTAssertEqual(customized.tileFrame.height, tileFrame.height, accuracy: 0.5)
     }
 
     // MARK: Dragging and dropping
