@@ -4,10 +4,11 @@
  * -------------------
  * Layer: Build
  * Description: The Swift package of Graphite's modules, tests and benchmarks, its dependencies, the system framework
- *              linked by name (AVKit), and the setting that makes a warning in any of its targets fail the build.
+ *              linked by name (AVKit), the setting that makes a warning in any of its targets fail the build, and
+ *              the one that compiles GraphiteUI for size in Release.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.26
+ * Version: 0.27
  * Date: 24/12/2026
  */
 import PackageDescription
@@ -57,6 +58,9 @@ let package = Package(
                 // The theme resolver's default variables and probe script (`ThemeTokenResolver`).
                 // The release history the What's New page shows (`ReleaseHistory.bundledForThisDevice`).
                 resources: [.copy("Resources/CommunityPluginRuntime"), .copy("Resources/ThemeResolver"), .copy("Resources/ReleaseNotes.md")],
+                // Release code for size: a sixth less of the app's largest part, and as many instructions for launch, typing,
+                // scrolling, PDFs and the graph as for speed (Docs/App-size-todo.md, section 3). Core and the index stay for speed.
+                swiftSettings: [.unsafeFlags(["-Osize"], .when(configuration: .release))],
                 // SwiftUI's VideoPlayer (`EmbeddedMediaPlayer`) subclasses AVKit's AVPlayerView. `import AVKit` only
                 // hints AVKit to the linker, which drops it as no symbol of it is named, and `_AVKit_SwiftUI` does not
                 // load it on macOS 27.2: without this link the Swift runtime aborts as it builds the player (HUNT-398).

@@ -49,6 +49,7 @@ The start is counted from the app's own first step. The loading of the system's 
 | The same: formulas without the graphics renderer ([section 6](Snappiness-Mac-todo.md)) | 92.8 MB | 79.5 MB |
 | Highest memory while starting with a note of formulas | 295.0 MB | 83.9 MB |
 | Installed size of the app ([App size](App-size-todo.md)) | 63 MB | 57.8 MB |
+| Program of the app, its interface code compiled for size ([section 3](App-size-todo.md)) | 53.2 MB | 49.6 MB |
 
 ## Every device: the index, search and typing
 
