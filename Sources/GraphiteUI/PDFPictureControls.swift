@@ -6,7 +6,7 @@
  *              view, with its floating toolbar (`PDFPictureToolbar`) and two-finger turn and pinch.
  *
  * Authors: Bahey Shalash
- * Version: 1.2
+ * Version: 1.3
  * Date: 22/12/2026
  */
 #if canImport(UIKit)
@@ -20,7 +20,7 @@ import GraphiteApple
 
 /// Where an image to place on a PDF page comes from.
 enum PDFPictureSource: Identifiable {
-    case photoLibrary, file
+    case photoLibrary, file, sticker
     var id: Self { self }
 }
 
@@ -32,6 +32,7 @@ struct PDFAddImageMenuContent: View {
     var body: some View {
         Button("Photo Library…", systemImage: "photo.on.rectangle") { source = .photoLibrary }
         Button("Choose File…", systemImage: "folder") { source = .file }
+        StickerMenuButton { source = .sticker }
         if UIPasteboard.general.hasImages {
             Button("Paste Image", systemImage: "doc.on.clipboard") {
                 // At its own size where that fits, as ⌘V and the lasso's Paste place it.
@@ -42,8 +43,8 @@ struct PDFAddImageMenuContent: View {
     }
 }
 
-/// Presents the photo picker or the file picker for `source`, and places what was picked
-/// on the page in view.
+/// Presents the photo picker, the file picker or the stickers for `source`, and places what
+/// was picked on the page in view.
 struct PDFPictureAdding: ViewModifier {
     let session: PDFSession
     @Binding var source: PDFPictureSource?
@@ -73,6 +74,7 @@ struct PDFPictureAdding: ViewModifier {
                     } catch { session.errorMessage.report(error) }
                 }
             }
+            .modifier(StickerPicking(isPresented: isPresenting(.sticker)) { location in Task { await session.placePicture(fromFileAt: location) } })
     }
 
     private func isPresenting(_ presentedSource: PDFPictureSource) -> Binding<Bool> {

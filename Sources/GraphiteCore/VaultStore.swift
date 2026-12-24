@@ -476,6 +476,19 @@ enum VaultFolderReader {
         return sortOrder.sorted(entries)
     }
 
+    /// Whether `children` failed because `folder` is not there, or a file has its name; a folder that is there could not
+    /// be read. A file fails with the error of an unreadable folder, so what is there is looked at.
+    static func isMissing(_ folder: VaultPath, in root: URL, error: any Error) -> Bool {
+        switch (error as? CocoaError)?.code {
+        case .fileReadNoSuchFile, .fileNoSuchFile: return true
+        case .fileReadUnknown:
+            guard let location = try? folder.url(in: root) else { return false } // Outside the vault: the failure stands.
+            var isFolder: ObjCBool = false
+            return !FileManager.default.fileExists(atPath: location.path, isDirectory: &isFolder) || !isFolder.boolValue
+        default: return false
+        }
+    }
+
     /// The folders in `directory` as Obsidian lists a configuration folder (`.obsidian/plugins`):
     /// every one whose name does not start with a dot, sorted by name. Not as `children` lists
     /// a folder, which also leaves out items macOS marks hidden (`UF_HIDDEN`): in a vault iCloud

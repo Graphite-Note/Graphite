@@ -8,8 +8,8 @@
  *              replaces the system's edit menu, to which iOS adds Ask Siri (Docs/Lasso-todo.md section 4).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -184,8 +184,8 @@ extension InkSelectionController {
     /// Duplicate (Copy alone with pictures, which Graphite pastes as ink would lose); Bring Items
     /// to Front and Send Items to Back on a PDF page, dimmed where they would move nothing; Delete.
     /// In "…": the colours left out, Bring Items Forward and Send Items Backward, Straighten (for a
-    /// line of writing that runs uphill or downhill) and Smooth. Where the bar is still too wide
-    /// with no swatch, Duplicate, Cut and the arranging go into "…" in that order.
+    /// line of writing that runs uphill or downhill), Smooth, and Save as Sticker… while a vault is open. Where the
+    /// bar is still too wide with no swatch, Duplicate, Cut and the arranging go into "…" in that order.
     func selectionToolbarCommands(palette: [PaletteColor] = GraphitePreferences.storedColorPalette(),
                                   availableWidth: CGFloat = .greatestFiniteMagnitude) -> LassoToolbarCommands {
         let colors = selectedStrokeIndices.isEmpty ? [] : Self.swatchColors(palette: palette)
@@ -229,7 +229,7 @@ extension InkSelectionController {
         }
         items += arrangementItems(onBar: !layout.inMoreMenu.contains(.arrange))
         items.append(FloatingToolbarItem(title: "Delete", systemImageName: "trash", isDestructive: true, group: 4) { [weak self] in self?.deleteSelection() })
-        return items + tidyingItems()
+        return items + tidyingItems() + stickerItems()
     }
 
     /// Bring Items to Front and Send Items to Back (on the bar unless it is too narrow), Bring

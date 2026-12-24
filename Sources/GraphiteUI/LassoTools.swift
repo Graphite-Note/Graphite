@@ -1,3 +1,16 @@
+/**
+ * File: LassoTools.swift
+ * ----------------------
+ * Layer: UI
+ * Description: The lasso's shape and the laser pointer's look as kept on the device, where the lasso's pictures go,
+ *              what a canvas gives the lasso besides its ink (`LassoCanvasContent`), pictures of a lassoed area, and
+ *              what can be pasted on a page or a drawing.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 22/12/2026
+ */
+
 import Foundation
 import CoreGraphics
 import SwiftUI
@@ -220,6 +233,8 @@ protocol LassoCanvasContent: AnyObject {
     var lassoCaptureName: String { get }
     /// Where such a picture can be added as an attachment; nil when there is no note.
     var lassoNoteDestination: LassoNoteDestination? { get }
+    /// The vault's stickers, for Save as Sticker…; nil where no vault is open.
+    var lassoStickers: StickerCollection? { get }
     /// Places an image as a picture with its middle at a point of the drawing, at its own
     /// size where that fits, selected to be arranged, as one step of the history.
     func pastePicture(_ imageData: Data, centeredAt drawingPoint: CGPoint)
@@ -231,8 +246,10 @@ protocol LassoCanvasContent: AnyObject {
     func possibleLassoPictureArrangements(_ identifiers: [String]) -> Set<PDFArrangement>
 }
 
-/// A drawing has no text boxes, and its pictures have no stacking order to change: only a PDF page has both.
+/// A drawing has no text boxes, and its pictures have no stacking order to change: only a PDF page has both. A canvas
+/// outside a vault has no stickers.
 extension LassoCanvasContent {
+    var lassoStickers: StickerCollection? { nil }
     var offersTextBoxesToLasso: Bool { false }
 
     func arrangeLassoPictures(_ identifiers: [String], _ arrangement: PDFArrangement) {}
@@ -330,7 +347,8 @@ enum LassoAreaCapture {
         presenter.present(shareSheet, animated: !GraphiteMotion.isReduced)
     }
 
-    private static func topmostViewController(from view: UIView) -> UIViewController? {
+    /// The screen on top in the view's window, which presents what is opened from the view.
+    static func topmostViewController(from view: UIView) -> UIViewController? {
         var controller = view.window?.rootViewController
         while let presented = controller?.presentedViewController, !presented.isBeingDismissed { controller = presented }
         return controller

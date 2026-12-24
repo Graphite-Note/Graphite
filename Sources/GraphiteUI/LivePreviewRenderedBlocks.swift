@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.44
- * Date: 23/12/2026
+ * Version: 0.45
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -101,6 +101,16 @@ extension RenderedBlockHost {
         }
         #endif
         placedView.removeFromSuperview()
+    }
+
+    /// The note takes the keyboard from a field inside the view, if one has it.
+    func handKeyboardToTextView() {
+        #if canImport(UIKit)
+        if view.containsFirstResponder { MarkdownTextView.enclosing(view)?.beginEditing() }
+        #else
+        guard let window = placedView.window, let responder = window.firstResponder as? NSView, responder.isDescendant(of: placedView) else { return }
+        window.makeFirstResponder(placedView.superview)
+        #endif
     }
 
     /// A host whose frame comes from the text's layout, not from its content.
@@ -628,6 +638,7 @@ final class LivePreviewRenderedBlocks {
         if !entries.contains(where: { entry in entry.block.kind == .frontmatter && keysInUse.contains(entry.key) }) {
             propertiesHost?.removeFromTextView()
         }
+        letGoOfEditedViewWithoutItsBlock(in: entries)
         // Looked up by key: searching every block for each view leaving the screen was slow
         // for a note of many blocks.
         // The view editing its block stays while that edit gives the block a new key.
@@ -647,6 +658,15 @@ final class LivePreviewRenderedBlocks {
                 detachedHosts.keep(host, for: key, estimatedMegabytes: estimatedMegabytes)
             }
         }
+    }
+
+    /// Stops keeping the view of a table that is no longer in the note, as after its insertion was undone: the view stayed
+    /// over the text with the keyboard, and what was typed in it had no table to go to and was lost. The note gets the
+    /// keyboard, so the next key or undo reaches it.
+    private func letGoOfEditedViewWithoutItsBlock(in entries: [LivePreviewBlockEntry]) {
+        guard let edited = blockEditedInItsView, entryEditedInItsView(by: edited.owner, in: entries) == nil else { return }
+        hosts[edited.key]?.handKeyboardToTextView()
+        blockEditedInItsView = nil
     }
 
     /// The memory a block's view takes while it is kept off screen, nil for one that is never kept.
@@ -787,8 +807,9 @@ final class LivePreviewRenderedBlocks {
                                            sourceEditing: entry.block.editsSourceInItsView ? sourceEditing : nil,
                                            currentLocation: currentLocation)
             .environment(\.lassoNoteDestination, environment.lassoNoteDestination)
+            .environment(\.stickers, environment.stickers)
             .environment(\.embeddedPDFSessions, environment.embeddedPDFSessions)
-            .environment(\.readingMediaPlayers, environment.mediaPlayers)
+            .environment(\.readingMediaPlayers, environment.mediaPlayers).environment(\.transcribeRecording, environment.transcribeRecording)
             // Pictures inside a table or a sentence zoom when tapped, as in the reading view.
             .environment(\.readingImageActions, environment.viewImage.map { viewImage in
                 let providerIdentity = environment.embeddedPDFSessions.map(ObjectIdentifier.init) ?? ObjectIdentifier(LivePreviewWidgetView.self)
@@ -883,6 +904,17 @@ final class RenderedBlockEditSourceMenu: NSObject {
     }
 
     #if canImport(UIKit)
+    /// Whether `view` is a rendered block's, also one whose view was given no menu of its own.
+    static func belongsToRenderedBlock(_ view: UIView) -> Bool {
+        // SwiftUI can put a responder of its own, for the keys, between the block's view and its controller.
+        var responder = view.next
+        while let next = responder, !(next is UIView) {
+            if let host = next as? RenderedBlockHost { return objc_getAssociatedObject(host, &associationKey) is RenderedBlockEditSourceMenu }
+            responder = next.next
+        }
+        return false
+    }
+
     func install(on view: UIView) {
         view.addInteraction(UIContextMenuInteraction(delegate: self))
         view.addGestureRecognizer(RenderedBlockPointerFollower(context: context))

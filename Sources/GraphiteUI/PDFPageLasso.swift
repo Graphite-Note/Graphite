@@ -165,6 +165,7 @@ extension PDFPageCanvasView: LassoCanvasContent {
     }
 
     var lassoNoteDestination: LassoNoteDestination? { annotationCoordinator?.noteDestination }
+    var lassoStickers: StickerCollection? { annotationCoordinator?.stickers }
 
     func pastePicture(_ imageData: Data, centeredAt drawingPoint: CGPoint) {
         guard let session, let page, let coordinates = pageCoordinates else { return }

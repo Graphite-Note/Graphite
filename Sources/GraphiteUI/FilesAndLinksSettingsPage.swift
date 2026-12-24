@@ -3,11 +3,12 @@
  * -------------------------------------
  * Layer: UI
  * Description: Settings › Files and Links, the options Obsidian keeps in the vault's `.obsidian/app.json`: where new notes
- *              and attachments go, how files are deleted and how links are written. A phone picks folders from the vault.
+ *              and attachments go, how files are deleted and how links are written; and the stickers folder, kept on the
+ *              device. A phone picks folders from the vault.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -22,6 +23,7 @@ struct FilesAndLinksSettingsPage: View {
     @State private var locationChoice = AttachmentLocationChoice.vaultFolder
     @State private var folderName = ""
     @State private var newNoteFolder = ""
+    @State private var stickerFolder = TypedStickerFolder()
     @State private var hasLoaded = false
     /// The vault the fields were read from. It may have been left, for another in the window behind Settings, before this
     /// page closes: its folders were then written into the vault opened next.
@@ -51,6 +53,7 @@ struct FilesAndLinksSettingsPage: View {
                 fileSection
                 linkSection
                 attachmentSection
+                stickerSection
                 VideoDownloadsSettingsSection(videoDownloads: workspace.videoDownloads)
             }
         }
@@ -60,8 +63,7 @@ struct FilesAndLinksSettingsPage: View {
             guard !hasLoaded else { return }
             hasLoaded = true
             rememberVault()
-            loadNewNoteFolder()
-            loadAttachmentLocation()
+            loadTypedFolders()
         }
         // Only a field whose saved value changed is reloaded, so a folder name still being
         // typed survives another setting's change.
@@ -80,6 +82,15 @@ struct FilesAndLinksSettingsPage: View {
 
     private func updateSettings(_ change: @escaping @MainActor (inout ObsidianSettings) -> Void) {
         vaultSettingsChanges.update(workspace, change)
+    }
+
+    private var stickerSection: some View {
+        StickerSettingsSection(preferences: workspace.preferences.stickers, vaultRoot: workspace.folderAccess?.root, typedFolder: $stickerFolder,
+                               save: saveStickerFolder)
+    }
+
+    private func saveStickerFolder() {
+        if let refusal = stickerFolder.save(to: workspace.preferences.stickers) { workspace.errorMessage = refusal }
     }
 
     private var fileSection: some View {
@@ -193,6 +204,7 @@ struct FilesAndLinksSettingsPage: View {
     }
 
     private func saveTypedFolders() {
+        saveStickerFolder() // Kept on the device, whichever vault is open.
         guard workspace.store === vaultStore else { return saveTypedFoldersInVaultLeft() }
         commitNewNoteFolder()
         commitAttachmentLocation()
@@ -215,6 +227,12 @@ struct FilesAndLinksSettingsPage: View {
             withExtendedLifetime(folderAccess) {}
         }
         workspace.typedSettings.isBeingWritten(by: write)
+    }
+
+    private func loadTypedFolders() {
+        loadNewNoteFolder()
+        loadAttachmentLocation()
+        stickerFolder.show(workspace.preferences.stickers)
     }
 
     private func loadNewNoteFolder() {

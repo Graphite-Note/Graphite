@@ -102,6 +102,43 @@ final class InkSelectionTests: XCTestCase {
         XCTAssertTrue(descendants(of: canvas, matching: SelectionFrameView.self).isEmpty)
     }
 
+    /// Copy's picture for other apps and Save as Sticker… show ink as the page is read, also with no picture selected.
+    func testThePictureOfInkFromATurnedPageIsTurnedAsThePageIsShown() async throws {
+        let (session, canvas, page) = try await openPageWithCanvas()
+        let line = stroke(from: CGPoint(x: 100, y: 500), to: CGPoint(x: 300, y: 500), width: 10)
+        let tickAtTheLeft = stroke(from: CGPoint(x: 100, y: 500), to: CGPoint(x: 100, y: 440), width: 10)
+        try await draw([line, tickAtTheLeft], on: canvas, page: page, session: session)
+        canvas.selectsInk = true
+        canvas.inkSelection.select([0, 1])
+        let region = line.renderBounds.union(tickAtTheLeft.renderBounds).insetBy(dx: -4, dy: -4).integral
+        let alongTheLine = CGPoint(x: 250 - region.minX, y: 500 - region.minY), alongTheTick = CGPoint(x: 100 - region.minX, y: 460 - region.minY)
+        let beside = CGPoint(x: 250 - region.minX, y: 460 - region.minY)
+        func inkOpacity(_ picture: UIImage, at point: CGPoint) throws -> Double { try color(of: picture, at: point).alpha }
+
+        let upright = try XCTUnwrap(canvas.inkSelection.selectionPicture())
+        XCTAssertGreaterThan(upright.size.width, upright.size.height)
+        XCTAssertGreaterThan(try inkOpacity(upright, at: alongTheLine), 0.8)
+        XCTAssertGreaterThan(try inkOpacity(upright, at: alongTheTick), 0.8)
+        XCTAssertLessThan(try inkOpacity(upright, at: beside), 0.1)
+
+        page.rotation = 90
+        defer { page.rotation = 0 }
+        // The page's left side is on top after a turn clockwise, and its lower side at the left.
+        func turned(_ point: CGPoint) -> CGPoint { CGPoint(x: region.height - point.y, y: point.x) }
+        let copied = try XCTUnwrap(canvas.inkSelection.selectionPicture())
+        let sticker = try XCTUnwrap(UIImage(data: try XCTUnwrap(canvas.inkSelection.stickerDraft()).makePNG()))
+        for picture in [copied, sticker] {
+            XCTAssertGreaterThan(picture.size.height, picture.size.width)
+            let pointsPerUnit = picture.size.height / region.width // The PNG's picture counts in pixels.
+            func opacity(at point: CGPoint) throws -> Double {
+                try inkOpacity(picture, at: turned(point).applying(CGAffineTransform(scaleX: pointsPerUnit, y: pointsPerUnit)))
+            }
+            XCTAssertGreaterThan(try opacity(at: alongTheLine), 0.8)
+            XCTAssertGreaterThan(try opacity(at: alongTheTick), 0.8)
+            XCTAssertLessThan(try opacity(at: beside), 0.1)
+        }
+    }
+
     /// Writing resized keeps its weight in proportion: what PencilKit draws, not the points' sizes.
     func testResizedInkDrawsInProportionAndNeverVanishes() async throws {
         let inks: [(type: PKInk.InkType, size: CGFloat)] = [(.pen, 4.8), (.monoline, 3.4), (.pencil, 3), (.marker, 12)]

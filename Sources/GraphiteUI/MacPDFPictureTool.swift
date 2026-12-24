@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: The Mac's Images tool in one PDF view: a click selects a picture on a page, a drag moves it, a corner
  *              resizes it keeping its proportions, the arrow keys nudge it and Delete removes it, each one step of
- *              the history; the row's Add Image places a chosen image on the page in view.
+ *              the history; the row's Add Image and Sticker… place an image on the page in view, and the right-click menu
+ *              saves a picture as a sticker.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -31,6 +32,8 @@ final class MacPDFPictureTool: NSObject {
     private var drag: (corner: PictureFrameCorner?, start: CGPoint, frame: CGRect)?
     private var pressMovement = MacPDFPressMovement(start: .zero)
     private var isObservingSelection = false
+    /// The vault's stickers, for Save as Sticker…; nil where no vault is open.
+    var stickers: StickerCollection?
 
     /// How near a corner a press must be to take it, in points of the screen.
     private static let reachPoints: CGFloat = 6
@@ -76,18 +79,11 @@ final class MacPDFPictureTool: NSObject {
 
     // MARK: Adding
 
-    /// Places an image chosen with the row's Add Image in the middle of what the view shows of
-    /// the page in view, at its own size where that fits, as one step "Add Image", and selects it.
+    /// Places an image chosen with the row's Add Image or Sticker… (`PDFSession.placePicture`).
     func addPicture(fromFileAt location: URL) {
         guard let session else { return }
         Task { [weak self] in
-            do {
-                let imageData = try await Task.detached(priority: .userInitiated) { try PickedImageFiles.imageData(at: location) }.value
-                let preferredWidth = PictureNaturalSize.measure(ofImageData: imageData)?.widthInPoints
-                try await session.addPicture(imageData: imageData, placement: nil, preferredWidth: preferredWidth)
-            } catch {
-                session.reportFailedChange(error)
-            }
+            await session.placePicture(fromFileAt: location)
             self?.surface?.needsDisplay = true
         }
     }
@@ -162,7 +158,7 @@ final class MacPDFPictureTool: NSObject {
 
     private static let escapeCharacter = 0x1B
 
-    /// The right-click menu of a picture, which it selects: Arrange, then Delete.
+    /// The right-click menu of a picture, which it selects: Arrange, Save as Sticker…, then Delete.
     func menu(atViewPoint viewPoint: CGPoint) -> NSMenu? {
         guard let session, let pagePoint = pagePoint(viewPoint, on: nil) else { return nil }
         if selected?.page !== pagePoint.page || selected?.picture.contains(pagePoint.point) != true {
@@ -179,8 +175,19 @@ final class MacPDFPictureTool: NSObject {
             }
             menu.addItem(.separator())
         }
+        if let stickers {
+            menu.addItem(MacPDFPageToolMenuItem(title: "Save as Sticker…") { [weak self] in self?.saveSelectionAsSticker(in: stickers) })
+            menu.addItem(.separator())
+        }
         menu.addItem(MacPDFPageToolMenuItem(title: "Delete Image") { [weak self] in self?.deleteSelection() })
         return menu
+    }
+
+    /// Asks for the sticker's name in a popover beside the selected picture.
+    private func saveSelectionAsSticker(in stickers: StickerCollection) {
+        guard let session, let pdfView, let surface, let selected, let draft = session.stickerDraft(of: selected.selection) else { return }
+        let shownFrame = pdfView.convert(selected.picture.bounds, from: selected.page)
+        StickerNamePopover.present(for: draft, in: stickers, from: surface, pointingAt: surface.convert(shownFrame, from: pdfView))
     }
 
     /// Brings the selected picture forward or sends it back among its page's objects.

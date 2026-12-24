@@ -4,10 +4,10 @@
  * Layer: UI
  * Description: What an embedded recording or video needs before it is heard: on iOS and iPadOS a playback audio
  *              session, heard in silent mode, as a media player's is, and its file on the device, downloaded
- *              from iCloud first when the vault there holds it only.
+ *              from iCloud first when the vault there holds it only, as a picture's thumbnail needs too.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -62,13 +62,30 @@ enum EmbeddedMediaDownload {
     ///   contents here could not be read (`EmbeddedVideoPoster.Availability.inCloud`).
     static func makeLocal(_ location: URL, evenWhenDownloaded: Bool = false) async {
         guard evenWhenDownloaded || isNotDownloaded(location) else { return }
-        await Task.detached(priority: .userInitiated) {
-            var coordinationError: NSError?
-            NSFileCoordinator().coordinate(readingItemAt: location, options: [], error: &coordinationError) { _ in }
-            if let coordinationError {
-                log.error("A recording could not be downloaded from iCloud: \(String(describing: coordinationError), privacy: .public)")
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        // Asked for without holding a thread: a grid of pictures waits for many downloads at once.
+        await withCheckedContinuation { continuation in
+            NSFileCoordinator().coordinate(with: [.readingIntent(with: location, options: [])], queue: queue) { coordinationError in
+                if let coordinationError {
+                    log.error("A file could not be downloaded from iCloud: \(String(describing: coordinationError), privacy: .public)")
+                }
+                continuation.resume()
             }
-        }.value
+        }
+    }
+
+    /// As `makeLocal(_:)`, for a caller that can be cancelled: a cancelled one stops waiting at once and throws. The download
+    /// goes on, so the file is here the next time.
+    static func makeLocalUnlessCancelled(_ location: URL) async throws {
+        guard isNotDownloaded(location) else { return }
+        let (download, ended) = AsyncStream.makeStream(of: Void.self)
+        Task {
+            await makeLocal(location)
+            ended.finish()
+        }
+        for await _ in download {}
+        try Task.checkCancellation()
     }
 }
 
