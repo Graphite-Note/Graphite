@@ -21,7 +21,9 @@
    {"key": "return"},
    {"type": "flour, eggs and blueberries"},
    {"wait": 1.4},
-   {"tap": {"label": "Start here"}, "say": "No Save button. Go and read something else"},
+   {"tap": {"label": "Hide keyboard"}, "say": "No Save button. Put the keyboard away"},
+   {"wait": 0.8},
+   {"tap": {"label": "Start here"}, "say": "Go and read something else"},
    {"wait": 1.8},
    {"tap": {"label": "My first note"}, "say": "Come back: it's all still there"},
    {"wait": 2.2}
