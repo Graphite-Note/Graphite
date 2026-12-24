@@ -202,7 +202,8 @@ public extension VaultStore {
     nonisolated func communityPluginPackage(for plugin: InstalledCommunityPlugin) async throws -> CommunityPluginPackage {
         let mainScriptData = try await read(plugin.folder.appending("main.js"), maximumBytes: Self.maximumPluginScriptBytes).data
         let stylesPath = try plugin.folder.appending("styles.css")
-        let styles = try isThere(stylesPath) ? ObsidianStyleFiles.styleSheet(from: await read(stylesPath, maximumBytes: Self.maximumPluginStylesBytes).data) : ""
+        let styles = try isThere(stylesPath)
+            ? ObsidianStyleFiles.styleSheet(from: await read(stylesPath, maximumBytes: Self.maximumPluginStylesBytes).data) : ""
         return CommunityPluginPackage(plugin: plugin, mainScript: String(decoding: mainScriptData, as: UTF8.self), styles: styles)
     }
 }

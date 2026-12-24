@@ -65,7 +65,8 @@ extension VaultStore {
             }
             return files
         }
-        let variableSources = await sources(isInFile: settings[.loadsVariablesFromFile], location: .variablesFile, text: .snippetVariables, name: "Snippet variables")
+        let variableSources = await sources(isInFile: settings[.loadsVariablesFromFile], location: .variablesFile, text: .snippetVariables,
+                                            name: "Snippet variables")
         let snippetSources = await sources(isInFile: settings[.loadsSnippetsFromFile], location: .snippetsFile, text: .snippets, name: "Snippets")
         return MathSnippetVaultFiles(settings: settings, hasSettingsFile: hasSettingsFile, snippetSources: snippetSources, variableSources: variableSources,
                                      problems: problems, watchedPaths: watchedPlaces.paths, stamps: watchedPlaces.stamps)
