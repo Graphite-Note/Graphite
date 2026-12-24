@@ -28,6 +28,19 @@ class DevicePassageTests(unittest.TestCase):
         self.assertEqual(guides.choose_spans("One\n⟦ipad mac: Two⟧⟦duo:⟧\nThree", "duo"), "One\nThree")
         self.assertEqual(guides.choose_spans("One\n⟦ipad mac: Two⟧⟦duo:⟧\nThree", "ipad"), "One\nTwo\nThree")
 
+    def test_a_clip_stands_apart_from_the_words_under_it_and_an_upright_one_is_narrow(self):
+        """Markdown takes a line right under a frame as part of its HTML."""
+        videos = {"address": "https://example.org", "clips": {"first": {"title": "First", "devices": {
+            "iphone": {"width": 720, "height": 1688}, "ipad": {"width": 1280, "height": 978}}}}}
+        upright = guides.show_videos("⟦video: first⟧\nWords", "iphone", videos)
+        self.assertTrue(upright.endswith("</iframe>\n\nWords"))
+        self.assertIn('width="240"', upright)
+        self.assertIn("aspect-ratio: 720 / 1688", upright)
+        wide = guides.show_videos("⟦video: first⟧\n\nWords", "ipad", videos)
+        self.assertTrue(wide.endswith("</iframe>\n\nWords"))
+        self.assertIn('width="1280"', wide)
+        self.assertEqual(guides.show_videos("⟦video: first⟧\nWords", "mac", videos), "Words")
+
 
 if __name__ == "__main__":
     unittest.main()

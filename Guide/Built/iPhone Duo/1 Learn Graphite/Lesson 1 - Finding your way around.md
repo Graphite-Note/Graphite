@@ -1,5 +1,7 @@
 # Lesson 1: Finding your way around
 
+<iframe title="Finding your way around" src="https://graphite-note.github.io/GuideVideos/finding-your-way-around/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 **Closed**, Graphite shows one thing at a time: your **files**, or the **note** you are reading. **Open** your iPhone Duo and there is room for both, your files on the left and the note on the right.
 
 Fold and unfold whenever you like. The note you are in stays open.

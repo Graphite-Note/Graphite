@@ -1,5 +1,7 @@
 # Lesson 8: Photos and pictures
 
+<iframe title="Photos and pictures" src="https://graphite-note.github.io/GuideVideos/photos-and-pictures/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 Put the cursor where the picture should go, then:
 
 Tap **Attach** in the bar above the keyboard. Pick from your **Photo Library**, or **Take Photo** right there. You can also just drag a picture in.

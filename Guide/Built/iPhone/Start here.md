@@ -10,6 +10,10 @@ Hi! This is a notebook about Graphite, made in Graphite. Poke around: it is your
 
 **[[Learn Graphite|Start the first lesson]]**
 
+**Rather watch first?** A tour in forty seconds:
+
+<iframe title="Getting to know Graphite" src="https://graphite-note.github.io/GuideVideos/getting-to-know-graphite/iphone.html" width="240" style="aspect-ratio: 720 / 1688; border-radius: 12px"></iframe>
+
 **Rather look around?** [[What Graphite can do|See everything Graphite does]], on one page.
 
 **Have notes somewhere else?** Bring them: [[Moving in from Notion|from Notion]], [[Moving in from Goodnotes and Notability|from Goodnotes or Notability]], [[What Graphite opens|from Obsidian]], [[Moving in from another app|from another app]].

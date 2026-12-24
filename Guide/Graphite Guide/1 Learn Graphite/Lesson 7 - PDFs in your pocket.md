@@ -3,7 +3,6 @@ devices: [iphone]
 ---
 # Lesson 7: PDFs in your pocket
 
-⟦video: notebooks-and-pdfs⟧
 Slides, tickets, a contract: keep them beside your notes. Open this one: [[Week 1 slides.pdf]].
 
 **Highlight something.** Touch and hold a word, drag to select more, and choose **Highlight**.
@@ -12,6 +11,9 @@ Slides, tickets, a contract: keep them beside your notes. Open this one: [[Week 
 
 **Bring in your own.** In your files, tap **•••** › **New…** › **Import**, and pick a PDF.
 
+**Make a notebook.** A page to scribble on is a PDF too. In your files, tap **•••** › **New…** › **Notebook** and give it a name. Then tap **Write**, and draw with your finger.
+
+⟦video: notebooks-and-pdfs⟧
 What you highlight is saved in the PDF itself, so it is there in every other app too.
 
 ## Your turn

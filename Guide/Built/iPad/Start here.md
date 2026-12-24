@@ -4,6 +4,8 @@ banner: "[[Attachments/Cover - Graphite Guide.png]]"
 ---
 # Welcome to Graphite
 
+<iframe title="Getting to know Graphite" src="https://graphite-note.github.io/GuideVideos/getting-to-know-graphite/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 Hi! This is a notebook about Graphite, made in Graphite. Type in it, tick its boxes, scribble on its pages: it is your own copy, and nothing you do here can break anything.
 
 > [!multi-column]

@@ -1,5 +1,7 @@
 # Lesson 10: Tags and properties
 
+<iframe title="Tags and properties" src="https://graphite-note.github.io/GuideVideos/tags-and-properties/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 A note lives in one folder. But a recipe can be *vegetarian*, and *quick*, and *for guests*. That is what tags are for.
 
 ## Tag it

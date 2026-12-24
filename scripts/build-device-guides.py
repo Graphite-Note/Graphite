@@ -63,6 +63,8 @@ DECORATED_PAGES = {
 }
 SPAN = re.compile(r"⟦([a-z ]+):((?:(?![⟦⟧]).)*)⟧", re.DOTALL)
 SPAN_RUN = re.compile(r"(?:⟦[a-z ]+:(?:(?![⟦⟧]).)*⟧)+", re.DOTALL)
+# An iPhone's clip as wide as the page would be taller than the screen, with none of the lesson beside it.
+UPRIGHT_VIDEO_WIDTH = 240
 VIDEO_LINE = re.compile(r"^⟦video: ?([a-z0-9-]+)⟧\n", re.MULTILINE)
 DEVICE_CALLOUT = re.compile(r"^> \[!(iphone|ipad|mac|duo)\][-+]?.*$")
 LEFT_OUT = "\0"
@@ -159,8 +161,11 @@ def show_videos(text, device, videos):
             return ""
         address = f"{videos['address']}/{match.group(1)}/{name}.html"
         width, height = clip["devices"][name]["width"], clip["devices"][name]["height"]
-        return f'<iframe title="{clip["title"]}" src="{address}" width="{width}" style="aspect-ratio: {width} / {height}; border-radius: 12px"></iframe>\n'
-    return VIDEO_LINE.sub(frame, text)
+        shown_width = UPRIGHT_VIDEO_WIDTH if height > width else width
+        # The blank line ends the HTML: without it, Markdown takes the line under the frame as part of it.
+        return (f'<iframe title="{clip["title"]}" src="{address}" width="{shown_width}" '
+                f'style="aspect-ratio: {width} / {height}; border-radius: 12px"></iframe>\n\n')
+    return re.sub(r"</iframe>\n{3,}", "</iframe>\n\n", VIDEO_LINE.sub(frame, text))
 
 
 def page_for(text, device, videos):

@@ -1,4 +1,161 @@
 {
   "address": "https://graphite-note.github.io/GuideVideos",
-  "clips": {}
+  "clips": {
+    "finding-anything": {
+      "title": "Finding anything",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "finding-your-way-around": {
+      "title": "Finding your way around",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "folders-and-files": {
+      "title": "Folders and files",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "getting-to-know-graphite": {
+      "title": "Getting to know Graphite",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "linking-notes": {
+      "title": "Linking notes",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "making-text-look-good": {
+      "title": "Making text look good",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "notebooks-and-pdfs": {
+      "title": "Notebooks and PDFs",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "photos-and-pictures": {
+      "title": "Photos and pictures",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "tags-and-properties": {
+      "title": "Tags and properties",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "writing-by-hand": {
+      "title": "Writing by hand",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "your-first-note": {
+      "title": "Your first note",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    },
+    "your-own-vault": {
+      "title": "Your own vault",
+      "devices": {
+        "iphone": {
+          "width": 720,
+          "height": 1688
+        },
+        "ipad": {
+          "width": 1280,
+          "height": 978
+        }
+      }
+    }
+  }
 }
