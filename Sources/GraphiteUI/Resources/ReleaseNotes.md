@@ -9,6 +9,8 @@
 - Changed [iPhone]: Properties take less room, and note titles and headings are a little smaller.
 - Fixed: A base, a note or a save no longer waits without end while iCloud has not yet delivered another file of the vault.
 - Fixed: With Reduce Motion on, a note keeps its place when you switch to writing after a jump to a heading in the reading view.
+- Fixed [iPad, iPhone]: Math snippets such as mk and dm also expand at the start of a line with the on-screen keyboard, which writes them with a capital.
+- Fixed: Typing in a long note stays quick when the same note is also open in another tab or pane, most of all in text with accents.
 
 ### 2026-12-24 22:05
 
