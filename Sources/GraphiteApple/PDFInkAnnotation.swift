@@ -5,8 +5,8 @@
  * Description: Standard PDF ink for one Pencil stroke.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 15/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -108,7 +108,7 @@ final class PDFOutlinedInkAnnotation: PDFAnnotation {
 
     override func draw(with box: PDFDisplayBox, in context: CGContext) {
         // Hidden under the page's canvas, it draws nothing, as `PDFShownInkAnnotation` explains.
-        if !drawsAppearance, !shouldDisplay { return }
+        if !drawsAppearance, !shouldDisplay || isHiddenForReplay { return }
         drawEvenWhenHidden(with: box, in: context)
     }
 

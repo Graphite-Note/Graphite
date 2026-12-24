@@ -24,84 +24,159 @@ struct VaultEntryMenu: View {
 
     private var isPhone: Bool { SettingsDevice.current == .phone }
 
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+    @Environment(\.notePDFExport) private var notePDFExport
+    @Environment(\.notePresentation) private var notePresentation
+
     var body: some View {
-        if entry.isDirectory {
-            folderMenu
-        } else {
-            fileMenu
+        let sections = sections(in: VaultEntryMenuSurroundings(supportsMultipleWindows: supportsMultipleWindows, notePDFExport: notePDFExport,
+                                                               notePresentation: notePresentation))
+        ForEach(sections) { section in
+            if section.id != sections.first?.id { Divider() }
+            ForEach(section.items) { item in VaultEntryMenuButton(item: item) }
         }
     }
 
-    @ViewBuilder private var fileMenu: some View {
-        if workspace.conflictedPaths.contains(entry.path) {
-            Button("Review Versions…", systemImage: "square.on.square") { workspace.conflictVersionsRequest = ConflictVersionsRequest(path: entry.path) }
-            Divider()
-        }
-        actionButton(.openInNewTab)
+    /// The menu's entries in the order shown, for a window that offers `surroundings`. A section without entries is left out.
+    func sections(in surroundings: VaultEntryMenuSurroundings) -> [VaultEntryMenuSection] {
+        let sections = entry.isDirectory ? folderSections : fileSections(in: surroundings)
+        return sections.filter { section in !section.items.isEmpty }
+    }
+
+    // MARK: A file
+
+    private func fileSections(in surroundings: VaultEntryMenuSurroundings) -> [VaultEntryMenuSection] {
+        [VaultEntryMenuSection(id: .conflicts, items: conflictItems),
+         VaultEntryMenuSection(id: .opening, items: openingItems(in: surroundings)),
+         VaultEntryMenuSection(id: .changing, items: fileChangingItems(in: surroundings)),
+         VaultEntryMenuSection(id: .removing, items: [actionItem(.delete)])]
+    }
+
+    private var conflictItems: [VaultEntryMenuItem] {
+        guard workspace.conflictedPaths.contains(entry.path) else { return [] }
+        return [VaultEntryMenuItem(.reviewVersions, "Review Versions…", systemImage: "square.on.square") {
+            workspace.conflictVersionsRequest = ConflictVersionsRequest(path: entry.path)
+        }]
+    }
+
+    private func openingItems(in surroundings: VaultEntryMenuSurroundings) -> [VaultEntryMenuItem] {
+        var items = [actionItem(.openInNewTab)]
         // A phone shows no split and no second window, so Open to the Right would send the file to a side nobody sees.
         if !isPhone {
-            actionButton(.openOnOtherSide)
-            OpenInNewWindowButton { Task { await workspace.open(entry.path, placement: .newWindow) } }
-        }
-        Divider()
-        actionButton(.rename)
-        actionButton(.moveTo)
-        actionButton(.makeCopy)
-        FileShareMenuButton(path: entry.path, vaultRoot: workspace.folderAccess?.root, shareNote: workspace.shareNote(at:),
-                            shareFiles: workspace.shareFiles(at:))
-        if isPhone {
-            // A link to paste into a note, in the vault's own link format, in place of a path and a graphite:// address.
-            Button("Copy Link", systemImage: "link") { Task { Pasteboard.copy(await workspace.linkToCopy(for: entry.path)) } }
-        } else {
-            Button("Copy Vault Path", systemImage: "doc.on.doc") { Pasteboard.copy(entry.path.rawValue) }
-            RevealInFinderButton(path: entry.path, vaultRoot: workspace.folderAccess?.root)
-            Button("Copy Graphite URL", systemImage: "link") { Pasteboard.copy(workspace.openingLink(to: entry.path)) }
-        }
-        if DocumentKind(path: entry.path) == .markdown {
-            NotePDFFileMenuButton(path: entry.path)
-            NotePresentationButton(path: entry.path)
-        }
-        bookmarkButton
-        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: entry.path, actInWindow: { workspace.pluginsActingHere() })
-        Divider()
-        actionButton(.delete)
-    }
-
-    @ViewBuilder private var folderMenu: some View {
-        Button("New Note", systemImage: "doc.text") { requestCreation(.note, entry.path) }
-        Button("New Notebook", systemImage: "book.closed") { requestCreation(.notebook, entry.path) }
-        if workspace.preferences.isEnabled(.bases) {
-            Button("New Base", systemImage: "tablecells") { requestCreation(.base, entry.path) }
-        }
-        if workspace.preferences.isEnabled(.canvas) { Button("New Canvas", systemImage: "rectangle.3.group") { requestCreation(.canvas, entry.path) } }
-        Button("New Folder", systemImage: "folder.badge.plus") { workspace.requestNewFolder(in: entry.path) }
-        Divider()
-        actionButton(.rename)
-        actionButton(.moveTo)
-        actionButton(.makeCopy)
-        Button("Copy Vault Path", systemImage: "doc.on.doc") { Pasteboard.copy(entry.path.rawValue) }
-        RevealInFinderButton(path: entry.path, vaultRoot: workspace.folderAccess?.root)
-        if workspace.preferences.isEnabled(.graph) {
-            // The folder's files, as the graph's filter reads a quoted path.
-            Button("Show in Graph", systemImage: "point.3.connected.trianglepath.dotted") {
-                workspace.showGraph(filteredBy: "path:\"" + entry.path.rawValue + "/\"")
+            items.append(actionItem(.openOnOtherSide))
+            if surroundings.supportsMultipleWindows {
+                items.append(VaultEntryMenuItem(.openInNewWindow, OpenInNewWindowButton.title, systemImage: OpenInNewWindowButton.symbol) {
+                    Task { await workspace.open(entry.path, placement: .newWindow) }
+                })
             }
         }
-        bookmarkButton
-        CommunityPluginFileActionsButton(host: workspace.communityPlugins, path: entry.path, actInWindow: { workspace.pluginsActingHere() })
-        Divider()
-        actionButton(.delete)
+        if let transcripts = workspace.shownRecordingTranscripts, DocumentKind(path: entry.path) == .media {
+            items.append(VaultEntryMenuItem(.transcribeRecording, TranscribeRecordingAction.title, systemImage: TranscribeRecordingAction.systemImage) {
+                transcripts.choosingRecording = entry.path
+            })
+        }
+        return items
     }
 
-    @ViewBuilder private var bookmarkButton: some View {
-        if workspace.preferences.isEnabled(.bookmarks) {
-            actionButton(workspace.isBookmarked(entry.path) ? .removeBookmark : .bookmark)
+    private func fileChangingItems(in surroundings: VaultEntryMenuSurroundings) -> [VaultEntryMenuItem] {
+        [actionItem(.rename), actionItem(.moveTo), actionItem(.makeCopy)] + shareItems + copyItems + noteItems(in: surroundings) + bookmarkItems + pluginItems
+    }
+
+    /// Share… of the file: a note offers its forms first, any other file goes to the system's share sheet once its edits
+    /// are saved.
+    private var shareItems: [VaultEntryMenuItem] {
+        guard let vaultRoot = workspace.folderAccess?.root, (try? entry.path.url(in: vaultRoot)) != nil else { return [] } // Outside the vault: nothing to share.
+        return [VaultEntryMenuItem(.share, "Share…", systemImage: "square.and.arrow.up") {
+            if DocumentKind(path: entry.path) == .markdown { workspace.shareNote(at: entry.path) } else { Task { await workspace.shareFiles(at: [entry.path]) } }
+        }]
+    }
+
+    private var copyItems: [VaultEntryMenuItem] {
+        // A link to paste into a note, in the vault's own link format, in place of a path and a graphite:// address.
+        if isPhone {
+            return [VaultEntryMenuItem(.copyLink, "Copy Link", systemImage: "link") { Task { Pasteboard.copy(await workspace.linkToCopy(for: entry.path)) } }]
         }
+        return [copyPathItem] + revealItems + [VaultEntryMenuItem(.copyGraphiteURL, "Copy Graphite URL", systemImage: "link") {
+            Pasteboard.copy(workspace.openingLink(to: entry.path))
+        }]
+    }
+
+    private func noteItems(in surroundings: VaultEntryMenuSurroundings) -> [VaultEntryMenuItem] {
+        guard DocumentKind(path: entry.path) == .markdown else { return [] }
+        let export = surroundings.notePDFExport
+        var items = [VaultEntryMenuItem(.exportToPDF, "Export to PDF…", systemImage: "doc.richtext", isEnabled: export != nil) {
+            export?.start(entry.path, .save)
+        }]
+        if let presentation = surroundings.notePresentation {
+            items.append(VaultEntryMenuItem(.startPresentation, "Start Presentation", systemImage: "play.rectangle") { presentation.start(entry.path) })
+        }
+        return items
+    }
+
+    // MARK: A folder
+
+    private var folderSections: [VaultEntryMenuSection] {
+        [VaultEntryMenuSection(id: .opening, items: creationItems),
+         VaultEntryMenuSection(id: .changing, items: [actionItem(.rename), actionItem(.moveTo), actionItem(.makeCopy), copyPathItem]
+            + revealItems + graphItems + bookmarkItems + pluginItems),
+         VaultEntryMenuSection(id: .removing, items: [actionItem(.delete)])]
+    }
+
+    private var creationItems: [VaultEntryMenuItem] {
+        var items = [creationItem(.note, "New Note", systemImage: "doc.text"), creationItem(.notebook, "New Notebook", systemImage: "book.closed")]
+        if workspace.preferences.isEnabled(.bases) { items.append(creationItem(.base, "New Base", systemImage: "tablecells")) }
+        if workspace.preferences.isEnabled(.canvas) { items.append(creationItem(.canvas, "New Canvas", systemImage: "rectangle.3.group")) }
+        items.append(VaultEntryMenuItem(.newFolder, "New Folder", systemImage: "folder.badge.plus") { workspace.requestNewFolder(in: entry.path) })
+        return items
+    }
+
+    private func creationItem(_ kind: CreationKind, _ title: String, systemImage: String) -> VaultEntryMenuItem {
+        VaultEntryMenuItem(.create(kind), title, systemImage: systemImage) { requestCreation(kind, entry.path) }
+    }
+
+    private var graphItems: [VaultEntryMenuItem] {
+        guard workspace.preferences.isEnabled(.graph) else { return [] }
+        // The folder's files, as the graph's filter reads a quoted path.
+        return [VaultEntryMenuItem(.showInGraph, "Show in Graph", systemImage: "point.3.connected.trianglepath.dotted") {
+            workspace.showGraph(filteredBy: "path:\"" + entry.path.rawValue + "/\"")
+        }]
+    }
+
+    // MARK: Both
+
+    private var copyPathItem: VaultEntryMenuItem {
+        VaultEntryMenuItem(.copyVaultPath, "Copy Vault Path", systemImage: "doc.on.doc") { Pasteboard.copy(entry.path.rawValue) }
+    }
+
+    /// Only the Mac has Finder: elsewhere the entry is left out.
+    private var revealItems: [VaultEntryMenuItem] {
+        #if os(macOS)
+        let vaultRoot = workspace.folderAccess?.root
+        return [VaultEntryMenuItem(.revealInFinder, "Reveal in Finder", systemImage: "finder", isEnabled: vaultRoot != nil) {
+            RevealInFinderButton.reveal([entry.path], in: vaultRoot)
+        }]
+        #else
+        return []
+        #endif
+    }
+
+    private var bookmarkItems: [VaultEntryMenuItem] {
+        workspace.preferences.isEnabled(.bookmarks) ? [actionItem(workspace.isBookmarked(entry.path) ? .removeBookmark : .bookmark)] : []
+    }
+
+    /// "Plugin Actions…", while plugins offer some; the plugins act on the window the menu is in.
+    private var pluginItems: [VaultEntryMenuItem] {
+        let host = workspace.communityPlugins
+        guard CommunityPluginFileActionsButton.offersActions(of: host) else { return [] }
+        return [VaultEntryMenuItem(.pluginActions, CommunityPluginFileActionsButton.title, systemImage: CommunityPluginFileActionsButton.symbol) {
+            workspace.pluginsActingHere()
+            Task { await host.showFileActions(for: entry.path) }
+        }]
     }
 
     /// One of the shared actions, which VoiceOver offers as well.
-    private func actionButton(_ action: VaultEntryAction) -> some View {
-        Button(title(of: action), systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil) {
+    private func actionItem(_ action: VaultEntryAction) -> VaultEntryMenuItem {
+        VaultEntryMenuItem(.entryAction(action), title(of: action), systemImage: action.systemImage, isDestructive: action.isDestructive) {
             workspace.perform(action, on: entry.path, fromFileList: undoIsVisible)
         }
     }
@@ -111,5 +186,19 @@ struct VaultEntryMenu: View {
         if action == .delete { return VaultEntryAction.macDeletionTitle(method: workspace.vaultSettings.deletionMethod) }
         #endif
         return action.title(otherSideTitle: workspace.openOnOtherSideTitle)
+    }
+}
+
+/// An entry of a file's or folder's menu in a SwiftUI menu.
+private struct VaultEntryMenuButton: View {
+    let item: VaultEntryMenuItem
+
+    var body: some View {
+        // Share… keeps the symbol image the Mac's toolbar menus need (`MenuItemLabel`), as the note's own menu has it.
+        if item.id == .share {
+            Button(item.title, menuSymbol: item.systemImage, action: item.perform)
+        } else {
+            Button(item.title, systemImage: item.systemImage, role: item.isDestructive ? .destructive : nil, action: item.perform).disabled(!item.isEnabled)
+        }
     }
 }

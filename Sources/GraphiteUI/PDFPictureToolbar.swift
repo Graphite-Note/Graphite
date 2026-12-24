@@ -4,11 +4,11 @@
  * Layer: UI
  * Description: The floating toolbar of a selected picture on an iPad PDF page (`FloatingSelectionToolbar`): Bring
  *              Image to Front, Send Image to Back, Rotate Right, Crop and Delete, with Bring Image Forward and Send
- *              Image Backward behind "…", or Cancel and Crop while it is cropped. The same commands are the selected
- *              image's VoiceOver actions.
+ *              Image Backward and Save as Sticker… behind "…", or Cancel and Crop while it is cropped. The same commands
+ *              are the selected image's VoiceOver actions.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -29,6 +29,8 @@ final class PDFPictureToolbar {
     private(set) var toolbar: FloatingSelectionToolbar?
     /// Opens a section a picture links to, on the other side of the split; nil where the PDF opens none.
     var openSection: ((SectionLink) -> Void)?
+    /// The vault's stickers, for Save as Sticker…; nil where no vault is open.
+    var stickers: StickerCollection?
 
     init(session: PDFSession, pdfView: PDFView, targetRect: @escaping () -> CGRect?) {
         self.session = session
@@ -111,7 +113,15 @@ final class PDFPictureToolbar {
             },
             arrangement(.bringForward, inMoreMenu: true),
             arrangement(.sendBackward, inMoreMenu: true),
-        ]
+        ] + stickerItems(for: selection)
+    }
+
+    private func stickerItems(for selection: PDFPictureSelection) -> [FloatingToolbarItem] {
+        guard let stickers else { return [] }
+        return [FloatingToolbarItem(title: "Save as Sticker…", systemImageName: StickerGrid.symbolName, isInMoreMenu: true) { [weak self] in
+            guard let self, let pdfView, let rectangle = targetRect(), let draft = session.stickerDraft(of: selection) else { return }
+            StickerNamePopover.present(for: draft, in: stickers, from: pdfView, pointingAt: rectangle)
+        }]
     }
 
     /// The section the selected picture links to, when the workspace can open it.

@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.3
- * Date: 22/12/2026
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -33,6 +33,11 @@ public struct SectionLink: Equatable, Hashable, Sendable {
         self.init(note: WikiLinkResolver.withoutNoteExtension(notePath.rawValue), subpath: subpath)
     }
 
+    /// A whole file as a link names it: a note without its extension, any other file, as a recording, with it.
+    public init(filePath: VaultPath) {
+        if DocumentKind(path: filePath) == .markdown { self.init(notePath: filePath, subpath: nil) } else { self.init(note: filePath.rawValue, subpath: nil) }
+    }
+
     /// The link's text, as written between `[[` and `]]`.
     public var linkText: String { subpath.map { subpath in note + "#" + subpath } ?? note }
 
@@ -51,9 +56,12 @@ public struct SectionLink: Equatable, Hashable, Sendable {
         return (WikiLinkResolver.markdownTarget(forDecodedPath: note) + (subpath.map { subpath in "#" + subpath } ?? ""), false)
     }
 
+    /// The characters a Wikilink's path cannot hold; a file that is no note, as an imported recording, can have any of them.
+    private static let charactersNoWikilinkHolds: Set<Character> = ["#", "^", "[", "]", "|"]
+
     /// The link written in a note's text, where the index reads it.
     var writtenLink: String {
-        guard note.contains("#") else { return "[[" + linkText + "]]" }
+        guard note.contains(where: Self.charactersNoWikilinkHolds.contains) else { return "[[" + linkText + "]]" }
         let words = (note as NSString).lastPathComponent.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
         func encoded(_ text: String) -> String { LinkRewriter.percentEncoded(text, keepingNonASCIILiterally: true) }
         return "[" + words + "](" + encoded(note) + (subpath.map { subpath in "#" + encoded(subpath) } ?? "") + ")"
@@ -89,18 +97,16 @@ public struct SectionLink: Equatable, Hashable, Sendable {
         VaultURI(url: url)?.vault
     }
 
-    // MARK: Following a moved note
+    // MARK: Following a moved file
 
-    /// A section address rewritten for notes that moved, from their old path to their new one;
+    /// The address of a section, or of a file a page links to as a whole (a recording), rewritten for files that moved, from their old path to their new one;
     /// nil when it names none of them, or is no section address. The address keeps its vault,
     /// its scheme's form and its heading or block.
     public static func address(_ address: String, following moves: [VaultPath: VaultPath]) -> String? {
         guard let url = URL(string: address), let link = SectionLink(openingURL: url) else { return nil }
-        let movedNote = moves.first { previousPath, _ in
-            DocumentKind(path: previousPath) == .markdown && WikiLinkResolver.withoutNoteExtension(previousPath.rawValue) == link.note
-        }
-        guard let newPath = movedNote?.value, let vaultName = vaultName(ofOpeningURL: url) else { return nil }
-        return SectionLink(notePath: newPath, subpath: link.subpath).openingURL(inVaultNamed: vaultName)?.absoluteString
+        let movedFile = moves.first { previousPath, _ in SectionLink(filePath: previousPath).note == link.note }
+        guard let newPath = movedFile?.value, let vaultName = vaultName(ofOpeningURL: url) else { return nil }
+        return SectionLink(note: SectionLink(filePath: newPath).note, subpath: link.subpath).openingURL(inVaultNamed: vaultName)?.absoluteString
     }
 
     // MARK: The section's text

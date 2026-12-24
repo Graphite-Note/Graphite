@@ -67,7 +67,7 @@ extension PDFPageCanvasView {
     /// Whether a stroke, a pass of the eraser, a drag of the lasso's selection or of a held shape is under way, a stroke that
     /// ended is still to arrive, or strokes drawn while the page's stored ink is read wait to go after it.
     var hasInkInHand: Bool {
-        if hasStrokeUnderWay || awaitsArrivingStroke || isDraggingInkSelection
+        if hasStrokeUnderWay || awaitsArrivingStroke || isDraggingInkSelection || holdsInkForErasingPass
             || (isRestoringStoredInk && !drawing.strokes.isEmpty) { return true }
         // The health check ends a held shape whose touch was lost, on the pages on screen.
         if isDraggingHeldShape, window != nil { return true }

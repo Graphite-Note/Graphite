@@ -6,8 +6,8 @@
  *              as a cover or paper in the Templates folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -32,9 +32,9 @@ struct MyTemplateDraftSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    NotebookPaperPicture(picture: draft.pagePreviews[draft.selectedPageIndex], pageSize: pageSize, displayScale: displayScale)
+                    NotebookPaperPicture(picture: draft.chosenPagePicture, pageSize: pageSize, displayScale: displayScale)
                         .frame(maxHeight: 340)
-                        .task(id: draft.selectedPageIndex) { await draft.drawPagePreview(of: draft.selectedPageIndex) }
+                        .task(id: draft.selectedPageIndex) { await draft.drawChosenPage() }
                     if draft.pageCount > 1 { pagePicker }
                     nameField
                 }
@@ -58,7 +58,7 @@ struct MyTemplateDraftSheet: View {
 
     /// The page's shape, which the small picture shows once drawn.
     private var pageSize: CGSize {
-        guard let picture = draft.pagePreviews[draft.selectedPageIndex] else { return CGSize(width: 595, height: 842) }
+        guard let picture = draft.chosenPagePicture else { return CGSize(width: 595, height: 842) }
         return CGSize(width: picture.width, height: picture.height)
     }
 

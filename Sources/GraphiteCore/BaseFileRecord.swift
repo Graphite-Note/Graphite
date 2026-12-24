@@ -249,8 +249,11 @@ public struct BaseFileRecord: Hashable, Sendable, Identifiable {
 /// Every file that can match one base query, as the index loaded it.
 public struct BaseRecordBatch: Sendable {
     public let records: [BaseFileRecord]
-    public init(records: [BaseFileRecord]) {
+    /// Files that can match as well, whose records were not loaded: the filters left them out before, and still do.
+    public let pathsLeftOut: [String]
+    public init(records: [BaseFileRecord], pathsLeftOut: [String] = []) {
         self.records = records
+        self.pathsLeftOut = pathsLeftOut
     }
 }
 

@@ -42,7 +42,7 @@ extension VaultStore {
             let children: [VaultEntry]
             do {
                 children = try VaultFolderReader.children(of: directory, in: root, sortedBy: .alphabetical)
-            } catch where directory == folder && isMissingFolder(error) {
+            } catch where directory == folder && VaultFolderReader.isMissing(folder, in: root, error: error) {
                 return .empty(folder: folder)
             } catch where directory != folder {
                 // A subfolder that vanished or cannot be read is left out; the library itself must be readable.
@@ -64,12 +64,6 @@ extension VaultStore {
             }
         }
         return TemplateLibraryContents(folder: folder, templates: templates, groupNames: groupNames, isIncomplete: isIncomplete)
-    }
-
-    /// Whether listing a folder failed because there is no folder (or a file has its name).
-    private nonisolated static func isMissingFolder(_ error: Error) -> Bool {
-        let code = (error as? CocoaError)?.code
-        return code == .fileReadNoSuchFile || code == .fileNoSuchFile || code == .fileReadUnknown
     }
 
     /// The Templates folder, written to Obsidian's Templates settings when they name none, so that Obsidian lists the note

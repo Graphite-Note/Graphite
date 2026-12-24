@@ -6,8 +6,8 @@
  *              any reader follows, read back, and kept in step when the picture moves or goes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -130,6 +130,37 @@ final class PDFSectionLinkTests: XCTestCase {
         XCTAssertEqual(PDFPageManager.pictures(on: page).compactMap(\.sectionLinkAddress), [newAddress])
         XCTAssertEqual(page.annotations.filter { annotation in annotation.type == "Link" }.compactMap(\.url?.absoluteString), [newAddress])
         XCTAssertTrue(PDFPageManager.sectionLinkEdits(in: document) { _ in nil }.isEmpty)
+    }
+
+    /// A text box whose text links to a note (New Linked Note, #217) is one of the note's links: the index reads it, and a
+    /// moved note takes the address along, and its new name where the text was its name.
+    func testTheTextOfABoxLinksToANoteAndFollowsIt() throws {
+        func run(_ text: String, _ address: String?) throws -> PDFTextRun {
+            var attributes = PDFTextAttributes.plain
+            attributes.link = try address.map { address in try XCTUnwrap(URL(string: address)) }
+            return PDFTextRun(text: text, attributes: attributes)
+        }
+        let noteAddress = "obsidian://open?vault=Study&file=Physics%2FLecture%201"
+        let box = PDFTextBoxLayout.fitted(PDFTextBox(name: "box-1", runs: [try run("Lecture 1", noteAddress), try run(" and ", nil), try run("its start", noteAddress),
+                                                                           try run(" on ", nil), try run("a site", "https://example.com/")],
+                                                     origin: CGPoint(x: 10, y: 280), width: 180, height: 1))
+        let document = try blankDocument()
+        try PDFPageManager.replay([.addTextBox(page: 0, textBox: box)], on: document)
+        let written = try XCTUnwrap(CGPDFDocument(XCTUnwrap(CGDataProvider(data: XCTUnwrap(document.dataRepresentation()) as CFData))))
+        XCTAssertEqual(PDFTypedAnnotationText.sectionLinks(of: written).map(\.linkText).first, "Physics/Lecture 1")
+        XCTAssertEqual(Set(PDFTypedAnnotationText.sectionLinks(of: written).map(\.linkText)), ["Physics/Lecture 1"], "The site is no note.")
+
+        let newAddress = "obsidian://open?vault=Study&file=Archive%2FThermodynamics"
+        let edits = PDFPageManager.sectionLinkEdits(in: document) { address in address == noteAddress ? newAddress : nil }
+        XCTAssertEqual(edits.count, 1)
+        try PDFPageManager.replay(edits, on: document)
+        let page = try XCTUnwrap(document.page(at: 0))
+        let relinked = try XCTUnwrap(PDFPageManager.textBoxes(on: page).first)
+        XCTAssertEqual(relinked.name, "box-1")
+        XCTAssertEqual(relinked.plainText, "Thermodynamics and its start on a site", "Its name is the new one; other words stay.")
+        XCTAssertEqual(Set(page.annotations.filter { annotation in annotation.type == "Link" }.compactMap(\.url?.absoluteString)),
+                       [newAddress, "https://example.com/"])
+        XCTAssertTrue(PDFPageManager.sectionLinkEdits(in: document) { address in address == noteAddress ? newAddress : nil }.isEmpty)
     }
 
     func testAnOrdinaryPictureHasNoLink() throws {

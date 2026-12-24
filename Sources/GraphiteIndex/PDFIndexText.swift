@@ -6,8 +6,8 @@
  *              pictures link to, read with Core Graphics without loading the pages' content.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/11/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -26,20 +26,27 @@ enum PDFIndexText {
     /// The text of the PDF at a location that is already coordinated. An encrypted PDF has
     /// none Graphite can read without its password; one Core Graphics cannot open is a failure,
     /// read again by the next scan.
-    static func reading(at location: URL) -> VaultIndex.NoteReading {
+    static func reading(at location: URL, drawingRecordings: DrawingRecordingReader) -> VaultIndex.NoteReading {
         guard let document = CGPDFDocument(location as CFURL) else {
             return .failed(PDFIndexReadingError.unreadable)
         }
         guard document.isUnlocked else { return .text("") }
-        return .text(PDFTypedAnnotationText.indexedText(of: document))
+        // A drawing has one page. Its recordings are not on the page, as a notebook's are, but in its editing data.
+        let ofDrawing = document.numberOfPages == 1 ? DrawingInkRecordings.indexedText(of: drawingRecordings.recordings(ofDrawingAt: location)) : ""
+        return .text(PDFTypedAnnotationText.indexedText(of: document) + ofDrawing)
     }
 
     /// The same, under a file coordination of its own, as a refresh of one file reads it.
-    static func coordinatedReading(at location: URL) -> VaultIndex.NoteReading {
+    static func coordinatedReading(at location: URL, drawingRecordings: DrawingRecordingReader) -> VaultIndex.NoteReading {
+        coordinated(location) { coordinatedLocation in reading(at: coordinatedLocation, drawingRecordings: drawingRecordings) }
+    }
+
+    /// What `read` finds at a location it is given under a file coordination of its own.
+    static func coordinated(_ location: URL, read: (URL) -> VaultIndex.NoteReading) -> VaultIndex.NoteReading {
         var coordinationError: NSError?
         var reading: VaultIndex.NoteReading?
         NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: location, options: [], error: &coordinationError) { coordinatedLocation in
-            reading = Self.reading(at: coordinatedLocation)
+            reading = read(coordinatedLocation)
         }
         if let coordinationError { return .failed(coordinationError) }
         return reading ?? .failed(PDFIndexReadingError.unavailable)

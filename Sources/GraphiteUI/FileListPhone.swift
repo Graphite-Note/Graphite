@@ -7,7 +7,7 @@
  *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
+ * Version: 0.12
  * Date: 23/12/2026
  */
 
@@ -144,7 +144,7 @@ extension WorkspaceModel {
                        importFiles: { sources, folder in Task { await self.importFiles(from: sources, into: self.newFileDirectory(folder)) } },
                        saveScannedNotebook: scannedNotebookSaver(),
                        reportProblem: { [weak self] message in self?.errorMessage = message },
-                       savePicture: pictureSaver(), canTakePhoto: WorkspaceModel.canTakePhotos, importFromNotion: chooseNotionExport,
+                       savePicture: pictureSaver(), canTakePhoto: WorkspaceModel.canTakePhotos, importFromAnotherApp: chooseNoteAppExport,
                        createNoteFromTemplate: { [weak self] in self?.requestNewNoteFromTemplate() })
     }
 
@@ -241,10 +241,11 @@ struct OpenNoteMark: ViewModifier {
     func body(content: Content) -> some View {
         let isMarked = isEnabled && isOpen()
         content
-            // The mark fades from one row to the next: rows are far apart, so it does not travel. It shows at once in a row
-            // that comes on screen.
+            // The mark shows at once in the row tapped, in place of the tap's own highlight, and fades out of the row it
+            // leaves: rows are far apart, so it does not travel. A mark that faded in stood still, not yet visible,
+            // while the note was built.
             .background { RoundedRectangle(cornerRadius: 8).fill(accent.opacity(isMarked ? 0.16 : 0)).padding(.horizontal, -6) }
-            .animation(GraphiteMotion.spring(for: .control), value: isMarked)
+            .animation(isMarked ? nil : GraphiteMotion.spring(for: .control), value: isMarked)
             .accessibilityAddTraits(isMarked ? .isSelected : [])
     }
 }

@@ -6,8 +6,8 @@
  *              daily notes and are marked when they have one, and under it the chosen day's events from Calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -36,7 +36,7 @@ struct CalendarPanel: View {
                 .task(id: filesVersion) { await model.loadDaysWithNotes(actions: actions) }
                 .task { await model.loadEvents(actions: actions) }
                 .task(id: model.readsEvents) { await model.followCalendar(actions: actions) }
-                .task { await model.followToday { CalendarDay(.now, in: calendar) } }
+                .task { await model.followToday(actions: actions) { CalendarDay(.now, in: calendar) } }
                 .task { await model.followTimeZones(actions: actions) }
             if model.isCapturing { captureRow }
             CalendarMonthGrid(month: model.shownMonth, calendar: calendar, today: today, selectedDay: model.selectedDay,
@@ -148,7 +148,7 @@ struct CalendarPanel: View {
     }
 
     private func toggleCapture() {
-        model.toggleCapture()
+        withAnimation(GraphiteMotion.commandAnimation(for: .surface)) { model.toggleCapture() }
         captureFieldIsFocused = model.isCapturing
     }
 

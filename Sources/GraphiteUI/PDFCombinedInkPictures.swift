@@ -7,8 +7,8 @@
  *              again after a zoom or an erasure.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import UIKit
@@ -43,13 +43,14 @@ final class PDFCombinedInkPictures {
     /// Shows a page's pictures in its overlay, each shown or hidden as its annotation is (hidden while the page's canvas
     /// shows that ink).
     private let showPictures: (_ page: PDFPage, _ pictures: [PDFCombinedInkGroup.Picture], _ shown: [Bool]) -> Void
-    private let renderer = PDFPageInkRenderer(clock: LiveApplicationClock())
+    private let renderer: PDFPageInkRenderer
     private var shownPages: [ObjectIdentifier: ShownPage] = [:]
     private var redrawTimer: Timer?
 
-    init(view: PDFView, changeVersion: @escaping () -> Int,
+    init(view: PDFView, inkCopyTurns: PDFInkCopyTurns?, changeVersion: @escaping () -> Int,
          showPictures: @escaping (_ page: PDFPage, _ pictures: [PDFCombinedInkGroup.Picture], _ shown: [Bool]) -> Void) {
         self.view = view
+        renderer = PDFPageInkRenderer(clock: LiveApplicationClock(), turns: inkCopyTurns)
         self.changeVersion = changeVersion
         self.showPictures = showPictures
         NotificationCenter.default.addObserver(self, selector: #selector(scheduleRedraw), name: .PDFViewScaleChanged, object: view)

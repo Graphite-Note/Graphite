@@ -1,7 +1,21 @@
+/**
+ * File: LassoTools.swift
+ * ----------------------
+ * Layer: UI
+ * Description: The lasso's shape and the laser pointer's look as kept on the device, where the lasso's pictures go,
+ *              what a canvas gives the lasso besides its ink (`LassoCanvasContent`), pictures of a lassoed area, and
+ *              what can be pasted on a page or a drawing.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 24/12/2026
+ */
+
 import Foundation
 import CoreGraphics
 import SwiftUI
 import GraphiteCore
+import GraphiteApple
 
 /// How Graphite's lasso is drawn: a loop drawn freehand around what to take, or a box
 /// dragged from one corner to the opposite one. Chosen from the lasso's button and kept
@@ -147,8 +161,6 @@ import PencilKit
 import LinkPresentation
 import ImageIO
 import UniformTypeIdentifiers
-import GraphiteCore
-import GraphiteApple
 
 /// The colors of what the lasso draws over a page. The pages and a drawing's paper keep
 /// their own colors in dark appearance, so these do not follow the appearance: the accent
@@ -220,6 +232,8 @@ protocol LassoCanvasContent: AnyObject {
     var lassoCaptureName: String { get }
     /// Where such a picture can be added as an attachment; nil when there is no note.
     var lassoNoteDestination: LassoNoteDestination? { get }
+    /// The vault's stickers, for Save as Sticker…; nil where no vault is open.
+    var lassoStickers: StickerCollection? { get }
     /// Places an image as a picture with its middle at a point of the drawing, at its own
     /// size where that fits, selected to be arranged, as one step of the history.
     func pastePicture(_ imageData: Data, centeredAt drawingPoint: CGPoint)
@@ -229,15 +243,33 @@ protocol LassoCanvasContent: AnyObject {
     /// The arrangements that would move some of the selected pictures, for dimming the others;
     /// none where the pictures have no stacking order of their own.
     func possibleLassoPictureArrangements(_ identifiers: [String]) -> Set<PDFArrangement>
+    /// Whether page shapes can be added here: a PDF page that takes changes. A page's shapes are among its pictures.
+    var takesLassoShapes: Bool { get }
+    /// The topmost page shape whose outline or filled inside is within `reach` of a point of the drawing.
+    func lassoShape(at drawingPoint: CGPoint, reach: CGFloat) -> String?
+    /// The page shapes among the identifiers, as they are copied, in the drawing's coordinates.
+    func copiedLassoShapes(_ identifiers: [String]) -> [PDFCopiedShape]
+    /// Adds page shapes as steps of the history and returns their identifiers.
+    func addLassoShapes(_ shapes: [PDFCopiedShape]) -> [String]
+    /// Gives the page shapes among the identifiers a colour.
+    func recolorLassoShapes(_ identifiers: [String], to color: PDFTextColor)
 }
 
-/// A drawing has no text boxes, and its pictures have no stacking order to change: only a PDF page has both.
+/// A drawing has no text boxes and no page shapes, and its pictures have no stacking order to change: only a PDF page
+/// has these. A canvas outside a vault has no stickers.
 extension LassoCanvasContent {
+    var lassoStickers: StickerCollection? { nil }
     var offersTextBoxesToLasso: Bool { false }
 
     func arrangeLassoPictures(_ identifiers: [String], _ arrangement: PDFArrangement) {}
 
     func possibleLassoPictureArrangements(_ identifiers: [String]) -> Set<PDFArrangement> { [] }
+
+    var takesLassoShapes: Bool { false }
+    func lassoShape(at drawingPoint: CGPoint, reach: CGFloat) -> String? { nil }
+    func copiedLassoShapes(_ identifiers: [String]) -> [PDFCopiedShape] { [] }
+    func addLassoShapes(_ shapes: [PDFCopiedShape]) -> [String] { [] }
+    func recolorLassoShapes(_ identifiers: [String], to color: PDFTextColor) {}
 }
 
 /// Pictures of an area of a page or a drawing, taken with the lasso: the page's own
@@ -330,7 +362,8 @@ enum LassoAreaCapture {
         presenter.present(shareSheet, animated: !GraphiteMotion.isReduced)
     }
 
-    private static func topmostViewController(from view: UIView) -> UIViewController? {
+    /// The screen on top in the view's window, which presents what is opened from the view.
+    static func topmostViewController(from view: UIView) -> UIViewController? {
         var controller = view.window?.rootViewController
         while let presented = controller?.presentedViewController, !presented.isBeingDismissed { controller = presented }
         return controller

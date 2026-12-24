@@ -3,13 +3,13 @@
  * ---------------------------------
  * Layer: UI
  * Description: The floating toolbar beside the lasso's selection on the iPad and the iPhone (`FloatingSelectionToolbar`):
- *              Take Screenshot, colour swatches one tap away and Other Color… for any colour, Cut, Copy and Duplicate,
+ *              Take Screenshot, colour swatches one tap away and Other Color… for any colour (ink and page shapes), Cut, Copy and Duplicate,
  *              Bring Items to Front and Send Items to Back on a PDF page, and Delete, with the rest behind "…". It
  *              replaces the system's edit menu, to which iOS adds Ask Siri (Docs/Lasso-todo.md section 4).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -180,15 +180,16 @@ extension InkSelectionController {
     static let maximumSwatchesOnToolbar = 6
 
     /// The bar's commands for the selection, as many as fit in `availableWidth` points: Take
-    /// Screenshot; the colours of Settings › Colors after black, for ink; Cut, Copy and
-    /// Duplicate (Copy alone with pictures, which Graphite pastes as ink would lose); Bring Items
+    /// Screenshot; the colours of Settings › Colors after black, for ink and page shapes; Cut, Copy and
+    /// Duplicate (Copy alone with images or text boxes, which Graphite pastes as ink would lose); Bring Items
     /// to Front and Send Items to Back on a PDF page, dimmed where they would move nothing; Delete.
     /// In "…": the colours left out, Bring Items Forward and Send Items Backward, Straighten (for a
-    /// line of writing that runs uphill or downhill) and Smooth. Where the bar is still too wide
-    /// with no swatch, Duplicate, Cut and the arranging go into "…" in that order.
+    /// line of writing that runs uphill or downhill), Smooth, and Save as Sticker… while a vault is open. Where the
+    /// bar is still too wide with no swatch, Duplicate, Cut and the arranging go into "…" in that order.
     func selectionToolbarCommands(palette: [PaletteColor] = GraphitePreferences.storedColorPalette(),
                                   availableWidth: CGFloat = .greatestFiniteMagnitude) -> LassoToolbarCommands {
-        let colors = selectedStrokeIndices.isEmpty ? [] : Self.swatchColors(palette: palette)
+        let takesColor = !selectedStrokeIndices.isEmpty || !selectedShapeIdentifiers.isEmpty
+        let colors = takesColor ? Self.swatchColors(palette: palette) : []
         var layout = LassoToolbarLayout(swatchCount: min(colors.count, Self.maximumSwatchesOnToolbar))
         while true {
             let commands = LassoToolbarCommands(items: toolbarItems(colors: colors, layout: layout),
@@ -201,7 +202,7 @@ extension InkSelectionController {
 
     /// The bar's items in order, those in "…" included, for one way of laying the bar out.
     private func toolbarItems(colors: [(title: String, color: UIColor)], layout: LassoToolbarLayout) -> [FloatingToolbarItem] {
-        let hasPictures = !selectedPictureIdentifiers.isEmpty
+        let hasPictures = hasSelectedImages
         var items = [FloatingToolbarItem(title: "Take Screenshot", systemImageName: "camera.viewfinder") { [weak self] in self?.takeScreenshot() }]
         items += colors.prefix(layout.swatchCount).map { color in
             FloatingToolbarItem(title: color.title, systemImageName: "circle.fill", symbolColor: color.color, group: 1) { [weak self] in
@@ -229,11 +230,11 @@ extension InkSelectionController {
         }
         items += arrangementItems(onBar: !layout.inMoreMenu.contains(.arrange))
         items.append(FloatingToolbarItem(title: "Delete", systemImageName: "trash", isDestructive: true, group: 4) { [weak self] in self?.deleteSelection() })
-        return items + tidyingItems()
+        return items + tidyingItems() + stickerItems()
     }
 
     /// Bring Items to Front and Send Items to Back (on the bar unless it is too narrow), Bring
-    /// Items Forward and Send Items Backward (in "…"), for pictures and text boxes on a PDF page.
+    /// Items Forward and Send Items Backward (in "…"), for pictures, text boxes and shapes on a PDF page.
     /// A PDF page arranges them; what would move none of them is dimmed, so the commands stay where
     /// they are. A drawing does not arrange.
     private func arrangementItems(onBar: Bool) -> [FloatingToolbarItem] {
@@ -241,7 +242,8 @@ extension InkSelectionController {
         let identifiers = selectedPictureIdentifiers
         let possible = content?.possibleLassoPictureArrangements(identifiers) ?? []
         let textBoxCount = identifiers.filter { identifier in identifier.hasPrefix(LassoSelectionKinds.textBoxIdentifierPrefix) }.count
-        let arranged = PDFArrangement.Objects.naming(pictureCount: identifiers.count - textBoxCount, otherObjectCount: textBoxCount)
+        let otherCount = textBoxCount + selectedShapeIdentifiers.count
+        let arranged = PDFArrangement.Objects.naming(pictureCount: identifiers.count - otherCount, otherObjectCount: otherCount)
         let places: [(PDFArrangement, Bool)] = [(.bringToFront, !onBar), (.sendToBack, !onBar), (.bringForward, true), (.sendBackward, true)]
         return places.map { arrangement, inMoreMenu in
             FloatingToolbarItem(title: arrangement.title(of: arranged), systemImageName: arrangement.systemImageName,
@@ -253,11 +255,11 @@ extension InkSelectionController {
         }
     }
 
-    /// Opens the system colour picker pointing at the selection, starting on the first selected stroke's colour; the colour
-    /// picked recolours the selected ink once, when the picker closes, as one step of the history.
+    /// Opens the system colour picker pointing at the selection, starting on its first stroke's or shape's colour; the colour
+    /// picked recolours the selected ink and shapes once, when the picker closes, as one step of the history.
     private func pickOtherSelectionColor() {
         guard let frameView = selectionToolbar.frameViewOnScreen else { return }
-        let startingHex = selectedStrokes.first.flatMap { stroke in Color(uiColor: stroke.ink.color).sRGBHex }
+        let startingHex = selectionColor.flatMap { color in Color(uiColor: color).sRGBHex }
         OtherColorPicker.present(from: frameView, pointingAt: frameView.bounds, title: "Ink Color", startingHex: startingHex) { [weak self] hex in
             guard let color = UIColor(graphiteHex: hex) else { return }
             self?.recolorSelection(color)

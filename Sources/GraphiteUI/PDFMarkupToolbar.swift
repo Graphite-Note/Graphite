@@ -7,8 +7,8 @@
  *              selected, for the row and the menu bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 16/11/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -70,6 +70,9 @@ final class PDFMarkupToolbar {
         chosenTool = tool
         isRowShown = true
     }
+
+    /// Back to selecting text, as when a replay opens (`InkReplayModel`); the row stays as it is.
+    func putToolDown() { chosenTool = .textSelection }
 
     func selectedObjectChanged(arrangements: Set<PDFArrangement>, inkArrangements: Set<PDFArrangement>) {
         if selectedObjectArrangements != arrangements { selectedObjectArrangements = arrangements }

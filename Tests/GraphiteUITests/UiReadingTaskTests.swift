@@ -184,6 +184,15 @@ final class UiReadingTaskTests: XCTestCase {
         XCTAssertEqual(try fileData("Note.md"), Data("Some text\n- [x] task\nmore\n".utf8))
     }
 
+    /// #501: a repeating task ticked in Reading gets its next occurrence, and one Undo would take both back: they are one edit.
+    func testARepeatingTaskTickedInReadingGetsItsNextOccurrence() async throws {
+        try write(Data("Some text\n- [ ] Water 🔁 every week 📅 2026-12-22\nmore\n".utf8), to: "Note.md")
+        let noteSession = try await session(for: "Note.md")
+        let drawn = try await drawnTasks(in: noteSession.text)
+        XCTAssertTrue(noteSession.toggleTask(at: try XCTUnwrap(drawn.first?.task.location)))
+        XCTAssertEqual(noteSession.text, "Some text\n- [ ] Water 🔁 every week 📅 2026-12-29\n- [x] Water 🔁 every week 📅 2026-12-22\nmore\n")
+    }
+
     func testDuplicateTaskLinesAreTickedOneByOne() async throws {
         let text = "- [ ] same\n- [ ] same\n\n> [!note]\n> - [ ] same\n\n- [ ] same\n  - [ ] same\n"
         try write(Data(text.utf8), to: "Note.md")

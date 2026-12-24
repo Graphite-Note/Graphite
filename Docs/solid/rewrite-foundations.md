@@ -545,6 +545,8 @@ Added 2026-11-23, for SVG files Graphite did not write (HUNT-375): `GraphiteAppl
 
 Added 2026-12-17, for Save All Images to Photos ([Save-images-to-Photos-todo.md](../Save-images-to-Photos-todo.md)): `GraphiteApple` may import Photos, on iOS only, for `LivePhotoLibrary`, the one adapter that asks for add-only access to the person's photo library (at the first save, never at launch) and adds a picture with its file's bytes. `GraphiteUI` reaches it through the `PhotoLibrary` protocol and never imports Photos; the decision of which pictures to add is Core's (`PhotoLibraryPictures`). The Mac has no photo-library entitlement (`SEC-01`), so it builds no adapter and offers no command.
 
+Added 2026-12-22, for the Recording Transcripts core plugin ([Recordings-todo.md](../Recordings-todo.md), issue #475): `GraphiteApple` may import Speech, for `OnDeviceRecordingTranscriber`, the one adapter that has the system's on-device recognition write down a recording and, once the person asks, download a language's speech model. `GraphiteUI` reaches it through the `RecordingTranscribing` protocol and never imports Speech; the timed words it hands over (`TimedSpeechPhrase`), the paragraphs and the note's text are Core's.
+
 ```
 App target ── LaunchMode, live / hosted-test / voice-benchmark compositions, feature registration list
    │
@@ -834,6 +836,7 @@ Every key below keeps its exact name, value type, encoding and default; the regi
 | `GraphiteDateNameLanguage`, `GraphiteEarlierDateNameLanguages` (2026-11-02) | `DailyNotePreferences` | English, none | G | Obsidian's language code; JSON-free string list, at most 4 | `ST-30` |
 | `GraphiteAnnotationAuthorName` (2026-11-04) | `PDFAnnotationAuthor` (Apple), set from `GraphitePreferences` | empty (the Mac owner's name on a Mac, no author on an iPad or iPhone) | G | String, absent when blank | `ST-31` |
 | `GraphiteCalendarCopyCalendar` (2026-11-26) | `CalendarCopyController` (UI), over `processServices.defaults` | absent (the calendar is found by its title or made) | G | String, EventKit's calendar identifier, removed with the calendar | `ST-32` |
+| `GraphiteStickerFolder`, `GraphiteLastUsedStickers` (2026-12-22) | `StickerPreferences` (UI), from `GraphitePreferences` | Stickers; empty | G | String, the vault path, `/` for the vault folder; `[String]` of file names, most recent first, at most 100 | `ST-34` |
 | `GraphiteSnapshotIntervalMinutes`, `GraphiteSnapshotHistoryDays` | `RecoveryPreferences` | 5 (1 to 60), 7 (1 to 365); out-of-range, zero and absent give the default | G | Int | `ST-03` |
 | `GraphiteDisabledCorePlugins`, `GraphiteEnabledCorePlugins` (2026-10-19), `GraphiteRecentCommands` | `CorePluginPreferences`, `CommandPalettePreferences` | empty; an absent `GraphiteEnabledCorePlugins` runs the one-time Read Aloud migration | G | `[String]` of sorted `CorePlugin` raw values; command identifiers, most recent first | `ST-04`, `ST-06`, `ARCH-INV-07` |
 | `GraphiteMakesShapesOnHold`, `GraphiteHighlighterIgnoresTilt`, `GraphitePalmRejection`, `GraphitePencilToolbarStyle`, `GraphiteLassoShape`, `GraphiteLaserPointerStyle`, `GraphiteDrawingDrawsWithFinger`, `GraphiteDrawsShapes` (shared with PDF) | `PencilPreferences` | on, off, on, `floating`, `freehand`, `dot`, off, off | G | Bool or String raw value | `ST-08`, `ST-10` |

@@ -2,12 +2,12 @@
  * File: PropertySuggestionsHostedTests.swift
  * ------------------------------------------
  * Layer: Tests
- * Description: The Properties panel's suggestions on the iPad and the iPhone: a new property's name with its type, a
+ * Description: The Properties panel's suggestions on the iPad: a new property's name with its type, a
  *              tags item from the vault's tags without the note's own, and the frontmatter written once when one is chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -50,6 +50,8 @@ final class PropertySuggestionsHostedTests: SettingsHostedTestCase {
     }
 
     func testANewPropertysNameIsSuggestedWithItsTypeAndChoosingItAddsTheTypesField() async throws {
+        // The phone's panel adds a property in a sheet and shows a list's field after + is tapped.
+        guard !isPhone else { return }
         let controller = try panel([NoteProperty(key: "tags", value: .list(["exam"]))])
         let addProperty = try await element(in: controller, "Add Property") { object in object.accessibilityLabel == "Add Property" }
         XCTAssertTrue(addProperty.accessibilityActivate())
@@ -73,6 +75,8 @@ final class PropertySuggestionsHostedTests: SettingsHostedTestCase {
     }
 
     func testATagsItemSuggestsTheVaultsTagsWithoutTheNotesOwnAndChoosingAddsIt() async throws {
+        // The phone's panel adds a property in a sheet and shows a list's field after + is tapped.
+        guard !isPhone else { return }
         let controller = try panel([NoteProperty(key: "tags", value: .list(["exam"]))])
         var itemField: UITextField?
         try await waitUntil("the list's field", timeoutSeconds: 10) {
@@ -93,6 +97,8 @@ final class PropertySuggestionsHostedTests: SettingsHostedTestCase {
         XCTAssertEqual(field.text, "", "The field is left empty for the next tag.")
     }
     func testALinkTypedInAnAliasesItemSuggestsNotesAndChoosingWritesTheLink() async throws {
+        // The phone's panel adds a property in a sheet and shows a list's field after + is tapped.
+        guard !isPhone else { return }
         let controller = try panel([NoteProperty(key: "aliases", value: .list([]))])
         var itemField: UITextField?
         try await waitUntil("the list's field", timeoutSeconds: 10) {

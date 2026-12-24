@@ -3,11 +3,12 @@
  * -------------------------------------
  * Layer: Tests
  * Description: The iPhone's find panel: the swipe down that closes it, the rows an opening list drops to fit, the commands listed
- *              first for what is in front, the row that searches inside the notes, and the Links sheet's tabs shown whole.
+ *              first for what is in front, the panel that stays while a row's menu has the keyboard put away, the field's Return key,
+ *              the row that searches inside the notes, and the Links sheet's tabs shown whole.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 02/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -43,6 +44,20 @@ final class QuickFindPhoneChromeTests: XCTestCase {
         XCTAssertEqual(PaletteSwipeToClose.followedOffset(translation: -40), 0)
         XCTAssertEqual(PaletteSwipeToClose.followedOffset(translation: 50), 50, accuracy: 1e-9)
         XCTAssertLessThan(PaletteSwipeToClose.followedOffset(translation: 400), 400)
+    }
+
+    func testThePanelStaysWhileARowsMenuPutsTheKeyboardAway() {
+        let aboveTheKeyboard = CGSize(width: 390, height: 420)
+        let wholeScreen = CGSize(width: 390, height: 756)
+        func kept(from previousSize: CGSize?, to size: CGSize, isFieldFocused: Bool = true) -> CGFloat? {
+            PaletteKeptWithoutKeyboard.keyboardHeightToKeep(from: previousSize, to: size, isFieldFocused: isFieldFocused)
+        }
+        XCTAssertEqual(kept(from: aboveTheKeyboard, to: wholeScreen), 336, "The field still has the focus: the keyboard comes back.")
+        XCTAssertNil(kept(from: aboveTheKeyboard, to: wholeScreen, isFieldFocused: false), "The keyboard was put away for good.")
+        XCTAssertNil(kept(from: wholeScreen, to: aboveTheKeyboard), "The keyboard came.")
+        XCTAssertNil(kept(from: aboveTheKeyboard, to: CGSize(width: 390, height: 464)), "Only the row of suggestions went.")
+        XCTAssertNil(kept(from: aboveTheKeyboard, to: CGSize(width: 844, height: 756)), "The window has another width.")
+        XCTAssertNil(kept(from: nil, to: wholeScreen), "The palette opens.")
     }
 
     // MARK: Fitting the opening list
@@ -103,6 +118,20 @@ final class QuickFindPhoneChromeTests: XCTestCase {
         XCTAssertTrue(NotePDFPaletteCommands<EmptyView>.commands(hasNoteInFront: true, export: nil, shortcuts: shortcuts).isEmpty,
                       "Outside the export's scope the commands are not listed.")
         XCTAssertEqual(PhoneCommandWording.title(forCommand: "export-pdf", currently: listed[0].title), "Export as PDF")
+    }
+
+    // MARK: Return
+
+    func testReturnInThePhonesFieldIsTheLineBreakItAddsAndAPasteIsNot() {
+        XCTAssertTrue(PaletteReturnKey.isPressed(turning: "", into: "\n"))
+        XCTAssertTrue(PaletteReturnKey.isPressed(turning: "bread", into: "bread\n"))
+        XCTAssertTrue(PaletteReturnKey.isPressed(turning: "bread", into: "br\nead"), "The cursor was inside the word.")
+        XCTAssertTrue(PaletteReturnKey.isPressed(turning: "white bread", into: "white \n"), "The second word was selected.")
+        XCTAssertFalse(PaletteReturnKey.isPressed(turning: "bread", into: "breads"))
+        XCTAssertFalse(PaletteReturnKey.isPressed(turning: "br", into: "br\nead"), "Pasted text.")
+        XCTAssertFalse(PaletteReturnKey.isPressed(turning: "", into: "one\ntwo\n"))
+        XCTAssertEqual(PaletteReturnKey.onOneLine("one\ntwo\r\n"), "one two")
+        XCTAssertEqual(PaletteReturnKey.onOneLine("one "), "one ")
     }
 
     // MARK: Search inside notes

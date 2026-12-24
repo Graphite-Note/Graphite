@@ -1,3 +1,13 @@
+/**
+ * File: NotabilityPagePlanner.swift
+ * ---------------------------------
+ * Layer: Planning
+ * Description: Plans a page of a Notability note: its paper, ink, shapes, pictures and text.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.4
+ * Date: 24/12/2026
+ */
 import CoreGraphics
 import Foundation
 
@@ -6,8 +16,8 @@ import Foundation
 /// document from `topInUnits` down, with x = 0 at 15.9375 points from the page's left edge and `pointsPerUnit` points
 /// per unit (`Docs/Notability-format.md`, Coordinates and pages). The page is an imported PDF page when the note has
 /// one for it, and the note's paper otherwise, ruled as Notability rules it; a curve becomes PencilKit points along
-/// its cubic chain, its width the curve's width times the knot's factor, and is cut where it leaves the page; a line
-/// shape becomes ink drawn in its place among the curves. The typed text starts on the first page and flows onto the
+/// its cubic chain, its width the curve's width times the knot's factor, and is cut where it leaves the page; a straight
+/// line shape becomes an editable line, and a curved one ink in its place among the curves. The typed text starts on the first page and flows onto the
 /// next ones (`NotabilityTextPlanner`).
 public enum NotabilityPagePlanner {
     private static let white = NotebookImportColor(red: 1, green: 1, blue: 1, alpha: 1)
@@ -22,7 +32,10 @@ public enum NotabilityPagePlanner {
         }
     }
 
-    public static func plan(_ page: NotabilityPage, note: NotabilityNote) -> ImportedPageOutcome {
+    /// - Parameter writingTimes: When the note's curves were written during its recordings (`NotabilityRecordingPlanner`).
+    ///   Every piece of a curve cut at the page's edges has its curve's time.
+    public static func plan(_ page: NotabilityPage, note: NotabilityNote,
+                            writingTimes: [ImportedTimedElement: ImportedWritingTime] = [:]) -> ImportedPageOutcome {
         var tally = ImportReportTally()
         guard let pageSize = note.pageGeometry.exportPageSizeInPoints, let pointsPerUnit = note.pageGeometry.pointsPerUnit else {
             tally.add(.pageGeometryUnknown)
@@ -30,7 +43,8 @@ public enum NotabilityPagePlanner {
         }
         let transform = PageTransform(topInUnits: page.topInUnits, pointsPerUnit: pointsPerUnit)
         var background = background(of: page.pageNumber, note: note, tally: &tally)
-        let strokes = strokes(of: page, transform: transform, geometry: note.pageGeometry, pageHeightInPoints: pageSize.height, tally: &tally)
+        let stacked = stacking(of: page, transform: transform, geometry: note.pageGeometry, pageHeightInPoints: pageSize.height,
+                               writingTimes: writingTimes, tally: &tally).stacked(tally: &tally)
         var flowingText: ImportedFlowingText?
         if page.pageNumber == 1 {
             if note.reflowState == .reflowable { tally.add(.pageWidthAssumed) }
@@ -39,36 +53,38 @@ public enum NotabilityPagePlanner {
             flowingText = NotabilityTextPlanner.flowingText(of: note.typedText, pageSize: pageSize, pointsPerUnit: pointsPerUnit,
                                                             continuationBackground: continuationBackground, tally: &tally)
         }
-        let pictures = pictures(of: page, transform: transform)
         let recordedPaperColor = paperColor(of: note)
         if isWithoutItsPDFFile(page.pageNumber, note: note) {
             // The ink was written on the PDF's page: the note's own paper stays only where that ink shows on it.
-            let visiblePaperColor = ImportedReplacementPaper.color(recordedPaperColor: recordedPaperColor, strokes: strokes, pictures: pictures,
-                                                                   textBoxes: [], flowingText: flowingText?.runs ?? [])
+            let visiblePaperColor = ImportedReplacementPaper.color(recordedPaperColor: recordedPaperColor, strokes: stacked.strokes, objects: stacked.objects,
+                                                                   flowingText: flowingText?.runs ?? [])
             if visiblePaperColor != recordedPaperColor { background = .plainColor(visiblePaperColor) }
         }
         return .planned(ImportedPagePlan(sourcePageNumber: page.pageNumber, sizeInPoints: pageSize, background: background,
-                                         recordedPaperColor: recordedPaperColor, strokes: strokes,
-                                         pictures: pictures, flowingText: flowingText,
+                                         recordedPaperColor: recordedPaperColor, strokes: stacked.strokes,
+                                         objectsUnderInk: stacked.objectsUnderInk, objectsOverInk: stacked.objectsOverInk,
+                                         countedPositionsUnderInk: stacked.countedPositionsUnderInk,
+                                         countedPositionsOverInk: stacked.countedPositionsOverInk, flowingText: flowingText,
                                          isBookmarked: isBookmarked(page.pageNumber, note: note), report: tally.report))
     }
 
-    /// The page's curves in drawing order, each shape drawn just before the first curve its `drawnBeforeCurveIndex`
-    /// does not pass (a shape drawn after the page's last curve comes last). A shape that is not a line, or has no
-    /// width, is counted as left out. What reaches beyond the note's pages is named once for the whole note
-    /// (`NotabilityNoteReader.contentBeyondPages`), not on each page it is on.
-    private static func strokes(of page: NotabilityPage, transform: PageTransform, geometry: NotabilityPageGeometry, pageHeightInPoints: Double,
-                                tally: inout ImportReportTally) -> [ImportedStroke] {
+    /// The page's pictures, which Notability draws under all ink, then its curves in drawing order, each shape just before
+    /// the first curve its `drawnBeforeCurveIndex` does not pass (a shape drawn after the page's last curve comes last). A
+    /// shape that is not a line, or has no width, is counted as left out. What reaches beyond the note's pages is named once
+    /// for the whole note (`NotabilityNoteReader.contentBeyondPages`), not on each page it is on.
+    private static func stacking(of page: NotabilityPage, transform: PageTransform, geometry: NotabilityPageGeometry, pageHeightInPoints: Double,
+                                 writingTimes: [ImportedTimedElement: ImportedWritingTime], tally: inout ImportReportTally) -> ImportedInkStacking {
+        var stacking = ImportedInkStacking()
+        for picture in pictures(of: page, transform: transform) { stacking.add(.picture(picture)) }
         var pendingShapes = page.shapes.enumerated().sorted { first, second in
             (first.element.drawnBeforeCurveIndex, first.offset) < (second.element.drawnBeforeCurveIndex, second.offset)
         }.map(\.element)[...]
         let placement = NotabilityPagePlacement(geometry: geometry)
-        var strokes: [ImportedStroke] = []
         func drawShapes(before curveIndex: Int?) {
             while let shape = pendingShapes.first, curveIndex.map({ index in shape.drawnBeforeCurveIndex <= index }) ?? true {
                 pendingShapes.removeFirst()
-                let planned = shapeStrokes(shape, transform: transform, pageHeightInPoints: pageHeightInPoints, tally: &tally)
-                strokes += tally.usableStrokes(of: planned, isNamedElsewhere: placement.reachesBeyondPages(NotabilityPagePlacement.verticalExtent(of: shape)))
+                add(shape, to: &stacking, transform: transform, pageHeightInPoints: pageHeightInPoints, tally: &tally,
+                    isNamedElsewhere: placement.reachesBeyondPages(NotabilityPagePlacement.verticalExtent(of: shape)))
             }
         }
         for curve in page.curves {
@@ -77,26 +93,34 @@ public enum NotabilityPagePlanner {
             if curve.style == .highlighter { tally.count(.highlighter) }
             let planned = NotabilityCurveSampling.strokes(for: curve, transform: transform.point, pointsPerUnit: transform.pointsPerUnit,
                                                           pageHeightInPoints: pageHeightInPoints)
-            strokes += tally.usableStrokes(of: planned, isNamedElsewhere: placement.reachesBeyondPages(NotabilityPagePlacement.verticalExtent(of: curve)))
+            let isNamedElsewhere = placement.reachesBeyondPages(NotabilityPagePlacement.verticalExtent(of: curve))
+            let writingTime = writingTimes[.curve(curve.index)]
+            for stroke in tally.usableStrokes(of: planned, isNamedElsewhere: isNamedElsewhere) { stacking.add(stroke.written(at: writingTime)) }
         }
         drawShapes(before: nil)
-        return strokes
+        return stacking
     }
 
-    private static func shapeStrokes(_ shape: NotabilityShape, transform: PageTransform, pageHeightInPoints: Double,
-                                     tally: inout ImportReportTally) -> [ImportedStroke] {
-        guard let strokes = NotabilityShapeSampling.strokes(for: shape, transform: transform.point, pointsPerUnit: transform.pointsPerUnit,
-                                                            pageHeightInPoints: pageHeightInPoints) else {
+    private static func add(_ shape: NotabilityShape, to stacking: inout ImportedInkStacking, transform: PageTransform, pageHeightInPoints: Double,
+                            tally: inout ImportReportTally, isNamedElsewhere: Bool) {
+        let plan = NotabilityShapeSampling.plan(for: shape, transform: transform.point, pointsPerUnit: transform.pointsPerUnit,
+                                                pageHeightInPoints: pageHeightInPoints)
+        switch plan {
+        case nil:
             tally.count(.element(.shape))
-            return []
+            return
+        case .editable(let line)?: stacking.add(line, tally: &tally)
+        case .ink(let reason)?:
+            tally.count(.shapeAsInk(reason))
+            let strokes = NotabilityShapeSampling.strokes(for: shape, transform: transform.point, pointsPerUnit: transform.pointsPerUnit,
+                                                          pageHeightInPoints: pageHeightInPoints) ?? []
+            for stroke in tally.usableStrokes(of: strokes, isNamedElsewhere: isNamedElsewhere) { stacking.add(stroke) }
         }
-        tally.count(.shapeAsInk)
+        // The unit of Notability's dash pattern is not known (no dashed shape in the samples), so the line is solid.
         if !(shape.dashPattern ?? []).isEmpty { tally.count(.dashes) }
-        return strokes
     }
 
-    /// The page's pictures by `zIndex`, the lowest first (pictures of one index keep the note's order). Notability
-    /// draws every picture under all ink, as Graphite does, so their order needs no report. The frame is the shown
+    /// The page's pictures by `zIndex`, the lowest first (pictures of one index keep the note's order). The frame is the shown
     /// (cropped) part's origin and size; the crop is in the image's pixels, which the export draws stretched to fill it.
     private static func pictures(of page: NotabilityPage, transform: PageTransform) -> [ImportedPicture] {
         let ordered = page.pictures.enumerated().sorted { first, second in

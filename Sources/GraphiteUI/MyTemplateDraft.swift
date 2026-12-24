@@ -1,3 +1,15 @@
+/**
+ * File: MyTemplateDraft.swift
+ * ---------------------------
+ * Layer: UI
+ * Description: A PDF or a picture chosen to become a cover or paper: its pages drawn for choosing one, its name, and the one-page
+ *              PDF made of it.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 22/12/2026
+ */
+
 import Foundation
 import CoreGraphics
 import Observation
@@ -26,6 +38,9 @@ final class MyTemplateDraft: Identifiable {
     nonisolated static let maximumSourceBytes = 256 * 1_048_576
     /// A page's small picture, longer side in pixels.
     nonisolated static let pagePreviewPixels = 220
+    /// The chosen page's large picture, as tall as the sheet shows it on a screen of three pixels a point: enlarged from
+    /// the small one, a page of fine dots or thin lines was blank.
+    nonisolated static let chosenPagePixels = 1_020
     /// Small pictures kept at once while the pages are scrolled; the chosen page's stays, as it is also shown large.
     static let maximumPagePreviewCount = 24
 
@@ -36,6 +51,14 @@ final class MyTemplateDraft: Identifiable {
     private(set) var selectedPageIndex = 0
     private(set) var name: String
     private(set) var pagePreviews: [Int: CGImage] = [:]
+    /// The large picture last drawn, and its page.
+    private var chosenPageDrawn: (pageIndex: Int, picture: CGImage)?
+
+    /// The chosen page at the size the sheet shows it, or its small picture until that is drawn.
+    var chosenPagePicture: CGImage? {
+        if let chosenPageDrawn, chosenPageDrawn.pageIndex == selectedPageIndex { return chosenPageDrawn.picture }
+        return pagePreviews[selectedPageIndex]
+    }
 
     @ObservationIgnored private let sourceData: Data
     @ObservationIgnored private var hasEditedName = false
@@ -112,20 +135,31 @@ final class MyTemplateDraft: Identifiable {
     /// Draws a page's small picture once, when its tile comes on screen.
     func drawPagePreview(of pageIndex: Int) async {
         guard pagePreviews[pageIndex] == nil else { return }
-        let sourceData = sourceData, kind = kind
-        let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-            switch kind {
-            case .pdf: MyPaperTemplateBuilder.previewImage(ofPDF: sourceData, pageIndex: pageIndex, longerSidePixels: Self.pagePreviewPixels)
-            case .picture: MyPaperTemplateBuilder.previewImage(ofPicture: sourceData, longerSidePixels: Self.pagePreviewPixels)
-            }
-        }.value
-        guard let image, pagePreviews[pageIndex] == nil else { return }
+        guard let image = await picture(ofPage: pageIndex, longerSidePixels: Self.pagePreviewPixels), pagePreviews[pageIndex] == nil else { return }
         pagePreviews[pageIndex] = image
         drawnPageOrder.append(pageIndex)
         while drawnPageOrder.count > Self.maximumPagePreviewCount,
               let oldestPosition = drawnPageOrder.firstIndex(where: { drawnPage in drawnPage != selectedPageIndex }) {
             pagePreviews[drawnPageOrder.remove(at: oldestPosition)] = nil
         }
+    }
+
+    /// Draws the chosen page as large as the sheet shows it.
+    func drawChosenPage() async {
+        let pageIndex = selectedPageIndex
+        guard chosenPageDrawn?.pageIndex != pageIndex, let picture = await picture(ofPage: pageIndex, longerSidePixels: Self.chosenPagePixels),
+              pageIndex == selectedPageIndex else { return }
+        chosenPageDrawn = (pageIndex, picture)
+    }
+
+    private func picture(ofPage pageIndex: Int, longerSidePixels: Int) async -> CGImage? {
+        let sourceData = sourceData, kind = kind
+        return await Task.detached(priority: .userInitiated) { () -> CGImage? in
+            switch kind {
+            case .pdf: MyPaperTemplateBuilder.previewImage(ofPDF: sourceData, pageIndex: pageIndex, longerSidePixels: longerSidePixels)
+            case .picture: MyPaperTemplateBuilder.previewImage(ofPicture: sourceData, longerSidePixels: longerSidePixels)
+            }
+        }.value
     }
 
     /// The one-page PDF of the chosen page or picture; nil when it cannot be made.

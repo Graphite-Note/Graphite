@@ -6,8 +6,8 @@
  *              one at a time into the vault, and leaves no empty folder behind.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 13/11/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -30,7 +30,7 @@ struct NotebookImportRun: Sendable {
     let vault: NotebookImportVault
     let conversion: NotebookConversion
     let limits: NotebookImportLimits
-    /// The creation date of every imported stroke: when the import began.
+    /// The creation date of every imported stroke not written during a recording: when the import began.
     let strokeCreationDate: Date
     /// Where a chosen folder's notebooks go: into a new folder of its name, or, for an opened archive, whose own
     /// folder the archive import made and filled with the other files already, into the destination itself.
@@ -123,11 +123,21 @@ struct NotebookImportRun: Sendable {
             try await vault.makeFolder(item.folder)
             let stem = NotebookImportName.pdfStem(forNotebookFileName: item.location.lastPathComponent, fallback: Self.fallbackNotebookName)
             let pdf = try await vault.freePath(item.folder, stem, "pdf")
-            let writing = try conversion.writePDF(of: notebook, to: try vault.location(pdf), strokeCreationDate: strokeCreationDate) { pagesDone in
-                pageState.finishedPageCount = pagesDone
-                progress.yield(pageState)
+            // The recordings first: the pages written on during one link to the file it was copied to.
+            let recordingPaths = await writeRecordings(of: notebook, besidePDFNamed: pdf.stem, in: item.folder)
+            let recordings = recordingPaths.sorted { first, second in first.key < second.key }.map(\.value)
+            let writing: NotebookImportWriting
+            do {
+                writing = try conversion.writePDF(of: notebook, to: try vault.location(pdf), strokeCreationDate: strokeCreationDate,
+                                                  recordingAddresses: recordingPaths.compactMapValues(vault.linkAddress)) { pagesDone in
+                    pageState.finishedPageCount = pagesDone
+                    progress.yield(pageState)
+                }
+            } catch {
+                // A notebook that is not imported leaves nothing.
+                for recording in recordings { removeFile(at: recording) }
+                throw error
             }
-            let recordings = await writeRecordings(of: notebook, besidePDFNamed: pdf.stem, in: item.folder)
             await vault.filesDidChange([pdf] + recordings)
             let report = conversion.report(of: notebook, writing: writing, copiedRecordingCount: recordings.count)
             return .imported(ImportedNotebook(pdf: pdf, recordings: recordings, report: report))
@@ -168,18 +178,27 @@ struct NotebookImportRun: Sendable {
     }
 
     /// Each recording beside the PDF, "<PDF name> - <recording name>.m4a", shortened when that is longer than a file name
-    /// may be; the ones that could not be copied are left out.
-    private func writeRecordings(of notebook: OpenedNotebook, besidePDFNamed pdfStem: String, in folder: VaultPath) async -> [VaultPath] {
-        var written: [VaultPath] = []
-        for (recordingIndex, recording) in notebook.recordings.recordings.enumerated() {
+    /// may be, by its position in the notebook; the ones that could not be copied are left out.
+    private func writeRecordings(of notebook: OpenedNotebook, besidePDFNamed pdfStem: String, in folder: VaultPath) async -> [Int: VaultPath] {
+        var written: [Int: VaultPath] = [:]
+        for (recordingIndex, recording) in notebook.recordings.recordings.enumerated() where !Task.isCancelled {
             let stem = FileNameRules.ownedFileStem(ownerStem: pdfStem, separator: Self.recordingNameSeparator, name: recording.name)
             // A path the vault cannot give is a recording not copied, which the report counts.
             guard let path = try? await vault.freePath(folder, stem, ImportedRecording.fileExtension), // counted as not copied
                   let location = try? vault.location(path), // counted as not copied
                   conversion.writeRecording(at: recordingIndex, of: notebook, to: location) else { continue }
-            written.append(path)
+            written[recordingIndex] = path
         }
         return written
+    }
+
+    /// Removes a file this run has just written.
+    private func removeFile(at path: VaultPath) {
+        guard let location = try? vault.location(path) else { return } // A file with no location was not written.
+        var coordinationError: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: location, options: .forDeleting, error: &coordinationError) { coordinatedLocation in
+            try? FileManager.default.removeItem(at: coordinatedLocation) // A recording that stays is an ordinary file the person can delete.
+        }
     }
 }
 

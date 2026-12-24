@@ -21,8 +21,8 @@ final class NotionImportDestinationTests: XCTestCase {
     func testALinkToAFolderIsNoFolderToRead() async throws {
         let vault = try TemporaryVault.make(prefix: "NotionImportDestination", files: ["Course/Week 1.md": "Notes"], for: self).root
         try FileManager.default.createSymbolicLink(at: vault.appendingPathComponent("Course/Again"), withDestinationURL: vault)
-        let destination = NotionImportDestination(store: VaultStore(root: vault), pause: NotionImportPause(),
-                                                  filesWritten: NotionImportWrittenFiles { _ in })
+        let destination = NoteAppImportDestination(store: VaultStore(root: vault), pause: NoteAppImportPause(),
+                                                  filesWritten: NoteAppImportWrittenFiles { _ in })
 
         let namesInTheVault = try await destination.names(inFolderAt: .vaultFolder)
         let course = try XCTUnwrap(ImporterCore.VaultPath(components: ["Course"]))
@@ -38,8 +38,8 @@ final class NotionImportDestinationTests: XCTestCase {
     /// The report shows only the message of a `ReportedError`; the Importer tells its own errors apart by their type.
     func testARefusedWriteIsWordedAndTheImportersOwnErrorsStay() async throws {
         let vault = try TemporaryVault.make(prefix: "NotionImportDestination", files: ["Taken.md": "Notes"], for: self).root
-        let destination = NotionImportWordedDestination(destination: NotionImportDestination(
-            store: VaultStore(root: vault), pause: NotionImportPause(), filesWritten: NotionImportWrittenFiles { _ in }))
+        let destination = NoteAppImportWordedDestination(destination: NoteAppImportDestination(
+            store: VaultStore(root: vault), pause: NoteAppImportPause(), filesWritten: NoteAppImportWrittenFiles { _ in }))
         let insideAFile = try XCTUnwrap(ImporterCore.VaultPath(components: ["Taken.md", "Folder"]))
         let taken = try XCTUnwrap(ImporterCore.VaultPath(components: ["Taken.md"]))
 
@@ -57,7 +57,7 @@ final class NotionImportDestinationTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? ImportDestinationError, .fileAlreadyExists(taken))
         }
-        XCTAssertTrue(NotionImportWordedErrors.worded(CancellationError()) is CancellationError)
-        XCTAssertEqual(NotionImportRun.failureMessage(for: ReportedError("the disk is full")), "The import could not be finished (the disk is full).")
+        XCTAssertTrue(NoteAppImportWordedErrors.worded(CancellationError()) is CancellationError)
+        XCTAssertEqual(NoteAppImportRun.failureMessage(for: ReportedError("the disk is full")), "The import could not be finished (the disk is full).")
     }
 }

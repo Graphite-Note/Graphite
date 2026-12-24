@@ -7,8 +7,8 @@
  *              end handed to the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -35,8 +35,9 @@ enum WebFrameWebViews {
     @MainActor static func configuration() -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = dataStore
-        // Nothing plays until the person asks: no page of a note starts a sound by itself.
-        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        // No page of a note starts a sound by itself. A silent video may start, as in a browser: with `.all` WebKit loads
+        // no video before the tap on it, then leaves its poster over the playing picture, or never loads it (HUNT-1226).
+        configuration.mediaTypesRequiringUserActionForPlayback = .audio
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         // A video's own full screen button works, as in a browser's frame: a page may ask only after a click in it.
         configuration.preferences.isElementFullscreenEnabled = true

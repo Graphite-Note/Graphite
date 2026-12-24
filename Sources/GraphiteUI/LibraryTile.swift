@@ -2,35 +2,24 @@
  * File: LibraryTile.swift
  * -----------------------
  * Layer: UI
- * Description: One folder or file of the library's grid, as the Files app shows it: its picture, its name and its date.
+ * Description: One folder or file of the library's grid on the Mac, as the Finder shows it: its picture, its name and
+ *              its date.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
 
-/// Whether a tile is being chosen along with others, and if so whether it is chosen; on the Mac, whether it is highlighted
-/// outside choosing.
-enum LibraryTileSelection: Equatable {
-    case notSelecting
-    case unchosen
-    case chosen
-    /// Highlighted by a click or a key on the Mac, without choosing several, as the Finder highlights an icon.
-    case highlighted
-
-    var isSelecting: Bool { self == .unchosen || self == .chosen }
-    /// Drawn with the selection's tint.
-    var isMarked: Bool { self == .chosen || self == .highlighted }
-}
-
+#if os(macOS)
 /// One folder or file, as the Files app's grid shows it: its picture, its name, and its date.
 /// Touch and hold (or a secondary click) opens the item's menu. While several tiles are
-/// being chosen, a tap chooses the tile instead of opening it. On the Mac a click highlights
-/// the tile and a double-click opens it, as in the Finder.
+/// being chosen, a click chooses the tile instead of opening it; otherwise it highlights the tile and
+/// a double-click opens it, as in the Finder. The iPad and the iPhone show their tiles in the reused
+/// cells of a collection view (`LibraryCollectionGrid`, `LibraryGridCell`).
 struct LibraryTile: View {
     let entry: VaultEntry
     let library: LibraryModel
@@ -53,34 +42,20 @@ struct LibraryTile: View {
     /// Whether VoiceOver or Switch Control runs: only then are the menu's actions made for each tile as it appears.
     @Environment(\.accessibilityEnabled) private var isAssistiveTechnologyRunning
 
-    /// The picture's height at the default text size; the folder symbol fills most of it.
-    static let baseArtworkHeightPoints: CGFloat = 120
-    /// Larger text makes the tile larger with it, up to this factor, so a column still fits the screen.
-    static let maximumTextScale: CGFloat = 2
+    private var artworkHeightPoints: CGFloat { LibraryTileSize.artworkHeight(textScale: textScale) }
 
-    private var artworkHeightPoints: CGFloat { Self.baseArtworkHeightPoints * min(textScale, Self.maximumTextScale) }
-
-    /// A plain click on the Mac chooses the tile alone, as in the Finder; a tap toggles it.
-    fileprivate static var plainChoiceGesture: LibrarySelection.Gesture {
-        #if os(macOS)
-        .replace
-        #else
-        .toggle
-        #endif
-    }
+    /// A plain click chooses the tile alone, as in the Finder.
+    fileprivate static let plainChoiceGesture = LibrarySelection.Gesture.replace
 
     var body: some View {
         let isBookmarked = entries.isBookmarked(entry.path)
-        Button(action: activate) { card(isBookmarked: isBookmarked) }
-        #if os(iOS)
-        .buttonStyle(.pressedFeedback)
-        .pointerHoverHighlight(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        #else
+        Button { choose(Self.plainChoiceGesture) } label: { card(isBookmarked: isBookmarked) }
         // As the Finder's icons: a click highlights, and the pointer over one changes nothing.
         .buttonStyle(.plain)
-        #endif
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityTitle)
+        // The one element made of the button has no action of its own: without this, VoiceOver's press on the Mac does nothing (HUNT-393).
+        .accessibilityAction { choose(Self.plainChoiceGesture) }
+        .accessibilityLabel(LibraryTileWording.spokenLabel(of: entry, displayName: entries.displayName(entry.path), in: library, sortOrder: sortOrder))
         // The favorite state is spoken once, as the value; the star beside the date is decoration.
         .accessibilityValue(isBookmarked ? "Bookmarked" : "")
         .accessibilityAddTraits(selection.isMarked ? [.isButton, .isSelected] : .isButton)
@@ -92,9 +67,7 @@ struct LibraryTile: View {
                 ForEach(entries.accessibilityActions(entry)) { entryAction in Button(entryAction.title, action: entryAction.perform) }
             }
         }
-        #if os(macOS)
         .modifier(MacTileClicks(isSelecting: selection.isSelecting, open: open, choose: choose))
-        #endif
         .draggable(containerItemID: entry.path.rawValue)
         .modifier(FolderTileDropTarget(entry: entry, actions: dropActions, isTargeted: $isDropTargeted))
         .modifier(LibraryTileMenu(entry: entry, library: library, entries: entries, isMenuAvailable: !selection.isSelecting, findPictures: findPictures))
@@ -168,22 +141,7 @@ struct LibraryTile: View {
     /// Names wrap to this many lines at accessibility text sizes, so a long name is read in full.
     private static let accessibilityNameLineLimit = 6
 
-    /// A folder says how many items it holds, as the Files app does; a file says the date its listing is sorted by.
-    private var subtitle: String {
-        if entry.isDirectory, let itemCount = library.folderItemCounts.counts[entry.path] { return LibraryTileSpokenLabel.itemCountText(itemCount) }
-        return Self.dateStyle.format(sortOrder.shownDate(of: entry))
-    }
-
-    /// The date under a file's name; one style for every tile, rather than one made each time a tile is drawn.
-    private static let dateStyle = Date.FormatStyle(date: .abbreviated, time: .omitted)
-
-    private func activate() {
-        #if os(macOS)
-        choose(Self.plainChoiceGesture)
-        #else
-        if selection.isSelecting { choose(Self.plainChoiceGesture) } else { open() }
-        #endif
-    }
+    private var subtitle: String { LibraryTileWording.subtitle(of: entry, in: library, sortOrder: sortOrder) }
 
     /// The empty circle of a tile that can be chosen, and the checked one of a chosen tile.
     @ViewBuilder private var selectionMark: some View {
@@ -208,17 +166,6 @@ struct LibraryTile: View {
             LibraryFileTileArtwork(entry: entry, library: library)
         }
     }
-
-    /// A file as name, kind and date; a folder as name, look and item count.
-    private var accessibilityTitle: String {
-        let name = entries.displayName(entry.path)
-        guard entry.isDirectory else {
-            let dateText = sortOrder.shownDate(of: entry).formatted(date: .abbreviated, time: .shortened)
-            return LibraryTileSpokenLabel.file(name: name, kind: entry.kind.libraryTitle, modifiedText: dateText)
-        }
-        return LibraryTileSpokenLabel.folder(name: name, lookDescription: library.folderLooks.shownLook(of: entry.path).style?.spokenDescription,
-                                             itemCount: library.folderItemCounts.counts[entry.path])
-    }
 }
 
 /// A file tile's picture, read from the library's previews in a view of its own: the previews of the tiles on screen are
@@ -235,9 +182,7 @@ private struct LibraryFileTileArtwork: View {
 
 /// A tile's clicks on the Mac, as the Finder's icons take them: a plain click only highlights or chooses, a double-click
 /// opens, and VoiceOver's press opens as a double-click does. ⌘-click toggles and ⇧-click extends the choice; they are
-/// gestures that take precedence over the button, which a plain click still reaches. On the iPad a tap only chooses or
-/// opens: a gesture reading the keys held at the touch stopped the grid from scrolling.
-#if os(macOS)
+/// gestures that take precedence over the button, which a plain click still reaches.
 private struct MacTileClicks: ViewModifier {
     let isSelecting: Bool
     let open: () -> Void
@@ -251,11 +196,9 @@ private struct MacTileClicks: ViewModifier {
             .highPriorityGesture(TapGesture().modifiers(.shift).onEnded { choose(.extendRange) })
     }
 }
-#endif
 
-/// A tile's menu, the file tree's own, with Customize Folder… for a folder, which opens
-/// Finder's folder popover over the tile (a sheet on the iPhone). While several tiles are
-/// being chosen the selection bar holds the actions and the tile has no menu.
+/// A tile's menu, the file tree's own, with Customize Folder… for a folder, which opens Finder's folder popover over the
+/// tile. While several tiles are being chosen the selection bar holds the actions and the tile has no menu.
 private struct LibraryTileMenu: ViewModifier {
     let entry: VaultEntry
     let library: LibraryModel
@@ -269,12 +212,11 @@ private struct LibraryTileMenu: ViewModifier {
     // its whole life, so the two branches never swap under the same tile.
     @ViewBuilder func body(content: Content) -> some View {
         if entry.isDirectory {
-            customizable(content.contextMenu { menuItems })
-        } else if SettingsDevice.current == .pad {
-            // A tile is small on an iPad's screen, and the menu has room for the page above it.
-            content.contextMenu { menuItems } preview: {
-                LibraryTileMenuPreview(entry: entry, displayName: entries.displayName(entry.path), library: library)
-            }
+            content.contextMenu { menuItems }
+                .accessibilityAction(named: "Customize Folder") { if isMenuAvailable { isCustomizing = true } }
+                .popover(isPresented: $isCustomizing) {
+                    LibraryFolderCustomization(folder: entry.path, folderName: entries.displayName(entry.path), library: library, findPictures: findPictures)
+                }
         } else {
             content.contextMenu { menuItems }
         }
@@ -288,30 +230,6 @@ private struct LibraryTileMenu: ViewModifier {
             }
             entries.menu(entry)
         }
-    }
-
-    private func customizable(_ content: some View) -> some View {
-        content
-            .accessibilityAction(named: "Customize Folder") { if isMenuAvailable { isCustomizing = true } }
-            .popover(isPresented: $isCustomizing) {
-                FolderCustomizationPopover(folderName: entries.displayName(entry.path), style: library.folderLooks.shownLook(of: entry.path).style,
-                                           previewImage: library.folderLooks.tileImages[entry.path], pictureActions: pictureActions) { style in
-                    Task { await library.setStyle(style, for: entry.path) }
-                }
-                .presentationCompactAdaptation(.sheet)
-                .presentationDetents([.medium, .large])
-            }
-    }
-
-    private var pictureActions: FolderPictureActions {
-        let library = library
-        let folder = entry.path
-        let looks = library.folderLooks
-        return FolderPictureActions(findVaultPictures: findPictures,
-                                    readVaultPicture: { path in try await library.pictureData(at: path) },
-                                    applyPicture: { picture, layout, color in await library.setPicture(picture, layout: layout, color: color, for: folder) },
-                                    drawPreview: { style in await looks.image(for: style) },
-                                    drawFolderArt: { color in await looks.folderArt(color: color) })
     }
 }
 
@@ -330,3 +248,4 @@ private struct FolderTileDropTarget: ViewModifier {
         }
     }
 }
+#endif

@@ -6,8 +6,8 @@
  *              that such a change updates them and not the whole window.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -51,6 +51,8 @@ struct WindowRequestsFollowing: ViewModifier {
     let takesPluginRequests: () -> Bool
     let showSidebar: () -> Void
     let showDocumentColumn: () -> Void
+    /// Shows the file a link opened, with nothing over it.
+    let showLinkedFile: () -> Void
     /// The window's tabs changed and are saved.
     let layoutWasSaved: () -> Void
 
@@ -62,7 +64,7 @@ struct WindowRequestsFollowing: ViewModifier {
             .onChange(of: requests.searchResultsAndFileFilter) { showSidebar() }
             .onChange(of: requests.pluginSidebarView) { _, request in if request != nil, takesPluginRequests() { showSidebar() } }
             .onChange(of: requests.fileReveal) { _, request in if request?.showsHiddenSidebar == true { showSidebar() } }
-            .onChange(of: requests.linkedFile) { showDocumentColumn() }
+            .onChange(of: requests.linkedFile) { showLinkedFile() }
             // The graph, opened from the file list's button or the palette.
             .onChange(of: requests.coreView) { _, coreView in if coreView != nil { showDocumentColumn() } }
             .onChange(of: requests.savedLayoutChangeCount) { layoutWasSaved() }

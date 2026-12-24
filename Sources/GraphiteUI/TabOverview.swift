@@ -5,8 +5,8 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -452,8 +452,6 @@ struct TabCountLabel: View {
 
     var body: some View {
         Label("Show All Tabs", systemImage: Self.systemImage(forCount: count))
-            .contentTransition(.symbolEffect(.replace))
-            .animation(GraphiteMotion.animation(for: .control), value: count)
     }
 
     static func systemImage(forCount count: Int) -> String {

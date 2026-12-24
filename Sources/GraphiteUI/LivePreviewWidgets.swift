@@ -47,6 +47,8 @@ struct LivePreviewEnvironment {
     var embeddedPDFSessions: EmbeddedPDFSessions? = nil
     /// The note's players of videos and recordings, shared with the reading view (`MarkdownSession.mediaPlayers`).
     var mediaPlayers: ReadingMediaPlayers? = nil
+    /// Transcribe Recording in the players' menus; nil while Recording Transcripts is off.
+    var transcribeRecording: TranscribeRecordingAction? = nil
     /// Nil when the Properties view is turned off: the frontmatter then stays as text.
     let updateProperties: (([NoteProperty]) -> Void)?
     /// Property types assigned in `.obsidian/types.json`, which the frontmatter is read with.
@@ -139,6 +141,8 @@ struct LivePreviewEnvironment {
     }
     /// Where the lasso's pictures of an embedded PDF go: this note.
     var lassoNoteDestination: LassoNoteDestination? = nil
+    /// The vault's stickers, for an embedded PDF.
+    var stickers: StickerCollection? = nil
     /// Draws community plugins' code blocks, as Obsidian's Live Preview does; nil without
     /// the plugin runtime, which leaves such blocks as code.
     var pluginCodeBlocks: CommunityPluginHost? = nil
@@ -165,6 +169,36 @@ struct LivePreviewEnvironment {
     var noteSnapshots: NoteReadingSnapshots? = nil
     /// The table just inserted on the phone, whose view edits its first cell once it shows.
     var newTableCellEditing: NewTableCellEditing? = nil
+}
+
+/// Reports a rendered block's natural height to the text that reserves it.
+///
+/// While an embed inside is loading, its placeholder's height is not reported: it would replace the block's remembered
+/// height, so the text below would jump up while the embed loads and back down when it appears. The measurement becomes a
+/// height again when loading ends, even if the loaded embed is just as tall.
+///
+/// It is reported once for each source the view shows, also when the height is the same: the properties draw an added row
+/// before the note has it, so the height with the row was kept for the text without it, and the text below stood a row too
+/// low once the row went, or lay over the panel when it came back.
+private struct RenderedBlockHeightReport: ViewModifier {
+    let source: String
+    let reportHeight: (CGFloat) -> Void
+
+    /// The height, nil while an embed in the block loads, and the source it was measured for.
+    private struct Measurement: Equatable {
+        let height: CGFloat?
+        let source: String
+    }
+
+    func body(content: Content) -> some View {
+        content.backgroundPreferenceValue(LivePreviewEmbedLoadingKey.self) { isLoadingEmbed in
+            Color.clear.onGeometryChange(for: Measurement.self) { [source] geometry in
+                Measurement(height: isLoadingEmbed ? nil : geometry.size.height, source: source)
+            } action: { measurement in
+                if let height = measurement.height { reportHeight(height) }
+            }
+        }
+    }
 }
 
 /// A rendered stand-in for concealed Live Preview source.
@@ -223,21 +257,17 @@ struct LivePreviewWidgetView: View {
         // it, and beside it in the side margins its block's view reaches into.
         .padding(.vertical, RenderedBlockTableRoom.aboveAndBelow(block) ?? RenderedBlockTableRoom.aroundOtherBlocks)
         .padding(.horizontal, RenderedBlockTableRoom.beside(block))
-        // While an embed inside is loading, its placeholder's height is not reported: it
-        // would replace the block's remembered height, so the text below would jump up
-        // while the embed loads and back down when it appears. The measurement becomes a
-        // height again when loading ends, even if the loaded embed is just as tall.
-        .backgroundPreferenceValue(LivePreviewEmbedLoadingKey.self) { isLoadingEmbed in
-            Color.clear.onGeometryChange(for: CGFloat?.self) { geometry in isLoadingEmbed ? nil : geometry.size.height } action: { height in
-                if let height { reportHeight(height) }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .modifier(RenderedBlockHeightReport(source: block.markdown, reportHeight: reportHeight))
+        // As high as the host, however high the block has grown: with no least height the frame took the block's own, the
+        // host centred it, and a block that grows with an animation (the properties opening) had its first line fly up from
+        // the middle of its new height once the text had made room for it.
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         // The block's menu gives points in this space, the hosting view's own.
         .modifier(RenderedBlockPictureMenu())
         .coordinateSpace(.named(LivePreviewTableEditor.blockCoordinateSpaceName))
         .modifier(LivePreviewNoteReadingModifier(block: block, environment: environment, currentLocation: currentLocation, noteReading: $noteReading))
     }
+
 
     /// Writes a width dragged at the image's corner into the embed, as one edit: the block's
     /// first embed, or, on a line of several pictures, the one starting at `location` in it.
@@ -641,6 +671,14 @@ struct LivePreviewEmbedView: View {
     /// key (a missing embed starts following the index), which must not look it up again.
     @State private var settledResolutionKey: String?
 
+    /// How a picture comes in place of its stand-in: it fades in, where it cut in before. Only its opacity is animated, so
+    /// its room is there at once and the text does not move with the fade; and it is the transition's own animation, so a
+    /// row of pictures arriving together sets no state and updates the block once. A picture at hand in the first frame
+    /// comes with its block and does not fade.
+    private static var pictureArrival: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(GraphiteMotion.spring(for: .control)), removal: .identity)
+    }
+
     enum EmbedResolution {
         case loading
         case missing
@@ -668,7 +706,8 @@ struct LivePreviewEmbedView: View {
         Group {
             switch shownResolution {
             case .loading:
-                ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+                // Quiet at first, as the reading view's stand-in: most embeds are there before a wheel would help.
+                ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, minHeight: 60)
             case .missing:
                 MissingEmbedLabel(target: embed.target).onTapGesture(perform: revealSource).environment(\.isReadingVault, environment.isReadingVault())
             case .unreadable(let path):
@@ -684,6 +723,7 @@ struct LivePreviewEmbedView: View {
                                   drawOnImage: DrawableImages.canDrawOn(path) ? environment.drawOnImage.map { drawOnImage in { drawOnImage(path) } } : nil,
                                   path: path, tabOpening: environment.pictureTabOpening,
                                   resizeWidth: resizeImage, columnWidth: environment.embeddedImageColumnWidth)
+                    .transition(Self.pictureArrival)
             case .video(let location):
                 EmbeddedMediaPlayer(location: location)
             case .audio(let location, let name):

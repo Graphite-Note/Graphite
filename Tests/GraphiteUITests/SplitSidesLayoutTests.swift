@@ -6,8 +6,8 @@
  *              other opens beside it or closes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -34,9 +34,10 @@ final class SplitSidesLayoutTests: XCTestCase {
         windows.removeAll()
     }
 
-    /// The row of tabs scrolls in a view SwiftUI makes for it, so a side made again has another one.
+    /// The row of tabs scrolls in a view SwiftUI makes for it, so a side made again has another one. The side that stays
+    /// keeps two tabs, as the Mac shows no row for one (`TabBarVisibility`).
     func testASideKeepsItsViewsWhenTheOtherOpensBesideItAndCloses() async throws {
-        let bed = try await TabTestBed.make(notes: ["Staying", "Beside"], for: self)
+        let bed = try await TabTestBed.make(notes: ["Staying", "Beside", "Behind"], for: self)
         let workspace = bed.workspace
         workspace.activateTab(bed.tabs[0])
         let window = TabTestBed.window(width: 1_100, height: 700, showing: NavigationStack {

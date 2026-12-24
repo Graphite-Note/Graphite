@@ -1,3 +1,13 @@
+/**
+ * File: NotebookImportReport.swift
+ * --------------------------------
+ * Layer: Planning
+ * Description: What an import did with a notebook, page by page and in summary.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import Foundation
 
 /// What an import did with a notebook, as plain values for the import's caller to show: every source page, written or
@@ -77,11 +87,12 @@ public struct NotebookImportReport: Sendable, Equatable {
             switch kind {
             case .goodnotesReadingIssue(let issue): self = .goodnotesReadingIssue(caseName: Self.caseName(of: issue))
             case .notabilityReadingIssue(let issue): self = .notabilityReadingIssue(caseName: Self.caseName(of: issue))
-            case .highlighterNotMultiplied, .pencilTextureNotKept, .tapeLeftOut, .olderVaryingWidthInkLeftOut, .shapesDrawnAsInk, .dashesNotKept,
-                 .elementsNotYetConverted, .picturesMovedUnderInk, .animatedPicturesKeptStill, .pictureFilesMissing, .picturesNotDecodable,
-                 .recordingFilesMissing, .recordingsNotCopied, .recordingTimingNotKept, .outlineEntriesWithoutPage, .paperRulingNotDrawn, .pageWithoutPaper,
-                 .backgroundFileMissing, .pageGeometryUnknown, .textStylesNotKept, .fontsReplaced, .stickyNotesAsTextBoxes, .textBoxesNotPlaced,
-                 .pageWidthAssumed, .pageSizeAdjusted, .pointsFarOutsidePageLeftOut, .strokesBeyondPagesLeftOut, .picturesBeyondPagesLeftOut:
+            case .highlighterNotMultiplied, .pencilTextureNotKept, .tapeLeftOut, .olderVaryingWidthInkLeftOut, .olderVaryingWidthInkTraced, .shapesDrawnAsInk,
+                 .dashesNotKept, .elementsNotYetConverted, .stackedUnderInk, .stackedOverInk, .animatedPicturesKeptStill, .pictureFilesMissing,
+                 .picturesNotDecodable, .recordingFilesMissing, .recordingsNotCopied, .recordingTimingNotKept, .outlineEntriesWithoutPage,
+                 .paperRulingNotDrawn, .pageWithoutPaper, .backgroundFileMissing, .pageGeometryUnknown, .textStylesNotKept, .fontsReplaced,
+                 .stickyNotesAsTextBoxes, .textBoxesNotPlaced, .pageWidthAssumed, .pageSizeAdjusted, .pointsFarOutsidePageLeftOut,
+                 .strokesBeyondPagesLeftOut, .picturesBeyondPagesLeftOut:
                 self = .kind(kind)
             }
         }

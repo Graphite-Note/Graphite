@@ -5,8 +5,8 @@
  * Description: What a PDF view is told about writing on it: the tools, the finger and the pages' state.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -35,6 +35,9 @@ struct PDFAnnotationInput: Equatable {
     var markupTool = PDFMarkupTool.textSelection
     /// The mark the Mac's highlight button and the iPad's text highlighter make.
     var markupStyle = PDFMarkupStyle.default
+
+    /// Whether the pages are written on, or a tool of the Mac's markup row is in hand.
+    var isMarkingUp: Bool { isEnabled || markupTool != .textSelection }
 
     /// Whether the view keeps first responder for its document: Undo shortcuts reach the
     /// document's history, and a lasso selection does not bring up typing suggestions.

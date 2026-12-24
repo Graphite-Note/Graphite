@@ -205,6 +205,25 @@ final class PhoneKeyboardPanelTableCellHostedTests: XCTestCase {
         XCTAssertEqual(focusedCell()?.selectedRange, NSRange(location: 9, length: 0))
     }
 
+    /// The table's view stayed over the text with the keyboard after the table was gone, and the text typed there was lost.
+    func testUndoingATablesInsertionTakesItsViewAwayAndGivesTheNoteTheKeyboard() async throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let (session, textView) = try await openNote("Intro line\n")
+        textView.beginEditing()
+        session.selection = NSRange(location: (session.text as NSString).length, length: 0)
+        session.insertBlockFromMenu(EditorContextMenuContent.tableBlock)
+        try await waitUntil("the table's first cell takes the keyboard") {
+            self.descendants(of: textView, matching: TableCellTextView.self).contains { editor in editor.isFirstResponder }
+        }
+        let cell = try XCTUnwrap(descendants(of: textView, matching: TableCellTextView.self).first { editor in editor.isFirstResponder })
+        cell.undoManager?.undo()
+        try await waitUntil("the insertion is undone") { self.tableLineCount(in: textView.text) == 0 }
+        try await waitUntil("the table's view leaves the note") { self.descendants(of: textView, matching: TableCellTextView.self).isEmpty }
+        XCTAssertTrue(textView.isFirstResponder, "The next key goes into the note.")
+        textView.insertText("typed")
+        try await waitUntil("what is typed is in the note") { session.text.contains("typed") }
+    }
+
     // MARK: Hosting
 
     /// What a table inserted from a menu does on the iPhone (`NewTableCellEditing.gridInsertion`), on the iPad too.

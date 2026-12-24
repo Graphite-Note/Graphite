@@ -8,8 +8,8 @@
  *              picture inside text drawn and decoded zoomed with the note (HUNT-388); an icon that is an SVG file, as wide as the file says.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -241,6 +241,23 @@ final class UiInlineImageDecodeSizeTests: XCTestCase {
         let tile = try await ReadingImageCache.shared.thumbnail(for: screenshot, kind: .tile, displayPixelWidth: 696)
         XCTAssertGreaterThanOrEqual(tile.image.width, 348, "Sharp across its square.")
         XCTAssertLessThanOrEqual(tile.image.width * tile.image.height, 1200 * 1210)
+    }
+
+    /// HUNT-1230: a photo dragged out of a line of four leaves three in smaller tiles; they went gray and faded in again.
+    /// The file is gone here, so only the picture decoded for the tiles before can be drawn.
+    func testAPictureDecodedForTilesOfAnotherSizeShowsAtOnce() async throws {
+        let photo = try XCTUnwrap(writePhotos(prefix: "Tile", count: 1).first)
+        _ = try await ReadingImageCache.shared.thumbnail(for: photo, kind: .tile, displayPixelWidth: 100)
+        try FileManager.default.removeItem(at: photo)
+        let picture = PictureGridPicture(path: try VaultPath(photo.lastPathComponent), location: photo, version: 0)
+        _ = show(PictureGridView(pictures: [.resolved(picture)]).frame(width: 300))
+        let hostingView = try XCTUnwrap(window?.contentView)
+        try await waitUntil("the photo is drawn across its tile") {
+            hostingView.layoutSubtreeIfNeeded()
+            guard let representation = hostingView.bitmapImageRepForCachingDisplay(in: hostingView.bounds) else { return false }
+            hostingView.cacheDisplay(in: hostingView.bounds, to: representation)
+            return Self.widestPhotoColoredRow(in: representation) >= 290
+        }
     }
 
     /// `Press the ![[gear.svg]] button`: an icon of 24 points was drawn at the inline limit's 1,800 pixels and so filled the

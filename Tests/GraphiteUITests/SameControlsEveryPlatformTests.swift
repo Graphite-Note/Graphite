@@ -6,8 +6,8 @@
  *              the inspector's tab names, the calendar panel's name.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 10/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import XCTest
 @testable import GraphiteUI
@@ -17,7 +17,7 @@ final class SameControlsEveryPlatformTests: XCTestCase {
         XCTAssertEqual(CreatableItem.document(.note).menuTitle, "New Note")
         XCTAssertEqual(CreatableItem.folder.menuTitle, "New Folder")
         XCTAssertEqual(CreatableItem.pictureFromPhotos.menuTitle, "Image from Photos…")
-        XCTAssertEqual(CreatableItem.importFromNotion.menuTitle, "Import from Notion…")
+        XCTAssertEqual(CreatableItem.importFromAnotherApp.menuTitle, "Import from Another App…")
         let offered = CreatableItem.offered(firstKind: .note, isEnabled: { _ in true }, canScanDocuments: false, canTakePhoto: false)
         let items = offered.large + offered.others
         XCTAssertTrue(items.contains(.document(.canvas)), "A canvas is made and arranged on every platform.")

@@ -5,8 +5,8 @@
  * Description: Reads PencilKit strokes as geometry that other formats can store.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import PencilKit
@@ -53,6 +53,13 @@ public enum PencilStrokeSampler {
     }
 
     #if canImport(UIKit)
+    /// A tool's ink color as it appears on white paper, for what is made in that color without a stroke, as a shape.
+    public static func color(ofInkColored color: UIColor) -> VectorInkColor {
+        let components = lightAppearanceComponents(of: color)
+        return VectorInkColor(clampingRed: Double(components.red), green: Double(components.green), blue: Double(components.blue),
+                              alpha: Double(components.alpha))
+    }
+
     private static func lightAppearanceComponents(of color: UIColor) -> (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {
         let resolvedColor = color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 1

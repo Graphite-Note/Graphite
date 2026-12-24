@@ -1,3 +1,15 @@
+/**
+ * File: UiLivePreviewEmbedContinuityTests.swift
+ * ---------------------------------------------
+ * Layer: Tests
+ * Description: A Live Preview embed made again shows its picture in its first frame, keeps its top in place as it grows, and
+ *              follows a changed file.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 22/12/2026
+ */
+
 import XCTest
 import SwiftUI
 import ImageIO
@@ -81,6 +93,25 @@ final class UiLivePreviewEmbedContinuityTests: XCTestCase {
         XCTAssertGreaterThan(middle[0], 200)
         XCTAssertLessThan(middle[1], 60)
         XCTAssertLessThan(middle[2], 60)
+    }
+
+    /// A block that has grown past the room the text made for it keeps its top in place: it was centred over that room, so
+    /// the heading of the properties flew across the rows as they opened.
+    func testABlockTallerThanItsRoomKeepsItsTopWhereItIs() async throws {
+        let location = try writeRedPNG(named: "Grown.png")
+        let (block, embed) = try embedBlock("![[Grown.png]]")
+        _ = try await ReadingImageCache.shared.thumbnail(for: location, kind: .block, displayPixelWidth: nil)
+        LivePreviewEmbedImageLocations.remember(.init(path: try VaultPath("Grown.png"), location: location), for: embed, in: vault)
+        // The picture is 150 points tall; its room is 60, drawn in the middle of 200.
+        let content = LivePreviewWidgetView(block: block, environment: environment(), revealSource: {}, reportHeight: { _ in })
+            .frame(width: 300, height: 60).frame(width: 300, height: 200)
+        let renderer = ImageRenderer(content: content.background(.white))
+        renderer.scale = 1
+        let rendered = try XCTUnwrap(renderer.cgImage)
+        let aboveTheRoom = try colorComponents(of: rendered, x: 150, y: 50)
+        XCTAssertGreaterThan(aboveTheRoom[1], 200, "Nothing is drawn above the room's top at 70 points.")
+        let belowTheRoom = try colorComponents(of: rendered, x: 150, y: 190)
+        XCTAssertLessThan(belowTheRoom[1], 60, "What does not fit goes down.")
     }
 
     /// The counterpart: an embed never shown has nothing to show while it is looked up.

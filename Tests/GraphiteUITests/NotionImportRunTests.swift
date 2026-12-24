@@ -72,16 +72,17 @@ final class NotionImportRunTests: XCTestCase {
         return folder.location(of: "Export")
     }
 
-    private static func makeRun(vault: TemporaryVault, pause: NotionImportPause = NotionImportPause(), delivered: DeliveredFiles) -> NotionImportRun {
-        NotionImportRun(store: VaultStore(root: vault.root), pause: pause, filesDidChange: { paths in delivered.batches.append(paths) },
+    private static func makeRun(vault: TemporaryVault, pause: NoteAppImportPause = NoteAppImportPause(), delivered: DeliveredFiles) -> NoteAppImportRun {
+        NoteAppImportRun(store: VaultStore(root: vault.root), pause: pause, filesDidChange: { paths in delivered.batches.append(paths) },
                         importDate: Date(timeIntervalSince1970: 1_764_115_200), calendar: Calendar(identifier: .gregorian))
     }
 
-    private static func run(_ run: NotionImportRun, sources: [URL], into directory: VaultPath) async -> (NotionImportSummary, [NotionImportProgress]) {
-        let (progressUpdates, continuation) = AsyncStream.makeStream(of: NotionImportProgress.self)
-        let summary = await run.run(sources: sources, into: directory, progress: continuation)
+    private static func run(_ run: NoteAppImportRun, sources: [URL], from app: ImportableNoteApp = .notion,
+                            into directory: VaultPath) async -> (NoteAppImportSummary, [NoteAppImportProgress]) {
+        let (progressUpdates, continuation) = AsyncStream.makeStream(of: NoteAppImportProgress.self)
+        let summary = await run.run(sources: sources, from: app, into: directory, progress: continuation)
         continuation.finish()
-        var updates: [NotionImportProgress] = []
+        var updates: [NoteAppImportProgress] = []
         for await update in progressUpdates { updates.append(update) }
         return (summary, updates)
     }
@@ -117,7 +118,7 @@ final class NotionImportRunTests: XCTestCase {
         XCTAssertTrue(deliveredPaths.contains("Courses/Notion 1/Course.md"))
         XCTAssertTrue(deliveredPaths.contains("Courses/Notion 1/Course/diagram.png"))
         XCTAssertEqual(deliveredPaths.last, "Courses/Notion 1")
-        XCTAssertEqual(updates.last, NotionImportProgress(finishedPageCount: 4, pageCount: 4))
+        XCTAssertEqual(updates.last, NoteAppImportProgress(finishedPageCount: 4, pageCount: 4, app: .notion))
         // The source is never changed.
         XCTAssertTrue(FileManager.default.fileExists(atPath: export.appendingPathComponent("Course \(Self.courseIdentifier).html").path))
     }
@@ -142,11 +143,11 @@ final class NotionImportRunTests: XCTestCase {
     }
 
     func testPauseHoldsEveryWriteUntilResume() async throws {
-        let vault = try TemporaryVault.make(prefix: "NotionImportPause", for: self)
+        let vault = try TemporaryVault.make(prefix: "NoteAppImportPause", for: self)
         let exportFolder = try TemporaryVault.make(prefix: "NotionExport", for: self)
         let export = try Self.writeExport(in: exportFolder)
         let delivered = DeliveredFiles()
-        let pause = NotionImportPause()
+        let pause = NoteAppImportPause()
         pause.pause()
         let run = Self.makeRun(vault: vault, pause: pause, delivered: delivered)
         let importTask = Task.detached { await Self.run(run, sources: [export], into: .root) }
@@ -163,7 +164,7 @@ final class NotionImportRunTests: XCTestCase {
         let exportFolder = try TemporaryVault.make(prefix: "NotionExport", for: self)
         let export = try Self.writeExport(in: exportFolder)
         let delivered = DeliveredFiles()
-        let pause = NotionImportPause()
+        let pause = NoteAppImportPause()
         pause.pause()
         let run = Self.makeRun(vault: vault, pause: pause, delivered: delivered)
         let importTask = Task.detached { await Self.run(run, sources: [export], into: .root) }
@@ -198,6 +199,9 @@ final class NotionImportRunTests: XCTestCase {
         let (summary, _) = await Self.run(Self.makeRun(vault: vault, delivered: delivered), sources: [exportFolder.location(of: "Export.zip")], into: .root)
         XCTAssertEqual(summary.failureMessage?.hasPrefix("The export could not be read as a zip file"), true, summary.failureMessage ?? "")
         XCTAssertFalse(vault.fileExists(at: "Notion"))
+        let (otherSummary, _) = await Self.run(Self.makeRun(vault: vault, delivered: delivered), sources: [exportFolder.location(of: "Export.zip")],
+                                               from: .googleKeep, into: .root)
+        XCTAssertEqual(otherSummary.failureMessage, summary.failureMessage, "Also when another app was chosen.")
     }
 
     private static let madeUpExports = FixtureFolders.repositoryRoot.appendingPathComponent("Tests/Fixtures/NotionExports", isDirectory: true)
@@ -333,7 +337,7 @@ final class NotionImportRunTests: XCTestCase {
         XCTAssertNil(summary.failureMessage)
         XCTAssertNil(summary.folder)
         XCTAssertFalse(vault.fileExists(at: "Notion"))
-        XCTAssertEqual(NotionImportWording.details(of: summary), ["The import was stopped. Nothing in the vault was changed."])
+        XCTAssertEqual(NoteAppImportWording.details(of: summary), ["The import was stopped. Nothing in the vault was changed."])
     }
 
     func testAPartOfALargeExportAloneImportsItsPagesAndReportsTheLinkToAPageItLacks() async throws {
@@ -348,25 +352,25 @@ final class NotionImportRunTests: XCTestCase {
     }
 
     func testTheSummaryWordingSaysWhatWasWrittenAndWhatTheReportLists() throws {
-        var summary = NotionImportSummary(folder: try VaultPath("Notion"), reportPath: try VaultPath("Notion/Notion import report.md"),
+        var summary = NoteAppImportSummary(folder: try VaultPath("Notion"), reportPath: try VaultPath("Notion/Notion import report.md"),
                                           noteCount: 12, baseCount: 1, attachmentCount: 0, findingCount: 3)
-        XCTAssertEqual(NotionImportWording.title(of: summary), "Notion Import Finished")
-        XCTAssertEqual(NotionImportWording.headline(of: summary), "Imported 12 notes and 1 base into “Notion”.")
-        XCTAssertEqual(NotionImportWording.details(of: summary), ["The report lists 3 things that were simplified or left out."])
+        XCTAssertEqual(NoteAppImportWording.title(of: summary), "Import Finished")
+        XCTAssertEqual(NoteAppImportWording.headline(of: summary), "Imported 12 notes and 1 base into “Notion”.")
+        XCTAssertEqual(NoteAppImportWording.details(of: summary), ["The report lists 3 things that were simplified or left out."])
         summary.wasCancelled = true
-        XCTAssertEqual(NotionImportWording.title(of: summary), "Notion Import Stopped")
-        XCTAssertEqual(NotionImportWording.details(of: summary).count, 2)
+        XCTAssertEqual(NoteAppImportWording.title(of: summary), "Import Stopped")
+        XCTAssertEqual(NoteAppImportWording.details(of: summary).count, 2)
         summary.wasCancelled = false
         summary.stoppedBecause = "Notion could not be reached."
-        XCTAssertEqual(NotionImportWording.title(of: summary), "Notion Import Stopped", "an import that ended early did not finish")
-        let stoppedAtOnce = NotionImportSummary(wasCancelled: true)
-        XCTAssertEqual(NotionImportWording.headline(of: stoppedAtOnce), "Nothing was imported.")
-        XCTAssertEqual(NotionImportWording.details(of: stoppedAtOnce), ["The import was stopped. Nothing in the vault was changed."])
-        let failedHalfway = NotionImportSummary(folder: try VaultPath("Notion"), failureMessage: NotionImportRun.failureMessage(for: CocoaError(.fileWriteOutOfSpace)),
+        XCTAssertEqual(NoteAppImportWording.title(of: summary), "Import Stopped", "an import that ended early did not finish")
+        let stoppedAtOnce = NoteAppImportSummary(wasCancelled: true)
+        XCTAssertEqual(NoteAppImportWording.headline(of: stoppedAtOnce), "Nothing was imported.")
+        XCTAssertEqual(NoteAppImportWording.details(of: stoppedAtOnce), ["The import was stopped. Nothing in the vault was changed."])
+        let failedHalfway = NoteAppImportSummary(folder: try VaultPath("Notion"), failureMessage: NoteAppImportRun.failureMessage(for: CocoaError(.fileWriteOutOfSpace)),
                                                 writtenFileCount: 12)
-        XCTAssertEqual(NotionImportWording.details(of: failedHalfway), ["What was written before stays in the vault: 12 files."])
-        XCTAssertFalse(NotionImportWording.headline(of: failedHalfway).contains("Domain"), NotionImportWording.headline(of: failedHalfway))
-        XCTAssertEqual(NotionImportWording.progressDetail(NotionImportProgress(finishedPageCount: 3, pageCount: 40)), "3 of 40 pages")
-        XCTAssertEqual(NotionImportWording.progressDetail(NotionImportProgress()), "Reading the export…")
+        XCTAssertEqual(NoteAppImportWording.details(of: failedHalfway), ["What was written before stays in the vault: 12 files."])
+        XCTAssertFalse(NoteAppImportWording.headline(of: failedHalfway).contains("Domain"), NoteAppImportWording.headline(of: failedHalfway))
+        XCTAssertEqual(NoteAppImportWording.progressDetail(NoteAppImportProgress(finishedPageCount: 3, pageCount: 40, app: .notion)), "3 of 40 pages")
+        XCTAssertEqual(NoteAppImportWording.progressDetail(NoteAppImportProgress()), "Reading the export…")
     }
 }

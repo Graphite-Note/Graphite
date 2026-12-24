@@ -7,8 +7,8 @@
  *              for another application's shape, and the shapes saved as standard annotations.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -177,9 +177,9 @@ final class MacPDFShapeToolTests: XCTestCase {
 
     func testShapesAreSavedAsStandardAnnotationsThatReadersShow() async throws {
         let fixture = try makeFixture()
-        for kind in PDFShapeKind.allCases {
+        for kind in PDFShapeKind.drawnByDragging {
             fixture.toolbar.useShapeStyle(PDFMarkupShapeStyle(kind: kind, borderColor: red, fillColor: nil, width: .medium))
-            let top = 550 - CGFloat(PDFShapeKind.allCases.firstIndex(of: kind) ?? 0) * 120
+            let top = 550 - CGFloat(PDFShapeKind.drawnByDragging.firstIndex(of: kind) ?? 0) * 120
             try fixture.drag(through: [CGPoint(x: 60, y: top), CGPoint(x: 260, y: top - 80)])
         }
         try await fixture.session.save()

@@ -5,13 +5,14 @@
  * Description: Regression tests for the editor's Markdown styling and inline formula layout.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 28/11/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import XCTest
 import AppKit
 import SwiftUI
+import GraphiteTestSupport
 @testable import GraphiteCore
 import Textual
 @testable import GraphiteUI
@@ -140,6 +141,60 @@ final class UiStylingFixTests: XCTestCase {
         styler.applyRevealedMarkupChange(to: textStorage, from: atStart, to: inside, concealedBlocks: [], blockContextCheckpoints: checkpoints)
         styler.applyRevealedMarkupChange(to: textStorage, from: inside, to: atStart, concealedBlocks: [], blockContextCheckpoints: checkpoints)
         XCTAssertEqual(indents(), indentBefore, "After the cursor left, the line has its indent again")
+    }
+
+    /// A long list item's or task's wrapped lines started at the margin, under its bullet or
+    /// checkbox (HUNT-1245).
+    func testWrappedListItemsStartUnderTheirText() {
+        let text = "- A bullet long enough to wrap.\n- [ ] A task long enough to wrap.\n\t- A nested bullet.\n12. A numbered item.\n- - Two markers.\nPlain line - with a dash.\n"
+        let source = text as NSString
+        let textStorage = NSTextStorage(string: text)
+        let styler = MarkdownTextStyler(configuration: livePreview, accentColor: .systemBlue, drawsConcealedReplacements: true)
+        styler.applyStyles(to: textStorage, editedRange: NSRange(location: 0, length: 0), restyleEverything: true, revealedMarkup: nil, concealedBlocks: [])
+        for itemText in ["A bullet", "A task", "A nested", "A numbered", "Two markers"] {
+            let textStart = source.range(of: itemText).location
+            let line = source.lineRange(for: NSRange(location: textStart, length: 0))
+            let markerWidth = textStorage.attributedSubstring(from: NSRange(location: line.location, length: textStart - line.location)).size().width
+            XCTAssertGreaterThan(markerWidth, 4, itemText)
+            XCTAssertEqual(headIndents(of: textStorage, in: line).count, 1, "\(itemText): the line has one paragraph style")
+            XCTAssertEqual(headIndents(of: textStorage, in: line).first ?? 0, markerWidth, accuracy: 0.01, itemText)
+        }
+        XCTAssertEqual(headIndents(of: textStorage, in: source.lineRange(for: source.range(of: "Plain line"))), [0], "A line that is no list item keeps the margin")
+    }
+
+    /// The cursor entering a task shows its brackets and leaving hides them; only the markers are restyled then.
+    func testTheCursorPassingThroughATaskKeepsItsWrappedLinesIndent() {
+        let text = "Intro\n\n- [ ] A **task** long enough to wrap.\n\nAfter.\n"
+        let source = text as NSString
+        let textStorage = NSTextStorage(string: text)
+        let styler = MarkdownTextStyler(configuration: livePreview, accentColor: .systemBlue, drawsConcealedReplacements: true)
+        let checkpoints = MarkdownBlockContextCheckpoints()
+        let atStart = RevealedMarkup(selection: NSRange(location: 0, length: 0), in: source)
+        styler.applyStyles(to: textStorage, editedRange: NSRange(location: 0, length: 0), restyleEverything: true, revealedMarkup: atStart, concealedBlocks: [],
+                           blockContextCheckpoints: checkpoints)
+        let taskLine = source.lineRange(for: source.range(of: "- [ ]"))
+        let indentBefore = firstHeadIndent(of: textStorage, at: taskLine.location)
+        XCTAssertGreaterThan(indentBefore, 4)
+        for offset in [1, 4, 10] {
+            let inside = RevealedMarkup(selection: NSRange(location: taskLine.location + offset, length: 0), in: source)
+            styler.applyRevealedMarkupChange(to: textStorage, from: atStart, to: inside, concealedBlocks: [], blockContextCheckpoints: checkpoints)
+            let textStart = source.range(of: "A **task**").location
+            let shownWidth = textStorage.attributedSubstring(from: NSRange(location: taskLine.location, length: textStart - taskLine.location)).size().width
+            XCTAssertEqual(firstHeadIndent(of: textStorage, at: taskLine.location), shownWidth, accuracy: 0.01, "The cursor \(offset) into the task: under its text as it is drawn now")
+            styler.applyRevealedMarkupChange(to: textStorage, from: inside, to: atStart, concealedBlocks: [], blockContextCheckpoints: checkpoints)
+            XCTAssertEqual(firstHeadIndent(of: textStorage, at: taskLine.location), indentBefore, accuracy: 0.01)
+        }
+    }
+
+    private func headIndents(of textStorage: NSTextStorage, in range: NSRange) -> Set<CGFloat> {
+        var found: Set<CGFloat> = []
+        textStorage.enumerateAttribute(.paragraphStyle, in: range) { value, _, _ in found.insert((value as? NSParagraphStyle)?.headIndent ?? 0) }
+        return found
+    }
+
+    /// TextKit takes a paragraph's style from its first character.
+    private func firstHeadIndent(of textStorage: NSTextStorage, at lineStart: Int) -> CGFloat {
+        (textStorage.attribute(.paragraphStyle, at: lineStart, effectiveRange: nil) as? NSParagraphStyle)?.headIndent ?? 0
     }
 
     // MARK: Revealed lines
@@ -502,6 +557,29 @@ final class UiStylingFixTests: XCTestCase {
         }
         XCTAssertGreaterThan(reportedHeights.last ?? 0, 1, "the height once the embed is known to be missing")
         window.contentView = nil
+    }
+
+    /// The height is kept by the block's source, so a view that shows another source reports for that one too, however high
+    /// it is: a property added and taken back left the text below a row too low.
+    func testAViewShowingAnotherSourceReportsItsHeightAgain() async throws {
+        let environment = LivePreviewEnvironment(root: URL(fileURLWithPath: "/Vault"), textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 0,
+                                                 resolve: { _, _ in nil }, open: { _ in }, follow: { _, _ in }, updateProperties: nil)
+        var heightsBySource: [String: CGFloat] = [:]
+        func widget(_ source: String) throws -> LivePreviewWidgetView {
+            let block = try XCTUnwrap(LivePreviewBlockScanner.blocks(in: source as NSString).first)
+            return LivePreviewWidgetView(block: block, environment: environment, revealSource: {}, reportHeight: { height in heightsBySource[source] = height })
+        }
+        let first = "> [!note] First\n", second = "> [!note] Other\n"
+        let hostingView = NSHostingView(rootView: try widget(first))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = hostingView
+        defer { window.contentView = nil }
+        try await waitUntil("the first source's height is reported") { hostingView.layoutSubtreeIfNeeded(); return heightsBySource[first] != nil }
+
+        hostingView.rootView = try widget(second)
+
+        try await waitUntil("the second source's height is reported") { hostingView.layoutSubtreeIfNeeded(); return heightsBySource[second] != nil }
+        XCTAssertEqual(try XCTUnwrap(heightsBySource[first]), try XCTUnwrap(heightsBySource[second]), accuracy: 0.5)
     }
 
     func testRenderedBlocksReportEmbedsTheVaultDoesNotHave() async throws {

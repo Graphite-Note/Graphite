@@ -5,8 +5,8 @@
  * Description: Puts a page's imported typed text on its PDF page as Graphite text boxes, and flows Notability's text from page to page.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -14,8 +14,9 @@ import PDFKit
 import GraphiteCore
 import NotebookImport
 
-/// Puts a page's imported text on its PDF page as Graphite text boxes (`PDFEdit.addTextBox`), over its pictures and
-/// ink: Goodnotes' text boxes, sticky notes and older text boxes where the plan places them, and the part of
+/// Puts a page's imported text on its PDF page as Graphite text boxes (`PDFEdit.addTextBox`): Goodnotes' text boxes,
+/// sticky notes and older text boxes where the plan places them, each at its place among the page's pictures and shapes
+/// (`ImportedPageObjects`), and, over everything else, the part of
 /// Notability's flowing text this page holds (`ImportedFlowingTextPlacement`). Each linked run gets its `/Link`
 /// annotation with the box. A box with no text is not written, unless a fill shows it (an empty sticky note);
 /// one whose text cannot be read or that cannot be placed is counted.

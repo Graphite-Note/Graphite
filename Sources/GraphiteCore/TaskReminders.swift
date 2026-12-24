@@ -17,7 +17,7 @@ import Foundation
 public struct MarkdownTaskLine: Equatable, Sendable {
     /// The status character between the brackets: a space for an open task, `/` for one in progress, `x` for a done one.
     public let status: Character
-    /// The task's words without its date fields, priority signs and block ID.
+    /// The task's words without its date fields, repeat rule, priority signs and block ID.
     public let description: String
     public let dueDay: CalendarDay?
     public let blockIdentifier: String?
@@ -44,6 +44,7 @@ public struct MarkdownTaskLine: Equatable, Sendable {
         let blockMatch = Self.blockIdentifierPattern.firstMatch(in: body, range: bodyRange)
         blockIdentifier = blockMatch.map { blockMatch in bodySource.substring(with: blockMatch.range(at: 1)) }
         var words = blockMatch.map { blockMatch in bodySource.substring(to: blockMatch.range.location) } ?? body
+        words = RepeatingTasks.withoutRule(words)
         words = Self.fieldPattern.stringByReplacingMatches(in: words, range: NSRange(location: 0, length: (words as NSString).length), withTemplate: "")
         description = words.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
     }
@@ -224,6 +225,6 @@ enum TaskReminderPattern: String, StaticPatternSet {
     case blockIdentifier = #"(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$"#
     /// The done day, with the space before it.
     case doneField = #"[ \t]*✅\x{FE0F}?[ \t]*\d{4}-\d{2}-\d{2}"#
-    /// The Tasks plugin's date fields and priority signs, left out of a reminder's title.
-    case removedField = #"(?:(?:📅|📆|🗓|⏳|⌛|🛫|➕|✅|❌)\x{FE0F}?[ \t]*\d{4}-\d{2}-\d{2}|⏫|🔼|🔽|⏬|🔺)"#
+    /// The Tasks plugin's date fields, priority signs, a task's ID and those it waits for, left out of a reminder's title.
+    case removedField = #"(?:🆔[ \t]*[\w-]+|⛔\x{FE0F}?[ \t]*[\w-]+(?:[ \t]*,[ \t]*[\w-]+)*|(?:📅|📆|🗓|⏳|⌛|🛫|➕|✅|❌)\x{FE0F}?[ \t]*\d{4}-\d{2}-\d{2}|⏫|🔼|🔽|⏬|🔺)"#
 }

@@ -1,0 +1,101 @@
+/**
+ * File: DocumentsOnTheirWay.swift
+ * -------------------------------
+ * Layer: UI
+ * Description: Which tab of a window waits for its file while something else is shown, and since when, so the views that
+ *              stand in for the file one after the other show one wheel, once. Of several files loaded behind the tab
+ *              in front, the one asked for last ends up in front.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 22/12/2026
+ */
+
+import Foundation
+import GraphiteCore
+
+/// The files a window's tabs wait for. At a launch two views stand in for the documents: one while the vault opens, one
+/// while the front tab's file is read. Each counted its own moment before it showed a wheel, so a launch showed a blank
+/// page, a wheel, and a blank page again; they share one wait here.
+@MainActor @Observable
+final class DocumentsOnTheirWay {
+    /// The tab in front as the vault's tabs came back, until its file has loaded: a phone's bar does not name the file over
+    /// an empty page meanwhile.
+    private(set) var tabBeingRestored: UUID?
+    /// A file being loaded into a tab behind the one in front.
+    private struct Filling {
+        let identifier: UUID
+        let tabID: UUID
+        /// The tab in front that the filled one comes forward instead of.
+        var frontTabID: UUID
+    }
+
+    /// The tabs being filled behind the one in front, the one asked for last at the end.
+    private var fillings: [Filling] = []
+    /// The new tab a file is being loaded into while the tab in front stays there; the one in front shows the progress of
+    /// a slow file (`TabDocumentView`).
+    var tabFilledBehindTheFront: UUID? { fillings.last?.tabID }
+    @ObservationIgnored private let clock: any ApplicationClock
+    @ObservationIgnored private var waitBegan: Duration?
+
+    init(clock: any ApplicationClock) {
+        self.clock = clock
+    }
+
+    /// A file is loaded into `tabID` while `frontTabID` is in front. What names this load to the functions below, or nil
+    /// when the file goes into the tab in front itself: asked for last, it stays there when files asked for before arrive.
+    func beginFilling(_ tabID: UUID, whileInFront frontTabID: UUID) -> UUID? {
+        guard tabID != frontTabID else {
+            fillings = []
+            return nil
+        }
+        let filling = Filling(identifier: UUID(), tabID: tabID, frontTabID: frontTabID)
+        fillings.append(filling)
+        return filling.identifier
+    }
+
+    /// The file of a filled tab is there. True when the tab comes to the front: `frontTabID` is still the tab that was in
+    /// front as the file was asked for, or one that came forward from an earlier load, never one chosen since. The files
+    /// asked for before it then stay behind, and those asked for after it come forward instead of it.
+    func comesToFront(filling identifier: UUID, insteadOf frontTabID: UUID) -> Bool {
+        guard let index = fillings.firstIndex(where: { filling in filling.identifier == identifier }),
+              fillings[index].frontTabID == frontTabID else { return false }
+        let tabID = fillings[index].tabID
+        fillings.removeSubrange(...index)
+        for laterIndex in fillings.indices where fillings[laterIndex].frontTabID == frontTabID { fillings[laterIndex].frontTabID = tabID }
+        return true
+    }
+
+    func endFilling(_ identifier: UUID?) {
+        fillings.removeAll { filling in filling.identifier == identifier }
+    }
+
+    /// Whether `tabID` still waits for the file it was left on: another tab's file has its name shown meanwhile.
+    func isRestoringFile(ofTab tabID: UUID?) -> Bool {
+        guard let tabBeingRestored else { return false }
+        return tabBeingRestored == tabID
+    }
+
+    /// The first stand-in appeared; a later one goes on with the same wait.
+    func beginWait() {
+        if waitBegan == nil { waitBegan = clock.now }
+    }
+
+    /// The vault's tabs are there: the wait goes on for the file of `tabID`, or ends with nil, when none is open.
+    func waitForFile(ofRestoredTab tabID: UUID?) {
+        tabBeingRestored = tabID
+        if tabID == nil { waitBegan = nil }
+    }
+
+    /// The file a tab was given is there, or cannot be.
+    func fileArrived(inTab tabID: UUID) {
+        if tabBeingRestored == tabID { waitForFile(ofRestoredTab: nil) }
+    }
+
+    /// How long a stand-in still stays quiet before it shows its wheel; nothing once the wait can be noticed.
+    var remainingDelay: Duration {
+        let delay = Duration.seconds(DelayedAppearance.delaySeconds)
+        guard let waitBegan else { return delay }
+        return max(.zero, delay - (clock.now - waitBegan))
+    }
+}

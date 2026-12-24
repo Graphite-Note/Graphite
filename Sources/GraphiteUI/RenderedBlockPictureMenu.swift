@@ -7,8 +7,8 @@
  *              the iPad lifts only that picture under the menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 07/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -81,7 +81,7 @@ extension RenderedBlockEditSourceMenu {
               picture.width < view.bounds.width - 1 || picture.height < view.bounds.height - 1 else { return nil }
         // A copy of the picture is lifted: the system hides the view it lifts while the menu shows, which would hide the
         // row's other pictures.
-        guard let copy = view.resizableSnapshotView(from: picture, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        guard let copy = LiftedPictureImage.liftedView(of: picture, in: view) else { return nil }
         let parameters = UIPreviewParameters()
         parameters.visiblePath = UIBezierPath(roundedRect: copy.bounds, cornerRadius: 6)
         let target = UIPreviewTarget(container: view, center: CGPoint(x: picture.midX, y: picture.midY))

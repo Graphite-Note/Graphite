@@ -5,8 +5,8 @@
  * Description: Keeps drafts of drawings being edited in Application Support, so they outlive the app.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 01/11/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -32,6 +32,7 @@ struct DrawingEditorDraft: Codable, Equatable, Sendable {
     /// The note's text around a new drawing's place; nil for another target and in drafts of earlier versions.
     let insertionSurroundings: InsertionSurroundings?
 
+    @MainActor
     init(request: DrawingEditorRequest, vaultIdentifier: UUID) {
         requestIdentifier = request.id
         self.vaultIdentifier = vaultIdentifier
@@ -39,7 +40,8 @@ struct DrawingEditorDraft: Codable, Equatable, Sendable {
         case .newDrawing(let notePath, let insertionRange):
             target = .newDrawing(notePath: notePath, insertionLocation: insertionRange.location, insertionLength: insertionRange.length)
         case .existingDrawing(let path, _, let revision):
-            target = .existingDrawing(path: path, revision: revision)
+            // Graphite may have given the file a recording since it was opened.
+            target = .existingDrawing(path: path, revision: request.recordedWriting.currentRevision(of: revision))
         case .drawingOnImage(let imagePath, let notePath):
             target = .drawingOnImage(imagePath: imagePath, notePath: notePath)
         }
@@ -70,7 +72,8 @@ struct RecoveredDrawingDraft: Sendable {
                                     canvasWidth: payload.width, background: payload.background, format: draft.format, isRecoveredDraft: true,
                                     backgroundImage: payload.backgroundImage, pictures: payload.pictures, paper: payload.paper,
                                     initialMonolineStrokeIndexes: payload.monolineStrokeIndexes,
-                                    insertionSurroundings: draft.insertionSurroundings)
+                                    insertionSurroundings: draft.insertionSurroundings,
+                                    recordedWriting: DrawingRecordedWriting(recordings: payload.inkRecordings))
     }
 }
 

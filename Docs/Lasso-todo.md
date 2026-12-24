@@ -14,7 +14,7 @@ Request of 2026-11-17, with a screen recording of the lasso on a PDF page on the
 
 ## Decisions
 
-1. **The kinds are Handwriting, Images and Text Boxes**: what Graphite's lasso can select today. Graphite has no tape or sticky notes; shapes and equations are ink strokes, so they come with Handwriting.
+1. **The kinds are Handwriting, Images and Text Boxes**: what Graphite's lasso can select today. Graphite has no sticky notes, and its tape (2026-12-22) is a shape of the page, which the lasso leaves; shapes and equations are ink strokes, so they come with Handwriting.
 2. **The kinds are kept on the device**, as the lasso's type is, for every canvas (`LassoSelectionKinds`, UserDefaults).
 3. **At least one kind stays on**: the last switch that is on cannot be turned off, so the lasso never takes nothing by choice.
 4. **A loop around only excluded things marks the area**, as a loop around nothing does: its menu takes a screenshot or pastes.

@@ -5,8 +5,8 @@
  * Description: Records audio and video lectures into a recovery folder and saves them into the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -41,10 +41,16 @@ private actor RecordingPublisher {
 
 @MainActor @Observable
 public final class RecordingController: NSObject, AVAudioRecorderDelegate {
-    public private(set) var state: RecordingState = .idle
+    public private(set) var state: RecordingState = .idle {
+        didSet { writingLog.stateChanged(from: oldValue, to: state, fileSeconds: elapsedSeconds) }
+    }
     public private(set) var message: String?
     public private(set) var destination: URL?
     public private(set) var lastCompletedURL: URL?
+    /// What was known of the recording at `lastCompletedURL` when it was saved: the stretches of the clock it took and the
+    /// PDFs written on during it (`RecordingWritingLog`).
+    @ObservationIgnored public private(set) var lastCompletedManifest: RecordingRecoveryManifest?
+    @ObservationIgnored let writingLog = RecordingWritingLog()
     public private(set) var recoveryURL: URL?
     /// Whether the recording under way, or the last one made, is audio or video.
     public private(set) var kind: RecordingKind = .audio
@@ -158,7 +164,7 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
             }
             startAttempt = nil
             started.recorder.delegate = self
-            recorder = started.recorder; self.destination = destination; self.filePresenter = filePresenter; recoveryURL = location
+            recorder = started.recorder; self.destination = destination; self.filePresenter = filePresenter; recoveryURL = location; writingLog.begin(manifest, at: location)
             state = .recording
         } catch {
             // A recording that never started holds nothing to recover.
@@ -340,6 +346,7 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
         defer { isPublishing = false }
         do {
             try await Self.saveAsM4A(source, to: destination, publisher: publisher, filePresenter: filePresenter)
+            lastCompletedManifest = writingLog.finish()
             lastCompletedURL = destination; recoveryURL = nil; recorder = nil; message = nil; state = .idle
             deactivateAudioSession()
         } catch {
@@ -386,6 +393,25 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
     public func unfinishedRecordings() -> [RecoverableRecording] {
         guard let folder = try? recoveryFolderLocation() else { return [] }
         return RecordingRecoveryFolder.recordings(in: folder, excluding: state.isActive || state == .failed ? recoveryURL : nil)
+    }
+
+    /// The pages of the PDF at `location` were written on while this recording is under way, if it is (`RecordingWritingLog`).
+    /// - Parameter path: The PDF's place in the recording's vault, asked once for each PDF; nil for one outside it.
+    public func noteWriting(onPDFAt location: URL, path: () -> VaultPath?) {
+        guard state.isActive else { return }
+        writingLog.noteWriting(onPDFAt: location, path: path)
+    }
+
+    /// The same for the drawing at `location`.
+    public func noteWriting(onDrawingAt location: URL, path: () -> VaultPath?) {
+        guard state.isActive else { return }
+        writingLog.noteWriting(onDrawingAt: location, path: path)
+    }
+
+    /// A file or folder of the recording's vault was moved or renamed in Graphite: the PDFs and drawings written on are
+    /// looked for where they are now.
+    public func followMove(from oldPath: VaultPath, to newPath: VaultPath) {
+        writingLog.followMove(from: oldPath, to: newPath)
     }
 
     /// Saves an unfinished recording at `destination`, audio as M4A and video as MP4, then
@@ -465,6 +491,7 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
             for partLocation in RecordingRecoveryFolder.laterPartLocations(ofRecordingAt: recoveryURL) { try? FileManager.default.removeItem(at: partLocation) }
             try? FileManager.default.removeItem(at: RecordingRecoveryFolder.combinedMovieLocation(forRecordingAt: recoveryURL))
         }
+        writingLog.finish()
         self.recoveryURL = nil; destination = nil; filePresenter = nil; recorder = nil
         retainedElapsedSeconds = 0; message = nil; state = .idle
     }
@@ -473,13 +500,14 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
     /// been recording to `destination`. Tests use it to reach finalization and publication
     /// without a microphone.
     func adoptRecording(at recoveryURL: URL, destination: URL, state: RecordingState, message: String? = nil, kind: RecordingKind = .audio,
-                        filePresenter: (any NSFilePresenter & Sendable)? = nil) {
+                        filePresenter: (any NSFilePresenter & Sendable)? = nil, manifest: RecordingRecoveryManifest? = nil) {
         adoptRecording(at: recoveryURL, destination: destination, state: state, message: message, kind: kind,
-                       filePresenter: filePresenter, recorder: nil)
+                       filePresenter: filePresenter, manifest: manifest, recorder: nil)
     }
 
     func adoptRecording(at recoveryURL: URL, destination: URL, state: RecordingState, message: String? = nil, kind: RecordingKind = .audio,
-                        filePresenter: (any NSFilePresenter & Sendable)? = nil, recorder: AVAudioRecorder?) {
+                        filePresenter: (any NSFilePresenter & Sendable)? = nil, manifest: RecordingRecoveryManifest? = nil, recorder: AVAudioRecorder?) {
+        writingLog.begin(manifest, at: recoveryURL)
         self.recoveryURL = recoveryURL; self.destination = destination; self.filePresenter = filePresenter
         self.recorder = recorder
         self.state = state; self.message = message; self.kind = kind
@@ -520,7 +548,7 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
             startAttempt = nil; availableCameras = foundCameras
             recording.setPreviewRenderer(previewRenderer)
             videoRecording = recording; camera = requestedCamera
-            self.destination = destination; self.filePresenter = filePresenter; recoveryURL = location
+            self.destination = destination; self.filePresenter = filePresenter; recoveryURL = location; writingLog.begin(manifest, at: location)
             state = .recording
             handleNoticesWhileStarting(at: location)
         } catch {
@@ -688,6 +716,7 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
         do {
             let partLocations = [firstPartLocation] + RecordingRecoveryFolder.laterPartLocations(ofRecordingAt: firstPartLocation)
             try await Self.saveAsMP4(partLocations: partLocations, to: destination, publisher: publisher, filePresenter: filePresenter)
+            lastCompletedManifest = writingLog.finish()
             lastCompletedURL = destination; recoveryURL = nil; message = notice; state = .idle
         } catch {
             state = .failed; message = "\(error.localizedDescription) The video is kept on this device until it is saved or discarded."

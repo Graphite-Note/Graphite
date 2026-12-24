@@ -228,6 +228,7 @@ Found on the branch `notebook-import-in-app` while measuring and comparing the s
 - **Rule:** `FR-29`
 - **Evidence:** in the "fountain, brush, pencil and highlighter" sample, Goodnotes' export draws the pencil line pale grey (light force), while the imported page draws it as solid black (`ImportedPageInk` gives the stroke its planned colour at full opacity); a third of that page's content pixels differ from the export. The report already lists the pencil as "drawn without Goodnotes' grain".
 - **Fix direction:** carry the force into the pencil's PDF appearance (opacity or width) as Goodnotes does, then compare again with the export.
+- **Looked at again 2026-12-22, left open:** `Docs/Goodnotes-format.md` documents only the direction (darker with force, broader with tilt, very pale at a force of 0), not how dark a given force is drawn, and the made-up notebooks have no export to measure it from. A guessed curve could not be verified. What it needs: a page written for the purpose with pencil lines of known forces, and Goodnotes' own PDF export of it.
 
 ## 8. Found while converting typed text (2026-11-12)
 

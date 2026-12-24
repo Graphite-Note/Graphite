@@ -146,6 +146,15 @@ final class NotabilityPagePlannerTests: XCTestCase {
         XCTAssertEqual(plan.strokes, [])
     }
 
+    /// A damaged note: an editable line to a point far beside the page is left out and counted, as ink there is.
+    func testALineShapeFarOutsideThePageIsLeftOutAndCounted() throws {
+        let line = NotabilityShape(kind: .line, drawnBeforeCurveIndex: 0, start: CGPoint(x: 50, y: 100), end: CGPoint(x: 5e6, y: 100),
+                                   quadraticControlPoint: nil, width: 3, color: NotebookImportColor(red: 0, green: 0, blue: 0, alpha: 1), dashPattern: nil)
+        let plan = try XCTUnwrap(Self.plannedPlan(NotabilityPagePlanner.plan(Self.page(number: 1, curves: [], shapes: [line]), note: Self.note())))
+        XCTAssertEqual(plan.objects, [])
+        XCTAssertEqual(plan.report, [.pointsFarOutsidePageLeftOut(strokeCount: 1)])
+    }
+
     /// A damaged note: PencilKit needs minutes and gigabytes for a stroke to a point ten million points away.
     func testAPointFarOutsideThePageIsLeftOutOfItsStroke() throws {
         let strayPoints = [CGPoint(x: 50, y: 1e25), CGPoint(x: 50, y: 5e6), CGPoint(x: -5e6, y: 300)]

@@ -137,7 +137,9 @@ final class WorkspaceRecordingDestinationTests: XCTestCase {
         await fixture.workspace.startRecording(.video)
 
         let manifest = try storedManifest(in: fixture.recoveryFolder)
-        XCTAssertEqual(Set(manifest.keys), ["destinationPath", "notePath", "startedAt"], "The vault identifier is left out when the vault has none.")
+        // The stretches of the clock are added a moment later, away from the main actor.
+        XCTAssertEqual(Set(manifest.keys).subtracting(["stretches"]), ["destinationPath", "notePath", "startedAt"],
+                       "The vault identifier is left out when the vault has none.")
         XCTAssertEqual(manifest["notePath"] as? String, "Course/Lecture.md")
         let destinationPath = try XCTUnwrap(manifest["destinationPath"] as? String)
         assertNamedAfterTheNoteAndTheStartTime(destinationPath, directory: "Course/attachments/")

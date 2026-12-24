@@ -44,7 +44,8 @@ extension WorkspaceModel {
     }
 
     /// Opens a file at what follows the `#` of a bookmark to it, or of a link opened in a new window: a heading or
-    /// `^block` of a note, a page of a PDF or a place on it, or a view of a base. A new window is told the place, which it goes to itself.
+    /// `^block` of a note, a page of a PDF or a place on it, a time in a recording, or a view of a base. A new window is
+    /// told the place, which it goes to itself.
     @discardableResult
     func open(_ path: VaultPath, atFragment fragment: String?, placement: TabPlacement = .currentTab) async -> UUID? {
         if placement == .newWindow {
@@ -56,7 +57,10 @@ extension WorkspaceModel {
             return await openPDF(path, atLinkFragment: fragment, placement: placement, takesFocus: true)
         case .base:
             return await openBase(path, viewName: fragment, placement: placement)
-        case .markdown, .image, .media, .canvas, .other:
+        case .media:
+            guard let time = fragment.flatMap(MediaTimeFragment.init(fragment:)) else { return await open(path, placement: placement, takesFocus: true) }
+            return await openRecording(path, at: time, placement: placement, takesFocus: true).tabID
+        case .markdown, .image, .canvas, .other:
             guard let tabID = await open(path, placement: placement, takesFocus: true) else { return nil }
             guard let fragment, !fragment.isEmpty else { return tabID }
             if fragment.hasPrefix("^") { showBlock(String(fragment.dropFirst()), inTab: tabID) }
@@ -74,6 +78,13 @@ extension WorkspaceModel {
         }
         windowVaultOpening = thisOpening
         await thisOpening.value
+        windowHasSettled()
+    }
+
+    /// The window has a vault, its tabs and its index, or none to open: the recording shortcuts can act in it.
+    func windowHasSettled() {
+        openWindow.recordingCommands = recordingWindowCommands
+        processServices.openWindows.windowHasSettled(openWindow)
     }
 
     /// Shows the block with this `^id` in the tab's note and marks it.

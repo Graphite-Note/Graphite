@@ -6,8 +6,8 @@
  *              ink and typed text stay visible on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -21,23 +21,27 @@ public enum ImportedReplacementPaper {
     /// yellow and pale tints on white paper, black and the darkest blues on black.
     static let lowestVisibleContrast = 1.5
 
-    /// How much of one colour is on the page: the length of its strokes and lines of text, in points.
+    /// How much of one colour is on the page: the length of its strokes, shape outlines and lines of text, in points.
     private struct Writing {
         let color: NotebookImportColor
         let length: Double
     }
 
     /// Highlighters do not count: they tint paper of any colour. Nor does what is read against something other than the
-    /// paper: ink over a picture, and text in a box with a fill. Only the platform reads the colours of older Goodnotes
+    /// paper: ink over a picture, the outline of a filled shape, and text in a box with a fill. Only the platform reads the colours of older Goodnotes
     /// text boxes and lays out text that flows onto later pages: the writer, which can, chooses the paper again with them.
     /// - Parameter flowingText: The runs of flowing text on this page.
-    public static func color(recordedPaperColor: NotebookImportColor?, strokes: [ImportedStroke], pictures: [ImportedPicture],
-                             textBoxes: [ImportedTextBox], flowingText: [ImportedTextRun]) -> NotebookImportColor {
+    public static func color(recordedPaperColor: NotebookImportColor?, strokes: [ImportedStroke], objects: [ImportedPageObject],
+                             flowingText: [ImportedTextRun]) -> NotebookImportColor {
         let preferredColor = recordedPaperColor ?? white
+        let pictures = objects.compactMap { object in if case .picture(let picture) = object { picture } else { nil } }
         var writings = strokes.filter { stroke in stroke.ink != .highlighter }.map { stroke in
             Writing(color: stroke.color, length: length(of: stroke, besides: pictures))
         }
-        for textBox in textBoxes where textBox.fillColor == nil {
+        for case .shape(let shape) in objects where shape.fillColor == nil && shape.lineWidth > 0 {
+            writings.append(Writing(color: shape.lineColor, length: outlineLength(of: shape)))
+        }
+        for case .textBox(let textBox) in objects where textBox.fillColor == nil {
             guard case .runs(let runs) = textBox.content else { continue }
             writings += runs.map(writing(of:))
         }
@@ -60,6 +64,21 @@ public enum ImportedReplacementPaper {
             guard isOnPaper(neighbours.1) else { return sum }
             return sum + hypot(neighbours.1.location.x - neighbours.0.location.x, neighbours.1.location.y - neighbours.0.location.y)
         }
+    }
+
+    private static func outlineLength(of shape: ImportedShape) -> Double {
+        let box = shape.box
+        return switch shape.kind {
+        case .line: hypot(box.width, box.height)
+        case .rectangle: 2 * (box.width + box.height)
+        case .oval: Double.pi * (box.width + box.height) / 2 // Exact for a circle, close enough for an ellipse.
+        case .polygon: pathLength(of: shape.vertices + shape.vertices.prefix(1))
+        case .polyline: pathLength(of: shape.vertices)
+        }
+    }
+
+    private static func pathLength(of points: [CGPoint]) -> Double {
+        zip(points, points.dropFirst()).reduce(0) { sum, segment in sum + hypot(segment.1.x - segment.0.x, segment.1.y - segment.0.y) }
     }
 
     /// Whether the point is in the picture's frame as it is turned about its center.

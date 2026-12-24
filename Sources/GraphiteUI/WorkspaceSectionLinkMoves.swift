@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: A note that moves or is renamed keeps the PDF pages that link to its sections: the PDFs linking to it
  *              are found through the index before it moves (WorkspaceFileManagement.swift, which imports the index),
- *              and their section pictures link to its new place after.
+ *              and their section pictures link to its new place after. So does a recording a page's ink, or a drawing's
+ *              (WorkspaceRecordedDrawings.swift), was written during.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/11/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -17,7 +18,29 @@ import GraphiteCore
 import GraphiteApple
 
 extension WorkspaceModel {
-    /// Gives the section pictures of these PDFs the moved notes' new places: through its
+    /// Whether the pages of a PDF can link to the file in a way a move follows: a note, or a recording.
+    static func canBeLinkedByPDFPages(_ path: VaultPath) -> Bool {
+        let kind = DocumentKind(path: path)
+        return kind == .markdown || kind == .media
+    }
+
+    /// The open PDFs the index reads before a move, whose pages may link to what moves. A PDF saves itself as it is changed,
+    /// so its file may be ahead of the index without a change to save now; one the index has read is only looked up.
+    func openPDFsToIndex(beforeMoving path: VaultPath) -> [VaultPath] {
+        guard isDirectory(path) || Self.canBeLinkedByPDFPages(path) else { return [] }
+        return tabDocuments.values.compactMap(\.pdfSession).compactMap { session in vaultPath(for: session.location) }
+    }
+
+    /// Gives what these files link to its new place: the pages of the PDFs, and the recordings drawings were written during. A
+    /// drawing can be a PDF file, so those are asked for both.
+    /// - Returns: The files written outside a session, by their path after the move, and what could not be done.
+    func relinkPDFsAndDrawings(_ files: Set<VaultPath>, after moves: [VaultPath: VaultPath]) async -> (written: [VaultPath], problems: [String]) {
+        let pdfs = await relinkSectionPictures(in: files.filter { file in DocumentKind(path: file) == .pdf }, after: moves)
+        let drawings = await relinkRecordings(ofDrawings: files, after: moves)
+        return (pdfs.written + drawings.written, pdfs.problems + drawings.problems)
+    }
+
+    /// Gives the section pictures, the text that links to a note and the links to recordings of these PDFs the moved files' new places: through its
     /// session for a PDF that is open, which saves as an edit does, else in its file, replaced
     /// atomically if no one changed it meanwhile. Not a step of any history.
     ///
@@ -26,6 +49,8 @@ extension WorkspaceModel {
         let rewrite: (String) -> String? = { address in SectionLink.address(address, following: moves) }
         var written: [VaultPath] = []
         var problems: [String] = []
+        // Every open one: a link taken back by Undo is in no file, and Redo writes it again.
+        for session in tabDocuments.values.compactMap(\.pdfSession) { session.followedNoteMoves.append(moves) }
         for pdf in pdfs.sorted() {
             let path = moves[pdf] ?? pdf
             do {
@@ -37,7 +62,7 @@ extension WorkspaceModel {
             } catch {
                 var reason: String?
                 reason.report(error)
-                if let reason { problems.append("The links of “\(path.name)” to the moved note could not be updated: \(reason)") }
+                if let reason { problems.append("The links of “\(path.name)” to the moved file could not be updated: \(reason)") }
             }
         }
         return (written, problems)

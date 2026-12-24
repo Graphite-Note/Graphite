@@ -6,8 +6,8 @@
  *              what a person feels as something is done; and the row marked while its file is opened.
  *
  * Authors: Bahey Shalash
- * Version: 0.01
- * Date: 21/12/2026
+ * Version: 0.02
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -111,6 +111,73 @@ final class NewNoteUndoTests: XCTestCase {
         XCTAssertFalse(marked.paths.isEmpty, "The row is marked before the note is loaded.")
         XCTAssertNil(workspace.fileBeingOpened)
         XCTAssertEqual(workspace.selection, path)
+    }
+
+    /// The mark was set with the loading, which kept it from being drawn: the row stood unmarked until the note slid in.
+    func testARowTappedIsMarkedAtOnceAndItsFileOpensOnceTheMarkIsDrawn() async throws {
+        let (workspace, _) = try await makeWorkspace(files: ["A.md": "a"])
+        let path = try VaultPath("A.md")
+        var selectionAsTheMarkWasDrawn: VaultPath?
+        var markAsItWasDrawn: VaultPath?
+        let opening = workspace.openFromFileList(path) {
+            selectionAsTheMarkWasDrawn = workspace.selection
+            markAsItWasDrawn = workspace.fileBeingOpened
+        }
+        XCTAssertEqual(workspace.fileBeingOpened, path, "Marked in the tap itself.")
+        await opening.value
+        XCTAssertEqual(markAsItWasDrawn, path)
+        XCTAssertNil(selectionAsTheMarkWasDrawn, "Nothing opens before the mark is on screen.")
+        XCTAssertEqual(workspace.selection, path)
+        XCTAssertNil(workspace.fileBeingOpened)
+    }
+
+    func testTheLastOfTwoRowsTappedOpens() async throws {
+        let (workspace, _) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b"])
+        let first = workspace.openFromFileList(try VaultPath("A.md")) {}
+        let second = workspace.openFromFileList(try VaultPath("B.md")) {}
+        await first.value
+        await second.value
+        XCTAssertEqual(workspace.selection?.rawValue, "B.md")
+        XCTAssertEqual(workspace.history.entries.map(\.rawValue), ["B.md"], "The first never opened.")
+    }
+
+    // MARK: Undo over the new note
+
+    func testUndoIsOfferedOverTheNewNoteOnlyWhileItIsEmptyAndInFront() async throws {
+        let (workspace, _) = try await makeWorkspace(files: ["A.md": "a"])
+        try await makeNewNote(in: workspace)
+        let offer = try XCTUnwrap(workspace.fileUndo.offer)
+        XCTAssertTrue(workspace.isOfferForEmptyOpenNote(offer))
+        workspace.markdownSession?.text = "S"
+        XCTAssertFalse(workspace.isOfferForEmptyOpenNote(offer), "The first letter takes the bar away.")
+        workspace.markdownSession?.text = ""
+        await workspace.open(try VaultPath("A.md"))
+        XCTAssertFalse(workspace.isOfferForEmptyOpenNote(offer), "Another note is in front.")
+    }
+
+    /// The new note's tab went with it, and a note of another tab came in front.
+    func testUndoOverTheNewNoteLeadsBackToTheNoteBefore() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b"])
+        await workspace.open(try VaultPath("B.md"))
+        await workspace.open(try VaultPath("A.md"))
+        try await makeNewNote(in: workspace)
+
+        let hasNoteBefore = await workspace.undoNewNoteInFront()
+
+        XCTAssertTrue(hasNoteBefore)
+        XCTAssertEqual(workspace.selection?.rawValue, "A.md")
+        XCTAssertEqual(workspace.markdownSession?.path.rawValue, "A.md")
+        XCTAssertFalse(workspace.history.entries.map(\.rawValue).contains("Untitled.md"), "Forward does not lead to a note that is gone.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Untitled.md").path))
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    func testUndoOverAFirstNewNoteHasNoNoteToGoBackTo() async throws {
+        let (workspace, _) = try await makeWorkspace()
+        try await makeNewNote(in: workspace)
+        let hasNoteBefore = await workspace.undoNewNoteInFront()
+        XCTAssertFalse(hasNoteBefore)
+        XCTAssertNil(workspace.selection)
     }
 
     func testAFileThatCannotBeOpenedLeavesNoRowMarked() async throws {

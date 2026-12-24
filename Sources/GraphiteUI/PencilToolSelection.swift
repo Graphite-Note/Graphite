@@ -32,7 +32,7 @@ extension PencilToolSelection {
         switch kind {
         case .ink: preset.inkingTool
         case .eraser: erasesWholeStrokes ? PKEraserTool(.vector) : PKEraserTool(.fixedWidthBitmap, width: CGFloat(eraserWidth))
-        case .lasso, .laser, .text, .textHighlighter: PKLassoTool()
+        case .lasso, .laser, .text, .textHighlighter, .tape: PKLassoTool()
         }
     }
 }

@@ -108,6 +108,8 @@ struct WebVideoCard: View {
             if let revealSource { Button("Edit Source", systemImage: "chevron.left.forwardslash.chevron.right", action: revealSource) }
         }
         .accessibilityElement(children: .ignore)
+        // The one element made of the button has no action of its own: without this, VoiceOver's press on the Mac does nothing (HUNT-393).
+        .accessibilityAction { openURL(video.address) }
         .accessibilityLabel(video.isPlaylist ? "YouTube playlist: \(title)" : "YouTube video: \(title)")
         .accessibilityAddTraits(.isLink)
         .task(id: video) {

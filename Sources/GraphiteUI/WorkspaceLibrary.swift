@@ -5,7 +5,7 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.22
+ * Version: 0.23
  * Date: 23/12/2026
  */
 
@@ -56,7 +56,7 @@ extension WorkspaceModel {
                        openDailyNote: { [weak self] in Task { await self?.openDailyNote() } },
                        newFolder: { [weak self] folder in self?.fileSheet = .newFolder(in: folder) },
                        importFiles: { [weak self] sources, folder in Task { await self?.importFiles(from: sources, into: folder) } },
-                       importFromNotion: { [weak self] folder in self?.chooseNotionExport(into: folder) },
+                       importFromAnotherApp: { [weak self] folder in self?.chooseNoteAppExport(into: folder) },
                        createNoteFromTemplate: { [weak self] in self?.requestNewNoteFromTemplate() },
                        receiveDrop: { [weak self] providers, folder in self?.receiveDrop(providers, into: folder) ?? false },
                        saveScannedNotebook: scannedNotebookSaver(),

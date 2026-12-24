@@ -104,4 +104,5 @@ enum NotabilityRecordingKey: String, NotabilityKey {
     case filePath = "filepath"
     case duration
     case name
+    case creationDate = "createddate"
 }

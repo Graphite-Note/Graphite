@@ -29,6 +29,17 @@ public struct BaseEvaluationEnvironment: Sendable {
     }
 }
 
+/// What a filter read besides the file it was asked about: its answer can change with these while the file stays the same.
+/// The day is not among them; whoever keeps an answer asks again on another day.
+struct BaseOutsideReads: OptionSet {
+    let rawValue: Int
+    /// A link's destination, the backlinks of a file, or the record of another file.
+    static let otherFiles = BaseOutsideReads(rawValue: 1)
+    /// The time of day, or `random()`: another answer at every run.
+    static let clock = BaseOutsideReads(rawValue: 2)
+    static let thisNote = BaseOutsideReads(rawValue: 4)
+}
+
 /// Evaluates formulas and filters for the rows of one query. Not thread-safe: create
 /// one per query run, off the main actor. It memoizes formula values, link
 /// resolutions and record lookups for the lifetime of that run.
@@ -53,6 +64,10 @@ public final class BaseEvaluator {
     /// Whether an expression read a field of a link, as `project.status` does: the value then
     /// comes from the linked note, not from the row's own file.
     private(set) var hasReadLinkedNotes = false
+    /// What expressions read besides the row they ran for.
+    private(set) var outsideReads: BaseOutsideReads = []
+    /// The row the filters are looking at: any other file's record comes from outside it.
+    private var filteredPath: VaultPath?
     /// How deeply `evaluate` is currently nested, across formula references and callbacks.
     private var evaluationDepth = 0
     /// Bounds work inside `filter`, `map` and `reduce` on very long lists.
@@ -136,6 +151,7 @@ public final class BaseEvaluator {
     /// Whether a row passes a filter tree. Throws for a filter that cannot be parsed
     /// or evaluated for this row.
     public func matches(_ filter: BaseFilter, record: BaseFileRecord) throws -> Bool {
+        filteredPath = record.path
         switch filter {
         case .expression(let sourceText):
             return try evaluate(parsed(sourceText).get(), in: Scope(record: record)).isTruthy
@@ -163,6 +179,7 @@ public final class BaseEvaluator {
         let pathPart = WikiLinkResolver.pathPart(target)
         // `[[#Heading]]` names the note it is written in.
         if pathPart.isEmpty { return source }
+        outsideReads.insert(.otherFiles)
         // A provider resolves a link from its note's folder only (see
         // `BaseRecordProvider.resolveLinkTarget`), so every row in one folder shares one
         // resolution instead of each row asking the index again.
@@ -186,6 +203,7 @@ public final class BaseEvaluator {
     }
 
     public func record(at path: VaultPath) -> BaseFileRecord? {
+        if path != filteredPath { outsideReads.insert(.otherFiles) }
         if let record = recordsByPath[path] { return record }
         if missingRecordPaths.contains(path) { return nil }
         guard let record = provider.record(at: path) else {
@@ -283,7 +301,7 @@ public final class BaseEvaluator {
     private func identifierValue(_ name: String, in scope: Scope) throws -> BaseValue {
         if let variable = scope.variables[name] { return variable }
         switch name {
-        case "this": return thisRecord.map { record in .file(record.path) } ?? .null
+        case "this": return readThisRecord().map { record in .file(record.path) } ?? .null
         case "file": return scope.record.map { record in .file(record.path) } ?? .null
         case "note": return noteObject(of: scope.record)
         case "formula": throw BaseExpressionError.evaluation("Use formula.name to read a formula.")
@@ -301,8 +319,8 @@ public final class BaseEvaluator {
             }
         }
         if case .member(.identifier("this"), let group) = base, scope.variables["this"] == nil {
-            if group == "formula" { return try formulaValue(name, for: thisRecord) }
-            if group == "note" { return noteProperty(name, of: thisRecord) }
+            if group == "formula" { return try formulaValue(name, for: readThisRecord()) }
+            if group == "note" { return noteProperty(name, of: readThisRecord()) }
         }
         if let owner = fileWhosePropertiesAreRead(by: base, in: scope) { return try propertyValue(name, ofFileIn: owner, in: scope) }
         return try field(name, of: evaluate(base, in: scope))
@@ -332,11 +350,16 @@ public final class BaseEvaluator {
     /// `this.name` and `this["name"]`: the embedding note's file, properties, or one property.
     private func thisMember(_ name: String) throws -> BaseValue {
         switch BaseExpressionNames.record(name) {
-        case "file": return thisRecord.map { record in .file(record.path) } ?? .null
-        case "note": return noteObject(of: thisRecord)
+        case "file": return readThisRecord().map { record in .file(record.path) } ?? .null
+        case "note": return noteObject(of: readThisRecord())
         case "formula": throw BaseExpressionError.evaluation("Use this.formula.name to read a formula.")
-        default: return noteProperty(name, of: thisRecord)
+        default: return noteProperty(name, of: readThisRecord())
         }
+    }
+
+    private func readThisRecord() -> BaseFileRecord? {
+        outsideReads.insert(.thisNote)
+        return thisRecord
     }
 
     /// The names of dates, durations, text and lists count whatever their capitals, as in Obsidian. A link's are read as
@@ -511,6 +534,7 @@ public final class BaseEvaluator {
 
     private func backlinks(to path: VaultPath) -> [VaultPath] {
         if let cached = backlinksByPath[path] { return cached }
+        outsideReads.insert(.otherFiles)
         let sources = provider.backlinks(to: path)
         backlinksByPath[path] = sources
         return sources
@@ -836,6 +860,7 @@ public final class BaseEvaluator {
         switch name {
         case "now":
             try requireCount(0...0)
+            outsideReads.insert(.clock)
             return .date(BaseDate(date: environment.now, hasTime: true))
         case "today":
             try requireCount(0...0)
@@ -940,6 +965,7 @@ public final class BaseEvaluator {
             }
         case "random":
             try requireCount(0...0)
+            outsideReads.insert(.clock)
             return .number(Double.random(in: 0..<1))
         default:
             throw BaseExpressionError.evaluation("There is no function named “\(name)”.")
@@ -1329,6 +1355,7 @@ public final class BaseEvaluator {
             return .string(BaseDateFormatting.format(date.date, pattern: pattern, calendar: environment.calendar))
         case "time": return .string(BaseDateFormatting.format(date.date, pattern: "HH:mm:ss", calendar: environment.calendar))
         case "relative":
+            outsideReads.insert(.clock)
             let relativeText = BaseDateFormatting.relativeText(from: date.date, to: environment.now)
             return .date(BaseDate(date: date.date, hasTime: date.hasTime, relativeText: relativeText))
         case "isEmpty": return .boolean(false)

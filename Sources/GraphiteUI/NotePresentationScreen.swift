@@ -303,7 +303,7 @@ private struct PresenterButtons: View {
 
 #if os(iOS)
 /// The Pencil's tool on a slide, the laser or fading ink, and the ink's colour; a choice is kept on the device for
-/// the next presentation.
+/// the next presentation. Keeping the ink in the note is asked for in each talk, also after the ink was written.
 private struct PresentationPencilMenu: View {
     let presentation: NotePresentation
     @AppStorage(PresentationPencilTool.preferenceKey) private var storedTool = PresentationPencilTool.laser
@@ -327,6 +327,13 @@ private struct PresentationPencilMenu: View {
                     }
                 }
                 Button("Other Color…", systemImage: "paintpalette") { pickOtherInkColor(startingHex: marks.inkColor.hex) }
+            }
+            if marks.tool == .fadingInk || !presentation.ink.isEmpty {
+                Toggle(isOn: Binding(get: { presentation.keepsInk }, set: { keepsInk in presentation.keepsInk = keepsInk })) {
+                    Text("Keep Ink in Note")
+                    Text("Saved under each slide at the end")
+                    Image(systemName: "square.and.arrow.down")
+                }
             }
         } label: {
             Label { Text("Apple Pencil: \(marks.tool.title)") } icon: { marks.tool.image }

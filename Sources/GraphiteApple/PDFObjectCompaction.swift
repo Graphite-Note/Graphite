@@ -1,3 +1,14 @@
+/**
+ * File: PDFObjectCompaction.swift
+ * -------------------------------
+ * Layer: Apple
+ * Description: Rewrites a PDF as PDFKit wrote it without the objects nothing refers to, and with its pictures as the JPEG they are.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 23/12/2026
+ */
+
 import Foundation
 import ImageIO
 
@@ -91,11 +102,11 @@ public enum PDFObjectCompaction {
 
 // MARK: Writing
 
-private protocol CompactionSink {
+protocol CompactionSink {
     mutating func write(_ bytes: Data) throws
 }
 
-private struct DataSink: CompactionSink {
+struct DataSink: CompactionSink {
     var data = Data()
     mutating func write(_ bytes: Data) { data.append(bytes) }
 }
@@ -121,7 +132,7 @@ private struct FileSink: CompactionSink {
 }
 
 /// What the compacted file holds, found without writing anything.
-private struct CompactionPlan {
+struct CompactionPlan {
     struct KeptObject {
         let number: Int
         let generation: Int
@@ -207,7 +218,7 @@ private struct CompactionPlan {
 
 /// Reads the cross-reference table, the trailer and each object's references, and decides
 /// what the compacted file holds.
-private struct CompactionPlanner {
+struct CompactionPlanner {
     private struct SourceObject {
         let generation: Int
         let range: Range<Int>
@@ -249,7 +260,18 @@ private struct CompactionPlanner {
     let bytes: UnsafeRawBufferPointer
     let pageOrigins: PDFPageOrigins?
 
-    func plan() -> CompactionPlan? {
+    /// What a file with one uncompressed cross-reference table says of its objects.
+    struct SingleSectionStructure {
+        let entries: [Int: CrossReferenceEntry]
+        let crossReferenceOffset: Int
+        let crossReferenceSize: Int
+        let trailer: PDFSyntaxDictionary
+        let trailerRange: Range<Int>
+        let trailerSizeRange: Range<Int>
+    }
+
+    /// The table and the trailer; nil for a file of another form.
+    func singleSectionStructure() -> SingleSectionStructure? {
         var scanner = PDFSyntaxScanner(bytes: bytes)
         guard let crossReferenceOffset = findCrossReferenceOffset(), crossReferenceOffset < bytes.count else { return nil }
         scanner.position = crossReferenceOffset
@@ -263,7 +285,15 @@ private struct CompactionPlanner {
               case .integer(let crossReferenceSize)? = trailer.entries["Size"], let trailerSizeRange = trailer.sourceRanges["Size"],
               crossReferenceSize > 0, crossReferenceSize <= Self.maximumObjectCount,
               entries.keys.allSatisfy({ number in number < crossReferenceSize }) else { return nil }
+        return SingleSectionStructure(entries: entries, crossReferenceOffset: crossReferenceOffset, crossReferenceSize: crossReferenceSize,
+                                      trailer: trailer, trailerRange: trailerRange, trailerSizeRange: trailerSizeRange)
+    }
 
+    func plan() -> CompactionPlan? {
+        guard let structure = singleSectionStructure() else { return nil }
+        let entries = structure.entries, crossReferenceOffset = structure.crossReferenceOffset, crossReferenceSize = structure.crossReferenceSize
+        let trailer = structure.trailer
+        var scanner = PDFSyntaxScanner(bytes: bytes)
         let inUseEntries = entries.filter { _, entry in entry.inUse && entry.offset < crossReferenceOffset }
         guard inUseEntries.count == entries.filter({ _, entry in entry.inUse }).count else { return nil }
         let orderedNumbers = inUseEntries.keys.sorted { leftNumber, rightNumber in inUseEntries[leftNumber]!.offset < inUseEntries[rightNumber]!.offset }
@@ -329,7 +359,7 @@ private struct CompactionPlanner {
         let removedByteCount = removedNumbers.reduce(0) { total, number in total + (objects[number]?.range.count ?? 0) }
         let headerEnd = inUseEntries[firstNumber]!.offset
         return CompactionPlan(headerRange: 0..<headerEnd, keptObjects: keptObjects + addedObjects, crossReferenceSize: crossReferenceSize + addedObjects.count,
-                              freeGenerations: freeGenerations, trailerDictionaryRange: trailerRange, trailerSizeRange: trailerSizeRange,
+                              freeGenerations: freeGenerations, trailerDictionaryRange: structure.trailerRange, trailerSizeRange: structure.trailerSizeRange,
                               report: .init(removedObjectCount: removedNumbers.count, removedByteCount: removedByteCount,
                                             picturesStoredAsJPEG: pictureImages.count, pictureMarkupCopiesRemoved: picturesWithoutMarkupCopy.count,
                                             textBoxRichTextsNamed: textBoxes.richTextsNamed, streamLengthsRepaired: repairedStreams.count,
@@ -337,7 +367,7 @@ private struct CompactionPlanner {
                                             colorProfileCopiesShared: profiles.keptCopyByDuplicate.count))
     }
 
-    private typealias CrossReferenceEntry = (offset: Int, generation: Int, inUse: Bool)
+    typealias CrossReferenceEntry = (offset: Int, generation: Int, inUse: Bool)
 
     /// What the cross-reference table says of each object number, read up to the word `trailer`; nil when it can't be read.
     private static func crossReferenceEntries(with scanner: inout PDFSyntaxScanner) -> [Int: CrossReferenceEntry]? {

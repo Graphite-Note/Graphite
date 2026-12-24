@@ -7,8 +7,8 @@
  *              bookmarks, recordings and typed text as text boxes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -115,7 +115,9 @@ final class NotebookImportEndToEndTests: XCTestCase {
         XCTAssertEqual(lecture.pageCount, 3, "Its fourth page has no paper and is left out, as the report says.")
         let firstPage = try XCTUnwrap(lecture.page(at: 0))
         XCTAssertEqual(firstPage.bounds(for: .cropBox).size, CGSize(width: 600, height: 900))
-        XCTAssertEqual(firstPage.annotations.map(\.type), ["Stamp", "Ink", "Ink"], "The picture under the ink.")
+        XCTAssertEqual(firstPage.annotations.map(\.type), ["Link", "Stamp", "Ink", "Ink"], "The recording's times, and the picture under the ink.")
+        XCTAssertNotNil(firstPage.annotations.first?.value(forAnnotationKey: PDFPageManager.inkRecordingKey), "The link is no link of the page's.")
+        XCTAssertEqual(firstPage.annotations.first?.shouldDisplay, false)
         XCTAssertEqual(PDFPageManager.pictures(on: firstPage).count, 1, "The picture is a Graphite picture, movable and croppable.")
         let ink = try pencilKitDrawing(on: firstPage, context: "lecture page 1")
         XCTAssertEqual(ink.drawing.strokes.count, ink.inkAnnotationCount, "One PencilKit stroke per PDF ink annotation.")
@@ -145,7 +147,7 @@ final class NotebookImportEndToEndTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Courses/Synthetic note - Lecture.m4a").path))
     }
 
-    /// Goodnotes' text boxes, a turned one, a sticky note and an older RTF box, each a Graphite text box over the ink, with
+    /// Goodnotes' text boxes, a turned one, a sticky note and an older RTF box, each a Graphite text box under the ink, with
     /// its font, size, colour, place, angle and link.
     private func assertGoodnotesTextBoxes(in vault: URL, summary: NotebookImportSummary) throws {
         let notebook = try document("Courses/Synthetic text boxes.pdf", in: vault)
@@ -153,8 +155,8 @@ final class NotebookImportEndToEndTests: XCTestCase {
         let page = try XCTUnwrap(notebook.page(at: 0))
         let pageHeight = Double(page.bounds(for: .cropBox).height)
         XCTAssertEqual(pageHeight, 588.45, accuracy: Self.accuracy)
-        XCTAssertEqual(page.annotations.map(\.type).filter { type in type != "Link" }, ["Ink", "FreeText", "FreeText", "FreeText", "FreeText"],
-                       "The text over the ink.")
+        XCTAssertEqual(page.annotations.map(\.type).filter { type in type != "Link" }, ["FreeText", "FreeText", "FreeText", "FreeText", "Ink"],
+                       "Text that no ink touches lies under the ink, where writing added later belongs.")
         XCTAssertEqual(try pencilKitDrawing(on: page, context: "text boxes page").drawing.strokes.count, 1)
         let boxes = PDFPageManager.textBoxes(on: page)
         XCTAssertEqual(boxes.map(\.plainText), ["Graphite one", "Red two", "Sticky one", "Older box"])

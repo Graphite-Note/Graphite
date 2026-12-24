@@ -6,12 +6,22 @@
  *              come to rest in front of the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 23/12/2026
  */
 
 import GraphiteCore
 import SwiftUI
+
+/// One request to bring a file's row on screen, equal to no other: the same file asked for again is a new request.
+/// Until 2026-12-23 the second one was told from the first by a nil between the two. When both came in one update of the view,
+/// it saw the same file as before and the list stayed put (HUNT-1228).
+struct FileToReveal: Equatable {
+    let path: VaultPath
+    private let id = UUID()
+
+    init(path: VaultPath) { self.path = path }
+}
 
 /// Brings a file's row on screen: after "Reveal in Sidebar", and on a phone as the list comes back from a note. The folders
 /// above a file without a row are listed first (`WorkspaceModel.listFoldersInFileTree`), then the row is scrolled to once.
@@ -35,13 +45,13 @@ struct FileListReveal: ViewModifier {
     /// On a phone the list slides back to the front with no bars over it yet: the file is kept until the slide has ended and
     /// scrolled to again there, so the row does not come out under a bar.
     let slidesToFront: Bool
-    @Binding var fileToReveal: VaultPath?
+    @Binding var fileToReveal: FileToReveal?
     /// Whether the list rests in front, no slide on its way: a file asked for then is scrolled to and done.
     @State private var isListAtRest = false
 
     /// A file asked for while a phone's list is behind the note is looked for once the list comes forward.
     private struct Request: Equatable {
-        let path: VaultPath?
+        let file: FileToReveal?
         let isListShown: Bool
     }
 
@@ -53,10 +63,10 @@ struct FileListReveal: ViewModifier {
         let listArrivalCount: Int
     }
 
-    private var request: Request { Request(path: fileToReveal, isListShown: isListShown) }
+    private var request: Request { Request(file: fileToReveal, isListShown: isListShown) }
 
     private var drawnPlace: DrawnPlace {
-        DrawnPlace(request: request, hasRow: fileToReveal.map(contents.isShown) ?? false, listArrivalCount: contents.listArrivalCount)
+        DrawnPlace(request: request, hasRow: fileToReveal.map { file in contents.isShown(file.path) } ?? false, listArrivalCount: contents.listArrivalCount)
     }
 
     func body(content: Content) -> some View {
@@ -65,8 +75,8 @@ struct FileListReveal: ViewModifier {
         #else
         content
             .task(id: request) {
-                guard let path = fileToReveal, isListShown else { return }
-                if await !bringsRow(of: path), !Task.isCancelled { fileToReveal = nil }
+                guard let file = fileToReveal, isListShown else { return }
+                if await !bringsRow(of: file.path), !Task.isCancelled { fileToReveal = nil }
             }
             .onAppear { isListAtRest = isListShown }
             .onChange(of: drawnPlace) { previousPlace, place in
@@ -75,18 +85,18 @@ struct FileListReveal: ViewModifier {
                 } else if !place.request.isListShown {
                     isListAtRest = false
                 }
-                if let path = place.request.path, place.request.isListShown, place.hasRow { scrollToDrawnRow(of: path) }
+                if let file = place.request.file, place.request.isListShown, place.hasRow { scrollToDrawnRow(of: file) }
             }
         #endif
     }
 
     /// Scrolls on the next turn of the main queue: the row is drawn, and by then the list has laid its new rows out, so the
     /// row comes to the middle rather than to where the rows' estimated heights would have put it.
-    private func scrollToDrawnRow(of path: VaultPath) {
+    private func scrollToDrawnRow(of file: FileToReveal) {
         DispatchQueue.main.async {
-            // Another file was asked for meanwhile, or Home took the list to its top.
-            guard fileToReveal == path else { return }
-            scrollProxy.scrollTo(path.rawValue, anchor: scrollsOnlyOffScreenRow ? nil : .center)
+            // A file was asked for meanwhile, or Home took the list to its top.
+            guard fileToReveal == file else { return }
+            scrollProxy.scrollTo(file.path.rawValue, anchor: scrollsOnlyOffScreenRow ? nil : .center)
             if !slidesToFront || isListAtRest { fileToReveal = nil }
         }
     }

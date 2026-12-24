@@ -33,8 +33,8 @@ struct NotePresentationSource {
 }
 
 /// One note presented as slides (Docs/Present-a-note-todo.md). It reads the note's text once, when it starts,
-/// and writes nothing. Its slides are built in order, the first at once, by the task it owns; `end()` cancels
-/// that task and releases the slides.
+/// and writes nothing: ink the person asks to keep is handed over when it ends (`keptInk`). Its slides are built in
+/// order, the first at once, by the task it owns; `end()` cancels that task and releases the slides.
 @MainActor @Observable
 final class NotePresentation: Identifiable {
     /// The fixed shape every slide is laid out at, scaled to each screen, so the device and an external display
@@ -68,6 +68,12 @@ final class NotePresentation: Identifiable {
     /// The Pencil's marks on the slide, shown on every screen that shows it, cleared when the slide changes.
     let marks: PresentationMarks
     #endif
+    /// The ink written on the slides so far, held until the presentation ends.
+    private(set) var ink = PresentationInk()
+    /// Whether the ink is kept in the note when the presentation ends; off for each talk until the person asks.
+    var keepsInk = false
+    /// The note presented and its slides, for the place of the ink kept.
+    @ObservationIgnored private var presentedNote: (path: VaultPath, text: String, slides: [NoteSlide])?
 
     init(title: String, root: URL, slideCount: Int, clock: any ApplicationClock, pencil: PresentationPencilChoices) {
         self.title = title
@@ -85,6 +91,7 @@ final class NotePresentation: Identifiable {
     static func started(from source: NotePresentationSource, clock: any ApplicationClock, pencil: PresentationPencilChoices) -> NotePresentation {
         let slides = NoteSlides.slides(in: source.text)
         let presentation = NotePresentation(title: source.path.stem, root: source.vault.root, slideCount: slides.count, clock: clock, pencil: pencil)
+        presentation.presentedNote = (source.path, source.text, slides)
         presentation.startBuilding(slides, of: source)
         return presentation
     }
@@ -128,6 +135,36 @@ final class NotePresentation: Identifiable {
         #endif
     }
 
+    #if canImport(UIKit)
+    /// Draws a mark of the Pencil on every screen, and holds the ink of it. `slideWidth` is the slide's in the mark's points.
+    func draw(_ mark: PresentationMark, slideWidth: CGFloat) {
+        marks.draw(mark)
+        guard !hasEnded, marks.tool == .fadingInk else { return }
+        // A slide taller than its canvas is shown in parts: its ink is held at its place on the whole slide.
+        let partTop = recordedParts?.slideIndex == position.index ? recordedParts?.parts.offset(ofPart: shownPart) ?? 0 : 0
+        switch mark {
+        case .begin(let point, let width):
+            ink.beginStroke(at: CGPoint(x: point.x, y: point.y + partTop), width: width, color: marks.inkColor, onSlideAt: position.index,
+                            slideWidth: slideWidth)
+        case .extend(let point, let width):
+            ink.extendStroke(to: CGPoint(x: point.x, y: point.y + partTop), width: width)
+        case .end:
+            ink.endStroke()
+        case .dot:
+            break
+        }
+    }
+    #endif
+
+    /// The ink to keep in the note, read before `end()`; nil when the person did not ask or wrote none.
+    var keptInk: KeptPresentationInk? {
+        guard keepsInk, !ink.isEmpty, let presentedNote else { return nil }
+        let slides = presentedNote.slides.enumerated().compactMap { slideIndex, slide in
+            ink.inkBySlide[slideIndex].map { slideInk in KeptPresentationInk.Slide(number: slideIndex + 1, noteRange: slide.noteRange, ink: slideInk) }
+        }
+        return KeptPresentationInk(notePath: presentedNote.path, noteText: presentedNote.text, slides: slides)
+    }
+
     /// Records how the slide at `slideIndex` fits its canvas, as a screen showing the slide laid it out.
     func record(_ parts: SlideParts, ofSlideAt slideIndex: Int) {
         guard slideIndex == position.index, recordedParts?.slideIndex != slideIndex || recordedParts?.parts != parts else { return }
@@ -150,6 +187,7 @@ final class NotePresentation: Identifiable {
         position = SlidePosition(slideCount: 0)
         requestedPart = 0
         recordedParts = nil
+        ink = PresentationInk()
         #if canImport(UIKit)
         marks.clear()
         #endif

@@ -284,7 +284,7 @@ struct PencilToolRow: View {
                 .opacity(toolbox.erasesWholeStrokes ? 0.55 : 1)
                 .accessibilityHint(toolbox.erasesWholeStrokes ? "Erases pixels at this width" : "")
             }
-        case .lasso, .laser, .text, .textHighlighter:
+        case .lasso, .laser, .text, .textHighlighter, .tape:
             EmptyView()
         }
     }

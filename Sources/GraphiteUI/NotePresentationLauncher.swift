@@ -7,8 +7,8 @@
  *              ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -69,7 +69,8 @@ extension ReadingConfiguration {
 }
 
 /// Starts and shows a window's presentation. The note in front is presented as it is now, edits not yet saved
-/// included, and so is another open note; any other is read from its file. Nothing is written into the vault.
+/// included, and so is another open note; any other is read from its file. Nothing is written into the vault, unless the
+/// person asked for the ink of the talk (`keepInk`).
 struct NotePresentationLauncher: ViewModifier {
     /// The Slides core plugin's switch: off, the menus offer no Start Presentation.
     let isEnabled: Bool
@@ -84,9 +85,16 @@ struct NotePresentationLauncher: ViewModifier {
     let deviceDefaults: UserDefaults
     /// The clock the presentation's time and the marks' fading are counted on.
     let clock: any ApplicationClock
+    /// Keeps the ink of a talk in its note, when the person asked for it, and returns what could not be saved; nil where no
+    /// Pencil writes on slides.
+    var keepInk: (@MainActor (KeptPresentationInk) async -> UnkeptPresentationInk?)?
     /// The presentation on screen; nil while none is.
     @State private var presentation: NotePresentation?
     @State private var failureMessage: String?
+    /// The ink of the talk that ended last, when it could not be saved.
+    @State private var unkeptInk: UnkeptPresentationInk?
+    /// The presentation still covers the window, where an alert would not come up.
+    @State private var isCovered = false
     #if canImport(UIKit)
     @State private var externalDisplays: PresentationExternalDisplays?
     #else
@@ -99,8 +107,9 @@ struct NotePresentationLauncher: ViewModifier {
             .environment(\.notePresentation, action)
             .focusedSceneValue(\.notePresentation, action)
             #if canImport(UIKit)
-            .fullScreenCover(item: $presentation, onDismiss: stopExternalDisplays) { presentation in
+            .fullScreenCover(item: $presentation, onDismiss: windowUncovered) { presentation in
                 NotePresentationScreen(presentation: presentation, end: endPresentation)
+                    .tint(appearance.accent)
                     // The Pencil's choices are kept where the presentation read them from.
                     .defaultAppStorage(deviceDefaults)
             }
@@ -111,6 +120,18 @@ struct NotePresentationLauncher: ViewModifier {
             } message: {
                 Text(failureMessage ?? "")
             }
+            .alert("The ink of the talk could not be saved", isPresented: Binding(get: { unkeptInk != nil && !isCovered }, set: { _ in }),
+                   presenting: unkeptInk) { unkept in
+                Button("Try Again") { keep(unkept.ink) }
+                Button("Discard Ink", role: .destructive) { unkeptInk = nil }
+            } message: { unkept in
+                Text(unkept.message)
+            }
+    }
+
+    private func keep(_ ink: KeptPresentationInk) {
+        unkeptInk = nil
+        Task { unkeptInk = await keepInk?(ink) }
     }
 
     private func start(_ path: VaultPath?) async {
@@ -132,6 +153,7 @@ struct NotePresentationLauncher: ViewModifier {
     private func show(_ started: NotePresentation) {
         presentation = started
         #if canImport(UIKit)
+        isCovered = true
         let displays = PresentationExternalDisplays(presentation: started, appearance: appearance)
         displays.start(in: UIApplication.shared)
         externalDisplays = displays
@@ -142,8 +164,10 @@ struct NotePresentationLauncher: ViewModifier {
         #endif
     }
 
-    /// Ends the presentation shown, from its keys or its End button: the note is as it was.
+    /// Ends the presentation shown, from its keys or its End button: the note is as it was, with the ink the person asked
+    /// for under its slides.
     private func endPresentation() {
+        if let keptInk = presentation?.keptInk { keep(keptInk) }
         presentation?.end()
         presentation = nil
         #if canImport(UIKit)
@@ -155,6 +179,11 @@ struct NotePresentationLauncher: ViewModifier {
     }
 
     #if canImport(UIKit)
+    private func windowUncovered() {
+        isCovered = false
+        stopExternalDisplays()
+    }
+
     private func stopExternalDisplays() {
         externalDisplays?.stop()
         externalDisplays = nil

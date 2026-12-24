@@ -8,8 +8,8 @@
  *              vault, and a token Notion refuses ending in a message.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -73,14 +73,14 @@ struct NotionTestWorkspace: NotionTransport {
 }
 
 final class NotionAPIImportRunTests: XCTestCase {
-    private static func makeRun(vault: TemporaryVault) -> NotionImportRun {
-        NotionImportRun(store: VaultStore(root: vault.root), pause: NotionImportPause(), filesDidChange: { _ in },
+    private static func makeRun(vault: TemporaryVault) -> NoteAppImportRun {
+        NoteAppImportRun(store: VaultStore(root: vault.root), pause: NoteAppImportPause(), filesDidChange: { _ in },
                         importDate: Date(timeIntervalSince1970: 1_764_201_600), calendar: Calendar(identifier: .gregorian))
     }
 
-    private static func runAPI(_ run: NotionImportRun, _ workspace: NotionTestWorkspace, updating earlierImport: VaultPath? = nil) async -> NotionImportSummary {
-        let (_, continuation) = AsyncStream.makeStream(of: NotionImportProgress.self)
-        let client = NotionAPIClient(transport: workspace, clock: NotionContinuousClock())
+    private static func runAPI(_ run: NoteAppImportRun, _ workspace: NotionTestWorkspace, updating earlierImport: VaultPath? = nil) async -> NoteAppImportSummary {
+        let (_, continuation) = AsyncStream.makeStream(of: NoteAppImportProgress.self)
+        let client = NotionAPIClient(transport: workspace, clock: ImportContinuousClock())
         let summary = await run.runAPI(client: client, into: .root, updating: earlierImport, progress: continuation)
         continuation.finish()
         return summary
@@ -88,25 +88,25 @@ final class NotionAPIImportRunTests: XCTestCase {
 
     func testTheTokenGoesToNotionsAPIAloneAndNeverToAFilesAddress() throws {
         let api = NotionRequest(method: "GET", url: "https://api.notion.com/v1/blocks/abc/children", isNotionAPI: true)
-        XCTAssertEqual(NotionURLSessionTransport.urlRequest(for: api, token: "ntn_test")?.value(forHTTPHeaderField: "Authorization"), "Bearer ntn_test")
+        XCTAssertEqual(NotionURLSessionTransport(token: "ntn_test").sender.urlRequest(for: api)?.value(forHTTPHeaderField: "Authorization"), "Bearer ntn_test")
         let file = NotionRequest(method: "GET", url: "https://files.example.com/a.png", headers: [NotionHeader(name: "Range", value: "bytes=0-9")], isNotionAPI: false)
-        let fileRequest = try XCTUnwrap(NotionURLSessionTransport.urlRequest(for: file, token: "ntn_test"))
+        let fileRequest = try XCTUnwrap(NotionURLSessionTransport(token: "ntn_test").sender.urlRequest(for: file))
         XCTAssertNil(fileRequest.value(forHTTPHeaderField: "Authorization"))
         XCTAssertEqual(fileRequest.value(forHTTPHeaderField: "Range"), "bytes=0-9")
         // A request marked for the API but sent elsewhere, or carrying an authorization of its own, gets no token.
         let elsewhere = NotionRequest(method: "GET", url: "https://api.notion.com.example.com/v1/search", isNotionAPI: true)
-        XCTAssertNil(NotionURLSessionTransport.urlRequest(for: elsewhere, token: "ntn_test")?.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(NotionURLSessionTransport(token: "ntn_test").sender.urlRequest(for: elsewhere)?.value(forHTTPHeaderField: "Authorization"))
         let ownHeader = NotionRequest(method: "GET", url: "https://files.example.com/a.png", headers: [NotionHeader(name: "Authorization", value: "x")], isNotionAPI: false)
-        XCTAssertNil(NotionURLSessionTransport.urlRequest(for: ownHeader, token: "ntn_test")?.value(forHTTPHeaderField: "Authorization"))
-        XCTAssertNil(NotionURLSessionTransport.urlRequest(for: NotionRequest(method: "GET", url: "http://api.notion.com/v1/search", isNotionAPI: true), token: "t"))
+        XCTAssertNil(NotionURLSessionTransport(token: "ntn_test").sender.urlRequest(for: ownHeader)?.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(NotionURLSessionTransport(token: "t").sender.urlRequest(for: NotionRequest(method: "GET", url: "http://api.notion.com/v1/search", isNotionAPI: true)))
         // A redirect to another server loses the token.
         var redirected = URLRequest(url: try XCTUnwrap(URL(string: "https://elsewhere.example.com/file")))
         redirected.setValue("Bearer ntn_test", forHTTPHeaderField: "Authorization")
-        XCTAssertNil(NotionRedirectGuard.redirected(redirected).value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(TokenRedirectGuard(apiHost: "api.notion.com").redirected(redirected).value(forHTTPHeaderField: "Authorization"))
     }
 
     func testTheTokenIsKeptInTheKeychainTrimmedAndForgotten() throws {
-        let store = NotionTokenStore(account: "test \(UUID().uuidString)")
+        let store = NoteAppTokenStore.notion(account: "test \(UUID().uuidString)")
         defer { try? store.forgetToken() }
         XCTAssertNil(store.token())
         try store.setToken("  ntn_made_up_token\n")
@@ -122,18 +122,18 @@ final class NotionAPIImportRunTests: XCTestCase {
     func testATokenTheKeychainDoesNotKeepIsSaidFirstAndTheNextPressImportsWithIt() {
         struct KeychainRefusal: Error {}
         let refuse: (String) throws -> Void = { _ in throw KeychainRefusal() }
-        var keeping = NotionTokenKeeping()
+        var keeping = NoteAppTokenKeeping()
         XCTAssertNil(keeping.tokenToStart(typedToken: " ntn_made_up\n", storedToken: { nil }, keep: refuse), "the sheet stays open with the message")
         XCTAssertEqual(keeping.refusedToken, "ntn_made_up")
         XCTAssertTrue(keeping.startsWithoutKeeping("ntn_made_up"))
         XCTAssertFalse(keeping.startsWithoutKeeping("ntn_other"), "another token is a first press again")
         XCTAssertEqual(keeping.tokenToStart(typedToken: "ntn_made_up", storedToken: { nil }, keep: refuse), "ntn_made_up")
         XCTAssertNil(keeping.tokenToStart(typedToken: "ntn_other", storedToken: { nil }, keep: refuse))
-        XCTAssertEqual(NotionImportWording.startTitle(updatesEarlierImport: false, startsWithoutKeepingToken: true), "Import from Notion Anyway")
+        XCTAssertEqual(NoteAppImportWording.startTitle(from: .notionAPI, startsWithoutKeepingToken: true), "Import from Notion Anyway")
     }
 
     func testATokenTheKeychainKeepsOrHoldsStartsTheImportAtOnce() {
-        var keeping = NotionTokenKeeping()
+        var keeping = NoteAppTokenKeeping()
         var keptTokens: [String] = []
         XCTAssertEqual(keeping.tokenToStart(typedToken: "ntn_made_up ", storedToken: { nil }, keep: { token in keptTokens.append(token) }), "ntn_made_up")
         XCTAssertEqual(keptTokens, ["ntn_made_up"])
@@ -152,7 +152,7 @@ final class NotionAPIImportRunTests: XCTestCase {
         XCTAssertEqual(first.noteCount, 2)
         XCTAssertTrue(try vault.readText(at: "Notion 1/Course.md").contains("Welcome to the course."))
         XCTAssertTrue(vault.fileExists(at: "Notion 1/Course/Lecture.md"))
-        XCTAssertEqual(NotionImportRun.earlierImports(in: .root, root: vault.root).map(\.rawValue), ["Notion 1"])
+        XCTAssertEqual(NoteAppImportRun.earlierImports(in: .root, root: vault.root).map(\.rawValue), ["Notion 1"])
 
         // Edited in Notion and in the vault, then imported again over the earlier import.
         workspace.courseText = "Welcome to the course, now with a syllabus."
@@ -166,23 +166,23 @@ final class NotionAPIImportRunTests: XCTestCase {
         XCTAssertEqual(try vault.readText(at: "Notion 1/Course/Lecture.md"), edited)
         XCTAssertFalse(vault.fileExists(at: "Notion 2"), "an update makes no new folder")
         XCTAssertEqual(try vault.readText(at: "Notion/Kept.md"), "already here")
-        XCTAssertTrue(NotionImportWording.details(of: update).contains("Notes that changed in the vault since the earlier import were kept, as the report lists."))
+        XCTAssertTrue(NoteAppImportWording.details(of: update).contains("Notes that changed in the vault since the earlier import were kept, as the report lists."))
     }
 
     /// Notion that answers only once the import is stopped, as `URLSession` ends a cancelled request.
     private struct SilentNotion: NotionTransport {
         func send(_ request: NotionRequest) async throws -> NotionResponse {
             while !Task.isCancelled { await Task.yield() }
-            throw NotionURLSessionTransport.failure(of: URLError(.cancelled))
+            throw TokenRequestSender.failure(of: URLError(.cancelled))
         }
     }
 
     func testStoppingWhileThePagesAreLookedForIsNoFailure() async throws {
         let vault = try TemporaryVault.make(prefix: "NotionAPIStopped", for: self)
         let run = Self.makeRun(vault: vault)
-        let (_, continuation) = AsyncStream.makeStream(of: NotionImportProgress.self)
+        let (_, continuation) = AsyncStream.makeStream(of: NoteAppImportProgress.self)
         let importTask = Task.detached {
-            await run.runAPI(client: NotionAPIClient(transport: SilentNotion(), clock: NotionContinuousClock()), into: .root, updating: nil,
+            await run.runAPI(client: NotionAPIClient(transport: SilentNotion(), clock: ImportContinuousClock()), into: .root, updating: nil,
                              progress: continuation)
         }
         importTask.cancel()
@@ -191,7 +191,7 @@ final class NotionAPIImportRunTests: XCTestCase {
         XCTAssertNil(summary.failureMessage)
         XCTAssertTrue(summary.wasCancelled)
         XCTAssertNil(summary.folder)
-        XCTAssertEqual(NotionImportWording.title(of: summary), "Notion Import Stopped")
+        XCTAssertEqual(NoteAppImportWording.title(of: summary), "Import Stopped")
         XCTAssertFalse(vault.fileExists(at: "Notion"))
     }
 
@@ -200,13 +200,13 @@ final class NotionAPIImportRunTests: XCTestCase {
         // As URLSession makes the error, with its sentence for people in it.
         let offline = URLError(.notConnectedToInternet, userInfo: [NSURLErrorFailingURLErrorKey: address,
                                                                   NSLocalizedDescriptionKey: "The Internet connection appears to be offline."])
-        let failure = NotionURLSessionTransport.failure(of: offline)
+        let failure = TokenRequestSender.failure(of: offline)
         XCTAssertEqual(String(describing: failure), "The Internet connection appears to be offline")
-        XCTAssertTrue(failure is NotionConnectionFailure)
+        XCTAssertTrue(failure is ImportConnectionFailure)
         // A connection cut while a file is read ends in a socket's error, which names the address too.
         let cutConnection = NSError(domain: NSPOSIXErrorDomain, code: Int(ECONNRESET), userInfo: [NSURLErrorFailingURLErrorKey: address])
-        XCTAssertFalse(String(describing: NotionURLSessionTransport.failure(of: cutConnection)).contains("signature"))
-        XCTAssertTrue(NotionURLSessionTransport.failure(of: URLError(.cancelled)) is NotionConnectionFailure, "nobody stopped the import")
+        XCTAssertFalse(String(describing: TokenRequestSender.failure(of: cutConnection)).contains("signature"))
+        XCTAssertTrue(TokenRequestSender.failure(of: URLError(.cancelled)) is ImportConnectionFailure, "nobody stopped the import")
     }
 
     func testAFileNotionDoesNotGiveIsReportedWithoutTheSignatureOfItsAddress() async throws {

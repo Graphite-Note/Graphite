@@ -2,20 +2,20 @@
  * File: NotionImporterPluginOffer.swift
  * -------------------------------------
  * Layer: UI
- * Description: Import from Notion's offer of the same importer as a community plugin: its release named with its size
+ * Description: Import from Another App's offer of the same importer as a community plugin: its release named with its size
  *              and source, and installed into the vault's plugins only on the person's yes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
-/// Import from Notion's offer of the Notion Importer plugin (`graphite-notion-importer`, Graphite's own plugin, which
+/// Import from Another App's offer of the Notion Importer plugin (`graphite-notion-importer`, Graphite's own plugin, which
 /// Browse lists too). Nothing is downloaded before the person says yes to a question naming the plugin, its version,
-/// its size and where it comes from, and the release named is the one installed. Import from Notion stays either way:
+/// its size and where it comes from, and the release named is the one installed. Import from Another App stays either way:
 /// it needs no WebAssembly, which Lockdown Mode turns off.
 @MainActor @Observable
 final class NotionImporterPluginOffer {
@@ -68,13 +68,13 @@ final class NotionImporterPluginOffer {
             let release = try await installer.release(repository: Self.repository, expectedIdentifier: Self.identifier)
             let installed = await installedVersion()
             if installed == release.version {
-                state = .finished(NotionImportWording.pluginIsInstalled(name: release.currentManifest.name, version: release.version))
+                state = .finished(NoteAppImportWording.pluginIsInstalled(name: release.currentManifest.name, version: release.version))
                 return
             }
             let byteCount = await installer.downloadSize(of: release)
             state = .asking(Question(release: release, byteCount: byteCount, installedVersion: installed))
         } catch {
-            state = .finished(NotionImportWording.pluginReleaseUnreadable(because: error))
+            state = .finished(NoteAppImportWording.pluginReleaseUnreadable(because: error))
         }
     }
 
@@ -95,13 +95,13 @@ final class NotionImporterPluginOffer {
                 let installation = try await installer.install(question.release)
                 self.state = .finished(await pluginsDidChange(installation))
             } catch {
-                self.state = .finished(NotionImportWording.pluginNotInstalled(because: error))
+                self.state = .finished(NoteAppImportWording.pluginNotInstalled(because: error))
             }
         }
     }
 }
 
-/// The offer in Import from Notion's sheet: its button, what it is doing, or what came of it, and the question before
+/// The offer in Import from Another App's sheet: its button, what it is doing, or what came of it, and the question before
 /// the download.
 struct NotionImporterPluginOfferSection: View {
     let offer: NotionImporterPluginOffer
@@ -124,14 +124,14 @@ struct NotionImporterPluginOfferSection: View {
         } header: {
             Text("As a Plugin")
         } footer: {
-            Text(NotionImportWording.pluginOffer).explanatoryFooterText()
+            Text(NoteAppImportWording.pluginOffer).explanatoryFooterText()
         }
-        .alert(question.map(NotionImportWording.pluginQuestionTitle) ?? "", isPresented: Binding(get: { question != nil }, set: { _ in }),
+        .alert(question.map(NoteAppImportWording.pluginQuestionTitle) ?? "", isPresented: Binding(get: { question != nil }, set: { _ in }),
                presenting: question) { _ in
             Button("Download") { offer.install() }
             Button("Cancel", role: .cancel) { offer.decline() }
         } message: { question in
-            Text(NotionImportWording.pluginQuestion(question))
+            Text(NoteAppImportWording.pluginQuestion(question))
         }
     }
 

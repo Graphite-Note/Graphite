@@ -203,7 +203,7 @@ final class PDFOtherAppsInkCombiningTests: XCTestCase {
     private func checkThePageDrawsAsPDFKitDraws(_ page: PDFPage, of location: URL) async throws {
         let cropBox = page.bounds(for: .cropBox)
         let width = 900, height = Int((900 * cropBox.height / cropBox.width).rounded())
-        let renderer = PDFPageInkRenderer(clock: LiveApplicationClock())
+        let renderer = PDFPageInkRenderer(clock: LiveApplicationClock(), turns: nil)
         for combinedGroup in page.annotations.compactMap(\.combinedInkGroup) {
             let picture = await PDFPageInkRenderer.picture(of: combinedGroup, on: page, pixelSize: CGSize(width: width, height: height), with: renderer)
             combinedGroup.show(try XCTUnwrap(picture))

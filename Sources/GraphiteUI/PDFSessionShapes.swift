@@ -2,19 +2,19 @@
  * File: PDFSessionShapes.swift
  * ----------------------------
  * Layer: UI
- * Description: Rectangles, ovals, lines and arrows on PDF pages: found under a point, added, changed and deleted,
+ * Description: Rectangles, ovals, lines, arrows, polygons and polylines on PDF pages: found under a point, added, changed and deleted,
  *              each change an ordinary edit that saving replays and one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
 import PDFKit
 import GraphiteApple
 
-/// Shapes on PDF pages, Graphite's and other applications' `/Square`, `/Circle` and `/Line`.
+/// Shapes on PDF pages, Graphite's and other applications' `/Square`, `/Circle`, `/Line`, `/Polygon` and `/PolyLine`.
 extension PDFSession {
     /// The topmost shape's annotation at a point of the page, in the page's coordinates.
     func shapeAnnotation(at pagePoint: CGPoint, on page: PDFPage, tolerance: CGFloat) -> PDFAnnotation? {
@@ -28,9 +28,10 @@ extension PDFSession {
         page.annotations.first { annotation in PDFShape.isShape(annotation) && annotation.persistentName == name }
     }
 
-    /// Draws a shape on the page, as one step named after its kind ("Add Rectangle").
+    /// Draws a shape on the page, as one step named after its kind ("Add Rectangle"), or "Add Tape" for a strip of tape.
     func addShape(_ shape: PDFShape, on page: PDFPage) throws {
-        try transitionShape(from: nil, to: shape, on: historyPage(for: page), firstReference: nil, actionName: "Add \(shape.kind.title)")
+        try transitionShape(from: nil, to: shape, on: historyPage(for: page), firstReference: nil,
+                            actionName: "Add \(shape.isTape ? "Tape" : shape.kind.title)")
     }
 
     /// Puts `next` in the place of a shape on the page, or deletes it when `next` is nil, as

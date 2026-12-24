@@ -6,11 +6,12 @@
  *              in words for the person.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
+import GraphiteCore
 
 /// Why the open vault cannot be left yet.
 enum VaultSwitchRefusal: LocalizedError, Equatable {
@@ -18,8 +19,10 @@ enum VaultSwitchRefusal: LocalizedError, Equatable {
     case drawingIsOpen
     /// Notebooks are being imported into the open vault.
     case notebookImportIsRunning
-    /// Notion's export is being imported into the open vault.
-    case notionImportIsRunning
+    /// Another app's export is being imported into the open vault.
+    case noteAppImportIsRunning
+    /// The transcript of a recording is being written into the open vault.
+    case transcriptIsRunning
     /// Something is being edited in a sheet over Settings, which belongs to the open vault.
     case settingsSheetIsOpen
 
@@ -27,7 +30,8 @@ enum VaultSwitchRefusal: LocalizedError, Equatable {
         switch self {
         case .drawingIsOpen: "Insert or cancel the drawing before switching vaults."
         case .notebookImportIsRunning: "Wait for the notebook import to finish, or stop it, before switching vaults."
-        case .notionImportIsRunning: "Wait for the Notion import to finish, or stop it, before switching vaults."
+        case .noteAppImportIsRunning: "Wait for the import to finish, or stop it, before switching vaults."
+        case .transcriptIsRunning: "Wait for the transcript to finish, or cancel it, before switching vaults."
         case .settingsSheetIsOpen: "Finish or cancel what is open in Settings before switching vaults."
         }
     }
@@ -46,6 +50,17 @@ enum VaultRemovalRefusal: LocalizedError, Equatable {
 }
 
 extension WorkspaceModel {
+    /// Refuses while something runs that is saved through the open vault's store.
+    func refuseToLeaveDuringWork(isReopeningCurrentVault: Bool) throws {
+        guard !recording.state.isActive else { throw GraphiteError.unavailable("Finish the current recording before switching vaults.") }
+        guard notebookImport?.isImporting != true else { throw VaultSwitchRefusal.notebookImportIsRunning }
+        guard noteAppImport?.isImporting != true else { throw VaultSwitchRefusal.noteAppImportIsRunning }
+        guard !recordingTranscripts.isWorking else { throw VaultSwitchRefusal.transcriptIsRunning }
+        guard isReopeningCurrentVault || drawingEditorRequest == nil else { throw VaultSwitchRefusal.drawingIsOpen }
+        // The sheet would go with the vault its page belongs to, and what is typed in it too.
+        guard isReopeningCurrentVault || !hasSettingsSheet else { throw VaultSwitchRefusal.settingsSheetIsOpen }
+    }
+
     /// Says why a link's vault did not open. Settings' own alert waits until the sheet over Settings closes, so a refusal for
     /// that sheet is shown over it, and on the Mac, where Settings is a window beside this one, in this window.
     func showVaultSwitchProblem(_ problem: String?, after error: any Error) {

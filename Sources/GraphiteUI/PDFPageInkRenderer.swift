@@ -7,8 +7,8 @@
  *              ink groups show it.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 19/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -59,16 +59,16 @@ enum PDFPageInkDrawing: Sendable {
 
 /// Draws one PDF's pages' Graphite ink from a separate copy of its file, one page at a time, off the main thread. The
 /// copy is opened again every few pages, so the strokes it read are let go as a scroll goes on, and let go once no page
-/// has been drawn for `idleTimeBeforeLettingGo`: PDFKit keeps every annotation of a page it read, and a copy of a
-/// one-page PDF was never opened again, so a note of eight densely written PDFs kept 38.6 MB of strokes read only to be
-/// drawn once (Docs/Memory-and-speed-iPad-todo.md section 7).
+/// has been drawn for `idleTimeBeforeLettingGo`, or as soon as another PDF's ink is drawn (`PDFInkCopyTurns`): PDFKit
+/// keeps every annotation of a page it read, and a copy of a one-page PDF was never opened again, so a note of eight
+/// densely written PDFs kept 38.6 MB of strokes read only to be drawn once (Docs/Memory-and-speed-iPad-todo.md section 7).
 ///
 /// PDFKit's annotations must be freed on the main thread: freed here, `PDFAKAnnotationAdaptor` said "Called from a
 /// background thread" for every stroke and the Mac test bundle stopped with signal 5 (HUNT-361). So the copy is kept in a
 /// `Mutex`, from which a copy let go is taken out whole; the annotations of the pages drawn from it are handed to the
 /// main thread, which frees them a few hundred at a time (`PDFAnnotationGradualRelease`), and the document itself is
 /// freed here: freed whole on the main thread, a copy holding 9 pages of 6,000 strokes took a 300 ms frame.
-actor PDFPageInkRenderer {
+actor PDFPageInkRenderer: PDFInkCopyHolding {
     private static let pagesPerSeparateDocument = 16
 
     /// How long the copy is kept after the last page drawn: drawings that follow each other, a scroll or the end of a
@@ -79,8 +79,14 @@ actor PDFPageInkRenderer {
     private var drawCount = 0
     private var idleWait: Task<Void, Never>?
 
-    init(clock: any ApplicationClock) {
+    /// Nil for a PDF shown on its own, outside a window's workspace.
+    private let turns: PDFInkCopyTurns?
+    private let purpose: PDFInkCopyTurns.Purpose
+
+    init(clock: any ApplicationClock, turns: PDFInkCopyTurns?, purpose: PDFInkCopyTurns.Purpose = .page) {
         self.clock = clock
+        self.turns = turns
+        self.purpose = purpose
     }
 
     /// The copy of the file, with its annotations, and the pages drawn from it, whose annotations PDFKit read.
@@ -93,8 +99,16 @@ actor PDFPageInkRenderer {
 
     private let separateCopy = Mutex<SeparateCopy?>(nil)
 
-    func draw(_ request: PDFPageInkRequest) -> PDFPageInkDrawing {
+    func draw(_ request: PDFPageInkRequest) async -> PDFPageInkDrawing {
         guard !Task.isCancelled else { return .unavailable }
+        await turns?.begin(self, for: purpose)
+        // The page may have been scrolled away while another PDF was drawn.
+        let drawing = Task.isCancelled ? .unavailable : drawInTurn(request)
+        await turns?.end(self)
+        return drawing
+    }
+
+    private func drawInTurn(_ request: PDFPageInkRequest) -> PDFPageInkDrawing {
         free(separateCopy.withLock { copy in
             guard let current = copy, current.drawnPageCount >= Self.pagesPerSeparateDocument else { return nil }
             let letGo = copy
@@ -127,6 +141,15 @@ actor PDFPageInkRenderer {
 
     private func letGoOfTheCopy(ifNoPageDrawnSince drawCountWhenWaitBegan: Int) {
         guard drawCount == drawCountWhenWaitBegan else { return }
+        letGoOfTheCopy()
+    }
+
+    func letGoOfTheCopyForAnotherPDF() {
+        idleWait?.cancel()
+        letGoOfTheCopy()
+    }
+
+    private func letGoOfTheCopy() {
         free(separateCopy.withLock { copy in
             let letGo = copy
             copy = nil

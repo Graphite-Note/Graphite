@@ -5,8 +5,8 @@
  * Description: The iPhone's file list: names without .md, the delete policy and Undo bar, the pull-down's stages and the shared New flow.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -93,6 +93,20 @@ final class FileListPhoneTests: XCTestCase {
         XCTAssertEqual(PullDownGesture.stage(forPull: PullDownGesture.searchDistance - 40, keeping: .search), .resting)
         XCTAssertEqual(PullDownGesture.stage(forPull: PullDownGesture.newNoteDistance - 5, keeping: .newNote), .newNote)
         XCTAssertEqual(PullDownGesture.stage(forPull: PullDownGesture.newNoteDistance - 5, keeping: .search), .search)
+    }
+
+    /// The hint went back to its first words the moment the finger let go, while it was still on screen (IOS-18).
+    func testTheHintKeepsItsWordsWhileTheListGoesBack() {
+        var gesture = PullDownGesture()
+        _ = gesture.update(pull: 0, isFingerDown: true, at: .seconds(0))
+        _ = gesture.update(pull: 80, isFingerDown: true, at: .seconds(1))
+        XCTAssertEqual(gesture.hintStage, .search)
+        XCTAssertEqual(gesture.update(pull: 80, isFingerDown: false, at: .seconds(2)), .search)
+        XCTAssertEqual(gesture.stage, .resting)
+        _ = gesture.update(pull: 30, isFingerDown: false, at: .seconds(3))
+        XCTAssertEqual(gesture.hintStage, .search)
+        _ = gesture.update(pull: 0, isFingerDown: true, at: .seconds(4))
+        XCTAssertEqual(gesture.hintStage, .resting, "A new pull starts with the first words.")
     }
 
     // MARK: Deleting

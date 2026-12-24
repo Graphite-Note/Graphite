@@ -6,8 +6,8 @@
  *              one above the other.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 15/12/2026
+ * Version: 0.12
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -40,6 +40,19 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertNotEqual(secondTab, firstTab, "A pinned tab keeps its file; a new tab opens beside it.")
         XCTAssertEqual(layout.focusedGroup.tabs.map { tab in tab.path?.name }, ["B.md", "C.md"])
         XCTAssertEqual(layout.tabID(showing: try path("B.md")), firstTab)
+    }
+
+    /// A file is loaded into a new tab before the tab is shown: an empty tab in front showed "No file is open" meanwhile.
+    func testATabAddedBehindTheFrontLeavesTheActiveTabWhereItIs() throws {
+        var layout = TabLayout()
+        let shownTab = try openHere("A.md", in: &layout)
+        let filledTab = layout.addTab(becomesActive: false)
+        XCTAssertEqual(layout.activeTab.id, shownTab)
+        XCTAssertEqual(layout.focusedGroup.tabs.map(\.id), [shownTab, filledTab], "It stands beside the one in front.")
+        layout.setPinned(true, tabID: shownTab)
+        let tabForPinned = layout.tabForOpeningHere(becomesActive: false)
+        XCTAssertNotEqual(tabForPinned, shownTab)
+        XCTAssertEqual(layout.activeTab.id, shownTab)
     }
 
     func testOpeningToTheRightCreatesTheSplitAndReusesItsEmptyTab() throws {

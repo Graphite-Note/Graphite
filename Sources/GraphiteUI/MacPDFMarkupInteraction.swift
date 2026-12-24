@@ -3,11 +3,12 @@
  * -----------------------------------
  * Layer: UI
  * Description: The Mac PDF view's pointer and keyboard handling of text markup: marking a selection with the
- *              highlighter, selecting, recolouring and removing a mark, and the markup items of the right-click menu.
+ *              highlighter, selecting, recolouring and removing a mark, a click on tape, which uncovers what it hides or covers it again, and
+ *              the markup items of the right-click menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -21,6 +22,8 @@ import GraphiteApple
 /// - A click on a mark selects it: its text shows selected, the markup row shows its colour,
 ///   recolours it and removes it, Delete removes it, and the mouse let go does not mark the
 ///   text again.
+/// - A click on a strip of tape uncovers what it hides, and the next click covers it again, also on a PDF that takes no
+///   marks: it changes nothing in the PDF (`PDFSessionTape.swift`). Text under an uncovered strip can be selected.
 /// - With the highlighter chosen, letting go of the mouse after selecting text marks it.
 /// - A right-click on a mark offers its colours, a link to it and Remove; on selected text,
 ///   the markup styles and the links to the text and its page, before PDFKit's own items. A
@@ -53,6 +56,8 @@ final class MacPDFMarkupInteraction: NSObject {
     /// The wall clock, read for the date PencilKit keeps with each stroke, as the iPad's canvas dates its strokes.
     var currentDate: () -> Date = Date.init
     var linkActions: PDFLinkActions?
+    /// The vault's stickers, for Save as Sticker… of the Images tool.
+    var stickers: StickerCollection? { didSet { pageTools?.stickers = stickers } }
     /// The mark a click selected, until the next click or the end of the text selection.
     private(set) var selectedMark: PDFSelectedMark? {
         didSet { if selectedMark != oldValue { toolbar?.selectedMarkChanged(selectedMark) } }
@@ -60,6 +65,8 @@ final class MacPDFMarkupInteraction: NSObject {
     /// The text selected with the mark, which tells it from text selected since.
     private var selectedMarkText: PDFSelection?
     private var mouseDownChoseMark = false
+    /// The uncovered strip of tape the mouse went down on, covered again as it lifts unless it selected text.
+    private var pressedUncoveredTape: (annotation: PDFAnnotation, page: PDFPage)?
     /// The popover a note opens in when its icon is clicked with Text Selection or Highlight, made at the first such click.
     private var noteEditor: MacPDFNoteEditor?
 
@@ -87,6 +94,7 @@ final class MacPDFMarkupInteraction: NSObject {
             guard tool.takesPagePresses, let session, let view else { return }
             pageTools = MacPDFPageTools(session: session, view: view, preferences: pageToolPreferences, currentDate: currentDate)
             pageTools?.toolbar = toolbar
+            pageTools?.stickers = stickers
         }
         pageTools?.use(tool)
     }
@@ -119,13 +127,25 @@ final class MacPDFMarkupInteraction: NSObject {
     func handleMouseDown(_ event: NSEvent) -> Bool {
         mouseDownChoseMark = false
         selectedMark = nil
+        pressedUncoveredTape = nil
+        // Tape covers what is under it, marks and links included: the click is the tape's alone.
+        let pressedTape = event.heldModifierKeys.isEmpty && event.clickCount == 1 ? tape(at: event) : nil
+        if let pressedTape, !pressedTape.annotation.isUncoveredTape {
+            session?.toggleTape(pressedTape.annotation, on: pressedTape.page)
+            // Text selected before stays unmarked by the highlighter as the button lifts.
+            mouseDownChoseMark = true
+            return true
+        }
         // A note's icon opens the note, as Preview does whatever tool is chosen; PDFKit would only select the page there.
         if event.heldModifierKeys.isEmpty, let pressed = note(at: event) {
             openNote(pressed.annotation, on: pressed.page)
             return true
         }
         guard event.heldModifierKeys.isEmpty, event.clickCount == 1,
-              let view, let mark = mark(at: event) else { return false }
+              let view, let mark = mark(at: event) else {
+            pressedUncoveredTape = pressedTape
+            return false
+        }
         mouseDownChoseMark = true
         selectedMarkText = PDFLinkedText.selection(of: mark.annotation, on: mark.page)
         view.currentSelection = selectedMarkText
@@ -135,6 +155,8 @@ final class MacPDFMarkupInteraction: NSObject {
 
     /// After PDFKit has finished the selection: marks it if the highlighter is chosen.
     func mouseUpFinished() {
+        if let pressedUncoveredTape, !selectionHasText { session?.toggleTape(pressedUncoveredTape.annotation, on: pressedUncoveredTape.page) }
+        pressedUncoveredTape = nil
         guard input.isEnabled, let view, let session,
               let style = input.markupTool.styleToApplyOnMouseUp(style: input.markupStyle, selectionHasText: selectionHasText,
                                                                 clickChoseExistingMark: mouseDownChoseMark) else { return }
@@ -175,6 +197,28 @@ final class MacPDFMarkupInteraction: NSObject {
 
     /// The right-click menu: a mark's menu, or PDFKit's menu with the markup items first when text is selected.
     func menu(for event: NSEvent, defaultMenu: NSMenu?) -> NSMenu? {
+        let menu = markupMenu(for: event, defaultMenu: defaultMenu)
+        guard let pressed = tape(at: event) else { return menu }
+        let isUncovered = pressed.annotation.isUncoveredTape
+        let item = MacPDFMarkupMenuItem(title: isUncovered ? "Cover Tape" : "Uncover Tape",
+                                        image: NSImage(systemSymbolName: isUncovered ? "eye.slash" : "eye", accessibilityDescription: nil)) { [weak session] in
+            session?.toggleTape(pressed.annotation, on: pressed.page)
+        }
+        let tapeMenu = menu ?? NSMenu()
+        if !tapeMenu.items.isEmpty { tapeMenu.insertItem(.separator(), at: 0) }
+        tapeMenu.insertItem(item, at: 0)
+        return tapeMenu
+    }
+
+    /// The strip of tape under the event, covering or uncovered.
+    private func tape(at event: NSEvent) -> (annotation: PDFAnnotation, page: PDFPage)? {
+        guard let view, let session else { return nil }
+        let viewPoint = view.convert(event.locationInWindow, from: nil)
+        guard let page = view.page(for: viewPoint, nearest: false) else { return nil }
+        return session.tapeAnnotation(at: view.convert(viewPoint, to: page), on: page).map { annotation in (annotation, page) }
+    }
+
+    private func markupMenu(for event: NSEvent, defaultMenu: NSMenu?) -> NSMenu? {
         if let pressed = note(at: event), let session, let view {
             let editor = noteEditor ?? MacPDFNoteEditor(session: session, view: view)
             noteEditor = editor

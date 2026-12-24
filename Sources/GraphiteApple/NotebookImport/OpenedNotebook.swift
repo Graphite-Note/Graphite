@@ -48,8 +48,10 @@ public struct OpenedNotebook: Sendable {
     /// The plan of the source page at `pageIndex` (from 0), read now.
     func outcome(ofPageAt pageIndex: Int) throws -> ImportedPageOutcome {
         switch reader {
-        case .goodnotes(let reader): GoodnotesPagePlanner.plan(try reader.page(at: pageIndex), pageNumber: pageIndex + 1)
-        case .notability(let reader): NotabilityPagePlanner.plan(try reader.page(number: pageIndex + 1), note: reader.note)
+        case .goodnotes(let reader): GoodnotesPagePlanner.plan(try reader.page(at: pageIndex), pageNumber: pageIndex + 1,
+                                                                         writingTimes: recordings.writingTimes)
+        case .notability(let reader): NotabilityPagePlanner.plan(try reader.page(number: pageIndex + 1), note: reader.note,
+                                                                           writingTimes: recordings.writingTimes)
         }
     }
 

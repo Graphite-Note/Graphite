@@ -64,7 +64,7 @@ final class WebFrameHostedTests: XCTestCase {
         let column = try XCTUnwrap(webView.superview?.superview).bounds.width
         XCTAssertGreaterThan(webView.bounds.width, 300)
         XCTAssertLessThanOrEqual(webView.bounds.width, ReadingConfiguration.readableColumnWidth + 0.5, "Never wider than the column (\(column)).")
-        XCTAssertEqual(webView.configuration.mediaTypesRequiringUserActionForPlayback, .all)
+        XCTAssertEqual(webView.configuration.mediaTypesRequiringUserActionForPlayback, .audio)
         XCTAssertTrue(webView.configuration.allowsInlineMediaPlayback)
         let heading = try await webView.evaluateJavaScript("document.querySelector('h1').textContent") as? String
         XCTAssertEqual(heading, "Amdahl's grapher", "The page's scripts run.")

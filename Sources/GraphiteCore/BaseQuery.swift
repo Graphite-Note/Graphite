@@ -151,37 +151,34 @@ public struct BaseQueryEngine {
     }
 
     public func run(viewIndex: Int, records: [BaseFileRecord], sortOverride: [BaseSortKey]? = nil) -> BaseQueryResult {
+        runNamingFilesLeftOut(viewIndex: viewIndex, records: records, sortOverride: sortOverride).result
+    }
+
+    /// The same run, with the files its filters left out that the next run need not look at again.
+    public func runNamingFilesLeftOut(viewIndex: Int, records: [BaseFileRecord],
+                                      sortOverride: [BaseSortKey]? = nil) -> (result: BaseQueryResult, filesLeftOut: BaseFilesLeftOut?) {
         // Obsidian shows a table when a base defines no views.
         let view = definition.views.isEmpty ? BaseView(id: 0, type: .table, name: "Table") : definition.views[min(max(viewIndex, 0), definition.views.count - 1)]
         let evaluator = BaseEvaluator(formulas: definition.formulas, environment: environment, thisRecord: thisRecord, knownRecords: records, provider: provider)
         let columns = view.visibleProperties.map { property in BaseColumn(property: property, displayName: definition.displayName(for: property)) }
         let groupDisplayName = view.groupBy.map { groupKey in definition.displayName(for: groupKey.property) }
         guard !definition.hasUnreadableFilters, !view.hasUnreadableFilters else {
-            return BaseQueryResult(view: view, columns: columns, groupDisplayName: groupDisplayName, groups: [], summaries: [:], matchingCount: 0,
-                                   problems: ["This view's filters could not be fully read. Fix the filters in the base file to see results."], mapCenter: nil)
+            let problem = "This view's filters could not be fully read. Fix the filters in the base file to see results."
+            return (BaseQueryResult(view: view, columns: columns, groupDisplayName: groupDisplayName, groups: [], summaries: [:], matchingCount: 0,
+                                    problems: [problem], mapCenter: nil), nil)
         }
         var problems: [String] = []
         let filters = [definition.filters, view.filters].compactMap { filter in filter }
         let filterProblems = Self.syntaxProblems(in: filters, evaluator: evaluator)
         guard filterProblems.isEmpty else {
-            return BaseQueryResult(view: view, columns: columns, groupDisplayName: groupDisplayName, groups: [], summaries: [:], matchingCount: 0, problems: filterProblems, mapCenter: nil)
+            return (BaseQueryResult(view: view, columns: columns, groupDisplayName: groupDisplayName, groups: [], summaries: [:], matchingCount: 0,
+                                    problems: filterProblems, mapCenter: nil), nil)
         }
 
-        var matchingRecords: [BaseFileRecord] = []
-        var failedFilterCount = 0
-        var firstFilterFailure: String?
-        for record in records {
-            do {
-                if try filters.allSatisfy({ filter in try evaluator.matches(filter, record: record) }) { matchingRecords.append(record) }
-            } catch {
-                failedFilterCount += 1
-                if firstFilterFailure == nil { firstFilterFailure = "\(record.path.name): \(error.localizedDescription)" }
-            }
-        }
-        if let firstFilterFailure {
-            problems.append("\(failedFilterCount) \(failedFilterCount == 1 ? "file was" : "files were") left out because a filter failed. \(firstFilterFailure)")
-        }
-
+        let (matchingRecords, leftOutPaths, filterFailure) = Self.passing(filters, among: records, evaluator: evaluator)
+        if let filterFailure { problems.append(filterFailure) }
+        // Asked before the rows are worked out: their columns may read other notes, the filters did not.
+        let filesLeftOut = BaseFilesLeftOut(paths: leftOutPaths, filters: filters, engine: self, outsideReads: evaluator.outsideReads)
         let sortKeys = sortOverride ?? view.sort
         let sortedRecords = sort(matchingRecords, by: sortKeys, evaluator: evaluator)
         let limitedRecords = view.limit.map { limit in Array(sortedRecords.prefix(limit)) } ?? sortedRecords
@@ -201,8 +198,34 @@ public struct BaseQueryEngine {
             mapCenter = evaluatedCoordinate(centerText, evaluator: evaluator)
             if mapCenter == nil { problems.append("The map center “\(centerText)” is not a latitude and longitude.") }
         }
-        return BaseQueryResult(view: view, columns: columns, groupDisplayName: groupDisplayName, groups: groups, summaries: summaries,
-                               matchingCount: matchingRecords.count, problems: problems, mapCenter: mapCenter, readsLinkedNotes: evaluator.hasReadLinkedNotes)
+        let result = BaseQueryResult(view: view, columns: columns, groupDisplayName: groupDisplayName, groups: groups, summaries: summaries,
+                                     matchingCount: matchingRecords.count, problems: problems, mapCenter: mapCenter,
+                                     readsLinkedNotes: evaluator.hasReadLinkedNotes)
+        return (result, filesLeftOut)
+    }
+
+    /// The records the filters let through, the files they left out, and a sentence on those for which a filter failed.
+    private static func passing(_ filters: [BaseFilter], among records: [BaseFileRecord],
+                                evaluator: BaseEvaluator) -> (matching: [BaseFileRecord], leftOutPaths: [VaultPath], failure: String?) {
+        var matchingRecords: [BaseFileRecord] = [], leftOutPaths: [VaultPath] = []
+        var failureCount = 0
+        var firstFailure: String?
+        for record in records {
+            do {
+                if try filters.allSatisfy({ filter in try evaluator.matches(filter, record: record) }) {
+                    matchingRecords.append(record)
+                } else {
+                    leftOutPaths.append(record.path)
+                }
+            } catch {
+                failureCount += 1
+                if firstFailure == nil { firstFailure = "\(record.path.name): \(error.localizedDescription)" }
+            }
+        }
+        let failure = firstFailure.map { firstFailure in
+            "\(failureCount) \(failureCount == 1 ? "file was" : "files were") left out because a filter failed. \(firstFailure)"
+        }
+        return (matchingRecords, leftOutPaths, failure)
     }
 
     /// Every filter expression must parse before any row is shown: a typo must not

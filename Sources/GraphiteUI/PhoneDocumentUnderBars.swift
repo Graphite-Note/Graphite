@@ -6,8 +6,8 @@
  *              reading view's scroll view does, so the space a hidden bottom bar leaves shows the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -21,23 +21,24 @@ import SwiftUI
 /// moves when a bar hides or shows.
 enum PhoneDocumentUnderBars {
     /// The edges to reach: on a phone as wide as a phone, the top (status and navigation bars) and the bottom (the
-    /// bottom bar and the home indicator). The keyboard's safe area is kept, so text being typed stays above the
-    /// keyboard. The iPad and the Mac keep their layout.
+    /// bottom bar, the home indicator and the keyboard). The iPad and the Mac keep their layout.
     static func edges(isPhone: Bool, isCompactWidth: Bool) -> Edge.Set {
         isPhone && isCompactWidth ? [.top, .bottom] : []
     }
 
     /// The text view's bottom content inset: the covered height while the view reaches the window's bottom edge, under
-    /// the bottom bar and the home indicator; none once the keyboard ends the view above itself.
+    /// the bottom bar, the home indicator or the keyboard; none for a view that ends above them.
     static func contentBottomInset(covered: CGFloat, reachesWindowBottom: Bool) -> CGFloat {
         reachesWindowBottom ? covered : 0
     }
 
     /// The scroll indicator's bottom inset: the bottom bar's whole height while it shows, only the home indicator's
-    /// once a scroll hid it, so the indicator follows the bar.
+    /// once a scroll hid it, so the indicator follows the bar. It always ends above the keyboard, whatever the bar does.
     static func indicatorBottomInset(covered: CGFloat, homeIndicator: CGFloat, isBottomBarHiddenByScroll: Bool) -> CGFloat {
-        isBottomBarHiddenByScroll ? min(homeIndicator, covered) : covered
+        isBottomBarHiddenByScroll && covered < leastKeyboardHeight ? min(homeIndicator, covered) : covered
     }
+    /// Taller than the bottom bar with the home indicator, less tall than any keyboard on the screen.
+    private static let leastKeyboardHeight: CGFloat = 160
 
     /// The content offset after the covered top changed from `previousTop` to `newTop`: a view resting at its top
     /// stays at its top (its first line below the navigation bar); a view scrolled into the note keeps its offset, so
@@ -72,7 +73,9 @@ private struct RunningUnderPhoneBars: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.phoneBarsCoveredInsets, edges.isEmpty ? EdgeInsets() : coveredInsets)
-            .ignoresSafeArea(.container, edges: edges)
+            // Under the keyboard too: a view that ended above it took its smaller height at once, before the keyboard had
+            // risen, and the text below was blank until it covered that part.
+            .ignoresSafeArea(.all, edges: edges)
             .onGeometryChange(for: EdgeInsets.self) { geometry in geometry.safeAreaInsets } action: { insets in coveredInsets = insets }
     }
 }

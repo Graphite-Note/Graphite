@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 22/12/2026
+ * Version: 0.23
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -69,7 +69,10 @@ struct QuickPalette: View {
     @State private var hasResultsAbove = false
     /// How far a swipe down has taken the panel.
     @State private var swipeOffset: CGFloat = 0
+    /// Whether the touch on the list is a swipe, which opens no row.
+    @State private var isSwipingRows = false
     @FocusState private var isFieldFocused: Bool
+    @Environment(\.paletteClosingFromMenu) private var closingFromMenu
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The height the palette's overlay has above the keyboard (`PaletteOverlay`), nil outside one.
@@ -147,6 +150,7 @@ struct QuickPalette: View {
         // At once on a touch screen: the keyboard rises with the palette as one surface.
         .onAppear { isFieldFocused = true }
         #endif
+        .preference(key: PaletteFieldFocusedPreferenceKey.self, value: isFieldFocused)
         .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false; droppedRowCount = 0 }
         .onChange(of: keyPresses) { _, presses in
             guard !presses.isEmpty else { return }
@@ -177,7 +181,11 @@ struct QuickPalette: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             // The prompt in the explanatory grey: the field's own placeholder grey was 1.7:1 on the panel's glass.
-            TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Self.secondaryColor))
+            PaletteQueryField(prompt: prompt, query: $query, promptColor: Self.secondaryColor) {
+                // The field reports a change more than once.
+                if case .submit = keyPresses.last { return }
+                keyPresses.append(.submit(PaletteSubmission(placement: nil)))
+            }
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .focused($isFieldFocused)
@@ -187,11 +195,7 @@ struct QuickPalette: View {
                 #endif
                 .submitLabel(.go)
                 .onSubmit { keyPresses.append(.submit(PaletteSubmission(placement: nil))) }
-                .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.contains(.command), !InputMethodComposition.isUnderWay else { return .ignored }
-                    keyPresses.append(.submit(PaletteSubmission(placement: press.modifiers.contains(.option) ? .otherGroup : .newTab)))
-                    return .handled
-                }
+                .onKeyPress(.return, phases: .down) { press in takeReturn(press) }
                 // Up goes up the list as it is drawn: on a phone the best match is at the bottom.
                 .onFieldKeyPress(phases: [.down, .repeat]) { press in
                     guard let move = PaletteKeyMove(key: press.key, modifiers: press.modifiers) else { return .ignored }
@@ -226,7 +230,7 @@ struct QuickPalette: View {
                 resultsStack {
                     ForEach(drawnRows, id: \.item.id) { row in
                         if let heading = row.heading { sectionHeading(heading) }
-                        Button { Self.perform(row.item.run, closing: close) } label: { self.row(row.item) }
+                        Button { if !isSwipingRows { Self.perform(row.item.run, closing: close) } } label: { self.row(row.item) }
                             .buttonStyle(SuggestionRowButtonStyle(isSelected: row.index == selectedIndex))
                             .id(row.item.id)
                             .contextMenu { openElsewhereMenu(for: row.item) }
@@ -250,8 +254,8 @@ struct QuickPalette: View {
                 isResultsAtTop = !hasAbove
             }
             .modifier(PaletteTopEdgeFade(hasRowsAbove: isCompactWidth && hasResultsAbove))
-            .modifier(PaletteSwipeHandle(isEnabled: resultsFitTheirRoom || (isCompactWidth && isResultsAtTop), winsOverRows: resultsFitTheirRoom,
-                                         offset: $swipeOffset, close: close))
+            .modifier(PaletteSwipeHandle(isEnabled: resultsFitTheirRoom || (isCompactWidth && isResultsAtTop), offset: $swipeOffset,
+                                         isSwiping: $isSwipingRows, close: close))
             .onChange(of: selectedIndex) { _, newIndex in
                 guard rows.indices.contains(newIndex) else { return }
                 scrollProxy.scrollTo(rows[newIndex].id)
@@ -268,11 +272,11 @@ struct QuickPalette: View {
     @ViewBuilder private func openElsewhereMenu(for item: PaletteItem) -> some View {
         if let openElsewhere = item.openElsewhere {
             Button("Open in New Tab", systemImage: "plus.rectangle.on.rectangle") {
-                Self.perform({ openElsewhere(.newTab) }, closing: close)
+                performFromMenu { openElsewhere(.newTab) }
             }
             if let otherSideTitle {
                 Button(otherSideTitle, systemImage: "rectangle.split.2x1") {
-                    Self.perform({ openElsewhere(.otherGroup) }, closing: close)
+                    performFromMenu { openElsewhere(.otherGroup) }
                 }
             }
         }
@@ -285,6 +289,23 @@ struct QuickPalette: View {
         } else {
             LazyVStack(spacing: 2, content: content)
         }
+    }
+
+    /// Runs the selected row for a keyboard's Return, with ⌘ in a new tab and with ⌥⌘ on the other side.
+    private func takeReturn(_ press: KeyPress) -> KeyPress.Result {
+        guard !InputMethodComposition.isUnderWay else { return .ignored }
+        if press.modifiers.contains(.command) {
+            keyPresses.append(.submit(PaletteSubmission(placement: press.modifiers.contains(.option) ? .otherGroup : .newTab)))
+            return .handled
+        }
+        #if os(macOS)
+        return .ignored
+        #else
+        // Left to the field, a hardware keyboard's Return took the focus from it: with nothing to choose, what was typed
+        // next went nowhere (HUNT-1237).
+        keyPresses.append(.submit(PaletteSubmission(placement: nil)))
+        return .handled
+        #endif
     }
 
     /// Leaves out the farthest rows of an opening list that is taller than its panel, so the first heading is not cut.
@@ -378,6 +399,14 @@ struct QuickPalette: View {
         }
     }
 
+    /// Runs what a row's menu was asked for. The field lets go of the keyboard first: the system had put the keyboard away
+    /// for the menu, and otherwise brought it back over the opened note only to take it away again (HUNT-1232).
+    private func performFromMenu(_ action: () -> Void) {
+        closingFromMenu?.isClosing = true
+        isFieldFocused = false
+        Self.perform(action, closing: close)
+    }
+
     /// Closes the palette, then runs the chosen action. An action that opens another
     /// palette, such as "Open quick switcher", would otherwise be undone by the close.
     static func perform(_ action: () -> Void, closing close: () -> Void) {
@@ -394,7 +423,9 @@ struct PaletteOverlay<Palette: View>: View {
     #if os(macOS)
     @Environment(\.controlActiveState) private var windowState
     #endif
-    @State private var availableHeight: CGFloat?
+    /// The room above the keyboard, which the safe area is shortened by.
+    @State private var availableSize: CGSize?
+    @State private var closingFromMenu = PaletteClosingFromMenu()
 
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
 
@@ -406,11 +437,16 @@ struct PaletteOverlay<Palette: View>: View {
             palette.padding(.horizontal, isCompactWidth ? 10 : 16)
                 .padding(.top, isCompactWidth ? 8 : 70).padding(.bottom, isCompactWidth ? 8 : 0)
                 .placedBesideDisplayFold(alignment: isCompactWidth ? .bottom : .top)
+                .modifier(PaletteKeptWithoutKeyboard(isCompactWidth: isCompactWidth, closingFromMenu: closingFromMenu, availableSize: $availableSize))
         }
-        // The room above the keyboard, which the safe area is shortened by.
-        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in availableHeight = height }
-        .environment(\.paletteAvailableHeight, availableHeight)
+        .environment(\.paletteAvailableHeight, availableSize?.height)
+        .environment(\.paletteClosingFromMenu, closingFromMenu)
         .keepsScrollsFromViewsBehind()
+        // VoiceOver stays in the palette, and its escape gesture closes it: the note and the bars behind were read as
+        // though nothing covered them (HUNT-1238).
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, close)
         // A phone's palette grows from the keyboard's edge, with the keyboard; the spring comes from the window's change of palette.
         .transition(isCompactWidth ? .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)) : .opacity)
         #if os(macOS)

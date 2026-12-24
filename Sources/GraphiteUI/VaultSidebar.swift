@@ -83,7 +83,7 @@ struct VaultSidebar: View {
     /// The vault's tags, property names or values for the search term being typed (`SearchTermCompletion`).
     @State private var vaultSearchSuggestions: [PropertySuggestions.Suggestion] = []
     /// The file "Reveal Current File" scrolls to once the folders above it have listed their contents.
-    @State private var fileToReveal: VaultPath?
+    @State private var fileToReveal: FileToReveal?
     /// The phone's reveal of the open note scrolls only when its row is off screen, so the list stays where it was left.
     @State private var revealsOnlyOffScreenRow = false
     /// When a phone's list last came back from a note, for the tap on Settings that was meant for Back (`BackButtonFollowUpTap`).
@@ -312,10 +312,8 @@ struct VaultSidebar: View {
 
     private func reveal(_ path: VaultPath, onlyWhenOffScreen: Bool) {
         revealsOnlyOffScreenRow = onlyWhenOffScreen
-        // A new value each time, so a reveal of the same file still waiting for its row, or for the list to come to the
-        // front, starts again rather than being taken as already asked for.
-        fileToReveal = nil
-        Task { @MainActor in fileToReveal = path }
+        // A reveal of the same file still waiting for its row, or for the list to come to the front, starts again.
+        fileToReveal = FileToReveal(path: path)
     }
 
     /// The panels' picker, then the Files panel's filter field under it.
@@ -580,7 +578,7 @@ struct VaultSidebar: View {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 #endif
                 workspace.recordSearch(workspace.searchQuery)
-                Task { await workspace.open(newSelection) }
+                workspace.openFromFileList(newSelection)
             }
         })) { listContent }
         .modifier(workspace.fileTreeRowNamingList(showsTree: panel == .files))

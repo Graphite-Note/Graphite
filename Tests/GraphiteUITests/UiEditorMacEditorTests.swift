@@ -172,6 +172,23 @@ final class UiEditorMacEditorTests: XCTestCase {
         XCTAssertFalse(coordinator.toggleTask(atCharacter: 3, in: textView))
     }
 
+    /// #501: the next occurrence comes with the tick, from the box and from Toggle checkbox status, and one Undo takes both back.
+    func testARepeatingTaskTickedInTheEditorGetsItsNextOccurrenceInOneStep() async throws {
+        let text = "- [ ] Water 🔁 every week 📅 2026-12-22\nLast line"
+        let tickedText = "- [ ] Water 🔁 every week 📅 2026-12-29\n- [x] Water 🔁 every week 📅 2026-12-22\nLast line"
+        let (coordinator, textView, _) = try await makeEditor(text: text, hasKeyboardFocus: true)
+        textView.setSelectedRange((text as NSString).range(of: "Last"))
+        coordinator.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: textView))
+        XCTAssertTrue(coordinator.toggleTask(atCharacter: 3, in: textView))
+        XCTAssertEqual(textView.string, tickedText)
+        XCTAssertEqual((textView.string as NSString).substring(with: textView.selectedRange()), "Last", "The selection stays on its text.")
+        coordinator.noteUndoManager.undo()
+        XCTAssertEqual(textView.string, text)
+
+        let command = try XCTUnwrap(MarkdownEditing.edit(for: .task, in: text as NSString, selection: NSRange(location: 8, length: 0), indentUnit: "    "))
+        XCTAssertEqual((text as NSString).replacingCharacters(in: command.range, with: command.replacement), tickedText)
+    }
+
     // MARK: Restyling only what changed (F174, F184)
 
     func testTypingAndMovingTheCursorRestyleOnlyTheLinesInvolved() async throws {

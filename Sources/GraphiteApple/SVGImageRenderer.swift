@@ -6,8 +6,8 @@
  *              for embeds, the reading view and the image pane, as Obsidian shows any SVG.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -29,9 +29,7 @@ enum SVGImageRenderer {
         guard try SVGDocumentCheck.check(fileData) <= maximumElements else { throw LargeSVGFound() }
         // Neither reading nor drawing the shapes can be stopped midway, so a picture scrolled away is left between them.
         try Task.checkCancellation()
-        guard let picture = SVG(data: fileData) else {
-            throw SVGImageRenderingError.unreadable
-        }
+        guard let picture = try picture(fromFileData: fileData) else { throw SVGImageRenderingError.unreadable }
         let width = Double(picture.size.width), height = Double(picture.size.height)
         guard width.isFinite, height.isFinite, width > 0, height > 0 else {
             throw SVGImageRenderingError.noSize
@@ -52,6 +50,13 @@ enum SVGImageRenderer {
         context.draw(picture, in: CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
         guard let image = context.makeImage() else { throw SVGImageRenderingError.cannotAllocatePixels }
         return image
+    }
+
+    /// The file as SwiftDraw reads it, or without what SwiftDraw does not understand of it.
+    private static func picture(fromFileData fileData: Data) throws -> SVG? {
+        if let picture = SVG(data: fileData) { return picture }
+        var removal = SVGUnreadableValueRemoval { data in SVG(data: data) != nil }
+        return try removal.readableFile(from: fileData).flatMap { readableFile in SVG(data: readableFile) }
     }
 }
 

@@ -1315,6 +1315,8 @@ struct MarkdownPreview: View {
     /// Whether the view is hidden until it has placed the text the editor showed (`takeStart`), so that text is not
     /// seen at another place first. Read when the view is made.
     var startsHidden = false
+    /// Told once the note's text is on the page at the place it starts at, or that there is none to show.
+    var didShowText: (() -> Void)? = nil
     /// Ticks or unticks a task of this note, or of a note it embeds; nil draws checkboxes
     /// as pictures. False when the note no longer has the task at that place.
     var toggleTask: (@MainActor (VaultPath, ReadingTasks.Location) async -> Bool)? = nil
@@ -1509,6 +1511,7 @@ struct MarkdownPreview: View {
                 }
                 // Shown whatever happened to the placing: cancelled, or nothing to place.
                 isPlacingShownText = false
+                didShowText?()
                 if !hasRestoredPosition {
                     hasRestoredPosition = true
                     if headingScrollRequest == nil || headingScrollRequest?.token == handledScrollToken,
@@ -1552,7 +1555,10 @@ struct MarkdownPreview: View {
                 show(cachedBuild)
                 blocksCache?.lastBuild = cachedBuild
             } catch is CancellationError {
-            } catch { errorMessage.report(error) }
+            } catch {
+                errorMessage.report(error)
+                didShowText?()
+            }
         }
     }
 
@@ -1637,7 +1643,7 @@ struct MarkdownPreview: View {
                 isScrolledByHand: { scrollState.handScrollCount != handScrollCount },
                 bringIntoStack: { identifier in scrollProxy.scrollTo(identifier, anchor: .top) },
                 scrollTo: { offset in scrollPosition.scrollTo(y: offset) },
-                didPlace: { isPlacingShownText = false }, addRoomBelow: { room in roomBelowShownText += room })
+                didPlace: { isPlacingShownText = false; didShowText?() }, addRoomBelow: { room in roomBelowShownText += room })
         }
     }
 
@@ -1650,6 +1656,7 @@ struct MarkdownPreview: View {
         blocksVersion += 1
         hasMissingEmbeds = build.hasMissingEmbeds
         shownBuildKey = build.key
+        if build.blocks.isEmpty { didShowText?() }
         mediaPlayers.keepPlaybacks(for: Self.mediaLocations(in: build.blocks).union(build.inlineAudioLocations))
         #if canImport(UIKit)
         diagramPictures.showNote(build.blocks)
@@ -3667,6 +3674,8 @@ final class ReadingImageCache: @unchecked Sendable {
             latestKeys.setObject(key, forKey: Self.fileKey(for: location, kind: kind))
             return entry.thumbnail
         }
+        // Before the decode takes one of the app's two decoding slots, which a download would hold to its end.
+        try await EmbeddedMediaDownload.makeLocalUnlessCancelled(location)
         let statedWidth = kind == .inline && displayPixelWidth == nil ? await ImageFileService().statedWidth(ofVectorPictureAt: location) : nil
         let pixelWidthOfStatedWidth = statedWidth.map { points in
             Int(min(points * ReadingThumbnailKind.pixelsPerPointOfStatedWidth, CGFloat(kind.maximumDimension)).rounded(.up))

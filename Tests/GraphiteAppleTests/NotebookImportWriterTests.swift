@@ -1,3 +1,13 @@
+/**
+ * File: NotebookImportWriterTests.swift
+ * -------------------------------------
+ * Layer: Tests
+ * Description: Tests of the PDF an imported notebook is written as: its pages, their objects and their ink read back.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 24/12/2026
+ */
 import XCTest
 import CoreGraphics
 import PDFKit
@@ -384,7 +394,7 @@ final class NotebookImportWriterTests: XCTestCase {
         func plan(_ pageNumber: Int, background: ImportedPageBackground, recordedPaperColor: NotebookImportColor? = nil,
                   textBoxes: [ImportedTextBox] = [], flowingText: ImportedFlowingText? = nil, report: [ImportReportEntry] = []) -> ImportedPagePlan {
             ImportedPagePlan(sourcePageNumber: pageNumber, sizeInPoints: size, background: background, recordedPaperColor: recordedPaperColor,
-                             strokes: [], textBoxes: textBoxes, flowingText: flowingText, report: report)
+                             strokes: [], objectsOverInk: textBoxes.map(ImportedPageObject.textBox), flowingText: flowingText, report: report)
         }
         let missingPDF = ImportedPageBackground.pdfPage(templateFile, pageNumber: 1)
         // The planner chose the paper of these pages itself: their notebook does not name the PDF.

@@ -7,8 +7,8 @@
  *              goes back to the note left.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -132,6 +132,65 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         XCTAssertEqual(workspace.history.current?.name, second, "The swipe went Home, not back to First.")
         XCTAssertEqual(workspace.layout.closedPaths.map(\.name), [second])
         XCTAssertEqual(workspace.searchQuery, "", "The list shows the vault's root, not a search.")
+    }
+
+    /// The note let go past the middle runs home by itself; a finger that catches it on the way decides again.
+    func testAFingerCatchesTheNoteOnItsWayHomeAndTakesItBack() async throws {
+        let list = UIViewController(), note = UIViewController()
+        let navigation = UINavigationController(rootViewController: list)
+        navigation.pushViewController(note, animated: false)
+        _ = try host(AnyView(ShownController(controller: navigation)))
+        var timesGoneHome = 0
+        let anchor = PhoneBackSwipeAnchorView(fileListSnapshot: PhoneFileListSnapshot())
+        note.view.addSubview(anchor)
+        anchor.update { timesGoneHome += 1 }
+        let width = note.view.bounds.width
+        XCTAssertGreaterThan(width, 0)
+        // The swipe is put on the note's page once that page is in the window.
+        try await waitUntil("the page has its swipe", timeoutSeconds: 10) {
+            note.view.gestureRecognizers?.contains { recognizer in recognizer is UIScreenEdgePanGestureRecognizer } ?? false
+        }
+
+        anchor.follow(state: .began, translation: 0, velocity: 0)
+        anchor.follow(state: .changed, translation: width * 0.6, velocity: 0)
+        anchor.follow(state: .ended, translation: width * 0.6, velocity: 0)
+        XCTAssertTrue(anchor.isSliding, "The note is on its way home.")
+        // Caught at once, dragged back to the edge and let go there.
+        anchor.followCaught(state: .began, translation: 0, velocity: 0)
+        anchor.followCaught(state: .changed, translation: -width * 0.5, velocity: 0)
+        anchor.followCaught(state: .ended, translation: -width * 0.5, velocity: 0)
+        try await waitUntil("the note is back in its place", timeoutSeconds: 10) { !anchor.isSliding }
+        XCTAssertEqual(timesGoneHome, 0, "The note was taken back: Home was not gone to.")
+
+        // The next swipe goes home as before, and then there is nothing left to catch.
+        anchor.follow(state: .began, translation: 0, velocity: 0)
+        anchor.follow(state: .changed, translation: width * 0.8, velocity: 0)
+        anchor.follow(state: .ended, translation: width * 0.8, velocity: 0)
+        try await waitUntil("Home", timeoutSeconds: 10) { timesGoneHome == 1 }
+        anchor.followCaught(state: .began, translation: 0, velocity: 0)
+        anchor.followCaught(state: .ended, translation: -width, velocity: 0)
+        XCTAssertFalse(anchor.isSliding)
+        XCTAssertEqual(timesGoneHome, 1)
+    }
+
+    private struct ShownController: UIViewControllerRepresentable {
+        let controller: UIViewController
+        func makeUIViewController(context: Context) -> UIViewController { controller }
+        func updateUIViewController(_ controller: UIViewController, context: Context) {}
+    }
+
+    func testTheListsPictureIsLeftOutOnceTheListLooksAnotherWay() {
+        let snapshot = PhoneFileListSnapshot()
+        let size = CGSize(width: 400, height: 800)
+        let light = UITraitCollection { traits in traits.userInterfaceStyle = .light; traits.preferredContentSizeCategory = .large }
+        let picture = UIView(frame: CGRect(origin: .zero, size: size))
+        snapshot.keep(picture, takenIn: light)
+        XCTAssertIdentical(snapshot.picture(forPageOf: size, in: light), picture)
+        XCTAssertNil(snapshot.picture(forPageOf: CGSize(width: 800, height: 400), in: light), "The phone was turned.")
+        XCTAssertNil(snapshot.picture(forPageOf: size, in: light.modifyingTraits { traits in traits.userInterfaceStyle = .dark }), "It is dark now.")
+        XCTAssertNil(snapshot.picture(forPageOf: size, in: light.modifyingTraits { traits in traits.preferredContentSizeCategory = .extraLarge }))
+        snapshot.drop()
+        XCTAssertNil(snapshot.picture(forPageOf: size, in: light))
     }
 }
 #endif

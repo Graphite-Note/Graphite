@@ -6,7 +6,7 @@
  *              three-finger tap redoes in the drawing's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.31
+ * Version: 0.32
  * Date: 23/12/2026
  */
 
@@ -42,6 +42,8 @@ struct DrawingEditorRequest: Identifiable {
     /// The note's text on both sides of a new drawing's place as its editor opened, kept with its draft: the note can change
     /// before a draft is recovered.
     var insertionSurroundings: InsertionSurroundings?
+    /// The recordings the drawing was written on during, which the windows add to while its editor is open.
+    var recordedWriting = DrawingRecordedWriting()
 
     /// Where a recovered new drawing goes in the note as it is now; at its end for a draft of an earlier version, which kept
     /// only a number that says nothing about a note that changed.
@@ -133,14 +135,18 @@ struct DrawingEditor: View {
     @State private var showsPhotoPicker = false
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var showsImageFilePicker = false
+    @State private var showsStickers = false
     @AppStorage("GraphiteDrawingDrawsWithFinger") private var drawsWithFinger = SettingsDevice.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.drawsShapes) private var drawsShapes = false
     @AppStorage(PencilToolbarStyle.preferenceKey) private var toolbarStyle = PencilToolbarStyle.floating
     @State private var showsToolPicker = true
+    @State private var replay = InkReplayModel()
+    private let replaySurroundings: DrawingReplaySurroundings
 
     init(request: DrawingEditorRequest,
          noteDestination: LassoNoteDestination? = nil,
          clock: any ApplicationClock = LiveApplicationClock(),
+         replaySurroundings: DrawingReplaySurroundings = DrawingReplaySurroundings(),
          save: @escaping (DrawingContent, DrawingFormat) async throws -> Void,
          saveAsNewDrawing: @escaping (DrawingContent, DrawingFormat) async throws -> Void = { _, _ in throw SeparateCopyRefusal.drawingHasNoFile },
          exportCopy: @escaping (DrawingContent, DrawingFormat) async throws -> URL,
@@ -148,6 +154,7 @@ struct DrawingEditor: View {
          removeDraft: @escaping () -> Void) {
         self.request = request
         self.noteDestination = noteDestination
+        self.replaySurroundings = replaySurroundings
         self.save = save
         self.saveAsNewDrawing = saveAsNewDrawing
         self.clock = clock
@@ -167,8 +174,9 @@ struct DrawingEditor: View {
             DrawingCanvas(controller: canvasController, initialStrokeData: request.initialStrokeData,
                           initialMonolineStrokeIndexes: request.initialMonolineStrokeIndexes, canvasWidth: request.resolvedCanvasWidth,
                           backgroundImage: request.backgroundImage,
-                          drawsWithFinger: drawsWithFinger, drawsShapes: drawsShapes,
-                          showsToolPicker: showsToolPicker && !usesFixedToolbar && !canvasController.isArrangingPictures,
+                          // Fingers scroll during a replay, when nothing is drawn.
+                          drawsWithFinger: drawsWithFinger && !replay.isOpen, drawsShapes: drawsShapes,
+                          showsToolPicker: showsToolPicker && !usesFixedToolbar && !canvasController.isArrangingPictures && !replay.isOpen,
                           fixedTool: usesFixedToolbar ? toolbox.selection : nil,
                           noteDestination: noteDestination, title: request.title)
                 .ignoresSafeArea(edges: .bottom)
@@ -187,7 +195,7 @@ struct DrawingEditor: View {
                     if canvasController.isArrangingPictures {
                         pictureArrangementBar.transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
                     }
-                }
+                }.modifier(replayPresentation)
                 .animation(GraphiteMotion.animation(for: .control), value: usesFixedToolbar && showsToolPicker)
                 .animation(GraphiteMotion.animation(for: .control), value: canvasController.isArrangingPictures)
                 .navigationTitle(request.title)
@@ -228,14 +236,14 @@ struct DrawingEditor: View {
                 .photoPickerWhenAsked(showsPhotoPicker) { $0.photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhoto, matching: .images) }
                 .fileImporter(isPresented: $showsImageFilePicker, allowedContentTypes: [.image]) { pickedFile in
                     if case .success(let location) = pickedFile { Task { await addPicture(fromFileAt: location) } }
-                }
+                }.modifier(StickerPicking(isPresented: $showsStickers, place: placeSticker))
                 .onChange(of: pickedPhoto) { _, photo in
                     guard let photo else { return }
                     pickedPhoto = nil
                     Task { await addPicture(from: photo) }
                 }
-                // Taking up a tool ends arranging pictures.
-                .onChange(of: toolbox.selection) { _, _ in canvasController.finishArrangingPictures() }
+                // Taking up a tool ends arranging pictures, and a replay.
+                .onChange(of: toolbox.selection) { _, _ in canvasController.finishArrangingPictures(); replay.close() }
                 .onAppear { if let loadingError = canvasController.loadingError { errorMessage = loadingError } }
                 .onChange(of: canvasController.pictureErrorMessage) { _, message in
                     guard let message else { return }
@@ -247,7 +255,7 @@ struct DrawingEditor: View {
             if phase == .background, canvasController.hasChanges, let content = currentContent { preserveDraft(content) }
         }
         // A crash or a forced end gives no notice, so strokes also go to the draft once they pause.
-        .background { DrawingDraftTimer(controller: canvasController, clock: clock) { if let content = currentContent { preserveDraft(content) } } }
+        .background { DrawingDraftTimer(controller: canvasController, recordedWriting: request.recordedWriting, clock: clock) { if let content = currentContent { preserveDraft(content) } } }
         .interactiveDismissDisabled(isSaving || canvasController.hasChanges)
         // The page is white paper in every appearance, so its controls use light styling.
         .preferredColorScheme(.light)
@@ -307,6 +315,7 @@ struct DrawingEditor: View {
             }
             UndoRedoButtons(availability: canvasController.undoAvailability)
             Menu("Drawing Options", systemImage: "ellipsis") {
+                DrawingReplayMenuItems(replay: replay, surroundings: replaySurroundings, open: replayRecording)
                 if horizontalSizeClass == .compact {
                     Toggle("Show Tools", systemImage: "pencil.tip.crop.circle", isOn: $showsToolPicker)
                 }
@@ -333,6 +342,7 @@ struct DrawingEditor: View {
                 Menu("Add Image", systemImage: "photo.badge.plus") {
                     Button("Photo Library…", systemImage: "photo.on.rectangle") { showsPhotoPicker = true }
                     Button("Choose File…", systemImage: "folder") { showsImageFilePicker = true }
+                    StickerMenuButton { showsStickers = true }
                     if UIPasteboard.general.hasImages {
                         Button("Paste Image", systemImage: "doc.on.clipboard") { Task { await addPictureFromPasteboard() } }
                     }
@@ -357,12 +367,22 @@ struct DrawingEditor: View {
         }
     }
 
+    private var replayPresentation: DrawingReplayPresentation {
+        DrawingReplayPresentation(replay: replay, controller: canvasController, recordedWriting: request.recordedWriting,
+                                  surroundings: replaySurroundings, choose: replayRecording)
+    }
+
+    private func replayRecording(_ recording: InkRecording) {
+        let fileLocation: URL? = if case .existingDrawing(_, let location, _) = request.target { location } else { nil }
+        replay.open(recording, of: request.recordedWriting, in: canvasController, fileLocation: fileLocation, vaultRoot: replaySurroundings.vaultRoot)
+    }
+
     private var currentContent: DrawingContent? {
         guard canvasController.canvasWidth > 0 else { return nil }
         let archivedStrokes = canvasController.archivedStrokes()
         return DrawingContent(strokeData: archivedStrokes.strokeData, canvasWidth: canvasController.canvasWidth, background: canvasController.background,
                               backgroundImage: request.backgroundImage, pictures: canvasController.pictures.map(\.picture), paper: canvasController.paper,
-                              monolineStrokeIndexes: archivedStrokes.monolineStrokeIndexes)
+                              monolineStrokeIndexes: archivedStrokes.monolineStrokeIndexes, inkRecordings: request.recordedWriting.recordings)
     }
 
     private func saveAndClose(as chosenFormat: DrawingFormat) async {
@@ -435,6 +455,10 @@ struct DrawingEditor: View {
         } catch { errorMessage.report(error) }
     }
 
+    private func placeSticker(at location: URL) {
+        Task { await canvasController.placePicture(fromFileAt: location) }
+    }
+
     /// At its own size where that fits, as ⌘V and the lasso's Paste place it.
     private func addPictureFromPasteboard() async {
         guard case .image(let imageData) = LassoPasteboard.content(ignoringInk: true) else { return }
@@ -478,7 +502,7 @@ struct PlacedPicture: Identifiable, Equatable {
 /// on the same steps.
 @MainActor @Observable
 final class DrawingCanvasController {
-    fileprivate weak var canvasView: InfiniteCanvasView? {
+    weak var canvasView: InfiniteCanvasView? {
         didSet { showPicturesAndPaper() }
     }
     var hasChanges: Bool {
@@ -897,6 +921,8 @@ final class InfiniteCanvasView: HistoryCanvasView {
     /// Where pictures of an area taken with the lasso can be added, and their name.
     var lassoNoteDestination: LassoNoteDestination?
     var lassoCaptureName = "Drawing"
+    /// The vault's stickers, for the lasso's Save as Sticker….
+    var lassoStickers: StickerCollection?
     private var fittedBoundsWidth: CGFloat = 0
     private let paperView = DrawingPaperView()
     /// The picture under the ink of a drawing made on an image, in canvas coordinates.
@@ -919,6 +945,13 @@ final class InfiniteCanvasView: HistoryCanvasView {
     private(set) var cropFrame: CGRect?
     private lazy var pictureTapRecognizer = UITapGestureRecognizer(target: self, action: #selector(handlePictureTap(_:)))
     private let pictureTapGate = PictureTapGate()
+    /// The canvas was laid out, as at every step of a scroll or a zoom. A replay's writing follows it.
+    var layoutDidChange: (() -> Void)?
+    /// While its writing is replayed, no tool draws, selects or erases on the canvas (`DrawingReplayStrips`).
+    var isReplaying = false {
+        didSet { isDrawingSuspended = isArrangingPictures || isReplaying }
+    }
+    override var refusesTools: Bool { isReplaying }
     /// Takes a resting hand's touches, which scrolling, zooming and tapping a picture wait for.
     private var palmRejection: PalmRejectionInstallation?
 
@@ -928,6 +961,23 @@ final class InfiniteCanvasView: HistoryCanvasView {
     /// The highest of the paper and the pictures, all under the ink.
     override var topViewUnderInk: UIView? {
         pictures.last.flatMap { placed in pictureViews[placed.id] } ?? basePictureView ?? paperView
+    }
+
+    /// What a replay covers `region`'s ink with: the paper and the pictures there, as they show now.
+    func contentUnderInk(in region: CGRect) -> (region: CGRect, content: DrawingContentUnderInk) {
+        let paperCopy = DrawingPaperView()
+        paperCopy.paper = paperView.paper
+        paperCopy.paperColor = paperView.paperColor
+        paperCopy.showsMissingPaper = paperView.showsMissingPaper
+        var shownPictures: [DrawingContentUnderInk.Picture] = []
+        if let image = basePictureView?.image, !basePictureFrame.isNull, basePictureFrame.intersects(region) {
+            shownPictures.append(DrawingContentUnderInk.Picture(image: image, frame: basePictureFrame, rotationRadians: 0))
+        }
+        for placed in pictures where placed.picture.boundingFrame.intersects(region) {
+            guard let image = pictureViews[placed.id]?.image else { continue }
+            shownPictures.append(DrawingContentUnderInk.Picture(image: image, frame: placed.picture.frame, rotationRadians: placed.picture.rotationRadians))
+        }
+        return (region, DrawingContentUnderInk(paperView: paperCopy, pictures: shownPictures))
     }
 
     /// Shows the paper and its color under the ink. `asSaved` shows it as the note will:
@@ -1042,7 +1092,7 @@ final class InfiniteCanvasView: HistoryCanvasView {
         isCroppingPicture = isArranging && isCropping
         isArrangingPictures = isArranging
         // A pen must not draw while a picture is dragged under it.
-        isDrawingSuspended = isArranging
+        isDrawingSuspended = isArranging || isReplaying
         selectedPictureIdentifier = isArranging ? selected : nil
         updateSelectionView()
         updateContentSize()
@@ -1143,6 +1193,7 @@ final class InfiniteCanvasView: HistoryCanvasView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        defer { layoutDidChange?() }
         // The paper follows what is on screen; this runs at every scroll step.
         if paperView.frame != bounds { paperView.frame = bounds }
         paperView.drawingRegion = visibleDrawingRegion
@@ -1253,7 +1304,7 @@ private final class PictureTapGate: NSObject, UIGestureRecognizerDelegate {
     weak var canvas: InfiniteCanvasView?
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let canvas, touch.type != .pencil else { return false }
+        guard let canvas, touch.type != .pencil, !canvas.isReplaying else { return false }
         if canvas.isArrangingPictures { return !(touch.view is SelectionFrameView) && !(touch.view?.superview is SelectionFrameView) }
         return canvas.drawingPolicy == .pencilOnly && canvas.picture(atContentPoint: touch.location(in: canvas)) != nil
     }
@@ -1316,6 +1367,7 @@ private struct DrawingCanvas: UIViewRepresentable {
         }
         canvasView.lassoNoteDestination = noteDestination
         canvasView.lassoCaptureName = title
+        canvasView.lassoStickers = context.environment.stickers
         controller.canvasWidth = canvasWidth
         if !initialStrokeData.isEmpty {
             do { canvasView.drawing = try PencilDrawingArchive.drawing(fromStrokeData: initialStrokeData, monolineStrokeIndexes: initialMonolineStrokeIndexes) }
@@ -1459,10 +1511,25 @@ private struct DrawingCanvas: UIViewRepresentable {
         }
     }
 }
-/// Keeps the draft of a drawing while it is being made: some seconds after the strokes pause.
+
+/// What of a drawing's recordings its draft holds: the recordings, and which version of the file it replaces.
+private struct DrawingDraftRecordings: Equatable {
+    let recordings: [InkRecording]
+    let rewriteCount: Int
+
+    @MainActor
+    init(_ recordedWriting: DrawingRecordedWriting) {
+        recordings = recordedWriting.recordings
+        rewriteCount = recordedWriting.rewrites.count
+    }
+}
+
+/// Keeps the draft of a drawing while it is being made: some seconds after the strokes pause, and as soon as a recording is
+/// saved, which the draft then names.
 /// A view of its own, so a stroke updates this rather than the whole editor.
 private struct DrawingDraftTimer: View {
     let controller: DrawingCanvasController
+    let recordedWriting: DrawingRecordedWriting
     let clock: any ApplicationClock
     let preserveDraft: () -> Void
     private static let pauseBeforeKeepingDraft = Duration.seconds(5)
@@ -1473,6 +1540,7 @@ private struct DrawingDraftTimer: View {
             do { try await clock.sleep(for: Self.pauseBeforeKeepingDraft) } catch { return }
             preserveDraft()
         }
+        .onChange(of: DrawingDraftRecordings(recordedWriting)) { _, _ in if controller.hasChanges { preserveDraft() } }
     }
 }
 

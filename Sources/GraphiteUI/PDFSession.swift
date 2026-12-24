@@ -5,7 +5,7 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.39
+ * Version: 0.40
  * Date: 23/12/2026
  */
 
@@ -226,14 +226,6 @@ enum PDFSignatureDetection {
     }
 }
 
-/// One page's appearance version. Each page has its own observable object, so a stroke
-/// redraws only the thumbnail of the page it changed instead of every visible row.
-@MainActor @Observable
-private final class PDFPageAppearance {
-    var version = 0
-    @ObservationIgnored var editCount = 0
-}
-
 /// One entry of the PDF outline (its table of contents and bookmarks).
 struct PDFOutlineEntry: Identifiable, Equatable {
     /// Child indices from the outline root; stable until the outline changes.
@@ -286,7 +278,8 @@ final class PDFSession {
     private var savedVersion = 0
     private var runningSave: Task<Void, Error>?
     private var autosaveTask: Task<Void, Never>?
-    @ObservationIgnored private var pageAppearances: [ObjectIdentifier: PDFPageAppearance] = [:]
+    /// The edits each page has had.
+    @ObservationIgnored let pageEdits = PDFPageEdits()
     @ObservationIgnored private var lastSaveDuration = Duration.zero
     @ObservationIgnored private var consecutiveAutosaveFailures = 0
     /// Coordinates with Graphite's vault presenter, so the session's own saves are not
@@ -296,10 +289,17 @@ final class PDFSession {
     /// Times the wait before autosave, how long each save takes and the other side's wait before reading ink again
     /// (`PDFAnnotationCoordinator.inkChangedElsewhere`); tests move it by hand.
     let clock: any ApplicationClock
+    /// The app's turns of the PDFs whose ink is drawn, for what draws this PDF's; nil outside a window.
+    let inkCopyTurns: PDFInkCopyTurns?
+    /// The moves of notes this PDF's links followed while it was open, oldest first: a text box Undo puts back links to where
+    /// its note is now (`PDFSessionTextBoxes`).
+    @ObservationIgnored var followedNoteMoves: [[VaultPath: VaultPath]] = []
     /// Called with the file each save wrote: the PDF itself, or a separate copy beside it.
     /// The session's own writes are not reported as external changes, so this is how the
     /// workspace learns of them.
     @ObservationIgnored var didSave: (@MainActor (URL) -> Void)?
+    /// The recordings its pages' ink was written during (`PDFSessionRecordedWriting.swift`).
+    @ObservationIgnored let recordedWriting = PDFRecordedWriting()
     /// Opens a file one of the pages links to, for a PDF embedded in a note (`PDFSectionLinkActions.openNeighbour` in a tab).
     @ObservationIgnored var openNeighbour: (@MainActor (_ address: String) -> Void)?
     /// Write the re-editing records that Pencil canvases defer while drawing (see
@@ -408,6 +408,8 @@ final class PDFSession {
     /// The last save failed for a reason other than a conflict; the edits are still here.
     private(set) var hasFailedSave = false
     private(set) var changeVersion = 0
+    /// Changes when strips of tape are uncovered or covered, which is no change of the PDF; menus redraw on it.
+    private(set) var tapeCoveringVersion = 0
     /// Changes when pages are inserted, deleted, reordered or replaced by another version's; page lists redraw on it.
     private(set) var pageListVersion = 0
     /// Changes only when the pages' text can have changed: pages inserted, deleted, moved or
@@ -476,10 +478,11 @@ final class PDFSession {
     /// The PDF is shown without being changed: every edit is refused.
     var isProtected: Bool { protection != nil }
 
-    private init(location: URL, loaded: LoadedPDF, writer: AtomicFileWriter, clock: any ApplicationClock) {
+    private init(location: URL, loaded: LoadedPDF, writer: AtomicFileWriter, clock: any ApplicationClock, inkCopyTurns: PDFInkCopyTurns?) {
         self.location = location
         self.writer = writer
         self.clock = clock
+        self.inkCopyTurns = inkCopyTurns
         fileService = PDFFileService(writer: writer)
         document = loaded.document
         isPasswordProtected = loaded.document.isEncrypted || !loaded.document.allowsCommenting || !loaded.document.allowsDocumentChanges
@@ -504,9 +507,10 @@ final class PDFSession {
     ///     hundred tests open sessions through here; it goes when the workspace is given its clock (`FR-47`).
     static func open(_ location: URL, password: String? = nil, writer: AtomicFileWriter = AtomicFileWriter(),
                      clock: any ApplicationClock = LiveApplicationClock(),
-                     combinesDenseInk: Bool = PDFSession.combinesDenseInkByDefault) async throws -> PDFSession {
+                     combinesDenseInk: Bool = PDFSession.combinesDenseInkByDefault,
+                     inkCopyTurns: PDFInkCopyTurns? = nil) async throws -> PDFSession {
         let loaded = try await PDFLoader().load(location, password: password, writer: writer, combinesDenseInk: combinesDenseInk)
-        return PDFSession(location: location, loaded: loaded, writer: writer, clock: clock)
+        return PDFSession(location: location, loaded: loaded, writer: writer, clock: clock, inkCopyTurns: inkCopyTurns)
     }
 
     // MARK: Edits
@@ -524,10 +528,7 @@ final class PDFSession {
         try PDFPageManager.apply(edit, to: document)
         if edit.changesPageTree { showPagesAgain(at: placesBeforePageChange) } else if edit.changesPageLayout { layOutViewsAgain() }
         record(edit)
-        if let changedPage {
-            appearance(of: changedPage).version += 1
-            appearance(of: changedPage).editCount += 1
-        }
+        if let changedPage { pageEdits.record(edit, on: changedPage) }
         // Page changes can move or remove the pages outline entries point to.
         if edit.changesPageTree { pageListVersion += 1; pageTextVersion += 1 }
         if edit.changesPageTree || edit.changesOutline { outlineVersion += 1 }
@@ -535,6 +536,7 @@ final class PDFSession {
         // page would otherwise be redrawn after each stroke.
         if pageCount != document.pageCount { pageCount = document.pageCount }
         if edit.changesPageObjects { for changed in pageObjectsChangeObservers.values { changed() } }
+        if case .updateInk(let update) = edit, !update.addedStrokes.isEmpty { recordedWriting.follower?.inkWasWritten(location) }
         #if canImport(UIKit)
         if let changedPage, edit.changesInk { inkSides.tellOtherViews(of: changedPage) }
         #endif
@@ -606,6 +608,12 @@ final class PDFSession {
         pageObjectsChangeObservers[ObjectIdentifier(owner)] = nil
     }
 
+    /// Strips of tape were uncovered or covered (`PDFSessionTape.swift`): the views draw them again, and the PDF has no change.
+    func tapeCoveringDidChange() {
+        tapeCoveringVersion += 1
+        for changed in pageObjectsChangeObservers.values { changed() }
+    }
+
     func textBoxesDidChange() {
         for changed in textBoxChangeObservers.values { changed() }
     }
@@ -622,24 +630,6 @@ final class PDFSession {
         } else {
             edits.append(edit)
         }
-    }
-
-    /// Increases whenever the page's visible content changes; thumbnails redraw on it.
-    func appearanceVersion(of page: PDFPage) -> Int {
-        appearance(of: page).version
-    }
-
-    /// How many edits the page has had, for what must notice one and is no view: reading it
-    /// from a view's update does not tie that view to every stroke, as `appearanceVersion(of:)` does.
-    func editCount(of page: PDFPage) -> Int {
-        appearance(of: page).editCount
-    }
-
-    private func appearance(of page: PDFPage) -> PDFPageAppearance {
-        if let existingAppearance = pageAppearances[ObjectIdentifier(page)] { return existingAppearance }
-        let newAppearance = PDFPageAppearance()
-        pageAppearances[ObjectIdentifier(page)] = newAppearance
-        return newAppearance
     }
 
     // MARK: Saving
@@ -695,6 +685,7 @@ final class PDFSession {
             hasFailedSave = false
             consecutiveAutosaveFailures = 0
             didSave?(location)
+            linkRecordingsWaitingForSave()
         } catch {
             if error as? GraphiteError == .conflict { hasExternalConflict = true } else { hasFailedSave = true }
             errorMessage.report(error)
@@ -841,6 +832,7 @@ final class PDFSession {
         unchangedStamp = nil
         if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil } // Gone at an earlier check, and back with other ink.
         guard pagesReplaced else { return }
+        recordedWriting.recordingsMayHaveChanged()
         pageListVersion += 1
         changeVersion += 1
         savedVersion = changeVersion

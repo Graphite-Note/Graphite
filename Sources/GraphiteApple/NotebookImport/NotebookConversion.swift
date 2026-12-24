@@ -18,7 +18,9 @@ public struct NotebookConversion: Sendable {
 
     /// Writes the notebook's PDF at `destination`. `pagesDone` hears how many source pages are done, before each page
     /// and once at the end. Throws `CancellationError` when the task is cancelled.
-    public func writePDF(of notebook: OpenedNotebook, to destination: URL, strokeCreationDate: Date,
+    /// - Parameter recordingAddresses: The address of each recording already copied, by its position in
+    ///   `notebook.recordings`, for the pages written on during it; without one, a page does not say so.
+    public func writePDF(of notebook: OpenedNotebook, to destination: URL, strokeCreationDate: Date, recordingAddresses: [Int: String] = [:],
                          pagesDone: (Int) -> Void) throws -> NotebookImportWriting {
         guard notebook.sourcePageCount > 0 else { throw NotebookImportFailure.noPages }
         do {
@@ -26,8 +28,9 @@ public struct NotebookConversion: Sendable {
             // announced as it is written.
             let writing = try pdfWriter.write(sourcePageCount: notebook.sourcePageCount, outcomeForPage: { pageIndex in
                 try notebook.outcome(ofPageAt: pageIndex)
-            }, outline: notebook.outline.entries, sourceFiles: notebook.sourceFiles, strokeCreationDate: strokeCreationDate, to: destination,
-               pageWillBeWritten: pagesDone)
+            }, outline: notebook.outline.entries, sourceFiles: notebook.sourceFiles, strokeCreationDate: strokeCreationDate,
+               recordings: ImportedInkRecordings(plan: notebook.recordings, addresses: recordingAddresses, importDate: strokeCreationDate),
+               to: destination, pageWillBeWritten: pagesDone)
             pagesDone(notebook.sourcePageCount)
             return writing
         } catch let error as CancellationError {

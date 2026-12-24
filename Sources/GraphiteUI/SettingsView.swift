@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.66
- * Date: 22/12/2026
+ * Version: 0.67
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -72,7 +72,7 @@ struct SettingsView: View {
 
     /// Plugins that have options of their own, like Obsidian's plugin tabs.
     private static let configurablePlugins: [CorePlugin] = [.colors, .drawings, .audioRecorder, .templates, .dailyNotes, .properties,
-                                                            .calendar, .calendarCopy, .fileRecovery, .postgreSQLMirror, .mathSnippets]
+                                                            .calendar, .calendarCopy, .fileRecovery, .postgreSQLMirror, .mathSnippets, .recordingTranscripts]
 
     /// The plugin pages the sidebar's Core Plugins section lists: those of the plugins that
     /// are on, as in Obsidian.
@@ -269,6 +269,9 @@ struct SettingsView: View {
         case .plugin(.postgreSQLMirror):
             PostgreSQLMirrorSettingsPage(mirror: workspace.postgreSQLMirror, preferences: workspace.preferences, copyNow: workspace.copyToPostgreSQLMirrorNow)
         case .plugin(.mathSnippets): MathSnippetSettingsPage(library: workspace.mathSnippets)
+        case .plugin(.recordingTranscripts):
+            RecordingTranscriptsSettingsPage(preferences: workspace.processServices.recordingTranscriptPreferences,
+                                             transcriber: workspace.processServices.recordingTranscriber)
         case .plugin: CorePluginsSettingsPage(workspace: workspace, preferences: workspace.preferences)
         }
     }
@@ -551,7 +554,7 @@ private struct DrawingsSettingsPage: View {
                 } header: {
                     Text("Shapes")
                 } footer: {
-                    Text("Draw a line, a circle, an ellipse, a triangle or a rectangle and keep the Pencil still at the end: the clean shape appears, and takes the stroke's place when you lift. The Shapes button of the tools does the same for every stroke, without holding.")
+                    Text("Draw a line, a circle, an ellipse, a triangle or a rectangle and keep the Pencil still at the end: the clean shape appears, and takes the stroke's place when you lift. On a PDF page a pen's shape can then be tapped, moved and restyled. The Shapes button of the tools cleans up every stroke without holding, as ink.")
                         .formFooterAlignment()
                 }
                 Section {

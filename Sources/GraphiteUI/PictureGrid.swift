@@ -6,7 +6,7 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 23/12/2026
  */
 
@@ -93,6 +93,8 @@ private struct PictureGridTile: View {
     let source: PictureGridTileSource
     @Environment(\.readingImageActions) private var imageActions
     @Environment(\.displayScale) private var displayScale
+    /// Set in a Live Preview block, whose own menu takes the long press.
+    @Environment(\.renderedBlockMenuContext) private var blockMenuContext
     @Environment(\.colorScheme) private var colorScheme
     @State private var picture: PictureGridPicture?
     @State private var thumbnail: ReadingThumbnail?
@@ -125,11 +127,22 @@ private struct PictureGridTile: View {
         }
         .buttonStyle(.pressedFeedback)
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in side = width }
+        // Where the square is, for the block's menu and drag: a long press lifts this picture, not the whole line, and
+        // offers its commands.
+        .background { if blockMenuContext != nil, let picture { frameInBlock(of: picture) } }
         .accessibilityElement()
         .accessibilityLabel(picture?.path.stem ?? "Picture")
         .accessibilityAddTraits([.isImage, .isButton])
         .accessibilityAction(.default, open)
         .task(id: "\(source.identity)-\(displayPixelWidth)") { await load() }
+    }
+
+    private func frameInBlock(of picture: PictureGridPicture) -> some View {
+        GeometryReader { geometry in
+            Color.clear.preference(key: ZoomablePictureFrame.Key.self, value: [ZoomablePictureFrame(
+                path: picture.path, frame: geometry.frame(in: .named(LivePreviewTableEditor.blockCoordinateSpaceName)),
+                isEditableDrawing: thumbnail?.isEditableDrawing ?? false, shownImage: thumbnail?.image)])
+        }
     }
 
     private func open() {
@@ -152,8 +165,10 @@ private struct PictureGridTile: View {
             imageActions?.viewImage(found.path)
         }
         if thumbnail == nil {
-            // A picture decoded before shows at once, and only a new one fades in.
+            // A picture decoded before shows at once, and only a new one fades in. One decoded for tiles of another size counts:
+            // a picture dragged out of the line gives the ones left other tiles, and they are on screen already.
             thumbnail = ReadingImageCache.shared.lastThumbnail(for: found.location, kind: .tile, displayPixelWidth: displayPixelWidth)
+                ?? ReadingImageCache.shared.latestThumbnail(for: found.location, kind: .tile)
         }
         do {
             let decoded = try await ReadingImageCache.shared.thumbnail(for: found.location, kind: .tile, displayPixelWidth: displayPixelWidth)

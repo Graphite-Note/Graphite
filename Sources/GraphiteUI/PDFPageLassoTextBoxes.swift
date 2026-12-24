@@ -1,3 +1,13 @@
+/**
+ * File: PDFPageLassoTextBoxes.swift
+ * ---------------------------------
+ * Layer: UI
+ * Description: Text boxes as the lasso takes them on an iPad PDF page, and the objects over the ink in a picture of an area.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.4
+ * Date: 24/12/2026
+ */
 #if canImport(UIKit)
 import UIKit
 import PDFKit
@@ -59,14 +69,14 @@ extension PDFPageCanvasView {
         }
     }
 
-    /// Hides the boxes and pictures the selection's frame carries while it is dragged: those over
+    /// Hides the boxes, pictures and shapes the selection's frame carries while it is dragged: those over
     /// the ink in the view that draws them there, the others through their annotations.
     func setLassoTextBoxesHidden(_ identifiers: Set<String>) {
         guard let page else { return }
         let names = Set(identifiers.filter { identifier in identifier.hasPrefix(Self.textBoxIdentifierPrefix) }
             .map { identifier in String(identifier.dropFirst(Self.textBoxIdentifierPrefix.count)) })
         let pictureNames = identifiers.filter { identifier in !identifier.hasPrefix(Self.textBoxIdentifierPrefix) }
-        overlayView?.objectsOverInkView.setCarriedObjectNames(names.union(pictureNames))
+        overlayView?.objectsOverInkView.setCarriedObjectNames(names.union(pictureNames).union(setLassoShapesHidden(identifiers)))
         for annotation in page.annotations where annotation.type == PDFTextBox.annotationTypeName {
             guard let name = annotation.persistentName, overlayView?.objectsOverInkView.drawsBox(named: name) != true else { continue }
             let isHidden = names.contains(name)
@@ -87,12 +97,9 @@ extension PDFPageCanvasView {
             switch object {
             case .textBox(let box):
                 PDFTextBoxLayout(box: box).draw(inPageContext: context)
-            case .annotation(let annotation, _, _):
-                if PDFPicture.drawShown(annotation, inPageCoordinates: context) { continue }
-                context.saveGState()
-                context.translateBy(x: cropBox.minX, y: cropBox.minY)
-                annotation.drawAsShown(with: .cropBox, in: context)
-                context.restoreGState()
+            case .annotation(let annotation, _, _, _):
+                if PDFPicture.drawShown(annotation, inPageCoordinates: context) || PDFUncoveredTape.draw(annotation, inPageCoordinates: context) { continue }
+                annotation.drawAsShown(inPageCoordinates: context)
             }
         }
         context.restoreGState()

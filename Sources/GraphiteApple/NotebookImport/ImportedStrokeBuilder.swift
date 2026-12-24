@@ -13,7 +13,8 @@ import AppKit
 /// re-editing record. Each sample becomes one control point at its location, sized so PencilKit draws the sample's
 /// width (`PencilInkRenderedWidth`); the samples are used as planned, never resampled.
 enum ImportedStrokeBuilder {
-    /// Even timing, as if the stroke were drawn at a steady speed; PencilKit draws stored points the same at any speed.
+    /// Even timing, as if the stroke were drawn at a steady speed, where the source does not say how long the stroke took;
+    /// PencilKit draws stored points the same at any speed.
     static let secondsBetweenSamples = 0.008
     /// The Pencil's state where the source recorded none: normal pressure, held upright.
     static let neutralForce = 1.0
@@ -31,10 +32,13 @@ enum ImportedStrokeBuilder {
         }
         guard !samples.isEmpty else { return nil }
         let tipAzimuths = turnsTipAcrossStroke(importedStroke.ink) ? acrossStrokeAzimuths(along: samples.map(\.location)) : nil
+        let secondsBetweenPoints = importedStroke.writingTime?.durationSeconds.flatMap { duration in
+            samples.count > 1 ? duration / Double(samples.count - 1) : nil
+        } ?? secondsBetweenSamples
         let controlPoints = samples.indices.map { sampleIndex in
             let sample = samples[sampleIndex]
             let pointSize = PencilInkRenderedWidth.pointSize(forRenderedWidth: sample.width, ink: importedStroke.ink)
-            return PKStrokePoint(location: sample.location, timeOffset: Double(sampleIndex) * secondsBetweenSamples,
+            return PKStrokePoint(location: sample.location, timeOffset: Double(sampleIndex) * secondsBetweenPoints,
                                  size: CGSize(width: pointSize, height: pointSize), opacity: sampleOpacity,
                                  force: sample.force ?? neutralForce,
                                  azimuth: tipAzimuths?[sampleIndex] ?? sample.azimuthRadians ?? neutralAzimuthRadians,

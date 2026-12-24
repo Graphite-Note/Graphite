@@ -10,6 +10,18 @@ final class PDFCitationTests: XCTestCase {
                        "[Week 1 \\[draft\\], p.12](Course/Week%201%20%5Bdraft%5D.pdf#page=12)")
     }
 
+    /// New Linked Note (#217): the name reads as the page's link does, and is one a note can have.
+    func testANoteForAPageIsNamedAsItsLinkReads() {
+        XCTAssertEqual(PDFCitation.pageNoteName(displayName: "Signals", pageNumber: 3), "Signals, p.3")
+        XCTAssertEqual(PDFCitation.pageNoteName(displayName: "C# [draft] a|b", pageNumber: 12), "C (draft) a b, p.12")
+        XCTAssertEqual(PDFCitation.pageNoteName(displayName: "#", pageNumber: 1), "PDF, p.1")
+        let longName = PDFCitation.pageNoteName(displayName: String(repeating: "é", count: 200), pageNumber: 100)
+        XCTAssertTrue(longName.hasSuffix("é, p.100"))
+        for name in [longName, PDFCitation.pageNoteName(displayName: "x^2 | y", pageNumber: 2)] {
+            XCTAssertNil(FileNameRules.problem(with: name, isNote: true), name)
+        }
+    }
+
     func testLinksToAPlaceShowItsText() throws {
         let place = try XCTUnwrap(PDFLinkPlace(pageNumber: 3, region: CGRect(x: 72, y: 520, width: 228, height: 20)))
         func link(quoting text: String?, usesWikilinks: Bool = true) -> String {

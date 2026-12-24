@@ -1,3 +1,13 @@
+/**
+ * File: NotabilityPaperAndShapePlannerTests.swift
+ * -----------------------------------------------
+ * Layer: Tests
+ * Description: Tests how the paper and the shapes of Notability notes are planned.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import CoreGraphics
 import Foundation
 import XCTest
@@ -59,7 +69,7 @@ final class NotabilityPaperAndShapePlannerTests: XCTestCase {
         XCTAssertEqual(darkInkPlan.recordedPaperColor, Self.white)
         let whiteInkPlan = try plan(inkColor: Self.white)
         XCTAssertEqual(whiteInkPlan.background, .plainColor(NotebookImportColor(red: 0, green: 0, blue: 0, alpha: 1)))
-        XCTAssertEqual(whiteInkPlan.report, [.backgroundFileMissing, .shapesDrawnAsInk(count: 1)])
+        XCTAssertEqual(whiteInkPlan.report, [.backgroundFileMissing], "the line is an editable shape, and its colour counts all the same")
     }
 
     func testOnlyAPageMadeFromABookmarkedPDFPageIsBookmarked() throws {
@@ -72,30 +82,45 @@ final class NotabilityPaperAndShapePlannerTests: XCTestCase {
 
     // MARK: Shapes
 
-    func testALineShapeIsMonolineInkAtItsWidthAndIsReported() throws {
-        let shape = Self.shape(drawnBeforeCurveIndex: 0, start: CGPoint(x: 0, y: 10), end: CGPoint(x: 10, y: 10), dashPattern: [4, 2])
-        let plan = try Self.plan(page: Self.page(curves: [], shapes: [shape]))
-        let stroke = try XCTUnwrap(plan.strokes.first)
-        XCTAssertEqual(plan.strokes.count, 1)
-        XCTAssertEqual(stroke.ink, .monoline)
-        XCTAssertEqual(stroke.color, Self.inkColor)
-        XCTAssertEqual(stroke.samples.first?.location.x ?? 0, Self.leftInset, accuracy: Self.accuracy)
-        XCTAssertEqual(stroke.samples.last?.location.x ?? 0, Self.leftInset + 10 * Self.pointsPerUnit, accuracy: Self.accuracy)
-        XCTAssertTrue(stroke.samples.allSatisfy { sample in abs(sample.width - 3 * Self.pointsPerUnit) < Self.accuracy })
-        XCTAssertGreaterThan(stroke.samples.count, 2, "a straight side gets points along it")
-        XCTAssertEqual(plan.report, [.shapesDrawnAsInk(count: 1), .dashesNotKept(strokeCount: 1)])
+    func testAStraightLineShapeIsAnEditableLineAtItsWidthAndItsDashesAreReported() throws {
+        let line = Self.shape(drawnBeforeCurveIndex: 0, start: CGPoint(x: 0, y: 10), end: CGPoint(x: 10, y: 10), dashPattern: [4, 2])
+        let plan = try Self.plan(page: Self.page(curves: [], shapes: [line]))
+        XCTAssertEqual(plan.strokes, [])
+        let shape = try XCTUnwrap(plan.shapes.first)
+        XCTAssertEqual(plan.shapes.count, 1)
+        XCTAssertEqual(shape.kind, .line)
+        XCTAssertEqual(shape.lineColor, Self.inkColor)
+        XCTAssertEqual(shape.start.x, Self.leftInset, accuracy: Self.accuracy)
+        XCTAssertEqual(shape.start.y, 10 * Self.pointsPerUnit, accuracy: Self.accuracy)
+        XCTAssertEqual(shape.end.x, Self.leftInset + 10 * Self.pointsPerUnit, accuracy: Self.accuracy)
+        XCTAssertEqual(shape.lineWidth, 3 * Self.pointsPerUnit, accuracy: Self.accuracy)
+        XCTAssertEqual(shape.dashLengths, [], "The unit of Notability's pattern is not known.")
+        XCTAssertEqual(plan.report, [.dashesNotKept(strokeCount: 1)])
+    }
+
+    func testALineGoesUnderTheCurveDrawnAfterItAndOverTheOneDrawnBefore() throws {
+        let crossing = { (index: Int) in Self.curve(index: index, x: 50, height: 30) }
+        let line = Self.shape(drawnBeforeCurveIndex: 5, start: CGPoint(x: 0, y: 15), end: CGPoint(x: 100, y: 15))
+        let written = try Self.plan(page: Self.page(curves: [crossing(5)], shapes: [line]))
+        XCTAssertEqual(written.objectsUnderInk.count, 1)
+        let covered = try Self.plan(page: Self.page(curves: [crossing(4)], shapes: [line]))
+        XCTAssertEqual(covered.objectsOverInk.count, 1)
+        XCTAssertEqual(written.report + covered.report, [])
     }
 
     func testACurvedShapePassesNearItsControlPoint() throws {
         let shape = Self.shape(drawnBeforeCurveIndex: 0, start: CGPoint(x: 0, y: 100), end: CGPoint(x: 100, y: 100),
                                control: CGPoint(x: 50, y: 0))
-        let stroke = try XCTUnwrap(try Self.plan(page: Self.page(curves: [], shapes: [shape])).strokes.first)
+        let plan = try Self.plan(page: Self.page(curves: [], shapes: [shape]))
+        XCTAssertEqual(plan.report, [.shapesDrawnAsInk(reason: .curved, count: 1)])
+        let stroke = try XCTUnwrap(plan.strokes.first)
         // The quadratic's middle is halfway between the control point and the chord: y = 50 units.
         let highest = stroke.samples.map(\.location.y).min() ?? 0
         XCTAssertEqual(highest, 50 * Self.pointsPerUnit, accuracy: 0.2)
     }
 
-    func testShapesAreDrawnInTheirPlaceAmongTheCurves() throws {
+    /// Lines too short for an editable shape.
+    func testShapesDrawnAsInkAreInTheirPlaceAmongTheCurves() throws {
         let curves = [Self.curve(index: 4, x: 1), Self.curve(index: 7, x: 2)]
         let shapes = [Self.shape(drawnBeforeCurveIndex: 9, start: CGPoint(x: 30, y: 0), end: CGPoint(x: 30, y: 1)),
                       Self.shape(drawnBeforeCurveIndex: 5, start: CGPoint(x: 20, y: 0), end: CGPoint(x: 20, y: 1)),
@@ -103,7 +128,7 @@ final class NotabilityPaperAndShapePlannerTests: XCTestCase {
         let plan = try Self.plan(page: Self.page(curves: curves, shapes: shapes))
         let firstXs = plan.strokes.map { stroke in ((stroke.samples.first?.location.x ?? 0) - Self.leftInset) / Self.pointsPerUnit }
         XCTAssertEqual(firstXs.map { x in x.rounded() }, [10, 1, 20, 2, 30])
-        XCTAssertEqual(plan.report, [.shapesDrawnAsInk(count: 3)])
+        XCTAssertEqual(plan.report, [.shapesDrawnAsInk(reason: .tooSmall, count: 3)])
     }
 
     func testAShapeOfAnUnknownKindIsCountedAsLeftOut() throws {
@@ -118,7 +143,10 @@ final class NotabilityPaperAndShapePlannerTests: XCTestCase {
         let pageHeightInUnits = 803.25 / Self.pointsPerUnit
         let shape = Self.shape(drawnBeforeCurveIndex: 0, start: CGPoint(x: 10, y: pageHeightInUnits - 20),
                                end: CGPoint(x: 10, y: pageHeightInUnits + 200))
-        let stroke = try XCTUnwrap(try Self.plan(page: Self.page(curves: [], shapes: [shape])).strokes.first)
+        let plan = try Self.plan(page: Self.page(curves: [], shapes: [shape]))
+        XCTAssertEqual(plan.shapes, [], "The line goes on on the next page, so each page gets its part as ink.")
+        XCTAssertEqual(plan.report, [.shapesDrawnAsInk(reason: .crossesPages, count: 1)])
+        let stroke = try XCTUnwrap(plan.strokes.first)
         let lowest = stroke.samples.map(\.location.y).max() ?? 0
         XCTAssertLessThanOrEqual(lowest, 803.25 + 2 * 3 * Self.pointsPerUnit + ShapeOutlineSampling.maximumStraightSpacing)
     }
@@ -152,9 +180,9 @@ final class NotabilityPaperAndShapePlannerTests: XCTestCase {
                         width: 3, color: inkColor, dashPattern: dashPattern)
     }
 
-    /// A short straight curve at `x` units.
-    private static func curve(index: Int, x: Double) -> NotabilityCurve {
-        let points = [CGPoint(x: x, y: 0), CGPoint(x: x, y: 1), CGPoint(x: x, y: 2), CGPoint(x: x, y: 3)]
+    /// A straight curve down from the page's top at `x` units.
+    private static func curve(index: Int, x: Double, height: Double = 3) -> NotabilityCurve {
+        let points = (0...3).map { pointIndex in CGPoint(x: x, y: height * Double(pointIndex) / 3) }
         let knot = NotabilityKnot(widthFactor: 1, force: 1, altitudeAngle: nil, azimuthUnitVector: nil)
         return NotabilityCurve(index: index, uuid: UUID(), style: .pen, width: 1, color: inkColor, points: points, knots: [knot, knot])
     }

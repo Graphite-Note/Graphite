@@ -6,8 +6,8 @@
  *              else white, and dark paper under light ink.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 import CoreGraphics
 import XCTest
@@ -32,8 +32,9 @@ final class ImportedReplacementPaperTests: XCTestCase {
     }
 
     private static func paperColor(recorded: NotebookImportColor? = nil, strokes: [ImportedStroke] = [], pictures: [ImportedPicture] = [],
-                                   textBoxes: [ImportedTextBox] = []) -> NotebookImportColor {
-        ImportedReplacementPaper.color(recordedPaperColor: recorded, strokes: strokes, pictures: pictures, textBoxes: textBoxes, flowingText: [])
+                                   shapes: [ImportedShape] = [], textBoxes: [ImportedTextBox] = []) -> NotebookImportColor {
+        ImportedReplacementPaper.color(recordedPaperColor: recorded, strokes: strokes, objects: pictures.map(ImportedPageObject.picture)
+            + shapes.map(ImportedPageObject.shape) + textBoxes.map(ImportedPageObject.textBox), flowingText: [])
     }
 
     func testAPageWithDarkInkOrNoInkIsWhite() {
@@ -80,6 +81,17 @@ final class ImportedReplacementPaperTests: XCTestCase {
         let narrowFrame = CGRect(x: 50, y: -70, width: 20, height: 160)
         XCTAssertEqual(Self.paperColor(strokes: strokes, pictures: [picture(narrowFrame)]), Self.black)
         XCTAssertEqual(Self.paperColor(strokes: strokes, pictures: [picture(narrowFrame, turnedBy: .pi / 2)]), Self.white)
+    }
+
+    func testLightOutlinesOfEditableShapesGetDarkPaperUnlessTheShapeHasAFill() {
+        for kind in ImportedShape.Kind.allCases {
+            let outline = ImportedShape(kind: kind, start: .zero, end: CGPoint(x: 100, y: 50), lineColor: Self.white, lineWidth: 2)
+            XCTAssertEqual(Self.paperColor(shapes: [outline]), Self.black, "\(kind)")
+        }
+        let filled = ImportedShape(kind: .rectangle, start: .zero, end: CGPoint(x: 100, y: 50), lineColor: Self.white, lineWidth: 2, fillColor: Self.darkBlue)
+        XCTAssertEqual(Self.paperColor(shapes: [filled]), Self.white)
+        let withoutBorder = ImportedShape(kind: .oval, start: .zero, end: CGPoint(x: 100, y: 50), lineColor: Self.white, lineWidth: 0)
+        XCTAssertEqual(Self.paperColor(shapes: [withoutBorder]), Self.white)
     }
 
     func testLightTypedTextGetsDarkPaperUnlessItsBoxHasAFill() {

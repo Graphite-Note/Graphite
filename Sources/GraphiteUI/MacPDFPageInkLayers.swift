@@ -6,8 +6,8 @@
  *              file and off the main thread, instead of PDFKit drawing every stroke in a layer of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 19/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -34,7 +34,7 @@ import GraphiteApple
 /// more than `maximumPixelsPerPage` is drawn by PDFKit too, sharpened by `PDFAnnotationLayerResolution` within its bound,
 /// until the zoom comes back. The file is never changed.
 @MainActor
-final class MacPDFPageInkLayers: NSObject, @preconcurrency PDFPageOverlayViewProvider {
+final class MacPDFPageInkLayers: NSObject, @preconcurrency PDFPageOverlayViewProvider, PDFPageInkHiding {
     /// A page's picture holds at most this many pixels (64 MB, in one IOSurface); a page zoomed in further is drawn by PDFKit.
     static let maximumPixelsPerPage = 16 * 1_048_576
     /// The pictures are drawn again this long after the zoom last changed, not at every step of a pinch.
@@ -51,12 +51,14 @@ final class MacPDFPageInkLayers: NSObject, @preconcurrency PDFPageOverlayViewPro
     private weak var view: PDFView?
     private let document: PDFShownDocument
     private let fileData: Data
-    private let renderer = PDFPageInkRenderer(clock: LiveApplicationClock())
+    private let renderer: PDFPageInkRenderer
     private var claim: PDFPageInkLayerState.DrawingClaim?
     private var shownPages: [ObjectIdentifier: ShownPage] = [:]
     /// Pages PDFKit draws while they are zoomed in too far for one picture.
     private var pagesGivenForZoom = Set<ObjectIdentifier>()
     private var redrawTimer: Timer?
+    /// Pages whose ink a replay shows instead (`InkReplayPages`).
+    private var pagesWithHiddenInk = Set<ObjectIdentifier>()
 
     /// Nil when the session's document cannot be drawn from a copy (an encrypted PDF, or a file that could not be
     /// mapped); PDFKit then draws every stroke. Make it before the view shows the document.
@@ -66,6 +68,7 @@ final class MacPDFPageInkLayers: NSObject, @preconcurrency PDFPageOverlayViewPro
         self.view = view
         self.document = document
         self.fileData = fileData
+        renderer = PDFPageInkRenderer(clock: LiveApplicationClock(), turns: session.inkCopyTurns)
         super.init()
         claim = document.pageInkLayers.claimDrawing()
         let center = NotificationCenter.default
@@ -97,6 +100,7 @@ final class MacPDFPageInkLayers: NSObject, @preconcurrency PDFPageOverlayViewPro
             return nil
         }
         let overlay = MacPDFPageInkView()
+        if pagesWithHiddenInk.contains(ObjectIdentifier(page)) { overlay.alphaValue = 0 }
         shownPages[ObjectIdentifier(page)] = ShownPage(page: page, overlay: overlay)
         return overlay
     }
@@ -139,6 +143,18 @@ final class MacPDFPageInkLayers: NSObject, @preconcurrency PDFPageOverlayViewPro
         guard pagesGivenForZoom.remove(ObjectIdentifier(page)) != nil else { return }
         document.pageInkLayers.takeBack(page)
         view?.annotationsChanged(on: page)
+    }
+
+    // MARK: Replays
+
+    /// Hides the page's layer in this view, and the strokes PDFKit draws of an edited page. Those are the document's: the
+    /// other side of a split showing the same PDF hides them too until the replay closes.
+    func setInkHidden(_ isHidden: Bool, on page: PDFPage) {
+        let identifier = ObjectIdentifier(page)
+        if isHidden { pagesWithHiddenInk.insert(identifier) } else { pagesWithHiddenInk.remove(identifier) }
+        shownPages[identifier]?.overlay?.alphaValue = isHidden ? 0 : 1
+        document.pageInkLayers.setHiddenForReplay(isHidden, page)
+        if !document.pageInkLayers.drawsInk(of: page, in: document) { view?.annotationsChanged(on: page) }
     }
 
     // MARK: Drawing

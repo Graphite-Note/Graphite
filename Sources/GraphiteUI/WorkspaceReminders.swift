@@ -178,12 +178,34 @@ extension WorkspaceModel {
             guard let edit = TaskReminderEditing.completionEdit(lineRange: lineRange, in: text, isDone: reminder.isCompleted, on: today) else {
                 return task.isDone
             }
-            try await applyToLinkedNote(edit, at: notePath, expectedText: text)
+            try await applyToLinkedNote(edit.addingNextOccurrences(in: text as NSString, doneOn: today), at: notePath, expectedText: text)
+            if reminder.isCompleted { try await sendNextOccurrence(ofTaskWith: linkedReminder.blockIdentifier, at: notePath, listTitle: reminder.listTitle) }
             return reminder.isCompleted
         case .completeReminder, .reopenReminder:
             try await processServices.calendar.store.save(.setCompleted(reminderIdentifier: reminder.id, isCompleted: task.isDone))
+            if task.isDone { try await sendNextOccurrence(ofTaskWith: linkedReminder.blockIdentifier, at: notePath, listTitle: reminder.listTitle) }
             return task.isDone
         }
+    }
+
+    /// Gives the next occurrence of a repeating task that was just done a reminder of its own, in the list of the one before:
+    /// the open task the tick wrote on the line above it.
+    private func sendNextOccurrence(ofTaskWith blockIdentifier: String, at notePath: VaultPath, listTitle: String) async throws {
+        let text = try await linkedNoteText(at: notePath)
+        guard let (doneLineRange, doneTask) = MarkdownTaskLine.line(withBlockIdentifier: blockIdentifier, in: text),
+              doneTask.isDone, doneLineRange.location > 0, RepeatingTasks.rule(ofLine: (text as NSString).substring(with: doneLineRange)) != nil,
+              let (nextLineRange, nextTask) = MarkdownTaskLine.line(at: doneLineRange.location - 1, in: text),
+              !nextTask.isDone, nextTask.blockIdentifier == nil, nextTask.description == doneTask.description else { return }
+        var generator = SystemRandomNumberGenerator()
+        let nextIdentifier = TaskReminderEditing.newBlockIdentifier(using: &generator)
+        guard let link = ReminderTaskLink.url(openingLink: openingLink(to: notePath), blockIdentifier: nextIdentifier),
+              let edit = TaskReminderEditing.linkingEdit(lineRange: nextLineRange, in: text, blockIdentifier: nextIdentifier) else { return }
+        // Linked in the note first: a reminder whose task has no ID would stand alone, and a task whose reminder was not
+        // made can be sent again.
+        try await applyToLinkedNote(edit, at: notePath, expectedText: text)
+        guard MarkdownTaskLine.line(withBlockIdentifier: nextIdentifier, in: try await linkedNoteText(at: notePath)) != nil else { return }
+        let draft = ReminderDraft(title: nextTask.description, dueDay: nextTask.dueDay, listTitle: listTitle, link: link)
+        try await processServices.calendar.store.save(.add(draft))
     }
 
     /// The note that holds the task: where its reminder's link says, or, after a move, the note the search finds it in.

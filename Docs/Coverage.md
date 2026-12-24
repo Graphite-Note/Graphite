@@ -13,6 +13,15 @@ Last updated: 2026-12-24.
 - **Timed:** a path four folders deep, 30 µs instead of 96 (Release, on the Mac).
 - **Not checked:** the app beside a real sync, a file that is really only in iCloud (the tests use files that stand in for one), and a physical iPad or iPhone.
 
+## Import from Another App, with Importer 0.9.0: 2026-12-23
+
+[Notion-import-todo.md](Notion-import-todo.md) section 9 ([#232](https://github.com/Graphite-Note/Graphite/issues/232)).
+
+- **Built:** Import from Notion is Import from Another App: a menu of the apps with the steps to export from each (`ImportableNoteApp`), for Notion, Apple Notes (its folder on the Mac), Evernote, Bear, Google Keep, Roam Research, Logseq, Apple Journal, Tomboy, Microsoft OneNote (its `.one` sections), and folders or files of Markdown, HTML and CSV. The files tell the app, whatever was chosen, and the notes go into a new folder named after it (`NoteAppImportRun`). Airtable has no export of a whole base, so its bases are read through its Web API with a token kept in the device's keychain (`AirtableImportForm`, `NoteAppImportRun.runAirtable`). The core plugin is called Import from Other Apps and keeps the switch it had.
+- **Automated tests, passing on macOS:** `NoteAppImportRunTests` (10), `AirtableImportRunTests` (5), `NotionImportRunTests` (15), `NotionAPIImportRunTests` (9), `NotionImportWorkspaceTests` (4), `NotionImportDestinationTests` (2), `NotionImporterPluginOfferTests` (6).
+- **In simulators (iOS 27.2):** `NotionImportCoverHostedTests` (1) passes on an iPad and an iPhone simulator. The menu of apps, Notion's steps and the Airtable form were seen in the app on an iPhone simulator (2026-12-24).
+- **Not established:** an export made by any of these apps apart from Notion. Every one read so far is made up from what is published about the format. No real Airtable base was read, only made-up answers. No real library of Apple Notes was read either. No section made by OneNote was read, only sections the tests write after Microsoft's specifications, and nothing goes through Microsoft Graph.
+
 ## A smaller PostgreSQL client of Graphite's own: 2026-12-23
 
 [App-size-todo.md](App-size-todo.md) section 3 ([#216](https://github.com/Graphite-Note/Graphite/issues/216)).
@@ -22,6 +31,28 @@ Last updated: 2026-12-24.
 - **The app's size:** an unsigned Release build for the Mac, stripped as an archive is: the program goes from 57.6 to 48.5 MB, the app from 62.6 to 53.4 MB.
 - **Checked by hand:** signing in, as `App-size-todo.md` lists it.
 - **Not checked:** the app on an iPad or iPhone against a server, "verified" with a trusted certificate, PostgreSQL older than 18, a server that asks for Kerberos or a client certificate (neither was supported before), and QGIS reading the copied rows this time.
+
+## Writing made while Graphite records, replayed with the recording: 2026-12-23
+
+[Goodnotes-Notability-import-todo.md](Goodnotes-Notability-import-todo.md), "Later: features to build" ([#215](https://github.com/Graphite-Note/Graphite/issues/215)); "Replaying a recording with its writing" in `Architecture.md`.
+
+- **Built:** a PDF's pages written on while Graphite records name the recording once it is saved, so Replay Recording plays it with the writing; pauses and interruptions keep their places in the file (`RecordingStretches`, `RecordingWritingLog`, `PDFSessionRecordedWriting.swift`, `WorkspaceRecordedWriting.swift`). Audio and video recordings alike.
+- **Automated tests, passing on macOS:** `RecordingStretchesTests` (12), `RecordingWritingLogTests` (7, two of them through a video recording of a made-up camera with a pause and an interruption), `PDFSessionRecordedWritingTests` (6), `WorkspaceRecordedWritingTests` (9: an open, closed, embedded, renamed, deleted and unsavable PDF, another window, another vault, a second try, a discarded recording and a crash), `InkRecordingAndReplayTimelineTests` (8) and `InkRecordingTimingTests` (13).
+- **Not established:** an audio recording with a real microphone, with a pause or a call, replayed with Pencil writing; how closely the writing follows the sound; a PDF in iCloud that is not on the device; two windows of a device.
+- **Drawings, built:** a drawing written on while Graphite records names the recording in its editing data, closed or open in an editor, and Replay Recording among the options of the drawing editor on the iPad and the iPhone plays it with the writing (`DrawingInkRecordings`, `DrawingRecordingService`, `WorkspaceRecordedDrawings.swift`, `DrawingReplayStrips`). A recording renamed or moved in Graphite is followed.
+- **Drawings, automated tests passing on macOS:** `DrawingInkRecordingsTests` (10), `DrawingRecordingServiceTests` (4), `DrawingRecordingIndexTests` (5), `WorkspaceRecordedDrawingsTests` (8), `DrawingReplayTests` (6), 1 of `RecordingWritingLogTests`, and, hosted, `DrawingReplayHostedTests` (7), passing on an iPad and an iPhone simulator (iOS 27.2).
+- **Drawings, not established:** anything of the replay seen on a screen; a file with a recording opened in an earlier version of Graphite, which was checked in the code only; memory and frame times on a tall drawing with many pictures.
+- **Not built:** a replay of drawings on the Mac, which shows them as pictures and has no editor for them; ink on a presentation's slides.
+
+## A recording replayed with the writing made during it: 2026-12-23
+
+[Goodnotes-Notability-import-todo.md](Goodnotes-Notability-import-todo.md), "Later: features to build" ([#215](https://github.com/Graphite-Note/Graphite/issues/215)); "Replaying a recording with its writing" in `Architecture.md`.
+
+- **Built:** the import keeps when each stroke of a Notability or Goodnotes notebook was written during a recording, as the stroke's own date, and which recording it was, as a hidden standard link of the page (`InkRecording`, `PDFInkRecordings.swift`); Replay Recording in a PDF's More menu opens a floating player, and the writing appears as the recording plays (`InkReplayModel`, `InkReplayPages`, `InkReplayPageView`, `InkReplayPlayerBar`). The pages follow the writing until the person scrolls, and a stroke tapped or clicked goes to its time.
+- **Automated tests, passing on macOS:** in the package NotebookImport, `ImportedWritingTimeTests` (6) and `ImportedRecordingPlannerTests` (6): a recording's times read from made-up notebooks.
+- **Automated tests of the replay, passing on macOS:** `InkRecordingAndReplayTimelineTests` (8), `InkRecordingTimingTests` (13: the timing in the saved PDF, kept through a move, a recolour, the eraser, and pages moved, duplicated and turned), `InkReplayModelTests` (11, with a made-up player and clock), `InkReplayMacPagesTests` (8), `InkRecordingLinkMovesTests` (1), and, hosted, `InkReplayHostedTests` (4), passing on an iPad and an iPhone simulator (iOS 27.2).
+- **Not established:** anything of the player seen on a screen; a real notebook with a recording, and how closely its writing follows the sound; the file's own player (`RecordingFileReplayAudio`), as tests may play nothing; frame times and memory while a replay plays on an iPad; VoiceOver on a device.
+- **Not built:** a page that holds ink of another group beside the imported one is shown as it is.
 
 ## Mac bug hunt, sixteenth round: 2026-12-23
 
@@ -79,6 +110,18 @@ Last updated: 2026-12-24.
 - **Checked by eye:** the contact sheet of every clip, a picture for each second, a clip's page in Safari on both simulators, and a published clip playing inside a note on an iPhone simulator.
 - **Not established:** clips for the Mac; a clip played inside a note on an iPad or the Mac, or without a connection; the lessons in Obsidian; the parts of lessons 6, 7, 8, 9 and 11 the clips leave out, listed in the todo.
 
+## Repeating tasks, ink kept from a talk, a note linked to a PDF page, and lighter bases: 2026-12-22
+
+[Calendar-and-reminders-todo.md](Calendar-and-reminders-todo.md), [Present-a-note-todo.md](Present-a-note-todo.md) section 6 ([#251](https://github.com/Graphite-Note/Graphite/issues/251)), [PDF-highlight-links-todo.md](PDF-highlight-links-todo.md) ([#217](https://github.com/Graphite-Note/Graphite/issues/217)), [PDF-annotation-todo.md](PDF-annotation-todo.md) ([#403](https://github.com/Graphite-Note/Graphite/issues/403)), [Bases-speed-todo.md](Bases-speed-todo.md) section 3 ([#469](https://github.com/Graphite-Note/Graphite/issues/469), [#490](https://github.com/Graphite-Note/Graphite/issues/490)), [Memory-and-speed-iPad-todo.md](Memory-and-speed-iPad-todo.md) section 10 ([#466](https://github.com/Graphite-Note/Graphite/issues/466)), [Editor-scrolling-todo.md](Editor-scrolling-todo.md) ([#269](https://github.com/Graphite-Note/Graphite/issues/269)), [Premium-feel-todo.md](Premium-feel-todo.md) and [Bug-hunt-todo.md](Bug-hunt-todo.md) section 41.
+
+- **Built:** `TaskRepeatRule` and `RepeatingTasks` (a ticked repeating task gets its next occurrence above it, in the same undo step, and the next reminder when it is linked to one); Keep Ink in Note (`PresentationInk`, `WorkspacePresentationInk`: a drawing under each slide written on, which can be tried again when it could not be saved); New Linked Note for a PDF page (`WorkspacePDFLinkedNote`), whose link on the page follows the note's name through Undo and Redo; the list of a PDF's marks (`PDFTextMarkList`); a base that keeps only the index row of the files its filters leave out (`BaseFilesLeftOut`); one PDF's ink copy in memory at a time, pages before thumbnails (`PDFInkCopyTurns`); a rendered block that takes another height above the screen moves nothing on it (`RenderedBlockLineBelow`); on the Mac the map in a window of its own (`MacMapWindow`); and on the iPhone a swipe back that can be caught again while it settles (`PhoneBackSlide`).
+- **Automated tests, passing on macOS:** `RepeatingTasksTests` (9), `TaskRemindersTests` (11), `UiReadingTaskTests` (13), `UiEditorMacEditorTests` (18), `WorkspaceCalendarTests` (31), `NotePresentationTests` (16), `NoteSlideBlocksTests` (6), `PDFLinkedNoteTests` (4), `PDFHighlightLinkTests` (14), `PDFTextMarkListTests` (6), `UiBasesRecordReuseTests` (6), `PDFInkCopyTurnsTests` (3), `PDFCombinedInkGroupTests` (8), `UiMapViewMacTests` (5).
+- **Hosted tests, passing in simulators (iOS 27.2):** `PresentationInkKeptHostedTests` (5) on an iPad simulator (run of 2026-12-23), `LivePreviewBlockPlacementTests` on it (2026-12-24, with a table half above the screen), and `PhoneBackAndHomeHostedTests` (5) on an iPhone simulator, where the test of catching the note failed once in the whole run and then passed three times of three alone.
+- **Measured:** with `GraphiteBenchmarks bases` (Release, on the Mac, two runs of each build in turns, load average 14 to 20), the 14 bases of the made-up vault keep 10,274 records instead of 16,182, and 14.8 MB instead of 16.3 and 16.4 MB; the highest while they load is 33.9 MB instead of 35.3 and 37.5 MB, and they load in as long as before.
+- **Seen in the iPhone simulator (2026-12-24):** New Linked Note, the swipe back, a repeating task ticked, the list of marks, the menu of zooms and Keep Ink in Note in the pen's menu.
+- **Measured in an iPad simulator (2026-12-24):** the whole app with a note of 14 bases and with a large base of cards ([Bases-speed-todo.md](Bases-speed-todo.md) section 3).
+- **Not established:** ink kept from a talk written with a Pencil, and the Mac's map window, which has not been looked at in the running app.
+
 ## Read Aloud is removed: 2026-12-22
 
 [Downloadable-core-plugins-todo.md](Downloadable-core-plugins-todo.md) section 4 ([#266](https://github.com/Graphite-Note/Graphite/issues/266)). The last commit with it is 7a521bec.
@@ -101,6 +144,63 @@ Last updated: 2026-12-24.
 - **Hosted tests, passing in an iPad simulator (iOS 27.2):** `PhoneAndLibraryLayoutHostedTests` (5), `FileListRevealHostedTests` (1), `SidebarAndTitleBarHostedTests` (2), `TableReadingSwitchHostedTests` (1).
 - **Automated tests, passing on macOS:** 98 package tests, among them those of the phone's Back (16), the sidebar (17) and the project's own checks.
 - **Not established:** a launch by a real link, a real iPhone.
+
+## Imported shapes, their place over or under the ink, and older Goodnotes ink: 2026-12-22
+
+[Goodnotes-Notability-import-todo.md](Goodnotes-Notability-import-todo.md), "Later: features to build" ([#215](https://github.com/Graphite-Note/Graphite/issues/215)); "Shapes" and "Stacking" in `Architecture.md`.
+
+- **Built:** upright rectangles and ellipses, straight lines and their fills of Goodnotes and Notability notebooks arrive as Graphite's editable shapes (`GoodnotesShapePlanner`, `NotabilityShapeSampling`, `ImportedPageObjects`); pictures and shapes go over the ink or under it, where less ink is on the wrong side (`ImportedInkStacking`); Goodnotes' older varying-width ink is drawn from its outline (`OutlineCenterLine`). The report says why a shape stayed ink and which elements lay between strokes.
+- **Automated tests, passing on macOS:** the NotebookImport package's own tests (398, 7 of them skipped, as they need private sample notebooks, 0 failures; new: `GoodnotesShapePlannerTests`, `ImportedInkStackingTests`, `OutlineCenterLineTests`), and `NotebookImportShapeWriterTests` (9), `NotebookImportShapeSessionTests` (2) and `NotebookImportWordingTests` (4), which write a PDF, open it and find editable shapes in the expected order.
+- **Not established:** a comparison with either app's own export (the private samples were not used), so the dash pattern's unit, the older ink's look and the stacking of a real page are by the format notes only; the imported shapes and stacking on an iPad's screen.
+- **Not built:** BUG-IMPORT-04 (a light Goodnotes pencil line drawn dark): how dark Goodnotes draws a given force is not documented. (Polygons, turned boxes and the place of text boxes followed on 2026-12-24, below.)
+
+## Polygons and open lines, a held stroke as a page's shape, imported text in its place: 2026-12-24
+
+[Goodnotes-Notability-import-todo.md](Goodnotes-Notability-import-todo.md), "Later: features to build" ([#215](https://github.com/Graphite-Note/Graphite/issues/215)); "Kinds of shape" in `Architecture.md`.
+
+- **Built:** polygon and polyline shapes as standard `/Polygon` and `/PolyLine` annotations; Goodnotes' turned boxes, polygons and open lines arrive as them, with fills; a pen stroke held into a shape on a PDF page becomes a shape of the page in one undo step; the lasso takes page shapes with ink, pictures and text boxes, and the object eraser of the iPad and the Mac removes them with the strokes of its pass, each as one undo step; imported text boxes and sticky notes keep their place among pictures and shapes.
+- **Automated tests, passing on macOS:** the NotebookImport package (398 tests, 7 skipped, 0 failures; compiled with `swiftc` into a test bundle and run with `xctest`, not with `swift test`); `PDFShapeEraserAndLassoTests` and `PDFShapePolygonTests` (16 tests, 0 failures, compiled and run the same way).
+- **Also passing:** on macOS, the tests of the lasso and the eraser in `MacPDFPageToolsTests` (27) and `NotebookImportShapeWriterTests` (9); on an iPad simulator (iOS 27.2), `InkSelectionTests` (32; one test of recolouring failed once in the whole run and passed three times of three alone) and `PencilToolsTests.testAHeldStrokeOnAPDFPageBecomesAShapeOfThePageAsOneUndoStep`.
+- **Whole Mac run of 2026-12-24:** 9,297 tests, none failed.
+- **Seen on an iPhone simulator (iOS 27.2):** held lines and a stretched one become shapes, selected by a tap. A held oval left the rough stroke beside its shape, because PencilKit reports a longer stroke it was told to discard; that report is now left out (`drawingWithoutDiscardedStroke`). The object eraser removed two shapes in one pass, the pixel eraser left them, and Select Ink took a stroke, a shape and a picture and moved them together.
+- **Not checked:** the same on an iPad; polygons in Preview or Acrobat; a comparison with a Goodnotes export of a turned rectangle.
+
+## Tape on PDF pages, and Goodnotes tape imported as tape: 2026-12-22
+
+[PDF-annotation-todo.md](PDF-annotation-todo.md) section 10, from [Goodnotes-Notability-import-todo.md](Goodnotes-Notability-import-todo.md) ([#215](https://github.com/Graphite-Note/Graphite/issues/215)).
+
+- **Built:** strips of tape as standard filled `/Square` or `/Line` annotations with Graphite's key (`PDFTape.swift`), uncovered and covered in memory only (`PDFTapeCovering`), the Tape choice of the Mac's Shapes row, the Tape tool on the iPad and the iPhone (`PDFTapeInteraction`), Uncover All Tape and Cover All Tape in the More menu, an accessibility element for each strip on the iPad, and Goodnotes tape that is one straight strip written as tape (`GoodnotesTapePlanner`, `ImportedPageTape`).
+- **Automated tests, passing on macOS:** tape: `PDFTapeTests` (14), `PDFSessionTapeTests` (7), `MacPDFTapeTests` (4), `NotebookImportTapeWriterTests` (1), `PDFAnnotationKeyRegistryTests` (5), and `GoodnotesTapePlannerTests` (4) of the import package; stickers: `StickerListingTests` (4), `VaultStoreStickersTests` (9), `StickerPNGTests` (7), `StickerPictureTests` (5), `StickerIconSavingTests` (5), `StickerPreferencesTests` (7), `StickerCollectionTests` (10), `PDFSessionStickersTests` (8).
+- **Hosted tests, passing on an iPad simulator (iOS 27.2):** `PDFTapeHostedTests` (6), and, in the run of 2026-12-23, `StickerHostedTests` (5) and `StickerSheetHostedTests` (1).
+- **Hosted tests, passing on an iPhone simulator (iOS 27.2):** `StickerHostedTests` (5), `StickerSheetHostedTests` (1).
+- **Seen on an iPhone simulator (iOS 27.2), 2026-12-24:** tape laid, uncovered, covered and selected; the sticker grid, a sticker placed, and one saved under a name.
+- **Not established:** tape and stickers in the running app on an iPad or a Mac, imported tape from a real notebook, and VoiceOver on a device.
+
+## What the iPhone shows between two states: 2026-12-22
+
+[Premium-feel-todo.md](Premium-feel-todo.md) section 1. Fifteen faults found by filming the iPhone simulator with made-up vaults.
+
+- **Built:** a file list row marked in the tap itself (`openFromFileList`); a rename field that scrolls the list only when the keyboard covers it; a base's rows kept until the next view has its own; the pull-down hint's words in one place; Undo over a new, empty note (`GraphiteRootView.newNoteUndoBar`); the note's text view at full height under the keyboard (`KeyboardRoom`); pictures in Live Preview that fade in when they come late (`LivePreviewEmbedView`); one wait for a launch's stand-ins (`DocumentsOnTheirWay`); files loaded into a new tab before it comes to the front; the editor's picture until the reading view has its text (`EditorPictureDuringSwitch`); a vault's place and date on two lines when one is too short; one New Note circle during the slide (`ShownOnceNoteIsAtRest`); one picture of a grid lifted alone (`LiftedPictureImage`); a template's chosen page drawn at the size it is shown; a rendered block's height reported once for each source it shows (`RenderedBlockHeightReport`: the text below the properties stood a row too low after an added row went, or lay over them when it came back); the drop line of a moved block set in place instead of flying in (`TouchBlockHandles`).
+- **Automated tests, passing on macOS:** `FileListPhoneTests` (19), `NewNoteUndoTests` (11), `CompletionChoiceTests` (4), `LinkedFileIndexWaitTests` (6), `FileTreeRowNamingTests` (6), `ReadingPictureShapesTests` (3), `StandInsBeforeResultsTests` (4).
+- **Seen on an iPhone simulator (iOS 27.2):** frame by frame in recordings, as `Premium-feel-todo.md` section 1 says item by item.
+- **Not established:** a real iPhone; the file list with its changed keyboard avoidance (IOS-04, HUNT-1236) has not been looked at in the running app.
+
+## Start and stop a recording from Siri and Shortcuts: 2026-12-22
+
+[Recordings-todo.md](Recordings-todo.md) section 1 ([#477](https://github.com/Graphite-Note/Graphite/issues/477)).
+
+- **Built:** the App Shortcuts Start Recording (a new note in the vault opened last, or a note named in Shortcuts, with a file beside it if one is named) and Stop Recording. The recording is the one of the recording button, with its place and its recovery data.
+- **Automated tests, passing on macOS:** `RecordingShortcutsTests` (8), `WorkspaceRecordingShortcutsTests` (11), `RecordingControllerIntentTests` (6): `RecordingShortcutsTests` (which window, the wait during a launch, one recording at a time) and `WorkspaceRecordingShortcutsTests` (a vault without folders, a name taken, an existing note, files that are not found, no vault, the microphone refused, the core plugin off), with a source that delivers nothing in place of the camera and the microphone. They cover also the window in front waited for while another is ready, and given up at the limit, a second start refused while the first is under way, Stop with a silent file in the recorder's place (its name, the note saved with the embed), Stop while the microphone is asked for, and a recording reported again after the next one started.
+- **Not established:** the intents run by the system, the phrases said to Siri, a locked device, a launch by the shortcut, Siri's own sound session beside the recording's, and a real recording stopped and saved by the shortcut from its first word to its file.
+
+## Recording Transcripts: 2026-12-22
+
+[Recordings-todo.md](Recordings-todo.md) section 2 ([#475](https://github.com/Graphite-Note/Graphite/issues/475)).
+
+- **Built:** the core plugin Recording Transcripts (off by default): Transcribe Recording in the menu of a recording's file, embed and tab, or after each Stop when chosen in Settings; the language chosen among those the device transcribes; the system's speech model downloaded only when asked for; progress, Cancel and Try Again; a note beside the recording whose paragraphs start with links to their times, never over an existing one. A link to a time in any recording or video (`[[Talk.m4a#t=83]]`) moves its player.
+- **Automated tests, passing on macOS:** `TimedSpeechTests` (9), `RecordingTranscriptNoteTests` (5), `MediaTimeFragmentTests` (3) and `SpokenLanguageChoiceTests` (3) in Core; `RecordingTranscriptsTests` (12), `RecordingTranscriptSetupTests` (6), `WorkspaceRecordingTranscriptsTests` (5) and `WorkspaceRecordingTimeLinksTests` (3), with a stand-in for the recognizer (`FakeRecordingTranscriber`) and made-up timed words. `RecordingAudioReaderTests` (4) decodes silence written by the test, with a gap in it as well.
+- **Tried apart from the app, on a Mac with macOS 27.2:** the same calls of the Speech framework, with an English model already installed, wrote down a 48-second clip, and memory stayed near 10 MB over a longer file. Graphite's own `OnDeviceRecordingTranscriber` and `RecordingAudioReader`, called from the command line, wrote down both sentences of a 5-second clip with their times, and gave times 60 seconds later for the same sound said to start there.
+- **Not established:** a recognition run in the app (`OnDeviceRecordingTranscriber` has no test), a recording that has to come from iCloud first, the download of a model, the look of the sheet, the progress card and the settings page, VoiceOver, a two-hour recording with its time and battery, several people in a noisy room, and macOS 26.
 
 ## Writing on a PDF: ink options, cropping, thin fountain pen, a zoom for writing, pull to add a page: 2026-12-22
 
@@ -979,7 +1079,8 @@ HUNT-397 of [Bug-hunt-todo.md](Bug-hunt-todo.md) (issue #122). A hidden sidebar'
 - **HUNT-390, the scroll made smooth at 60 Hz:** the slow frames above were measured with the accessibility runtime on and a tile body that made its menu's actions and was drawn again for any tile's preview. With the actions made only for an assistive technology and the preview read in a view of its own, an optimized build scrolls the folder of 10,000 notes while the index reads 100,000 with all 1,200 frames on time (main thread median 2.4 ms a frame, 95th percentile 9.7 ms, longest 11.9 ms, the Mac at a load average of 13).
 - **Per-tile work trimmed further:** the folder customization popover only on folder tiles, the Mac's modifier-key clicks only on the Mac: the main thread's processor time in a frame went from a median of 3.9 to 2.7 ms and a 95th percentile of 13.9 to 10.8 ms, measured back to back in one optimized build.
 - **With the accessibility runtime on, as VoiceOver has it:** 460 of 1,200 frames late at 60 Hz (main thread a median of 8.7 ms a frame), against 1 with it off, measured back to back.
-- **Not established, set aside in HUNT-391 and HUNT-392 (#218):** the 8.3 ms of a 120 Hz iPad for the frames where a row of tiles appears (239 of 1,200 over it) and a smooth scroll with VoiceOver on; a Release build and a device; the physical iPad and Apple Pencil, Obsidian itself.
+- **Set aside here and built on 2026-12-24 (HUNT-391, HUNT-392, #218):** the 8.3 ms of a 120 Hz iPad for the frames where a row of tiles appears (239 of 1,200 over it then, 2 since) and a smooth scroll with VoiceOver on (460 of 1,200 frames late then, at most 1 since).
+- **Not established:** a Release build and a device; the physical iPad and Apple Pencil, Obsidian itself.
 
 ## Imported notebooks edited by finger in the iPad simulator: 2026-11-28
 
@@ -1050,7 +1151,7 @@ HUNT-397 of [Bug-hunt-todo.md](Bug-hunt-todo.md) (issue #122). A hidden sidebar'
 - **Not established:** Obsidian itself on the same exports, Importer's import run by hand on the Mac (its Open panel), the Mac's hosted run (it stopped before its first test), the physical iPad.
 ## Import from Notion through Notion's API, with Importer 0.3.0: 2026-11-28
 
-[Notion-import-todo.md](Notion-import-todo.md) section 5's last item (issue #230), with Graphite on Importer 0.3.0 (`exact:`), the release that holds the API. The sheet's From picker offers Notion's API: the integration's token, kept in the device's keychain (`NotionTokenStore`), and a new folder or an earlier import to update ([Architecture](Architecture.md), "Importing Notion's export").
+[Notion-import-todo.md](Notion-import-todo.md) section 5's last item (issue #230), with Graphite on Importer 0.3.0 (`exact:`), the release that holds the API. The sheet's From picker offers Notion's API: the integration's token, kept in the device's keychain (`NoteAppTokenStore`), and a new folder or an earlier import to update ([Architecture](Architecture.md), "Importing Notion's export").
 
 - **Automated tests, passing on macOS:** `NotionAPIImportRunTests` (4: the token sent to `api.notion.com` alone, never to a file's address, a look-alike server or after a redirect elsewhere; the token kept trimmed in the keychain and forgotten; a made-up workspace answered without a network imported into a new folder, then updated with a note edited in the vault kept; a token Notion refuses ending in a message), and `NotionImportRunTests`, `NotionImportWorkspaceTests`, `CreatableItemTests` after the 0.2.0 renames.
 - **Hosted, in an iPad simulator** (iPad Pro 13-inch (M5), iOS 27.2): `NotionAPIImportHostedTests` (3: the app's own keychain, an import through the workspace that the index finds and an update keeping an edited note, the API form laid out). `NotionImportCoverHostedTests` (1): a made-up export's page cover, imported through the workspace with Importer 0.3.0, is the note's `banner` property (Obsidian's Importer writes `cover`, which Graphite does not draw), found by the reading view in the vault and drawn as the note's cover.

@@ -6,8 +6,8 @@
  *              iPad it also hands VoiceOver the note's rendered blocks, which the text view, one element, hides.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -58,10 +58,11 @@ final class MarkdownEditorContainerView: UIView {
         set { super.accessibilityElements = newValue }
     }
 
-    /// The rendered blocks' views on the text view, each carrying its block's menu, in the order they are drawn.
+    /// The rendered blocks' views on the text view, in the order they are drawn. A phone's properties are one of them,
+    /// though their view carries no block menu: VoiceOver could not reach them there (HUNT-1235).
     static func accessibleBlockViews(of textView: UITextView) -> [UIView] {
         textView.subviews
-            .filter { view in !view.isHidden && view.alpha > 0 && view.frame.minX >= 0 && RenderedBlockEditSourceMenu.installed(on: view) != nil }
+            .filter { view in !view.isHidden && view.alpha > 0 && view.frame.minX >= 0 && RenderedBlockEditSourceMenu.belongsToRenderedBlock(view) }
             .sorted { first, second in (first.frame.minY, first.frame.minX) < (second.frame.minY, second.frame.minX) }
     }
 }

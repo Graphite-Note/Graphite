@@ -10,6 +10,7 @@
  */
 
 import Foundation
+import GraphiteCore
 
 /// One window's part in what the windows of the process share: its name, and whether it
 /// records or reads aloud. Its workspace makes it and keeps it; the registry holds it weakly,
@@ -51,6 +52,12 @@ final class OpenWindow {
     /// Puts the window in front of the others, out of the Dock if it was there. The Mac's window sets it; nil where
     /// there is no window to bring, as for the workspace of Settings with none open.
     var bringToFront: (() -> Void)?
+    /// What the window does for the recording shortcuts. Its workspace sets it.
+    var recordingCommands: RecordingWindowCommands?
+    /// What the window does for writing made while one of the windows records. Its workspace sets it.
+    var recordedWriting: RecordedWritingCommands?
+    /// Whether the window has opened the vault it was opened with, or found that there is none to open.
+    fileprivate(set) var hasSettled = false
 
     init(name: @escaping () -> String, isRecording: @escaping () -> Bool,
          saveOpenDocuments: @escaping @MainActor () async throws -> Void,
@@ -90,6 +97,12 @@ final class OpenWindows {
     private var windows: [WeakWindow] = []
     /// Who waits for a window to open a vault (`vaultOpenings`).
     private var vaultOpeningContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
+    private weak var frontWindow: OpenWindow?
+    /// Who waits for the windows to change, each until one settles, comes to the front or closes, or its time is up.
+    private var windowChangeWaits: [UUID: CheckedContinuation<Void, Never>] = [:]
+    /// A recording shortcut is making its note and starting, in whichever window: another one would make a second note and
+    /// take the first one's recording for its own.
+    var isRecordingShortcutStarting = false
 
     /// Every open window, in the order they opened.
     var all: [OpenWindow] { windows.compactMap(\.window) }
@@ -101,6 +114,50 @@ final class OpenWindows {
 
     func remove(_ window: OpenWindow) {
         windows.removeAll { entry in entry.window == nil || entry.window === window }
+        windowsChanged()
+    }
+
+    func windowCameToFront(_ window: OpenWindow) {
+        frontWindow = window
+        windowsChanged()
+    }
+
+    /// The window has opened its vault, or has none to open, and can be asked to do something.
+    func windowHasSettled(_ window: OpenWindow) {
+        window.hasSettled = true
+        windowsChanged()
+    }
+
+    private func windowsChanged() {
+        let endedWaits = windowChangeWaits.values
+        windowChangeWaits = [:]
+        for wait in endedWaits { wait.resume() }
+    }
+
+    /// The window to act in for something asked for outside Graphite: the one that was in front last, and with none the newest
+    /// that has settled. While the one in front has not settled there is none: the person means that one, not another.
+    private var windowToActIn: OpenWindow? {
+        let openWindows = all
+        guard let front = openWindows.first(where: { window in window === frontWindow }) else { return openWindows.last(where: \.hasSettled) }
+        return front.hasSettled ? front : nil
+    }
+
+    /// The window to act in, waiting for it while Graphite launches.
+    /// - Returns: When the window in front has not opened its vault within `limit`, another that has; nil without one.
+    func settledWindow(within limit: Duration, clock: any ApplicationClock) async -> OpenWindow? {
+        let deadline = clock.now + limit
+        while windowToActIn == nil, clock.now < deadline { await nextWindowChange(within: deadline - clock.now, clock: clock) }
+        return windowToActIn ?? all.last(where: \.hasSettled)
+    }
+
+    private func nextWindowChange(within limit: Duration, clock: any ApplicationClock) async {
+        let waitIdentifier = UUID()
+        let timeLimit = Task { [weak self] in
+            do { try await clock.sleep(for: limit) } catch { return }
+            self?.windowChangeWaits.removeValue(forKey: waitIdentifier)?.resume()
+        }
+        await withCheckedContinuation { continuation in windowChangeWaits[waitIdentifier] = continuation }
+        timeLimit.cancel()
     }
 
     /// Another window that has open the vault `url` belongs to and can come to the front, if any.

@@ -10,11 +10,14 @@ public struct ImportedRecording: Sendable, Equatable {
     /// A name for the file, without its extension, safe as a file name: the recording's own name, or "Recording 2".
     public let name: String
     public let durationSeconds: Double?
+    /// When the recording was made; nil when the source does not say.
+    public let startDate: Date?
 
-    public init(file: ImportedSourceFile, name: String, durationSeconds: Double?) {
+    public init(file: ImportedSourceFile, name: String, durationSeconds: Double?, startDate: Date? = nil) {
         self.file = file
         self.name = name
         self.durationSeconds = durationSeconds
+        self.startDate = startDate
     }
 
     /// `proposedName` with path separators, colons and control characters as hyphens and without leading dots or
@@ -30,16 +33,19 @@ public struct ImportedRecording: Sendable, Equatable {
 /// A notebook's recordings to keep, and what of them the import leaves out.
 public struct ImportedRecordingsPlan: Sendable, Equatable {
     public let recordings: [ImportedRecording]
+    /// When each element the source times was written, which the page planners give to the strokes they make of it.
+    public let writingTimes: [ImportedTimedElement: ImportedWritingTime]
     /// `recordingFilesMissing` and `recordingTimingNotKept`, when they apply.
     public let report: [ImportReportEntry]
 
-    public init(recordings: [ImportedRecording], report: [ImportReportEntry]) {
+    public init(recordings: [ImportedRecording], writingTimes: [ImportedTimedElement: ImportedWritingTime] = [:], report: [ImportReportEntry]) {
         self.recordings = recordings
+        self.writingTimes = writingTimes
         self.report = report
     }
 
     /// The report's entries for `missingFileCount` recordings without a file and `timedElementCount` elements timed
-    /// against a recording (the decision of 2026-10-20 leaves that timing out for now).
+    /// against one of those. The pages' own reports count the timed elements that did not become ink.
     static func report(missingFileCount: Int, timedElementCount: Int) -> [ImportReportEntry] {
         var report: [ImportReportEntry] = []
         if missingFileCount > 0 { report.append(.recordingFilesMissing(count: missingFileCount)) }

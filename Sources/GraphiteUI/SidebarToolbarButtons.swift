@@ -6,8 +6,8 @@
  *              Graph View while the Mac's sidebar is hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -32,8 +32,8 @@ struct NewDocumentMenuActions {
     let openDailyNote: @MainActor () -> Void
     let newFolder: @MainActor () -> Void
     let importFiles: @MainActor () -> Void
-    /// Nil while the Notion Import core plugin is off.
-    let importFromNotion: (@MainActor () -> Void)?
+    /// Nil while the Import from Other Apps core plugin is off.
+    let importFromAnotherApp: (@MainActor () -> Void)?
     /// Saves a picture chosen from the photo library as a file, as the iPad's and the iPhone's New menu does.
     let savePicture: @MainActor (Data, Date, VaultPath?) async -> Void
     /// Opens the list of note templates whose choice makes a new note.
@@ -47,7 +47,7 @@ extension WorkspaceModel {
                                openDailyNote: { [self] in Task { await openDailyNote() } },
                                newFolder: { [self] in requestNewFolder(in: newFileDirectory(nil)) },
                                importFiles: { [self] in isChoosingFilesToImport = true },
-                               importFromNotion: notionImportOpener, savePicture: pictureSaver(),
+                               importFromAnotherApp: noteAppImportOpener, savePicture: pictureSaver(),
                                createNoteFromTemplate: { [self] in requestNewNoteFromTemplate() })
     }
 }
@@ -95,7 +95,7 @@ struct NewDocumentMenuButton: View {
         case .noteFromTemplate: actions.createNoteFromTemplate()
         case .pictureFromPhotos: showsPhotoPicker = true
         case .importFiles: actions.importFiles()
-        case .importFromNotion: actions.importFromNotion?()
+        case .importFromAnotherApp: actions.importFromAnotherApp?()
         case .folder: actions.newFolder()
         case .scanDocuments, .takePhoto: break
         }

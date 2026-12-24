@@ -31,8 +31,11 @@ public struct DrawingContent: Sendable {
     /// Pictures placed on the drawing, the lowest first; the ink is over all of them.
     public let pictures: [DrawingBackgroundImage]
     public let paper: DrawingPaper
+    /// The recordings the strokes may have been written during; the file names those some stroke was written during.
+    public let inkRecordings: [InkRecording]
     public init(strokeData: Data, canvasWidth: Double, background: DrawingBackground, backgroundImage: DrawingBackgroundImage? = nil,
-                pictures: [DrawingBackgroundImage] = [], paper: DrawingPaper = .plain, monolineStrokeIndexes: IndexSet = []) {
+                pictures: [DrawingBackgroundImage] = [], paper: DrawingPaper = .plain, monolineStrokeIndexes: IndexSet = [],
+                inkRecordings: [InkRecording] = []) {
         self.strokeData = strokeData
         self.monolineStrokeIndexes = monolineStrokeIndexes
         self.canvasWidth = canvasWidth
@@ -40,6 +43,7 @@ public struct DrawingContent: Sendable {
         self.backgroundImage = backgroundImage
         self.pictures = pictures
         self.paper = paper
+        self.inkRecordings = inkRecordings
     }
 }
 
@@ -89,7 +93,7 @@ public enum DrawingMetadataReader {
         return coordinationError == nil ? reading : nil
     }
 
-    private static func readMetadata(atCoordinatedLocation location: URL, format: DrawingFormat) -> DrawingMetadataReading? {
+    static func readMetadata(atCoordinatedLocation location: URL, format: DrawingFormat) -> DrawingMetadataReading? {
         guard let fileSize = try? location.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               fileSize <= maximumFileBytes(for: format) else { return nil }
         switch format {
@@ -129,14 +133,14 @@ public enum DrawingMetadataReader {
     }
 
     /// The check a save runs before it returns a file: the editing record read back from
-    /// the encoded bytes holds the same strokes, pictures and paper as the payload it was
+    /// the encoded bytes holds the same strokes, pictures, paper and recordings as the payload it was
     /// written from. A file that fails it is never returned, so a broken encoder cannot
     /// write a drawing whose strokes are lost (invariant M-18).
     static func verifyEditingData(in fileData: Data, format: DrawingFormat, payload: DrawingPayload) throws {
         let reading = try readMetadata(fileData, format: format).payload
         guard reading?.strokes == payload.strokes, reading?.monolineStrokeIndexes == payload.monolineStrokeIndexes,
               reading?.backgroundImage == payload.backgroundImage,
-              reading?.pictures == payload.pictures, reading?.paper == payload.paper else {
+              reading?.pictures == payload.pictures, reading?.paper == payload.paper, reading?.inkRecordings == payload.inkRecordings else {
             throw GraphiteError.invalidFile("The drawing's editing data could not be verified. Nothing was saved.")
         }
     }
@@ -182,7 +186,8 @@ public actor DrawingFileService {
         let pictures = content.pictures.map { picture in picture.offsetBy(dx: -exportBounds.minX, dy: -exportBounds.minY) }
         let payload = DrawingPayload(width: exportBounds.width, height: exportBounds.height, background: content.background,
                                      strokes: drawing.dataRepresentation(), backgroundImage: backgroundImage, pictures: pictures, paper: content.paper,
-                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing))
+                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing),
+                                     inkRecordings: PencilDrawingArchive.recordings(among: content.inkRecordings, of: drawing))
         let visiblePaper = content.paper.isVisibleInSavedDrawing ? content.paper : DrawingPaper.plain
         switch format {
         case .png:
@@ -230,7 +235,8 @@ public actor DrawingFileService {
         let width = max(content.canvasWidth, allPictures.map(\.boundingFrame.maxX).max() ?? 0)
         let payload = DrawingPayload(width: width, height: height, background: content.background, strokes: drawing.dataRepresentation(),
                                      backgroundImage: content.backgroundImage, pictures: content.pictures, paper: content.paper,
-                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing))
+                                     monolineStrokeIndexes: PencilDrawingArchive.monolineStrokeIndexes(of: drawing),
+                                     inkRecordings: PencilDrawingArchive.recordings(among: content.inkRecordings, of: drawing))
         let fileData = try SVGDrawingFile.encode(PencilVectorConverter.vectorDrawing(from: drawing, size: CGSize(width: width, height: height),
                                                                                     background: content.background), payload: payload)
         try DrawingMetadataReader.verifyEditingData(in: fileData, format: .svg, payload: payload)

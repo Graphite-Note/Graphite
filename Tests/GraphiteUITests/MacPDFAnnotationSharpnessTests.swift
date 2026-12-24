@@ -155,7 +155,7 @@ final class MacPDFAnnotationSharpnessTests: XCTestCase {
         let pixelsPerPoint: CGFloat = 4.6
         let request = PDFPageInkRequest(fileData: fileData, pageNumber: 1, filePageCount: 1, cropBox: pageBox, rotation: 0,
                                         pixelWidth: Int(pageBox.width * pixelsPerPoint), pixelHeight: Int(pageBox.height * pixelsPerPoint))
-        let renderer = PDFPageInkRenderer(clock: LiveApplicationClock())
+        let renderer = PDFPageInkRenderer(clock: LiveApplicationClock(), turns: nil)
         _ = await renderer.draw(request)
         let start = ContinuousClock.now
         let drawing = await renderer.draw(request)

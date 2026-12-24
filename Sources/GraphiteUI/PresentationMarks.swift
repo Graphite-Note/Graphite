@@ -6,8 +6,8 @@
  *              screen that shows the slide, each drawing them in a layer over its slide that takes no touches.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -26,7 +26,8 @@ enum PresentationMark {
 
 /// Sends the Pencil's marks to every screen showing the presentation: the device's slide and the external
 /// display's. Each screen registers its layer, held weakly and keyed by identity (FR-42), and drops out when it
-/// goes. Nothing is kept: the marks exist only in the layers, which fade them, and changing slides clears them.
+/// goes. The marks exist only in the layers, which fade them, and changing slides clears them; the ink written is held by
+/// `NotePresentation.ink`, for a person who asks to keep it.
 @MainActor @Observable
 final class PresentationMarks {
     private struct Registration {
@@ -165,13 +166,7 @@ final class FadingInkView: UIView {
     static let idleDelay = Duration.seconds(3)
     static let fadeDuration: TimeInterval = 0.6
 
-    struct Stroke {
-        var points: [CGPoint]
-        var widths: [CGFloat]
-        let color: PresentationInkColor
-    }
-
-    private(set) var strokes: [Stroke] = [] { didSet { setNeedsDisplay() } }
+    private(set) var strokes: [PresentationInkStroke] = [] { didSet { setNeedsDisplay() } }
     private var isDrawingStroke = false
     private var fadeTask: Task<Void, Never>?
     private let idleClock: any ApplicationClock
@@ -191,7 +186,7 @@ final class FadingInkView: UIView {
     func beginStroke(at point: CGPoint, width: CGFloat, color: PresentationInkColor) {
         cancelFade()
         isDrawingStroke = true
-        strokes.append(Stroke(points: [point], widths: [width], color: color))
+        strokes.append(PresentationInkStroke(points: [point], widths: [width], color: color))
     }
 
     func extendStroke(to point: CGPoint, width: CGFloat) {

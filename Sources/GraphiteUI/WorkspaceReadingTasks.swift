@@ -19,7 +19,8 @@ extension WorkspaceModel {
         do {
             let snapshot = try await store.read(note, maximumBytes: MarkdownSession.maximumEditableBytes)
             guard let decoded = NoteTextEncoding.decode(snapshot.data),
-                  let edit = ReadingTasks.togglingEdit(at: location, in: decoded.text, selection: NSRange(location: 0, length: 0)) else { return false }
+                  let edit = ReadingTasks.togglingEdit(at: location, in: decoded.text, selection: NSRange(location: 0, length: 0))?
+                      .addingNextOccurrences(in: decoded.text as NSString) else { return false }
             let tickedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
             _ = try await store.save(NoteTextEncoding.encode(tickedText, hasByteOrderMark: decoded.hasByteOrderMark), at: note, expecting: .revision(snapshot.revision))
             refreshIndex(for: [note])

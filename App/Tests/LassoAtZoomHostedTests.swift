@@ -6,8 +6,8 @@
  *              zoomed far in over part of the page, each taken by loops through the lasso's recognizer.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -179,7 +179,58 @@ final class LassoAtZoomHostedTests: XCTestCase {
         }
     }
 
+    /// A tap beside the ink ends the selection, and the loop drawn right after it draws and selects: the touches of the
+    /// two came as one tap-and-drag to the PDF's own recognizers.
+    func testALoopRightAfterTheTapThatEndedASelectionSelects() async throws {
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        let restoreFingers = SynthesizedStrokes.letFingersDraw()
+        defer { restoreFingers() }
+        let shapeBefore = LassoShape.stored
+        LassoShape.stored = .freehand
+        defer { LassoShape.stored = shapeBefore }
+        let (session, canvas, page) = try await openPageWithCanvas()
+        let pdfView = try XCTUnwrap(session.pdfView)
+        let window = try XCTUnwrap(canvas.window)
+        pdfView.autoScales = false
+        let middle = CGPoint(x: 300, y: 400)
+        try await show(middle, at: pdfView.scaleFactorForSizeToFit, on: page, canvas: canvas, in: pdfView)
+        let windowPoints = Self.densified(wave(around: middle).map { pagePoint in windowPoint(ofPage: pagePoint, on: canvas, in: window) }, spacing: 4)
+        let drawn = try await SynthesizedStrokes.draw(on: canvas, through: windowPoints, in: window)
+        let wordBounds = InkLasso.bounds(of: InkLasso.pageSamplePoints(of: try XCTUnwrap(drawn)))
+        canvas.selectsInk = true
+        let selection = canvas.inkSelection
+        for pauseMilliseconds in [60, 200, 400] {
+            try await drawLoopOfTouches(around: wordBounds, on: canvas, in: window)
+            try await waitUntil("the loop has selected") { selection.hasSelection }
+            // Near where the next loop starts, as a hand taps beside the word and circles it again.
+            let tap = SynthesizedTouches(window: window)
+            tap.begin(at: [windowPoint(ofPage: CGPoint(x: wordBounds.maxX + 40, y: wordBounds.midY - 60), on: canvas, in: window)])
+            try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 40)
+            tap.end()
+            try await SynthesizedStrokes.waitForPageToDraw(milliseconds: pauseMilliseconds)
+            var busyRecognizers: [String] = []
+            try await drawLoopOfTouches(around: wordBounds, on: canvas, in: window) {
+                busyRecognizers = self.recognizersAtWork(from: canvas)
+                XCTAssertNotNil(selection.shownLoopLayers, "The loop shows while it is drawn \(pauseMilliseconds) ms after the tap; at work: \(busyRecognizers)")
+            }
+            try await waitUntil("the loop drawn \(pauseMilliseconds) ms after the tap has selected; at work: \(busyRecognizers)") {
+                selection.selectedStrokeIndices == [0]
+            }
+        }
+    }
+
     // MARK: Helpers
+
+    /// The recognizers on the canvas and the views around it that have taken the touch.
+    private func recognizersAtWork(from canvas: UIView) -> [String] {
+        let views: [UIView] = Array(sequence(first: canvas) { view in view.superview })
+        return views.flatMap { view -> [UIGestureRecognizer] in view.gestureRecognizers ?? [] }
+            .filter { recognizer in recognizer.state == .began || recognizer.state == .changed }
+            .map { recognizer -> String in
+                let place: String = recognizer.view.map { view in "\(type(of: view))" } ?? "no view"
+                return "\(type(of: recognizer)) on " + place
+            }
+    }
 
     /// A written word: a wave 60 points of the page long and 16 high around a point of the page.
     private func wave(around middle: CGPoint) -> [CGPoint] {

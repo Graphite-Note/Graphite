@@ -83,10 +83,10 @@ final class WebFrameViewTests: XCTestCase {
         XCTAssertEqual(server.requestedPaths.filter { path in path == "/grapher" }.count, 1)
         let title = try await webView.evaluateJavaScript("document.title") as? String
         XCTAssertEqual(title, "Grapher", "The page's scripts run.")
-        // The web view's limits: Graphite's own data store, nothing plays by itself, and no way into the app.
+        // The web view's limits: Graphite's own data store, no sound by itself, and no way into the app.
         let configuration = webView.configuration
         XCTAssertEqual(configuration.websiteDataStore.identifier, WebFrameWebViews.dataStoreIdentifier)
-        XCTAssertEqual(configuration.mediaTypesRequiringUserActionForPlayback, .all)
+        XCTAssertEqual(configuration.mediaTypesRequiringUserActionForPlayback, .audio)
         XCTAssertFalse(configuration.preferences.javaScriptCanOpenWindowsAutomatically)
         let messageHandlers = try await webView.evaluateJavaScript("typeof window.webkit === 'undefined' || typeof window.webkit.messageHandlers === 'undefined' ? 0 : Object.keys(window.webkit.messageHandlers).length") as? Int
         XCTAssertEqual(messageHandlers ?? 0, 0, "No message reaches Graphite.")
