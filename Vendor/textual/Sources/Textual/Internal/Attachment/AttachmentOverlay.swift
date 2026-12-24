@@ -10,11 +10,37 @@ import SwiftUI
 // at their run bounds.
 
 struct AttachmentOverlay: ViewModifier {
-  private let attachments: Set<AnyAttachment>
+  let attachments: Set<AnyAttachment>
+  let mark: TextFragmentMark
 
-  init(attachments: Set<AnyAttachment>) {
-    self.attachments = attachments
+  func body(content: Content) -> some View {
+    // Graphite patch 61: plain formulas are one shape, drawn from the kept layout; the others are views.
+    let attachmentsShownAsViews = attachments.filter { attachment in !attachment.isPlainInlineFormula }
+    content
+      .modifier(PlainInlineFormulasOverlay(isNeeded: attachmentsShownAsViews.count < attachments.count, mark: mark))
+      .modifier(AttachmentViewsOverlay(attachments: attachmentsShownAsViews))
   }
+}
+
+private struct PlainInlineFormulasOverlay: ViewModifier {
+  let isNeeded: Bool
+  let mark: TextFragmentMark
+
+  func body(content: Content) -> some View {
+    if isNeeded {
+      Text.LayoutKey._delay { layouts in
+        content.overlay {
+          KeptTextLayoutReader(layouts: layouts, mark: mark) { layout, origin in PlainInlineFormulas(layout: layout, origin: origin) }
+        }
+      }
+    } else {
+      content
+    }
+  }
+}
+
+private struct AttachmentViewsOverlay: ViewModifier {
+  let attachments: Set<AnyAttachment>
 
   func body(content: Content) -> some View {
     // Graphite patch 46: whoever reads the text's layout is updated in every frame the text moves in, so a text with

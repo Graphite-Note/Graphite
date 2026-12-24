@@ -134,6 +134,50 @@ final class CanvasSessionTests: XCTestCase {
         XCTAssertTrue(crowded.detailedNodes.contains { node in node.frame.contains(CGPoint(x: 505, y: 405)) }, "The cards nearest the middle of the view show their content.")
     }
 
+    /// A pinch past `minimumDetailScale` made every card in view in one frame, half a second on an iPad (2026-12-24). A board
+    /// that follows the cards that wait gets a few a frame, the nearest the middle first.
+    func testCardsComingIntoViewTogetherShowTheirContentAFewAFrame() async throws {
+        let cards = (0..<12).map { cardIndex in
+            "{\"id\":\"\(String(format: "%016x", cardIndex))\",\"type\":\"text\",\"text\":\"\(cardIndex)\",\"x\":\(cardIndex * 60),\"y\":0,\"width\":50,\"height\":50}"
+        }
+        try Data(("{\"nodes\":[" + cards.joined(separator: ",") + "]}").utf8).write(to: vault.appendingPathComponent(canvasPath.rawValue))
+        let session = try CanvasSession(path: canvasPath, snapshot: try await store.read(canvasPath), store: store, clock: ManualClock(),
+                                        deviceDefaults: deviceDefaults) { _ in }
+        var boardFollows = true, askedCount = 0
+        session.cardsWait = {
+            askedCount += 1
+            return boardFollows
+        }
+        session.viewSize = viewSize
+        XCTAssertEqual(session.detailedNodes.count, 12, "An opening board shows every card at once.")
+
+        let close = session.viewport
+        var far = close
+        far.scale = CanvasSession.minimumDetailScale / 2
+        session.viewport = far
+        XCTAssertTrue(session.detailedNodes.isEmpty)
+        session.viewport = close
+        XCTAssertGreaterThan(askedCount, 0, "The board is asked to follow.")
+        XCTAssertTrue(session.detailedNodes.isEmpty, "The frame of the pinch makes no card.")
+        XCTAssertTrue(session.showWaitingCards())
+        let center = close.boardPoint(forViewPoint: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
+        let nearest = session.file.nodes.sorted { firstNode, secondNode in abs(firstNode.frame.midX - center.x) < abs(secondNode.frame.midX - center.x) }
+        XCTAssertEqual(Set(session.detailedNodes.map(\.id)), Set(nearest.prefix(CanvasSession.cardsShownPerFrame).map(\.id)))
+        var frameCount = 1
+        while session.showWaitingCards(), frameCount < 100 { frameCount += 1 }
+        XCTAssertEqual(session.detailedNodes, session.file.nodes, "All of them in the end, bottom first.")
+        XCTAssertFalse(session.showWaitingCards(), "None waits any more.")
+
+        boardFollows = false
+        session.viewport = far
+        session.viewport = close
+        XCTAssertEqual(session.detailedNodes.count, 12, "A board that is gone does not follow: every card at once.")
+        session.cardsWait = nil
+        session.viewport = far
+        session.viewport = close
+        XCTAssertEqual(session.detailedNodes.count, 12, "The Mac's board does not ask for it: every card at once.")
+    }
+
     // MARK: Moving and resizing
 
     func testDraggingACardMovesItOnTheGridSavesOnlyItsPositionAndUndoes() async throws {
