@@ -6,8 +6,8 @@
  *              draws larger to stay sharp, and in a drawing, whose canvas the person zooms.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 05/11/2026
+ * Version: 0.10
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -242,7 +242,9 @@ final class InkWidthAtZoomTests: XCTestCase {
         let lineY = pageTop - pageRow
         // PDFKit brings a rectangle in at the view's top: the line lands 200 points of the screen below it.
         let aboveTheLine = 200 / pdfView.scaleFactor
-        pdfView.go(to: CGRect(x: 180, y: lineY - 20, width: 160, height: 20 + aboveTheLine), on: page)
+        // The line from 200 to 320 has 20 points of the page beside it, or on an iPhone zoomed in as many as fit.
+        let besideTheLine = max(min(20, (pdfView.bounds.width / pdfView.scaleFactor - 120) / 2), 0)
+        pdfView.go(to: CGRect(x: 200 - besideTheLine, y: lineY - 20, width: 120 + 2 * besideTheLine, height: 20 + aboveTheLine), on: page)
         try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 350)
         return { pagePoint in pdfView.convert(pdfView.convert(pagePoint, from: page), to: window) }
     }
@@ -402,6 +404,8 @@ final class InkWidthAtZoomTests: XCTestCase {
     /// screen: its edges spread over more of the screen's pixels than when one pixel of ink is
     /// one of the screen. A broad tool in hand no longer softens anything.
     func testSettledInkIsAsSharpAtAnyZoomAsAtAWholeOne() async throws {
+        // An iPhone's three pixels a point hide the difference: every edge is soft over less than a point.
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         let (canvas, pdfView, window) = try await hostedPageCanvas(named: "SharpInk")
         defer { window.isHidden = true; window.rootViewController = nil }
         pdfView.autoScales = false
@@ -552,6 +556,7 @@ final class InkWidthAtZoomTests: XCTestCase {
         let location = try makeHostedBlankNotebook(named: "KeptPages", pageCount: 6)
         temporaryLocations.append(location)
         let session = try await PDFSession.open(location)
+        session.isWriting = true // An iPhone opens a PDF for reading, where its pages take no tool.
         let controller = UIHostingController(rootView: NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) })
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -629,6 +634,7 @@ final class InkWidthAtZoomTests: XCTestCase {
         let location = try makeHostedBlankNotebook(named: name)
         temporaryLocations.append(location)
         let session = try await PDFSession.open(location)
+        session.isWriting = true // An iPhone opens a PDF for reading, where its pages take no tool.
         let controller = UIHostingController(rootView: NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) })
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

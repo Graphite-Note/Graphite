@@ -3,11 +3,11 @@
  * --------------------------------
  * Layer: UI
  * Description: Which part of a PDF page its Pencil canvas draws, and at what scale: the whole page
- *              while it fits a bound of pixels, otherwise as much around what is on screen as fits.
+ *              while it fits a bound of pixels and of length, otherwise as much around what is on screen as fits.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 import CoreGraphics
 
@@ -20,9 +20,17 @@ import CoreGraphics
 /// the canvas covers only the part of the page around what is on screen, as large as the
 /// bound allows, and follows the page as it scrolls; before HUNT-320 it drew the whole page
 /// at a lower scale instead, and the ink was magnified and soft.
+///
+/// A long page, such as a web page saved as one sheet, is over what the graphics processor draws
+/// in one picture long before it is over the bound of pixels, and Metal then ends the app
+/// (HUNT-1247), so a side of the canvas has a bound of its own.
 enum PDFCanvasShownRegion {
     /// The most pixels a page's canvas is drawn with: 144 MB at four bytes a pixel.
     static let maximumCanvasPixelCount: CGFloat = 36_000_000
+    /// The most pixels a side of a page's canvas is drawn with. PencilKit draws a canvas into one picture about its size,
+    /// whose side may have 16,384 pixels on an iPhone or iPad and 8,192 in the simulator: one bound under both, so that
+    /// what is tested is what runs.
+    static let maximumCanvasSidePixelCount: CGFloat = 8_000
     /// The least a canvas is reduced: a zoomed-out page needs no sharper ink than this, and a
     /// smaller canvas takes less memory than the page's own size.
     static let minimumRenderingScale: CGFloat = 0.5
@@ -43,7 +51,8 @@ enum PDFCanvasShownRegion {
     }
 
     /// The part of the page, in its points from its top-left corner, the canvas draws at
-    /// `scale` on a screen of `screenScale` pixels per point, within `pixelBudget` pixels:
+    /// `scale` on a screen of `screenScale` pixels per point, within `pixelBudget` pixels and
+    /// `maximumCanvasSidePixelCount` a side:
     /// the whole page when it fits; otherwise the part around `visibleRegion` that fits, kept
     /// as `currentRegion` while that still has room around what is on screen. What is on
     /// screen is always drawn, should it alone be over the bound. Nil `visibleRegion` (a page
@@ -53,9 +62,11 @@ enum PDFCanvasShownRegion {
         let page = CGRect(origin: .zero, size: pageSize)
         let pixelsPerPoint = max(scale, minimumRenderingScale) * max(screenScale, 1)
         let budgetArea = pixelBudget / (pixelsPerPoint * pixelsPerPoint)
-        guard page.width > 0, page.height > 0, page.width * page.height > budgetArea else { return page }
+        let longestSide = maximumCanvasSidePixelCount / pixelsPerPoint
+        guard page.width > 0, page.height > 0,
+              page.width * page.height > budgetArea || max(page.width, page.height) > longestSide else { return page }
         let visible = shownPart(of: visibleRegion, on: page)
-        let size = regionSize(around: visible.size, budgetArea: budgetArea, pageSize: pageSize)
+        let size = regionSize(around: visible.size, budgetArea: budgetArea, longestSide: longestSide, pageSize: pageSize)
         if let currentRegion, abs(currentRegion.width - size.width) < 0.5, abs(currentRegion.height - size.height) < 0.5 {
             let neededAround = visible.insetBy(dx: -visible.width * followingMarginFraction, dy: -visible.height * followingMarginFraction).intersection(page)
             if currentRegion.insetBy(dx: -0.5, dy: -0.5).contains(neededAround) { return currentRegion }
@@ -79,13 +90,16 @@ enum PDFCanvasShownRegion {
     }
 
     /// A region of `budgetArea` square points around a visible part of `visibleSize`, enlarged
-    /// alike in both directions, within the page, and never smaller than the visible part.
-    private static func regionSize(around visibleSize: CGSize, budgetArea: CGFloat, pageSize: CGSize) -> CGSize {
+    /// alike in both directions, within the page and no side over `longestSide`, and never smaller
+    /// than the visible part.
+    private static func regionSize(around visibleSize: CGSize, budgetArea: CGFloat, longestSide: CGFloat, pageSize: CGSize) -> CGSize {
         let visibleArea = max(visibleSize.width * visibleSize.height, 1)
         let enlargement = max((budgetArea / visibleArea).squareRoot(), 1)
-        var width = min(pageSize.width, visibleSize.width * enlargement)
-        var height = min(pageSize.height, max(visibleSize.height, budgetArea / max(width, 1)))
-        if height >= pageSize.height { width = min(pageSize.width, max(visibleSize.width, budgetArea / max(height, 1))) }
+        let widthLimit = min(pageSize.width, longestSide.rounded(.down))
+        let heightLimit = min(pageSize.height, longestSide.rounded(.down))
+        var width = min(widthLimit, visibleSize.width * enlargement)
+        var height = min(heightLimit, max(visibleSize.height, budgetArea / max(width, 1)))
+        if height >= heightLimit { width = min(widthLimit, max(visibleSize.width, budgetArea / max(height, 1))) }
         height = min(pageSize.height, max(height, visibleSize.height))
         width = min(pageSize.width, max(width, visibleSize.width))
         return CGSize(width: min(pageSize.width, width.rounded(.up)), height: min(pageSize.height, height.rounded(.up)))

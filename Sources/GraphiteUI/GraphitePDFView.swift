@@ -6,8 +6,8 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.67
- * Date: 22/12/2026
+ * Version: 0.68
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -68,7 +68,7 @@ struct GraphitePDFView: UIViewRepresentable {
             context.coordinator.resume()
             // A side that showed another PDF meanwhile began again (`WorkspaceModel.showAgain`): where this view was left, which
             // it still shows, or, with no place kept, at a page a link asked for.
-            if viewer.view !== keptView, viewer.keptPlace == nil, let page = session.document.page(at: viewer.pageIndex) { keptView.go(to: page) }
+            if viewer.view !== keptView, viewer.keptPlace == nil, let page = session.document.page(at: viewer.pageIndex) { keptView.showTop(of: page) }
             viewer.keptZoom = nil
             viewer.livePlace = { [weak keptView] in keptView?.pagePlace }
             viewer.view = keptView

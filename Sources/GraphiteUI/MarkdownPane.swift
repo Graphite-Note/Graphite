@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.05
+ * Version: 1.07
  * Date: 24/12/2026
  */
 
@@ -115,7 +115,10 @@ struct MarkdownPane: View {
                                 takeStart: { [session] in session.takeReadingStart() },
                                 startsHidden: session.readingStartsAtShownText,
                                 didShowText: { [session] in session.editorPicture.drop() },
-                                toggleTask: { [session] note, location in await workspace.toggleReadingTask(at: location, in: note, shownBy: session) })
+                                toggleTask: { [session] note, location in await workspace.toggleReadingTask(at: location, in: note, shownBy: session) },
+                                selectionEditing: ReadingSelectionEditing(noteText: { [session] in session.text },
+                                                                          chosenHighlightColor: { [session] in session.readingHighlightColor },
+                                                                          format: { [session] command, range in session.format(command, at: range) }))
                 .environment(\.readingImageActions, readingImageActions)
                 .environment(\.embeddedFileChanges, workspace.embeddedFileChanges)
                 .environment(\.isReadingVault, !workspace.isIndexUsable)

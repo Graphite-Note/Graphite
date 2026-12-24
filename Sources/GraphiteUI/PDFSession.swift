@@ -5,7 +5,7 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.40
+ * Version: 0.42
  * Date: 24/12/2026
  */
 
@@ -847,7 +847,7 @@ final class PDFSession {
 
     func go(to pageIndex: Int) {
         guard let page = document.page(at: pageIndex) else { return }
-        pdfView?.go(to: page)
+        pdfView?.showTop(of: page)
         currentPageIndex = pageIndex
         // A page asked for is shown at its top, also by the next view of the PDF.
         keptPlace = nil

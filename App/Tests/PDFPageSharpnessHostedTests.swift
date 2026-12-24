@@ -7,8 +7,8 @@
  *              zoomed in, and prints what it measured.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 05/11/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -256,6 +256,50 @@ final class PDFPageSharpnessHostedTests: XCTestCase {
             if zoom > largestWholePageScale * 1.4 { XCTAssertLessThan(after.rows, before.rows, "Sharper than the magnified canvas at \(zoom)") }
         }
         XCTAssertEqual(canvas.drawingSize.width, pageSize.width, accuracy: 0.5, "The drawing keeps the page's points")
+    }
+
+    /// HUNT-1247. A web page saved as one sheet: across the screen its canvas had more pixels down than the graphics
+    /// processor draws in one picture, and Metal ended the app. It is drawn in parts now, which follow the page down.
+    func testTheInkOfALongPageIsDrawnFromItsTopToItsEnd() async throws {
+        let pageSize = CGSize(width: 300, height: 6_000)
+        let location = hostedTemporaryLocation(named: "LongPage").appendingPathExtension("pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pageSize)).pdfData { context in context.beginPage() }.write(to: location)
+        temporaryLocations.append(location)
+        let (pdfView, window) = try await show(location)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let page = try XCTUnwrap(pdfView.document?.page(at: 0))
+        let coordinator = try XCTUnwrap(pdfView.annotationCoordinator)
+        try await waitUntil("the page's canvas") { coordinator.editingCanvas(for: page)?.overlayView != nil }
+        let canvas = try XCTUnwrap(coordinator.editingCanvas(for: page))
+        let overlay = try XCTUnwrap(canvas.overlayView)
+        let strokeHeights: [CGFloat] = [200, 3_000, 5_800]
+        canvas.drawing = PKDrawing(strokes: strokeHeights.map { height in
+            let points = (0...20).map { step in
+                PKStrokePoint(location: CGPoint(x: 50 + CGFloat(step) * 10, y: height), timeOffset: Double(step) / 60, size: CGSize(width: 6, height: 6),
+                              opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.monoline, color: .black), path: PKStrokePath(controlPoints: points, creationDate: Date()))
+        })
+        pdfView.autoScales = false
+        let zoom = pdfView.bounds.width / pageSize.width
+        pdfView.scaleFactor = min(max(zoom, pdfView.minScaleFactor), pdfView.maxScaleFactor)
+        try await waitUntil("the canvas draws at the zoom") { abs(canvas.zoomScale - pdfView.scaleFactor) < 0.02 }
+        let pixelsPerPoint = canvas.zoomScale * window.traitCollection.displayScale
+        print("LONG-PAGE zoom \(format(canvas.zoomScale)), the whole page \(format(pageSize.height * pixelsPerPoint)) pixels high")
+        XCTAssertGreaterThan(pageSize.height * pixelsPerPoint, 8_192, "Longer than one picture may be")
+        for height in strokeHeights {
+            pdfView.go(to: CGRect(x: 100, y: pageSize.height - height - 100, width: 100, height: 200), on: page)
+            try await waitUntil("the ink at \(height) shows", pollingIntervalSeconds: 0.3) {
+                let region = overlay.shownRegion
+                guard region.minY < height, region.maxY > height else { return false }
+                let point = canvas.convert(CGPoint(x: 150 * canvas.zoomScale, y: height * canvas.zoomScale), to: window)
+                guard window.bounds.insetBy(dx: 0, dy: 40).contains(point) else { return false }
+                return try self.softEdgeRows(in: window, atWindowPoint: point) > 0
+            }
+            print("LONG-PAGE ink at \(height): region \(overlay.shownRegion)")
+            XCTAssertLessThanOrEqual(canvas.bounds.height * window.traitCollection.displayScale, PDFCanvasShownRegion.maximumCanvasSidePixelCount + pixelsPerPoint)
+            XCTAssertEqual(overlay.shownRegion.width, pageSize.width, accuracy: 0.5)
+        }
     }
 
     /// How many rows of a column of the window cross a stroke's edge, neither page nor ink: the

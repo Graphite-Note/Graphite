@@ -5,7 +5,7 @@
  * Description: The shape tool, pen presets, Pencil double-tap in notes, and drawing on images.
  *
  * Authors: Bahey Shalash
- * Version: 0.27
+ * Version: 0.28
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -545,6 +545,7 @@ final class PencilToolsTests: XCTestCase {
 
     /// The favorite colors on a PDF's fixed bar follow Settings › Colors while the bar is shown.
     func testThePDFBarsFavoriteColorsFollowSettingsAtOnce() async throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return } // An iPhone's bar has no room for the whole row, which shows the colors.
         let paletteKey = "GraphiteColorPalette"
         let savedPalette = UserDefaults.standard.data(forKey: paletteKey)
         let savedStyle = UserDefaults.standard.object(forKey: PencilToolbarStyle.preferenceKey)
@@ -569,6 +570,7 @@ final class PencilToolsTests: XCTestCase {
         try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank)).write(to: location)
         temporaryLocations.append(location)
         let session = try await PDFSession.open(location)
+        session.isWriting = true // An iPhone opens a PDF for reading, where its pages take no tool.
         PencilToolRowForm.lastShown = nil
         let controller = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
         // The whole row with the default palette at its regular spacing needs 883 points
@@ -621,6 +623,7 @@ final class PencilToolsTests: XCTestCase {
         try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank)).write(to: location)
         temporaryLocations.append(location)
         let session = try await PDFSession.open(location)
+        session.isWriting = true // An iPhone opens a PDF for reading, where its pages take no tool.
         _ = try host(AnyView(NavigationStack { PDFPane(session: session, resolveConflict: { _ in }) }))
         let page = try XCTUnwrap(session.document.page(at: 0))
         func coordinator() -> PDFAnnotationCoordinator? { (session.pdfView as? GraphitePDFDisplayView)?.annotationCoordinator }

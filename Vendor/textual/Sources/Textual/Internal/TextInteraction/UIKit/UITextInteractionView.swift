@@ -30,6 +30,9 @@
     var linkInteractions: TextLinkInteractions? {
       didSet { enableLinkGestures() }
     }
+    /// Graphite patch 59: the host's items of the menu of selected text.
+    var selectionMenu: TextSelectionMenu?
+    private lazy var selectionEndingTap = SelectionEndingTap(view: self)
     /// Graphite addition: what a copy or a share writes for a link; its address when nil.
     var copiedLinkResolver: TextCopiedLink.Resolver?
 
@@ -94,6 +97,11 @@
       laidOutSize = bounds.size == .zero ? nil : bounds.size
     }
 
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      if model.hasSelection { selectionEndingTap.follow() }
+    }
+
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
       for exclusionRect in model.exclusionRects {
         if exclusionRect.contains(point) {
@@ -138,6 +146,7 @@
       model.selectionDidChange = { [weak self] in
         guard let self else { return }
         self.inputDelegate?.selectionDidChange(self)
+        self.selectionEndingTap.follow()
       }
     }
 

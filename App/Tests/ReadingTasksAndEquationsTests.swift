@@ -2,12 +2,12 @@
  * File: ReadingTasksAndEquationsTests.swift
  * -----------------------------------------
  * Layer: Tests
- * Description: Ticking tasks and equation numbers in the hosted reading view, and a callout's task and footnote
- *              in Live Preview.
+ * Description: Ticking tasks, highlighting and formatting selected text and equation numbers in the hosted reading view,
+ *              and a callout's task and footnote in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -94,6 +94,97 @@ final class ReadingTasksAndEquationsTests: XCTestCase {
         // Saved by the note's autosave.
         let file = try XCTUnwrap(vaultDirectory).appendingPathComponent("Tasks.md")
         try await waitUntil(timeoutSeconds: 5) { (try? Data(contentsOf: file)) == Data(tickedNote.utf8) }
+    }
+
+    /// Requested in issue 548: selected text is highlighted, made bold or code from its menu, without leaving the reading
+    /// view, also in a callout and a list; an embedded note's text is only copied and shared.
+    func testSelectedTextIsHighlightedAndFormattedFromItsMenu() async throws {
+        let filler = (1...120).map { number in "Paragraph \(number) of the lecture.\n\n" }.joined()
+        let note = "A lazy dog sleeps.\n\n> [!note] About dogs\n> A lazy dog is a **happy** dog.\n\n- A lazy dog\n- A cat\n\n![[Other]]\n\n" + filler
+        let workspace = try await makeWorkspace(notes: ["Dogs.md": note, "Other.md": "Another lazy fox runs."])
+        let session = try await openInReadingView("Dogs.md", in: workspace)
+        let controller = try host(workspace)
+        let scrollView = try await readingScrollView(in: controller)
+        scrollView.setContentOffset(CGPoint(x: 0, y: 30), animated: false)
+        try await waitUntil { scrollView.contentOffset.y == 30 }
+        let offsetBefore = scrollView.contentOffset.y
+
+        try await choose(HighlightColor.green.title, forSelected: "lazy dog", inTextWith: "is a happy dog", of: controller)
+        var written = note.replacingOccurrences(of: "> A lazy dog is", with: "> A ==🟢lazy dog== is")
+        try await waitUntil { session.text == written }
+        try await choose("Highlight", forSelected: "sleeps", inTextWith: "dog sleeps", of: controller)
+        written = written.replacingOccurrences(of: "sleeps", with: "==🟢sleeps==")
+        try await waitUntil { session.text == written }
+        try await choose("Code", forSelected: "cat", inTextWith: "A cat", of: controller)
+        written = written.replacingOccurrences(of: "- A cat", with: "- A `cat`")
+        try await waitUntil { session.text == written }
+        try await choose("Bold", forSelected: "Paragraph", inTextWith: "Paragraph 2 of", of: controller)
+        written = written.replacingOccurrences(of: "Paragraph 2 of", with: "**Paragraph** 2 of")
+        try await waitUntil { session.text == written }
+        attachScreenshot(named: "Highlighted and formatted while reading")
+        let formatted = try await selectionView(showing: "Paragraph 2 of", in: controller)
+        XCTAssertNil(formatted.selectedTextRange, "The selection has gone, so that the change is seen")
+
+        // One selection in the whole note: the next one ends it.
+        let first = try await selectionView(showing: "is a happy dog", in: controller), second = try await selectionView(showing: "Paragraph 2 of", in: controller)
+        XCTAssertFalse(first === second)
+        XCTAssertNotNil(menu(forSelected: "happy", in: first))
+        XCTAssertNotNil(menu(forSelected: "lecture", in: second))
+        XCTAssertNil(first.selectedTextRange)
+        XCTAssertNotNil(second.selectedTextRange)
+        second.selectedTextRange = nil
+        XCTAssertEqual(session.viewMode, .reading)
+        XCTAssertEqual(scrollView.contentOffset.y, offsetBefore, accuracy: 1, "The note stays where it was read.")
+
+        let embedded = try await selectionView(showing: "lazy fox", in: controller)
+        XCTAssertNil(menu(forSelected: "lazy fox", in: embedded), "The embedded note's text has only the system's menu")
+        let file = try XCTUnwrap(vaultDirectory).appendingPathComponent("Dogs.md")
+        try await waitUntil(timeoutSeconds: 5) { (try? Data(contentsOf: file)) == Data(written.utf8) }
+    }
+
+    private func choose(_ title: String, forSelected words: String, inTextWith surroundings: String, of controller: UIViewController) async throws {
+        let view = try await selectionView(showing: surroundings, in: controller)
+        // The view may still be drawing the edit before, and has no menu while it does not know where its text is.
+        var shownMenu: UIMenu?
+        try await waitUntil {
+            shownMenu = self.menu(forSelected: words, in: view, inside: surroundings)
+            return shownMenu != nil
+        }
+        let menu = try XCTUnwrap(shownMenu, "A menu for \(words)")
+        XCTAssertEqual(menu.children.first?.title, "Copy", "Copy stays first")
+        func action(in elements: [UIMenuElement]) -> UIAction? {
+            for element in elements {
+                if let action = element as? UIAction, action.title == title { return action }
+                if let submenu = element as? UIMenu, let found = action(in: submenu.children) { return found }
+            }
+            return nil
+        }
+        try XCTUnwrap(action(in: menu.children), "The menu has \(title)").performWithSender(nil, target: nil)
+    }
+
+    private func selectionView(showing text: String, in controller: UIViewController) async throws -> UIView & UITextInput {
+        func found() -> (UIView & UITextInput)? {
+            descendants(of: controller.view, matching: UIView.self).filter(Self.isTextSelectionView).compactMap { view in view as? UIView & UITextInput }
+                .first { view in Self.wholeText(of: view).contains(text) }
+        }
+        try await waitUntil { found() != nil }
+        return try XCTUnwrap(found())
+    }
+
+    private static func wholeText(of view: some UITextInput) -> String {
+        view.textRange(from: view.beginningOfDocument, to: view.endOfDocument).flatMap { range in view.text(in: range) } ?? ""
+    }
+
+    /// Selects the words as a double tap and a drag do, and asks for the menu UIKit then shows.
+    private func menu(forSelected words: String, in view: UIView & UITextInput, inside surroundings: String? = nil) -> UIMenu? {
+        let text = Self.wholeText(of: view) as NSString
+        let searched = surroundings.map { surroundings in text.range(of: surroundings) } ?? NSRange(location: 0, length: text.length)
+        var place = text.range(of: words, range: searched)
+        if place.location == NSNotFound { place = text.range(of: words) }
+        guard place.location != NSNotFound, let start = view.position(from: view.beginningOfDocument, offset: place.location),
+              let end = view.position(from: start, offset: place.length), let range = view.textRange(from: start, to: end) else { return nil }
+        view.selectedTextRange = range
+        return view.editMenu?(for: range, suggestedActions: [UIAction(title: "Copy") { _ in }])
     }
 
     func testTickFromReadingViewIsOneUndoStepInTheNotesEditor() async throws {

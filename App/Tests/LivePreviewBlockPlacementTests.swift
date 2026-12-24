@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks stay over the space their text reserves for them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 23/11/2026
+ * Version: 0.12
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -137,7 +137,8 @@ final class LivePreviewBlockPlacementTests: XCTestCase {
         XCTAssertEqual(frontmatterStyle?.maximumLineHeight, 0.01, "The YAML is shown in place of the properties.")
     }
 
-    private static let tableBetweenParagraphs = (1...12).map { number in "Paragraph \(number) before the table." }.joined(separator: "\n\n")
+    /// The table and the line under it are on the first screen, also an iPhone's, whose text is laid out no further.
+    private static let tableBetweenParagraphs = (1...(UIDevice.current.userInterfaceIdiom == .phone ? 4 : 12)).map { number in "Paragraph \(number) before the table." }.joined(separator: "\n\n")
         + "\n\n| Year | Rate |\n| --- | --- |\n" + (1...8).map { row in "| \(2010 + row) | \(row).0 |\n" }.joined() + "\n"
         + (1...60).map { number in "Paragraph \(number) after the table." }.joined(separator: "\n\n")
 

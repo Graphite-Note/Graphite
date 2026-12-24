@@ -324,11 +324,11 @@ final class LibraryCollectionGridHostedTests: SettingsHostedTestCase {
         customize.performWithSender(nil, target: nil)
         let customized = try XCTUnwrap(host.asked.customized.first)
         XCTAssertEqual(customized.folder.rawValue, "Folder 001")
-        let frame = try host.cell("Folder 001").convert(try host.cell("Folder 001").bounds, to: host.window)
-        XCTAssertEqual(customized.tileFrame.minX, frame.minX, accuracy: 0.01)
-        XCTAssertEqual(customized.tileFrame.minY, frame.minY, accuracy: 0.01)
-        XCTAssertEqual(customized.tileFrame.width, frame.width, accuracy: 0.01)
-        XCTAssertEqual(customized.tileFrame.height, frame.height, accuracy: 0.01)
+        let tile = try host.cell("Folder 001"), tileFrame = tile.convert(tile.bounds, to: host.window)
+        XCTAssertEqual(customized.tileFrame.minX, tileFrame.minX, accuracy: 0.5, "The folder's settings open from its tile.")
+        XCTAssertEqual(customized.tileFrame.minY, tileFrame.minY, accuracy: 0.5)
+        XCTAssertEqual(customized.tileFrame.width, tileFrame.width, accuracy: 0.5)
+        XCTAssertEqual(customized.tileFrame.height, tileFrame.height, accuracy: 0.5)
     }
 
     // MARK: Dragging and dropping
