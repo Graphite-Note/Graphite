@@ -82,4 +82,23 @@ This does not try iCloud Drive, or the change from TestFlight to Homebrew.
 
 ## The command-line tool
 
-It is a separate download (section 6 of `Docs/Homebrew-todo.md`), so it works beside either copy of the app.
+The `graphite` command (`Docs/Agent-CLI.md`) is a separate download, so it works beside either copy of the app and without one. Its recipe is a **formula**, `Homebrew/Formula/graphite-cli.rb`, because it has no window.
+
+It has a version of its own, `CommandLineTool.version`, and GitHub releases of its own, tagged `graphite-cli-<version>`. They are never marked as the repository's latest release: that is the app's, and its cask finds new versions by it.
+
+1. Raise `CommandLineTool.version` and push.
+2. Prepare it. This builds, signs, notarizes and zips the command and fills in the formula, and publishes nothing:
+
+```bash
+scripts/release-command-line-homebrew.sh /tmp/graphite-command-line
+```
+
+3. Try the zip it names, with a generated vault. Then publish that same zip:
+
+```bash
+scripts/release-command-line-homebrew.sh /tmp/graphite-command-line --publish
+```
+
+`--publish` uses the prepared zip only for the same commit. If `main` has moved on, add `--commit <commit>` with the one that was prepared.
+
+Apple's cloud signs only through Xcode, and Xcode exports apps, not bare programs. The script therefore puts the command inside a small carrier app, has Apple sign and notarize that, and takes the command out again. Its signature is its own and stays valid. A bare program cannot carry the notarization ticket, so a Mac asks Apple for it the first time a copy downloaded with a browser runs. Homebrew does not mark what a formula downloads, so nothing is asked there.
