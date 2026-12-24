@@ -85,6 +85,11 @@ When: now. Everything after this section depends on the result.
   - Siri reads the text a Graphite window shows. With the search result "Lent the blue drill to Hakim." on screen, "who has my drill?" was answered "You lent your blue drill to Hakim." With the drill result still on screen, the lasagne question was answered from the web.
 - [ ] The same questions on macOS 27.3 or later with the Developer Preview, from Xcode or an internal TestFlight install, and the log read for whether the second store takes the notes. This is the next run that can tell whether Siri answers from notes the store accepted.
 - [ ] The same questions on an iPad with the internal TestFlight build. Whether iPadOS refuses the notes as the Mac does is not known.
+  - First look, 2026-12-24, on an iPad Pro with M1. Two questions about how long the lasagne goes in the oven. Not the deciding run: it is not recorded whether the notes had been sent to the system before.
+  - **Siri answered from the text of a Markdown note in an iCloud folder of another app**, with the file's name and a card from Files. The note was not one of the made-up ones. So on the iPad too Siri reads ordinary files, without Graphite taking part.
+  - "In my notes how long does my lasagna go in the oven" was answered "There are no notes in your Notes app", and then from the same file. "In my notes" means Apple's Notes app, but here Siri went on to the files, which it did not do on the Mac.
+  - No answer came with a card from Graphite. The made-up note's 73 minutes were quoted from an earlier conversation with Siri, not from the note, so they prove nothing. Conversations are to be deleted, or new facts used, before a run.
+  - Not tried: a question whose answer is only in the text and not in the file's name (the blue drill).
 - [ ] The pass marks are written here after the first look and before the deciding run: the share of right answers with a link that every vault has to reach, the share of wrong ones allowed, and none given as coming from the notes when the notes do not hold the answer.
 - [ ] The deciding run, from an external TestFlight install on an iPad, an iPhone that supports Siri AI, and a Mac. On a Mac with macOS 27.2.1 it cannot pass, by the result of 2026-12-23: there it needs a later macOS, or a release in the App Store.
 - [ ] The decision is recorded here:
