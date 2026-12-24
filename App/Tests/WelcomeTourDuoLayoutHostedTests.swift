@@ -80,9 +80,10 @@ final class WelcomeTourDuoLayoutHostedTests: XCTestCase {
             _ = try await drawTour(at: page, size: Self.outerDisplaySize, stripWidth: Self.outerStripWidth, folds: [])
             let window = try XCTUnwrap(window)
             window.frame.size = Self.innerDisplaySize
-            window.rootViewController?.additionalSafeAreaInsets.right += Self.innerStripWidth - Self.outerStripWidth
-            window.layoutIfNeeded()
-            let unfolded = try TourPicture(try await settledPicture(of: window))
+            try replaceDeviceInsets(in: window, stripWidth: Self.innerStripWidth)
+            let image = try await settledPicture(of: window)
+            attach(image, named: "Duo unfolded: \(page)")
+            let unfolded = try TourPicture(image)
             XCTAssertLessThan(unfolded.differentPixels(from: opened), 200, "\(page)")
         }
     }
@@ -102,17 +103,28 @@ final class WelcomeTourDuoLayoutHostedTests: XCTestCase {
         window.frame = CGRect(origin: .zero, size: size)
         window.rootViewController = controller
         window.makeKeyAndVisible()
-        // The insets of the device the test runs on give way to the Duo's: nothing but the strip at the side.
-        let deviceInsets = window.safeAreaInsets
-        controller.additionalSafeAreaInsets = UIEdgeInsets(top: -deviceInsets.top, left: -deviceInsets.left,
-                                                           bottom: -deviceInsets.bottom, right: stripWidth - deviceInsets.right)
+        try replaceDeviceInsets(in: window, stripWidth: stripWidth)
         self.window = window
         let image = try await settledPicture(of: window)
+        attach(image, named: "Duo \(Int(size.width)) points wide: \(page)")
+        return try TourPicture(image)
+    }
+
+    /// The insets of the device the test runs on give way to the Duo's: nothing but the strip at the side. The device's
+    /// depend on the window's size, so they are read again whenever it changes.
+    private func replaceDeviceInsets(in window: UIWindow, stripWidth: CGFloat) throws {
+        window.layoutIfNeeded()
+        let deviceInsets = window.safeAreaInsets
+        try XCTUnwrap(window.rootViewController).additionalSafeAreaInsets =
+            UIEdgeInsets(top: -deviceInsets.top, left: -deviceInsets.left, bottom: -deviceInsets.bottom, right: stripWidth - deviceInsets.right)
+        window.layoutIfNeeded()
+    }
+
+    private func attach(_ image: UIImage, named name: String) {
         let attachment = XCTAttachment(image: image)
-        attachment.name = "Duo \(Int(size.width)) points wide: \(page)"
+        attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        return try TourPicture(image)
     }
 
     /// The window's picture once the page has scrolled into place and measured itself: four pictures in a row are the same.

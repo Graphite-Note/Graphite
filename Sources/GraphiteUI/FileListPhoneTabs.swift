@@ -7,7 +7,7 @@
  *              where the names do not fit, and each offers the Large Content Viewer.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 24/12/2026
  */
 
@@ -47,6 +47,44 @@ enum FileListPhoneTabLayout {
     static let nameTextSizeLimit = DynamicTypeSize.large
     /// The largest text size the row grows to; past it the Large Content Viewer shows a held tab large.
     static let maximumTextSize = DynamicTypeSize.xxxLarge
+    /// The room a name keeps on each side, so two names beside each other stand 8 points apart with the capsules' own room.
+    /// Five names then need about 283 points, and iPhone Duo's sidebar has 287.
+    static let nameMargin: CGFloat = 2
+
+    /// The tabs as wide as each other in `available`, but none narrower than it needs: what a wide one takes beyond its
+    /// share comes off all the others alike.
+    static func tabWidths(needed: [CGFloat], available: CGFloat) -> [CGFloat] {
+        var widths = needed
+        var remainingWidth = available
+        var remainingCount = CGFloat(needed.count)
+        for index in needed.indices.sorted(by: { first, second in needed[first] > needed[second] }) {
+            widths[index] = max(needed[index], remainingWidth / remainingCount)
+            remainingWidth -= widths[index]
+            remainingCount -= 1
+        }
+        return widths
+    }
+}
+
+/// Lays the tabs side by side with the widths of `FileListPhoneTabLayout.tabWidths`. A horizontal stack gives the first tabs
+/// their even share before it asks the wide ones: in the 287 points of iPhone Duo's sidebar "Calendar", the last, was
+/// pushed over the row's end (seen 2026-12-24).
+private struct FileListPhoneTabRow: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let sizes = subviews.map { subview in subview.sizeThatFits(.unspecified) }
+        let neededWidth = sizes.reduce(0) { sum, size in sum + size.width }
+        let offeredWidth = proposal.width.flatMap { width in width.isFinite ? width : nil } ?? neededWidth
+        return CGSize(width: max(offeredWidth, neededWidth), height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let needed = subviews.map { subview in subview.sizeThatFits(.unspecified).width }
+        var leadingEdge = bounds.minX
+        for (subview, width) in zip(subviews, FileListPhoneTabLayout.tabWidths(needed: needed, available: bounds.width)) {
+            subview.place(at: CGPoint(x: leadingEdge, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            leadingEdge += width
+        }
+    }
 }
 
 /// The row of tabs, each with its name under its icon. The chosen tab's capsule slides to the tab tapped; with no tab chosen
@@ -74,13 +112,14 @@ struct FileListPhoneTabs<Choice: Hashable>: View {
     private enum Names { case full, short, none }
 
     private func row(names: Names) -> some View {
-        HStack(spacing: 0) {
+        FileListPhoneTabRow {
             ForEach(tabs) { tab in
                 let isChosen = tab.choice == selection
                 Button {
                     withAnimation(GraphiteMotion.animation(for: .control)) { selection = tab.choice }
                 } label: {
                     label(of: tab, names: names)
+                        .padding(.horizontal, names == .none ? 0 : FileListPhoneTabLayout.nameMargin)
                         // At least as wide as its name: in the sidebar of iPhone Duo's inner display five even tabs were
                         // narrower than "Properties" and "Bookmarks", which touched (2026-12-24).
                         .frame(minWidth: FileListPhoneTabLayout.minimumTabWidth, minHeight: FileListPhoneTabLayout.tabHeight - 8)
