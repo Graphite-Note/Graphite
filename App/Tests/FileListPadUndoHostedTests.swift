@@ -7,8 +7,8 @@
  *              above their menu, and Select moves or deletes several files with one Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 05/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -62,6 +62,7 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
     }
 
     func testTheStepIsInTheWindowsUndoHistoryUntilTheBarsUndoTakesIt() async throws {
+        guard SettingsDevice.current == .pad else { return } // The iPad's sidebar and its Undo bar.
         let (workspace, controller) = try await openSidebar(files: ["Soup.md": "# Soup\n", "Bread.md": "# Bread\n"])
         let history = try XCTUnwrap(controller.undoManager, "The window has an undo history.")
         workspace.perform(.delete, on: try VaultPath("Soup.md"), fromFileList: true)
@@ -77,6 +78,7 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
     }
 
     func testTheNoteTextViewKeepsItsOwnHistory() async throws {
+        guard SettingsDevice.current == .pad else { return } // The iPad's sidebar and its Undo bar.
         let (workspace, controller) = try await openSidebar(files: ["Soup.md": "# Soup\n"])
         await workspace.open(try VaultPath("Soup.md"))
         let textView = UITextView()
@@ -98,6 +100,7 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
     }
 
     func testTheLibraryStillAsksFirstAwayFromTheSidebarsUndoBar() async throws {
+        guard SettingsDevice.current == .pad else { return } // The iPad's sidebar and its Undo bar.
         let (workspace, _) = try await openSidebar(files: ["Soup.md": "# Soup\n"])
         let entry = VaultEntry(path: try VaultPath("Soup.md"), isDirectory: false, size: 0, modified: .distantPast)
         let actions = workspace.libraryEntryPresentation { _, _ in }.accessibilityActions(entry)
@@ -122,6 +125,7 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
     }
 
     func testSelectDeletesSeveralFilesWithOneUndo() async throws {
+        guard SettingsDevice.current == .pad else { return } // The iPad's sidebar and its Undo bar.
         let (workspace, controller) = try await openSidebar(files: ["Soup.md": "# Soup\n", "Bread.md": "# Bread\n", "Tea.md": "# Tea\n"])
         workspace.pickedSidebarFiles = [try VaultPath("Soup.md"), try VaultPath("Bread.md")]
         let delete = try await element(in: controller, "the Delete button") { object in

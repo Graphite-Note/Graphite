@@ -4,12 +4,12 @@
  * Layer: Tests
  * Description: The Files panel's filter and the search's folder: in the iPad's window: typing part of a folder's name
  *              in the filter shows that folder, choosing it keeps it open, the clear button brings the tree's expanded
- *              folders back, the sidebar's search is unaffected, a folder result reveals its folder, and a keystroke's
- *              filtering of 30,000 files fits in a frame.
+ *              folders back, the sidebar's search is unaffected, a folder result reveals its folder, a keystroke's
+ *              filtering of 30,000 files fits in a frame, and the list makes only the rows near the screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -63,6 +63,7 @@ final class FileTreeFilterHostedTests: SettingsHostedTestCase {
     }
 
     func testTypingPartOfAFolderNameShowsThatFolderAndClearingBringsTheTreeBack() async throws {
+        guard SettingsDevice.current == .pad else { return } // The iPad's sidebar, whose field stays in its bar.
         let workspace = try await openWorkspace()
         let controller = try await showWindow(of: workspace)
         _ = try await element(in: controller, "the tree with Courses expanded") { object in self.isNamed(object, "Week 1") }
@@ -100,6 +101,37 @@ final class FileTreeFilterHostedTests: SettingsHostedTestCase {
         }
         XCTAssertEqual(workspace.expandedFolders, [try VaultPath("Courses"), try VaultPath("Batikha-hour")])
         attachScreenshot(named: "Filter cleared")
+    }
+
+    /// The list makes the rows near the screen, not every row the filter keeps: a choice of view around each row made all of
+    /// them, and a letter over 30,000 files held the screen for more than a second (2026-12-23).
+    func testAFilterThatKeepsThousandsOfFilesMakesOnlyTheRowsNearTheScreen() async throws {
+        var files: [String: String] = [:]
+        for number in 0..<3_000 { files["Course \(number / 100)/Lecture \(number).md"] = "" }
+        let vault = try TemporaryVault.make(prefix: "FileTreeFilterThousands", files: files, for: self).root
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan }
+        let controller: UIViewController
+        if SettingsDevice.current == .phone {
+            controller = try host(GraphiteRootView(workspace: workspace), size: CGSize(width: 402, height: 874), horizontalSizeClass: .compact)
+        } else {
+            controller = try await showWindow(of: workspace)
+        }
+        _ = try await element(in: controller, "the tree") { object in object.accessibilityLabel == "Course 0" }
+
+        let contents = workspace.fileTreeContents
+        for text in ["l", "le", "lecture 1", "l", ""] {
+            let rowsMadeBefore = contents.listRowsMadeCount
+            contents.filter.text = text
+            try await waitUntil("the list shows the rows for \"\(text)\"") {
+                guard !text.isEmpty else { return !contents.filter.isFiltering }
+                return contents.filter.result != nil && contents.shownRows.count > 1_000
+            }
+            let firstRow = text.isEmpty ? "Course 1" : text == "lecture 1" ? "Lecture 1" : "Lecture 0"
+            _ = try await element(in: controller, "\(firstRow) for \"\(text)\"") { object in self.isNamed(object, firstRow) }
+            XCTAssertLessThan(contents.listRowsMadeCount - rowsMadeBefore, 300, "Rows made for \"\(text)\", of \(contents.shownRows.count) shown")
+        }
     }
 
     func testTheSidebarsSearchIsUnaffectedAndAFolderResultRevealsItsFolder() async throws {

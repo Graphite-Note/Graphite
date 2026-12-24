@@ -6,8 +6,8 @@
  *              a folder's listing arriving does not rebuild the whole tree.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -131,6 +131,11 @@ struct FlattenedFileTree {
 
     /// Rows made so far, which a test counts.
     var rowsBuiltCount: Int { tree.rowsBuiltCount }
+
+    /// Rows the iPad's and the iPhone's list asked for so far, which a test counts: the rows near the screen, not every one.
+    @ObservationIgnored private(set) var listRowsMadeCount = 0
+
+    func listMadeRow() { listRowsMadeCount += 1 }
 
     /// The rows the list shows: the filter's while it filters, the tree's otherwise.
     var shownRows: [FileTreeRow] { filter.isFiltering ? filter.rows : rows }
