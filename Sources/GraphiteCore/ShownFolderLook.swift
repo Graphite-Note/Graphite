@@ -25,15 +25,23 @@ public enum ShownFolderLook: Equatable, Sendable {
     /// The attributes' look when Graphite's style agrees with it or there is none; Graphite's
     /// style while the attributes are still plain (its write is pending); the attributes'
     /// look when they changed after Graphite's style, as Finder's is then the newer. Graphite
-    /// draws a look the system's icon would draw in another color than Finder.
-    public static func resolve(stored: FolderStyle?, finder: FinderFolderLook, canWritePictures: Bool) -> ShownFolderLook {
+    /// draws a look the system's icon would draw in another color than Finder. A picture written before and gone since
+    /// (`lastIcon`) was removed in Finder, so the attributes' look is the newer one then too.
+    public static func resolve(stored: FolderStyle?, finder: FinderFolderLook, canWritePictures: Bool,
+                               lastIcon: LastFolderIcon = .unknown) -> ShownFolderLook {
         let finderShows = FolderLookRepresentation(finder, besides: stored, canWritePictures: canWritePictures)
         let attributesLook: (FolderStyle) -> ShownFolderLook = { style in
             finder.systemIconMatchesFinder ? .drawnByFinder(style) : .drawnByGraphite(style)
         }
         guard let stored else { return finderShows.isPlain ? .plain : attributesLook(finder.style) }
+        if canWritePictures, lastIcon.wasRemoved(from: finder, stored: stored) {
+            let remainingStyle = stored.withoutPicture(asShownBy: finder)
+            return remainingStyle.isPlain ? .plain : attributesLook(remainingStyle)
+        }
         let storedShows = FolderLookRepresentation(stored, canWritePictures: canWritePictures)
         if storedShows == finderShows {
+            // The system's icon is still the picture before this one.
+            if canWritePictures, stored.picture != nil, lastIcon == .anotherPicture { return .drawnByGraphite(stored) }
             return stored.picture != nil && !canWritePictures ? .drawnByGraphite(stored) : attributesLook(stored)
         }
         return finderShows.isPlain || finderShows.lacksOnlyCustomIcon(of: storedShows) ? .drawnByGraphite(stored) : attributesLook(finder.style)
@@ -85,17 +93,25 @@ public struct FolderLookRepresentation: Equatable, Sendable {
 /// What the library does for a folder whose style and attributes differ, when it lists it.
 public enum FolderLookReconciliation: Equatable, Sendable {
     case none
-    /// The attributes are plain, or lack only the picture: Graphite's style is written to them, as when it was chosen.
+    /// The attributes are plain, or lack only the picture, or show the picture before it: Graphite's style is written to
+    /// them, as when it was chosen.
     case writeAttributes(FolderStyle)
     /// The attributes changed after Graphite's style (in Finder, Files or another app): the
     /// style follows them, so both copies say the same.
     case adoptFinderLook(FolderStyle?)
 
-    public static func action(stored: FolderStyle?, finder: FinderFolderLook, canWritePictures: Bool) -> FolderLookReconciliation {
+    public static func action(stored: FolderStyle?, finder: FinderFolderLook, canWritePictures: Bool,
+                              lastIcon: LastFolderIcon = .unknown) -> FolderLookReconciliation {
         guard let stored else { return .none }
+        if canWritePictures, lastIcon.wasRemoved(from: finder, stored: stored) {
+            let remainingStyle = stored.withoutPicture(asShownBy: finder)
+            return .adoptFinderLook(remainingStyle.isPlain ? nil : remainingStyle)
+        }
         let finderShows = FolderLookRepresentation(finder, besides: stored, canWritePictures: canWritePictures)
         let storedShows = FolderLookRepresentation(stored, canWritePictures: canWritePictures)
-        if storedShows == finderShows { return .none }
+        if storedShows == finderShows {
+            return canWritePictures && stored.picture != nil && lastIcon == .anotherPicture ? .writeAttributes(stored) : .none
+        }
         if finderShows.isPlain || finderShows.lacksOnlyCustomIcon(of: storedShows) { return .writeAttributes(stored) }
         var adopted = finder.style
         // The picture stays unless a symbol or emoji took its place: another color says nothing about it, and its file goes with it.

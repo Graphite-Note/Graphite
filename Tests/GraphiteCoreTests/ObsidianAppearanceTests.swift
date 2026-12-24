@@ -212,6 +212,22 @@ final class ObsidianAppearanceTests: XCTestCase {
         XCTAssertTrue(clearedText.contains(#""cssTheme": """#) && clearedText.contains(#""enabledCssSnippets": []"#), clearedText)
     }
 
+    /// The file may say more than what is shown when the change is made: Obsidian wrote it since, or iCloud is still downloading it.
+    func testTurningOneSnippetOnOrOffLeavesTheOthersOfTheFile() throws {
+        let file = Data(#"{"enabledCssSnippets": ["headings", "tables", "boxes"]}"#.utf8)
+        func snippetsWritten(shown: [String], changedTo snippets: [String]) throws -> [String] {
+            var previous = ObsidianAppearance()
+            previous.enabledCssSnippets = shown
+            var changed = previous
+            changed.enabledCssSnippets = snippets
+            return try ObsidianAppearance(configurationData: changed.mergedConfigurationData(existingData: file, changedFrom: previous)).enabledCssSnippets
+        }
+        XCTAssertEqual(try snippetsWritten(shown: [], changedTo: ["wide-pages"]), ["headings", "tables", "boxes", "wide-pages"])
+        XCTAssertEqual(try snippetsWritten(shown: [], changedTo: ["tables"]), ["headings", "tables", "boxes"], "On already, and not listed twice.")
+        XCTAssertEqual(try snippetsWritten(shown: ["headings", "tables"], changedTo: ["headings"]), ["headings", "boxes"])
+        XCTAssertEqual(try snippetsWritten(shown: ["headings", "tables", "boxes"], changedTo: ["boxes", "headings"]), ["boxes", "headings"])
+    }
+
     func testTheStoreListsThemesAndSnippetsAndReadsTheirCSS() async throws {
         let vault = try TemporaryVault.make(prefix: "Vault", for: self).root
         let themes = vault.appendingPathComponent(".obsidian/themes"), snippets = vault.appendingPathComponent(".obsidian/snippets")
@@ -266,6 +282,16 @@ final class ObsidianAppearanceTests: XCTestCase {
         let listedSnippets = await VaultStore(root: vault).snippets()
         XCTAssertEqual(listedSnippets, [ObsidianSnippet(name: "bullets", description: nil),
                                         ObsidianSnippet(name: "quote-boxes", description: "Boxes around quotes")])
+    }
+
+    /// The mark became a letter of the first selector, so a snippet of one rule did nothing.
+    func testAByteOrderMarkIsNoPartOfAStyleSheet() async throws {
+        let vault = try TemporaryVault.make(prefix: "Vault", for: self).root
+        let snippets = vault.appendingPathComponent(".obsidian/snippets")
+        try FileManager.default.createDirectory(at: snippets, withIntermediateDirectories: true)
+        try Data("\u{FEFF}h1 { color: red; }".utf8).write(to: snippets.appendingPathComponent("red.css"))
+        let styleSheet = await VaultStore(root: vault).snippetStyleSheet(named: "red")
+        XCTAssertEqual(styleSheet.map { text in Array(text.utf8) }, Array("h1 { color: red; }".utf8))
     }
 
     func testThemeDirectoryEntriesAreReadAndSearched() throws {

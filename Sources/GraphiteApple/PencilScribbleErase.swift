@@ -5,8 +5,8 @@
  * Description: Scribble to Erase on a PencilKit drawing: a scribble just drawn over strokes takes them away with it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 import Foundation
 import PencilKit
@@ -31,14 +31,15 @@ public enum PencilScribbleErase {
         let reach = area.bounds.insetBy(dx: -area.margin, dy: -area.margin)
         let earlierStrokes = strokes.dropLast()
         let keptStrokes = earlierStrokes.filter { stroke in
-            !(stroke.renderBounds.intersects(reach) && area.coversMostOf(points(of: stroke, every: sampleDistance)))
+            guard stroke.renderBounds.intersects(reach) else { return true }
+            let strokePoints = points(of: stroke, every: sampleDistance)
+            return !area.coversMostOf(PencilStrokeSampler.visiblePoints(among: strokePoints, of: stroke))
         }
         guard keptStrokes.count < earlierStrokes.count else { return nil }
         return PKDrawing(strokes: keptStrokes)
     }
 
-    /// The stroke's points every `distance` along it, in the drawing's coordinates. A part a
-    /// pixel eraser cut away still counts, as the path keeps it.
+    /// The stroke's points every `distance` along it, in the drawing's coordinates, erased parts included.
     static func points(of stroke: PKStroke, every distance: CGFloat) -> [CGPoint] {
         stroke.path.interpolatedPoints(by: .distance(distance)).map { point in point.location.applying(stroke.transform) }
     }

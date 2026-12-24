@@ -52,11 +52,11 @@ public struct LivePreviewBlock: Equatable, Sendable {
     /// Whole lines, including the final line break when there is one.
     public let range: NSRange
     /// The Markdown to render for tables, math blocks, and callouts: the lines joined by line
-    /// feeds, with `%%` comments written over by spaces, so nothing that reads it meets a comment.
+    /// feeds, with comments (`ObsidianComments.rangesHidingLivePreviewBlocks`) written over by spaces, so nothing that reads it meets a comment.
     public let markdown: String
     /// The lines as the note has them, for a block whose `markdown` differs from them.
     private let writtenLines: String?
-    /// Whether a `%%` comment runs past the first or last line of a table or callout, or over a
+    /// Whether such a comment runs past the first or last line of a table or callout, or over a
     /// line break inside it. The lines alone then do not say what is hidden, and a command on a
     /// row would take part of the comment with it, so a table's cells are not edited in its view.
     public let isCutByComment: Bool
@@ -121,9 +121,9 @@ public enum LivePreviewBlockScanner {
         let frontmatter = frontmatterBlock(in: text)
         if let frontmatter { blocks.append(frontmatter) }
         let frontmatterLength = frontmatter?.range.length ?? 0
-        // Reading view leaves a `%%` comment out before it looks for blocks, so a table, callout,
-        // embed or formula in one is not drawn here either.
-        let commentRanges = ObsidianComments.commentRanges(inNoteText: text as String)
+        // Reading view leaves a `%%` comment, and an HTML comment over several lines, out before it looks
+        // for blocks, so a table, callout, embed or formula in one is not drawn here either.
+        let commentRanges = ObsidianComments.rangesHidingLivePreviewBlocks(inNoteText: text)
         let lines = lines(in: commentsBlankedOut(of: text, commentRanges: commentRanges), from: frontmatterLength)
         // Most notes have no comment and no "\r\n": their blocks' Markdown is their lines.
         let linesMayDifferFromMarkdown = !commentRanges.isEmpty || text.range(of: "\r\n", options: .literal).location != NSNotFound
@@ -323,15 +323,28 @@ public enum LivePreviewBlockScanner {
         return [.listMarker(ImageLineListMarker(indentation: listLine.indentation, marker: listLine.marker, spacing: listLine.spacing))] + pieces
     }
 
-    /// `text` with its `%%` comments written over by spaces, line breaks kept, so every offset
-    /// is where it was and nothing in a comment is read as a block. Most notes have none.
+    /// `text` with its comments written over by spaces, line breaks kept, so every offset is where it
+    /// was and nothing in a comment is read as a block. A comment opened in a quote leaves the markers of
+    /// that quote on its other lines, or a callout would end at the comment. Most notes have none.
     private static func commentsBlankedOut(of text: NSString, commentRanges: [NSRange]) -> NSString {
         guard !commentRanges.isEmpty else { return text }
         let blanked = NSMutableString(string: text)
         for commentRange in commentRanges {
+            let quoteMarkerCount = MarkdownQuoteSyntax.leadingMarkerCount(before: commentRange.location, in: text)
+            // The quote markers the line may still keep; none once other text started, or on the comment's first line.
+            var keptMarkerCount = 0
             let blankedUnits = (0..<commentRange.length).map { offset -> unichar in
                 let unit = text.character(at: commentRange.location + offset)
-                return unit == lineFeed || unit == carriageReturn ? unit : 0x20
+                if unit == lineFeed || unit == carriageReturn {
+                    keptMarkerCount = quoteMarkerCount
+                    return unit
+                }
+                if unit == quoteMarker, keptMarkerCount > 0 {
+                    keptMarkerCount -= 1
+                    return unit
+                }
+                if unit != 0x20, unit != tab { keptMarkerCount = 0 }
+                return 0x20
             }
             blanked.replaceCharacters(in: commentRange, with: String(utf16CodeUnits: blankedUnits, count: blankedUnits.count))
         }
@@ -371,6 +384,8 @@ public enum LivePreviewBlockScanner {
     private static let lineBreakCharacters = CharacterSet(charactersIn: "\r\n")
     private static let lineFeed = UInt16(UInt8(ascii: "\n"))
     private static let carriageReturn = UInt16(UInt8(ascii: "\r"))
+    private static let quoteMarker = UInt16(UInt8(ascii: ">"))
+    private static let tab = UInt16(UInt8(ascii: "\t"))
 
     /// Where the first ```` ```base ```` block holding `yaml` is in `text`, from its opening fence to the end of its closing
     /// fence's line; nil when no block does. Blocks are compared without the lines around their YAML, as the note's

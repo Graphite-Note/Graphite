@@ -29,6 +29,8 @@ struct ImportedTextRuns: Equatable {
     var alignment: PDFTextAlignment = .left
     var fontsReplacedRunCount = 0
     var stylesNotKeptRunCount = 0
+    /// Whether the text could not be read (RTF the platform's reader refuses), so having no runs does not mean no text.
+    var isUnreadable = false
 
     init(runs: [PDFTextRun] = [], alignment: PDFTextAlignment = .left, fontsReplacedRunCount: Int = 0, stylesNotKeptRunCount: Int = 0) {
         self.runs = runs
@@ -65,7 +67,7 @@ struct ImportedTextRuns: Equatable {
 
     /// Goodnotes' older text boxes: Cocoa RTF read with the platform's RTF reader, its font sizes in Goodnotes units. A
     /// strike-through, raised or lowered text, a see-through colour, or a paragraph aligned otherwise than the first is a
-    /// style not kept. RTF that does not read gives no runs.
+    /// style not kept. RTF that does not read gives no runs (`isUnreadable`).
     ///
     /// The sizes are read as written: the reader would otherwise convert an iPad's RTF (`\cocoatextscaling1`) to the
     /// Mac's text scaling, 12 becoming 9.24, and the Mac's to the iPad's on an iPad.
@@ -74,7 +76,10 @@ struct ImportedTextRuns: Equatable {
         let options: [NSAttributedString.DocumentReadingOptionKey: Any] = [.documentType: NSAttributedString.DocumentType.rtf,
                                                                            .targetTextScaling: writtenScaling.rawValue]
         guard let data = rtf.data(using: .utf8),
-              let attributed = try? NSAttributedString(data: data, options: options, documentAttributes: nil) else { return } // RTF that does not read has no text
+              let attributed = try? NSAttributedString(data: data, options: options, documentAttributes: nil) else { // RTF that does not read is reported.
+            isUnreadable = !rtf.isEmpty // The reader refuses an empty text too, which leaves nothing out.
+            return
+        }
         let text = attributed.string as NSString
         var firstAlignment: NSTextAlignment?
         attributed.enumerateAttributes(in: NSRange(location: 0, length: attributed.length)) { attributes, range, _ in

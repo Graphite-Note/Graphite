@@ -5,7 +5,7 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.35
+ * Version: 0.38
  * Date: 23/12/2026
  */
 
@@ -39,7 +39,6 @@ final class MarkdownSession {
             let newOpeningHeading = InlineTitleVisibility.openingHeading(of: text)
             if newOpeningHeading != openingHeading { openingHeading = newOpeningHeading }
             editVersion += 1
-            textDidChange?()
             if !isTakingSharedText { shareText() }
         }
     }
@@ -53,9 +52,6 @@ final class MarkdownSession {
     @ObservationIgnored var fileKey: String
     /// Set while the text comes from another session of the note, so it is not sent back.
     @ObservationIgnored private var isTakingSharedText = false
-    /// A window-level consumer can invalidate a reading snapshot even when the
-    /// editor is hidden in another tab. The session does not own that consumer.
-    @ObservationIgnored var textDidChange: (@MainActor () -> Void)?
     /// Also counts queued insertions, so an asynchronous reload cannot erase work the
     /// editor has not applied yet, or an edit followed by an undo back to the same text.
     private(set) var editVersion = 0
@@ -116,6 +112,7 @@ final class MarkdownSession {
     /// Where the Properties panel is asked for a new property's name, or to put the keyboard on a value.
     @ObservationIgnored let propertyEntry = PropertyEntryRequest()
     var errorMessage: String?
+    @ObservationIgnored private var failedFileCheck = FailedFileCheck()
     var hasExternalConflict = false
     /// The character at the top of the editor when it last closed, so a tab shows the
     /// note where it was left; nil at the top.
@@ -215,6 +212,8 @@ final class MarkdownSession {
     /// before it, so the files of one drop are embedded in the order dropped rather than in
     /// the order their saves happen to end (three files dropped at once came out reordered).
     @ObservationIgnored var lastAttachmentSave: Task<Void, Never>?
+    /// What was put in last without an editor (`MarkdownSession.placeOfPaste`).
+    @ObservationIgnored var lateInsertion: LateInsertion?
     /// Where text that cannot reach the file waits, outside the vault; nil for a session
     /// that is not a tab's, as in tests.
     @ObservationIgnored var draftKeeper: DocumentDraftKeeper?
@@ -372,7 +371,7 @@ final class MarkdownSession {
                     hasExternalConflict = false
                     errorMessage = nil
                     try? await save() // A failure shows in the banner, and the draft keeps the text.
-                }
+                } else if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
                 return
             }
             // The last keys in a table's cell are not in the text yet: the cell would take the file's words over them.
@@ -391,7 +390,7 @@ final class MarkdownSession {
             await checkFileTooLargeToRead()
         } catch {
             guard !isSaving, revision == revisionBeforeRead else { return }
-            errorMessage.report(error)
+            failedFileCheck.report(error, in: &errorMessage)
         }
     }
 
@@ -428,6 +427,8 @@ final class MarkdownSession {
 
     /// Set when a move could not take this session along, so it never writes again.
     @ObservationIgnored var wasLeftBehindByMove = false
+    /// Where the move that left this session behind put the note's file, for a picture pasted here meanwhile.
+    @ObservationIgnored var filePathAfterMove: VaultPath?
     /// The move of the note's file that its saves wait for.
     @ObservationIgnored var moveHold: SavesHeldDuringMove?
     /// How long a save waits for a move of the note's file. A big folder's links can take
@@ -452,6 +453,14 @@ final class MarkdownSession {
     /// A draft's edits are made over `revision`, so saves expect that version and no newer one.
     func expectRevision(_ revision: FileRevision) {
         self.revision = revision
+    }
+
+    /// The note's file, deleted under this session, was made again with `restoredText`: what the file holds now, over which
+    /// the next save writes. The text shown is not changed here; the caller puts the restored one in.
+    func takeRecreatedFile(holding restoredText: String, revision: FileRevision) {
+        savedText = restoredText; self.revision = revision
+        hasExternalConflict = false; errorMessage = nil
+        shareSavedState()
     }
 
     private static let removedExternallyError = GraphiteError.unavailable(
@@ -548,6 +557,12 @@ final class MarkdownSession {
     /// The shown editor takes the session's text at once, not with its next update: a plugin's next change, or the
     /// next keystroke, is made in that text.
     @ObservationIgnored var showTextFromElsewhere: (() -> Void)?
+    /// Reads all that an editor on screen follows, at the start of each of its updates: SwiftUI updates it for a later change
+    /// only of what its last update read. One made while an accent or a Japanese word was composed, or while another view
+    /// still showed the editor, read no text, and a change from another window or device was then not shown.
+    func readForEditorUpdate() {
+        _ = (exactText, pendingInsertion?.id, foldedKeys, startsEditingWhenShown, findRequest, selectionRequest)
+    }
     #if os(macOS)
     /// Runs a command on each piece of a selection made with the Command key in the shown editor, of which `selection` holds
     /// the first; false for a selection of one piece, whose edit the caller makes.
@@ -583,6 +598,7 @@ final class MarkdownSession {
     /// nothing requested is lost.
     @ObservationIgnored var isEditorAttached = false {
         didSet {
+            if isEditorAttached { lateInsertion = nil } // The editor follows places from now on.
             guard !isEditorAttached, !pendingInsertions.isEmpty else { return }
             flushPendingInsertions()
         }

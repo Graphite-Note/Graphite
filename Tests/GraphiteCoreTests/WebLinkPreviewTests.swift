@@ -6,8 +6,8 @@
  *              menu writes a titled link or a preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -52,6 +52,15 @@ final class WebLinkPreviewTests: XCTestCase {
             return false
         }
         XCTAssertEqual(readingEmbeds.count, 1)
+    }
+
+    func testAYouTubeCardsTitleIsItsWordsWithoutTheSize() throws {
+        func title(_ line: String) throws -> String? { try XCTUnwrap(EmbedLocator.standaloneEmbed(onLine: line)).title }
+        XCTAssertEqual(try title("![Lecture 3|560](https://youtu.be/dQw4w9WgXcQ)"), "Lecture 3")
+        XCTAssertEqual(try title("![Week 1 | Caches|560x315](https://youtu.be/dQw4w9WgXcQ)"), "Week 1 | Caches")
+        XCTAssertNil(try title("![560x315](https://youtu.be/dQw4w9WgXcQ)"), "The page's own title is shown.")
+        XCTAssertNil(try title("![](https://youtu.be/dQw4w9WgXcQ)"))
+        XCTAssertEqual(try title("![Week 1 | Caches](https://youtu.be/dQw4w9WgXcQ)"), "Week 1 | Caches", "Not a size.")
     }
 
     func testTitlesAreReadFromOEmbedAndFromPages() {

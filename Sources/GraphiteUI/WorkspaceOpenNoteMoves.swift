@@ -6,8 +6,8 @@
  *              live sessions go on at the new place with text, cursor, editor and undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -140,7 +140,8 @@ extension WorkspaceModel {
         }
         rememberPlaces(of: documentsLeftBehind)
         for document in documentsLeftBehind {
-            document.markdownSession?.letGoAfterMove()
+            let movedPath = try? document.loadedPath?.replacingPrefix(oldPath, with: newPath) // Nil when it cannot be named there.
+            document.markdownSession?.letGoAfterMove(ofFileTo: movedPath)
             document.unload()
         }
         if let currentVaultIdentifier, let lastOpenedDocument = vaultLibrary.vault(withIdentifier: currentVaultIdentifier)?.lastOpenedDocument,

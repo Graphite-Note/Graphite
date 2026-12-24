@@ -49,12 +49,6 @@ final class VaultThemeTokensTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ThemeContrastGuard.readable(translucent, on: white, target: 4.5).contrast(with: white), 4.5, "Translucent text is judged as drawn.")
     }
 
-    func testAHighlightLikeReadAloudsIsRecognized() {
-        XCTAssertTrue(ThemeContrastGuard.resemblesReadAloudHighlight(ThemeColor(computedCSS: "rgba(0, 122, 255, 0.3)")!))
-        XCTAssertFalse(ThemeContrastGuard.resemblesReadAloudHighlight(ThemeColor(computedCSS: "rgba(255, 208, 0, 0.4)")!))
-        XCTAssertFalse(ThemeContrastGuard.resemblesReadAloudHighlight(ThemeColor(computedCSS: "rgb(128, 128, 128)")!), "A gray has no hue to confuse.")
-    }
-
     func testUnknownCalloutTypesTakeTheNoteColor() {
         XCTAssertEqual(ObsidianCalloutTypes.canonicalType("Warning"), "warning")
         XCTAssertEqual(ObsidianCalloutTypes.canonicalType("my-own"), "note")

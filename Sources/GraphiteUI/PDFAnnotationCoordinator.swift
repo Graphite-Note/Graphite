@@ -6,7 +6,7 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.74
+ * Version: 0.75
  * Date: 22/12/2026
  */
 
@@ -66,8 +66,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private(set) var combinedInkPictures: PDFCombinedInkPictures?
     /// Apple's floating palette, which this view's canvases follow.
     let toolPicker = PencilToolPalette.makeToolPicker()
-    private lazy var paletteAccessoryItem = PencilToolPalette.makeAccessoryItem(
-        for: toolPicker, offersReadAloudPen: { [weak self] in self?.readAloudPen != nil }, offersTextBoxes: true)
+    private lazy var paletteAccessoryItem = PencilToolPalette.makeAccessoryItem(for: toolPicker, offersTextBoxes: true)
     private let toolPickerHost = PencilToolPickerHostView()
     /// The palette is drawn above every screen of the app; it gives way while a sheet, an
     /// alert or a file picker is presented over the PDF.
@@ -172,6 +171,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         toolPickerHost.takesFirstResponderBackFromSelections = false
         toolPickerHost.resignFirstResponderOnNextTurn()
         isParked = true
+        takeVersionWaitingForInkOnTheNextTurn()
     }
 
     /// The kept view is shown again; its window change brings back the palette and first responder.
@@ -260,6 +260,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             await self?.writeDeferredInkRecordsInBackground()
         }) { [weak self] in self?.writeDeferredInkRecords() }
         session.registerUnrecordedInkRecorder(for: self) { [weak self] in self?.recordUnrecordedInkBeforeHistoryStep() }
+        session.versionWaitingForInk.register(self)
         zoomObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: view, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleRenderingScaleUpdate() }
         }
@@ -426,6 +427,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         for canvas in canvasesByPage.values { release(canvas) }
         canvasesByPage.removeAll()
         session.unregisterPendingInkRecordWriter(for: self)
+        session.versionWaitingForInk.unregister(self)
+        takeVersionWaitingForInkOnTheNextTurn()
         stopBeingASideOfTheSession()
         restoreEnclosingScrollViews()
         pageObserver?.stop()
@@ -452,32 +455,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         pencilHintWatcher?.stop()
     }
 
-    func highlightReading(_ highlights: [PDFReadAloudHighlight], followsReading: Bool, suspendFollowing: (() -> Void)?,
-                          reportFrame: ((CGRect?, CGRect?) -> Void)? = nil) {
-        pageObserver?.highlightReading(highlights, followsReading: followsReading, suspendFollowing: suspendFollowing, reportFrame: reportFrame)
-    }
+    // MARK: Room for the palette
 
-    // MARK: The Read Aloud pen
-
-    /// Set from the view: where the pen's taps go. Canvases take it as they are configured.
-    var readAloudPen: ((PDFReadAloudPenTap) -> Void)? {
-        didSet {
-            guard (readAloudPen == nil) != (oldValue == nil) else { return }
-            for canvas in canvasesByPage.values { configure(canvas) }
-        }
-    }
-    private var readAloudMarkers: [PDFReadAloudMarker] = []
-
-    /// Set from the view: told where the palette covers the window as it shows, hides or moves.
-    var reportPaletteFrame: ((CGRect?) -> Void)? {
-        didSet {
-            guard reportPaletteFrame != nil, paletteFrameObserver == nil else { return }
-            let observer = PaletteFrameObserver { [weak self] in self?.reportPaletteFrameNow() }
-            toolPicker.addObserver(observer)
-            paletteFrameObserver = observer
-        }
-    }
-    private var paletteFrameObserver: PaletteFrameObserver?
     /// Keeps the last page clear of a palette docked along the bottom of a phone's screen.
     private lazy var paletteInsetObserver = PaletteFrameObserver { [weak self] in self?.clearPagesOfPalette() }
 
@@ -525,67 +504,6 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     private var paletteFrameFollowing: Task<Void, Never>?
     private let paletteFrameClock: any Clock<Duration> = ContinuousClock()
-
-    /// The height along the bottom of the window that a floating palette takes, with its margin.
-    private static let floatingPaletteBand: CGFloat = 150
-
-    private func reportPaletteFrameNow() {
-        guard let reportPaletteFrame else { return }
-        guard let pdfView, pdfView.window != nil, toolPicker.isVisible else { reportPaletteFrame(nil); return }
-        let obscured = toolPicker.frameObscured(in: pdfView)
-        guard obscured.isNull || obscured.isEmpty, let window = pdfView.window else {
-            reportPaletteFrame(pdfView.convert(obscured, to: nil))
-            return
-        }
-        // A palette floating on iPad reports no frame; it starts along the bottom of the
-        // window, where the player then does not go.
-        reportPaletteFrame(CGRect(x: window.bounds.minX, y: window.bounds.maxY - Self.floatingPaletteBand,
-                                  width: window.bounds.width, height: Self.floatingPaletteBand))
-    }
-
-    /// The word under a tap of the pen, or the whole page where the page has no text.
-    func handleReadAloudPenTap(atWindowPoint windowPoint: CGPoint) {
-        guard let pdfView, let readAloudPen else { return }
-        let viewPoint = pdfView.convert(windowPoint, from: nil)
-        guard let page = pdfView.page(for: viewPoint, nearest: false) else { return }
-        let pageIndex = session.document.index(for: page)
-        guard pageIndex != NSNotFound else { return }
-        if (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            readAloudPen(.page(pageIndex: pageIndex))
-            return
-        }
-        let pagePoint = pdfView.convert(viewPoint, to: page)
-        // A tap in the margin, between columns or on a figure reads nothing.
-        guard let word = page.selectionForWord(at: pagePoint) else { return }
-        let bounds = word.bounds(for: page)
-        let range = word.range(at: 0, on: page)
-        guard bounds.insetBy(dx: -8, dy: -6).contains(pagePoint), range.location != NSNotFound, range.length > 0 else { return }
-        readAloudPen(.word(pageIndex: pageIndex, range: range, bounds: bounds))
-    }
-
-    func showReadAloudMarkers(_ markers: [PDFReadAloudMarker]) {
-        guard markers != readAloudMarkers else { return }
-        readAloudMarkers = markers
-        for canvas in canvasesByPage.values { placeReadAloudMarkers(on: canvas) }
-    }
-
-    /// The markers of a page, over its overlay, so they scroll and zoom with the page and
-    /// never enter its file.
-    private func placeReadAloudMarkers(on canvas: PDFPageCanvasView) {
-        guard let overlay = canvas.overlayView, let page = canvas.page else { return }
-        for marker in overlay.subviews where marker is ReadAloudPenMarkerView { marker.removeFromSuperview() }
-        let pageIndex = session.document.index(for: page)
-        let box = page.bounds(for: pdfView?.displayBox ?? .cropBox)
-        guard box.width > 0, box.height > 0, overlay.bounds.width > 0 else { return }
-        let scaleX = overlay.bounds.width / box.width, scaleY = overlay.bounds.height / box.height
-        for marker in readAloudMarkers where marker.pageIndex == pageIndex {
-            let markerView = ReadAloudPenMarkerView(isStart: marker.isStart)
-            overlay.addSubview(markerView)
-            // Page space grows upward from the box's corner; the overlay's grows downward.
-            markerView.place(overWord: CGRect(x: (marker.bounds.minX - box.minX) * scaleX, y: (box.maxY - marker.bounds.maxY) * scaleY,
-                                              width: marker.bounds.width * scaleX, height: marker.bounds.height * scaleY))
-        }
-    }
 
     func update(input newInput: PDFAnnotationInput) {
         guard let pdfView else { return }
@@ -841,7 +759,6 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         }
         configure(canvas)
         showCombinedInk(of: page)
-        placeReadAloudMarkers(on: canvas)
         if let overlay = overlayView as? PDFPageOverlayView { textBoxInteraction?.pageDidAppear(page, in: overlay) }
     }
 
@@ -932,7 +849,6 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// PDF readers show, stay hidden only while the page's canvas, shown or kept, has the same ink.
     func configure(_ canvas: PDFPageCanvasView) {
         restoreStoredInkIfNeeded(on: canvas)
-        canvas.readAloudPenTapped = readAloudPen == nil ? nil : { [weak self] windowPoint in self?.handleReadAloudPenTap(atWindowPoint: windowPoint) }
         canvas.textToolTapped = { [weak self] windowPoint in self?.textBoxInteraction?.handleTextToolTap(atWindowPoint: windowPoint) }
         canvas.textHighlighterDragged = { [weak self] dragEvent in self?.handleTextHighlighterDrag(dragEvent) }
         canvas.takeTool(from: toolPicker, fixedTool: input.fixedTool)
@@ -1032,12 +948,19 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         (canvasView as? PDFPageCanvasView)?.mayHoldUnrecordedInk = true
+        (canvasView as? PDFPageCanvasView)?.strokeExpectedSince = nil
         // Drawn before the stored ink arrived: recorded after it once it has (`mergeStoredInk`).
         if let canvas = canvasView as? PDFPageCanvasView, canvas.isRestoringStoredInk {
             applyHeldStoredInkOnTheNextTurn(on: canvas)
             return
         }
-        guard let canvas = canvasView as? PDFPageCanvasView, !canvas.isShowingWithoutRecording, let page = canvas.page,
+        guard let canvas = canvasView as? PDFPageCanvasView, !canvas.isShowingWithoutRecording, !waitsForTheVersionHeldBack(canvas) else { return }
+        recordDrawing(of: canvas)
+    }
+
+    /// Records what the canvas shows as a change of its page's ink.
+    func recordDrawing(of canvas: PDFPageCanvasView) {
+        guard !canvas.isShowingWithoutRecording, let page = canvas.page,
               canvas.bounds.width > 0, canvas.bounds.height > 0 else { return }
         let pageIndex = session.document.index(for: page)
         guard pageIndex != NSNotFound else { return }
@@ -1094,6 +1017,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     var drawsWithFinger: Bool { input.drawsWithFinger }
     var isWriting: Bool { input.isEnabled }
+    var drawsShapes: Bool { input.drawsShapes }
 
     /// Puts right what must hold for every canvas on screen, and says what it changed: the
     /// canvas is the page's own, counted as shown, recording its changes, and taking touches
@@ -1223,7 +1147,11 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         canvas.toolUseBeginTime = nil
         // An inking tool's stroke still to arrive looks at held stored ink when it does.
         let strokeMayStillArrive = canvas.tool is PKInkingTool && canvas.drawing.strokes.count == canvas.strokeCountWhenToolUseBegan
-        if !strokeMayStillArrive { applyHeldStoredInkOnTheNextTurn(on: canvas) }
+        canvas.strokeExpectedSince = strokeMayStillArrive ? PencilActivity.now : nil
+        if !strokeMayStillArrive {
+            applyHeldStoredInkOnTheNextTurn(on: canvas)
+            takeVersionWaitingForInkOnTheNextTurn()
+        }
     }
 
     /// - Parameter isInsideViewUpdate: True when SwiftUI is updating its views, as in
@@ -1240,7 +1168,6 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         presentedScreenObserver.isObserving = input.holdsFirstResponder && isInWindow
         let isCovered = presentedScreenObserver.isViewCovered
         toolPicker.setVisible(input.isEnabled && input.showsToolPicker && isInWindow && !isCovered, forFirstResponder: toolPickerHost)
-        DispatchQueue.main.async { [weak self] in self?.reportPaletteFrameNow() }
         toolPickerHost.takesFirstResponderBackFromSelections = input.holdsFirstResponder && isInWindow
         guard isInsideViewUpdate else {
             updateFirstResponder()

@@ -5,8 +5,8 @@
  * Description: Obsidian's Workspace, leaves, views and editor for plugins.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.19
- * Date: 19/12/2026
+ * Version: 0.21
+ * Date: 23/12/2026
  */
 
 // Obsidian's workspace for plugins. Graphite's own tabs show notes and PDFs natively; the
@@ -20,7 +20,7 @@
 
     const runtime = globalScope.GraphitePluginRuntime;
     const exportedApi = runtime.obsidianModule;
-    const { Events, Component, TFile, normalizePath, parseLinktext } = exportedApi;
+    const { Events, Component, TFile, parseLinktext } = exportedApi;
     const hostBridge = runtime.hostBridge;
 
     let nextLeafNumber = 1;
@@ -66,19 +66,31 @@
             const position = typeof positionOrLine === 'number' ? { line: positionOrLine, ch: character || 0 } : positionOrLine;
             this.setSelection(position, position);
         }
-        processLines(read, write, isIgnoringEmpty) {
-            const lineStates = [];
-            for (let lineNumber = 0; lineNumber < this.lineCount(); lineNumber += 1) {
-                const line = this.getLine(lineNumber);
-                lineStates.push(isIgnoringEmpty && line.trim() === '' ? undefined : read(lineNumber, line));
+        /// The lines the selections cover, once each: never the whole note. An empty line is left out among several.
+        selectedLines(isIgnoringEmpty) {
+            const lines = new Set();
+            for (const { anchor, head } of this.listSelections()) {
+                for (let line = Math.min(anchor.line, head.line); line <= Math.max(anchor.line, head.line); line += 1) lines.add(line);
             }
+            const lineNumbers = Array.from(lines).sort((first, second) => first - second);
+            return isIgnoringEmpty && lineNumbers.length > 1 ? lineNumbers.filter((line) => this.getLine(line).trim() !== '') : lineNumbers;
+        }
+        processLines(read, write, isIgnoringEmpty = true) {
+            const values = this.selectedLines(isIgnoringEmpty).map((line) => ({ line, value: read(line, this.getLine(line)) }));
             const changes = [];
-            for (let lineNumber = 0; lineNumber < this.lineCount(); lineNumber += 1) {
-                if (lineStates[lineNumber] === undefined) continue;
-                const change = write(lineNumber, lineStates[lineNumber]);
+            for (const { line, value } of values) {
+                if (isIgnoringEmpty && value === null) continue;
+                const change = write(line, this.getLine(line), value);
                 if (change) changes.push(change);
             }
-            if (changes.length > 0) this.transaction({ changes });
+            if (changes.length === 0) return;
+            const [selection, ...otherSelections] = this.listSelections();
+            const [{ from, to, text }] = changes;
+            const isCursorAtLineStart = otherSelections.length === 0 && comparePositions(selection.anchor, selection.head) === 0
+                && selection.anchor.ch === 0 && selection.anchor.line === from.line;
+            // A cursor at the start of the line goes after what is written there, as the dash of a list.
+            const lengthChange = isCursorAtLineStart ? text.length - (to ? to.ch - from.ch : 0) : 0;
+            this.transaction(isCursorAtLineStart ? { changes, selection: { from: { line: from.line, ch: Math.max(lengthChange, 0) } } } : { changes });
         }
         /// The tag, link or web address at a position, as Obsidian finds it for context menus
         /// (`getClickableTokenAt`, undocumented): Tag Wrangler's editor menu reads it.
@@ -164,7 +176,12 @@
         return view;
     }
 
-    /// An `Editor` over a copy of the open note's text.
+    const lineEndingWithoutItsPair = /(?:^|[^\r])\n|\r(?!\n)/;
+
+    /// An `Editor` over a copy of the open note's text. As in Obsidian's editor, a plugin sees
+    /// and writes `\n` line endings only: a note with Windows line endings throughout is shown
+    /// without its `\r`, and gets them back in the text sent to Graphite. A note that mixes line
+    /// endings is given as it is, so a plugin's change never rewrites its other lines.
     class SnapshotEditor extends Editor {
         constructor(snapshot) {
             super();
@@ -175,14 +192,27 @@
         adoptSnapshot(snapshot) {
             this.path = snapshot.path;
             this.snapshotIdentifier = snapshot.snapshotIdentifier;
-            this.text = snapshot.text;
+            const hasCarriageReturns = snapshot.text.includes('\r');
+            this.mixesLineEndings = hasCarriageReturns && lineEndingWithoutItsPair.test(snapshot.text);
+            this.usesWindowsLineEndings = hasCarriageReturns && !this.mixesLineEndings;
+            this.text = this.usesWindowsLineEndings ? snapshot.text.replace(/\r/g, '') : snapshot.text;
             this.isReadOnly = Boolean(snapshot.isReadOnly);
             this.lineStarts = null;
-            const anchor = this.offsetToPos(snapshot.selectionAnchor || 0);
-            const head = this.offsetToPos(snapshot.selectionHead === undefined ? snapshot.selectionAnchor || 0 : snapshot.selectionHead);
+            const shownOffset = (offset) => (this.usesWindowsLineEndings ? snapshot.text.slice(0, offset).replace(/\r/g, '').length : offset);
+            const anchor = this.offsetToPos(shownOffset(snapshot.selectionAnchor || 0));
+            const head = this.offsetToPos(shownOffset(snapshot.selectionHead === undefined ? snapshot.selectionAnchor || 0 : snapshot.selectionHead));
             this.selections = [{ anchor, head }];
             this.mainSelectionPosition = 0;
             this.hasUnsentChanges = false;
+        }
+
+        /// The note's text as Graphite holds it, with the note's own line endings.
+        noteText() { return this.usesWindowsLineEndings ? this.text.replace(/\n/g, '\r\n') : this.text; }
+        /// A position as an offset into `noteText()`: each line before it has one more character
+        /// in a note with Windows line endings.
+        noteOffset(position) {
+            const offset = this.posToOffset(position);
+            return this.usesWindowsLineEndings ? offset + this.offsetToPos(offset).line : offset;
         }
 
         computeLineStarts() {
@@ -203,11 +233,16 @@
             const end = lineNumber + 1 < starts.length ? starts[lineNumber + 1] - 1 : this.text.length;
             return this.text.slice(starts[lineNumber], end).replace(/\r$/, '');
         }
+        /// As Obsidian counts: a line after the last is the end of the note (plugins write at `lineCount()` to add to its
+        /// end), a column that is no number the end of its line, one below 0 counted back from there.
         posToOffset(position) {
             const starts = this.computeLineStarts();
-            const lineNumber = Math.min(Math.max(position.line, 0), starts.length - 1);
-            const lineLength = this.getLine(lineNumber).length;
-            return starts[lineNumber] + Math.min(Math.max(position.ch, 0), lineLength);
+            if (position.line < 0) return 0;
+            if (position.line >= starts.length) return this.text.length;
+            const lineLength = this.getLine(position.line).length;
+            if (!Number.isFinite(position.ch)) return starts[position.line] + lineLength;
+            const column = position.ch < 0 ? Math.max(lineLength + position.ch, 0) : position.ch;
+            return Math.min(starts[position.line] + column, this.text.length);
         }
         offsetToPos(offset) {
             const starts = this.computeLineStarts();
@@ -258,9 +293,14 @@
 
         // Changing.
 
+        /// A plugin may insert text it read from a file with Windows line endings (a template):
+        /// it takes the line endings the plugin sees in this note.
+        withNoteLineEndings(insertedText) { return this.mixesLineEndings ? insertedText : insertedText.replace(/\r\n?/g, '\n'); }
+
         /// Replaces `[fromOffset, toOffset)` and moves every selection past the change.
-        replaceOffsets(fromOffset, toOffset, replacement) {
+        replaceOffsets(fromOffset, toOffset, insertedText) {
             if (this.isReadOnly) runtime.unsupported('Editing a note shown in reading view', 'Switch the note to editing first.');
+            const replacement = this.withNoteLineEndings(insertedText);
             const start = Math.min(fromOffset, toOffset);
             const end = Math.max(fromOffset, toOffset);
             const selectionOffsets = this.selections.map((selection) => [this.posToOffset(selection.anchor), this.posToOffset(selection.head)]);
@@ -284,7 +324,7 @@
             const fromOffset = Math.min(this.posToOffset(selection.anchor), this.posToOffset(selection.head));
             const toOffset = Math.max(this.posToOffset(selection.anchor), this.posToOffset(selection.head));
             this.replaceOffsets(fromOffset, toOffset, replacement);
-            const cursor = this.offsetToPos(fromOffset + replacement.length);
+            const cursor = this.offsetToPos(fromOffset + this.withNoteLineEndings(replacement).length);
             this.selections[this.mainSelectionPosition] = { anchor: cursor, head: cursor };
         }
         setSelection(anchor, head) {
@@ -309,9 +349,11 @@
                 changes.push({ from: this.posToOffset(selection.anchor), to: this.posToOffset(selection.head), text: transaction.replaceSelection });
             }
             // Every change is given in positions of the text before the transaction, so
-            // they are applied from the end of the note backwards.
-            changes.sort((firstChange, secondChange) => Math.min(secondChange.from, secondChange.to) - Math.min(firstChange.from, firstChange.to));
-            for (const change of changes) this.replaceOffsets(change.from, change.to, change.text);
+            // they are applied from the end of the note backwards. Of those that begin at one place, the one that replaces
+            // text goes first and what is inserted there keeps the order the plugin gave it.
+            const ordered = changes.map(({ from, to, text }, order) => ({ start: Math.min(from, to), end: Math.max(from, to), text, order }))
+                .sort((first, second) => second.start - first.start || second.end - first.end || second.order - first.order);
+            for (const change of ordered) this.replaceOffsets(change.start, change.end, change.text);
             if (transaction.selection) this.setSelection(transaction.selection.from, transaction.selection.to || transaction.selection.from);
             if (transaction.selections) this.setSelections(transaction.selections.map((range) => ({ anchor: range.from, head: range.to || range.from })));
         }
@@ -395,9 +437,9 @@
                 const response = await hostBridge.send('editor.apply', {
                     path: this.path,
                     snapshotIdentifier: this.snapshotIdentifier,
-                    text: this.text,
-                    selectionAnchor: this.posToOffset(selection.anchor),
-                    selectionHead: this.posToOffset(selection.head),
+                    text: this.noteText(),
+                    selectionAnchor: this.noteOffset(selection.anchor),
+                    selectionHead: this.noteOffset(selection.head),
                     pluginIdentifier,
                 });
                 if (response.snapshot && !this.hasUnsentChanges) this.adoptSnapshot(response.snapshot);
@@ -492,9 +534,12 @@
             await this.onOpen();
         }
         async close() {
-            await this.onClose();
-            this.unload();
-            this.containerEl.detach();
+            // A view that fails as it closes still goes: it would hear of every change of the vault, unseen.
+            try {
+                await this.onClose();
+            } finally {
+                try { this.unload(); } finally { this.containerEl.detach(); }
+            }
         }
     }
 
@@ -636,8 +681,9 @@
         /// The file as the vault knows it now, or null once it was deleted.
         fileInVault() {
             if (this.file) {
-                const file = this.app.vault.getFileByPath(this.file.path);
-                if (file && file !== this.file) this.file = file;
+                const file = this.app.vault.itemNamed(this.file.path);
+                if (!(file instanceof TFile)) return null;
+                if (file !== this.file) this.file = file;
                 return file;
             }
             return null;
@@ -810,7 +856,9 @@
         async replaceView(view) {
             const previousView = this.view;
             this.view = view;
-            if (previousView) await previousView.close();
+            if (previousView) {
+                try { await previousView.close(); } catch (error) { console.error(error); }
+            }
             await view.open(this.containerEl);
             this.updateHeader();
             this.app.workspace.trigger('layout-change');
@@ -1047,8 +1095,9 @@
         /// The focused document changed: a note (with the text the editor holds), another
         /// file, or nothing.
         setActiveDocument(description, options) {
-            const path = description && description.path ? normalizePath(description.path) : null;
-            let file = path ? this.app.vault.getFileByPath(path) : null;
+            const path = description && description.path ? runtime.composedPath(description.path) : null;
+            let file = path ? this.app.vault.itemNamed(path) : null;
+            if (!(file instanceof TFile)) file = null;
             // A note Graphite has open exists, even when the report of its creation has not
             // reached the runtime yet (a note just made, or synced in).
             if (!file && path && !runtime.isHiddenPath(path) && description.mode !== 'file') {
@@ -1086,7 +1135,7 @@
         /// asks for a new one (`command.run` does, so each command has its own).
         updateEditorSnapshot(snapshot, options) {
             const view = this.markdownLeaf.view;
-            if (!(view instanceof MarkdownView) || !view.file || normalizePath(snapshot.path) !== view.file.path) return null;
+            if (!(view instanceof MarkdownView) || !view.file || runtime.composedPath(snapshot.path) !== view.file.path) return null;
             const canRefreshEditor = view.editor && view.editor.path === snapshot.path && !(options && options.givesEditorToNewCommand);
             if (canRefreshEditor) view.editor.adoptSnapshot(snapshot);
             else view.editor = new SnapshotEditor(snapshot);
@@ -1119,10 +1168,18 @@
                     return null;
                 }
             };
+            // A view that fails at naming itself keeps no other plugin's views from being listed.
+            const answerOf = (ask, fallback) => {
+                try { return ask(); } catch (error) {
+                    console.error(error);
+                    return fallback;
+                }
+            };
             hostBridge.notify('views.changed', {
                 // A base's plugin view lives in the base's tab, not in a tab or the sidebar of its own.
                 views: this.pluginLeaves.filter((leaf) => !(leaf.view instanceof EmptyView) && leaf.kind !== 'bases').map((leaf) => ({
-                    leafIdentifier: leaf.id, viewType: leaf.view.getViewType(), title: leaf.getDisplayText(), icon: leaf.getIcon(), placement: placementOf(leaf),
+                    leafIdentifier: leaf.id, viewType: leaf.view.getViewType(), title: answerOf(() => leaf.getDisplayText(), ''),
+                    icon: answerOf(() => leaf.getIcon(), 'document'), placement: placementOf(leaf),
                     // A view of a file (Excalidraw's drawing, a Fountain script) is shown live,
                     // taking touches, typing and Pencil directly; other views are shown as copies.
                     isLive: leaf.view instanceof FileView,
@@ -1140,7 +1197,8 @@
             else this.layoutReadyCallbacks.push(callback);
         }
         getActiveFile() {
-            return this.activeFilePath ? this.app.vault.getFileByPath(this.activeFilePath) : null;
+            const file = this.activeFilePath ? this.app.vault.itemNamed(this.activeFilePath) : null;
+            return file instanceof TFile ? file : null;
         }
         getActiveViewOfType(type) {
             const view = this.activeLeaf ? this.activeLeaf.view : null;
@@ -1308,7 +1366,7 @@
                 const anchor = fragment.createEl('a', { cls: destination ? 'internal-link' : 'internal-link is-unresolved', text: label, attr: { 'data-href': target, href: target } });
                 anchor.addEventListener('click', (event) => {
                     event.preventDefault();
-                    app.workspace.openLinkText(target, sourcePath, false);
+                    app.workspace.openLinkText(target, sourcePath, exportedApi.Keymap.isModEvent(event));
                 });
                 lastEnd = match.index + match[0].length;
             }

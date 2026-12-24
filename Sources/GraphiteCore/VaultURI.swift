@@ -5,8 +5,8 @@
  * Description: graphite:// and obsidian:// links that open Graphite, with Obsidian's actions and parameters.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -33,16 +33,13 @@ public struct VaultURI: Equatable, Sendable {
         /// Adds text to today's daily note, made first when today has none: at its end, or its start with `prepend`, and
         /// never in place of what it has.
         case dailyText(content: String, opensNote: Bool, isAtStart: Bool, options: NoteOptions)
-        /// Graphite's own: opens a note, as `open` does, and reads it aloud from the start,
-        /// so a Shortcut or another app can start listening to a lecture note.
-        case read(file: String)
         /// An action a community plugin registered (`registerObsidianProtocolHandler`), with
         /// the link's parameters as written, the vault's included, as Obsidian passes them.
         case plugin(action: String, parameters: [String: String])
         /// Graphite's own: opens the Graphite Guide vault, Graphite's copy of the downloaded guide, made the first time or
         /// again when `freshCopy` asks, at the note `file` resolves to (`Start here` when nil). It names no vault: the
-        /// guide is always its own.
-        case guide(file: String?, freshCopy: Bool)
+        /// guide is always its own. `device` asks for the guide of another device; nil is this device's.
+        case guide(file: String?, freshCopy: Bool, device: GuideDevice? = nil)
     }
 
     /// What `new` does when the note exists already.
@@ -92,11 +89,9 @@ public struct VaultURI: Equatable, Sendable {
             self.init(vault: nonEmpty("vault"), action: Self.newNoteAction(parameters))
         case "daily":
             self.init(vault: nonEmpty("vault"), action: Self.dailyNoteAction(parameters))
-        case "read":
-            guard let file = nonEmpty("file") else { return nil }
-            self.init(vault: nonEmpty("vault"), action: .read(file: file))
         case "guide":
-            self.init(vault: nil, action: .guide(file: nonEmpty("file"), freshCopy: Self.isOn("fresh", in: parameters)))
+            self.init(vault: nil, action: .guide(file: nonEmpty("file"), freshCopy: Self.isOn("fresh", in: parameters),
+                                                  device: nonEmpty("device").flatMap { name in GuideDevice(rawValue: name.lowercased()) }))
         case "vault":
             // `obsidian://vault/Physics/Course/Lecture 1`: the vault, then the file.
             let parts = components.path.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true).map(String.init)
@@ -123,18 +118,20 @@ public struct VaultURI: Equatable, Sendable {
     }
 
     /// A link that opens `path` in the vault named `vaultName`, written as Obsidian writes
-    /// them: spaces as `%20`, a note without `.md`.
+    /// them: spaces as `%20`, a note without `.md`. `Plan.markdown` keeps its ending, as the link would name `Plan.md`.
     public static func openingLink(to path: VaultPath, inVaultNamed vaultName: String) -> String {
-        let file = DocumentKind(path: path) == .markdown ? (path.rawValue as NSString).deletingPathExtension : path.rawValue
+        let file = path.rawValue.hasSuffix(".md") ? WikiLinkResolver.withoutNoteExtension(path.rawValue) : path.rawValue
         return "\(scheme)://open?vault=\(encoded(vaultName))&file=\(encoded(file))"
     }
 
-    /// The link that opens the Graphite Guide vault at `file`, or makes a fresh copy of it first.
-    public static func guideLink(to file: String?, freshCopy: Bool = false) -> URL? {
+    /// The link that opens the Graphite Guide vault at `file`, or makes a fresh copy of it first; `device` for another
+    /// device's guide.
+    public static func guideLink(to file: String?, freshCopy: Bool = false, device: GuideDevice? = nil) -> URL? {
         var link = "\(scheme)://guide"
         var parameters: [String] = []
         if let file { parameters.append("file=\(encoded(file))") }
         if freshCopy { parameters.append("fresh=true") }
+        if let device { parameters.append("device=\(device.rawValue)") }
         if !parameters.isEmpty { link += "?" + parameters.joined(separator: "&") }
         return URL(string: link)
     }

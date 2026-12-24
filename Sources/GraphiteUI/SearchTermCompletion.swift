@@ -6,8 +6,8 @@
  *              is being typed, and the query each suggestion writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -22,10 +22,12 @@ enum SearchTermCompletion: Equatable {
     /// After `[name:`: that property's value.
     case propertyValue(name: String, query: String)
 
-    /// The last term of `query`: an unclosed `[`, and what follows it, or the text after the last space.
+    /// The last term of `query`: an unclosed `[`, and what follows it, or the text after the last space, without the `-` that
+    /// leaves the term out and the `(` of a group before it.
     static func lastTermStart(in query: String) -> String.Index {
         if let bracket = query.lastIndex(of: "["), !query[bracket...].contains("]") { return bracket }
-        return query.lastIndex(where: { character in character == " " }).map(query.index(after:)) ?? query.startIndex
+        let start = query.lastIndex(where: { character in character == " " }).map(query.index(after:)) ?? query.startIndex
+        return query[start...].firstIndex { character in character != "-" && character != "(" } ?? query.endIndex
     }
 
     /// What the query's last term is being typed as, or nil for anything else.

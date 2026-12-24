@@ -5,8 +5,8 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.23
- * Date: 22/12/2026
+ * Version: 0.25
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -532,7 +532,7 @@ struct EmbeddedPDFViewer: View {
             do {
                 try await showVersionSavedElsewhere(of: shownSession)
             } catch {
-                shownSession.errorMessage.report(error)
+                shownSession.reportFailedFileCheck(error)
             }
         }
     }
@@ -545,9 +545,10 @@ struct EmbeddedPDFViewer: View {
         let readSession = try await sessions.openSession(at: shownSession.location)
         let change = await shownSession.change(toReadingOf: readSession)
         // Released, replaced or written on meanwhile: what the embed shows now stays.
-        guard session === shownSession, !shownSession.keepsOwnEditsAsConflict() else { return }
-        if shownSession.takePagesChanged(in: readSession, change: change) { return }
-        reload(showing: readSession)
+        guard session === shownSession else { return }
+        shownSession.take(PDFArrivedVersion(session: readSession, change: change) {
+            if session === shownSession { reload(showing: readSession) }
+        })
     }
 
     /// Reads the PDF again, or shows `readSession`, the version just read, at the place and zoom shown now.

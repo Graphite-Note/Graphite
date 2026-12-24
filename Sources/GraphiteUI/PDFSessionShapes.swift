@@ -6,7 +6,7 @@
  *              each change an ordinary edit that saving replays and one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 
@@ -36,8 +36,13 @@ extension PDFSession {
     /// Puts `next` in the place of a shape on the page, or deletes it when `next` is nil, as
     /// one step named `actionName`.
     func changeShape(_ annotation: PDFAnnotation, on page: PDFPage, to next: PDFShape?, actionName: String) throws {
+        guard let (annotation, page) = annotationNow(annotation, on: page) else { return }
         let pageIndex = document.index(for: page)
-        guard pageIndex != NSNotFound, var previous = PDFShape(annotation: annotation), previous != next else { return }
+        guard pageIndex != NSNotFound, var previous = PDFShape(annotation: annotation) else { return }
+        // Read again, an unnamed shape of another application gets a new name each time: it takes the one of what replaces
+        // it, so that no change makes no step and the shape Undo puts back is still the selected one.
+        if annotation.persistentName == nil, let next { previous.name = next.name }
+        guard previous != next else { return }
         // No control changes a shape's opacity, so what replaces it is as opaque as it was.
         previous.opacity = PDFShapeOpacity(of: annotation)
         var next = next

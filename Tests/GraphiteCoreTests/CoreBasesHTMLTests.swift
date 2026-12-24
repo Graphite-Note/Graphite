@@ -147,6 +147,24 @@ final class CoreBasesHTMLTests: XCTestCase {
         XCTAssertEqual(plainText("&#0;&#xD800;&#x110000;"), "\u{FFFD}\u{FFFD}\u{FFFD}")
     }
 
+    func testLettersWrittenAsCharacterReferencesAreDecoded() {
+        XCTAssertEqual(plainText("Caf&eacute; f&uuml;r &Aring;sa: &alpha; &sum; &check;"), "Café für Åsa: α ∑ ✓")
+    }
+
+    func testItemsOfAnOrderedListAreNumbered() {
+        XCTAssertEqual(plainText("<ol><li>a</li><li>b<ul><li>c</li></ul></li><li>d</li></ol>"), "1.\u{A0}a\n2.\u{A0}b\n•\u{A0}c\n3.\u{A0}d")
+        XCTAssertEqual(plainText("<ol start=\"4\"><li>a<li value=\"9\">b<li>c</ol>"), "4.\u{A0}a\n9.\u{A0}b\n10.\u{A0}c")
+        XCTAssertEqual(plainText("<li>alone</li>"), "•\u{A0}alone")
+    }
+
+    func testAProgressBarShowsItsShare() {
+        XCTAssertEqual(plainText("<progress value=\"3\" max=\"8\"></progress>"), "38%")
+        XCTAssertEqual(plainText("Read: <progress value=\"0.4\">40 of 100</progress> done"), "Read: 40% done")
+        XCTAssertEqual(plainText("<meter min=\"10\" max=\"20\" value=\"25\"></meter>"), "100%")
+        XCTAssertEqual(plainText("<progress></progress><progress value=\"x\" max=\"0\"></progress><progress value=\"1\" max=\"0\"></progress>"), "")
+        XCTAssertEqual(plainText("<meter min=\"-1e308\" max=\"1e308\" value=\"1e308\"></meter>"), "")
+    }
+
     func testWhitespaceCollapsesAndBlocksStartLines() {
         XCTAssertEqual(plainText("  a \n\t b  "), "a b")
         XCTAssertEqual(plainText("<p>one</p><p>two</p>"), "one\ntwo")

@@ -287,6 +287,8 @@ public actor VaultIndex {
         Self.registerLinksAboveTablesMigrations(in: &migrator)
         Self.registerAliasesAsWrittenMigration(in: &migrator)
         ScriptsWrittenTogetherSearch.registerMigration(in: &migrator)
+        Self.registerLinksInFootnotesMigration(in: &migrator)
+        Self.registerPicturesInLinksMigration(in: &migrator)
         return migrator
     }
 

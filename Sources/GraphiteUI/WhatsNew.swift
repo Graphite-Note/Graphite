@@ -3,11 +3,11 @@
  * --------------------
  * Layer: UI
  * Description: The What's New page: every version's Added, Changed and Fixed lines, newest first, with what
- *              came since the last update marked; and its opening once after an update.
+ *              came since the last update marked; and its opening once after every update.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import GraphiteCore
@@ -56,13 +56,27 @@ enum WhatsNewPreference {
     static var currentVersion: String? { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
 }
 
-/// Opens What's New once after an update, when the launch has settled. The build is recorded as seen as
-/// the page opens, so when several windows reopen at once the first to settle opens it and the others
-/// find the build seen. On a new install it opens nothing: it records the build, and the welcome tour
-/// opens instead.
+/// Lets one window of a process open What's New after an update, when several reopen at once (`ProcessServices`).
+@MainActor
+final class WhatsNewOpening {
+    private var isTaken = false
+
+    /// True for the first window that asks, false for every later one.
+    func take() -> Bool {
+        defer { isTaken = true }
+        return !isTaken
+    }
+}
+
+/// Opens What's New once after every update, when the launch has settled. When several windows reopen at once, the
+/// first to settle opens it. The build is recorded as seen once the page is in a window, so a page that something
+/// else on the screen kept from showing opens at the next launch: SwiftUI calls `onAppear` for such a page too. On a new install it opens nothing: it records the
+/// build, and the welcome tour opens instead.
 struct AfterUpdateWhatsNew: ViewModifier {
     /// False until the launch has settled, and always false for a launch that hosts tests.
     let isReadyToShow: Bool
+    let opening: WhatsNewOpening
+    var currentBuild = WhatsNewPreference.currentBuild
     @AppStorage(WhatsNewPreference.lastShownBuildKey) private var lastShownBuild = ""
     @AppStorage(WelcomeTourPreference.shownKey) private var hasSeenWelcomeTour = false
     /// What this window opened the page with: the moment after which groups are new.
@@ -77,22 +91,22 @@ struct AfterUpdateWhatsNew: ViewModifier {
                 WhatsNewPage(history: .bundledForThisDevice, newSince: presentation.newSince)
                     .whatsNewSheetSize()
                     .closesSheetWithCommandW()
+                    .background { WindowArrivalReader(didArrive: recordCurrentBuild).accessibilityHidden(true) }
             }
     }
 
     private func decide() {
-        switch WhatsNewAtLaunch.decide(currentBuild: WhatsNewPreference.currentBuild, lastShownBuild: lastShownBuild.isEmpty ? nil : lastShownBuild,
+        switch WhatsNewAtLaunch.decide(currentBuild: currentBuild, lastShownBuild: lastShownBuild.isEmpty ? nil : lastShownBuild,
                                        hasSeenWelcomeTour: hasSeenWelcomeTour, history: .bundledForThisDevice) {
         case .show(let newSince):
-            presentation = WhatsNewPresentation(newSince: newSince)
-            recordCurrentBuild()
+            if opening.take() { presentation = WhatsNewPresentation(newSince: newSince) }
         case .recordSilently: recordCurrentBuild()
         case .nothing: break
         }
     }
 
     private func recordCurrentBuild() {
-        if let build = WhatsNewPreference.currentBuild { lastShownBuild = build }
+        if let currentBuild { lastShownBuild = currentBuild }
     }
 }
 
@@ -227,11 +241,16 @@ private struct WhatsNewGroupView: View {
 
     /// The day, with the time for a group that has one: several uploads a day otherwise read as the same heading.
     private var dayText: String {
-        if let dayAndTime = group.dayAndTime, let date = calendar.date(from: dayAndTime) {
-            return date.formatted(date: .long, time: .shortened)
-        }
-        guard let date = calendar.date(from: group.day) else { return group.heading }
-        return date.formatted(date: .long, time: .omitted)
+        guard let date = group.date(following: calendar) else { return group.heading }
+        return date.formatted(date: .long, time: group.dayAndTime == nil ? .omitted : .shortened)
+    }
+}
+
+extension ReleaseNoteGroup {
+    /// When the group was written, in the time zone of the person's calendar. Its heading is a Gregorian date, whatever
+    /// calendar the device is set to: read in the Buddhist one, 2026 was five centuries ago.
+    func date(following personalCalendar: Calendar) -> Date? {
+        Calendar.vaultDays(following: personalCalendar).date(from: dayAndTime ?? day)
     }
 }
 

@@ -6,8 +6,8 @@
  *              and what the library's top row offers of the window.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 09/12/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -44,6 +44,8 @@ struct LibraryModeSidebarVisibility: ViewModifier {
     let presentation: LibraryPresentation
     let isCompactWidth: Bool
     @Binding var columnVisibility: NavigationSplitViewVisibility
+    /// The sidebar the window goes back to when it turns sideways, which belongs to the mode it was kept in.
+    @Binding var sidewaysColumnVisibility: NavigationSplitViewVisibility?
     /// The presentation this modifier last answered. The column folds in the change that follows a switch to Library,
     /// after one update of the window in which the switch is made and the column still shown.
     @State private var answeredPresentation: LibraryPresentation?
@@ -53,6 +55,8 @@ struct LibraryModeSidebarVisibility: ViewModifier {
             .environment(\.sidebarFilesPlace, sidebarFilesPlace)
             .onChange(of: presentation, initial: true) { previousPresentation, presentation in
                 answeredPresentation = presentation
+                // Upright, the sidebar List mode had sideways came back beside the library at the next turn.
+                if previousPresentation != presentation { sidewaysColumnVisibility = nil }
                 guard !isCompactWidth else { return }
                 switch presentation {
                 case .library: columnVisibility = .detailOnly
@@ -60,6 +64,10 @@ struct LibraryModeSidebarVisibility: ViewModifier {
                 // the window's own choice, which its first shape made (`GraphiteRootView`).
                 case .list: if previousPresentation == .library { columnVisibility = .all }
                 }
+            }
+            // A window opened as narrow as a phone was not answered above, and shows its sidebar by itself once wide.
+            .onChange(of: isCompactWidth) { _, isCompactWidth in
+                if !isCompactWidth, presentation == .library { columnVisibility = .detailOnly }
             }
     }
 
@@ -88,25 +96,36 @@ extension EnvironmentValues {
 }
 
 /// What the library's top row offers of the window once the sidebar is gone: finding a
-/// file, the vaults, and Settings.
-struct LibraryWindowActions {
+/// file, the vaults, and Settings. The commands always act on the same window, so two values
+/// are equal when their row looks the same, and views that read them do not update needlessly.
+struct LibraryWindowActions: Equatable {
     let showSearch: () -> Void
     let showSettings: () -> Void
     let showVaults: () -> Void
     /// What the window's navigation bar held, moved into the library's own row where that bar is hidden over the library (the
     /// iPad); nil where the window keeps its bar.
     var navigationControls: LibraryNavigationControls?
+
+    static func == (leftActions: LibraryWindowActions, rightActions: LibraryWindowActions) -> Bool {
+        leftActions.navigationControls == rightActions.navigationControls
+    }
 }
 
 /// Back and Forward through the files seen, and the recording control: the controls of the iPad's navigation bar, which the
 /// library draws in its own row instead of leaving a band above it with a small capsule of buttons in it.
-struct LibraryNavigationControls {
+struct LibraryNavigationControls: Equatable {
     let goBack: () -> Void
     let goForward: () -> Void
     let canGoBack: Bool
     let canGoForward: Bool
     /// The window's recording control, nil when it offers none.
     let recordingControl: AnyView?
+
+    /// The recording control follows the recording itself, so only whether there is one is compared.
+    static func == (leftControls: LibraryNavigationControls, rightControls: LibraryNavigationControls) -> Bool {
+        leftControls.canGoBack == rightControls.canGoBack && leftControls.canGoForward == rightControls.canGoForward
+            && (leftControls.recordingControl == nil) == (rightControls.recordingControl == nil)
+    }
 }
 
 extension EnvironmentValues {

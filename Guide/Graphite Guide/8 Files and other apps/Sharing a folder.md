@@ -1,7 +1,3 @@
----
-tags:
-  - guide/new-to-files
----
 # Sharing a folder
 
 You do not share a vault through Graphite; you share it the way you share any folder. Because a vault is a folder of ordinary files, you can share **one folder of it**, not the whole thing.
@@ -12,7 +8,7 @@ You do not share a vault through Graphite; you share it the way you share any fo
 ## With iCloud Drive
 
 1. Keep the vault in iCloud Drive (see [[Where a vault can live]]).
-2. In the **Files** app (or the Finder on the Mac), touch and hold the folder you want to share and choose **Share** › **Collaborate** (on the Mac, **Share** › **Share Folder**).
+2. In ⟦iphone ipad duo: the **Files** app⟧⟦mac: the Finder⟧, touch and hold the folder you want to share and choose **Share** › ⟦iphone ipad duo: **Collaborate**⟧⟦mac: **Share Folder**⟧.
 3. Invite people, and choose whether they can make changes or only look.
 4. Each of them opens the shared folder in Graphite with **Open Folder as Vault**. It becomes a small vault of its own on their side.
 

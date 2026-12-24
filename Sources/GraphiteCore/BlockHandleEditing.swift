@@ -114,11 +114,11 @@ public enum BlockHandleEditing {
         var remaining = fencingCode(leftUnderAListAt: unit.range.location + leftSeparator.utf16.count, in: withoutBlock, takingOut: unit.range, of: text)
         // A place below the block moves by what was taken out above it.
         let shiftedDestination = destination > unit.range.location ? destination - text.length + remaining.length : destination
-        if block.kind == .listItem { remaining = fencingCode(at: shiftedDestination, in: remaining) }
         let lineBreak = lineBreak(of: text)
+        if block.kind == .listItem { remaining = fencingCode(at: shiftedDestination, in: remaining, lineBreak: lineBreak) }
         let moved = codeInAListItem(block, text: unit.blockText, in: text) ?? (block, unit.blockText)
         let blockText = block.kind == .listItem ? reindented(unit.blockText, at: shiftedDestination, in: remaining)
-            : indentedForItsPlace(moved.block, text: moved.blockText, at: shiftedDestination, in: remaining)
+            : indentedForItsPlace(moved.block, text: moved.blockText, at: shiftedDestination, in: remaining, lineBreak: lineBreak)
         let firstLine = line(at: 0, in: blockText as NSString)
         if shiftedDestination >= remaining.length {
             // At the end: the note's text up to its last block, the separation, the block, then
@@ -287,8 +287,9 @@ public enum BlockHandleEditing {
     public static func turningIntoCallout(_ block: HandleBlock, in text: NSString) -> MarkdownTextEdit {
         let lineBreak = lineBreak(of: text)
         let range = rangeBeforeIdentifier(of: block, in: text)
-        let lines = text.substring(with: range).components(separatedBy: lineBreak)
-        let callout = (["> [!note]"] + lines.map { line in line.isEmpty ? ">" : "> " + line }).joined(separator: lineBreak)
+        // Split at the line feed alone, so every line keeps the break it has: a Windows note can hold lines that end in one.
+        let lines = text.substring(with: range).components(separatedBy: "\n")
+        let callout = "> [!note]" + lineBreak + lines.map { line in (line.isEmpty || line == "\r" ? ">" : "> ") + line }.joined(separator: "\n")
         let end = NSMaxRange(block.range), nextLine = NSMaxRange(text.lineRange(for: block.range))
         if nextLine < text.length, line(at: nextLine, in: text).hasPrefix(">") {
             let identifier = text.substring(with: NSRange(location: NSMaxRange(range), length: end - NSMaxRange(range)))

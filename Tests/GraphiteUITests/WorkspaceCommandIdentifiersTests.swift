@@ -50,6 +50,20 @@ final class WorkspaceCommandIdentifiersTests: XCTestCase {
         try XCTUnwrap(WorkspaceCommandList.commands(for: workspace, window: window).first { command in command.id == identifier }, identifier)
     }
 
+    /// The palette's Delete, Rename and Insert Template acted on the note hidden under the library, as the menus did.
+    func testThePaletteOffersNoCommandsForANoteUnderTheLibrary() async throws {
+        let workspace = try await openedWorkspace()
+        let documentCommands: Set = ["rename", "move", "copy", "delete", "copy-url", "insert-template", "heading-1", "task", "find-in-note", "fold-all"]
+        XCTAssertTrue(documentCommands.isSubset(of: WorkspaceCommandList.commands(for: workspace, window: makeWindowActions()).map(\.id)))
+        workspace.isLibraryOverFirstSide = true
+        XCTAssertTrue(documentCommands.isDisjoint(with: WorkspaceCommandList.commands(for: workspace, window: makeWindowActions()).map(\.id)))
+        XCTAssertNotNil(workspace.markdownSession, "The note stays open.")
+        _ = try command("toggle-right-sidebar", in: workspace, window: makeWindowActions()) // Its inspector stays beside the library.
+        XCTAssertNil(workspace.noteInFront, "What the menus and the shortcuts write in.")
+        XCTAssertNil(workspace.viewMenuPanelActions(window: nil).foldAll)
+        XCTAssertNil(workspace.viewMenuPanelActions(window: nil).revealInSidebar)
+    }
+
     // MARK: ST-06
 
     func testAWorkspaceWithNoVaultOpenListsTheseCommandIdentifiers() {

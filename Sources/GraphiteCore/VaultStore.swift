@@ -74,6 +74,22 @@ public enum FileNameRules {
         return shortenedStem + separateCopySuffix
     }
 
+    /// The stem of a file that belongs to another and is named after it, as a notebook's recording is ("Lecture 3 - Recording
+    /// 1"). Names that together are longer than a file name may be are shortened at their ends, whole characters at a time:
+    /// the owned file's own name first, and the owner's only past half of the room.
+    public static func ownedFileStem(ownerStem: String, separator: String, name: String) -> String {
+        let roomInBytes = maximumFileNameBytes - reservedSuffixBytes - separator.utf8.count
+        guard ownerStem.utf8.count + name.utf8.count > roomInBytes else { return ownerStem + separator + name }
+        func shortened(_ text: String, toBytes byteCount: Int) -> String {
+            guard text.utf8.count > byteCount else { return text }
+            var shortenedText = text
+            while shortenedText.utf8.count > byteCount { shortenedText.removeLast() }
+            return shortenedText.trimmingCharacters(in: .whitespaces)
+        }
+        let shortenedName = shortened(name, toBytes: max(roomInBytes - ownerStem.utf8.count, roomInBytes / 2))
+        return shortened(ownerStem, toBytes: roomInBytes - shortenedName.utf8.count) + separator + shortenedName
+    }
+
     /// Why `name` cannot be used, or nil when it can.
     public static func problem(with name: String, isNote: Bool) -> String? {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)

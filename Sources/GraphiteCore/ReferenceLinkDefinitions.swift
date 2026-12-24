@@ -51,6 +51,15 @@ package enum ReferenceLinkDefinitions {
         return run + "\n\n" + missing.map(\.line).joined(separator: "\n")
     }
 
+    /// The index of the blank line above the definitions that end `lines`, as `appendingDefinitions` writes them; the number of
+    /// lines when they end with none.
+    package static func firstLineOfDefinitions(endingLines lines: [String]) -> Int {
+        guard let lastOtherLine = lines.lastIndex(where: { line in
+            definitionPattern.firstMatch(in: line, range: NSRange(location: 0, length: line.utf16.count)) == nil
+        }), lastOtherLine < lines.count - 1, lines[lastOtherLine].trimmingCharacters(in: .whitespaces).isEmpty else { return lines.count }
+        return lastOtherLine
+    }
+
     private static func normalizedLabel(_ text: String) -> String {
         text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }

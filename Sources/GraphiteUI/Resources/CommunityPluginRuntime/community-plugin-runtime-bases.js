@@ -6,8 +6,8 @@
  *              redrawn as their notes change.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 // Obsidian's Bases classes for plugins: the values of base formulas and the classes a
@@ -73,11 +73,23 @@
             this.date = date;
             this.hasTime = Boolean(hasTime);
         }
+        /// As Obsidian writes it, to the second: plugins read the moment back from it.
         toString() {
             if (!globalScope.moment) return this.date.toISOString();
-            return globalScope.moment(this.date).format(this.hasTime ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD');
+            return globalScope.moment(this.date).format(this.hasTime ? 'YYYY-MM-DDTHH:mm:ss' : 'YYYY-MM-DD');
         }
+        dateOnly() {
+            if (!this.hasTime) return this;
+            return new DateValue(new Date(this.date.getFullYear(), this.date.getMonth(), this.date.getDate()), false);
+        }
+        relative() { return globalScope.moment(this.date).fromNow(); }
         isTruthy() { return true; }
+        equals(other) { return this.hasTime === other.hasTime && this.date.getTime() === other.date.getTime(); }
+        /// Read by a person, in the way of the device's language.
+        renderTo(element) {
+            element.setText(globalScope.moment ? globalScope.moment(this.date).format(this.hasTime ? 'L LT' : 'L') : this.toString());
+        }
+        static parseFromString(text) { return dateValueFromText(text); }
     }
     DateValue.type = 'date';
     class RelativeDateValue extends DateValue {}
@@ -111,7 +123,9 @@
             this.entries = entries || {};
         }
         toString() { return JSON.stringify(plainValue(this)); }
-        isTruthy() { return Object.keys(this.entries).length > 0; }
+        isTruthy() { return !this.isEmpty(); }
+        isEmpty() { return Object.keys(this.entries).length === 0; }
+        get(key) { return Object.hasOwn(this.entries, key) ? this.entries[key] : NullValue.value; }
     }
     ObjectValue.type = 'object';
 
@@ -190,11 +204,11 @@
         }
     }
 
-    /// A date property's text (`2026-09-21`, `2026-09-21T10:15`) as a date; null for other text.
+    /// A date property's text (`2026-09-21`, `2026-09-21T10:15`, `2026-09-21T10:15:00Z`) as a date; null for other text.
     function dateValueFromText(text) {
-        if (!/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.test(text)) return null;
+        if (!/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?$/.test(text)) return null;
         const hasTime = text.length > 10;
-        const date = new Date(hasTime ? text : text + 'T00:00:00');
+        const date = new Date(hasTime ? text.replace(' ', 'T') : text + 'T00:00:00');
         return isNaN(date.getTime()) ? null : new DateValue(date, hasTime);
     }
 

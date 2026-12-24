@@ -22,7 +22,7 @@ public enum MarkdownNesting {
 
     /// Whether some line may sit inside more than `maximumContainerDepth` quotes and
     /// lists. It overestimates on purpose: every two columns of indentation before a
-    /// marker count as one level, because list items nest by indentation.
+    /// marker count as one level, because list items nest by indentation, in a quote as well.
     public static func exceedsSafeDepth(_ text: String) -> Bool {
         var lineStart = text.utf8.startIndex
         let end = text.utf8.endIndex
@@ -44,7 +44,11 @@ public enum MarkdownNesting {
         let contentStart = position
         var markerCount = 0
         while position < line.endIndex {
-            while position < line.endIndex, line[position] == UInt8(ascii: " ") || line[position] == UInt8(ascii: "\t") { position = line.index(after: position) }
+            var columnsBeforeMarker = 0
+            while position < line.endIndex, line[position] == UInt8(ascii: " ") || line[position] == UInt8(ascii: "\t") {
+                columnsBeforeMarker += line[position] == UInt8(ascii: "\t") ? 4 : 1
+                position = line.index(after: position)
+            }
             guard position < line.endIndex else { break }
             let byte = line[position]
             let next = line.index(after: position)
@@ -61,6 +65,8 @@ public enum MarkdownNesting {
             } else {
                 break
             }
+            // One column parts a marker from the one before it; the others indent it (`>     - item`).
+            indentationColumns += max(columnsBeforeMarker - 1, 0)
         }
         guard markerCount > 0, !isThematicBreak(line[contentStart...]) else { return 0 }
         return indentationColumns / 2 + markerCount

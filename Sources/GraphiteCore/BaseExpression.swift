@@ -395,9 +395,12 @@ struct BaseExpressionParser {
                 advance()
                 if isSymbol("(") {
                     let arguments = try parseArguments()
-                    parsed = try node(.methodCall(parsed.expression, name, arguments.map(\.expression)), children: [parsed] + arguments)
+                    parsed = try node(.methodCall(parsed.expression, BaseExpressionNames.method(name), arguments.map(\.expression)),
+                                      children: [parsed] + arguments)
                 } else {
-                    parsed = try node(.member(parsed.expression, name), children: [parsed])
+                    let field = if parsed.expression == .identifier("file") { BaseExpressionNames.fileField(name) }
+                        else if parsed.expression == .identifier("this") { BaseExpressionNames.record(name) } else { name }
+                    parsed = try node(.member(parsed.expression, field), children: [parsed])
                 }
             } else if isSymbol("[") {
                 advance()
@@ -444,9 +447,9 @@ struct BaseExpressionParser {
             }
             if isSymbol("(") {
                 let arguments = try parseArguments()
-                return try node(.functionCall(name, arguments.map(\.expression)), children: arguments)
+                return try node(.functionCall(BaseExpressionNames.function(name), arguments.map(\.expression)), children: arguments)
             }
-            return leaf(.identifier(name))
+            return leaf(.identifier(BaseExpressionNames.record(name)))
         case .symbol("("):
             advance()
             let parsed = try parseExpression(minimumPrecedence: 1)

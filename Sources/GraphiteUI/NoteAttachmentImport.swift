@@ -96,12 +96,10 @@ struct NoteAttachmentImport: ViewModifier {
         if insertedCount > 0 { insertionCount += 1 }
     }
 
-    /// A picked photo's bytes, named as a pasted image is, with its type's extension.
+    /// A picked photo's file, named as a pasted image is.
     @MainActor private static func picture(from item: PhotosPickerItem) async throws -> PickedPicture? {
-        guard let data = try await item.loadTransferable(type: Data.self) else { return nil }
-        let type = item.supportedContentTypes.first { type in type.conforms(to: .image) }
-        let fileExtension = type.flatMap { type in type == .heic || type == .heif ? "jpg" : type.preferredFilenameExtension } ?? "jpg"
-        return PickedPicture(data: data, stem: WorkspaceModel.pastedImageStem(), fileExtension: fileExtension == "jpeg" ? "jpg" : fileExtension)
+        guard let contents = try await item.pictureFileContents() else { return nil }
+        return PickedPicture(data: contents.data, stem: WorkspaceModel.pastedImageStem(), fileExtension: contents.fileExtension)
     }
 
     /// The scanner that Scan Document asks for; the PDF it makes is saved as the note's
@@ -122,4 +120,16 @@ struct NoteAttachmentImport: ViewModifier {
         if await saveAttachment(photoData, CameraCapture.photoStem(), "jpg") { insertionCount += 1 }
     }
     #endif
+}
+
+extension PhotosPickerItem {
+    /// The photo's bytes and file extension as the vault keeps it (`PictureFileEncoding`), made off the main thread; nil when
+    /// the picker gives none.
+    func pictureFileContents() async throws -> (data: Data, fileExtension: String)? {
+        guard let photoData = try await loadTransferable(type: Data.self) else { return nil }
+        let offeredTypes = supportedContentTypes
+        return await Task.detached(priority: .userInitiated) {
+            PictureFileEncoding.fileContents(ofPickedPhoto: photoData, offeredTypes: offeredTypes)
+        }.value
+    }
 }

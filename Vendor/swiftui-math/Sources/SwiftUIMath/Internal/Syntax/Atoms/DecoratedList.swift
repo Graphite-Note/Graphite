@@ -6,8 +6,8 @@
  *              it, or a delimiter of a fixed size, as one atom of its TeX class.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import CoreGraphics
@@ -40,6 +40,14 @@ extension Math {
       case extensibleArrow(ArrowHeads)
       /// `\overrightarrow`, `\overleftarrow`, `\overleftrightarrow`: an arrow over the list.
       case arrowAbove(ArrowHeads)
+      /// Graphite patch 28: `\underrightarrow`, `\underleftarrow`, `\underleftrightarrow`: an arrow under the list.
+      case arrowBelow(ArrowHeads)
+      /// Graphite patch 28: `\llap`, `\rlap`: the list to the left or to the right of its place, taking no width.
+      case overlap(isToTheLeft: Bool)
+      /// Graphite patch 28: `\raise`, `\lower`: the list above its line, or below it.
+      case raised(byEm: CGFloat)
+      /// Graphite patch 28: `\rule[raise]{width}{height}`: a filled rectangle, or the room of one without a width or a height.
+      case rule(widthInEm: CGFloat, heightInEm: CGFloat, raiseInEm: CGFloat)
       /// `\big(`, `\Bigl[`, …: the delimiter `nucleus`, at least `heightInEm` tall.
       case sizedDelimiter(heightInEm: CGFloat)
       /// `\middle|`: the delimiter `nucleus`, as tall as its `\left…\right` pair.

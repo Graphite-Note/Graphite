@@ -48,6 +48,15 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
 
     // MARK: Quotes, addresses and escapes that are not what they look like
 
+    /// The block written second got the ranges kept for the first: past its end in the reading view, which quit Graphite.
+    func testTheTwoSpellingsOfAnAccentHaveTheirOwnTokens() throws {
+        let swift = try XCTUnwrap(CodeLanguage.named("swift"))
+        for code in ["let cafe\u{301} = \"e\u{301}te\u{301}\"", "let caf\u{e9} = \"\u{e9}t\u{e9}\""] {
+            XCTAssertEqual(CodeSyntaxHighlighter.tokens(in: code, language: swift).map(\.range),
+                           CodeSyntaxHighlighter.uncachedTokens(in: code, language: swift).map(\.range))
+        }
+    }
+
     func testAnApostropheInAPlainYAMLValueStartsNoString() throws {
         let code = "title: Don't panic # a note\ntags: ['a', \"b\"]"
         try assertKind(.comment, of: ["# a note"], in: code, "yaml")
@@ -448,6 +457,20 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
         XCTAssertFalse(try texts(.string, in: code, "html").contains { text in text.hasPrefix("'t") }, "An apostrophe in text opens no string.")
     }
 
+    func testABracketedLinkInMarkdownEndsAtItsBracket() throws {
+        XCTAssertEqual(try texts(.property, in: "[[Plan]] and [[Trip]😀", "markdown"), ["[[Plan]]", "[[Trip]"], "No half of the emoji is colored.")
+        XCTAssertEqual(try texts(.string, in: "[[open [a `code`", "markdown"), ["`code`"])
+    }
+
+    func testAScriptInHTMLHoldsNoTags() throws {
+        let code = "<script type='module'>\nfor (let i = 0; i<n; i++) { label = 'x' }\n</SCRIPT>\n<p class=\"y\">text</p>"
+        XCTAssertEqual(try texts(.keyword, in: code, "html"), ["script", "SCRIPT", "p", "p"], "i<n opens no tag.")
+        XCTAssertEqual(try texts(.attribute, in: code, "html"), ["type", "class"])
+        XCTAssertEqual(try texts(.string, in: code, "html"), ["'module'", "\"y\""])
+        XCTAssertEqual(try texts(.keyword, in: "<style>a<b</style><b>", "html"), ["style", "style", "b"])
+        XCTAssertEqual(try texts(.keyword, in: "<svg><script href=\"a.js\"/><path/></svg>", "svg"), ["svg", "script", "path", "svg"])
+    }
+
     func testCSS() throws {
         let code = ".theme-dark a:hover {\n  --accent: #1e1e2e;\n  margin: -4px 0 var(--accent);\n}\n@media print { body { color: red; } }"
         try assertKind(.typeName, of: [".theme-dark"], in: code, "css")
@@ -491,7 +514,7 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
     // MARK: Line states
 
     func testLineStatesRoundTripThroughStoredValues() {
-        let states: [CodeLineState] = [.normal, .markupTag, .string(ruleIndex: 0), .string(ruleIndex: 3), .string(ruleIndex: 255), .blockComment(ruleIndex: 0, depth: 1), .blockComment(ruleIndex: 2, depth: 5)]
+        let states: [CodeLineState] = [.normal, .markupTag, .rawTextTag(.script), .rawTextTag(.style), .rawText(.script), .rawText(.style), .string(ruleIndex: 0), .string(ruleIndex: 3), .string(ruleIndex: 255), .blockComment(ruleIndex: 0, depth: 1), .blockComment(ruleIndex: 2, depth: 5)]
         for state in states { XCTAssertEqual(CodeLineState(storedValue: state.storedValue), state) }
     }
 
@@ -518,6 +541,16 @@ final class CodeSyntaxHighlightingTests: XCTestCase {
         try assertKind(.keyword, of: ["return"], in: "π = \"ü\" 🎉; return", "c")
         XCTAssertTrue(try tokens("", "c").isEmpty)
         XCTAssertNotNil(try tokens("\"unterminated\n'x", "c"))
+    }
+
+    /// Whether a name is a property's was looked for up to the line's end, once per name.
+    func testALongLineOfCSSNamesIsReadOnce() throws {
+        let css = try XCTUnwrap(CodeLanguage.named("css"))
+        ScalingChecks.assertScalesLinearly(smallSize: 1_000, largeSize: 4_000, "names and colons on one line") { count in
+            _ = CodeSyntaxHighlighter.uncachedTokens(in: String(repeating: "key: value ", count: count), language: css)
+        }
+        XCTAssertEqual(try texts(.property, in: "a:hover { color: red; margin: 0 } b:focus { top: 1px }", "css"), ["color", "margin", "top"])
+        XCTAssertEqual(try texts(.property, in: "color: red; a:hover {\n  top: 1px", "css"), ["color", "top"])
     }
 
     /// A 2,000-line block is tokenized well within a frame in an optimized build; this test

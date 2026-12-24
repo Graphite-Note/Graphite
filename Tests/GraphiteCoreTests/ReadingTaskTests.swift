@@ -109,6 +109,21 @@ final class ReadingTaskTests: XCTestCase {
                        ["- [ ] first", "- [ ] second", "- [ ] third"].map { line in source.range(of: line).location + 3 })
     }
 
+    func testTasksBesideAnHTMLCommentOverSeveralLinesKeepTheirOwnLines() {
+        let body = "- [ ] first\n<!-- How to use this list:\n- [ ] an example\n-->\n- [ ] second"
+        let tasks = markedTasks(inBody: body)
+        let source = body as NSString
+        XCTAssertEqual(tasks.map { task in task.location?.statusOffset },
+                       ["- [ ] first", "- [ ] second"].map { line in source.range(of: line).location + 3 })
+    }
+
+    func testTasksAfterAnHTMLCommentKeepTheirLinesWithEmojiAndWindowsLineEndings() {
+        let body = "- [ ] 👩‍👩‍👧 first\r\n<!-- 🎉\r\n- [ ] no\r\n\r\n--> 🎈\r\n- [ ] é second\r\n\r\ntext <!-- a\r\nb --> c\r\n- [ ] third"
+        let source = body as NSString
+        XCTAssertEqual(markedTasks(inBody: body).map { task in task.location?.statusOffset },
+                       ["- [ ] 👩‍👩‍👧 first", "- [ ] é second", "- [ ] third"].map { line in source.range(of: line).location + 3 })
+    }
+
     func testTasksAreNotGivenAPlaceOnceACommentHasJoinedLines() {
         // In a block of a note comments are gone before it is split; text handed over with
         // one that spans lines no longer has the lines its tasks are known by.
@@ -241,5 +256,13 @@ final class ReadingTaskTests: XCTestCase {
         XCTAssertEqual(prepared.text, Footnotes.preparedForReading(text) { number in "<\(number)>" }.text)
         let taskLineStart = (prepared.text as NSString).range(of: "- [ ] task").location
         XCTAssertEqual(prepared.offsets.originalOffset(of: taskLineStart), (text as NSString).range(of: "- [ ] task").location)
+    }
+
+    /// The table's lines are others as a Markdown table, and no box beside it could be ticked.
+    func testTasksBesideATableWrittenInHTMLKeepTheirOwnLines() {
+        let body = "- [ ] first\n\n<table>\n<tr><td>a</td></tr>\n<tr><td>b</td></tr>\n<tr><td>c</td></tr>\n</table>\n\n- [ ] second"
+        let source = body as NSString
+        XCTAssertEqual(markedTasks(inBody: body).map { task in task.location?.statusOffset },
+                       ["- [ ] first", "- [ ] second"].map { line in source.range(of: line).location + 3 })
     }
 }

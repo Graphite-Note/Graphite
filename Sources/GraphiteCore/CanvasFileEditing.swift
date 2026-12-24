@@ -174,7 +174,7 @@ extension CanvasFile {
                 return edit.splices()
             }
         case .add(let addedNodes, let addedEdges):
-            return try appendingSplices(nodeElements: addedNodes.map(Self.elementBytes(of:)), edgeElements: addedEdges.map(Self.elementBytes(of:)))
+            return try appendingSplices(nodeElements: addedNodes.map(Self.elementBytes(of:)), edgeElements: addedEdges.map(elementBytes(of:)))
         case .duplicate(let nodeCopies, let edgeCopies):
             let nodeElements = try nodeCopies.map { copy in
                 let sourceValue = try nodeValue(copy.sourceIdentifier)
@@ -265,16 +265,27 @@ extension CanvasFile {
         return objectBytes(members + trailingMembers)
     }
 
-    private static func elementBytes(of edge: CanvasEdge) -> [UInt8] {
-        var members: [(key: String, value: [UInt8])] = [("id", CanvasJSONWriter.string(edge.id)), ("fromNode", CanvasJSONWriter.string(edge.fromNode))]
+    /// A card's name as a connection writes it: as the card itself does, where its `id` is a number. Obsidian drops a
+    /// connection to `"1"` when the card's `id` is `1`.
+    private func nameBytes(ofCardNamed identifierInFile: String) -> [UInt8] {
+        guard let namedNode = node(named: identifierInFile),
+              let identifierValue = try? nodeValue(namedNode.id).member("id")?.value, // A card that is gone is named as text.
+              identifierValue.number != nil else {
+            return CanvasJSONWriter.string(identifierInFile)
+        }
+        return Array(bytes[identifierValue.range])
+    }
+
+    private func elementBytes(of edge: CanvasEdge) -> [UInt8] {
+        var members: [(key: String, value: [UInt8])] = [("id", CanvasJSONWriter.string(edge.id)), ("fromNode", nameBytes(ofCardNamed: edge.fromNode))]
         if let fromSide = edge.fromSide { members.append(("fromSide", CanvasJSONWriter.string(fromSide.rawValue))) }
         if edge.fromEnd != .none { members.append(("fromEnd", CanvasJSONWriter.string(edge.fromEnd.rawValue))) }
-        members.append(("toNode", CanvasJSONWriter.string(edge.toNode)))
+        members.append(("toNode", nameBytes(ofCardNamed: edge.toNode)))
         if let toSide = edge.toSide { members.append(("toSide", CanvasJSONWriter.string(toSide.rawValue))) }
         if edge.toEnd != .arrow { members.append(("toEnd", CanvasJSONWriter.string(edge.toEnd.rawValue))) }
         if let color = edge.color { members.append(("color", CanvasJSONWriter.string(color.text))) }
         if let label = edge.label, !label.isEmpty { members.append(("label", CanvasJSONWriter.string(label))) }
-        return objectBytes(members)
+        return Self.objectBytes(members)
     }
 
     private static func objectBytes(_ members: [(key: String, value: [UInt8])]) -> [UInt8] {

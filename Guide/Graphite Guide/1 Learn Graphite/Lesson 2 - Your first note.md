@@ -1,53 +1,32 @@
----
-lesson: 2
-tags:
-  - guide/learn
----
 # Lesson 2: Your first note
 
-**You will learn** to make a note, write in it, and find it again.
-
-**Time:** about 5 minutes. **You need:** to know the parts of the screen ([[Lesson 1 - Finding your way around|lesson 1]]).
-
-## Make a note
+⟦video: your-first-note⟧
+Let's make one.
 
 > [!iphone]- iPhone
-> Tap **New Note**, the coloured circle at the bottom of the screen.
+> 1. Tap **New Note**, the coloured circle at the bottom of the screen.
+> 2. Type a name at the top, such as *My first note*, and press Return.
+> 3. Write something. A shopping list, an idea, how your day went.
 
 > [!ipad]- iPad
-> Tap **New** (the square with a pen) at the top of the file list, then **Note**.
+> 1. Tap **New**, the square with a pen at the top of your files, then **Note**.
+> 2. Type a name, such as *My first note*, and press Return. (In this guide you type it in your files, on the left. In your own notes, you type it at the top of the page.)
+> 3. Tap the page and write something. A shopping list, an idea, how your day went.
 >
-> ![[iPad - The New menu.jpg|420]]
->
-> *The New menu: Note and Notebook first, then everything else you can make.*
+> ![[iPad - The New menu.jpg|320]]
 
 > [!mac]- Mac
-> Click **New Note** in the toolbar, or press ⌘N.
+> 1. Press ⌘N, or click **New Note** in the toolbar.
+> 2. Type a name, such as *My first note*, and press Return. (You type it in your files, on the left.)
+> 3. Click in the note and write something. A shopping list, an idea, how your day went.
 
-The note opens at once, called *Untitled*, with its name selected.
+Looking for the Save button? There isn't one. Graphite saves every word as you type, so you can just walk away.
 
-## Give it a name
+Your note is now in your files, under its name.
 
-Type a name, such as *My first note*. On iPad and iPhone you type it in the note's title, at the top of the note. On the Mac you type it in the note's row of the file list. Press Return when you are done.
+## Your turn
 
-**You can rename it any time.** [[Lesson 4 - Folders and files|Lesson 4]] shows how.
+- [ ] Make a note called *My first note* and write two lines in it.
+- [ ] Open another note, then find yours again.
 
-## Write
-
-Tap below the title and type. Write anything: a shopping list, an idea, a sentence about your day.
-
-**There is no Save button.** Graphite saves every word as you type. Close the app, open it tomorrow: your note is there.
-
-## Find it again
-
-Your note is now in the file list, under its name. Tap another note, then tap yours again to come back to it.
-
-Behind the scenes, your note is a file called *My first note.md* in the vault's folder: a plain text file that any app can open. [[What a vault is]] explains why that is good for you, and [[Lesson 11 - Your own vault|lesson 11]] shows where the folder is.
-
-## Try it
-
-- [ ] Make a note called *My first note*.
-- [ ] Write two lines in it.
-- [ ] Open another note, then find yours in the file list and open it again.
-
-**Next:** [[Lesson 3 - Making text look good]] · [[Learn Graphite|All the lessons]]
+**Next:** [[Lesson 3 - Making text look good]]

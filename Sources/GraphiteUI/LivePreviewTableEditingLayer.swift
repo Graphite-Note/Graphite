@@ -6,8 +6,8 @@
  *              cells' outline, the "+" strips and the grips, from the table's cells as laid out (`TableCellGrid`).
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 21/12/2026
+ * Version: 0.12
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -148,7 +148,8 @@ struct LivePreviewTableEditingLayer: View {
         let textSize = editor.textSize
         return TableCellTextField(text: $editor.draftText,
                                   font: typography.textFont(ofSize: textSize, weight: cell.row == 0 ? .semibold : .regular),
-                                  focusRequest: editor.focusRequest, caret: { [editor] in editor.caret }, handleKey: editor.handle,
+                                  focusRequest: editor.focusRequest, caret: { [editor] in editor.caret },
+                                  keptSelection: editor.keptSelection, handleKey: editor.handle,
                                   actions: editor.fieldActions, hidesCaret: editor.hasCellSelection,
                                   alignment: editor.editingCellAlignment.cellFieldTextAlignment,
                                   focusDidChange: { isFocused in

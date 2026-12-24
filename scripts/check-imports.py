@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The import rules of Docs/solid/rewrite-foundations.md section 3.2 and 3.3, applied to today's module folders.
 
-Today's modules are the folders under Sources/ (GraphiteCore, GraphiteIndex, GraphiteApple, GraphiteVoices,
+Today's modules are the folders under Sources/ (GraphiteCore, GraphiteIndex, GraphiteApple,
 GraphitePostgreSQLMirror, GraphiteUI, GraphiteBenchmarks, GraphiteCommandLine) and the app target (App/*.swift). Each module has a row below, taken from the section 3.2 table:
 the Graphite modules it may import and the frameworks it may import. The script reads the `import` lines of every Swift
 file (comments and strings removed) and reports:
@@ -9,7 +9,7 @@ file (comments and strings removed) and reports:
   * a Graphite module imported by a module whose row does not list it ("nothing imports a module above it"; for example
     GraphiteCore importing GraphiteIndex, or any module importing GraphiteUI);
   * a framework imported by a module whose row does not list it (GraphiteCore imports no UI or platform framework beyond
-    Foundation, CoreGraphics, CryptoKit, zlib, Synchronization, Markdown and Yams; MLX only in GraphiteVoices, GRDB only
+    Foundation, CoreGraphics, CryptoKit, zlib, Synchronization, Markdown and Yams; GRDB only
     in GraphiteIndex, Markdown and Yams only in GraphiteCore);
   * a dependency in Package.swift that the module's row does not allow;
   * a Graphite module imported by a standalone package under Packages/ (section 3.5: a package knows nothing of Graphite);
@@ -76,23 +76,16 @@ MODULE_ROWS = {
                        "SwiftDraw", "Photos"},
         "allows_runtime": True,
     },
-    "GraphiteVoices": {
-        "folders": ["Sources/GraphiteVoices"],
-        "modules": {"GraphiteCore", "GraphiteApple"},
-        "frameworks": set(),
-        "framework_prefixes": ("MLX",),
-        "allows_runtime": True,
-    },
     "GraphitePostgreSQLMirror": {
         # The PostgreSQL Mirror core plugin: a one-way copy of the index into a PostgreSQL database (section 3.2, added 2026-10-22).
         "folders": ["Sources/GraphitePostgreSQLMirror"],
         "modules": {"GraphiteCore", "GraphiteIndex"},
-        "frameworks": {"PostgresNIO"},
+        "frameworks": {"Network", "Security"},
         "allows_runtime": True,
     },
     "GraphiteUI": {
         "folders": ["Sources/GraphiteUI"],
-        "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphiteVoices", "GraphitePostgreSQLMirror"},
+        "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphitePostgreSQLMirror"},
         "frameworks": {"SwiftUI", "UIKit", "AppKit", "Textual", "PDFKit", "PencilKit", "WebKit", "MapKit", "AVFoundation", "MediaPlayer",
                        "VisionKit", "PhotosUI", "UniformTypeIdentifiers", "IOSurface", "GameController",
                        "TipKit"},  # TipKit: the getting-started tour's popovers (GettingStartedTour.swift).
@@ -100,7 +93,7 @@ MODULE_ROWS = {
     },
     "GraphiteBenchmarks": {
         "folders": ["Sources/GraphiteBenchmarks"],
-        "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteVoices"},
+        "modules": {"GraphiteCore", "GraphiteIndex"},
         "frameworks": set(),
         "allows_runtime": True,
     },
@@ -115,7 +108,7 @@ MODULE_ROWS = {
         # The composition root imports every module above it, never the benchmark tool (section 3.2, rows App target and GraphiteBenchmarks).
         "folders": ["App"],
         "exclude_folders": ["App/Tests"],
-        "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphiteVoices", "GraphiteUI"},
+        "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphiteUI"},
         "frameworks": {"SwiftUI", "UIKit", "AppKit", "AppIntents"},  # AppIntents: the Add to Today's Note shortcut (App/TodaysNoteIntent.swift).
         "allows_runtime": True,
     },

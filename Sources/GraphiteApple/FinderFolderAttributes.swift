@@ -32,6 +32,19 @@ public struct FinderFolderAttributes: Sendable {
             colorTagNames: colorTagNames)
     }
 
+    /// The file system's numbers of a folder and its custom icon file; nil for a folder that is not there.
+    public func iconFiles(of folder: VaultPath) -> FolderIconFiles? {
+        guard let location = try? folder.url(in: root), // A path outside the vault has none.
+              let folderNumber = Self.fileNumber(at: location) else { return nil }
+        return FolderIconFiles(folderNumber: folderNumber,
+                               iconFileNumber: Self.fileNumber(at: location.appendingPathComponent(FinderFolderLook.customIconFileName)))
+    }
+
+    private static func fileNumber(at location: URL) -> UInt64? {
+        var status = stat()
+        return lstat(location.path, &status) == 0 ? UInt64(status.st_ino) : nil
+    }
+
     /// An extended attribute's bytes; nil when it is missing or larger than `maximumBytes`.
     static func attribute(_ name: String, of path: String, maximumBytes: Int) -> Data? {
         let length = getxattr(path, name, nil, 0, 0, 0)

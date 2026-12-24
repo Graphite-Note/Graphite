@@ -83,8 +83,39 @@ public enum HTMLTableSyntax {
 
     /// `markdown` with every table written in HTML on lines of its own, outside code, made the
     /// Markdown table it is drawn as, with a blank line around it.
-    static func markdownTables(in markdown: String) -> String {
-        guard markdown.range(of: "<table", options: .caseInsensitive) != nil else { return markdown }
+    /// - Returns: The text, and for each of its lines the index of the line of `markdown` it was made
+    ///   from, a table's lines all from its first; nil when there is no table and every line is itself.
+    static func markdownTablesKeepingLineIndices(in markdown: String) -> (text: String, lineIndices: [Int]?) {
+        let tables = markdownTables(in: markdown)
+        guard !tables.isEmpty else { return (markdown, nil) }
+        let source = markdown as NSString
+        var text = "", lineIndices: [Int] = []
+        var lineIndex = 0, copiedEnd = 0
+        for table in tables {
+            // Every table starts its line and ends before a line break.
+            let textBefore = source.substring(with: NSRange(location: copiedEnd, length: table.range.location - copiedEnd))
+            let breakCountBefore = lineBreakCount(of: textBefore)
+            // The first line of `textBefore` is the end of the table above, or the text's first line.
+            lineIndices += (0..<breakCountBefore).map { offset in lineIndex + offset }.dropFirst(copiedEnd == 0 ? 0 : 1)
+            lineIndex += breakCountBefore
+            lineIndices += Array(repeating: lineIndex, count: lineBreakCount(of: table.markdown) + 1)
+            text += textBefore + table.markdown
+            lineIndex += lineBreakCount(of: source.substring(with: table.range))
+            copiedEnd = NSMaxRange(table.range)
+        }
+        let textAfter = source.substring(from: copiedEnd)
+        lineIndices += (0...lineBreakCount(of: textAfter)).map { offset in lineIndex + offset }.dropFirst()
+        return (text + textAfter, lineIndices)
+    }
+
+    private static func lineBreakCount(of text: String) -> Int {
+        text.utf8.reduce(0) { count, byte in byte == UInt8(ascii: "\n") ? count + 1 : count }
+    }
+
+    /// The tables written in HTML on lines of their own, outside code, in order, each with the
+    /// Markdown it is drawn as.
+    private static func markdownTables(in markdown: String) -> [(range: NSRange, markdown: String)] {
+        guard markdown.utf8.contains(UInt8(ascii: "<")), markdown.range(of: "<table", options: .caseInsensitive) != nil else { return [] }
         let source = markdown as NSString
         var lineRanges: [NSRange] = []
         source.enumerateSubstrings(in: NSRange(location: 0, length: source.length), options: [.byLines, .substringNotRequired]) { _, lineRange, _, _ in
@@ -110,11 +141,7 @@ public enum HTMLTableSyntax {
             }
             searchedIndex = lastIndex + 1
         }
-        guard !tables.isEmpty else { return markdown }
-        let output = NSMutableString(string: markdown)
-        // From the end, so the ranges of the tables above stay where they are.
-        for table in tables.reversed() { output.replaceCharacters(in: table.range, with: table.markdown) }
-        return output as String
+        return tables
     }
 
     /// A cell's content on one line, its pipes escaped, in a span with the size and colour its

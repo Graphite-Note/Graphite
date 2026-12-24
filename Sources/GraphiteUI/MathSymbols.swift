@@ -6,8 +6,8 @@
  *              the edit that puts one into a note at the cursor.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -91,5 +91,32 @@ extension MathSymbol {
             return MarkdownTextEdit(range: selection, replacement: selected + opening + closing,
                                     selectionAfter: NSRange(location: selection.location + selected.utf16.count + opening.utf16.count, length: 0))
         }
+    }
+}
+
+/// The command a maths key has just written, until the next change made by hand: a letter typed right after it needs a space,
+/// or `\alpha` and `x` read as `\alphax`, which no renderer knows. The space comes with the letter alone, since Obsidian draws
+/// no `$\alpha $`.
+struct WrittenMathCommand {
+    private var command: String?
+
+    /// Remembers the command `command` wrote before the cursor; any other command forgets it.
+    mutating func remember(_ command: EditorCommand) {
+        guard case .insertMath(let symbol) = command, case .symbol(let latex) = symbol.form else { return self.command = nil }
+        self.command = latex
+    }
+
+    /// The letter typed at `range` with a space before it, when the key's command ends there. Whatever is typed, the
+    /// command is an ordinary one from then on.
+    mutating func typingEdit(replacing range: NSRange, with typed: String, in noteText: @autoclosure () -> NSString) -> MarkdownTextEdit? {
+        guard let command else { return nil }
+        self.command = nil
+        let commandLength = (command as NSString).length
+        guard range.length == 0, typed.count == 1, typed.unicodeScalars.allSatisfy(CharacterSet.letters.contains) else { return nil }
+        let text = noteText()
+        guard range.location >= commandLength, range.location <= text.length,
+              text.substring(with: NSRange(location: range.location - commandLength, length: commandLength)) == command else { return nil }
+        return MarkdownTextEdit(range: range, replacement: " " + typed,
+                                selectionAfter: NSRange(location: range.location + 1 + (typed as NSString).length, length: 0))
     }
 }

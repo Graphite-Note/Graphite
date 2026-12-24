@@ -183,7 +183,7 @@ final class MathSnippetEditorMacTests: XCTestCase {
         window.contentView = NSHostingView(rootView: MathSnippetTextSheet(kind: .snippets, library: library))
         window.showInvisibly()
         func textView(in view: NSView?) -> NSTextView? {
-            (view as? NSTextView) ?? view?.subviews.lazy.compactMap { subview in textView(in: subview) }.first
+            (view as? NSTextView) ?? view?.subviews.lazy.map { subview in textView(in: subview) }.first { found in found != nil } ?? nil
         }
         try await waitUntil("the editor has its text view, which replaces nothing") {
             guard let textView = textView(in: window.contentView) else { return false }

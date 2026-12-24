@@ -5,8 +5,8 @@
  * Description: Typing in a note: what plugins hear, and suggestions.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 
 // Typing in a note: plugins that listen for `editor-change` hear each change Graphite's
@@ -121,6 +121,23 @@ test('a keystroke carries only what changed, and a copy that is not the one it w
             textChange: { baseSnapshotIdentifier: 'some other copy', originalLength: 7, location: 0, removedLength: 0, insertedText: 'x' } };
         assert.deepEqual(plain(await harness.send({ operation: 'editor.update', wantsSuggestions: false, activeDocument: { path: 'Note.md', mode: 'livePreview', editorSnapshot: stale } })), { needsWholeNote: true });
         assert.equal(view.editor.getValue(), 'Hello!\n', 'nothing was applied');
+    } finally {
+        harness.close();
+    }
+});
+
+test('typing in a note with Windows line endings reaches plugins, counted in the note\'s own characters', async () => {
+    const harness = await startRuntime({ files: { 'Note.md': 'one\r\ntwo\r\n' } });
+    try {
+        await installAndLoadPlugin(harness, { manifest, mainSource: emojiPlugin });
+        await settle();
+        const opened = harness.host.openNote('Note.md', 8);
+        await harness.send({ operation: 'workspace.activeDocument', activeDocument: { path: 'Note.md', mode: 'livePreview', editorSnapshot: opened } });
+        const typed = { path: 'Note.md', snapshotIdentifier: 'after-typing', selectionAnchor: 9, selectionHead: 9,
+            textChange: { baseSnapshotIdentifier: opened.snapshotIdentifier, originalLength: 10, location: 8, removedLength: 0, insertedText: '!' } };
+        assert.deepEqual(plain(await harness.send({ operation: 'editor.update', wantsSuggestions: false, activeDocument: { path: 'Note.md', mode: 'livePreview', editorSnapshot: typed } })), { suggestion: null });
+        assert.deepEqual(plain(harness.app.plugins.getPlugin('emoji').changes), ['Note.md:one\ntwo!\n']);
+        assert.deepEqual(plain(harness.app.workspace.activeEditor.editor.getCursor()), { line: 1, ch: 4 });
     } finally {
         harness.close();
     }

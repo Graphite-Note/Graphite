@@ -5,8 +5,8 @@
  * Description: What a Live Preview table's cell field tells its table: keys, where the caret goes, and copying and pasting cells.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/11/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -40,6 +40,47 @@ enum TableCellCaret: Equatable {
     case point(CGPoint)
 }
 
+/// What was last selected in the edited cell's field. The table's view can be made again while the cell is edited, as when
+/// the table moves into its scroll view: the new field took the keyboard with the caret where the cell was opened,
+/// after Tab with all of its text selected, and the next letter replaced what had been typed.
+@MainActor final class TableCellKeptSelection {
+    /// Nil until the field has the keyboard after its cell was opened.
+    var range: NSRange?
+    /// Where the key that opened the cell put the caret at once, nil for a cell opened otherwise.
+    private var rangePlacedByKey: NSRange?
+    /// Whether a cell was opened and no key has put its caret yet. `range` does not tell: the Mac's field reports a selection
+    /// as soon as it is given the new cell's text, before the caret is placed.
+    private var awaitsCaretOfKey = false
+    #if os(macOS)
+    /// The field made last for the edited cell. One made before it no longer speaks for the cell: its editing ends as the
+    /// table's view is made again, which does not close the cell.
+    weak var field: TableCellMacTextField?
+    #endif
+
+    nonisolated init() {}
+
+    /// Another cell is opened, or the same one anew: nothing is selected in it yet.
+    func cellWasOpened() {
+        range = nil
+        rangePlacedByKey = nil
+        awaitsCaretOfKey = true
+    }
+
+    /// Runs `placement`, which puts the caret where a key that the table answered wants it.
+    func placingCaretForKey(_ placement: () -> NSRange) {
+        let placedRange = placement()
+        if awaitsCaretOfKey { rangePlacedByKey = placedRange }
+        awaitsCaretOfKey = false
+    }
+
+    /// Whether the cell was typed in, or its caret moved, since the key that opened it: the view's update for that key comes
+    /// later, and putting the caret there again selected the typed letters, which the next one replaced.
+    var hasMovedSinceKey: Bool {
+        guard let range, let rangePlacedByKey else { return false }
+        return range != rangePlacedByKey
+    }
+}
+
 /// What the cell's field asks of its table besides keys: whether cells are selected (the
 /// field then types nothing and the arrows move the selection), and copying and pasting them.
 struct TableCellFieldActions {
@@ -54,6 +95,23 @@ struct TableCellFieldActions {
 
 /// The caret's place in a cell's text for a `TableCellCaret`, in UTF-16 offsets.
 enum TableCellCaretRange {
+    /// A kept selection (`TableCellKeptSelection`), inside the text as it is now.
+    static func range(ofKept selection: NSRange, in text: String) -> NSRange {
+        let length = (text as NSString).length
+        let start = min(selection.location, length)
+        return NSRange(location: start, length: min(NSMaxRange(selection), length) - start)
+    }
+
+    /// A kept selection (`TableCellKeptSelection`) of `formerText`, in the cell's text after a change made in the note.
+    static func range(ofKept selection: NSRange, from formerText: String, to text: String) -> NSRange {
+        let formerText = formerText as NSString
+        let keptSelection = range(ofKept: selection, in: formerText as String)
+        // All of the cell was selected, as after Tab, and nothing typed: all of it still is.
+        if formerText.length > 0, keptSelection.length == formerText.length { return NSRange(location: 0, length: (text as NSString).length) }
+        guard let change = TextDifference.changedRanges(from: formerText, to: text as NSString) else { return keptSelection }
+        return TextDifference.selection(keptSelection, from: formerText, to: text as NSString, changedAt: change)
+    }
+
     static func range(for caret: TableCellCaret, in text: String, pointIndex: (CGPoint) -> Int?) -> NSRange {
         let length = (text as NSString).length
         switch caret {

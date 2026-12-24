@@ -1,7 +1,3 @@
----
-tags:
-  - guide/ideas
----
 # Ideas for a small business
 
 > Orders, customers, prices and suppliers, kept in plain files you own. No subscription to a business tool.

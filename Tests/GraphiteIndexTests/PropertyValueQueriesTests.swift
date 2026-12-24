@@ -52,6 +52,18 @@ final class PropertyValueQueriesTests: XCTestCase {
         XCTAssertEqual(values, [PropertyValueCount(value: "calm", fileCount: 2)])
     }
 
+    func testAValueMostNotesWriteInQuotesIsTextAndNullIsNoValue() async throws {
+        try await index.update([
+            IndexedFile(path: try VaultPath("Ann.md"), size: 1, modified: .now, markdown: "---\nphone: \"0791\"\nyear: 2026\n---\n"),
+            IndexedFile(path: try VaultPath("Bob.md"), size: 1, modified: .now, markdown: "---\nphone: [\"0791\", ~]\nyear: \"2026\"\n---\n"),
+            IndexedFile(path: try VaultPath("Cleo.md"), size: 1, modified: .now, markdown: "---\nphone: 0791\nyear: null\n---\n"),
+        ], generation: "test")
+        let phones = try await index.propertyValues(of: "phone", matching: "")
+        XCTAssertEqual(phones, [PropertyValueCount(value: "0791", fileCount: 3, isText: true)])
+        let years = try await index.propertyValues(of: "year", matching: "")
+        XCTAssertEqual(years, [PropertyValueCount(value: "2026", fileCount: 2, isText: false)], "As often a number as text: a number.")
+    }
+
     func testTheQueryMatchesInsideIgnoringCapitalsAndAccents() async throws {
         let architecture = try await index.propertyValues(of: "course", matching: "arch")
         XCTAssertEqual(architecture.map(\.value), ["Computer Architecture"])

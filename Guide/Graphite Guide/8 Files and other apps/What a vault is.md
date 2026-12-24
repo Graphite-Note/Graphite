@@ -1,14 +1,10 @@
----
-tags:
-  - guide/new-to-files
----
 # What a vault is
 
 In Goodnotes or Notability, your notebooks live *inside the app*. You see them in the app's library, but you cannot see the files themselves, and another app cannot open them without an export.
 
-Graphite works the other way round. **A vault is an ordinary folder.** Every note, notebook, drawing and PDF in it is a file you can see in the Files app on iPad and iPhone, or in the Finder on the Mac. Graphite opens the folder and edits the files where they are.
+Graphite works the other way round. **A vault is an ordinary folder.** Every note, notebook, drawing and PDF in it is a file you can see in ⟦iphone ipad duo: the Files app⟧⟦mac: the Finder⟧. Graphite opens the folder and edits the files where they are.
 
-**This guide is a vault.** The notes you are reading are files in a folder called *Graphite Guide*. On iPad, open the **Files** app › **On My iPad** › **Graphite** and you will find it, with a file for every note you see in the sidebar.
+**This guide is a vault.** The notes you are reading are files in a folder called *Graphite Guide*.⟦ipad:  Open the **Files** app › **On My iPad** › **Graphite** and you will find it, with a file for every note you see in the sidebar.⟧⟦iphone duo:  Open the **Files** app › **On My iPhone** › **Graphite** and you will find it, with a file for every note.⟧
 
 ## Why it is good for you
 
@@ -34,9 +30,9 @@ Graphite works the other way round. **A vault is an ordinary folder.** Every not
 
 1. When no vault is open, Graphite shows its welcome screen. Choose **Create New Vault**.
 2. Type a **Vault name**, such as *Notes*.
-3. On iPad and iPhone it goes in Graphite's own folder, which the Files app shows under **On My iPad** › **Graphite**. **Choose Folder…** puts it somewhere else, such as iCloud Drive. On the Mac, use **Choose Folder…** to say where it goes.
+3. ⟦ipad: It goes in Graphite's own folder, which the Files app shows under **On My iPad** › **Graphite**. **Choose Folder…** puts it somewhere else, such as iCloud Drive.⟧⟦iphone duo: It goes in Graphite's own folder, which the Files app shows under **On My iPhone** › **Graphite**. **Choose Folder…** puts it somewhere else, such as iCloud Drive.⟧⟦mac: **Choose Folder…** says where it goes.⟧
 4. Choose **Create**. The vault opens, empty and ready.
 
-To switch between vaults later, tap the vault's name at the bottom of the sidebar (on iPhone, the title of the file list) and pick another. **Manage Vaults…** adds and removes vaults. **Remove from List** only forgets a vault: its folder and files stay where they are.
+To switch between vaults later, tap ⟦iphone duo: the title above your files⟧⟦ipad mac: the vault's name at the bottom of the sidebar⟧ and pick another. **Manage Vaults…** adds and removes vaults. **Remove from List** only forgets a vault: its folder and files stay where they are.
 
 Next: [[Where a vault can live]].

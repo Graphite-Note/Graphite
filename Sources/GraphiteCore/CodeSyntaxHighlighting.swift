@@ -38,36 +38,6 @@ public struct CodeToken: Equatable, Sendable {
     }
 }
 
-/// The construct a line of code ends inside, which the next line continues: a block
-/// comment, a string that spans lines, or a markup tag whose attributes go on.
-public enum CodeLineState: Hashable, Sendable {
-    case normal
-    case blockComment(ruleIndex: Int, depth: Int)
-    case string(ruleIndex: Int)
-    case markupTag
-
-    /// The state as one integer, to keep beside a line of text; see `init(storedValue:)`.
-    public var storedValue: Int {
-        switch self {
-        case .normal: 0
-        case .markupTag: 1
-        case .string(let ruleIndex): 2 | (ruleIndex << 2)
-        case .blockComment(let ruleIndex, let depth): 3 | (ruleIndex << 2) | (depth << 10)
-        }
-    }
-
-    public init?(storedValue: Int) {
-        guard storedValue >= 0 else { return nil }
-        let ruleIndex = (storedValue >> 2) & 0xFF
-        switch storedValue & 3 {
-        case 0: self = .normal
-        case 1: self = .markupTag
-        case 2: self = .string(ruleIndex: ruleIndex)
-        default: self = .blockComment(ruleIndex: ruleIndex, depth: storedValue >> 10)
-        }
-    }
-}
-
 /// Splits code into tokens, line by line, carrying a `CodeLineState` from one line to
 /// the next, so an editor can tokenize only the lines it restyles once it knows the state
 /// they start in. Pure Swift over UTF-16 units: no regular expressions, and in a pass
@@ -157,6 +127,12 @@ public enum CodeSyntaxHighlighter {
     private struct CachedTokensKey: Hashable, Sendable {
         let languageName: String
         let code: String
+
+        /// Two spellings of an accent (`é`, and `e` with an accent after it) are one text to Swift's `==`, and their tokens
+        /// are at other places.
+        static func == (firstKey: CachedTokensKey, secondKey: CachedTokensKey) -> Bool {
+            firstKey.languageName == secondKey.languageName && firstKey.code.utf8.elementsEqual(secondKey.code.utf8)
+        }
     }
 
     /// The most recently tokenized blocks, up to a total length, oldest dropped first.
@@ -196,6 +172,9 @@ private struct CodeLineScanner {
     /// The kind a C preprocessor line gives its code after the directive: the whole of
     /// `#pragma HLS INTERFACE m_axi port=input` reads as one directive.
     private var directiveLineKind: CodeTokenKind?
+    /// The first `{`, `;` or `}` after the CSS name looked at last, or the line's end, and whether it makes the name a property's.
+    /// It answers for every name before it, so a long line of names is not read once per name.
+    private var cssDeclarationEnd: (position: Int, isDeclaration: Bool)?
 
     init(language: CodeLanguage, units: UnsafeBufferPointer<UInt16>, state: CodeLineState, collectsTokens: Bool) {
         self.language = language
@@ -230,7 +209,7 @@ private struct CodeLineScanner {
     /// of the line starts.
     private mutating func continueOpenConstruct(_ lineStart: Int, _ lineEnd: Int) -> Int {
         switch state {
-        case .normal, .markupTag:
+        case .normal, .markupTag, .rawTextTag, .rawText:
             return lineStart
         case .blockComment(let ruleIndex, let depth):
             guard ruleIndex < language.blockComments.count else { state = .normal; return lineStart }
@@ -465,12 +444,12 @@ private struct CodeLineScanner {
 
     /// Whether what follows a name and its colon is a declaration's value, not the rest of a
     /// selector: a `;`, a `}` or the line's end comes before any `{`.
-    private func isCSSDeclaration(from start: Int, lineEnd: Int) -> Bool {
-        for position in start..<lineEnd {
-            if units[position] == CodeUnits.openingBrace { return false }
-            if units[position] == CodeUnits.semicolon || units[position] == CodeUnits.closingBrace { return true }
-        }
-        return true
+    private mutating func isCSSDeclaration(from start: Int, lineEnd: Int) -> Bool {
+        if let cssDeclarationEnd, start <= cssDeclarationEnd.position { return cssDeclarationEnd.isDeclaration }
+        let ends = [CodeUnits.openingBrace, CodeUnits.semicolon, CodeUnits.closingBrace]
+        let end = units[start..<lineEnd].firstIndex(where: ends.contains) ?? lineEnd
+        cssDeclarationEnd = (end, isDeclaration: end == lineEnd || units[end] != CodeUnits.openingBrace)
+        return cssDeclarationEnd?.isDeclaration ?? true
     }
 
     /// `url(https://…)` without quotes, whose address may hold `//` and `/*`, which start no
@@ -762,6 +741,8 @@ private struct CodeLineScanner {
             if let ruleIndex = stringRuleIndex(at: openingStart, lineEnd: lineEnd) {
                 return scanString(ruleIndex: ruleIndex, tokenStart: index, openingStart: openingStart, lineEnd: lineEnd)
             }
+            // No string follows the run, so none starts at its other symbols: only the last can start something.
+            if openingStart > index + 1 { return openingStart - 1 }
         }
         switch unit {
         case CodeUnits.hash:
@@ -1050,6 +1031,8 @@ private struct CodeLineScanner {
 
     private mutating func scanMarkdownInline(from start: Int, lineEnd: Int) {
         var index = start
+        // Looked for once: a line of many brackets none of which is closed would be read to its end for each of them.
+        var hasClosingBracketAhead = true
         while index < lineEnd {
             let unit = units[index]
             if unit == CodeUnits.backslash {
@@ -1067,13 +1050,13 @@ private struct CodeLineScanner {
                 guard closing < lineEnd else { index = openingEnd; continue }
                 emit(index, closingEnd, .string)
                 index = closingEnd
-            } else if unit == CodeUnits.openingBracket {
+            } else if unit == CodeUnits.openingBracket, hasClosingBracketAhead {
                 let isWikilink = index + 1 < lineEnd && units[index + 1] == CodeUnits.openingBracket
                 var closing = index + 1
                 while closing < lineEnd, units[closing] != CodeUnits.closingBracket { closing += 1 }
-                guard closing < lineEnd else { index += 1; continue }
+                guard closing < lineEnd else { hasClosingBracketAhead = false; index += 1; continue }
                 if isWikilink {
-                    let end = min(closing + 2, lineEnd)
+                    let end = closing + 1 < lineEnd && units[closing + 1] == CodeUnits.closingBracket ? closing + 2 : closing + 1
                     emit(index > start && units[index - 1] == CodeUnits.exclamation ? index - 1 : index, end, .property)
                     index = end
                 } else if closing + 1 < lineEnd, units[closing + 1] == CodeUnits.openingParenthesis {
@@ -1102,9 +1085,15 @@ private struct CodeLineScanner {
     private mutating func scanMarkupLine(_ lineStart: Int, _ lineEnd: Int) {
         var index = continueOpenConstruct(lineStart, lineEnd)
         while index < lineEnd {
-            if state == .markupTag {
+            switch state {
+            case .markupTag, .rawTextTag:
                 index = scanMarkupAttributes(from: index, lineEnd: lineEnd)
                 continue
+            case .rawText(let element):
+                guard let closingTag = closingTagStart(of: element, from: index, lineEnd: lineEnd) else { return }
+                state = .normal
+                index = closingTag
+            case .normal, .blockComment, .string: break
             }
             let unit = units[index]
             if let ruleIndex = blockCommentRuleIndex(at: index, lineEnd: lineEnd, isFirstTokenOfLine: false) {
@@ -1121,15 +1110,7 @@ private struct CodeLineScanner {
                 emit(index, end, .preprocessor)
                 index = end
             } else if unit == CodeUnits.lessThan, index + 1 < lineEnd, isIdentifierStart(units[index + 1]) || units[index + 1] == CodeUnits.slash {
-                let nameStart = units[index + 1] == CodeUnits.slash ? index + 2 : index + 1
-                var nameEnd = nameStart
-                while nameEnd < lineEnd, isIdentifierPart(units[nameEnd]) || units[nameEnd] == CodeUnits.colon || units[nameEnd] == CodeUnits.minus
-                    || units[nameEnd] == CodeUnits.dot {
-                nameEnd += 1
-            }
-                emit(nameStart, nameEnd, .keyword)
-                state = .markupTag
-                index = nameEnd
+                index = scanMarkupTagName(from: index, lineEnd: lineEnd)
             } else if unit == CodeUnits.ampersand {
                 var end = index + 1
                 while end < lineEnd, end - index < 12, isIdentifierPart(units[end]) || units[end] == CodeUnits.hash { end += 1 }
@@ -1141,13 +1122,51 @@ private struct CodeLineScanner {
         }
     }
 
+    /// The name of the tag opened at `index`, with its slash when it closes one. The state is then the tag's attributes.
+    private mutating func scanMarkupTagName(from index: Int, lineEnd: Int) -> Int {
+        let nameStart = units[index + 1] == CodeUnits.slash ? index + 2 : index + 1
+        var nameEnd = nameStart
+        while nameEnd < lineEnd, isIdentifierPart(units[nameEnd]) || units[nameEnd] == CodeUnits.colon || units[nameEnd] == CodeUnits.minus
+            || units[nameEnd] == CodeUnits.dot {
+            nameEnd += 1
+        }
+        emit(nameStart, nameEnd, .keyword)
+        let rawText = nameStart == index + 1 ? MarkupRawText.allCases.first { element in isName(of: element, from: nameStart, to: nameEnd) } : nil
+        state = rawText.map(CodeLineState.rawTextTag) ?? .markupTag
+        return nameEnd
+    }
+
+    /// Where `</script` or `</style` starts in the rest of the line, nil when it is not there.
+    private func closingTagStart(of element: MarkupRawText, from start: Int, lineEnd: Int) -> Int? {
+        let nameLength = element.name.utf16.count
+        var index = start
+        while index + 2 + nameLength <= lineEnd {
+            if units[index] == CodeUnits.lessThan, units[index + 1] == CodeUnits.slash,
+               isName(of: element, from: index + 2, to: index + 2 + nameLength) { return index }
+            index += 1
+        }
+        return nil
+    }
+
+    /// Whether the units from `start` to `end` are the element's name, in any letter case.
+    private func isName(of element: MarkupRawText, from start: Int, to end: Int) -> Bool {
+        let name = element.name.utf16
+        guard end - start == name.count else { return false }
+        return zip(units[start..<end], name).allSatisfy { unit, nameUnit in CodeUnits.isASCIILetter(unit) && unit | 0x20 == nameUnit }
+    }
+
     /// A tag's attributes, until its `>`.
     private mutating func scanMarkupAttributes(from start: Int, lineEnd: Int) -> Int {
         var index = start
         while index < lineEnd {
             let unit = units[index]
             if unit == CodeUnits.greaterThan {
-                state = .normal
+                // `<script href="…"/>` in a drawing or a feed has no text.
+                if case .rawTextTag(let element) = state, index == start || units[index - 1] != CodeUnits.slash {
+                    state = .rawText(element)
+                } else {
+                    state = .normal
+                }
                 return index + 1
             }
             if unit == CodeUnits.doubleQuote || unit == CodeUnits.singleQuote {

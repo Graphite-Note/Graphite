@@ -6,7 +6,7 @@ Presence is not behavior: a method that exists may still report itself as unsupp
 | Declared in obsidian.d.ts | Present in the runtime |
 | --- | --- |
 | 103 exported classes | 103 |
-| 442 class methods | 422 |
+| 442 class methods | 427 |
 | 56 exported functions and constants | 56 |
 
 ## Missing classes
@@ -21,9 +21,7 @@ None.
 
 | Class | Missing methods |
 | --- | --- |
-| `DateValue` | `dateOnly`, `relative`, `static parseFromString` |
 | `DurationValue` | `addToDate`, `getMilliseconds`, `static parseFromString`, `static fromMilliseconds` |
 | `FileSystemAdapter` | `getBasePath`, `getFilePath`, `static readLocalFile`, `static mkdir` |
 | `LinkValue` | `static parseFromString` |
 | `MarkdownEditView` | `clear`, `get`, `set`, `getSelection`, `getScroll`, `applyScroll` |
-| `ObjectValue` | `isEmpty`, `get` |

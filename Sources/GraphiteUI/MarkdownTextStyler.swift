@@ -5,8 +5,8 @@
  * Description: Styles Markdown source in place, with attributes only, for the editor.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.24
- * Date: 02/12/2026
+ * Version: 0.25
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -302,7 +302,7 @@ struct MarkdownTextStyler {
     var textColor: PlatformColor { theme?.textNormal ?? Self.primaryTextColor }
     private var mutedColor: PlatformColor { theme?.textMuted ?? Self.secondaryTextColor }
     /// Markdown syntax markers only: decoration, never content.
-    private var markerColor: PlatformColor { theme?.textFaint ?? Self.tertiaryTextColor }
+    var markerColor: PlatformColor { theme?.textFaint ?? Self.tertiaryTextColor }
     private var linkColor: PlatformColor { theme?.linkColor ?? theme?.accent ?? accentColor }
     private var tagColor: PlatformColor { theme?.tagColor ?? theme?.accent ?? accentColor }
 
@@ -636,7 +636,9 @@ struct MarkdownTextStyler {
         // Without an opening marker or a span there is nothing to color: the common case, answered without parsing.
         let runRange = NSRange(location: runStart, length: runEnd - runStart)
         let hasColorsMarker = configuration.colorsEnabled && source.range(of: "~={", range: runRange).location != NSNotFound
-        let hasSpan = source.range(of: "<span", options: .caseInsensitive, range: runRange).location != NSNotFound
+        let hasSpan = HTMLColorSpans.tagStarts.contains { tagStart in
+            source.range(of: tagStart, options: .caseInsensitive, range: runRange).location != NSNotFound
+        }
         // Tags that size text are drawn in Live Preview only: source mode shows its HTML as written.
         let hasStyleTag = configuration.mode == .livePreview && InlineHTMLStyleTags.tagStarts.contains { tagStart in
             source.range(of: tagStart, options: .caseInsensitive, range: runRange).location != NSNotFound

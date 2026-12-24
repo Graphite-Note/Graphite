@@ -7,8 +7,8 @@
  *              asks for it in every PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -99,16 +99,18 @@ final class PDFPageAnalysis {
         PDFViewDocumentAnalysis.set(analysesEveryPDF, in: view)
         let documentAddress = document.documentURL
         textLayerCheck = Task { [weak self, weak document] in
-            let hasTextLayer: Bool
+            var hasTextLayer: Bool?
             if let documentAddress {
-                // A document of its own, so the pages are read while the view draws from the shown one.
-                hasTextLayer = await Task.detached(priority: .utility) {
-                    PDFDocument(url: documentAddress).map(PDFViewDocumentAnalysis.hasTextLayer) ?? false
+                // A document of its own, so the pages are read while the view draws from the shown one. One that opens only with
+                // a password stays locked there: its pages say nothing, and the shown one, unlocked, is read below.
+                hasTextLayer = await Task.detached(priority: .utility) { () -> Bool? in
+                    guard let ownDocument = PDFDocument(url: documentAddress) else { return false }
+                    return ownDocument.isLocked ? nil : PDFViewDocumentAnalysis.hasTextLayer(ownDocument)
                 }.value
-            } else if let document {
+            }
+            if hasTextLayer == nil {
+                guard let document else { return }
                 hasTextLayer = PDFViewDocumentAnalysis.hasTextLayer(document)
-            } else {
-                return
             }
             guard !Task.isCancelled else { return }
             self?.documentHasTextLayer = hasTextLayer

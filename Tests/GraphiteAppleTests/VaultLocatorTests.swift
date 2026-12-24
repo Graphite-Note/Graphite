@@ -46,6 +46,36 @@ final class VaultLocatorTests: XCTestCase {
         XCTAssertThrowsError(try VaultLocator.access(location))
     }
 
+    /// Asked before a new vault takes the place of a moved one, as a bookmark leads to whatever folder is at its old place first.
+    func testTheMovedFolderOfAVaultIsFoundWhileItsOldPlaceIsEmpty() throws {
+        let vaultFolder = parentFolder.appendingPathComponent("Chemistry", isDirectory: true)
+        let trash = parentFolder.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: vaultFolder, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: false)
+        let location = try VaultLocator.location(forPickedFolder: vaultFolder)
+        let identity = try XCTUnwrap(VaultFolderIdentity.read(vaultFolder))
+
+        let movedFolder = parentFolder.appendingPathComponent("Chemistry 2026", isDirectory: true)
+        try FileManager.default.moveItem(at: vaultFolder, to: movedFolder)
+        let found = try XCTUnwrap(VaultLocator.movedFolder(of: location))
+        XCTAssertEqual(found.root.lastPathComponent, "Chemistry 2026")
+        XCTAssertEqual(found.identity, identity)
+
+        // The place it is given leads there also once another folder is at the old one.
+        try FileManager.default.createDirectory(at: vaultFolder, withIntermediateDirectories: false)
+        XCTAssertEqual(try VaultLocator.access(XCTUnwrap(found.location)).access.folderIdentity, identity)
+        try FileManager.default.removeItem(at: vaultFolder)
+
+        try FileManager.default.moveItem(at: movedFolder, to: trash.appendingPathComponent("Chemistry", isDirectory: true))
+        let inTrash = try XCTUnwrap(VaultLocator.movedFolder(of: location))
+        XCTAssertNil(inTrash.location, "No vault opens in the Trash.")
+        XCTAssertEqual(inTrash.identity, identity, "Put back, it is known again.")
+
+        try FileManager.default.removeItem(at: trash)
+        XCTAssertNil(VaultLocator.movedFolder(of: location))
+        XCTAssertNil(VaultLocator.movedFolder(of: VaultLocation(anchor: .bookmark(Data("no bookmark".utf8)))))
+    }
+
     /// HUNT-674: a bookmark follows its folder into the Trash, where the vault went on opening, and what was
     /// written there went when the Trash was emptied.
     func testAVaultInTheTrashIsNotOpenedUntilItIsPutBack() throws {

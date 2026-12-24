@@ -299,4 +299,22 @@ final class BaseLiveEditingTests: XCTestCase {
         XCTAssertFalse(listed.sections.flatMap(\.1).contains { choice in choice.property == .file("name") })
         XCTAssertEqual(BasePropertyCatalog.listed(choices, searchText: "RAT", recent: []).sections.flatMap(\.1).map(\.property), [.note("rating")])
     }
+
+    func testAPropertyWrittenWithOtherCapitalsIsOneChoiceWithItsType() throws {
+        let definition = try BaseDefinition.parse("views:\n  - type: table\n    name: Table\n    order: [file.name, Rating]\n")
+        let choices = BasePropertyCatalog.choices(noteNames: ["RATING", "rating", "due"], declaredTypes: ["rating": .number, "due": .date], definition: definition)
+        XCTAssertEqual(choices.filter { choice in choice.section == .note }.map(\.property), [.note("due"), .note("Rating")], "As the base spells it.")
+        XCTAssertEqual(choices.choice(of: .note("rating"))?.kind, .number, "A condition in other capitals keeps the property's type.")
+        let listed = BasePropertyCatalog.listed(choices, searchText: "", recent: [.note("rating")], excluding: [.note("DUE")])
+        XCTAssertEqual(listed.recent.map(\.property), [.note("Rating")])
+        XCTAssertFalse(listed.sections.flatMap(\.1).contains { choice in choice.property == .note("due") })
+    }
+
+    func testAPickerOfTheViewEditorListsThePropertyItShowsThoughNoNoteHasIt() throws {
+        let definition = try BaseDefinition.parse("views:\n  - type: calendar\n    name: Dates\n    startDate: note.Due\n    order: [file.name]\n")
+        let chosen = BasePropertyIdentifier.note("Due")
+        XCTAssertTrue(BaseViewEditorSheet.choices(availablePropertyKeys: [], definition: definition, including: chosen).contains(chosen))
+        let spelledOtherwise = BaseViewEditorSheet.choices(availablePropertyKeys: ["due"], definition: definition, including: chosen)
+        XCTAssertEqual(spelledOtherwise.filter { property in property.ignoringCapitals == chosen.ignoringCapitals }, [chosen])
+    }
 }

@@ -27,7 +27,7 @@ extension WorkspaceModel {
                            closeTabAndWait: { [weak self] tabID in await self?.closeTab(tabID) },
                            closeOtherTabs: { [weak self] tabID in Task { await self?.closeOtherTabs(keeping: tabID) } },
                            togglePin: { [weak self] tabID in self?.togglePin(tabID) },
-                           moveTab: { [weak self] tabID, targetTabID in self?.layout.moveTab(tabID, toPlaceOf: targetTabID) },
+                           moveTab: { [weak self] tabID, targetTabID in self?.moveTab(tabID, toPlaceOf: targetTabID) },
                            closeAllTabs: { [weak self] in Task { await self?.closeAllUnpinnedTabs() } },
                            openInNewWindow: { [weak self] path in Task { await self?.open(path, placement: .newWindow) } },
                            openNewTab: { [weak self] in

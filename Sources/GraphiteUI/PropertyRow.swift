@@ -6,8 +6,8 @@
  *              on Map after a place's value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.8
- * Date: 14/12/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -35,6 +35,8 @@ struct PropertyRow: View {
     @State private var isEditingLinkText = false
     /// The value a link had when Change Link was chosen, written back if the field is left without a new link.
     @State private var linkTextBeforeChanging: String?
+    /// The type the vault's notes give the property, read when its field opens; `.obsidian/types.json` comes first.
+    @State private var typeInTheVault: PropertyType?
     /// On the phone, the field for a list's next item shows after + is tapped, and stays for the item after it.
     @State private var isAddingListItem = false
     /// Set by Return in the list's field, so the field takes the keyboard again for the next item.
@@ -57,9 +59,12 @@ struct PropertyRow: View {
     private var rowAlignment: VerticalAlignment {
         switch property.value {
         case .date, .dateTime, .checkbox: .center
-        default: .firstTextBaseline
+        default: isEmptyCheckbox ? .center : .firstTextBaseline
         }
     }
+
+    /// A checkbox a template left empty (`done:`) is an unchecked one, as in Obsidian.
+    private var isEmptyCheckbox: Bool { property.value == .empty && declaredType == .checkbox }
 
     /// The controls the phone's own editors use; nil on the iPad and the Mac.
     var phoneControls: PropertyRowControls? { usesPhoneEditing ? controls : nil }
@@ -242,10 +247,10 @@ struct PropertyRow: View {
             pageLookValue
         } else if let choiceSet {
             PropertyChoiceValue(value: property.value.displayText, choiceSet: choiceSet, isEditable: isEditable, isPicking: $isPickingChoice,
-                                commit: commit) { updatedSet in
-                Task { await suggestions?.choices?.save(property.key, updatedSet) }
+                                commit: commit) { change in
+                Task { await suggestions?.choices?.change(property.key, change) }
             }
-        } else if !isEditable, let shownText = PropertyRow.readOnlyText(of: property.value) {
+        } else if !isEditable, !isEmptyCheckbox, let shownText = PropertyRow.readOnlyText(of: property.value) {
             // Only shown, as in the phone's reading view: text rather than a field that cannot be typed in.
             Text(shownText.isEmpty ? "Empty" : shownText)
                 .foregroundStyle(shownText.isEmpty ? AnyShapeStyle(GraphiteChrome.explanatoryText) : AnyShapeStyle(.primary))
@@ -261,15 +266,9 @@ struct PropertyRow: View {
     @ViewBuilder private var sharedValueEditor: some View {
         switch property.value {
         case .checkbox(let isChecked):
-            Button { commit(.checkbox(!isChecked)) } label: {
-                Image(systemName: isChecked ? "checkmark.square.fill" : "square")
-                    .font(.title3)
-                    .foregroundStyle(isChecked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-            }
-            .buttonStyle(.plain)
-            .disabled(!isEditable)
-            .accessibilityLabel(property.key)
-            .accessibilityValue(isChecked ? "Checked" : "Unchecked")
+            checkbox(isChecked: isChecked)
+        case .empty where isEmptyCheckbox:
+            checkbox(isChecked: false)
         case .list(let items):
             listEditor(items)
         case .date(let dateText):
@@ -298,6 +297,18 @@ struct PropertyRow: View {
         case .text, .empty:
             textField
         }
+    }
+
+    private func checkbox(isChecked: Bool) -> some View {
+        Button { commit(.checkbox(!isChecked)) } label: {
+            Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+                .font(.title3)
+                .foregroundStyle(isChecked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEditable)
+        .accessibilityLabel(property.key)
+        .accessibilityValue(isChecked ? "Checked" : "Unchecked")
     }
 
     /// A list's items, which wrap like text, the field for a new item after the last one, and its suggestions.
@@ -355,6 +366,7 @@ struct PropertyRow: View {
                 if let highlighted = valueSuggestions.highlighted { chooseSuggestedText(highlighted) } else { commitDraftText() }
             }
             .suggestingValues(state: valueSuggestions, query: draftText, choose: chooseSuggestedText)
+            .task(id: isTextFocused) { if isTextFocused, declaredType == nil { typeInTheVault = await suggestions?.type(property.key) } }
             .task(id: PropertyFieldQuery(text: draftText, isFocused: isTextFocused)) {
                 // Nothing is suggested for the value as it stands, only once it is being changed.
                 let isChanging = isTextFocused && draftText != property.value.displayText
@@ -401,7 +413,8 @@ struct PropertyRow: View {
         let chosen = PropertyLinkTyping.openLink(in: draftText).map { link in PropertyLinkTyping.completed(prefix: link.prefix, with: suggestion) }
             ?? suggestion.text
         draftText = chosen
-        if .text(chosen) != property.value { commit(.text(chosen)) }
+        let chosenValue = PropertyDraftCommit.value(ofTypedText: chosen, propertyType: declaredType ?? typeInTheVault)
+        if chosenValue != property.value { commit(chosenValue) }
     }
 
     /// A suggested item is added to the list, and the field is left empty for the next one.
@@ -411,7 +424,7 @@ struct PropertyRow: View {
         let chosen = PropertyLinkTyping.openLink(in: draftListItem).map { link in PropertyLinkTyping.completed(prefix: link.prefix, with: suggestion) }
             ?? suggestion.text
         draftListItem = ""
-        commit(.list(items + [chosen]))
+        addListItem(chosen, to: items)
     }
 
     /// Writes what is typed in the field that has the keyboard, a value's or the name's, if one has.
@@ -422,7 +435,8 @@ struct PropertyRow: View {
     }
 
     private func commitDraftText() {
-        let outcome = PropertyDraftCommit.outcome(of: draftText, for: property.value, linkBeforeChanging: linkTextBeforeChanging)
+        let outcome = PropertyDraftCommit.outcome(of: draftText, for: property.value, linkBeforeChanging: linkTextBeforeChanging,
+                                                  propertyType: declaredType ?? typeInTheVault)
         linkTextBeforeChanging = nil
         if let shownText = outcome.shownText { draftText = shownText }
         if let newValue = outcome.newValue { commit(newValue) }
@@ -433,7 +447,12 @@ struct PropertyRow: View {
         guard case .list(let items) = property.value else { return }
         let item = PropertyLinkTyping.writtenListItem(ofDraft: draftListItem)
         draftListItem = ""
-        if !item.isEmpty { commit(.list(items + [item])) }
+        if !item.isEmpty { addListItem(item, to: items) }
+    }
+
+    private func addListItem(_ item: String, to items: [String]) {
+        guard let updatedItems = PropertyDraftCommit.items(items, adding: item, isTagList: declaredType == .tags) else { return }
+        commit(.list(updatedItems))
     }
 
     @ViewBuilder private func dateEditor(_ dateText: String, includesTime: Bool) -> some View {

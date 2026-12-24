@@ -103,7 +103,7 @@ struct ReadingInlineHTMLStyle: Equatable {
     }
 
     /// A CSS color as `#rrggbb` or `#rrggbbaa`; nil for a theme variable or text CSS would reject.
-    private static func colorHex(_ value: String) -> String? {
+    static func colorHex(_ value: String) -> String? {
         guard case .rgba(let red, let green, let blue, let alpha) = BaseColorParsing.color(from: value) else { return nil }
         let components = alpha < 1 ? [red, green, blue, alpha] : [red, green, blue]
         return "#" + components.map { component in String(format: "%02x", Int((component * 255).rounded())) }.joined()

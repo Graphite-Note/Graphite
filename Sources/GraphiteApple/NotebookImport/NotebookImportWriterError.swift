@@ -3,13 +3,15 @@ import CoreGraphics
 import GraphiteCore
 import NotebookImport
 
-/// Why `NotebookImportWriter` wrote no file. Every case leaves the destination as it was and the source unchanged.
+/// Why `NotebookImportWriter` wrote no file. Every case leaves the destination as it was and the source unchanged. The
+/// four cases of a background's PDF do not end an import: the page gets plain paper (`ImportedBackgroundPages`).
 public enum NotebookImportWriterError: Error {
     /// A notebook needs at least one page, and at least one that its plan does not leave out.
     case noPages
     /// Something is already at the destination; an import never replaces a file.
     case destinationExists(URL)
-    /// The page's size is not positive and finite or, for plain paper, outside the sizes PDF allows (3 to 14,400 points).
+    /// The page's size is not positive and finite or, for plain paper, outside the sizes PDF allows (3 to 14,400 points),
+    /// which the planners give no page.
     case unusablePageSize(pageIndex: Int, sizeInPoints: CGSize)
     /// The notebook's file that a page's background names could not be read; `underlyingError` is the reader's.
     case sourceFileUnreadable(ImportedSourceFile, underlyingError: any Error)
@@ -21,8 +23,6 @@ public enum NotebookImportWriterError: Error {
     case backgroundNotDrawn(pageIndex: Int)
     /// A picture's crop is not a finite rectangle of positive width and height.
     case pictureCropUnusable(ImportedSourceFile, cropRectangleInPixels: CGRect, pageIndex: Int)
-    /// Even made smaller, the picture's image takes more than `PDFPicture.maximumImageBytes`; `byteCount` is the smallest tried.
-    case pictureTooLarge(ImportedSourceFile, byteCount: Int, pageIndex: Int)
     /// A picture's frame is not finite with a positive size, or its angle is not finite.
     case pictureGeometryUnusable(ImportedSourceFile, frame: CGRect, rotationRadiansClockwise: Double, pageIndex: Int)
     /// The written PDF did not open again with every page, so it was not put in place.

@@ -66,7 +66,7 @@ final class HTMLTableSyntaxTests: XCTestCase {
 
     func testATableInCodeStaysAsWritten() {
         let fenced = "```html\n<table><tr><td>a</td></tr></table>\n```"
-        XCTAssertEqual(HTMLTableSyntax.markdownTables(in: fenced), fenced)
+        XCTAssertEqual(HTMLTableSyntax.markdownTablesKeepingLineIndices(in: fenced).text, fenced)
         XCTAssertEqual(LivePreviewBlockScanner.blocks(in: fenced as NSString).filter { block in block.kind == .htmlTable }.count, 0)
     }
 
@@ -91,5 +91,14 @@ final class HTMLTableSyntaxTests: XCTestCase {
         XCTAssertEqual(tags.elements.first?.fontScale ?? 0, 1 / 1.2, accuracy: 0.001)
         XCTAssertEqual(tags.wrapperTagRanges.map(text.substring(with:)), ["<div style=\"font-size: 80%\">", "</div>"])
         XCTAssertEqual(tags.unpairedTagRanges.map(text.substring(with:)), ["<span>"])
+    }
+
+    func testTheLinesAroundTablesKeepTheirIndices() {
+        let note = "- [ ] one\n<table>\n<tr><td>a</td></tr>\n</table>\n- [ ] two\n\n<table><tr><td>b</td></tr></table>\n- [ ] three"
+        let (text, lineIndices) = HTMLTableSyntax.markdownTablesKeepingLineIndices(in: note)
+        let noteLines = note.components(separatedBy: "\n"), lines = text.components(separatedBy: "\n")
+        XCTAssertEqual(lineIndices?.count, lines.count)
+        for (line, lineIndex) in zip(lines, lineIndices ?? []) where line.hasPrefix("- ") { XCTAssertEqual(noteLines[lineIndex], line) }
+        XCTAssertNil(HTMLTableSyntax.markdownTablesKeepingLineIndices(in: "- [ ] one\n<b>two</b>").lineIndices)
     }
 }

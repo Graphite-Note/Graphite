@@ -92,6 +92,10 @@
         if (information.type !== undefined) element.setAttribute('type', information.type);
         if (information.placeholder !== undefined) element.setAttribute('placeholder', information.placeholder);
         if (information.href !== undefined) element.setAttribute('href', information.href);
+        // `onclick: listener` and its like listen; they are not in obsidian.d.ts.
+        for (const name of Object.keys(information)) {
+            if (name.startsWith('on') && typeof information[name] === 'function') element.addEventListener(name.slice(2), information[name]);
+        }
         if (information.parent) {
             if (information.prepend) information.parent.insertBefore(element, information.parent.firstChild);
             else information.parent.appendChild(element);
@@ -171,7 +175,7 @@
     const elementPrototype = ElementType.prototype;
     defineMissing(elementPrototype, 'getText', function getText() { return this.textContent || ''; });
     defineMissing(elementPrototype, 'setText', function setText(text) {
-        if (DocumentFragmentType && text instanceof DocumentFragmentType) {
+        if (text instanceof NodeType) {
             this.empty();
             this.appendChild(text);
         } else {
@@ -192,24 +196,24 @@
         }
     });
     defineMissing(elementPrototype, 'hasClass', function hasClass(className) { return this.classList.contains(className); });
+    // True and false are written as words, which `draggable`, `contenteditable` and the ARIA states need.
     defineMissing(elementPrototype, 'setAttr', function setAttr(attributeName, attributeValue) {
-        if (attributeValue === null || attributeValue === undefined || attributeValue === false) this.removeAttribute(attributeName);
-        else this.setAttribute(attributeName, attributeValue === true ? '' : String(attributeValue));
+        if (attributeValue === null || attributeValue === undefined) this.removeAttribute(attributeName);
+        else this.setAttribute(attributeName, String(attributeValue));
     });
     defineMissing(elementPrototype, 'setAttrs', function setAttrs(attributes) {
         for (const attributeName of Object.keys(attributes)) this.setAttr(attributeName, attributes[attributeName]);
     });
     defineMissing(elementPrototype, 'getAttr', function getAttr(attributeName) { return this.getAttribute(attributeName); });
     defineMissing(elementPrototype, 'matchParent', function matchParent(selector, lastParent) {
-        let candidate = this;
-        while (candidate && candidate !== lastParent) {
-            if (candidate.matches && candidate.matches(selector)) return candidate;
-            candidate = candidate.parentElement;
+        for (let candidate = this; candidate; candidate = candidate.parentElement) {
+            if (candidate.matches(selector)) return candidate;
+            if (candidate === lastParent) return null;
         }
         return null;
     });
     defineMissing(elementPrototype, 'getCssPropertyValue', function getCssPropertyValue(propertyName, pseudoElement) {
-        return globalScope.getComputedStyle(this, pseudoElement).getPropertyValue(propertyName);
+        return globalScope.getComputedStyle(this, pseudoElement).getPropertyValue(propertyName).trim();
     });
     defineMissing(elementPrototype, 'isActiveElement', function isActiveElement() { return (this.ownerDocument || globalScope.document).activeElement === this; });
     defineMissing(elementPrototype, 'find', function find(selector) { return this.querySelector(selector); });
@@ -229,11 +233,25 @@
 
     if (HTMLElementType) {
         const htmlElementPrototype = HTMLElementType.prototype;
-        defineMissing(htmlElementPrototype, 'show', function show() { this.style.display = ''; });
-        defineMissing(htmlElementPrototype, 'hide', function hide() { this.style.display = 'none'; });
+        // A display of the element's own, such as `flex`, waits in `data-display` while the element is hidden.
+        defineMissing(htmlElementPrototype, 'show', function show() {
+            if (this.style.display !== 'none') return;
+            this.style.display = this.getAttribute('data-display') || '';
+            this.removeAttribute('data-display');
+        });
+        defineMissing(htmlElementPrototype, 'hide', function hide() {
+            const ownDisplay = this.style.display;
+            if (ownDisplay === 'none') return;
+            if (ownDisplay) this.setAttribute('data-display', ownDisplay);
+            else this.removeAttribute('data-display');
+            this.style.display = 'none';
+        });
         defineMissing(htmlElementPrototype, 'toggle', function toggle(isShown) { if (isShown) this.show(); else this.hide(); });
         defineMissing(htmlElementPrototype, 'toggleVisibility', function toggleVisibility(isVisible) { this.style.visibility = isVisible ? '' : 'hidden'; });
-        defineMissing(htmlElementPrototype, 'isShown', function isShown() { return this.style.display !== 'none' && this.isConnected; });
+        // An element in a hidden one is not shown either, which `checkVisibility` knows (jsdom has none).
+        defineMissing(htmlElementPrototype, 'isShown', function isShown() {
+            return this.isConnected && (this.checkVisibility ? this.checkVisibility() : this.style.display !== 'none');
+        });
         defineMissing(htmlElementPrototype, 'setCssStyles', function setCssStyles(styles) { setStyles(this, styles); });
         defineMissing(htmlElementPrototype, 'setCssProps', function setCssProps(properties) { setCustomProperties(this, properties); });
         defineGetter(htmlElementPrototype, 'innerWidth', function innerWidth() {
@@ -248,11 +266,19 @@
             this.addEventListener('click', listener, options);
             this.addEventListener('auxclick', listener, options);
         });
+        defineMissing(htmlElementPrototype, 'addEventListeners', function addEventListeners(listeners) {
+            for (const eventType of Object.keys(listeners)) {
+                if (typeof listeners[eventType] === 'function') this.addEventListener(eventType, listeners[eventType]);
+            }
+        });
+        // Only an insertion of the element itself, or of what holds it, counts: a listener that draws would hear its own
+        // drawing otherwise, and never end.
         defineMissing(htmlElementPrototype, 'onNodeInserted', function onNodeInserted(listener, isOnce) {
             const element = this;
             let isListening = true;
-            const observer = new globalScope.MutationObserver(() => {
+            const observer = new globalScope.MutationObserver((changes) => {
                 if (!isListening || !element.isConnected) return;
+                if (!changes.some((change) => Array.from(change.addedNodes).some((addedNode) => addedNode.contains(element)))) return;
                 listener();
                 if (isOnce) stopObserving();
             });
@@ -352,18 +378,24 @@
         const request = options.req || new globalScope.XMLHttpRequest();
         request.open(options.method || 'GET', options.url, true);
         if (options.withCredentials) request.withCredentials = true;
-        for (const headerName of Object.keys(options.headers || {})) request.setRequestHeader(headerName, options.headers[headerName]);
+        const headerNames = Object.keys(options.headers || {});
+        for (const headerName of headerNames) request.setRequestHeader(headerName, options.headers[headerName]);
         request.onload = () => {
             if (request.status >= 200 && request.status < 300) { if (options.success) options.success(request.response, request); }
             else if (options.error) options.error(request.statusText, request);
         };
         request.onerror = (error) => { if (options.error) options.error(error, request); };
         const body = options.data;
-        request.send(body === undefined ? null : (typeof body === 'object' && !(body instanceof ArrayBuffer) ? JSON.stringify(body) : body));
+        const isJson = Boolean(body) && typeof body === 'object' && !(body instanceof ArrayBuffer);
+        // Servers read a body as JSON only when it is named so.
+        if (isJson && !headerNames.some((name) => name.toLowerCase() === 'content-type')) {
+            request.setRequestHeader('Content-Type', 'application/json; charset=utf-8');
+        }
+        request.send(isJson ? JSON.stringify(body) : (body === undefined ? null : body));
     });
     defineMissing(globalScope, 'ajaxPromise', function ajaxPromise(options) {
         return new Promise((resolve, reject) => {
-            globalScope.ajax(Object.assign({}, options, { success: resolve, error: reject }));
+            globalScope.ajax(Object.assign({}, options, { success: resolve, error: (failure, request) => reject(request) }));
         });
     });
     if (!('activeWindow' in globalScope)) globalScope.activeWindow = globalScope;

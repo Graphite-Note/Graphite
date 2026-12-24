@@ -6,8 +6,8 @@
  *              of a PDF share, and Split Right carrying the focused file to the new side.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 16/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -101,19 +101,32 @@ extension WorkspaceModel {
         return sessions
     }
 
+    /// The PDFs of the window with changes their files do not have, each session once: those of its tabs, and those
+    /// embedded in notes.
+    var pdfSessionsWithUnsavedChanges: [PDFSession] {
+        let tabSessions = openPDFSessions
+        return tabSessions.filter(\.hasUnsavedChanges) + embeddedPDFSessions.sessionsWithUnsavedChanges().filter { session in
+            !tabSessions.contains { tabSession in tabSession === session }
+        }
+    }
+
     /// The tabs whose document holds `session`.
     func documents(holding session: PDFSession) -> [TabDocument] {
         tabDocuments.values.filter { document in document.pdfSession === session }
     }
 
     /// A tab moved to the side that already shows its file takes the place of that side's tab of it, so a file still
-    /// shows once on each side. Both show one open document (one text, one PDF session), so nothing unsaved goes.
+    /// shows once on each side. Both show one open document (one text, one PDF session), so nothing unsaved goes. Where one of
+    /// the two was pinned, the one left is.
     func closeOtherTabsOfItsSide(showingTheFileOf tabID: UUID) {
         guard let path = layout.tab(withID: tabID)?.path, let groupID = layout.group(containing: tabID)?.id else { return }
         let duplicateTabIDs = layout.tabIDs(showing: path).filter { otherTabID in
             otherTabID != tabID && layout.group(containing: otherTabID)?.id == groupID
         }
         guard !duplicateTabIDs.isEmpty else { return }
+        if duplicateTabIDs.contains(where: { duplicateTabID in layout.tab(withID: duplicateTabID)?.isPinned == true }) {
+            layout.setPinned(true, tabID: tabID)
+        }
         for duplicateTabID in duplicateTabIDs { layout.closeTab(duplicateTabID) }
         removeTabDocuments(duplicateTabIDs)
         layout.focus(tabID: tabID)

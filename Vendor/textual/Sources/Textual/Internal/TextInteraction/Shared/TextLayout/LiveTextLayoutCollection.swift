@@ -81,8 +81,9 @@
 
     private func makeLines() -> [any TextLine] {
       guard contents.attributedStrings.count > 1 else {
-        return base.map {
-          LiveTextLine(base: $0)
+        let lineRanges = contents.lineFragments.map { lineFragment in Range(lineFragment.characterRange) }
+        return base.enumerated().map { index, line in
+          LiveTextLine(base: line, characterRange: (index < lineRanges.count ? lineRanges[index] : nil) ?? 0..<0)
         }
       }
 
@@ -94,7 +95,11 @@
           return nil
         }
 
-        return LiveTextLine(base: line, offset: offset)
+        return LiveTextLine(
+          base: line,
+          offset: offset,
+          characterRange: (Range(lineFragment.characterRange) ?? 0..<0).offset(by: offset)
+        )
       }
     }
   }
@@ -112,10 +117,14 @@
 
     let base: Text.Layout.Line
     let offset: Int
+    /// Graphite patch 53: the characters of the line, for a line without a run. The empty line after a last line break
+    /// is of the same text as the line before it, and took the place of that line's first character.
+    private let characterRange: Range<Int>
 
-    init(base: Text.Layout.Line, offset: Int = 0) {
+    init(base: Text.Layout.Line, offset: Int = 0, characterRange: Range<Int>) {
       self.base = base
       self.offset = offset
+      self.characterRange = characterRange
     }
 
     private func makeRuns() -> [any TextRun] {
@@ -126,14 +135,18 @@
             typographicBounds: base.typographicBounds.rect,
             slice: .init(
               typographicBounds: base.typographicBounds.rect,
-              characterRange: offset..<(offset + 1)
+              characterRange: characterRange
             )
           )
         ]
       } else {
-        return base.map { run in
+        let runs = base.map { run in
           LiveTextRun(base: run, offset: offset)
         }
+        // Graphite patch 53: a selection goes from one place to a later one, so runs and their slices follow the text.
+        // SwiftUI gives them from left to right, and in Arabic or Hebrew nothing was selected or copied.
+        guard runs.contains(where: { run in run.layoutDirection == .rightToLeft }) else { return runs }
+        return runs.sorted { leftRun, rightRun in leftRun.startCharacterIndex < rightRun.startCharacterIndex }
       }
     }
   }
@@ -165,13 +178,17 @@
       self.offset = offset
     }
 
+    /// Graphite patch 53: the first of its characters in the text.
+    var startCharacterIndex: Int { slices.first?.characterRange.lowerBound ?? offset }
+
     private func makeRunSlices() -> [any TextRunSlice] {
-      zip(base, base.characterRanges).map { slice, characterRange in
+      let slices = zip(base, base.characterRanges).map { slice, characterRange in
         LiveTextRunSlice(
           base: slice,
           characterRange: characterRange.offset(by: offset)
         )
       }
+      return layoutDirection == .rightToLeft ? slices.reversed() : slices
     }
   }
 

@@ -540,13 +540,8 @@ struct PlacePickerMapView {
                 hasPlacedCamera = true
             } else if !parent.framedPlaces.isEmpty {
                 hasPlacedCamera = true
-                // A rectangle of no size would zoom in as far as MapKit goes; one place shows its surroundings.
-                let smallest = MKMapPointsPerMeterAtLatitude(parent.framedPlaces[0].latitude) * PlacePickerMapView.startingSpan * 5
-                var framed = parent.framedPlaces.reduce(MKMapRect.null) { rectangle, place in
-                    rectangle.union(MKMapRect(origin: MKMapPoint(CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)),
-                                              size: MKMapSize(width: 0, height: 0)))
-                }
-                framed = framed.insetBy(dx: -max(0, smallest - framed.width) / 2, dy: -max(0, smallest - framed.height) / 2)
+                let coordinates = parent.framedPlaces.map { place in CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude) }
+                let framed = MKMapRect(framing: coordinates, smallestSpan: PlacePickerMapView.startingSpan * 5)
                 mapView.setVisibleMapRect(framed, edgePadding: PlatformEdgeInsets(top: 40, left: 40, bottom: 40, right: 40), animated: false)
             }
         }

@@ -1,7 +1,3 @@
----
-tags:
-  - guide/ideas
----
 # Ideas for cooking and eating out
 
 > A recipe book and a restaurant guide that your family and friends write with you.

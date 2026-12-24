@@ -25,6 +25,27 @@ final class CoreSemanticsParseTests: XCTestCase {
         XCTAssertEqual(try linkTexts(in: withFrontmatter), ["[m](M.md)"])
     }
 
+    /// Code by its indentation holds no tags and links, in a list and a callout as outside them; a paragraph that goes on in an
+    /// item is text. The plugin runtime's own reading has the same cases in `metadata-cache.test.js`.
+    func testCodeMarkedByFourSpacesHoldsNoTagsAndLinks() throws {
+        let sources = ["Text #kept\n\n    #include [[NotALink]]\n\n\t- x #nottag",
+                       "- step\n\n      #nottag [[NotALink]]\n\n  more #kept",
+                       "1. step\n\n        #nottag\n\n    more #kept",
+                       "- a\n\t- b #kept\n\n\t\t\t#nottag",
+                       "-     #nottag\n- b #kept",
+                       "> [!note] Title\n> - a\n>\n>       #nottag\n>\n>     more #kept",
+                       "Text[^1]\n\n[^1]: note\n\n    more #kept\n\n        #nottag",
+                       "- a\ngoes on\n\n    more #kept\n\n      #nottag",
+                       "- a\n\n\tmore #kept",
+                       "- a\n    - b\n        - c\n\n            more #kept",
+                       "Text\n    goes on #kept"]
+        for source in sources {
+            let semantics = try MarkdownSemantics.parse(source)
+            XCTAssertEqual(semantics.tags, ["kept"], source.debugDescription)
+            XCTAssertEqual(semantics.links.map(\.target), [], source.debugDescription)
+        }
+    }
+
     func testOldMacLineEndingsAreLineBreaks() throws {
         XCTAssertEqual(try linkTexts(in: "[a](x.md)\r\r[b](y.md) and `[[C]]`"), ["[a](x.md)", "[b](y.md)"])
     }
@@ -267,6 +288,24 @@ extension CoreSemanticsParseTests {
                               ("- [r]: R.md\n  | [r][] |\n  | --- |\n  | ![r] |", ["[r]: R.md", "[r][]", "![r]"])] {
             XCTAssertEqual(try NoteLinkScanner.links(in: note).map { link in (note as NSString).substring(with: link.range) }, links, note)
         }
+    }
+
+    /// A rename leaves a link without a place as it is, so this one broke when its title stood on a line written less far in.
+    func testALinkWhoseTitleIsOnTheNextLineHasItsPlace() throws {
+        for lineBreak in ["\n", "\r\n"] {
+            for (note, link) in [("- see [t](T.md\n\"title\") now", "[t](T.md\n\"title\")"), ("> see [t](T.md\n 'title'\n) now", "[t](T.md\n 'title'\n)")] {
+                let text = note.replacingOccurrences(of: "\n", with: lineBreak)
+                XCTAssertEqual(try linkTexts(in: text), [link.replacingOccurrences(of: "\n", with: lineBreak)], text)
+            }
+        }
+    }
+
+    /// In a quote the next line starts with `>`. Such a link had no place, and a rename refused to change any link of its note.
+    func testALinkInAQuoteWhoseAddressIsOnTheNextLineHasItsPlace() throws {
+        XCTAssertEqual(try linkTexts(in: "> see [t](\n> T.md) now"), ["[t](\n> T.md)"])
+        XCTAssertEqual(try linkTexts(in: "> - see [t](\n>   T.md\n>   \"title\") now"), ["[t](\n>   T.md\n>   \"title\")"])
+        XCTAssertEqual(try linkTexts(in: "see [t](\n> T.md) now"), [], "The second line starts a quote.")
+        XCTAssertEqual(LinkRewriter.replacingPath(inLinkText: "[t](\n> T.md 'title')", isWiki: false, newPathPart: "New.md"), "[t](\n> New.md 'title')")
     }
 
     func testEveryLinkAroundTablesInVariedNotesHasItsPlace() throws {

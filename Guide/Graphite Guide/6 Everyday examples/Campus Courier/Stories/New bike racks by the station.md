@@ -1,5 +1,4 @@
 ---
-icon: 📝
 section: "[[News]]"
 writer: Karim
 words: 300

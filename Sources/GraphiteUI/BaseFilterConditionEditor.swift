@@ -60,13 +60,13 @@ struct BaseFilterConditionEditor: View {
     var body: some View {
         Form {
             if let condition {
-                let choice = choices.first { choice in choice.property == condition.property }
+                let choice = choices.choice(of: condition.property)
                 let kind = choice?.kind ?? .text
                 Section("Property") {
                     NavigationLink {
                         BasePropertyPicker(title: "Filter By", choices: choices, recent: recentProperties, selected: condition.property) { property in
                             noteChosen(property)
-                            let kind = choices.first { choice in choice.property == property }?.kind ?? .text
+                            let kind = choices.choice(of: property)?.kind ?? .text
                             self.condition = .starting(on: property, kind: kind)
                             typedValue = ""
                         }
@@ -77,7 +77,7 @@ struct BaseFilterConditionEditor: View {
                     }
                 }
                 Section("Condition") {
-                    ForEach(BaseFilterOperator.operators(for: kind, isNoteProperty: isNoteProperty(condition.property)), id: \.self) { filterOperator in
+                    ForEach(condition.offeredOperators(kind: kind), id: \.self) { filterOperator in
                         operatorRow(filterOperator, kind: kind, isChosen: filterOperator == condition.filterOperator)
                     }
                 }
@@ -99,11 +99,6 @@ struct BaseFilterConditionEditor: View {
             group = edited
         }
         dismiss()
-    }
-
-    private func isNoteProperty(_ property: BasePropertyIdentifier) -> Bool {
-        if case .note = property { return true }
-        return false
     }
 
     private func operatorRow(_ filterOperator: BaseFilterOperator, kind: BaseFilterValueKind, isChosen: Bool) -> some View {
@@ -184,23 +179,21 @@ struct BaseFilterConditionEditor: View {
     }
 
     private var dateBinding: Binding<Date> {
-        Binding(get: {
-            if case .date(let day)? = condition?.value, let date = BaseFilterDay.date(from: day) { return date }
-            return today
-        }, set: { date in condition?.value = .date(BaseFilterDay.text(for: date)) })
+        Binding(get: { condition?.comparedDay ?? today }, set: { date in condition?.value = .date(BaseFilterDay.text(for: date)) })
     }
 
-    /// Takes the typed text as the value: a number for a number property, the text otherwise.
+    /// Takes the typed text as the value: a number for a number property, the text otherwise. A date takes the day the
+    /// calendar shows, which a tap on it does not choose while it is chosen already.
     private func commitTypedValue() {
         guard let condition, condition.filterOperator.needsValue else { return }
-        let kind = choices.first { choice in choice.property == condition.property }?.kind ?? .text
-        guard let value = condition.value(typed: typedValue, kind: kind) else { return }
+        let kind = choices.choice(of: condition.property)?.kind ?? .text
+        guard let value = condition.value(leavingPageWithTyped: typedValue, kind: kind, shownDay: today) else { return }
         if value != condition.value { self.condition?.value = value }
     }
 
     private func loadValueChoices() async {
         guard let condition else { return }
-        let kind = choices.first { choice in choice.property == condition.property }?.kind ?? .text
+        let kind = choices.choice(of: condition.property)?.kind ?? .text
         switch (kind, condition.property) {
         case (.folder, _): listedFolders = await vaultChoices.folders()
         case (.tag, _): listedValues = await vaultChoices.tags()

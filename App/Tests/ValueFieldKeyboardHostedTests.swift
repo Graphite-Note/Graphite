@@ -6,8 +6,8 @@
  *              autocorrection of what is typed (HUNT-517), and a minus key for numbers (HUNT-519), in a hosted window.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -20,7 +20,8 @@ import GraphiteCore
 final class ValueFieldKeyboardHostedTests: SettingsHostedTestCase {
     func testANameTypedInALibraryTileIsNotCorrected() async throws {
         let draft = FileTreeNameDraft(subject: .existingItem(try VaultPath("Lectures/VLSI.md"), isFolder: false), namesInFolder: [])
-        let field = try await shownField(of: LibraryTileNameField(renaming: LibraryTileRenaming(draft: draft) { _ in }))
+        let renaming = LibraryTileRenaming(draft: draft, typedNameDidChange: { _ in }, finish: { _ in })
+        let field = try await shownField(of: LibraryTileNameField(renaming: renaming))
         XCTAssertEqual(field.autocorrectionType, .no)
         XCTAssertEqual(field.autocapitalizationType, UITextAutocapitalizationType.none)
     }

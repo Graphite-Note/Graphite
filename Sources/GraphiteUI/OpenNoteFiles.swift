@@ -5,7 +5,7 @@
  * Description: The notes open in the windows of the process, by file, so one note in several windows is one text.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 22/12/2026
  */
 
@@ -63,11 +63,12 @@ final class OpenNoteFiles {
 }
 
 extension WorkspaceModel {
-    /// Saves the notes of the vault that other windows hold with text not in their files yet. A move that rewrites a link
-    /// in such a file would leave its window with a question about two versions, and a link just typed there would be missed.
-    /// - Returns: The notes that were saved.
+    /// Saves the notes and canvases of the vault that other windows hold with changes not in their files yet. A move that
+    /// rewrites a link in such a file would leave its window with a question about two versions, and a link just typed there
+    /// would be missed. A base has nothing to save here: each change of it is written as it is made.
+    /// - Returns: The notes and canvases that were saved.
     @discardableResult
-    func saveNotesOfOtherWindows() async -> [VaultPath] {
+    func saveDocumentsOfOtherWindows() async -> [VaultPath] {
         guard let root = folderAccess?.root else { return [] }
         var savedPaths: [VaultPath] = []
         for note in processServices.openNotes.sessions(inFolder: root) {
@@ -78,6 +79,24 @@ extension WorkspaceModel {
                 if let path = vaultPath(for: try note.path.url(in: note.vaultRoot)) { savedPaths.append(path) }
             } catch { continue } // The note itself says why and keeps its text, and the move goes on without it.
         }
+        for window in processServices.openWindows.all where window !== openWindow {
+            savedPaths += await window.saveCanvases(root).compactMap { location in vaultPath(for: location) }
+        }
         return savedPaths
+    }
+
+    /// Saves the canvases of this window inside `folder`, a card's text being typed included.
+    func saveCanvasesWithUnsavedEdits(inside folder: URL) async -> [URL] {
+        guard let root = folderAccess?.root else { return [] }
+        let folderPath = OpenNoteFiles.key(for: folder) + "/"
+        var savedLocations: [URL] = []
+        for canvas in tabDocuments.values.compactMap(\.canvasSession) where canvas.hasUnsavedChanges {
+            guard let location = try? canvas.path.url(in: root), OpenNoteFiles.key(for: location).hasPrefix(folderPath) else { continue } // Outside it.
+            do {
+                try await canvas.save()
+                savedLocations.append(location)
+            } catch { continue } // As for a note: the canvas says why and keeps its edits.
+        }
+        return savedLocations
     }
 }

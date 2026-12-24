@@ -45,6 +45,26 @@ extension Math {
       return finalized
     }
 
+    /// Graphite patch 28: how many pairs stand inside one another, this one included, counted up to `limit`.
+    func pairDepth(upTo limit: Int) -> Int {
+      Self.pairDepth(of: innerList, upTo: limit - 1) + 1
+    }
+
+    private static func pairDepth(of list: AtomList?, upTo limit: Int) -> Int {
+      guard limit > 0, let list else { return 0 }
+      return list.atoms.reduce(0) { deepest, atom in
+        let depth =
+          switch atom {
+          case let inner as Inner: inner.pairDepth(upTo: limit)
+          case let color as Color: pairDepth(of: color.innerList, upTo: limit)
+          case let color as TextColor: pairDepth(of: color.innerList, upTo: limit)
+          case let box as ColorBox: pairDepth(of: box.innerList, upTo: limit)
+          default: 0
+          }
+        return max(deepest, depth)
+      }
+    }
+
     init(_ inner: Inner) {
       self.innerList = inner.innerList.map { AtomList($0) }
       self.leftBoundary = inner.leftBoundary.map { $0.copy() }

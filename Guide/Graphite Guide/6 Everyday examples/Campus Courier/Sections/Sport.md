@@ -1,5 +1,4 @@
 ---
-icon: 🏅
 editor: Maya
 pages: 3
 tags:

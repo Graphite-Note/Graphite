@@ -185,3 +185,44 @@ Regression tests: `AppProjectTextualPatchTests.testGeneralFractionsOperatorsAndC
 `Sources/SwiftUIMath/Math+Links.swift` (new), `Math.swift`, `Internal/Syntax/Parser+GraphiteCommands.swift`, `Syntax/Atoms/DecoratedList.swift` (`link`), `Internal/Display/DisplayList.swift` (`linkAddress`), `Typesetter+DecoratedList.swift`, `DisplayNode+Outlines.swift` (`links`, `Part.isLink`): `\href{address}{text}` draws its text in the tint, the color of links, unless the formula gives it a color of its own. `Math.links(for:fitting:font:style:)` says where each link is drawn, in the same layout as `typographicBounds`, for the host to follow a click; the address is given as written, and the host checks it. Upstream did not know the command.
 
 Regression tests: `AppProjectTextualPatchTests.testAnHrefIsALinkOverThePartOfTheFormulaItIs`, `testOnlyWebPagesAndFilesAreLinksOfAFormula`.
+
+## 27. Formulas of lecture notes that were refused, drawn wrongly or drawn past their column
+
+`Internal/Syntax/Parser.swift`, `Parser+GraphiteCommands.swift`, `AtomFactory.swift`, `AtomList.swift`, `Atoms/Accent.swift`, `Atoms/Style.swift`, `Internal/Display/Typesetter.swift`. What MathJax 3.2.2 takes and upstream (or an earlier patch) refused or drew as something else:
+
+- `*` ends a command's name (`2\pi*r`), except after `\operatorname` and `\hspace`. `\cfrac[` at the end of a formula read past its last character and stopped the app. A `}` before the `]` of `\sqrt[…]` is an error, where debug builds stopped on an assert.
+- Primes (`'`, `’`) and typed scripts (`x²`, `α₁`) are scripts, and join the `^` or `_` after them (`f'^2`). They were ordinary characters on the line. A prime takes the glyph the font has for scripts (`setGlyphsOfPrimesAndSlashes`), each with its own attribute range, or Core Text draws two primes as one replaced glyph.
+- `~` is a space. A style (`\scriptstyle`) ends with the braces it stands in (`endStyle(of:in:)`, `Style.level` is nil for the style the list began in).
+- A colored part is finalized with what stands beside it (`AtomList.finalized(after:endsFormula:)`), so `\textcolor{red}{=}` has the spaces of a relation. Debug builds also stopped on an assert at some of these.
+- `split` and `aligned` with one column, `eqnarray` with fewer than three, `subarray` (as `\substack`, whose rows are centered), the position `[t]`, `[c]`, `[b]` of an array or an aligned block, the alignment of `matrix*` and its kin, `*{3}{c}`, `>{…}` and `<{…}` in a preamble (the last two are read and not applied; at most 100 columns), `\sqrt [3]{x}`.
+- `\not` over a symbol without a negated form draws a slash over it; the symbol keeps its font (`\not\mathcal{D}`). `\cancelto` draws its line and its value, without an arrow head.
+- `\operatorname` is an operator with an operator's spaces; it was rewritten to `\mathrm` before it came here.
+- `\boldsymbol` and `\pmb` are read as `\bm` is. They were rewritten to `\bm`, which a copy from the reading view then held and MathJax does not know.
+- `\varsigma` is ς (it was ρ), about 90 more symbols and names stand in `AtomFactory`, `√`, `⟨`, `‖`, `⌊` and their like are read as their commands.
+- Only `\wide…` accents stretch. An accent keeps its scripts when it stands under another one.
+
+Formulas broken into lines: accents are drawn by `makeAccent` there too (their scripts were lost, and an accented letter in `\text` drew its source), every part is measured before it joins a line (a guess let lines with many scripts run past the column), a letter is not cut from its script, and a line no longer loses the spaces of its operators or begins with one.
+
+Where the lines stand: a line is moved clear of everything above it when it has ended (`moveEndedLineClearOfPreviousLines`, in place of `adjustPositionToAvoidOverlap`, which moved nested lists twice and knew only some displays), and the next baseline is the line's descent, 0.2 em and 0.75 em below it, where the line's whole ascent was counted as well. Large operators, `\underline` and `\overline` go to the next line when they do not fit, and scripts count in the width of what carries them. A `\left … \right` pair that fits a line of its own is not broken, and one that does not leaves an em and a half for its delimiters and has its lines around the axis, as an array has (they hung below it in delimiters twice too tall). A line that holds only a space is empty (`currentLineHoldsAnything`): a narrow `cases` had an empty line above its rows.
+
+Still refused: `\lmoustache`, `\rmoustache`. Latin Modern Math has no glyph for either, and the font's tables no pieces to build one of.
+
+Regression tests: `FormulasDrawnAsMathJaxTests`, `LaTeXCompatibilityTests.testOperatorNamesAreLeftForTheTypesetter`, `testCommandsKnownUnderAnotherNameAreRenamed`.
+
+## 28. Products and brackets in a narrow column, and more commands of MathJax
+
+`Internal/Display/Typesetter+ProductLineBreaks.swift` (new), `Typesetter.swift` (`createDisplayAtoms`, `makeLeftRight`), `Internal/Syntax/Atoms/Inner.swift` (`pairDepth(upTo:)`), for a formula wider than its column; one that fits is laid out as before:
+
+- A line ends before a product when the product fits the next line and not this one (`beginLineForProduct`): `a_3 x^3` was cut between its letters, though the line could end at the plus before it. Letters after a written multiplication sign may still stand on the next line.
+- A `\left … \right` pair leaves room in its column for its own scripts, and is typeset a second time with the real width of its delimiters when it ran past the column: around three lines they are wider than the em and a half of patch 27. A pair more than three deep is typeset once, or the work would double at each level. A single term that is wider than the column with its brackets still runs past it. A pair that would be wider in lines than whole is drawn whole.
+
+`Internal/Syntax/Parser.swift`, `Parser+GraphiteCommands.swift`, `Atoms/DecoratedList.swift`, `Typesetter+DecoratedList.swift`:
+
+- `\underrightarrow`, `\underleftarrow`, `\underleftrightarrow` (`arrowBelow`), which also make `\varinjlim` and `\varprojlim` (GraphiteCore's `LaTeXCommandRewriting`).
+- `\llap`, `\rlap` (`overlap`): the list takes no width.
+- `\raise 2pt x`, `\lower{2pt}{x}` (`raised`), and `\TeX` and `\LaTeX` set with them, by MathJax's lengths.
+- `\rule[raise]{width}{height}` (`rule`): a filled rectangle in the color of the text; without a width or a height it is room alone. A negative size is an error.
+- A length longer than TeX's longest, 16383 pt, is an error, in every command that has one (`lengthInMu`): a number of hundreds of digits is infinite, and SwiftUI stops an app that lays out a view of that size.
+- `\pod{n}` is `\pmod{n}` without the word. `\smallint` is the integral sign in the size it has in running text, its limits at its side.
+
+Regression tests: `FormulasDrawnAsMathJaxTests` (`testAProductIsNotCutWhereTheLineCanEndBeforeIt`, `testABracketRaisedToAPowerStaysInItsColumn`, `testAPairThatIsWiderInLinesIsDrawnWhole`, `testHugeLengthsNeitherStopTheAppNorFillTheMemory`, and those under "Commands of MathJax").

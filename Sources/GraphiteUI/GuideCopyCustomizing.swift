@@ -5,8 +5,8 @@
  * Description: The words of the Guide's Making It Yours section, and which words belong to which topic.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -50,7 +50,7 @@ enum GuideCustomizingCopy {
             steps: [
                 GuideStep(openSettings + " Choose **Core Plugins**, called **Features** on iPhone."),
                 GuideStep("Turn a feature on or off with its switch: Backlinks, Outline, Tags View, Word Count, Colors, Pencil Drawings, Audio " +
-                          "Recorder, Read Aloud, Bases, Templates, Daily Notes, Graph View, Map View, Canvas and more."),
+                          "Recorder, Bases, Templates, Daily Notes, Graph View, Map View, Canvas and more."),
                 GuideStep("Features that have options get their own page under **Core Plugins** (**Features** on iPhone) in Settings.")
             ],
             tips: ["Turning a feature off hides it in Graphite. It never changes your notes."])
@@ -92,7 +92,8 @@ enum GuideCustomizingCopy {
             GuideStep(forPlatform(touch: "**Undo** and **Redo** are at the top of a note on iPad, and above the keyboard on iPhone. " +
                                          "Touch and hold **Undo** for **Move Through Changes…**.",
                                   mac: "Edit › **Undo** and **Redo** (⌘Z and ⇧⌘Z) undo recent changes.")),
-            GuideStep("Graphite also keeps snapshots of your notes on this device. Open them with **More** › **File Recovery…**."),
+            GuideStep("Graphite also keeps snapshots of your notes on this device. Open them with " +
+                      forPlatform(touch: "**More** › **File** › **File Recovery…**.", mac: "File › **File Recovery…**.")),
             GuideStep("Pick a time to see that version, then **Restore This Version**."),
             GuideStep("Settings › File Recovery sets how often snapshots are taken and how long they are kept; **View Snapshots** lists them all.")
         ])
@@ -110,7 +111,8 @@ enum GuideCustomizingCopy {
                           "forward."),
                 GuideStep("Writing: ⌘B bold, ⌘I italic, ⇧⌘H highlight, ⇧⌘X strikethrough, ⌃⌘C code, ⌘/ comment, ⌘K link, ⌘L tick a task, ⌃⌘1 to " +
                           "⌃⌘6 headings, ⌥⌘↑ and ⌥⌘↓ move a line."),
-                GuideStep("Text size, with **Quick Font Size Adjustment** on: ⌘+ bigger, ⌘- smaller, ⌘0 back to normal."),
+                GuideStep(forPlatform(touch: "Text size, with **Quick Font Size Adjustment** on: ", mac: "Text size: ") +
+                          "⌘+ bigger, ⌘- smaller, ⌘0 back to normal."),
                 GuideStep(forPlatform(touch: "Settings: ⌘,.", mac: "Settings: ⌘,. This Guide: ⌘?.")),
                 GuideStep(forPlatform(
                     touch: "On iPad, **Settings › Keyboard Shortcuts** lists every command. Find one by name or by shortcut, tap **Record Shortcut** and " +
@@ -169,7 +171,6 @@ extension GuideTopic {
         case .annotatingPDFs: GuidePencilCopy.annotatingPDFs
         case .notebooks: GuidePencilCopy.notebooks
         case .recording: GuidePencilCopy.recording
-        case .readAloud: GuidePencilCopy.readAloud
         case .appearance: GuideCustomizingCopy.appearance
         case .corePlugins: GuideCustomizingCopy.corePlugins
         case .communityPlugins: GuideCustomizingCopy.communityPlugins

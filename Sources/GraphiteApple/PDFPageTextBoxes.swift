@@ -5,8 +5,8 @@
  * Description: Adding, replacing and removing the text boxes on a PDF page.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 16/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
@@ -34,6 +34,10 @@ extension PDFPageManager {
         })
     }
 
+    static func nameTextBox(_ reference: PDFAnnotationReference, _ name: String, in document: PDFDocument) throws {
+        try textBoxAnnotation(reference, in: document).1.setPersistentName(name)
+    }
+
     static func removeTextBox(_ reference: PDFAnnotationReference, from document: PDFDocument) throws {
         let (page, annotation) = try textBoxAnnotation(reference, in: document)
         removeTextBox(annotation, from: page)
@@ -56,8 +60,7 @@ extension PDFPageManager {
         guard reference.pageIndex >= 0, reference.pageIndex < document.pageCount, let page = document.page(at: reference.pageIndex) else {
             throw PDFTextBoxError.pageMissing
         }
-        let annotations = page.annotations
-        guard let annotation = annotations.first(where: reference.matches) ?? annotations.first(where: reference.matchesAfterNameWasLost),
+        guard let annotation = referencedAnnotation(reference, on: page),
               annotation.type == PDFTextBox.annotationTypeName else { throw PDFTextBoxError.boxMissing }
         return (page, annotation)
     }

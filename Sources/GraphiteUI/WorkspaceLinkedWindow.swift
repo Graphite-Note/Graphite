@@ -6,8 +6,8 @@
  *              a new window for a vault inside the one that is open.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -101,7 +101,7 @@ extension WorkspaceModel {
         if url.isFileURL { return url }
         switch VaultURI(url: url)?.action {
         case .open(_, let path?), .new(_, _, let path?, _, _, _, _): return URL(fileURLWithPath: path)
-        case .open, .new, .search, .daily, .dailyText, .read, .guide, .plugin, nil: return nil
+        case .open, .new, .search, .daily, .dailyText, .guide, .plugin, nil: return nil
         }
     }
 
@@ -113,18 +113,19 @@ extension WorkspaceModel {
         switch link.action {
         case .open(_, let fileSystemPath?), .new(_, _, let fileSystemPath?, _, _, _, _):
             return vaultPath(for: URL(fileURLWithPath: fileSystemPath)) != nil
-        case .guide:
-            return hasGuideVaultOpen
-        case .open, .new, .search, .daily, .dailyText, .read, .plugin:
+        case .guide(_, _, let device):
+            return hasGuideVaultOpen(of: device ?? .current)
+        case .open, .new, .search, .daily, .dailyText, .plugin:
             return link.vault.map { vaultName in isCurrentVault(named: vaultName) } ?? false
         }
     }
 
-    /// Whether the reader's copy of the Graphite Guide vault is the vault open here.
-    private var hasGuideVaultOpen: Bool {
+    /// Whether the reader's copy of the Graphite Guide vault of `device` is the vault open here.
+    private func hasGuideVaultOpen(of device: GuideDevice) -> Bool {
         guard let root = folderAccess?.root,
-              let documentsFolder = try? VaultLocator.applicationDocumentsFolder(), // without the folder there is no copy to have open
-              let copyName = GuideVaultCopy(documentsFolder: documentsFolder, defaults: deviceDefaults).existingCopyName() else { return false }
+              let documentsFolder = try? VaultLocator.applicationDocumentsFolder() else { return false } // without the folder there is no copy to have open
+        let copy = GuideVaultCopy(of: device, on: .current, documentsFolder: documentsFolder, defaults: deviceDefaults)
+        guard let copyName = copy.existingCopyName() else { return false }
         return Self.comparablePath(of: root) == Self.comparablePath(of: documentsFolder.appendingPathComponent(copyName, isDirectory: true))
     }
 }

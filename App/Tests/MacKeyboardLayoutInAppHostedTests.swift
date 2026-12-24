@@ -6,8 +6,8 @@
  *              editor and recording, with key events as that layout sends them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -37,6 +37,7 @@ final class MacKeyboardLayoutInAppHostedTests: XCTestCase {
 
         // The menu bar, as macOS fitted it to the layout once the app launched.
         try await waitUntil("the menu bar is built", timeoutSeconds: 30) { NSApp.mainMenu?.item(withTitle: "Go") != nil }
+        try MacMenuBarItems.fill(XCTUnwrap(NSApp.mainMenu))
         let menuBar = MenuBarKeyEquivalents.combinationsByTitle(in: NSApp.mainMenu)
         for title in ["Back", "Forward", "Show All Tabs", "Increase Font Size", "Decrease Font Size", "Settings…", "New Note", "Bold"] {
             try note("menu bar \(title): \(menuBar[title]?.symbols ?? "none")")

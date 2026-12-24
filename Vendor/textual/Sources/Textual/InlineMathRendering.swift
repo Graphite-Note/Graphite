@@ -12,10 +12,14 @@ public enum InlineMathRendering {
     public let descent: CGFloat
   }
 
-  /// The formula's size, or nil when the LaTeX cannot be typeset.
+  /// The largest formula drawn as a picture, in square points: 64 MB of it at two pixels a point.
+  private static let maximumPictureArea: CGFloat = 4_000_000
+
+  /// The formula's size, or nil when the LaTeX cannot be typeset, or is too large for a picture, as with a `\rule` or a
+  /// `\hspace` of hundreds of em.
   public static func metrics(for latex: String, fontSize: CGFloat) -> Metrics? {
     let bounds = Math.typographicBounds(for: latex, fitting: .unspecified, font: font(size: fontSize), style: .text)
-    guard bounds.width > 0 else { return nil }
+    guard bounds.width > 0, bounds.width * (bounds.ascent + bounds.descent) <= maximumPictureArea else { return nil }
     return Metrics(width: bounds.width, ascent: bounds.ascent, descent: bounds.descent)
   }
 

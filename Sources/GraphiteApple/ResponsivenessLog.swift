@@ -141,18 +141,4 @@ struct ProcessConditions: Encodable, Equatable {
         @unknown default: "unknown"
         }
     }
-
-    /// `iPad13,4` on an iPad, `Mac14,2` on a Mac.
-    static func deviceModel() -> String {
-        #if os(macOS)
-        let name = "hw.model"
-        #else
-        let name = "hw.machine"
-        #endif
-        var size = 0
-        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "?" }
-        var characters = [CChar](repeating: 0, count: size)
-        guard sysctlbyname(name, &characters, &size, nil, 0) == 0 else { return "?" }
-        return String(decoding: characters.prefix { character in character != 0 }.map { character in UInt8(bitPattern: character) }, as: UTF8.self)
-    }
 }

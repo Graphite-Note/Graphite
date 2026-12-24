@@ -6,8 +6,8 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -74,7 +74,7 @@ extension WorkspaceModel {
     }
 
     /// Takes back the last action `undo` offers, such as the vault map's marker drag (its own `FileUndoModel`). An item whose
-    /// old name another item has now stays where it is, and its Undo stays, to be tried again once the name is free.
+    /// old name another item has now, or whose move back is refused, stays where it is, and its Undo stays, to be tried again.
     func undoLastAction(of undo: FileUndoModel) async {
         guard let action = undo.lastAction else { return }
         undo.clear()
@@ -82,14 +82,15 @@ extension WorkspaceModel {
         defer { undo.isUndoing = false }
         let storeOfAction = store
         let previousErrorMessage = errorMessage
-        let actionsWithTakenNames = await reverse(action)
+        let actionsToTryAgain = await vaultChangesAskedFor.including { await reverse(action) } // Quitting waits for all of a batch.
         if errorMessage == previousErrorMessage { commitFeedback.play() }
         // Another vault may have opened meanwhile, where these actions mean nothing.
-        if store === storeOfAction { undo.keepForAnotherTry(actionsWithTakenNames) }
+        if store === storeOfAction { undo.keepForAnotherTry(actionsToTryAgain) }
     }
 
     /// Takes one action back; a batch's actions, the last first.
-    /// - Returns: The actions that could not be taken back because another item has the old name, oldest first.
+    /// - Returns: The actions not taken back that can be tried again, oldest first: another item has the old name, or the
+    ///   move back was refused or still asks about links.
     private func reverse(_ action: FileUndoAction) async -> [FileUndoAction] {
         switch action {
         case .deletion(let path, let removedFiles, let trashedLocation):
@@ -109,11 +110,14 @@ extension WorkspaceModel {
                 errorMessage = "“\(path.name)” could not be put back from the trash. \(recovery)"
             }
         case .move(let source, let destination):
-            if case .refused(.destinationTaken) = await move(destination, to: source) { return [action] }
+            let outcome = await move(destination, to: source)
+            // Refused for whatever reason, or left to the question about links, which can be dismissed: the item is still
+            // where the action put it. One that has gone meanwhile has nothing left to undo.
+            if outcome != .moved, isInVault(destination) { return [action] }
         case .batch(let actions):
-            var actionsWithTakenNames: [FileUndoAction] = []
-            for member in actions.reversed() { actionsWithTakenNames.insert(contentsOf: await reverse(member), at: 0) }
-            return actionsWithTakenNames
+            var actionsToTryAgain: [FileUndoAction] = []
+            for member in actions.reversed() { actionsToTryAgain.insert(contentsOf: await reverse(member), at: 0) }
+            return actionsToTryAgain
         case .placeChange(let path, let previousPlace, _):
             await setPlace(previousPlace, ofNoteAt: path)
         case .newNote(let path):

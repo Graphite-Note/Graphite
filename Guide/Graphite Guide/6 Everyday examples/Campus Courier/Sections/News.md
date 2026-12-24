@@ -1,5 +1,4 @@
 ---
-icon: 🗞️
 editor: Lena
 pages: 5
 tags:

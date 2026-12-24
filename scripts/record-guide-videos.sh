@@ -3,11 +3,11 @@
 # Layer: Scripts
 # Description: Records the Graphite Guide's short videos (Docs/Guide-videos-todo.md) in an iPad or iPhone simulator:
 #              GuideVideosHostedTests plays each scene of Guide/Videos in Graphite's window on the guide vault while the
-#              simulator's screen is recorded, and scripts/guide-videos.py makes the clip, its poster, its page and its
+#              simulator's screen is recorded, and scripts/guide-videos.py makes the clip with the scene's words, its poster, its page and its
 #              contact sheet, and keeps the clip of before when nothing in it changed. No clip has a sound track.
 # Authors: Bahey Shalash
-# Version: 0.1
-# Date: 22/12/2026
+# Version: 0.2
+# Date: 23/12/2026
 #
 # The simulator must be one of your own. The hosted tests are built into the derived data folder given, which takes a while
 # the first time and is quick when the build of before is still there. The test runs through run-hosted-suite-silently.sh, which stops it if the simulator's audio output opens.
@@ -80,6 +80,6 @@ for topic in "${topics[@]}"; do
   [[ -f "$work/$topic.mov" ]] || { print "$topic: no scene for $family"; continue; }
   [[ -f "$marks.end-$topic" ]] || { print "$topic: stopped before its end, no clip made"; continue; }
   python3 scripts/guide-videos.py make-clip --site "$site" --topic "$topic" --device "$family" --recording "$work/$topic.mov" \
-    --commit "$commit" --contact-sheet "$work/$topic-$family-frames.jpg"
+    --commit "$commit" --times "$marks.times-$topic.json" --contact-sheet "$work/$topic-$family-frames.jpg"
 done
 if [[ -n "${test_status:-}" ]]; then echo "The test failed ($test_status)." >&2; exit "$test_status"; fi

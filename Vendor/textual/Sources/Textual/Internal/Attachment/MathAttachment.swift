@@ -13,9 +13,9 @@ struct MathAttachment: Attachment {
     guard pieceIndex == 0 else { return "" }
     switch displayStyle {
     case .inline:
-      return "$\(formula)$"
+      return "$\(writtenFormula)$"
     case .block:
-      return "$$\(formula)$$"
+      return "$$\(writtenFormula)$$"
     }
   }
 
@@ -28,35 +28,43 @@ struct MathAttachment: Attachment {
   let displayStyle: DisplayStyle
   /// Graphite patch: the whole formula this attachment draws, or draws a piece of.
   let formula: String
+  /// Graphite patch 55: the whole formula as the text writes it, before the host made it readable for the typesetter.
+  let writtenFormula: String
   /// Graphite patch: which piece of its formula this is, 0 for a formula drawn whole. Two
   /// equal pieces side by side are still two attachments.
   let pieceIndex: Int
 
-  init(latex: String, style: DisplayStyle) {
-    self.init(latex: latex, style: style, formula: latex, pieceIndex: 0)
+  init(latex: String, style: DisplayStyle, writtenAs writtenFormula: String? = nil) {
+    self.init(latex: latex, style: style, formula: latex, writtenFormula: writtenFormula ?? latex, pieceIndex: 0)
   }
 
-  private init(latex: String, style: DisplayStyle, formula: String, pieceIndex: Int) {
+  private init(latex: String, style: DisplayStyle, formula: String, writtenFormula: String, pieceIndex: Int) {
     self.latex = latex
     self.displayStyle = style
     self.formula = formula
+    self.writtenFormula = writtenFormula
     self.pieceIndex = pieceIndex
   }
 
   /// Graphite patch: inline math in pieces, a line may break between them
   /// (`InlineMathLineBreaks`); nil when the formula has no place to break, or a piece cannot be
   /// typeset.
-  static func inlinePieces(of latex: String) -> [MathAttachment]? {
+  static func inlinePieces(of latex: String, writtenAs writtenFormula: String? = nil) -> [MathAttachment]? {
     guard let pieces = InlineMathLineBreaks.pieces(of: latex), pieces.allSatisfy(canTypeset) else {
       return nil
     }
     return pieces.enumerated().map { pieceIndex, piece in
-      MathAttachment(latex: piece, style: .inline, formula: latex, pieceIndex: pieceIndex)
+      MathAttachment(latex: piece, style: .inline, formula: latex, writtenFormula: writtenFormula ?? latex, pieceIndex: pieceIndex)
     }
   }
 
   /// Graphite patch: whether this piece continues the formula of the attachment before it.
   var continuesFormula: Bool { pieceIndex > 0 }
+
+  /// Graphite patch 54: the formula this attachment draws a piece of, drawn whole.
+  var wholeFormula: MathAttachment {
+    MathAttachment(latex: formula, style: displayStyle, writtenAs: writtenFormula)
+  }
 
   /// Graphite patch: whether the typesetter can parse `latex`; it measures zero otherwise.
   static func canTypeset(_ latex: String) -> Bool {
@@ -87,6 +95,12 @@ struct MathAttachment: Attachment {
       return CGSize(width: width, height: naturalBounds.size.height * width / naturalBounds.width)
     }
     return typographicBounds(fitting: proposal, in: environment).size
+  }
+
+  /// Graphite patch: whether the formula gives colors of its own: `\color`, `\textcolor`, or the background and the border
+  /// of a `\bbox`.
+  static func hasColors(_ latex: String) -> Bool {
+    ["\\color", "\\textcolor", "\\bbox"].contains { command in latex.contains(command) }
   }
 
   /// Graphite patch: whether the formula has an `\href`.
@@ -168,7 +182,7 @@ private struct MathView: View {
       .mathFont(font)
       .mathTypesettingStyle(.init(style))
       // Explicit LaTeX colors take precedence; ordinary formulas keep the surrounding style.
-      .mathRenderingMode(latex.contains("\\color") || latex.contains("\\textcolor") ? .multicolor : .monochrome)
+      .mathRenderingMode(MathAttachment.hasColors(latex) ? .multicolor : .monochrome)
     // Graphite patch: math is drawn at its natural size. A frame a fraction of a point
     // narrower than the formula (the attachment's measured width, rounded) made it
     // line-break mid-formula, e.g. `E = mc^2` with the exponent on a second line.
@@ -238,5 +252,18 @@ extension Math.TypesettingStyle {
     case .block:
       self = .display
     }
+  }
+}
+
+extension AnyAttachment {
+  /// Graphite patch: whether this draws a later piece of the formula drawn by the attachment
+  /// before it; a formula a line may break inside is drawn in pieces.
+  public var continuesFormula: Bool { (base as? MathAttachment)?.continuesFormula ?? false }
+
+  /// Graphite patch 54: the whole formula instead of a later piece of it, and every other attachment as it is.
+  var wholeFormula: AnyAttachment {
+    guard let mathAttachment = base as? MathAttachment, mathAttachment.continuesFormula else { return self }
+    let wholeFormula: any Attachment = mathAttachment.wholeFormula
+    return AnyAttachment(wholeFormula)
   }
 }

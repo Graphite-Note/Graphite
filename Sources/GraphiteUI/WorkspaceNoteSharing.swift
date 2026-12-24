@@ -6,8 +6,8 @@
  *              reads of the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -24,19 +24,19 @@ struct NoteShareRequest: Identifiable {
     var isOfVaultLeft = false
 }
 
-/// Share… of a file in a menu: a note offers its forms first, any other file goes to the system's share sheet at once.
+/// Share… of a file in a menu: a note offers its forms first, any other file goes to the system's share sheet once its
+/// edits are saved. (`ShareLink` gave the file without the ink of the last seconds.)
 struct FileShareMenuButton: View {
     let path: VaultPath
     /// Nil while no vault is open.
     let vaultRoot: URL?
     let shareNote: (VaultPath) -> Void
+    let shareFiles: @MainActor ([VaultPath]) async -> Void
 
     var body: some View {
-        if let vaultRoot, let location = try? path.url(in: vaultRoot) { // Outside the vault: nothing to share.
-            if DocumentKind(path: path) == .markdown {
-                Button("Share…", menuSymbol: "square.and.arrow.up") { shareNote(path) }
-            } else {
-                ShareLink(item: location) { Label("Share…", systemImage: "square.and.arrow.up") }
+        if let vaultRoot, (try? path.url(in: vaultRoot)) != nil { // Outside the vault: nothing to share.
+            Button("Share…", menuSymbol: "square.and.arrow.up") {
+                if DocumentKind(path: path) == .markdown { shareNote(path) } else { Task { await shareFiles([path]) } }
             }
         }
     }
@@ -65,8 +65,16 @@ extension WorkspaceModel {
         return NoteShareSource(
             note: note, vaultRoot: root,
             saveOpenDocuments: { [weak self] in
-                try await self?.openMarkdownSession(at: note)?.save()
-                try? await self?.saveOpenDocuments() // Another document's failed save is shown in its own pane.
+                guard let self else { return }
+                let sessions = openNotesOfEveryWindow(at: note)
+                for session in sessions { session.takeInEverythingTyped() }
+                // The windows' sessions of a note are one text: the first save is every window's, and one that waits for an
+                // answer about two versions refuses, in whichever window it is.
+                for session in sessions { try await session.save() }
+                // The note may embed any other document.
+                try? await saveOpenDocuments() // A failed save is shown in the document's own pane.
+                await saveDocumentsOfOtherWindows()
+                try? await saveEditsInEveryWindow(of: [.root]) // The PDFs of other windows, which are not among those.
             },
             noteText: {
                 do {

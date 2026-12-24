@@ -5,8 +5,8 @@
  * Description: Records audio and video lectures into a recovery folder and saves them into the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 04/11/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -79,6 +79,9 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
     /// goes on by itself once the camera is back.
     @ObservationIgnored private var resumesWhenInterruptionEnds = false
     @ObservationIgnored private var interruptionStart: ContinuousClock.Instant?
+    /// What a video recording said while its start was still waiting for the camera, which can be interrupted, or
+    /// deliver its first frame, before the start has returned; taken in once the recording is under way.
+    @ObservationIgnored private var noticesWhileStarting: (firstPartLocation: URL, notices: [VideoRecording.Notice])?
     /// The presenter of the vault that `destination` is in, so publishing the recording is
     /// not reported back to Graphite as an external change.
     @ObservationIgnored private var filePresenter: (any NSFilePresenter & Sendable)?
@@ -506,18 +509,20 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
                 Task { @MainActor in self?.handle(notice, fromRecordingAt: location) }
             }
             startedRecording = recording
+            noticesWhileStarting = (location, [])
             try await recording.start(camera: requestedCamera)
+            let foundCameras = await recording.availableCameras()
             guard startAttempt == attempt else {
                 // Cancelled while the permission prompt or the camera was answering.
                 await discard(recording, firstPartLocation: location)
                 return
             }
-            startAttempt = nil
-            availableCameras = await recording.availableCameras()
+            startAttempt = nil; availableCameras = foundCameras
             recording.setPreviewRenderer(previewRenderer)
             videoRecording = recording; camera = requestedCamera
             self.destination = destination; self.filePresenter = filePresenter; recoveryURL = location
             state = .recording
+            handleNoticesWhileStarting(at: location)
         } catch {
             // A recording that never started holds nothing to recover.
             if let firstPartLocation {
@@ -532,6 +537,7 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
 
     /// Stops a recording that is not kept, and removes what it wrote.
     private func discard(_ recording: VideoRecording, firstPartLocation: URL) async {
+        if noticesWhileStarting?.firstPartLocation == firstPartLocation { noticesWhileStarting = nil }
         for partLocation in await recording.finish() { try? FileManager.default.removeItem(at: partLocation) }
         try? FileManager.default.removeItem(at: RecordingRecoveryFolder.manifestLocation(for: firstPartLocation))
     }
@@ -598,8 +604,17 @@ public final class RecordingController: NSObject, AVAudioRecorderDelegate {
         return "The video was paused for \(pausedLength) and is recording again. Nothing was recorded in that time."
     }
 
+    private func handleNoticesWhileStarting(at firstPartLocation: URL) {
+        let notices = noticesWhileStarting?.notices ?? []
+        noticesWhileStarting = nil
+        for notice in notices { handle(notice, fromRecordingAt: firstPartLocation) }
+    }
+
     private func handle(_ notice: VideoRecording.Notice, fromRecordingAt firstPartLocation: URL) {
-        guard let recording = videoRecording, recoveryURL == firstPartLocation else { return }
+        guard let recording = videoRecording, recoveryURL == firstPartLocation else {
+            if noticesWhileStarting?.firstPartLocation == firstPartLocation { noticesWhileStarting?.notices.append(notice) }
+            return
+        }
         switch notice {
         case .frameSize(let width, let height):
             videoAspectRatio = height > 0 ? Double(width) / Double(height) : nil

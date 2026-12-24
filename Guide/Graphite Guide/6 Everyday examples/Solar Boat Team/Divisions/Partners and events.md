@@ -1,5 +1,4 @@
 ---
-icon: 🤝
 lead: Jonas
 members: 3
 meets: Monday

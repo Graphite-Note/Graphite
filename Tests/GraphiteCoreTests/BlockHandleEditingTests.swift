@@ -350,6 +350,19 @@ final class BlockHandleEditingTests: XCTestCase {
         XCTAssertEqual(try moving("let a", before: "    more", in: "    let a = 1\n\n- one\n\n    more\n"), "- one\n\n    ```\n    let a = 1\n    ```\n\n    more\n")
         XCTAssertEqual(try moving("let a", before: "End", in: "    let a = 1\r\n\r\n- one\r\n\r\nEnd\r\n"),
                        "- one\r\n\r\n```\r\nlet a = 1\r\n```\r\n\r\nEnd\r\n")
+        // The one line break of the note goes out with the block.
+        XCTAssertEqual(try moving("let a", before: nil, in: "    let a = 1\r\n- one"), "- one\r\n\r\n```\r\nlet a = 1\r\n```")
+        XCTAssertEqual(try moving("one", before: "    let", in: "    let a = 1\r\n- one"), "- one\r\n\r\n```\r\nlet a = 1\r\n```")
+    }
+
+    /// A Windows note can hold lines another app ended with a line feed alone: only the first of them went into the callout.
+    func testACalloutTakesEveryLineOfABlockWithBothKindsOfLineBreaks() throws {
+        let note = "Title\r\n\r\nClaim\nsecond\r\nthird\r\n"
+        XCTAssertEqual(try applying(BlockHandleEditing.turningIntoCallout(try block(at: "Claim", in: note), in: note as NSString), to: note),
+                       "Title\r\n\r\n> [!note]\r\n> Claim\n> second\r\n> third\r\n")
+        let quotes = "```\r\na\r\n\r\nb\r\n```\r\n"
+        XCTAssertEqual(try applying(BlockHandleEditing.turningIntoCallout(try block(at: "```", in: quotes), in: quotes as NSString), to: quotes),
+                       "> [!note]\r\n> ```\r\n> a\r\n>\r\n> b\r\n> ```\r\n")
     }
 
     /// Moved out of its list item, such code became text (its indentation was taken away).

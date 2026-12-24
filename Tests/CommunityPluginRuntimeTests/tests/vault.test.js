@@ -308,3 +308,126 @@ test('a plugin\'s request to delete a file asks first, and keeps the file when d
         harness.close();
     }
 });
+
+// The Mac names its screenshots with a narrow no-break space before “PM”. `normalizePath` turns
+// it into an ordinary space, as Obsidian's does, so the file has to be found under both.
+const screenshotName = 'Screenshot 2026-12-22 at 3.14.00\u202FPM';
+const plainScreenshotName = 'Screenshot 2026-12-22 at 3.14.00 PM';
+
+test('a file or folder with a no-break space in its name is found, read and changed under its own name', async () => {
+    const harness = await startRuntime({ files: { ['Shots/' + screenshotName + '.md']: 'words', 'Week\u00A01/Monday.md': 'one', 'Links.md': '[[' + screenshotName + ']]' } });
+    try {
+        const { vault, metadataCache } = harness.app;
+        const path = 'Shots/' + screenshotName + '.md';
+        const file = vault.getFileByPath(path);
+        assert.equal(file.path, path);
+        assert.equal(vault.getFileByPath('Shots/' + plainScreenshotName + '.md'), file, 'the normalized name finds the same file');
+        assert.equal(await vault.read(file), 'words');
+        assert.equal(await vault.adapter.read(harness.obsidian.normalizePath(path)), 'words');
+        await vault.process(file, (text) => text + ' more');
+        assert.equal(harness.readVaultFile(path), 'words more');
+
+        await vault.create(harness.obsidian.normalizePath('Week\u00A01/Tuesday.md'), 'two');
+        assert.equal(harness.readVaultFile('Week\u00A01/Tuesday.md'), 'two', 'a new note goes into the folder that is there');
+        assert.equal(harness.vaultFileExists('Week 1'), false, 'no second folder is made');
+
+        await harness.waitForMetadata();
+        assert.deepEqual(plain(metadataCache.resolvedLinks['Links.md']), { [path]: 1 });
+    } finally {
+        harness.close();
+    }
+});
+
+test('a file with a no-break space in its name follows Graphite\'s changes and can be given the plain name', async () => {
+    const path = screenshotName + '.md';
+    const harness = await startRuntime({ files: { [path]: 'words' } });
+    try {
+        const { vault, workspace } = harness.app;
+        const paths = () => plain(vault.getFiles().map((file) => file.path));
+        await harness.send({ operation: 'vault.changes', changes: [{ path, stat: null, isReloadNeeded: true }] });
+        workspace.setActiveDocument({ path, mode: 'source', editorSnapshot: harness.host.openNote(path, 0) });
+        assert.deepEqual(paths(), [path], 'neither adds the file a second time');
+        assert.equal(workspace.getActiveFile(), vault.getFileByPath(path));
+        assert.ok(workspace.activeEditor, 'the open note has its editor');
+
+        await vault.rename(vault.getFileByPath(path), plainScreenshotName + '.md');
+        assert.deepEqual(paths(), [plainScreenshotName + '.md']);
+        assert.equal(harness.readVaultFile(plainScreenshotName + '.md'), 'words');
+        await harness.send({ operation: 'vault.changes', changes: [{ path: plainScreenshotName + '.md', stat: null }] });
+        assert.deepEqual(paths(), []);
+    } finally {
+        harness.close();
+    }
+});
+
+// Two names that differ only in the kind of space are two files, as when a second “Week 1” was made beside the first.
+const noBreakFolder = 'Week\u00A01';
+
+test('a file or folder whose name differs from another only in a no-break space is never taken for it', async () => {
+    const harness = await startRuntime({ files: {
+        [noBreakFolder + '/Monday.md']: 'no-break Monday', 'Week 1/Monday.md': 'plain Monday', 'Week 1/Friday.md': 'plain Friday', 'Week 1/Sunday.md': 'plain Sunday',
+    } });
+    try {
+        const { vault } = harness.app;
+        for (const [path, words] of [[noBreakFolder + '/Monday.md', 'no-break Monday'], ['Week 1/Monday.md', 'plain Monday']]) {
+            assert.equal(vault.getFileByPath(path).path, path);
+            assert.equal(await vault.adapter.read(path), words);
+        }
+        assert.equal(vault.getFileByPath(noBreakFolder + '/Friday.md'), null, 'that folder has no such note');
+        await vault.create(noBreakFolder + '/Tuesday.md', 'two');
+        assert.equal(harness.vaultFileExists(noBreakFolder + '/Tuesday.md'), true);
+        assert.equal(harness.vaultFileExists('Week 1/Tuesday.md'), false);
+        await vault.adapter.write(noBreakFolder + '/Friday.md', 'no-break Friday');
+        assert.equal(harness.readVaultFile('Week 1/Friday.md'), 'plain Friday', 'the note of the other folder is not written over');
+        assert.equal(harness.readVaultFile(noBreakFolder + '/Friday.md'), 'no-break Friday');
+        await vault.rename(vault.getFileByPath(noBreakFolder + '/Tuesday.md'), noBreakFolder + '/Wednesday.md');
+        assert.equal(harness.vaultFileExists(noBreakFolder + '/Wednesday.md'), true, 'a note renamed stays in its folder');
+
+        // A note that is gone is not the other one: what a plugin still writes to it does not go there.
+        const goneFile = vault.getFileByPath('Week 1/Monday.md');
+        await harness.send({ operation: 'vault.changes', changes: [{ path: goneFile.path, stat: null }] });
+        await assert.rejects(vault.modify(goneFile, 'late words'));
+        await assert.rejects(vault.process(goneFile, () => 'late words'));
+        assert.equal(harness.readVaultFile(noBreakFolder + '/Monday.md'), 'no-break Monday');
+    } finally {
+        harness.close();
+    }
+});
+
+test('what Graphite names is that very file, not another whose name has other spaces', async () => {
+    const [plainPath, noBreakPath] = ['My note.md', 'My\u00A0note.md'];
+    const harness = await startRuntime({ files: { [noBreakPath]: 'no-break' } });
+    try {
+        const { vault, workspace } = harness.app;
+        const heard = [];
+        vault.on('rename', (file, oldPath) => heard.push([oldPath, file.path]));
+        // Renamed in Graphite to the plain name: the same file, which plugins hear was renamed.
+        fileSystem.renameSync(path.join(harness.vaultFolder, noBreakPath), path.join(harness.vaultFolder, plainPath));
+        await harness.send({ operation: 'vault.changes', moves: [{ path: noBreakPath, destinationPath: plainPath }], changes: [] });
+        assert.deepEqual(plain(heard), [[noBreakPath, plainPath]]);
+
+        // A new note that is open before its creation was reported.
+        fileSystem.writeFileSync(path.join(harness.vaultFolder, noBreakPath), 'new');
+        workspace.setActiveDocument({ path: noBreakPath, mode: 'source', editorSnapshot: harness.host.openNote(noBreakPath, 0) });
+        assert.equal(workspace.getActiveFile().path, noBreakPath);
+        assert.equal(workspace.activeEditor.editor.getValue(), 'new');
+    } finally {
+        harness.close();
+    }
+});
+
+test('a hidden folder with a no-break space, such as a plugin\'s own, is reached under its name', async () => {
+    const harness = await startRuntime({ files: { '.obsidian/plugins/my\u00A0copy/data.json': '{"kept":true}' } });
+    try {
+        const { adapter } = harness.app.vault;
+        const [folder] = (await adapter.list('.obsidian/plugins')).folders.filter((name) => name.includes('copy'));
+        assert.equal(await adapter.read(folder + '/data.json'), '{"kept":true}');
+        const plugin = new harness.obsidian.Plugin(harness.app, { id: 'my-copy', dir: folder });
+        assert.deepEqual(plain(await plugin.loadData()), { kept: true });
+        await plugin.saveData({ kept: false });
+        assert.equal(JSON.parse(harness.readVaultFile(folder + '/data.json')).kept, false);
+        assert.equal(harness.vaultFileExists('.obsidian/plugins/my copy'), false);
+    } finally {
+        harness.close();
+    }
+});

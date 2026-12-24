@@ -6,8 +6,8 @@
  *              zooms into it or edits the drawing, and its menu and hover buttons open it in a tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -32,6 +32,8 @@ struct EmbeddedImageView: View {
     let displayWidth: CGFloat?
     /// Opens the drawing editor; nil for an image that is not an editable drawing.
     let edit: (() -> Void)?
+    /// Whether the image is a Graphite drawing, also where it cannot be edited, as on the Mac.
+    private let isDrawing: Bool
     /// Zooms into the image over the window.
     let view: (() -> Void)?
     /// Opens the drawing editor over the image; nil for drawings and where drawings are off.
@@ -63,16 +65,19 @@ struct EmbeddedImageView: View {
     /// A drawing is saved as it looks on white paper, and a drawing without paper of its
     /// own is transparent: on a dark note its black ink would vanish, so it is shown on
     /// white, as it looks in every other app.
-    private var showsDrawingOnWhite: Bool { edit != nil && colorScheme == .dark }
+    private var showsDrawingOnWhite: Bool { PicturePage.isWhiteInWindow(isDrawing: isDrawing, isWindowDark: colorScheme == .dark) }
 
     /// Shows pixels already decoded at the size they are shown, off the main thread, so no
     /// evaluation of the body decodes anything and every one draws the same image.
+    /// - Parameter isDrawing: Whether it is a Graphite drawing, for one that cannot be edited here; one with `edit` is.
     /// - Parameter path: The picture's file, which `tabOpening` opens in a tab.
     /// - Parameter resizeWidth: Shows a handle at the corner that resizes the image and
     ///   writes its width, in points, into the note; `columnWidth` is the widest it goes.
-    init(image: CGImage, aspectRatio: CGFloat, displayWidth: CGFloat?, edit: (() -> Void)?, view: (() -> Void)?, drawOnImage: (() -> Void)? = nil,
-         path: VaultPath? = nil, tabOpening: PictureTabOpening? = nil, resizeWidth: ((Int) -> Void)? = nil, columnWidth: CGFloat? = nil) {
-        self.init(imageSource: .decoded(image), aspectRatio: aspectRatio, displayWidth: displayWidth, edit: edit, view: view, drawOnImage: drawOnImage,
+    init(image: CGImage, aspectRatio: CGFloat, displayWidth: CGFloat?, isDrawing: Bool = false, edit: (() -> Void)?, view: (() -> Void)?,
+         drawOnImage: (() -> Void)? = nil, path: VaultPath? = nil, tabOpening: PictureTabOpening? = nil, resizeWidth: ((Int) -> Void)? = nil,
+         columnWidth: CGFloat? = nil) {
+        self.init(imageSource: .decoded(image), aspectRatio: aspectRatio, displayWidth: displayWidth, isDrawing: isDrawing, edit: edit, view: view,
+                  drawOnImage: drawOnImage,
                   tabbedPicture: path.flatMap { path in tabOpening.map { opening in (path, opening) } }, picturePath: path,
                   resizeWidth: resizeWidth, columnWidth: columnWidth)
     }
@@ -83,13 +88,14 @@ struct EmbeddedImageView: View {
                   tabbedPicture: nil, picturePath: nil)
     }
 
-    private init(imageSource: ImageSource, aspectRatio: CGFloat, displayWidth: CGFloat?, edit: (() -> Void)?, view: (() -> Void)?,
+    private init(imageSource: ImageSource, aspectRatio: CGFloat, displayWidth: CGFloat?, isDrawing: Bool = false, edit: (() -> Void)?, view: (() -> Void)?,
                  drawOnImage: (() -> Void)?, tabbedPicture: (path: VaultPath, opening: PictureTabOpening)?, picturePath: VaultPath?,
                  resizeWidth: ((Int) -> Void)? = nil, columnWidth: CGFloat? = nil) {
         self.imageSource = imageSource
         self.aspectRatio = aspectRatio
         self.displayWidth = displayWidth
         self.edit = edit
+        self.isDrawing = isDrawing || edit != nil
         self.view = view
         self.drawOnImage = edit == nil ? drawOnImage : nil
         self.tabbedPicture = tabbedPicture
@@ -119,8 +125,8 @@ struct EmbeddedImageView: View {
             .onHover { isPointerOver in isHovered = isPointerOver }
             .onTapGesture(perform: tapped)
             #if os(macOS)
-            // ⌘-click opens the picture in a new tab, as for a link; the gesture waits for ⌘.
-            .highPriorityGesture(TapGesture().modifiers(.command).onEnded { open(at: .newTab) }, including: tabbedPicture == nil ? .none : .all)
+            // ⌘-click opens the picture in a tab, as for a link; the gesture waits for ⌘.
+            .highPriorityGesture(TapGesture().modifiers(.command).onEnded { commandClicked() }, including: tabbedPicture == nil ? .none : .all)
             #else
             // SwiftUI's taps on the iPad carry no modifier keys: the keys held as the touch began
             // are noted, so a ⌘-tap with a keyboard opens the picture in a new tab, as for a link.
@@ -132,9 +138,12 @@ struct EmbeddedImageView: View {
     /// The picture's own element is a button that zooms or edits it, with the picture's commands. It is given to the
     /// picture alone: given around the resize handle too, it would make the handle a second picture.
     private func pictureAccessibility(_ content: some View) -> some View {
-        content
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(edit != nil ? "Opens the drawing to edit" : "Opens the image to zoom")
+        let open = edit ?? view
+        return content
+            .accessibilityAddTraits(open == nil ? [] : .isButton)
+            .accessibilityHint(open == nil ? "" : edit != nil ? "Opens the drawing to edit" : "Opens the image to zoom")
+            // A tap gesture is no accessibility action: on the Mac a press did nothing.
+            .accessibilityAction { open?() }
             .accessibilityActions {
                 if let drawOnImage { Button("Draw on Image", action: drawOnImage) }
                 // Zooming is the image's own action; the tabs are named.
@@ -191,9 +200,19 @@ struct EmbeddedImageView: View {
         if tabbedPicture != nil, let placement = PictureTabOpening.placement(forClickWith: heldKeys.modifiers) {
             return open(at: placement)
         }
+        #else
+        if tabbedPicture != nil, NSEvent.modifierFlags.contains(.command) { return commandClicked() }
         #endif
         (edit ?? view)?()
     }
+
+    #if os(macOS)
+    /// Opens the picture where a link clicked with ⌘ and the other keys held opens. The gesture tells only that ⌘ was held.
+    private func commandClicked() {
+        let heldKeys = NSEvent.modifierFlags
+        open(at: TabPlacement.forLink(command: true, option: heldKeys.contains(.option), shift: heldKeys.contains(.shift)))
+    }
+    #endif
 
     private func open(at placement: TabPlacement) {
         guard let tabbedPicture else { return }

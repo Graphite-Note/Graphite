@@ -6,8 +6,8 @@
  *              view, and moves, resizes by its corners and deletes a placed signature, each one step of the history.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -100,6 +100,8 @@ final class MacPDFSignatureTool: NSObject {
         drag = nil
         pressMovement = MacPDFPressMovement(start: viewPoint)
         guard let pdfView, let page = pdfView.page(for: viewPoint, nearest: false), let point = drawingPoint(viewPoint, on: page) else { return }
+        // The other side of a split may have moved it.
+        readSelectionAgain()
         if let selection, selection.page === page {
             if let corner = corner(at: viewPoint) {
                 drag = (corner, point, selection.frame)
@@ -156,6 +158,7 @@ final class MacPDFSignatureTool: NSObject {
 
     func menu(atViewPoint viewPoint: CGPoint) -> NSMenu? {
         guard let pdfView, let page = pdfView.page(for: viewPoint, nearest: false), let point = drawingPoint(viewPoint, on: page) else { return nil }
+        readSelectionAgain()
         if selection?.page !== page || selection?.frame.contains(point) != true {
             guard let creationDate = creationDateOfInk(at: point, on: page) else { return nil }
             select(on: page, creationDate: creationDate)
@@ -176,12 +179,16 @@ final class MacPDFSignatureTool: NSObject {
     // MARK: Ink
 
     private func changeSelection(to newFrame: CGRect?, actionName: String) {
-        guard let session, let selection else { return }
+        guard let session, let selection, let page = session.pageNow(for: selection.page) else { return }
         do {
-            let ink = try session.pointerInk(on: selection.page, cached: nil)
-            let drawing = PDFSignatureInk.drawing(ink.drawing, movingStrokesCreatedAt: selection.creationDate, from: selection.frame, to: newFrame)
-            _ = try session.replacePointerInk(ink, with: drawing, on: selection.page, actionName: actionName)
-            if newFrame != nil { select(on: selection.page, creationDate: selection.creationDate) }
+            let ink = try session.pointerInk(on: page, cached: nil)
+            guard let frame = PDFSignatureInk.frame(ofStrokesCreatedAt: selection.creationDate, in: ink.drawing) else {
+                self.selection = nil
+                return
+            }
+            let drawing = PDFSignatureInk.drawing(ink.drawing, movingStrokesCreatedAt: selection.creationDate, from: frame, to: newFrame)
+            _ = try session.replacePointerInk(ink, with: drawing, on: page, actionName: actionName)
+            if newFrame != nil { select(on: page, creationDate: selection.creationDate) }
         } catch {
             session.reportFailedChange(error)
         }
@@ -196,12 +203,15 @@ final class MacPDFSignatureTool: NSObject {
         selection = (page, creationDate, frame)
     }
 
-    /// The date of the topmost stroke at a point of the page's drawing space, which its placement's strokes share.
+    /// The date of the topmost stroke at a point of the page's drawing space, which its placement's strokes share; nil on an
+    /// imported notebook's handwriting, whose whole page shared one date until December 2026 and was taken for one signature.
     private func creationDateOfInk(at point: CGPoint, on page: PDFPage) -> Date? {
         guard let pdfView, let ink = pageInk(on: page) else { return nil }
         let reach = Self.reachPoints / max(pdfView.scaleFactor, 0.01)
         guard let index = PDFPointerInk.indicesOfStrokes(in: ink.drawing, touching: point, reach: reach).first else { return nil }
-        return ink.drawing.strokes[index].path.creationDate
+        let creationDate = ink.drawing.strokes[index].path.creationDate
+        let strokes = PDFSignatureInk.indicesOfStrokes(createdAt: creationDate, in: ink.drawing).map { strokeIndex in ink.drawing.strokes[strokeIndex] }
+        return ImportedInkRecognition.areImported(strokes) ? nil : creationDate
     }
 
     /// The page's ink, or nil when its record cannot be read: then no placement is on it to select.
@@ -241,8 +251,23 @@ final class MacPDFSignatureTool: NSObject {
     }
 
     @objc private func historyDidStep() {
-        if let selection { select(on: selection.page, creationDate: selection.creationDate) }
+        guard selection != nil else { return }
+        readSelectionAgain()
         surface?.needsDisplay = true
+    }
+
+    /// The page may have been replaced by another device's version of it (`PDFSession.takePagesChanged`): a change made to
+    /// the page as it was would write its former ink over what the other device wrote.
+    func pagesDidChange() { historyDidStep() }
+
+    /// Finds the selected signature where its page has it now; nothing is selected once it is gone.
+    private func readSelectionAgain() {
+        guard let selection else { return }
+        guard let page = session?.pageNow(for: selection.page) else {
+            self.selection = nil
+            return
+        }
+        select(on: page, creationDate: selection.creationDate)
     }
 
     // MARK: The selection's frame

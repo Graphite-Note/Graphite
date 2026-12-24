@@ -6,10 +6,13 @@
  *              menu its text link gives, a rendered block's menu, and the buttons shown while the pointer rests on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
+#if os(macOS)
+import AppKit
+#endif
 import XCTest
 import SwiftUI
 import Textual
@@ -89,6 +92,49 @@ final class PictureActionsTests: XCTestCase {
         XCTAssertTrue(actions().open(picture, clickedWith: .command))
         XCTAssertEqual(openedPictures.map(\.1), [.newTab])
     }
+
+    #if os(macOS)
+    /// A click on a picture on a line of its own: its gesture tells only that ⌘ is held, so the other keys are read as it ends.
+    func testAClickOnAPictureOfItsOwnOpensWhereTheKeysHeldSay() async throws {
+        var heldKeys: NSEvent.ModifierFlags = []
+        let getter = try XCTUnwrap(class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.modifierFlags)))
+        let answersHeldKeys: @convention(block) (AnyObject) -> UInt = { _ in heldKeys.rawValue }
+        let systemsAnswer = method_setImplementation(getter, imp_implementationWithBlock(answersHeldKeys))
+        defer { method_setImplementation(getter, systemsAnswer) }
+
+        let context = try XCTUnwrap(CGContext(data: nil, width: 10, height: 10, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let path = try VaultPath("Scan.png")
+        let picture = EmbeddedImageView(image: try XCTUnwrap(context.makeImage()), aspectRatio: 1, displayWidth: 200, edit: nil,
+                                        view: { [weak self] in self?.zoomedPaths.append(path) }, path: path, tabOpening: actions().tabOpening)
+        let window = SilentKeyWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: picture.frame(width: 300, height: 300))
+        window.showInvisibly()
+        // A click into a window without the keyboard is taken only by a view that asks for it.
+        window.claimsKeyboard = true
+        window.becomeKey()
+        window.contentView?.layoutSubtreeIfNeeded()
+
+        let clicks: [(keys: NSEvent.ModifierFlags, placement: GraphiteUI.TabPlacement?)] = [
+            ([], nil), (.command, .newTab), ([.command, .option], .otherGroup), ([.command, .option, .shift], .newWindow), (.option, nil)
+        ]
+        for click in clicks {
+            zoomedPaths = []
+            openedPictures = []
+            heldKeys = click.keys
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: 150, y: 150), modifierFlags: click.keys,
+                                                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                                  context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            try await waitUntil("the click with \(click.keys.rawValue) held", timeoutSeconds: 10) { !zoomedPaths.isEmpty || !openedPictures.isEmpty }
+            XCTAssertEqual(openedPictures.map(\.1), click.placement.map { placement in [placement] } ?? [], "Held: \(click.keys.rawValue)")
+            XCTAssertEqual(zoomedPaths.count, click.placement == nil ? 1 : 0, "Held: \(click.keys.rawValue)")
+        }
+    }
+    #endif
 
     /// A picture inside text links to its zoom; the text's link gives it the picture's menu and
     /// ⌘-click. A note link, a web address and a web image (which has no zoom link) get neither.

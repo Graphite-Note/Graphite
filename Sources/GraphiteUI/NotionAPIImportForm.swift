@@ -15,7 +15,8 @@ import GraphiteApple
 import GraphiteCore
 
 /// The sheet's sections for an import through Notion's API. A token typed here is kept in the keychain when the import
-/// starts, never in the vault or a file, and the next import starts with it; Forget Token removes it.
+/// starts, never in the vault or a file, and the next import starts with it; Forget Token removes it. A keychain that does
+/// not keep it is said here before the import starts (`NotionTokenKeeping`), since starting closes the sheet.
 struct NotionAPIImportForm: View {
     let directory: VaultPath
     /// The folders of `directory` holding an earlier import through the API.
@@ -26,6 +27,7 @@ struct NotionAPIImportForm: View {
     @State private var hasStoredToken = false
     /// The earlier import to update, nil for a new folder.
     @State private var earlierImport: VaultPath?
+    @State private var tokenKeeping = NotionTokenKeeping()
     @State private var keychainMessage: String?
 
     var body: some View {
@@ -46,7 +48,7 @@ struct NotionAPIImportForm: View {
             Text(earlierImport == nil ? NotionImportWording.apiWhatIsImported : NotionImportWording.updateWhatIsImported).explanatoryFooterText()
         }
         Section {
-            Button(earlierImport == nil ? "Import from Notion" : "Update the Import", systemImage: "arrow.down.circle") { startImport() }
+            Button(startTitle, systemImage: "arrow.down.circle") { startImport() }
                 .disabled(typedToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasStoredToken)
                 .frame(minHeight: GraphiteChrome.minimumTarget)
                 .accessibilityIdentifier("notion-import-api-start")
@@ -76,18 +78,15 @@ struct NotionAPIImportForm: View {
         }
     }
 
+    private var startTitle: String {
+        NotionImportWording.startTitle(updatesEarlierImport: earlierImport != nil, startsWithoutKeepingToken: tokenKeeping.startsWithoutKeeping(typedToken))
+    }
+
     private func startImport() {
-        let typed = typedToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !typed.isEmpty {
-            do {
-                try tokenStore.setToken(typed)
-            } catch {
-                // The import still runs with the token typed: only the next one will ask for it again.
-                keychainMessage = NotionImportWording.tokenNotKept
-            }
-        }
-        guard let token = typed.isEmpty ? tokenStore.token() : typed else { return }
-        start(token, directory, earlierImport)
+        let tokenToStart = tokenKeeping.tokenToStart(typedToken: typedToken, storedToken: tokenStore.token, keep: tokenStore.setToken)
+        keychainMessage = tokenKeeping.refusedToken == nil ? nil : NotionImportWording.tokenNotKept
+        guard let tokenToStart else { return }
+        start(tokenToStart, directory, earlierImport)
     }
 
     private func forgetToken() {

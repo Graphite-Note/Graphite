@@ -64,6 +64,30 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
         }
     }
 
+    /// As a JPEG, the clear part of a cut-out was black in the note.
+    func testACutOutKeepsItsClearPart() async throws {
+        let (session, editor) = try await openEditor(noteText: "Trip\n")
+        let sources = try temporaryFolder()
+        let cutOut = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 30)).image { context in
+            UIColor.systemRed.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 20, height: 30))
+        }
+        let heicData = try XCTUnwrap(cutOut.heicData())
+        let file = sources.appendingPathComponent("Cut-out 1.HEIC")
+        try heicData.write(to: file)
+        let byType = NSItemProvider()
+        byType.registerDataRepresentation(forTypeIdentifier: UTType.heic.identifier, visibility: .all) { completion in
+            completion(heicData, nil)
+            return nil
+        }
+        byType.suggestedName = "Cut-out 2"
+        editor.selectedRange = NSRange(location: (session.text as NSString).length, length: 0)
+        editor.paste(itemProviders: [fileAddressProvider(file), byType])
+
+        try await waitUntil("two embeds in the note") { session.text.components(separatedBy: "![[").count == 3 }
+        XCTAssertEqual(embeddedNames(in: session.text), ["Cut-out 1.png", "Cut-out 2.png"])
+    }
+
     /// A real drop on the note's text goes through UIKit's text drop, which hands each item to the paste delegate's
     /// `transform` one after another (seen with three photos dragged from Photos on an iPad simulator, 2026-12-19:
     /// nothing landed, as each picture was left to UIKit's default, which no Markdown holds). They land where the drop
@@ -176,6 +200,31 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
         editor.paste(itemProviders: [NSItemProvider(object: URL(string: "https://example.org/thermodynamics")! as NSURL)])
         try await waitUntil("the link is inserted") { session.text.contains("https://example.org/thermodynamics") }
         XCTAssertFalse(session.text.contains("![["))
+    }
+
+    /// The note was left while a plugin was still asked about the drop: nothing was inserted, and nobody was told.
+    func testADropReadAfterItsNoteWasLeftGoesIntoThatNote() async throws {
+        let (session, editor) = try await openEditor(noteText: "Trip\n")
+        let photo = NSItemProvider()
+        let jpegData = try XCTUnwrap(picture(color: .systemGreen).jpegData(compressionQuality: 0.8))
+        photo.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { completion in
+            completion(jpegData, nil)
+            return nil
+        }
+        photo.suggestedName = "IMG_0007"
+        var answer: CheckedContinuation<Bool, Never>?
+        editor.offerDropToPlugins = { _, _ in await withCheckedContinuation { continuation in answer = continuation } }
+        editor.selectedRange = NSRange(location: 5, length: 0)
+        editor.paste(itemProviders: [NSItemProvider(object: "Dropped text" as NSString), photo])
+        try await waitUntil("the plugin is asked") { answer != nil }
+
+        window?.rootViewController = nil
+        try await waitUntil("the editor leaves the screen") { !session.isEditorAttached }
+        answer?.resume(returning: false)
+
+        try await waitUntil("the text and the picture are in the note") { session.text.contains("Dropped text") && session.text.contains("![[") }
+        XCTAssertEqual(embeddedNames(in: session.text), ["IMG_0007.jpg"])
+        XCTAssertTrue(session.text.hasPrefix("Trip\n"), session.text)
     }
 
     // MARK: Fixtures

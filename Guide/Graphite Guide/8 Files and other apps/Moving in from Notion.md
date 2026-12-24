@@ -1,10 +1,6 @@
----
-tags:
-  - guide/new-to-files
----
 # Moving in from Notion
 
-Your Notion pages come with you, and they keep their look. Graphite imports a Notion workspace into ordinary Markdown notes: each page a note, each database a base with its rows as notes, and the files beside them. Covers, icons, columns and colours come along, so a course page from Notion opens in Graphite looking much as it did, like the dashboards in [[Everyday examples]].
+Your Notion pages come with you, and they keep their look. Graphite imports a Notion workspace into ordinary Markdown notes: each page a note, each database a base with its rows as notes, and the files beside them. Covers, icons, columns and colours come along, so a course page from Notion opens in Graphite looking much as it did, like [[Signals and Sound]].
 
 ## Step 1: get your pages out of Notion
 
@@ -13,12 +9,11 @@ There are two ways. Both import the same thing.
 - **An export file.** In Notion's **Settings**, choose **Export all workspace content** (or **Export** in a page's **•••** menu), with the format **HTML** and **Include subpages** on. Notion sends a `.zip` file, or several **Part** zips for a large workspace: keep them all together.
 - **Notion's API, with a token.** In Notion, open **Settings** › **Connections** › **Develop or manage integrations**, make an internal integration for your workspace and copy its token. Then share each page you want with it: the page's **•••** menu › **Connections**, and choose the integration. The pages and databases inside a shared page come with it. The token stays in this device's keychain, never in the vault, and goes to Notion alone.
 
-> [!tip] 💡
-> The API also updates an earlier import: import again into the same folder, and pages you have not changed in Graphite are brought up to date while the ones you edited are kept.
+The API also updates an earlier import: import again into the same folder, and pages you have not changed in Graphite are brought up to date while the ones you edited are kept.
 
 ## Step 2: import
 
-Choose **New** › **Import from Notion…**, in the menu of the **New Note** button (on the Mac also **File** › **Import from Notion…**), then pick **Export File** or **Notion's API** at the top of the sheet:
+Choose **New** › **Import from Notion…**, in the menu of the **New Note** button⟦mac:  or in **File**⟧, then pick **Export File** or **Notion's API** at the top of the sheet:
 
 - **Export File**: **Choose Export…**, then pick the zip, all the Part zips, or the unpacked folder.
 - **Notion's API**: paste the token and choose **Import from Notion**.
@@ -83,6 +78,6 @@ Some of Notion has no Markdown form. The import keeps the content and tells you 
 
 At the end the sheet says how many notes, bases and attachments were written, and **Open the Import Report** opens a note in the import's folder, **Notion import report**. It lists every note and base written, with a link to each, then everything that was simplified or left out and why. Read it once: it is the list of things to check by hand.
 
-**Turn it off.** Import from Notion is a feature you can switch off in Settings › Core Plugins (on iPhone, Features) › **Notion Import**.
+**Turn it off.** Import from Notion is a feature you can switch off in Settings › ⟦iphone duo: Features⟧⟦ipad mac: Core Plugins⟧ › **Notion Import**.
 
 Next: [[Backups]].

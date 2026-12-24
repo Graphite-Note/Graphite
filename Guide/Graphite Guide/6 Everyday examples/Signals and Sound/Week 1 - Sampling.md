@@ -12,8 +12,7 @@ A microphone turns air pressure into a voltage that changes smoothly. A computer
 
 ## Too slow, and the sound changes
 
-> [!warning] ⚠️
-> Sampled too slowly, a high note comes back as a lower one. This is **aliasing**, the same effect that makes a wheel seem to turn backwards in a film.
+Sampled too slowly, a high note comes back as a lower one. This is **aliasing**, the same effect that makes a wheel seem to turn backwards in a film.
 
 A tone of frequency $f$ sampled at $f_s$ is heard at
 

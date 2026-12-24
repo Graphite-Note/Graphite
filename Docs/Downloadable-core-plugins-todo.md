@@ -2,7 +2,7 @@
 
 Created: 2026-11-27.
 
-Status: planned, nothing built. Issues: [#263](https://github.com/Graphite-Note/Graphite/issues/263) to [#267](https://github.com/Graphite-Note/Graphite/issues/267), one per section, linked under each heading.
+Status: Read Aloud left the app on 2026-12-22 (section 4); the rest is planned, nothing built. Issues: [#263](https://github.com/Graphite-Note/Graphite/issues/263) to [#267](https://github.com/Graphite-Note/Graphite/issues/267), one per section, linked under each heading.
 
 ## Request
 
@@ -41,7 +41,7 @@ Proposed 2026-11-27, to be confirmed. The open choices are marked as such.
 5. **Nothing already imported or mirrored depends on the plugin.** Deleting the notebook import leaves every imported notebook as it is. Deleting the mirror leaves the database as it is.
 6. **Every other core plugin stays in the app.** Bases, Canvas, Graph View, Map View, Templates, Daily Notes, Backlinks, Outline, Properties, Tags, Bookmarks and the rest are core plugins in Obsidian as well, are built on Apple's frameworks (MapKit, PencilKit, PDFKit) that cost the app nothing, and are already off with their switch. Moving them out would cost a boundary for no measurable saving.
 7. **Open: where the PostgreSQL Mirror goes** (section 3). Proposed: a separate Mac program in its own repository.
-8. **Open: Read Aloud** (section 4). Its neural voice engine runs MLX, native GPU code, which cannot be downloaded. Proposed: measure first, try the engine in a web view, then decide.
+8. **Read Aloud leaves the app and is no download either** (section 4). Decided 2026-12-22: no work on it is planned, so it is removed whole instead of being made downloadable.
 9. **Open: the Notion importer.** Decided 2026-11-27 that its linked copy stays for Lockdown Mode. Under the rule of this request it would become a downloadable core plugin too, with decision 4's message.
 
 ## 1. Download, switch and delete in Core Plugins
@@ -74,6 +74,8 @@ Issue: [#264](https://github.com/Graphite-Note/Graphite/issues/264)
 
 Issue: [#265](https://github.com/Graphite-Note/Graphite/issues/265)
 
+Since 2026-12-23 the mirror has a client of its own over Network.framework, without SwiftNIO and BoringSSL (`App-size-todo.md` section 3), so it costs the app little while this is open, and either way out has less to carry.
+
 Two ways out, to be chosen:
 
 - **A, a separate Mac program** (proposed) in its own repository, `Graphite-Note/PostgreSQLMirror`: a small Mac program, signed and notarized, that watches the chosen vault folder and mirrors it with the PostgresNIO client it has today. It links `GraphiteCore` and `GraphiteIndex` from this repository, which then offers `GraphiteIndex` as a library. The app keeps no part of it on either platform. It keeps the database current while Graphite is closed, and an iPad's edits reach it through the vault's sync. On the iPad, Core Plugins says it runs on a Mac. It does not run on the iPad itself.
@@ -89,11 +91,13 @@ Two ways out, to be chosen:
 
 Issue: [#266](https://github.com/Graphite-Note/Graphite/issues/266)
 
-- [ ] Measured first: the bytes of `GraphiteVoices`, MLX, `MLXAudioTTS`, math speech and the Read Aloud interface in a link map of the iOS and Mac Release builds, and the launch time and memory at rest of a build with Read Aloud compiled out against one with it.
-- [ ] Math speech (MathJax and Speech Rule Engine, 1.2 MB of JavaScript run by JavaScriptCore) becomes an add-on pack downloaded with Read Aloud's first voice, like the voices.
-- [ ] A trial of a neural voice in a web view with WebGPU (a model of the size of Pocket TTS or Kokoro, through ONNX Runtime Web) on the physical iPad and the Mac: time to the first sound, speed against real time, the web content process's memory, heat over a 30-minute lecture, Lockdown Mode, all against today's MLX engine.
-- [ ] Then decided, from the trial: either the engine becomes a downloadable core plugin and the app keeps only the player (audio output, Now Playing, word highlight, the system voice), MLX and `mlx-audio-swift` leaving the app, or the engine moves to its own repository, `Graphite-Note/Voices`, still linked and off by default as today.
-- [ ] The chosen way built, its tests moved with it, the app's size before and after recorded (section 5), and Read Aloud checked on the physical iPad with a downloaded voice.
+- [x] Read Aloud removed from the app.
+  Done 2026-12-22: the code, `GraphiteVoices`, MLX and `mlx-audio-swift`, the voices, math speech, menus, settings, tests and the Guide's page are gone, instead of becoming a download. The last commit with them is 7a521bec, from which they can be brought back. The Mac app is 63.3 MB, 87.9 MB before. Tests and what is not checked: [Coverage.md](Coverage.md), "Read Aloud is removed".
+- ~~Measured first: the bytes of `GraphiteVoices`, MLX, `MLXAudioTTS`, math speech and the Read Aloud interface in a link map of the iOS and Mac Release builds, and the launch time and memory at rest of a build with Read Aloud compiled out against one with it.~~ Dropped 2026-12-22: Read Aloud was removed whole.
+- ~~Math speech (MathJax and Speech Rule Engine, 1.2 MB of JavaScript run by JavaScriptCore) becomes an add-on pack downloaded with Read Aloud's first voice, like the voices.~~ Dropped 2026-12-22: Read Aloud was removed whole.
+- ~~A trial of a neural voice in a web view with WebGPU (a model of the size of Pocket TTS or Kokoro, through ONNX Runtime Web) on the physical iPad and the Mac: time to the first sound, speed against real time, the web content process's memory, heat over a 30-minute lecture, Lockdown Mode, all against today's MLX engine.~~ Dropped 2026-12-22: Read Aloud was removed whole.
+- ~~Then decided, from the trial: either the engine becomes a downloadable core plugin and the app keeps only the player (audio output, Now Playing, word highlight, the system voice), MLX and `mlx-audio-swift` leaving the app, or the engine moves to its own repository, `Graphite-Note/Voices`, still linked and off by default as today.~~ Dropped 2026-12-22: Read Aloud was removed whole.
+- ~~The chosen way built, its tests moved with it, the app's size before and after recorded (section 5), and Read Aloud checked on the physical iPad with a downloaded voice.~~ Dropped 2026-12-22: Read Aloud was removed whole.
 
 ## 5. Measured before and after
 
@@ -102,4 +106,4 @@ Issue: [#267](https://github.com/Graphite-Note/Graphite/issues/267)
 - [ ] Before any feature leaves: Release archives of iOS and the Mac measured (`scripts/archive-for-testflight.sh --archive-only`, `scripts/app-size-budget.py`): app, binary, resource bundles, launch to the first frame on the physical iPad and the Mac, and memory at rest with a vault open.
 - [ ] The same after each section, recorded here with the commit measured.
 - [ ] The size budget recorded again (`scripts/app-size-budget.py --record`) once the features are out, closing `Docs/App-size-todo.md`'s items that this work settles.
-- [ ] `Docs/Architecture.md`, `Docs/Coverage.md`, `Docs/Read-aloud-core-plugin.md` and the Guide say where each feature now comes from.
+- [ ] `Docs/Architecture.md`, `Docs/Coverage.md` and the Guide say where each feature now comes from.

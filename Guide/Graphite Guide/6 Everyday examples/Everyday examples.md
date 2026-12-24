@@ -1,7 +1,3 @@
----
-tags:
-  - guide/examples
----
 # Everyday examples
 
 These folders show the kinds of things people keep in a vault, all made up for this guide. Each one links to the others, so you can see how a vault grows into something you can walk through. For more ideas, sorted by who you are (students, cooks, travellers, small businesses, families and more), see [[Ideas for you]].
@@ -19,16 +15,16 @@ These folders show the kinds of things people keep in a vault, all made up for t
 | Money | a budget by month, added up by a formula | [[Budget 2026]] |
 | A day | a daily note that ties the others together | [[2026-11-16]] |
 
-## Dashboards
+## Pages that open a subject
 
-Four pages laid out as Notion pages are: a cover, an icon, columns of links with an icon before each, coloured headings, a base and folded answers. Open them in the reading view (the book in the note's **View** control, or ⌘E) to see the cover and the icons. [[Building a dashboard]] makes the first one step by step, and [[Moving in from Notion]] brings your own Notion pages over in the same Markdown.
+One page for a course, a team or a project, with its links and a table of its notes. Three are headings and lists. [[Signals and Sound]] also has a cover, icons, columns and colours, to show what they look like: [[Building a dashboard]] makes it step by step.
 
-| Dashboard | What it is | Start at |
+| Page | What it is | Start at |
 | --- | --- | --- |
-| A course | lectures, labs, problem sets in a base, a formula, a checklist for the exam | [[Signals and Sound]] |
-| A team's wiki | onboarding, divisions in a base, the software used, a race-day checklist | [[Solar Boat Team]] |
-| A student paper's wiki | sections, how to pitch a story, the stories on a board by stage, an issue-day checklist | [[Campus Courier]] |
 | A project at home | plants on a board by stage, a journal, how much soil a pot takes | [[Balcony Garden]] |
+| A student paper | sections, how to pitch a story, the stories on a board by stage, an issue-day checklist | [[Campus Courier]] |
+| A team | onboarding, divisions in a base, the software used, a race-day checklist | [[Solar Boat Team]] |
+| A course | lectures, labs, problem sets in a base, a formula, a checklist for the exam | [[Signals and Sound]] |
 
 ## How they connect
 

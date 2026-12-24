@@ -1,7 +1,3 @@
----
-tags:
-  - guide/obsidian
----
 # Using both apps
 
 Graphite and Obsidian can work on the same vault, even on the same device. They read and write the same files, so a note written in one is there in the other.
@@ -26,7 +22,7 @@ Graphite and Obsidian can work on the same vault, even on the same device. They 
 ## Good habits
 
 - **Edit a note in one app at a time.** If both change it at once, Graphite notices and shows both versions instead of overwriting one.
-- **Let the theme follow.** Turn on Settings › Appearance (on iPhone, Theme and Fonts) › **Use the Vault's Obsidian Theme** to see notes as Obsidian draws them.
+- **Let the theme follow.** Turn on Settings › ⟦iphone duo: Theme and Fonts⟧⟦ipad mac: Appearance⟧ › **Use the Vault's Obsidian Theme** to see notes as Obsidian draws them.
 - **Links between apps.** Graphite understands `graphite://` links with Obsidian's actions, so an `obsidian://open?vault=…&file=…` link works in Graphite once `obsidian` is changed to `graphite`.
 
-You have reached the end of the *Coming from Obsidian* path. Carry on with [[Handwriting and PDFs]] or the [[Everyday examples]].
+You have reached the end of the *Coming from Obsidian* path. Carry on with ⟦ipad duo: [[Handwriting and PDFs]]⟧⟦iphone mac: [[PDFs and recordings]]⟧ or the [[Everyday examples]].

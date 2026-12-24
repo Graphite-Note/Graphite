@@ -1,7 +1,3 @@
----
-tags:
-  - guide/markdown
----
 # Quotes and callouts
 
 ## A quote
@@ -50,33 +46,17 @@ A `-` after the type starts the callout folded, to hide an answer until you tap 
 
 ## Steps for one device
 
-When the steps differ between iPhone, iPad and the Mac, write one callout per device, of type `iphone`, `ipad` or `mac`. Graphite opens the one for the device you are using and folds the others to a single line, so you read your own steps first and tap another device's name to see its steps. This guide's lessons are written this way.
-
-**Copy this**
+Sharing notes with someone on another device? Write the steps once for each, in callouts of type `iphone`, `ipad` and `mac`. Graphite opens the one for the device in hand, and folds the others to one line:
 
 ```markdown
 > [!iphone]- iPhone
-> Tap **New Note**, the coloured circle at the bottom of the screen.
-
-> [!ipad]- iPad
-> Tap **New**, then **Note**.
+> Use the coloured circle at the bottom of the screen.
 
 > [!mac]- Mac
 > Press ⌘N.
 ```
 
-**What you see**
-
-> [!iphone]- iPhone
-> Tap **New Note**, the coloured circle at the bottom of the screen.
-
-> [!ipad]- iPad
-> Tap **New**, then **Note**.
-
-> [!mac]- Mac
-> Press ⌘N.
-
-Write the `-`: Obsidian, which does not know which device you are on, then shows all three folded.
+Write the `-`: Obsidian, which does not know which device you are on, then shows them all folded.
 
 ## Every type
 

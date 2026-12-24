@@ -32,13 +32,26 @@ struct NotionURLSessionTransport: NotionTransport {
 
     func send(_ request: NotionRequest) async throws -> NotionResponse {
         guard let urlRequest = Self.urlRequest(for: request, token: token) else { throw URLError(.badURL) }
-        let (data, response) = try await session.data(for: urlRequest, delegate: NotionRedirectGuard())
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await session.data(for: urlRequest, delegate: NotionRedirectGuard())
+        } catch {
+            throw Self.failure(of: error)
+        }
         guard let answer = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         let headers = answer.allHeaderFields.compactMap { name, value -> NotionHeader? in
             guard let name = name as? String else { return nil }
             return NotionHeader(name: name, value: "\(value)")
         }
         return NotionResponse(status: answer.statusCode, headers: headers, body: Array(data))
+    }
+
+    /// A lost connection as the summary and the report note say it. The system's error (a `URLError`, or a socket's POSIX
+    /// error), described whole, would also name the address asked for, a file's with its signature. A request the import's
+    /// end cancelled is no lost connection, and one the system ended by itself is not the person's Cancel.
+    static func failure(of error: any Error) -> any Error {
+        if Task.isCancelled { return CancellationError() }
+        return NotionConnectionFailure(description: error.reasonInsideASentence)
     }
 
     /// The `URLRequest` of `request`: https only, the Importer's headers but any authorization of its own, and the
@@ -56,6 +69,11 @@ struct NotionURLSessionTransport: NotionTransport {
         urlRequest.httpBody = request.body.map { body in Data(body) }
         return urlRequest
     }
+}
+
+/// Why a request got no answer, in the system's words for a person.
+struct NotionConnectionFailure: Error, Equatable, CustomStringConvertible {
+    let description: String
 }
 
 /// Takes the token off a request that an answer redirects to a server other than Notion's API.

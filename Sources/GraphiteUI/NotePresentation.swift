@@ -7,8 +7,8 @@
  *              the presentation started, and the Pencil's tool on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -182,7 +182,6 @@ final class NotePresentation: Identifiable {
         configuration.showsProperties = false
         configuration.inlineTitle = nil
         configuration.textSize = slideTextSize
-        configuration.mapsReadAloudSourceLocations = false
         configuration.runsPluginPostProcessors = false
         configuration.usesReadableLineLength = false
         return configuration

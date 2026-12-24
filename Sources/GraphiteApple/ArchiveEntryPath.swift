@@ -5,8 +5,8 @@
  * Description: Where a ZIP entry may be written inside the folder it is unpacked into, and which entries are skipped.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -50,10 +50,17 @@ public enum ArchiveEntryPath {
     }
 
     /// `components` under `folder`, or nil when, against every check above, it would not lie inside it.
+    ///
+    /// The paths are compared as they are written. Standardized, a path loses its `/private` only when something is there:
+    /// the folder lost it and the file not yet written kept it, so in a temporary folder under `/private/var`, as an iPhone
+    /// and an iPad give, every file seemed to lie outside.
     static func location(of components: [String], in folder: URL) -> URL? {
         let location = components.reduce(folder) { partial, component in partial.appendingPathComponent(component) }
-        let folderPath = folder.standardizedFileURL.path
-        let standardizedPath = location.standardizedFileURL.path
-        return standardizedPath.hasPrefix(folderPath.hasSuffix("/") ? folderPath : folderPath + "/") ? location : nil
+        let folderPath = folder.path
+        let path = location.path
+        // Bytes and scalars, not characters, which a combining mark after a "/" would merge.
+        guard path.utf8.starts(with: (folderPath.hasSuffix("/") ? folderPath : folderPath + "/").utf8),
+              !path.unicodeScalars.split(separator: "/").contains(where: { component in String(component) == ".." }) else { return nil }
+        return location
     }
 }

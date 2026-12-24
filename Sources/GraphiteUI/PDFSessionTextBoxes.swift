@@ -5,8 +5,8 @@
  * Description: Text boxes on PDF pages: adding, typing in, arranging and removing them as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 16/11/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -14,13 +14,32 @@ import PDFKit
 import GraphiteCore
 import GraphiteApple
 
-/// A text box of a PDF page, known by its name and the page it is on.
+/// A text box of a PDF page, known by its name and the page it is on. A box of another application may have no name
+/// (Preview writes such), and is known by its rectangle.
 struct PDFTextBoxSelection: Equatable {
     let boxName: String
     let page: PDFHistoryPage
+    private let reference: PDFAnnotationReference
+
+    init(boxName: String, page: PDFHistoryPage) {
+        self.init(boxName: boxName, bounds: .null, page: page)
+    }
+
+    init(box: PDFTextBox, page: PDFHistoryPage) {
+        self.init(boxName: box.name, bounds: box.name.isEmpty ? box.annotationBounds : .null, page: page)
+    }
+
+    private init(boxName: String, bounds: CGRect, page: PDFHistoryPage) {
+        self.boxName = boxName
+        self.page = page
+        reference = PDFAnnotationReference(pageIndex: 0, name: boxName.isEmpty ? nil : boxName, annotationType: PDFTextBox.annotationTypeName, bounds: bounds)
+    }
+
+    /// The box among the annotations of a page.
+    func annotation(on page: PDFPage) -> PDFAnnotation? { reference.annotation(among: page.annotations) }
 
     static func == (leftSelection: PDFTextBoxSelection, rightSelection: PDFTextBoxSelection) -> Bool {
-        leftSelection.boxName == rightSelection.boxName && leftSelection.page === rightSelection.page
+        leftSelection.reference == rightSelection.reference && leftSelection.page === rightSelection.page
     }
 }
 
@@ -93,7 +112,7 @@ extension PDFSession {
 
     func textBox(_ selection: PDFTextBoxSelection) -> PDFTextBox? {
         guard let page = selection.page.page, page.document === document else { return nil }
-        return textBoxes(on: page).first { box in box.name == selection.boxName }
+        return selection.annotation(on: page).flatMap(PDFTextBox.init(annotation:))
     }
 
     // MARK: Changes
@@ -122,6 +141,8 @@ extension PDFSession {
         // a box with empty `/Contents`, was emptied by no one: it stays as it was.
         let next: PDFTextBox? = typed.isEmpty ? (step.before?.isEmpty == true ? step.before : nil) : typed
         guard next != step.after else { return }
+        // The name a box without one is given for typing is no change of it.
+        if let after = step.after, after.name.isEmpty, next?.renamed("") == after { return }
         if !step.isRegistered, let before = step.before { step.formerStackingPosition = stackingPosition(of: before, on: step.page) }
         try transitionTextBox(from: step.after, to: next, on: step.page)
         step.after = next
@@ -144,7 +165,7 @@ extension PDFSession {
         step.isRegistered = false
         // Another application's box may have no name, and is found by its rectangle.
         let reference = former.reference(onPageAt: 0)
-        guard let current = step.page.page?.annotations.first(where: reference.matches).flatMap(PDFTextBox.init(annotation:)) else {
+        guard let current = step.page.page.flatMap({ page in reference.annotation(among: page.annotations) }).flatMap(PDFTextBox.init(annotation:)) else {
             step.after = nil
             return nil
         }
@@ -177,16 +198,32 @@ extension PDFSession {
         guard let selection = textBoxActivity.selection, let box = textBox(selection) else { throw PDFTextBoxError.boxMissing }
         var changed = box
         change(&changed)
-        try changeTextBox(from: box, to: PDFTextBoxLayout.fitted(changed), on: selection.page, actionName: actionName)
+        changed = PDFTextBoxLayout.fitted(changed)
+        guard changed != box else { return }
+        guard box.name.isEmpty else { return try changeTextBox(from: box, to: changed, on: selection.page, actionName: actionName) }
+        // A box without a name gets one with its first change, by which it stays selected where it now is.
+        changed = changed.renamed(UUID().uuidString)
+        try changeTextBox(from: box, to: changed, on: selection.page, actionName: actionName)
+        textBoxActivity = .selected(PDFTextBoxSelection(box: changed, page: selection.page))
     }
 
     private func stackingPosition(of box: PDFTextBox, on historyPage: PDFHistoryPage) -> Int? {
-        historyPage.page.flatMap { page in stackingPosition(ofObjectNamed: box.name, annotationType: PDFTextBox.annotationTypeName, on: page) }
+        guard let page = historyPage.page, let annotation = box.reference(onPageAt: 0).annotation(among: page.annotations) else { return nil }
+        return PDFPageManager.stackingPosition(of: annotation, on: page)
     }
 
     /// Brings the selected box forward or sends it back among its page's objects (`PDFSessionStacking`).
     func arrangeSelectedTextBox(_ arrangement: PDFArrangement) throws {
         guard let selection = textBoxActivity.selection, let (annotation, page) = annotation(of: selection) else { throw PDFTextBoxError.boxMissing }
+        let reference = PDFAnnotationReference(annotation: annotation, pageIndex: document.index(for: page))
+        // Boxes without names in one place are told apart by lying topmost, which arranging changes: the box gets a name first,
+        // by which it stays selected and Undo finds it.
+        if reference.name == nil, possibleArrangements(of: annotation, on: page).contains(arrangement),
+           page.annotations.contains(where: { other in other !== annotation && other.persistentName == nil && reference.matches(other) }) {
+            let name = UUID().uuidString
+            try apply(.nameTextBox(reference, name))
+            textBoxActivity = .selected(PDFTextBoxSelection(boxName: name, page: selection.page))
+        }
         try arrange(annotation, on: page, arrangement)
     }
 

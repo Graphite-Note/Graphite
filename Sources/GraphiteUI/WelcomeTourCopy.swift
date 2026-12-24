@@ -5,8 +5,8 @@
  * Description: The welcome tour's words, page by page.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -55,8 +55,7 @@ enum WelcomeTourCopy {
                              detail: "The three buttons at the top right choose the view: Reading, Live Preview, which formats the note as you " +
                                      "type, or Source, which shows the Markdown itself."),
             WelcomeTourPoint(systemImage: "magnifyingglass", title: .words("Find anything"),
-                             detail: "Search every file from the sidebar. The Quick Switcher (⌘O) opens a note by name, and the Command Palette " +
-                                     "(⌘P, or ⇧⌘P on the Mac) runs any command.")
+                             detail: findingDetail)
         ],
         pointLayout: .list,
         screenshots: [WelcomeTourScreenshot(label: "Note", assetName: "WelcomeTourMarkdown",
@@ -97,7 +96,7 @@ enum WelcomeTourCopy {
             WelcomeTourPoint(systemImage: "map", title: .words("Maps and boards"),
                              detail: "Notes with a location go on a map; a board groups notes into columns by a property."),
             WelcomeTourPoint(systemImage: "plus", title: .words("Make one"),
-                             detail: "New › Base makes one, and a note can embed it as it embeds another note.")
+                             detail: newBaseDetail)
         ],
         pointLayout: .list,
         screenshots: [WelcomeTourScreenshot(label: "Gallery", assetName: "WelcomeTourBasesGallery",
@@ -186,18 +185,15 @@ enum WelcomeTourCopy {
         summary: "Everything below works on the same ordinary files.",
         points: [
             WelcomeTourPoint(systemImage: "mic", title: .words("Record lectures"),
-                             detail: "The microphone button records audio or video into the vault while you keep writing."),
+                             detail: recordingDetail),
             WelcomeTourPoint(systemImage: "rectangle.3.group", title: .words("Canvas"),
-                             detail: canvasDetail),
+                             detail: "Arrange notes, images and cards on a board, saved as an Obsidian .canvas file."),
             WelcomeTourPoint(systemImage: "point.3.connected.trianglepath.dotted", title: .words("Graph view"),
                              detail: "See how your notes link. Open it from the Command Palette, or the local graph in the right sidebar."),
             WelcomeTourPoint(systemImage: "rectangle.split.2x1", title: .words("Tabs and split view"),
                              detail: "Keep several files open in tabs, and two side by side with Split Right, or one above the other with Split Down."),
             WelcomeTourPoint(systemImage: "calendar", title: .words("Templates and daily notes"),
-                             detail: "Insert a template into a note, or open today's daily note from New."),
-            WelcomeTourPoint(systemImage: "speaker.wave.2", title: .words("Read Aloud"),
-                             detail: "Natural voices read notes and PDFs, highlighting each word, entirely on this device. " +
-                                     "Turn it on in Settings › Core Plugins."),
+                             detail: dailyNoteDetail),
             WelcomeTourPoint(systemImage: "puzzlepiece.extension", title: .words("Community plugins"),
                              detail: "Install Obsidian community plugins from Settings › Community Plugins. Early work: not every plugin runs yet.")
         ],
@@ -210,10 +206,10 @@ enum WelcomeTourCopy {
         summary: settingsSummary,
         points: [
             WelcomeTourPoint(systemImage: "puzzlepiece", title: .words("Core Plugins"),
-                             detail: "Turn features such as Backlinks, Bases, Canvas or Read Aloud on or off. " +
+                             detail: "Turn features such as Backlinks, Bases, Canvas or Daily Notes on or off. " +
                                      "Turning one off never changes your notes."),
             WelcomeTourPoint(systemImage: "paintpalette", title: .words("Appearance"),
-                             detail: "Light or dark, the accent color, fonts, the app icon, and your vault's Obsidian theme and snippets."),
+                             detail: appearanceDetail),
             WelcomeTourPoint(systemImage: "character.cursor.ibeam", title: .words("Editor"),
                              detail: "The default view for new notes, Live Preview or Source Mode, readable line length and the code theme."),
             WelcomeTourPoint(systemImage: "link", title: .words("Files and Links"),

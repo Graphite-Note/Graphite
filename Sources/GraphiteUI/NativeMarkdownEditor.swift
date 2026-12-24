@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.98
+ * Version: 0.101
  * Date: 23/12/2026
  */
 
@@ -31,10 +31,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
     var retention: MarkdownEditorRetention?
     /// The tab the note is open in, which decides whether a kept editor is still wanted.
     var retentionOwner: TabDocument?
-    var readAloudRange: NSRange?
-    var followsReading = false
-    var suspendReadingFollow: (() -> Void)?
-    var readAloudHooks: ReadAloudEditorHooks?
     /// The Color, Format, Paragraph and Insert submenus of the edit menu; see `EditorContextMenuContent`.
     var contextMenu: EditorContextMenuActions?
     /// The vault's editing shortcuts.
@@ -47,8 +43,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
     init(session: MarkdownSession, configuration: EditorConfiguration, environment: LivePreviewEnvironment? = nil,
          headingScrollRequest: HeadingScrollRequest?, actions: EditorActions = EditorActions(),
-         retention: MarkdownEditorRetention? = nil, retentionOwner: TabDocument? = nil, readAloudRange: NSRange? = nil,
-         followsReading: Bool = false, suspendReadingFollow: (() -> Void)? = nil, readAloudHooks: ReadAloudEditorHooks? = nil,
+         retention: MarkdownEditorRetention? = nil, retentionOwner: TabDocument? = nil,
          contextMenu: EditorContextMenuActions? = nil, keyCommandTable: EditorKeyCommandTable = .defaults, follow: @escaping (String, Bool) -> Void) {
         self.contextMenu = contextMenu
         self.keyCommandTable = keyCommandTable
@@ -59,10 +54,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         self.actions = actions
         self.retention = retention
         self.retentionOwner = retentionOwner
-        self.readAloudRange = readAloudRange
-        self.followsReading = followsReading
-        self.suspendReadingFollow = suspendReadingFollow
-        self.readAloudHooks = readAloudHooks
         self.follow = follow
     }
 
@@ -194,6 +185,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
     func updateUIView(_ container: MarkdownEditorContainerView, context: Context) {
         let coordinator = context.coordinator
+        session.readForEditorUpdate()
         let covered = context.environment.phoneBarsCoveredInsets
         let coveredByPhoneBars = UIEdgeInsets(top: covered.top, left: 0, bottom: covered.bottom, right: 0)
         guard let textView = container.textViewShownHere else {
@@ -211,11 +203,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
     private func update(_ textView: MarkdownTextView, coordinator: Coordinator) {
         coordinator.session = session
-        textView.readAloudRange = readAloudRange
         textView.keyCommandTable = keyCommandTable
-        textView.followsReading = followsReading
-        coordinator.suspendReadingFollow = suspendReadingFollow
-        coordinator.installReadAloudHooks(readAloudHooks, in: textView)
         if coordinator.linkPreviews.use(linkPreviews, sourceNote: session.path) { coordinator.watchPointerForLinks(in: textView) }
         coordinator.contextMenu = contextMenu
         let previousBlockPolicy = coordinator.renderedBlockPolicy
@@ -369,7 +357,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
         /// The quick font size pinch on the text view, which follows `actions.quickFontSize`.
         var quickFontSizePinch: QuickFontSizePinchRecognizer?
-        var suspendReadingFollow: (() -> Void)?
         /// Which optional keyboard toolbar buttons exist; the toolbar is rebuilt when this changes.
         private var keyboardToolbarButtons: KeyboardToolbarButtons?
         /// Set while Graphite changes the text itself, so its own change is not rewritten again.
@@ -436,6 +423,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         private var completionTracking = EditorCompletionTracking()
         /// The marker Return last put on a list item, so a marker typed right after it confirms it.
         private var continuedListMarker = ContinuedListMarkerTracking()
+        /// The command the Aa panel's maths row wrote last, which a letter typed right after it is kept apart from.
+        private var writtenMathCommand = WrittenMathCommand()
         /// The math snippet being filled in (`MathSnippetEditorTouch.swift`).
         let mathSnippetTyping = MathSnippetTyping()
         /// Block views kept off screen, by their estimated memory. At 24 MB the iPad kept about a
@@ -641,6 +630,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 let offset = textView.offset(from: textView.beginningOfDocument, to: position)
                 textView.selectedRange = NSRange(location: offset, length: 0)
                 session.selection = textView.selectedRange
+            } else {
+                // While a table's cell is edited, the note's own cursor is where it was before.
+                session.blockViews.editedTableCell?.table.leaveTable(.after)
             }
             drawOnPencilDoubleTap()
         }
@@ -917,6 +909,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 self.pendingInsertionRequests.remember(request)
                 insertAttachment(data, stem, fileExtension, request.range)
             }
+            textView.pasteDestination = { [weak self] in self?.pasteDestination }
             textView.offerPasteToPlugins = actions.pluginPaste
             textView.offerDropToPlugins = actions.pluginDrop
             textView.insertLinkToVaultFile = actions.insertLinkToVaultFile == nil ? nil : { [weak self, weak textView] path, request in
@@ -929,7 +922,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// The keyboard toolbar's optional buttons.
         struct KeyboardToolbarButtons: Equatable {
-            let attach, choosePhoto, takePhoto, scanDocument, newNotebook, draw, insertTemplate, openCommandPalette: Bool
+            let attach, choosePhoto, takePhoto, scanDocument, newNotebook, draw, insertTemplate, openCommandPalette, offersBase: Bool
             /// Whether Colors is on; the palette itself the bar reads when it needs it (`EditorActions.readTextColors`), so a
             /// colour added or changed does not build the bar, and the panel shown with it, again.
             let offersTextColors: Bool
@@ -946,7 +939,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                                                  takePhoto: actions.takePhoto != nil, scanDocument: actions.scanDocument != nil,
                                                  newNotebook: actions.newNotebook != nil, draw: actions.draw != nil,
                                                  insertTemplate: actions.insertTemplate != nil, openCommandPalette: actions.openCommandPalette != nil,
-                                                 offersTextColors: actions.textColors != nil, accentHex: configuration.accentHex)
+                                                 offersBase: actions.offersBase, offersTextColors: actions.textColors != nil,
+                                                 accentHex: configuration.accentHex)
             guard buttons != keyboardToolbarButtons else { return }
             keyboardToolbarButtons = buttons
             let toolbarActions = keyboardToolbarActions(for: buttons)
@@ -977,13 +971,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// The pane's actions the keyboard toolbar offers, calling the pane's current ones.
         private func keyboardToolbarActions(for buttons: KeyboardToolbarButtons) -> EditorActions {
             var toolbarActions = EditorActions()
-            if buttons.attach { toolbarActions.attach = { [weak self] in self?.actions.attach?() } }
-            if buttons.choosePhoto { toolbarActions.choosePhoto = { [weak self] in self?.actions.choosePhoto?() } }
-            if buttons.takePhoto { toolbarActions.takePhoto = { [weak self] in self?.actions.takePhoto?() } }
-            if buttons.scanDocument { toolbarActions.scanDocument = { [weak self] in self?.actions.scanDocument?() } }
-            if buttons.newNotebook { toolbarActions.newNotebook = { [weak self] in self?.actions.newNotebook?() } }
-            if buttons.draw { toolbarActions.draw = { [weak self] in self?.actions.draw?() } }
-            if buttons.insertTemplate { toolbarActions.insertTemplate = { [weak self] in self?.actions.insertTemplate?() } }
+            if buttons.attach { toolbarActions.attach = { [weak self] in self?.runBesideEditedTable { actions in actions.attach } } }
+            if buttons.choosePhoto { toolbarActions.choosePhoto = { [weak self] in self?.runBesideEditedTable { actions in actions.choosePhoto } } }
+            if buttons.takePhoto { toolbarActions.takePhoto = { [weak self] in self?.runBesideEditedTable { actions in actions.takePhoto } } }
+            if buttons.scanDocument { toolbarActions.scanDocument = { [weak self] in self?.runBesideEditedTable { actions in actions.scanDocument } } }
+            if buttons.newNotebook { toolbarActions.newNotebook = { [weak self] in self?.runBesideEditedTable { actions in actions.newNotebook } } }
+            if buttons.draw { toolbarActions.draw = { [weak self] in self?.runBesideEditedTable { actions in actions.draw } } }
+            if buttons.insertTemplate { toolbarActions.insertTemplate = { [weak self] in self?.runBesideEditedTable { actions in actions.insertTemplate } } }
             if buttons.openCommandPalette { toolbarActions.openCommandPalette = { [weak self] in self?.actions.openCommandPalette?() } }
             if buttons.offersTextColors {
                 toolbarActions.textColors = actions.textColors
@@ -991,7 +985,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 toolbarActions.addTextColor = { [weak self] hex in self?.actions.addTextColor?(hex) }
             }
             // The Add menu offers Base only while the Bases core plugin is on (`NoteAddMenuEntry.sections`).
-            toolbarActions.offersBase = actions.offersBase
+            toolbarActions.offersBase = buttons.offersBase
             return toolbarActions
         }
 
@@ -1040,8 +1034,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 lastSynchronizedText = newText
                 return
             }
-            let edit = CharacterEdit(editedRange: replacementRange, changeInLength: newSource.length - oldSource.length)
-            let selection = TextRangeMapping.insertionTarget(textView.selectedRange, through: edit)
+            let selection = TextDifference.selection(textView.selectedRange, from: oldSource, to: newSource, changedAt: (replacedRange, replacementRange))
             // Text another app changed, adopted as Graphite comes back to the screen, must not
             // move the note under the reader, as an insertion does not (`apply(_:to:)`).
             let contentOffset = textView.contentOffset
@@ -1054,13 +1047,23 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 let maximumOffset = maximumContentOffset(of: textView, layoutManager: textLayoutManager)
                 textView.setContentOffset(CGPoint(x: contentOffset.x, y: min(max(contentOffset.y, -textView.adjustedContentInset.top), maximumOffset)), animated: false)
             }
-            if textState.cachesDescribeOldText || session.text != textView.text { textViewDidChange(textView) }
+            if textState.cachesDescribeOldText || !session.text.isExactly(textView.text) { textViewDidChange(textView) }
+        }
+
+        /// Types the letter `replacement` with a space before it right after the command a maths key wrote
+        /// (`WrittenMathCommand`); false when it does not follow one.
+        private func separateFromMathCommand(replacing range: NSRange, with replacement: String, in textView: UITextView) -> Bool {
+            guard textView.markedTextRange == nil,
+                  let edit = writtenMathCommand.typingEdit(replacing: range, with: replacement, in: textView.textStorage.string as NSString) else { return false }
+            perform(edit, in: textView)
+            return true
         }
 
         /// Confirms the marker Return put on a list item when `replacement` completes one typed
         /// right after it (`ContinuedListMarkerTracking`); false when it does not.
         private func confirmContinuedListMarker(replacing range: NSRange, with replacement: String, in textView: UITextView) -> Bool {
-            guard let confirmation = continuedListMarker.confirmation(with: configuration.editingBehavior, replacing: range, with: replacement,
+            guard textView.markedTextRange == nil,
+                  let confirmation = continuedListMarker.confirmation(with: configuration.editingBehavior, replacing: range, with: replacement,
                                                                       in: currentSource(of: textView), selection: textView.selectedRange) else { return false }
             // UIKit's typing Undo would take the typed marker back with the item Return started;
             // closing the event's Undo group makes the confirmation one step of its own.
@@ -1096,7 +1099,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 isPerformingEdit = false
             }
             if NSMaxRange(edit.selectionAfter) <= textView.textStorage.length { textView.selectedRange = edit.selectionAfter }
-            if textState.cachesDescribeOldText || session.text != textView.text { textViewDidChange(textView) }
+            if textState.cachesDescribeOldText || !session.text.isExactly(textView.text) { textViewDidChange(textView) }
             if revealsSelection { keepSelectionVisible(in: textView) }
             textView.setNeedsLayout()
         }
@@ -1169,6 +1172,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// Runs a toolbar, menu, or shortcut command.
         func run(_ command: EditorCommand, in textView: UITextView) {
+            if runInEditedTableCell(command, in: textView) { return }
             if actions.mathSnippets != nil, pressMathSnippetKey(of: command, in: textView) { return }
             switch command {
             case .undo: textView.undoManager?.undo()
@@ -1202,6 +1206,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 guard let edit = MarkdownEditing.edit(for: command, in: currentSource(of: textView), selection: textView.selectedRange,
                                                       indentUnit: configuration.editingBehavior.indentUnit, tabSize: configuration.editingBehavior.tabSize) else { return }
                 perform(edit, for: command, in: textView)
+                writtenMathCommand.remember(command)
             }
         }
 
@@ -1287,9 +1292,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                     return false
                 }
             }
+            // Before the snippets, which would take the letter for a part of the command.
+            if !isPerformingEdit, !isHistoryChange, separateFromMathCommand(replacing: range, with: replacement, in: textView) { return false }
             if !isPerformingEdit, !isHistoryChange, actions.mathSnippets != nil, typeMathSnippet(replacing: range, with: replacement, in: textView) { return false }
-            if !isPerformingEdit, !isHistoryChange, textView.markedTextRange == nil,
-               confirmContinuedListMarker(replacing: range, with: replacement, in: textView) { return false }
+            if !isPerformingEdit, !isHistoryChange, confirmContinuedListMarker(replacing: range, with: replacement, in: textView) { return false }
             if !isPerformingEdit, !isHistoryChange, textView.markedTextRange == nil, let smartEdit = smartEdit(replacing: range, with: replacement, in: textView) {
                 perform(smartEdit, in: textView)
                 return false
@@ -1501,11 +1507,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             var extraItems: [UIMenuElement] = []
             if let contextMenu { extraItems += EditorContextMenuContent.menuElements(actions: contextMenu, editorActions: actions) }
-            if let readAloudHooks {
-                extraItems.append(UIAction(title: "Read from Here", image: UIImage(systemName: "speaker.wave.2")) { _ in
-                    readAloudHooks.readFromHere(range.location)
-                })
-            }
             if let pluginItems = actions.pluginEditMenuElement?() { extraItems.append(pluginItems) }
             // An iPhone formats a selection here, Format right after Cut, Copy and Paste (`PhoneEditMenuFormat`).
             if UIDevice.current.userInterfaceIdiom == .phone, range.length > 0 {
@@ -1532,39 +1533,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }
             guard !extraItems.isEmpty else { return nil }
             return UIMenu(children: suggestedActions + extraItems)
-        }
-
-        // MARK: Read Aloud
-
-        var readAloudHooks: ReadAloudEditorHooks?
-        private var readAloudTapRecognizer: UITapGestureRecognizer?
-        private let readAloudTapDelegate = SimultaneousTapDelegate()
-
-        /// While the note is read, a tap moves reading to the tapped paragraph (or marks a
-        /// range end); the view also reports its first visible line and the highlight's place.
-        func installReadAloudHooks(_ hooks: ReadAloudEditorHooks?, in textView: MarkdownTextView) {
-            readAloudHooks = hooks
-            textView.reportReadingHighlightFrame = hooks?.reportHighlightFrame
-            if hooks != nil, readAloudTapRecognizer == nil {
-                let recognizer = UITapGestureRecognizer(target: self, action: #selector(readAloudTap(_:)))
-                recognizer.cancelsTouchesInView = false
-                recognizer.delegate = readAloudTapDelegate
-                textView.addGestureRecognizer(recognizer)
-                readAloudTapRecognizer = recognizer
-            }
-            readAloudTapRecognizer?.isEnabled = hooks?.isReadingThisNote ?? false
-            hooks?.registerVisibleLocation { [weak textView] in
-                guard let textView else { return nil }
-                let point = CGPoint(x: textView.textContainerInset.left + 8, y: textView.contentOffset.y + textView.adjustedContentInset.top + 12)
-                guard let position = textView.closestPosition(to: point) else { return nil }
-                return textView.offset(from: textView.beginningOfDocument, to: position)
-            }
-        }
-
-        @objc private func readAloudTap(_ recognizer: UITapGestureRecognizer) {
-            guard let textView = recognizer.view as? UITextView, let hooks = readAloudHooks, hooks.isReadingThisNote,
-                  let position = textView.closestPosition(to: recognizer.location(in: textView)) else { return }
-            hooks.tapped(textView.offset(from: textView.beginningOfDocument, to: position))
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
@@ -1727,10 +1695,22 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            letGoOfHeldPlace()
+        }
+
+        /// A tap on the status bar is a scroll by hand that starts no drag: a line a jump or a reopened note keeps at the
+        /// top would be put back there at the next layout pass, and the note would never reach its top.
+        func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+            letGoOfHeldPlace()
+            return true
+        }
+
+        /// The person scrolls: nothing keeps the text where it was put any more.
+        private func letGoOfHeldPlace() {
             lookahead.stop()
             pinnedHeading = nil
             topLineBeforeWidthChange = nil
-            suspendReadingFollow?()
+            shownTextHold = nil
             linkPreviews.closeCard()
         }
 
@@ -1814,7 +1794,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             guard let blockRange = renderedBlocks.rangeOfBlock(withKey: key, editedBy: editor, in: blockEntries, source: source) else { return }
             let placement = RenderedBlockCaretPlacement(beside: blockRange, side: side, in: source)
             if let lineBreakLocation = placement.lineBreakLocation {
-                replaceText(with: source.replacingCharacters(in: NSRange(location: lineBreakLocation, length: 0), with: "\n"), in: textView)
+                replaceText(with: source.replacingCharacters(in: NSRange(location: lineBreakLocation, length: 0), with: placement.lineBreak), in: textView)
             }
             // The note's view takes the keyboard only after a touch or when asked: an arrow key is neither.
             if let markdownTextView = textView as? MarkdownTextView { markdownTextView.beginEditing() } else { textView.becomeFirstResponder() }
@@ -1832,6 +1812,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func layOutViewportAgainIfShort(in textView: MarkdownTextView) {
             guard let textLayoutManager = textView.textLayoutManager,
                   let viewportRange = textLayoutManager.textViewportLayoutController.viewportRange else { return }
+            styling.paragraphsBelowTheScreen.viewportWasLaidOut(by: textLayoutManager)
             var laidOutTop = CGFloat.greatestFiniteMagnitude
             var laidOutBottom: CGFloat = 0
             textLayoutManager.enumerateTextLayoutFragments(from: viewportRange.location, options: []) { fragment in
@@ -2263,7 +2244,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             replaceCharacters(in: stateRange, with: isChecked ? " " : "x", in: textView)
             isPerformingEdit = false
             textView.selectedRange = selectedRange
-            if textState.cachesDescribeOldText || session.text != textView.text { textViewDidChange(textView) }
+            if textState.cachesDescribeOldText || !session.text.isExactly(textView.text) { textViewDidChange(textView) }
         }
 
         /// A link under the finger whose markup is concealed, as in Obsidian's Live
@@ -2459,7 +2440,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
 extension NativeMarkdownEditor {
     /// Shown when a pasted or dropped item's content cannot be read, so nothing is added.
-    static let unreadableItemMessage = "An item could not be read, so it was not added to the note."
+    nonisolated static let unreadableItemMessage = "An item could not be read, so it was not added to the note."
 
     /// An edit that starts in the rendered properties' YAML and reaches its end, as a backspace
     /// at the start of the note's text does, would join their closing line to the text and

@@ -2,11 +2,11 @@
  * File: PostgreSQLMirrorSafetyTests.swift
  * ---------------------------------------
  * Layer: Tests
- * Description: Checks that a failed PostgreSQL copy is tried again by itself, and that two vaults with one folder name are not copied over each other.
+ * Description: Checks that a failed PostgreSQL copy is tried again by itself, that two vaults with one folder name are not copied over each other, and which old rows a renamed vault may take away.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -16,16 +16,17 @@ import GraphitePostgreSQLMirror
 @testable import GraphiteUI
 import GraphiteTestSupport
 
-/// Neither test needs a PostgreSQL server: the copy goes to a port nothing listens on and fails at once.
+/// No test needs a PostgreSQL server: the copy goes to a port nothing listens on and fails at once.
 @MainActor
 final class PostgreSQLMirrorSafetyTests: XCTestCase {
-    private func unreachableSource() async throws -> PostgreSQLMirrorSource {
+    private func unreachableSource(vaultIdentifier: UUID? = nil, otherVaultNames: Set<String> = []) async throws -> PostgreSQLMirrorSource {
         let vault = try TemporaryVault.make(prefix: "MirrorRetryVault", files: ["Paris.md": "# Paris\n"], for: self).root
         let index = try VaultIndex(databaseURL: try TemporaryVault.make(prefix: "MirrorRetryIndex", for: self).root.appendingPathComponent("index.sqlite"))
         _ = try await index.reconcile(root: vault)
         let configuration = PostgreSQLMirrorConfiguration(host: "127.0.0.1", port: 1, databaseName: "graphite", userName: "graphite",
                                                           schemaName: "graphite", transportSecurity: .off)
-        return PostgreSQLMirrorSource(vaultName: "Retry", index: index, store: VaultStore(root: vault), vaultRoot: vault, configuration: configuration)
+        return PostgreSQLMirrorSource(vaultName: "Retry", index: index, store: VaultStore(root: vault), vaultRoot: vault, configuration: configuration,
+                                      vaultIdentifier: vaultIdentifier, otherVaultNames: otherVaultNames)
     }
 
     private final class PasswordReads: @unchecked Sendable {
@@ -111,6 +112,27 @@ final class PostgreSQLMirrorSafetyTests: XCTestCase {
         XCTAssertNil(PostgreSQLMirrorController.refusalForSharedName(of: list.vault(withIdentifier: thirdIdentifier)!, among: list.vaults),
                      "A vault with a name of its own is copied.")
         XCTAssertNil(PostgreSQLMirrorController.refusalForSharedName(of: first, among: [first]), "A vault is not its own namesake.")
+    }
+
+    /// A renamed vault's next copy deletes its rows under the old name, which it knows by the last copy kept for it; never those
+    /// of another vault of this device that has the name now, as when a folder is renamed and its duplicate takes its place.
+    func testTheLastCopyIsGivenBackToItsVaultOnlyAndNotWhenAnotherVaultHasItsName() async throws {
+        let suiteName = "PostgreSQLMirrorSafetyTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let copyStore = MirroredVaultCopyStore(defaults: defaults)
+        let vaultIdentifier = UUID()
+        let lastCopy = try JSONDecoder().decode(MirroredVaultCopy.self, from: Data("""
+            {"host": "127.0.0.1", "port": 1, "databaseName": "graphite", "schemaName": "graphite", "vaultName": "Notes", "copyNumber": 1766448000000000}
+            """.utf8))
+        copyStore.setLastCopy(lastCopy, ofVault: vaultIdentifier)
+
+        let renamed = try await unreachableSource(vaultIdentifier: vaultIdentifier, otherVaultNames: ["Journal"])
+        XCTAssertEqual(copyStore.lastCopy(for: renamed), lastCopy)
+        let replaced = try await unreachableSource(vaultIdentifier: vaultIdentifier, otherVaultNames: ["Journal", "Notes"])
+        XCTAssertNil(copyStore.lastCopy(for: replaced))
+        let otherVault = try await unreachableSource(vaultIdentifier: UUID())
+        XCTAssertNil(copyStore.lastCopy(for: otherVault))
     }
 
     func testARefusedCopyShowsWhyAndCopiesNothing() async throws {

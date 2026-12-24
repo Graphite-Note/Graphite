@@ -16,5 +16,4 @@ Record a whistled note, then find its frequency from the samples alone.
 - [ ] Plot the spectrum and read the tallest line
 - [ ] Sample the same recording again at 8 kHz and listen: what changed?
 
-> [!note] 📝
-> Hand in the two plots and three sentences on what you heard. Theory: [[Week 1 - Sampling]].
+Hand in the two plots and three sentences on what you heard. Theory: [[Week 1 - Sampling]].

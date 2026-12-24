@@ -101,7 +101,8 @@ private struct OversizedNotePageRow: View {
         Text(text ?? "")
             .font(.body)
             .textSelection(.enabled)
-            .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
+            // Only while it has no text: a page read again wider than before would keep the room of its longer lines below it.
+            .frame(maxWidth: .infinity, minHeight: text == nil ? height : nil, alignment: .topLeading)
             .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { newHeight in
                 if text != nil { height = newHeight }
             }

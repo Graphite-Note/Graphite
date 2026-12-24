@@ -61,6 +61,12 @@ public enum MarkdownQuoteSyntax {
         return max(column - contentColumn, 0)
     }
 
+    /// How many quote markers the line of `text` that holds `location` starts with, before `location`.
+    static func leadingMarkerCount(before location: Int, in text: NSString) -> Int {
+        let lineStart = text.lineRange(for: NSRange(location: location, length: 0)).location
+        return markersAndTrimmedContent(of: text.substring(with: NSRange(location: lineStart, length: location - lineStart)), maximumDepth: .max).depth
+    }
+
     /// Up to `maximumDepth` leading quote markers and the trimmed text after them, as the
     /// editor's block walk reads a line for fences and `$$`: the line is trimmed first, so
     /// a marker may follow any indentation, and every space and tab after a marker is skipped.

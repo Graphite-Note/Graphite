@@ -5,8 +5,8 @@
  * Description: The plugin runtime's metadata cache against a vault on disk, in jsdom.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 'use strict';
@@ -67,6 +67,29 @@ test('a note is read into Obsidian\'s cached metadata with positions', async () 
         assert.deepEqual(cache.footnotes.map((footnote) => footnote.id), ['1']);
         assert.deepEqual(cache.footnoteRefs.map((reference) => reference.id), ['1']);
         assert.deepEqual(plain(harness.obsidian.getAllTags(harness.app.metadataCache.getCache('Course/Lecture 3.md'))), ['#course', '#ee/signals', '#exam']);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a picture that is a link is an embed, and the link around it a link', async () => {
+    const note = [
+        '[![[badge.png|200]]](Course/Lecture.md) and [![](badge.png)](Course/Lecture.md)',
+        '[see ![[badge.png]] here](Course/Lecture.md), [![](badge.png)](https://example.com)',
+        '[![](badge.png) open, [plain [1] text](Course/Lecture.md)',
+        '`[![[code.png]]](Course/Lecture.md)`',
+    ].join('\n');
+    const harness = await startRuntime({ files: { 'Badges.md': note, 'Course/Lecture.md': 'x', 'badge.png': 'png' } });
+    try {
+        await harness.waitForMetadata();
+        const cache = plain(harness.app.metadataCache.getCache('Badges.md'));
+        assert.deepEqual(cache.embeds.map((embed) => [embed.link, embed.position.start.line]).sort((left, right) => left[1] - right[1]),
+            [['badge.png', 0], ['badge.png', 0], ['badge.png', 1], ['badge.png', 1], ['badge.png', 2]]);
+        assert.deepEqual(cache.links.map((link) => [link.link, link.position.start.line, link.displayText]), [
+            ['Course/Lecture.md', 0, '![[badge.png|200]]'], ['Course/Lecture.md', 0, '![](badge.png)'], ['Course/Lecture.md', 1, 'see ![[badge.png]] here'],
+            ['Course/Lecture.md', 2, 'plain [1] text'],
+        ]);
+        assert.equal(cache.links[1].original, '[![](badge.png)](Course/Lecture.md)');
     } finally {
         harness.close();
     }
@@ -226,6 +249,156 @@ test('a note\'s metadata is not replaced by an older read that answers after a p
         assert.deepEqual(plain(harness.app.metadataCache.getCache('Note.md').links.map((link) => link.link)), ['New']);
         assert.deepEqual(plain(changes), [['New']], 'plugins hear of the written text once, and never of the older text');
         assert.deepEqual(plain(harness.app.metadataCache.resolvedLinks['Note.md']), { 'New.md': 1 });
+    } finally {
+        harness.close();
+    }
+});
+
+test('code in a list of a callout, in a quote within a quote and in a quote of a list item ends where it does', async () => {
+    const harness = await startRuntime({ files: {
+        'Steps.md': '> 1. ```sh\n>    #no [[No]]\n>    ```\n> 2. then #yes [[Yes]]\n',
+        'Quotes.md': '> > ```\n> > #no\n> after #yes [[Yes]]\n',
+        'Item.md': '- item\n  > ```\n  > #no\n  > ```\n  #yes [[Yes]]\n',
+        'Task.md': '- [ ] ```js\n  #no [[No]]\n  ```\n  #yes [[Yes]]\n',
+        'Longer.md': '> ````\n> ```\n> > ````\n> #no [[No]]\n> ````\n>#yes [[Yes]]\n',
+    } });
+    try {
+        await harness.app.metadataCache.readWholeVaultNow();
+        for (const name of ['Steps', 'Quotes', 'Item', 'Task', 'Longer']) {
+            const metadata = plain(harness.app.metadataCache.getCache(name + '.md'));
+            assert.deepEqual([metadata.tags.map((entry) => entry.tag), metadata.links.map((entry) => entry.link)], [['#yes'], ['Yes']], name);
+        }
+    } finally {
+        harness.close();
+    }
+});
+
+test('code inside a callout, a quote or a list item holds no links, tags or items', async () => {
+    const harness = await startRuntime({ files: { 'Code.md': [
+        '> [!example] Listing #kept',
+        '> ```c',
+        '> #include <stdio.h> [[NotALink]]',
+        '> ```',
+        '> After [[Link]]',
+        '',
+        '- step',
+        '    ```sh',
+        '    - not an item #nottag',
+        '',
+        '    echo [[NotALink]]',
+        '    ```',
+        '- ```sh',
+        '  #nottag',
+        '  ```',
+        '- last #end `#code`',
+        '',
+        '> ```',
+        '> #nottag',
+        'Outside the quote #outside',
+    ].join('\n') } });
+    try {
+        await harness.app.metadataCache.readWholeVaultNow();
+        const metadata = plain(harness.app.metadataCache.getCache('Code.md'));
+        assert.deepEqual(metadata.tags.map((entry) => entry.tag), ['#kept', '#end', '#outside']);
+        assert.deepEqual(metadata.links.map((entry) => entry.link), ['Link']);
+        assert.deepEqual(metadata.listItems.map((item) => [item.position.start.line, item.position.end.line]), [[6, 11], [12, 14], [15, 15]]);
+        assert.deepEqual(metadata.sections.map((section) => section.type), ['callout', 'list', 'blockquote', 'paragraph']);
+    } finally {
+        harness.close();
+    }
+});
+
+/// The tags and links of each note, by its name.
+async function tagsAndLinks(notes) {
+    const harness = await startRuntime({ files: Object.fromEntries(Object.entries(notes).map(([name, lines]) => [name + '.md', lines.join('\n')])) });
+    try {
+        await harness.app.metadataCache.readWholeVaultNow();
+        return Object.fromEntries(Object.keys(notes).map((name) => {
+            const metadata = plain(harness.app.metadataCache.getCache(name + '.md'));
+            return [name, [...(metadata.tags || []).map((entry) => entry.tag), ...(metadata.links || []).map((entry) => entry.link)].join(' ')];
+        }));
+    } finally {
+        harness.close();
+    }
+}
+
+test('code marked by four spaces holds no links or tags, in a list, a quote and outside them', async () => {
+    const found = await tagsAndLinks({
+        outside: ['Text #kept', '', '    #include [[NotALink]]', '', '\t- x #nottag', '', 'After #kept'],
+        afterHeading: ['# Listing', '    #nottag'],
+        bullet: ['- step', '', '      #nottag [[NotALink]]', '', '  more #kept', '- next #kept'],
+        numbered: ['1. step', '', '        #nottag', '', '    more #kept'],
+        nested: ['- a', '\t- b #kept', '', '\t\t\t#nottag'],
+        item: ['-     #nottag', '- b #kept'],
+        callout: ['> [!note] Title', '> - a', '>', '>       #nottag', '>', '>     more #kept'],
+        footnote: ['Text[^1]', '', '[^1]: note', '', '    more #kept', '', '        #nottag'],
+        folded: ['- a', 'goes on', '', '    more #kept', '', '      #nottag'],
+    });
+    for (const [name, text] of Object.entries(found)) {
+        assert.equal(text, name === 'afterHeading' ? '' : ['outside', 'bullet'].includes(name) ? '#kept #kept' : '#kept', name);
+    }
+});
+
+test('an indented line that is text keeps its links and tags', async () => {
+    const found = await tagsAndLinks({
+        paragraph: ['Text', '    goes on #kept'],
+        secondParagraph: ['- a', '', '    more #kept'],
+        withTab: ['- a', '', '\tmore #kept'],
+        tabThenSpaces: ['- a', '', '\t  more #kept'],
+        numbered: ['1. a', '', '       more #kept'],
+        deepItem: ['- a', '    - b', '        - c', '', '            more #kept'],
+        directlyBelow: ['- a', '      more #kept'],
+        quote: ['> a', '>', '>\tmore #kept'],
+        belowQuote: ['- a', '> quote', '', '    more #kept'],
+        notAnItem: ['Text', '      - goes on', '      more #kept'],
+        calloutTitle: ['> [!note] Title', '>     more #kept'],
+    });
+    assert.deepEqual(found, Object.fromEntries(Object.keys(found).map((name) => [name, '#kept'])));
+});
+
+test('a list goes on over empty lines, and each item over what is indented to it', async () => {
+    const harness = await startRuntime({ files: { 'List.md': [
+        '- a',
+        '  - b',
+        '',
+        '  more of a',
+        '',
+        '  ```',
+        '  code',
+        '  ```',
+        '',
+        '- c',
+        '',
+        '      code',
+        '',
+        '* another list',
+        '',
+        '    of one item',
+        '',
+        'Text',
+        '',
+        '    code',
+        '',
+        '    code',
+        '',
+    ].join('\n') } });
+    try {
+        await harness.app.metadataCache.readWholeVaultNow();
+        const metadata = plain(harness.app.metadataCache.getCache('List.md'));
+        assert.deepEqual(metadata.sections.map((section) => [section.type, section.position.start.line, section.position.end.line]),
+            [['list', 0, 11], ['list', 13, 15], ['paragraph', 17, 17], ['code', 19, 21]]);
+        assert.deepEqual(metadata.listItems.map((item) => [item.parent, item.position.start.line, item.position.end.line]),
+            [[-1, 0, 7], [0, 1, 1], [-1, 9, 11], [-13, 13, 15]]);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a list followed by thousands of empty lines is read at once', { timeout: 20000 }, async () => {
+    const harness = await startRuntime({ files: { 'Empty.md': '- a\n' + '\n'.repeat(200000) + '- b\n' } });
+    try {
+        await harness.app.metadataCache.readWholeVaultNow();
+        assert.equal(harness.app.metadataCache.getCache('Empty.md').listItems.length, 2);
     } finally {
         harness.close();
     }

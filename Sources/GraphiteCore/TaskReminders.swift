@@ -6,8 +6,8 @@
  *              a task to its reminder, the edits that link and tick a task, and which side of a link changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -159,7 +159,9 @@ public enum ReminderTaskLink {
         let items = components.queryItems ?? []
         func value(_ name: String) -> String? { items.first { item in item.name == name }?.value }
         guard let vaultName = value("vault"), let file = value("file"), let blockIdentifier = value(blockParameter), !blockIdentifier.isEmpty,
-              let notePath = try? VaultPath((file as NSString).pathExtension.isEmpty ? file + ".md" : file) else { return nil } // No path: not a task's.
+              // The link leaves out a note's `.md` alone: `Homework 2.1` is `Homework 2.1.md`.
+              let notePath = try? VaultPath(DocumentKind(fileExtension: (file as NSString).pathExtension) == .markdown ? file : file + ".md")
+        else { return nil } // No path: not a task's.
         return (vaultName, notePath, blockIdentifier)
     }
 }

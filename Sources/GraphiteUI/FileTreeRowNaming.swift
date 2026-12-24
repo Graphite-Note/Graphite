@@ -6,8 +6,8 @@
  *              rename in the item's row, as the Files app renames in place and as the Mac's file tree does.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -67,6 +67,8 @@ import UIKit
     }
     /// Return ends the keyboard's focus right after asking for the outcome; that loss is not a click elsewhere.
     @ObservationIgnored private var ignoresNextFocusLoss = false
+    /// Making or renaming the item named last.
+    @ObservationIgnored private var workOfLatestNaming: Task<Void, Never>?
     @ObservationIgnored var showsTree = false
     /// The list's frame in the window.
     @ObservationIgnored var listFrame = CGRect.zero
@@ -82,6 +84,8 @@ import UIKit
 
     func beginNaming(_ request: FileTreeNamingRequest) -> Bool {
         guard let vault, let contents = vault.contents, isTreeOnScreen(), !contents.filter.isFiltering else { return false }
+        // A name typed for another item is kept, as when its field is left by a tap elsewhere.
+        keepName()
         switch request {
         case .rename(let path):
             guard let row = contents.rows.first(where: { row in row.entry.path == path }) else { return false }
@@ -124,7 +128,7 @@ import UIKit
     }
 
     /// Leaves the field as `end` asks, or keeps it open (Return on a name that cannot be used).
-    func end(_ end: FileTreeNamingEnd) {
+    func end(_ end: FileTreeNamingEnd, opensCreatedItem: Bool = true) {
         guard let field, let vault else { return }
         if end == .focusLeft && ignoresNextFocusLoss {
             ignoresNextFocusLoss = false
@@ -137,7 +141,18 @@ import UIKit
         }
         self.field = nil
         ignoresNextFocusLoss = false
-        Task { await vault.finish(outcome) }
+        workOfLatestNaming = Task { await vault.finish(outcome, opensCreatedItem) }
+    }
+
+    func keepNameBeingTyped() async {
+        keepName()
+        await workOfLatestNaming?.value
+    }
+
+    /// Ends the field for something else asked for meanwhile, which a new item opening would cover.
+    private func keepName() {
+        ignoresNextFocusLoss = false
+        end(.focusLeft, opensCreatedItem: false)
     }
 
     /// Where the new item's field goes among `rows`: first in its folder for a folder, where the folder's files begin
@@ -166,7 +181,8 @@ struct FileTreeRowNamingVault {
     weak var contents: FileTreeContents?
     let isFolder: (VaultPath) -> Bool
     let expandFolder: (VaultPath) -> Void
-    let finish: (FileTreeNamingOutcome) async -> Void
+    /// With whether a new item opens.
+    let finish: (FileTreeNamingOutcome, Bool) async -> Void
     let register: (FileTreeRowNaming) -> Void
 }
 
@@ -182,7 +198,7 @@ extension WorkspaceModel {
     var fileTreeRowNamingVault: FileTreeRowNamingVault {
         FileTreeRowNamingVault(contents: fileTreeContents, isFolder: { [weak self] path in self?.isDirectory(path) ?? false },
                                expandFolder: { [weak self] folder in self?.expandedFolders.insert(folder) },
-                               finish: { [weak self] outcome in await self?.finishNaming(outcome) },
+                               finish: { [weak self] outcome, opensCreatedItem in await self?.finishNaming(outcome, opensCreatedItem: opensCreatedItem) },
                                register: { [weak self] naming in self?.registerFileTreeNaming(naming) })
     }
 }

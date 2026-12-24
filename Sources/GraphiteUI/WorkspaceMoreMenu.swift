@@ -6,8 +6,8 @@
  *              sections of a document's More menu, and the window's More menu for a document without one.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 18/12/2026
+ * Version: 0.7
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -15,11 +15,13 @@ import SwiftUI
 /// The workspace's own commands, which a regular-width window keeps in the More menu rather
 /// than in the toolbar, so the toolbar holds the document's controls and the title has room:
 /// finding a file, the command palette, and Focus. A compact width has the first two in its
-/// bottom bar; all three are in the menu bar with their keyboard shortcuts.
-struct WorkspaceMoreMenuActions {
+/// bottom bar; all three are in the menu bar with their keyboard shortcuts. They always act on the same window, so any two
+/// values are equal and views that read them do not update needlessly.
+struct WorkspaceMoreMenuActions: Equatable {
     let showQuickSwitcher: () -> Void
     let showCommandPalette: () -> Void
     let toggleFocusMode: () -> Void
+    static func == (leftActions: WorkspaceMoreMenuActions, rightActions: WorkspaceMoreMenuActions) -> Bool { true }
 }
 
 extension EnvironmentValues {
@@ -58,10 +60,8 @@ struct WindowMoreMenu: ToolbarContent {
         ToolbarOverflowMenu { WorkspaceMoreMenuItems().tint(.primary) }
         #else
         ToolbarItem(placement: .primaryAction) {
-            Menu("More", systemImage: "ellipsis") { WorkspaceMoreMenuItems() }
+            ToolbarMenuMadeOnClick(title: "More", systemImage: "ellipsis") { WorkspaceMoreMenuItems() }
                 .help("More")
-                // No ▾ beside the symbol, as the note's, the PDF's and the canvas's More (seen in an empty tab, 2026-12-14).
-                .menuIndicator(.hidden)
                 .tint(.primary)
         }
         #endif

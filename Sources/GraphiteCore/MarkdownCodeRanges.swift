@@ -39,60 +39,75 @@ public enum MarkdownCodeRanges {
     /// (`MarkdownSemantics.wikilinkAliases`), not a span.
     static func codeSpans(in text: NSString, range: NSRange) -> [(range: NSRange, delimiterLength: Int)] {
         var spans: [(range: NSRange, delimiterLength: Int)] = []
-        let end = NSMaxRange(range)
-        var searchStart = range.location
-        // Looked for again only once it was passed, so a long line with many code spans is not read once per span.
-        var spanLimit = range.location
-        while let openingStart = nextBacktick(in: text, from: searchStart, to: end) {
-            if isEscaped(openingStart, in: text) {
-                searchStart = openingStart + 1
-                continue
-            }
-            let openingEnd = backtickRunEnd(in: text, from: openingStart, to: end)
-            let delimiterLength = openingEnd - openingStart
-            if spanLimit < openingEnd {
-                let lineEnd = text.rangeOfCharacter(from: lineBreaks, range: NSRange(location: openingEnd, length: end - openingEnd)).location
-                spanLimit = lineEnd == NSNotFound ? end : lineEnd
-            }
-            var closingSearchStart = openingEnd
-            var closingEnd: Int?
-            while let closingStart = nextBacktick(in: text, from: closingSearchStart, to: spanLimit) {
-                let runEnd = backtickRunEnd(in: text, from: closingStart, to: spanLimit)
-                if runEnd - closingStart == delimiterLength {
-                    closingEnd = runEnd
-                    break
-                }
-                closingSearchStart = runEnd
-            }
-            guard let closingEnd else {
-                // An unmatched run is literal text; a shorter run inside it may still open.
-                searchStart = openingEnd
-                continue
-            }
-            spans.append((NSRange(location: openingStart, length: closingEnd - openingStart), delimiterLength))
-            searchStart = closingEnd
-        }
+        var search = CodeSpanSearch(in: text, range: range)
+        while let span = search.next() { spans.append(span) }
         guard !spans.isEmpty else { return spans }
         let wikilinkAliases = MarkdownSemantics.wikilinkAliases(in: text, range: range)
         return wikilinkAliases.isEmpty ? spans : spans.filter { span in !wikilinkAliases.contains(span.range) }
     }
 
-    private static func nextBacktick(in text: NSString, from start: Int, to end: Int) -> Int? {
-        guard start < end else { return nil }
-        let location = text.range(of: "`", options: .literal, range: NSRange(location: start, length: end - start)).location
-        return location == NSNotFound ? nil : location
-    }
+    /// Finds the code spans of a range one at a time, for a reader that passes over some of the text: the markers of a
+    /// comment win over a backtick written in it. A wikilink's alias is read as any other text here.
+    struct CodeSpanSearch {
+        private let text: NSString
+        private let end: Int
+        /// Where the next span is looked for; moved ahead by a reader that passes over text.
+        var searchStart: Int
+        /// The end of the line the search is on. Looked for again only once it was passed, so a long line with many code
+        /// spans is not read once per span.
+        private var spanLimit: Int
 
-    private static func backtickRunEnd(in text: NSString, from start: Int, to end: Int) -> Int {
-        var runEnd = start
-        while runEnd < end && text.character(at: runEnd) == backtick { runEnd += 1 }
-        return runEnd
-    }
+        init(in text: NSString, range: NSRange) {
+            self.text = text
+            end = NSMaxRange(range)
+            searchStart = range.location
+            spanLimit = range.location
+        }
 
-    /// Whether an odd number of backslashes precedes `location`.
-    private static func isEscaped(_ location: Int, in text: NSString) -> Bool {
-        var index = location
-        while index > 0 && text.character(at: index - 1) == backslash { index -= 1 }
-        return (location - index) % 2 == 1
+        mutating func next() -> (range: NSRange, delimiterLength: Int)? {
+            while let openingStart = nextBacktick(from: searchStart, to: end) {
+                if isEscaped(openingStart) {
+                    searchStart = openingStart + 1
+                    continue
+                }
+                let openingEnd = backtickRunEnd(from: openingStart, to: end)
+                let delimiterLength = openingEnd - openingStart
+                if spanLimit < openingEnd {
+                    let lineEnd = text.rangeOfCharacter(from: lineBreaks, range: NSRange(location: openingEnd, length: end - openingEnd)).location
+                    spanLimit = lineEnd == NSNotFound ? end : lineEnd
+                }
+                var closingSearchStart = openingEnd
+                while let closingStart = nextBacktick(from: closingSearchStart, to: spanLimit) {
+                    let runEnd = backtickRunEnd(from: closingStart, to: spanLimit)
+                    if runEnd - closingStart == delimiterLength {
+                        searchStart = runEnd
+                        return (NSRange(location: openingStart, length: runEnd - openingStart), delimiterLength)
+                    }
+                    closingSearchStart = runEnd
+                }
+                // An unmatched run is literal text; a shorter run inside it may still open.
+                searchStart = openingEnd
+            }
+            return nil
+        }
+
+        private func nextBacktick(from start: Int, to end: Int) -> Int? {
+            guard start < end else { return nil }
+            let location = text.range(of: "`", options: .literal, range: NSRange(location: start, length: end - start)).location
+            return location == NSNotFound ? nil : location
+        }
+
+        private func backtickRunEnd(from start: Int, to end: Int) -> Int {
+            var runEnd = start
+            while runEnd < end && text.character(at: runEnd) == backtick { runEnd += 1 }
+            return runEnd
+        }
+
+        /// Whether an odd number of backslashes precedes `location`.
+        private func isEscaped(_ location: Int) -> Bool {
+            var index = location
+            while index > 0 && text.character(at: index - 1) == backslash { index -= 1 }
+            return (location - index) % 2 == 1
+        }
     }
 }

@@ -5,8 +5,8 @@
  * Description: A Mac view that fits a picture and magnifies it with a pinch or a double-click.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 12/11/2026
+ * Version: 0.10
+ * Date: 23/12/2026
  */
 
 #if canImport(AppKit) && !canImport(UIKit)
@@ -16,6 +16,8 @@ import SwiftUI
 /// A picture that fits the view and magnifies with a pinch or a double-click, on the Mac.
 struct MagnifyingImageView: NSViewRepresentable {
     let image: CGImage
+    /// Whether a white page is behind the picture (`PicturePage`).
+    var isOnWhite = false
     /// Runs on a single click while the picture is fitted; nil does nothing.
     var singleClickWhileFitted: (() -> Void)? = nil
     /// Whether a picture smaller than the view is enlarged to fit it (`MagnifyingImageScrollView.enlargesToFit`).
@@ -25,12 +27,14 @@ struct MagnifyingImageView: NSViewRepresentable {
         let scrollView = MagnifyingImageScrollView()
         scrollView.enlargesToFit = enlargesToFit
         scrollView.image = image
+        scrollView.showsWhitePage = isOnWhite
         scrollView.singleClickWhileFitted = singleClickWhileFitted
         return scrollView
     }
 
     func updateNSView(_ scrollView: MagnifyingImageScrollView, context: Context) {
         if scrollView.image !== image { scrollView.image = image }
+        scrollView.showsWhitePage = isOnWhite
         scrollView.singleClickWhileFitted = singleClickWhileFitted
     }
 }
@@ -42,6 +46,14 @@ struct MagnifyingImageView: NSViewRepresentable {
 /// counterpart of `ZoomingImageScrollView`.
 final class MagnifyingImageScrollView: NSScrollView, NSGestureRecognizerDelegate {
     private let imageView = NSImageView()
+    /// Whether a white page is behind the picture, for one with see-through parts (`PicturePage`).
+    var showsWhitePage = false {
+        didSet {
+            guard showsWhitePage != oldValue else { return }
+            imageView.wantsLayer = true
+            imageView.layer?.backgroundColor = showsWhitePage ? .white : nil
+        }
+    }
     private var fittedBoundsSize: CGSize = .zero
     private static let margin: CGFloat = 24
     static let maximumZoomFactor: CGFloat = 8

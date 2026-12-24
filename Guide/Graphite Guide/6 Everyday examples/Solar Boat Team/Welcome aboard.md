@@ -1,5 +1,4 @@
 ---
-icon: 👋
 tags:
   - team
 ---

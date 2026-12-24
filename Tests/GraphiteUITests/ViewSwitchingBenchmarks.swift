@@ -7,7 +7,7 @@
  *              found once and its rows counted on it, so the count costs the main thread nothing the watch sees.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 22/12/2026
  */
 import XCTest
@@ -110,10 +110,7 @@ extension PerformanceBenchmarkTests {
     private static func fileTreeRowCount(in window: MainThreadQuietWatch.Window) -> Int {
         #if os(macOS)
         if let countedFileTree, countedFileTree.window === window { return countedFileTree.numberOfRows }
-        func fileTree(in view: NSView) -> FileTreeOutlineView? {
-            (view as? FileTreeOutlineView) ?? view.subviews.lazy.compactMap(fileTree).first
-        }
-        countedFileTree = window.contentView.flatMap(fileTree)
+        countedFileTree = window.contentView?.firstView(of: FileTreeOutlineView.self)
         return countedFileTree?.numberOfRows ?? 0
         #else
         return 0

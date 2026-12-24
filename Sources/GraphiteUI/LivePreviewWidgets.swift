@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.65
- * Date: 22/12/2026
+ * Version: 0.67
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -15,39 +15,9 @@ import GraphiteCore
 import GraphiteApple
 import Textual
 
-struct LivePreviewReadingContext {
-    let controller: ReadAloudController
-    let path: VaultPath
-}
-
-struct LivePreviewReadingSnapshot: Sendable {
-    let tokens: [ReadAloudSourceToken]
-    let blocks: [NotePreviewDocument.LocatedBlock]
-    let sourceLength: Int
-}
-
-private struct LivePreviewReadingRequest: Equatable {
-    let sourceText: String
-    let paletteHexByName: [String: String]
-    let hasReadingSession: Bool
-}
-
-struct LivePreviewReadingSection: Sendable {
-    let snapshot: LivePreviewReadingSnapshot
-    let block: NotePreviewDocument.LocatedBlock
-    let endOffset: Int
-
-    var tokens: [ReadAloudSourceToken] { tokens(endingAt: endOffset) }
-    var titleTokens: [ReadAloudSourceToken] { tokens(endingAt: block.body.first?.startOffset ?? endOffset) }
-
-    private func tokens(endingAt end: Int) -> [ReadAloudSourceToken] {
-        snapshot.tokens.filter { token in token.sourceRange.location >= block.startOffset && NSMaxRange(token.sourceRange) <= end }
-    }
-}
-
 /// What rendered Live Preview blocks need from the workspace, without depending on it.
 struct LivePreviewEnvironment {
-    /// Where callouts keep the person's expansion, so Read Aloud skips folded ones.
+    /// Where callouts keep the person's expansion.
     var calloutFoldNote: (store: CalloutFoldStore, notePath: String)? = nil
     /// Whether callouts take Modular CSS Layout's layouts (`CalloutLayout`), while the Icons, Covers and Columns core plugin is on.
     var drawsCalloutLayouts = false
@@ -107,6 +77,8 @@ struct LivePreviewEnvironment {
     var pictureTabOpening: PictureTabOpening? = nil
     /// Changes when the index takes in new files, so embeds not found yet look again.
     var indexVersion = 0
+    /// Whether the vault's files are not all known yet. Asked in a view's body, which is drawn again once they are.
+    var isReadingVault: () -> Bool = { false }
     /// The widest, in points, the note's column shows an embedded image; nil when the
     /// column is as wide as the window. Images are decoded for this width.
     var embeddedImageColumnWidth: CGFloat? = nil
@@ -119,10 +91,12 @@ struct LivePreviewEnvironment {
 
     /// What the blocks of the note at `path`, embedded in this one, are drawn with. Its links are written for where it is:
     /// `![](images/plan.png)` is the picture beside it, and `[[#Heading]]` is a heading of it, not of the note around it.
+    /// Its bases are about it as well.
     func environment(ofNoteEmbeddedAt path: VaultPath) -> LivePreviewEnvironment {
         guard let links = linksOfNote?(path) else { return self }
         var embeddedNoteEnvironment = self
         embeddedNoteEnvironment.notePath = path
+        embeddedNoteEnvironment.baseContext = baseContext?.context(ofNoteEmbeddedAt: path)
         embeddedNoteEnvironment.resolve = links.resolve
         embeddedNoteEnvironment.follow = { target, isWiki in
             if target.hasPrefix("#") {
@@ -163,8 +137,6 @@ struct LivePreviewEnvironment {
     @MainActor func decodedMegabytes(ofPictureIn embed: EmbedReference) -> Double? {
         LivePreviewEmbedImageLocations.foundImage(for: embed, in: root, from: notePath)?.decodedMegabytes
     }
-
-    var readingContext: LivePreviewReadingContext? = nil
     /// Where the lasso's pictures of an embedded PDF go: this note.
     var lassoNoteDestination: LassoNoteDestination? = nil
     /// Draws community plugins' code blocks, as Obsidian's Live Preview does; nil without
@@ -207,7 +179,6 @@ struct LivePreviewWidgetView: View {
     /// is no longer in the note.
     var currentLocation: (@MainActor () -> Int?)? = nil
     @State private var parsedSource = LivePreviewParsedSource()
-    @State private var readingSnapshot: LivePreviewReadingSnapshot?
     @State private var tableEditor = LivePreviewTableEditor()
     @State private var calloutTableEditors = LivePreviewCalloutTableEditors()
     /// What a callout or table reads from the rest of its note; nil until the note is read.
@@ -235,23 +206,6 @@ struct LivePreviewWidgetView: View {
     private var tablePlace: RenderedBlockPlace? {
         noteReading.map { reading in RenderedBlockPlace(reading: reading,
                                                              lineOffsets: RenderedBlockPlace.lineOffsets(of: block.markdown, drawnAs: block.drawnMarkdown)) }
-    }
-
-    private var readingRange: NSRange? {
-        guard let context = environment.readingContext, let range = context.controller.highlight(in: context.path) else { return nil }
-        // The block's view stays while typing above moves the block, so where it starts is asked now.
-        let blockStart: Int? = if let currentLocation { currentLocation() } else { block.range.location }
-        guard let blockStart else { return nil }
-        return block.readingRange(ofNoteRange: range, blockStart: blockStart)
-    }
-
-    private var hasReadingSession: Bool {
-        switch block.kind {
-        case .table, .mathBlock, .callout: break
-        default: return false
-        }
-        guard let context = environment.readingContext else { return false }
-        return context.controller.sourceIdentifier == context.path.rawValue && context.controller.session.document != nil
     }
 
     var body: some View {
@@ -283,30 +237,6 @@ struct LivePreviewWidgetView: View {
         .modifier(RenderedBlockPictureMenu())
         .coordinateSpace(.named(LivePreviewTableEditor.blockCoordinateSpaceName))
         .modifier(LivePreviewNoteReadingModifier(block: block, environment: environment, currentLocation: currentLocation, noteReading: $noteReading))
-        .environment(\.readingActiveSourceRange, readingRange)
-        .environment(\.readingFollowsSource, environment.readingContext.map { context in context.controller.shouldFollow(context.path) } ?? false)
-        .textual.readingHighlight(readingRange, coordinateSpace: ReadingCoordinateSpace.name)
-        // Textual's own fill, which rendered blocks in Live Preview have always used.
-        .environment(\.readingHighlightFill, .yellow.opacity(0.35))
-        .task(id: LivePreviewReadingRequest(sourceText: block.markdown, paletteHexByName: environment.paletteHexByName,
-                                           hasReadingSession: hasReadingSession)) {
-            guard hasReadingSession else { readingSnapshot = nil; return }
-            let sourceText = block.markdown
-            let palette = environment.paletteHexByName
-            let worker = Task.detached(priority: .userInitiated) {
-                let document = try ReadAloudDocument.markdown(sourceText, paletteHexByName: palette)
-                return LivePreviewReadingSnapshot(tokens: ReadAloudSourceToken.tokens(in: document),
-                                                  blocks: NotePreviewDocument.locatedBlocks(from: sourceText), sourceLength: sourceText.utf16.count)
-            }
-            do {
-                let snapshot = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
-                guard !Task.isCancelled else { return }
-                readingSnapshot = snapshot
-            } catch {
-                if !Task.isCancelled { readingSnapshot = nil }
-                // Unsupported blocks keep their ordinary preview.
-            }
-        }
     }
 
     /// Writes a width dragged at the image's corner into the embed, as one edit: the block's
@@ -337,9 +267,7 @@ struct LivePreviewWidgetView: View {
             LivePreviewCalloutView(type: type, title: title, folding: folding, bodyBlocks: bodyBlocks, bodyLocated: located.body, noteReading: noteReading,
                                   foldOccurrence: noteReading?.calloutOccurrence(atSourceOffset: located.startOffset) ?? 0,
                                   environment: environment, revealSource: revealSource,
-                                  readingSection: readingSnapshot.flatMap { snapshot in snapshot.blocks.first.map { firstBlock in
-                                      LivePreviewReadingSection(snapshot: snapshot, block: firstBlock, endOffset: snapshot.sourceLength)
-                                  } }, tableEditing: calloutTableEditing(of: located))
+                                  tableEditing: calloutTableEditing(of: located))
                 .onAppear {
                     guard sourceEditing != nil else { return }
                     let editors = calloutTableEditors
@@ -388,7 +316,7 @@ struct LivePreviewWidgetView: View {
                 // A tap edits the cell under it, in place; "Edit Source" in the menu shows the
                 // Markdown, and the menu also adds, moves and removes rows and columns.
                 let _ = tableEditor.update(source: block.sourceLines, textSize: environment.textSize, sourceEditing: sourceEditing)
-                RenderedMarkdownBlock(markdown: block.drawnMarkdown, environment: environment, sourceTokens: readingSnapshot?.tokens, place: tablePlace)
+                RenderedMarkdownBlock(markdown: block.drawnMarkdown, environment: environment, place: tablePlace)
                     .environment(\.livePreviewTableEditor, tableEditor)
                     .onAppear {
                         let editor = tableEditor
@@ -400,19 +328,19 @@ struct LivePreviewWidgetView: View {
                         }
                     }
             } else {
-                RenderedMarkdownBlock(markdown: block.drawnMarkdown, environment: environment, sourceTokens: readingSnapshot?.tokens, place: tablePlace)
+                RenderedMarkdownBlock(markdown: block.drawnMarkdown, environment: environment, place: tablePlace)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: revealSource)
             }
         case .mathBlock:
             // Centered, as Obsidian shows display math.
-            RenderedMarkdownBlock(markdown: block.drawnMarkdown, environment: environment, sourceTokens: readingSnapshot?.tokens)
+            RenderedMarkdownBlock(markdown: block.drawnMarkdown, environment: environment)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: revealSource)
         case .embed(let embed):
             if let video = WebVideo(embed: embed) {
-                WebVideoCard(video: video, writtenTitle: embed.label, revealSource: revealSource)
+                WebVideoCard(video: video, writtenTitle: embed.title, revealSource: revealSource)
             } else {
                 LivePreviewEmbedView(embed: embed, environment: environment, revealSource: revealSource, resizeImage: resizeImage(of: embed),
                                      chooseBaseView: chooseBaseView(of: embed))
@@ -500,7 +428,6 @@ private final class LivePreviewParsedSource {
 struct RenderedMarkdownBlock: View {
     let markdown: String
     let environment: LivePreviewEnvironment
-    var sourceTokens: [ReadAloudSourceToken]? = nil
     /// Where the Markdown is in its note, for the footnote numbers and tasks it holds and the
     /// reference links it uses; nil for Markdown that is not a part of the note.
     var place: RenderedBlockPlace? = nil
@@ -580,7 +507,7 @@ struct RenderedMarkdownBlock: View {
                              root: environment.root, textSize: environment.textSize, navigate: environment.follow,
                              // `follow` scrolls the note to a heading written as `#heading`,
                              // and a heading's anchor is its own anchor.
-                             scrollToHeading: { anchor in environment.follow("#" + anchor, true) }, sourceTokens: sourceTokens)
+                             scrollToHeading: { anchor in environment.follow("#" + anchor, true) })
             // The pictures inside a table's or callout's text grow with the note's zoom, as its text does (HUNT-388).
             .environment(\.embeddedImageZoomScale, NoteFontSize.zoomScale(forTextSize: environment.textSize))
             .task(id: preparationTaskKey) {
@@ -628,8 +555,10 @@ enum LivePreviewText {
             guard isPicture else {
                 // Any other file, as a PDF in a table cell, is a link to it named by its file, as the reading
                 // view writes it: left alone, its source showed with its `!` (HUNT-352). An audio file is a player.
+                // In the text of a link, which holds no other, it is the file's name.
                 let destination = GraphiteOpenLink.markdownDestination(target: embed.target, isWiki: embed.isWiki)
-                let link = "[\(ReadingViewBuilder.escapedLabel(path.name))](\(destination))"
+                let name = ReadingViewBuilder.escapedLabel(path.name)
+                let link = EmbedLocator.isInLinkText(embed.range, of: markdown as NSString) ? name : "[\(name)](\(destination))"
                 output.replaceCharacters(in: embed.range, with: InlineAudioAttachment.markdown(name: path.name, location: location) ?? link)
                 continue
             }
@@ -741,8 +670,7 @@ struct LivePreviewEmbedView: View {
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 60)
             case .missing:
-                Label("“\(embed.target)” is not in this vault yet.", systemImage: "questionmark.square.dashed")
-                    .font(.callout).foregroundStyle(.secondary).onTapGesture(perform: revealSource)
+                MissingEmbedLabel(target: embed.target).onTapGesture(perform: revealSource).environment(\.isReadingVault, environment.isReadingVault())
             case .unreadable(let path):
                 Label("“\(path.name)” cannot be shown. The file may be damaged or in a format that is not supported.", systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.secondary).onTapGesture(perform: revealSource)
@@ -750,6 +678,7 @@ struct LivePreviewEmbedView: View {
                 // The </> button shows the source.
                 EmbeddedImageView(image: image, aspectRatio: aspectRatio,
                                   displayWidth: environment.shownDisplaySize(of: embed).map { size in CGFloat(size.fittedWidth(aspectRatio: aspectRatio)) },
+                                  isDrawing: isEditableDrawing,
                                   edit: isEditableDrawing ? environment.editDrawing.map { editDrawing in { editDrawing(path) } } : nil,
                                   view: environment.viewImage.map { viewImage in { viewImage(path) } } ?? revealSource,
                                   drawOnImage: DrawableImages.canDrawOn(path) ? environment.drawOnImage.map { drawOnImage in { drawOnImage(path) } } : nil,
@@ -786,7 +715,7 @@ struct LivePreviewEmbedView: View {
                 Label(NoteBlocks.missingSectionMessage(subpath: subpath, noteName: path.stem), systemImage: "questionmark.square.dashed")
                     .font(.callout).foregroundStyle(.secondary).onTapGesture(perform: revealSource)
             case .file(let path) where DocumentKind(path: path) == .base:
-                BaseFileEmbedView(path: path, viewName: embed.target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init),
+                BaseFileEmbedView(path: path, viewName: embed.subpath,
                                   context: environment.baseContext, openWithoutContext: environment.open)
                     .environment(\.baseEmbedViewChoice, chooseBaseView.map(BaseEmbedViewChoice.init))
             case .file(let path) where SettingsDevice.current == .phone && DocumentKind(path: path) == .other:
@@ -875,11 +804,11 @@ struct LivePreviewEmbedView: View {
             return
         }
         LivePreviewEmbedImageLocations.forget(embed, in: environment.root, from: environment.notePath)
-        let subpath = embed.target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init)
         if DocumentKind(path: path) == .pdf {
-            resolution = .pdf(path, location, subpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions())
+            resolution = .pdf(path, location, embed.writtenSubpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions())
             return
         }
+        let subpath = embed.subpath
         if DocumentKind(path: path) == .markdown && allowsNoteEmbeds,
            let part = await Task.detached(priority: .userInitiated, operation: { Self.embeddedNotePart(at: location, subpath: subpath) }).value {
             switch part {

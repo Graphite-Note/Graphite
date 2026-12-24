@@ -5,7 +5,7 @@
  * Description: The Mac note editor does what the iPad's does: lists, Tab, pairs, code fences, folds, the note's name, and clicks that act on release.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 23/12/2026
  */
 
@@ -512,6 +512,25 @@ final class MacEditorParityTests: XCTestCase {
             turnRunLoop(0.01)
         }
         return (try XCTUnwrap(nil as MarkdownMacTextView?, "SwiftUI did not make the editor within 20 s."), session, host)
+    }
+
+    /// The editor's update during a composition read no text, so SwiftUI no longer followed it: what another window or
+    /// device wrote afterwards was not shown, until something else updated the note's pane.
+    func testAChangeFromElsewhereIsShownAfterAnAccentWasComposed() async throws {
+        let (textView, session, host) = try await showRealEditor(text: "caf", configuration: EditorConfiguration())
+        textView.setSelectedRange(NSRange(location: 3, length: 0))
+        textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        host.layoutSubtreeIfNeeded()
+        turnRunLoop()
+        textView.insertText("é", replacementRange: textView.markedRange())
+        host.layoutSubtreeIfNeeded()
+        turnRunLoop()
+        XCTAssertEqual(session.text, "café")
+
+        session.text = "café\nfrom another window"
+        let deadline = Date.now.addingTimeInterval(5)
+        while textView.string != session.text, Date.now < deadline { host.layoutSubtreeIfNeeded(); turnRunLoop(0.02) }
+        XCTAssertEqual(textView.string, "café\nfrom another window")
     }
 
     /// Turning spell checking off reaches a note already open.

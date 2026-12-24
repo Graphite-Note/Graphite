@@ -26,7 +26,7 @@ Each upload needs a higher build number than the last. The script passes the dat
 
 Every upload adds its lines to `Sources/GraphiteUI/Resources/ReleaseNotes.md` in a commit pushed before the archive, so the build carries them: a `### YYYY-MM-DD HH:MM` group (the time of the commit, earlier than the build number the script then takes) under the `## <version>` section of `MARKETING_VERSION`, with one line per change, `- Added: …`, `- Changed: …` or `- Fixed: …`, and `[Mac]`, `[iPad]` or `[iPhone]` after the kind when a change is limited to some devices. They are the build's What to Test lines, written for testers: what they will notice, in one sentence each, without type names, issue numbers or measurements. The groups go newest first, one per heading. A heading with a date alone (the history written before 2026-11-28) counts as the last minute of its day, so an upload's group always carries its time. A new version gets its `## <version>` section in the commit that raises `MARKETING_VERSION`; the script refuses to archive while the newest version in the file is not the build's. `ReleaseHistoryTests` and `WhatsNewTests` refuse a line the page could not read.
 
-The app opens What's New once after an update, with the groups written after the build last seen marked New (`Docs/Whats-new-todo.md`).
+The app opens What's New once after every update, also when a link or a file launched it, with the groups written after the build last seen marked New (`Docs/Whats-new-todo.md`).
 
 Xcode's Organizer works too (Product › Archive, then Distribute App › TestFlight & App Store), but it uses build number 1 from the project unless it is raised by hand.
 
@@ -41,3 +41,14 @@ Xcode's Organizer works too (Product › Archive, then Distribute App › TestFl
 ## Testers
 
 Internal testers (members of the App Store Connect team, up to 100) can install a build once processing finishes. External testers (by email or a public link) need Beta App Review for the first build of a version; the community plugin runtime, which runs JavaScript the person downloads, may draw questions under guideline 2.5.2.
+
+## The description testers read
+
+TestFlight shows one Beta App Description on the app's page, kept in App Store Connect (TestFlight, Test Information) and shared by the iOS and Mac builds. It had fallen behind GitHub, so its text is kept here: the GitHub repository's description with "open source" added, then what to test. A change to that description or to this text changes the other, and every upload compares App Store Connect with this text and replaces the description when they differ.
+
+```text
+A fast, open source, native note-taking app for your Markdown notes and PDFs, on iPad, iPhone and Mac, with Apple Pencil drawing and PDF annotation on the iPad. Ordinary files, so an Obsidian vault opens as it is.
+
+WHAT TO TEST
+Open or create a vault (any folder in Files or iCloud Drive), write and edit notes, handwrite on iPad with Apple Pencil, annotate PDFs, and record a lecture. Please report anything slow, confusing, or that damages a file, using TestFlight's screenshot feedback or the feedback email.
+```

@@ -1,7 +1,3 @@
----
-tags:
-  - guide/ideas
----
 # Ideas for your money
 
 > A budget you understand, because you built it out of notes you can read.

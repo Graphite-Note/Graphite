@@ -5,8 +5,8 @@
  * Description: A file or folder being dragged, with the vault it comes from.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 17/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -23,6 +23,8 @@ struct VaultItemTransfer: Codable, Transferable {
     /// `path` means something else in the other one. Nil from a drag that does not say, which
     /// counts as coming from the vault it lands in.
     var vaultRoot: URL?
+    /// Saves the item's edits before another app is given its file. Not encoded.
+    var saveEdits: (@MainActor @Sendable () async -> Void)?
 
     init(path: String, fileLocation: URL? = nil, vaultRoot: URL? = nil) {
         self.path = path
@@ -58,9 +60,15 @@ struct VaultItemTransfer: Codable, Transferable {
         // The vault item first: a drop in Graphite moves it. Other apps take the file.
         CodableRepresentation(contentType: .graphiteVaultItem)
         FileRepresentation(exportedContentType: .item) { transfer in
-            guard let fileLocation = transfer.fileLocation else { throw CocoaError(.fileNoSuchFile) }
-            return SentTransferredFile(fileLocation, allowAccessingOriginalFile: true)
+            SentTransferredFile(try await transfer.savedFile(), allowAccessingOriginalFile: true)
         }
+    }
+
+    /// The file on disk, with the item's edits saved into it.
+    func savedFile() async throws -> URL {
+        guard let fileLocation else { throw CocoaError(.fileNoSuchFile) }
+        await saveEdits?()
+        return fileLocation
     }
 }
 

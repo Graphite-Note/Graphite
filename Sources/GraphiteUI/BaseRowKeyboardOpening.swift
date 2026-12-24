@@ -5,8 +5,8 @@
  * Description: Opens the note of a base's row, card or calendar entry from the keyboard, as a click on it does.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -18,11 +18,12 @@ private struct OpeningFromKeyboard: ViewModifier {
     let isOffered: Bool
     let open: () -> Void
     @Environment(\.readingIsPrinted) private var isPrinted
+    @Environment(\.rowOpeningFocusInteractions) private var focusInteractions
 
     func body(content: Content) -> some View {
         if isOffered, !isPrinted {
             content
-                .focusable(true, interactions: .activate)
+                .focusable(true, interactions: focusInteractions)
                 .onKeyPress(keys: [.space, .return], phases: .down) { keyPress in
                     guard keyPress.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
                     open()
@@ -32,6 +33,12 @@ private struct OpeningFromKeyboard: ViewModifier {
             content
         }
     }
+}
+
+extension EnvironmentValues {
+    /// As a button's: only the system's keyboard navigation reaches it. A test cannot turn that on, so it asks for the
+    /// interactions a text field has.
+    @Entry var rowOpeningFocusInteractions: FocusInteractions = .activate
 }
 
 extension View {

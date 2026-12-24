@@ -6,8 +6,8 @@
  *              three-finger tap redoes in the drawing's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.30
- * Date: 22/12/2026
+ * Version: 0.31
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -39,6 +39,15 @@ struct DrawingEditorRequest: Identifiable {
     var paper: DrawingPaper = .plain
     /// The strokes of `initialStrokeData` drawn with monoline ink, which PencilKit's archive gives back as pen ink.
     var initialMonolineStrokeIndexes: IndexSet = []
+    /// The note's text on both sides of a new drawing's place as its editor opened, kept with its draft: the note can change
+    /// before a draft is recovered.
+    var insertionSurroundings: InsertionSurroundings?
+
+    /// Where a recovered new drawing goes in the note as it is now; at its end for a draft of an earlier version, which kept
+    /// only a number that says nothing about a note that changed.
+    func recoveredInsertionLocation(in noteText: String) -> Int {
+        insertionSurroundings?.insertionLocation(in: noteText) ?? InsertionSurroundings.endOfNote(in: noteText)
+    }
 
     /// The width limit of a Markdown note in reading view, so a new drawing is embedded at
     /// the size it was drawn at, whatever the screen or window it was drawn in.
@@ -528,7 +537,7 @@ final class DrawingCanvasController {
     }
     /// The canvas's strokes as they are stored: PencilKit's archive, and the indexes of the monoline strokes it gives back as pen ink.
     func archivedStrokes() -> (strokeData: Data, monolineStrokeIndexes: IndexSet) {
-        guard let drawing = canvasView?.drawing else { return (Data(), []) }
+        guard let drawing = canvasView?.drawingWithDraggedInk else { return (Data(), []) }
         return (drawing.dataRepresentation(), PencilDrawingArchive.monolineStrokeIndexes(of: drawing))
     }
 

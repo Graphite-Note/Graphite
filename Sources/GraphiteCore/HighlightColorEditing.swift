@@ -7,8 +7,8 @@
  *              cursor with its colour.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -40,6 +40,11 @@ public enum HighlightColorEditing {
         }
     }
 
+    /// The highlight that is all of `range`, with its markers.
+    static func highlight(at range: NSRange, in text: NSString) -> Highlight? {
+        highlights(in: text, range: text.lineRange(for: range)).first { highlight in highlight.range == range }
+    }
+
     /// The edit that gives the selection, or the word at the cursor, a highlight in `color` (nil for the theme's own).
     /// Inside a highlight it changes that highlight's colour, or takes the highlight away when it has that colour
     /// already, as the Highlight key takes a highlight away. With no word at the cursor, an empty highlight is written
@@ -50,7 +55,14 @@ public enum HighlightColorEditing {
         if let phrases = MarkdownEditing.phrases(ofLinesIn: clampedSelection, in: text) {
             return highlighting(phrases, in: text, selection: clampedSelection, color: color, opening: opening)
         }
-        let selection = MarkdownEditing.selectionTakingMarkup("==", in: text, selection: clampedSelection)
+        if let empty = emptyColoredHighlight(around: clampedSelection, in: text) {
+            // Chosen again before anything was typed: the markers go, or take the other colour.
+            let newOpening = empty.color == color ? "" : opening
+            return MarkdownTextEdit(range: empty.range, replacement: newOpening.isEmpty ? "" : newOpening + "==",
+                                    selectionAfter: NSRange(location: empty.range.location + newOpening.utf16.count, length: 0))
+        }
+        let selectionWithMarkup = MarkdownEditing.selectionTakingMarkup("==", in: text, selection: clampedSelection)
+        let selection = MarkdownEditing.selectionTakingCutElements("==", in: text, selection: selectionWithMarkup)
         if let highlight = highlight(around: selection, in: text) {
             if highlight.color == color { return removing(highlight, in: text, selection: selection) }
             let shift = opening.utf16.count - highlight.openingMarkerRange.length
@@ -62,8 +74,9 @@ public enum HighlightColorEditing {
             return MarkdownTextEdit(range: highlight.openingMarkerRange, replacement: opening,
                                     selectionAfter: NSRange(location: start + shift, length: end - start))
         }
+        if let joined = MarkdownEditing.joiningMarkupCutByTheSelection("==", opening: opening, in: text, selection: selection) { return joined }
         let highlightedRange = selection.length > 0 ? selection : (MarkdownEditing.wordRange(at: selection.location, in: text) ?? selection)
-        let innerText = textWithoutHighlights(in: highlightedRange, of: text)
+        let innerText = textWithHighlightsJoined(in: highlightedRange, of: text, opening: opening)
         let replacement = opening + innerText + "=="
         // A selection stays on its text; a cursor stays where it was in the word, or inside the empty highlight.
         let selectionAfter = selection.length > 0
@@ -72,18 +85,37 @@ public enum HighlightColorEditing {
         return MarkdownTextEdit(range: highlightedRange, replacement: replacement, selectionAfter: selectionAfter)
     }
 
+    /// The `==🔴==` with the cursor before its closing marker, as a colour chosen at no word writes it: no highlight yet.
+    private static func emptyColoredHighlight(around cursor: NSRange, in text: NSString) -> (range: NSRange, color: HighlightColor)? {
+        guard cursor.length == 0, cursor.location + 2 <= text.length,
+              text.substring(with: NSRange(location: cursor.location, length: 2)) == "==" else { return nil }
+        for color in HighlightColor.allCases {
+            let opening = "==" + color.emoji, start = cursor.location - opening.utf16.count
+            guard start >= 0, text.compare(opening, options: .literal, range: NSRange(location: start, length: opening.utf16.count)) == .orderedSame
+            else { continue }
+            return (NSRange(location: start, length: opening.utf16.count + 2), color)
+        }
+        return nil
+    }
+
     /// A highlight ends with its line, so over several lines each line's text gets its own, a highlight cut by the
     /// selection's end taken whole. When all of them have the colour already, it is taken off.
     private static func highlighting(_ phrases: [NSRange], in text: NSString, selection: NSRange, color: HighlightColor?, opening: String) -> MarkdownTextEdit {
         let highlights = highlights(in: text, range: text.lineRange(for: selection))
         let wholePhrases = phrases.map { phrase in
-            highlights.filter { highlight in NSIntersectionRange(highlight.range, phrase).length > 0 }
-                .reduce(phrase) { whole, highlight in NSUnionRange(whole, highlight.range) }
+            let (line, phraseInLine) = MarkdownEditing.lineAlone(of: phrase, in: text)
+            let wholePhrase = MarkdownEditing.moved(MarkdownEditing.selectionTakingCutElements("==", in: line, selection: phraseInLine),
+                                                    by: phrase.location - phraseInLine.location)
+            return highlights.filter { highlight in NSIntersectionRange(highlight.range, wholePhrase).length > 0 }
+                .reduce(wholePhrase) { whole, highlight in NSUnionRange(whole, highlight.range) }
         }
         let removes = wholePhrases.allSatisfy { phrase in highlights.contains { highlight in highlight.range == phrase && highlight.color == color } }
         return MarkdownEditing.edit(rewriting: wholePhrases, in: text, selection: selection) { phrase in
-            let content = textWithoutHighlights(in: phrase, of: text)
-            return removes ? content : opening + content + "=="
+            let (line, phraseInLine) = MarkdownEditing.lineAlone(of: phrase, in: text)
+            if removes, let removed = highlight(at: phraseInLine, in: line) {
+                return MarkdownEditing.contentWithoutPhrase(phraseInLine, content: removed.contentRange, marker: "==", in: line).content
+            }
+            return opening + textWithHighlightsJoined(in: phraseInLine, of: line, opening: opening) + "=="
         }
     }
 
@@ -115,33 +147,20 @@ public enum HighlightColorEditing {
     }
 
     private static func removing(_ highlight: Highlight, in text: NSString, selection: NSRange) -> MarkdownTextEdit {
-        let content = text.substring(with: highlight.contentRange)
-        let start = place(selection.location, outside: highlight)
-        let end = place(NSMaxRange(selection), outside: highlight)
-        return MarkdownTextEdit(range: highlight.range, replacement: content, selectionAfter: NSRange(location: start, length: max(end - start, 0)))
+        MarkdownEditing.removingPhrase(highlight.range, content: highlight.contentRange, marker: "==", selection: selection, in: text)
     }
 
-    /// Where `location` is once `highlight`'s markers are gone: a place in a marker goes to the text's nearest edge.
-    private static func place(_ location: Int, outside highlight: Highlight) -> Int {
-        let openingLength = highlight.openingMarkerRange.length
-        let closingLength = NSMaxRange(highlight.range) - NSMaxRange(highlight.contentRange)
-        if location <= highlight.range.location { return location }
-        if location >= NSMaxRange(highlight.range) { return location - openingLength - closingLength }
-        return min(max(location, highlight.contentRange.location), NSMaxRange(highlight.contentRange)) - openingLength
+    /// Whether `style` is a highlight's, in the theme's colour or another.
+    static func isHighlight(_ style: MarkdownStyle) -> Bool {
+        if case .coloredHighlight = style { return true }
+        return style == .highlight
     }
 
-    /// The text of `range` with the markers of the highlights wholly inside it taken out.
-    static func textWithoutHighlights(in range: NSRange, of text: NSString) -> String {
-        guard range.length >= 4, text.substring(with: range).contains("==") else { return text.substring(with: range) }
-        let inner = highlights(in: text, range: text.lineRange(for: range)).filter { highlight in
-            highlight.range.location >= range.location && NSMaxRange(highlight.range) <= NSMaxRange(range)
-        }
-        let output = NSMutableString(string: text.substring(with: range))
-        for highlight in inner.reversed() {
-            output.replaceCharacters(in: NSRange(location: highlight.range.location - range.location, length: highlight.range.length),
-                                     with: text.substring(with: highlight.contentRange))
-        }
-        return output as String
+    /// The text of `range` for one highlight that begins with `opening`: the markers of the highlights wholly inside it are
+    /// taken out, but in the text of a link.
+    private static func textWithHighlightsJoined(in range: NSRange, of text: NSString, opening: String) -> String {
+        let joinedMarkers = MarkdownEditing.markersOfPhrases("==", in: range, of: text)
+        return MarkdownEditing.phraseContent(of: range, without: joinedMarkers, opening: opening, marker: "==", in: text)
     }
 
     private static func clamped(_ selection: NSRange, in text: NSString) -> NSRange {

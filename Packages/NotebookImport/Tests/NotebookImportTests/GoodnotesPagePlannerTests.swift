@@ -44,6 +44,29 @@ final class GoodnotesPagePlannerTests: XCTestCase {
         XCTAssertEqual(plan.sizeInPoints.width, 600, accuracy: Self.accuracy)
     }
 
+    func testAPaperWithoutAnAttachmentIsDarkUnderWhiteInk() throws {
+        let page = Self.page(paper: Self.makePaper(attachment: nil), elements: [Self.stroke(path: Self.straightPath(), color: Self.white)])
+        let plan = try XCTUnwrap(Self.plannedPlan(GoodnotesPagePlanner.plan(page, pageNumber: 1)))
+        XCTAssertEqual(plan.background, .plainColor(NotebookImportColor(red: 0, green: 0, blue: 0, alpha: 1)))
+        XCTAssertEqual(plan.report, [.backgroundFileMissing])
+    }
+
+    /// 28,800 by 14,400 points is twice as wide as PDF allows, so the page and its ink are halved.
+    func testAPageLargerThanPDFAllowsIsMadeSmallerWithItsInkAndIsReported() throws {
+        let paper = Self.makePaper(sizeInUnits: CGSize(width: 52_800, height: 26_400))
+        let page = Self.page(paper: paper, elements: [Self.stroke(path: Self.straightPath(), offset: CGVector(dx: 1100, dy: 2200))])
+        let plan = try XCTUnwrap(Self.plannedPlan(GoodnotesPagePlanner.plan(page, pageNumber: 1)))
+        XCTAssertEqual(plan.sizeInPoints.width, 14_400, accuracy: Self.accuracy)
+        XCTAssertEqual(plan.sizeInPoints.height, 7200, accuracy: 1e-6)
+        let samples = try XCTUnwrap(plan.strokes.first).samples
+        let lastSample = try XCTUnwrap(samples.last)
+        XCTAssertEqual(samples[0].location.x, 300, accuracy: 1e-6)
+        XCTAssertEqual(samples[0].location.y, 600, accuracy: 1e-6)
+        XCTAssertEqual(lastSample.location.x, 330, accuracy: 1e-6)
+        XCTAssertEqual(lastSample.width, 3, accuracy: 1e-6)
+        XCTAssertEqual(plan.report, [.pageSizeAdjusted])
+    }
+
     func testTheReadersIssuesAppearFirstInThePageReport() throws {
         let issues: [GoodnotesReadingIssue] = [.eventKindNotKnown(5), .schemaVersionNotKnown(nil)]
         let planned = try XCTUnwrap(Self.plannedPlan(GoodnotesPagePlanner.plan(Self.page(paper: Self.makePaper(attachment: nil), elements: [],
@@ -118,6 +141,14 @@ final class GoodnotesPagePlannerTests: XCTestCase {
     }
 
     // MARK: Highlighters
+
+    /// A damaged notebook: a stroke with nothing left near the page is not on it, and the report counts it.
+    func testAStrokeFarOutsideThePageIsLeftOutAndCounted() throws {
+        let strokes = [Self.stroke(path: Self.straightPath()), Self.stroke(path: Self.straightPath(), offset: CGVector(dx: 0, dy: 1e9))]
+        let plan = try XCTUnwrap(Self.plannedPlan(GoodnotesPagePlanner.plan(Self.page(elements: strokes), pageNumber: 1)))
+        XCTAssertEqual(plan.strokes.count, 1)
+        XCTAssertEqual(plan.report, [.pointsFarOutsidePageLeftOut(strokeCount: 1)])
+    }
 
     func testHighlighterStrokesComeAfterAllOtherInkEvenWhenDrawnEarlier() throws {
         let highlighterColor = NotebookImportColor(red: 1, green: 1, blue: 0, alpha: 0.5)
@@ -288,8 +319,9 @@ final class GoodnotesPagePlannerTests: XCTestCase {
     }
 
     private static func makePaper(attachment: GoodnotesAttachment? = GoodnotesAttachment(identifier: "attachment-1", file: .fixture("attachments/FILE-1"),
-                                                                                      byteCount: nil, pdfPageCount: nil)) -> GoodnotesPaper {
-        GoodnotesPaper(identifier: "paper-1", attachment: attachment, pdfPageNumber: 2, sizeInUnits: CGSize(width: 1100, height: 1650), template: nil)
+                                                                                      byteCount: nil, pdfPageCount: nil),
+                                  sizeInUnits: CGSize = CGSize(width: 1100, height: 1650)) -> GoodnotesPaper {
+        GoodnotesPaper(identifier: "paper-1", attachment: attachment, pdfPageNumber: 2, sizeInUnits: sizeInUnits, template: nil)
     }
 
     private static func page(paper: GoodnotesPaper? = makePaper(), elements: [GoodnotesElement], issues: [GoodnotesReadingIssue] = [],

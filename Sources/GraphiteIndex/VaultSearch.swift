@@ -5,7 +5,7 @@
  * Description: Places in the note that matched, in order. Empty when only the name matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
+ * Version: 0.15
  * Date: 23/12/2026
  */
 
@@ -13,7 +13,7 @@ import Foundation
 import GRDB
 import GraphiteCore
 
-public struct SearchResult: Identifiable, Sendable {
+public struct SearchResult: Equatable, Identifiable, Sendable {
     public let path: VaultPath
     public let title: String
     /// Places in the note that matched, in order. Empty when only the name matched.
@@ -486,8 +486,10 @@ extension VaultIndex {
     /// - Parameter onlyFileExtensions: Lowercase extensions (without the dot) the files must have, applied before the
     ///   candidates are ranked, so a kind of file that other files outrank is not cut off by `limit`. Aliases belong to
     ///   notes only, so none is looked at when this is given.
+    /// - Parameter alsoMatchesAliases: Looks at the aliases all the same, for a search of notes only.
     public nonisolated func quickSwitcherMatches(for query: String, limit: Int = 60,
-                                                 onlyFileExtensions: Set<String>? = nil) async throws -> [QuickSwitcherMatch] {
+                                                 onlyFileExtensions: Set<String>? = nil,
+                                                 alsoMatchesAliases: Bool = false) async throws -> [QuickSwitcherMatch] {
         let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
         guard !trimmedQuery.isEmpty, limit > 0, onlyFileExtensions?.isEmpty != true else { return [] }
         let matchesPath = trimmedQuery.contains("/")
@@ -512,7 +514,7 @@ extension VaultIndex {
                 guard let match = FuzzyMatcher.match(preparedQuery, in: text) else { continue }
                 candidates.append(SwitcherCandidate(pathText: pathText, name: text, wordCount: wordCount, match: match))
             }
-            if !matchesPath, onlyFileExtensions == nil {
+            if !matchesPath, onlyFileExtensions == nil || alsoMatchesAliases {
                 candidates += try Self.candidatesByAlias(for: preparedQuery, wordCount: wordCount, candidatePattern: candidatePattern, in: database)
             }
             if wordCount > 1, candidates.count(where: { candidate in candidate.tier < SwitcherCandidate.firstTierOfScatteredLetters }) < limit {
@@ -561,8 +563,9 @@ extension VaultIndex {
         return foundCandidates
     }
 
-    /// The files whose path fits `pattern`, with the columns `path` and `basename`: those first by `order`, then the shorter
-    /// paths. As with names, how well the path matches and how little else it holds decide which of too many are kept.
+    /// The files whose path fits `pattern`, with the columns `path` and `basename`: those first by `order`, then the notes,
+    /// then the shorter paths. As with names, how well the path matches and how little else it holds decide which of too many
+    /// are kept.
     private static func quickSwitcherPathRows(where pattern: FuzzyCandidatePattern, order: (sql: String, arguments: [String])?,
                                               onlyFileExtensions: Set<String>?, in database: Database) throws -> [Row] {
         let extensionCondition = fileExtensionCondition(for: onlyFileExtensions)
@@ -570,7 +573,7 @@ extension VaultIndex {
         return try Row.fetchAll(database, sql: """
             SELECT files.path, files.basename FROM (
                 SELECT rowid AS rowIdentifier FROM files WHERE \(pattern.sql(on: "folded_path"))\(extensionCondition.sql)
-                ORDER BY \(order.map { order in order.sql + ", " } ?? "")length(folded_path), folded_path LIMIT ?
+                ORDER BY \(order.map { order in order.sql + ", " } ?? "")\(SearchedNames.notesFirst(on: "folded_path")), length(folded_path), folded_path LIMIT ?
             ) CROSS JOIN files ON files.rowid = rowIdentifier
             """, arguments: StatementArguments(pattern.arguments + extensionCondition.arguments + (order?.arguments ?? [])) + [maximumQuickSwitcherCandidates])
     }
@@ -646,12 +649,12 @@ extension VaultIndex {
     }
 
     /// An SQL order putting the name equal to the query first, with or without `.md`, then those
-    /// starting with it, then those holding it, then the rest. LIKE folds ASCII letters; a name
-    /// with other letters written differently falls to its length among the rest.
+    /// starting with it, then those holding it, notes before other files, then the rest. LIKE folds ASCII
+    /// letters; a name with other letters written differently falls to its length among the rest.
     private static func quickSwitcherClosenessOrder(of query: String, on column: String) -> (sql: String, arguments: [String]) {
         let escapedQuery = escapedForLike(foldedKey(query))
         let sql = "CASE WHEN \(column) LIKE ? ESCAPE '\\' OR \(column) LIKE ? ESCAPE '\\' THEN 0 "
-            + "WHEN \(column) LIKE ? ESCAPE '\\' THEN 1 WHEN \(column) LIKE ? ESCAPE '\\' THEN 2 ELSE 3 END"
+            + "WHEN \(column) LIKE ? ESCAPE '\\' THEN 1 WHEN \(column) LIKE ? ESCAPE '\\' THEN 2 ELSE 6 END + 3 * " + SearchedNames.notesFirst(on: column)
         return (sql, [escapedQuery, escapedQuery + ".%", escapedQuery + "%", "%" + escapedQuery + "%"])
     }
 

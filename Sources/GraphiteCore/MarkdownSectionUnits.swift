@@ -27,7 +27,8 @@ public struct MarkdownSectionUnits: Equatable, Sendable {
     /// Lines every run repeats before its parts: a table's header and delimiter row, a
     /// code block's opening fence.
     private let leadingLines: Range<Int>
-    /// Lines every run repeats after its parts: a code block's closing fence.
+    /// Lines every run repeats after its parts: a code block's closing fence, and the link definitions
+    /// written after a list or a table (`ReferenceLinkDefinitions`), which links in any part may use.
     private let trailingLines: Range<Int>
     private let unitLines: [Range<Int>]
     /// The number of an ordered list's first item; nil for anything else.
@@ -43,14 +44,15 @@ public struct MarkdownSectionUnits: Equatable, Sendable {
         let lines = markdown.components(separatedBy: "\n")
         guard lines.count > 1, let document = BoundedMarkdownParser.document(parsing: markdown), document.childCount == 1,
               let child = document.child(at: 0) else { return nil }
+        let sectionEnd = ReferenceLinkDefinitions.firstLineOfDefinitions(endingLines: lines)
         let units: MarkdownSectionUnits?
         switch child {
         case let list as ListItemContainer:
-            units = listUnits(list, lines: lines)
+            units = listUnits(list, lines: lines, sectionEnd: sectionEnd)
         case let table as Table:
-            units = tableUnits(table, lines: lines)
+            units = tableUnits(table, lines: lines, sectionEnd: sectionEnd)
         case is CodeBlock:
-            units = codeUnits(lines: lines)
+            units = codeUnits(lines: lines, sectionEnd: sectionEnd)
         default:
             units = nil
         }
@@ -72,33 +74,34 @@ public struct MarkdownSectionUnits: Equatable, Sendable {
         return runLines.joined(separator: "\n")
     }
 
-    private static func listUnits(_ list: ListItemContainer, lines: [String]) -> MarkdownSectionUnits? {
+    private static func listUnits(_ list: ListItemContainer, lines: [String], sectionEnd: Int) -> MarkdownSectionUnits? {
         let itemStartLines = Array(list.listItems.compactMap { item in item.range.map { range in range.lowerBound.line - 1 } })
         guard itemStartLines.count == Array(list.listItems).count, let firstLine = itemStartLines.first,
               itemStartLines.allSatisfy({ line in lines.indices.contains(line) }) else { return nil }
-        let unitLines = zip(itemStartLines, itemStartLines.dropFirst() + [lines.count]).map { start, end in start..<end }
+        let unitLines = zip(itemStartLines, itemStartLines.dropFirst() + [sectionEnd]).map { start, end in start..<max(start, end) }
         guard unitLines.allSatisfy({ range in !range.isEmpty }) else { return nil }
         let start = (list as? OrderedList).map { orderedList in Int(orderedList.startIndex) }
-        return MarkdownSectionUnits(kind: .listItems, lines: lines, leadingLines: 0..<firstLine, trailingLines: lines.count..<lines.count,
+        return MarkdownSectionUnits(kind: .listItems, lines: lines, leadingLines: 0..<firstLine, trailingLines: sectionEnd..<lines.count,
                                     unitLines: unitLines, orderedListStart: start)
     }
 
-    private static func tableUnits(_ table: Table, lines: [String]) -> MarkdownSectionUnits? {
+    private static func tableUnits(_ table: Table, lines: [String], sectionEnd: Int) -> MarkdownSectionUnits? {
         let rowLines = Array(table.body.rows.compactMap { row in row.range.map { range in range.lowerBound.line - 1 } })
         guard rowLines.count == table.body.childCount, let firstRowLine = rowLines.first,
               rowLines.allSatisfy({ line in lines.indices.contains(line) }) else { return nil }
-        let unitLines = zip(rowLines, rowLines.dropFirst() + [lines.count]).map { start, end in start..<end }
-        return MarkdownSectionUnits(kind: .tableRows, lines: lines, leadingLines: 0..<firstRowLine, trailingLines: lines.count..<lines.count,
+        let unitLines = zip(rowLines, rowLines.dropFirst() + [sectionEnd]).map { start, end in start..<max(start, end) }
+        guard unitLines.allSatisfy({ range in !range.isEmpty }) else { return nil }
+        return MarkdownSectionUnits(kind: .tableRows, lines: lines, leadingLines: 0..<firstRowLine, trailingLines: sectionEnd..<lines.count,
                                     unitLines: unitLines, orderedListStart: nil)
     }
 
-    private static func codeUnits(lines: [String]) -> MarkdownSectionUnits? {
+    private static func codeUnits(lines: [String], sectionEnd: Int) -> MarkdownSectionUnits? {
         guard let (fence, _) = MarkdownFenceSyntax.opening(lines[0].trimmingCharacters(in: .whitespaces)) else {
             // Indented code: every run of its lines is indented code too.
             return MarkdownSectionUnits(kind: .codeLines, lines: lines, leadingLines: 0..<0, trailingLines: lines.count..<lines.count,
                                         unitLines: lines.indices.map { line in line..<(line + 1) }, orderedListStart: nil)
         }
-        let lastLine = lines.count - 1
+        let lastLine = sectionEnd - 1
         let hasClosingFence = lastLine > 0 && MarkdownFenceSyntax.closes(fence, lines[lastLine].trimmingCharacters(in: .whitespaces))
         let codeEnd = hasClosingFence ? lastLine : lines.count
         guard codeEnd > 1 else { return nil }

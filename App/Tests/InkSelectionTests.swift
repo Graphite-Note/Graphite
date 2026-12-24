@@ -6,8 +6,8 @@
  *              duplicating, copying and deleting what is selected.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 11/12/2026
+ * Version: 0.22
+ * Date: 23/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -1253,6 +1253,39 @@ extension InkSelectionTests {
         endEvent(of: session.undoManager)
         selection.paste(at: canvasPoint(CGPoint(x: 200, y: 600), on: canvas))
         try await waitUntil { session.pictures(on: page).count == 2 }
+    }
+
+    /// The draft kept some seconds after a stroke, and the one kept as Graphite leaves the screen, had not the ink being
+    /// dragged: a drawing brought back from it had lost that ink.
+    func testTheDraftKeptDuringADragHasTheInkDragged() async throws {
+        let request = DrawingEditorRequest(target: .newDrawing(notePath: try VaultPath("Note.md"), insertionRange: NSRange(location: 0, length: 0)),
+                                           title: "Draft", initialStrokeData: Data(), canvasWidth: 760, background: .white, format: .png)
+        let clock = HostedControlledClock()
+        var drafts: [DrawingContent] = []
+        let controller = UIHostingController(rootView: AnyView(DrawingEditor(request: request, clock: clock, save: { _, _ in },
+            exportCopy: { _, _ in throw CocoaError(.featureUnsupported) }, preserveDraft: { content in drafts.append(content) }, removeDraft: {})))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = scene.effectiveGeometry.coordinateSpace.bounds
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        windows.append(window)
+        try await waitUntil { !self.descendants(of: controller.view, matching: InfiniteCanvasView.self).isEmpty }
+        let canvas = try XCTUnwrap(descendants(of: controller.view, matching: InfiniteCanvasView.self).first)
+        try await waitUntil { canvas.zoomScale > 0 && canvas.bounds.width > 0 }
+        canvas.drawing = PKDrawing(strokes: [stroke(from: CGPoint(x: 60, y: 90), to: CGPoint(x: 240, y: 90)),
+                                             stroke(from: CGPoint(x: 60, y: 190), to: CGPoint(x: 240, y: 190))])
+        try await waitUntil { !clock.requestedDurations.isEmpty }
+        canvas.selectsInk = true
+        canvas.inkSelection.select([0])
+        canvas.inkSelection.selectionDragDidBegin()
+        XCTAssertEqual(canvas.drawing.strokes.count, 1, "The drag shows the drawing without its stroke.")
+
+        clock.endSleeps()
+        try await waitUntil { !drafts.isEmpty }
+        let draft = try XCTUnwrap(drafts.last)
+        XCTAssertEqual(try PencilDrawingArchive.drawing(fromStrokeData: draft.strokeData, monolineStrokeIndexes: draft.monolineStrokeIndexes).strokes.count, 2)
+        XCTAssertTrue(canvas.isDraggingInkSelection)
     }
 
     func testAnImageOnThePasteboardIsPastedOnADrawingWhereAsked() async throws {

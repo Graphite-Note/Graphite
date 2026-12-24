@@ -6,8 +6,8 @@
  *              shares.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 01/11/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -332,6 +332,22 @@ public final class VaultIndexLease {
 
     public func requestScan(_ request: VaultIndexScanRequest) {
         registry?.requestScan(request, for: self)
+    }
+
+    /// Moves of files in `store`, the vault's, whose links this index knows.
+    public func fileOperations(in store: VaultStore) -> VaultFileOperations { VaultFileOperations(store: store, index: index) }
+
+    /// Waits for the next scan of the whole vault to end and returns whether it finished. Takes the lease's `events`: for one
+    /// nothing else listens to.
+    public func waitForScanOfWholeVault() async -> Bool {
+        for await event in events {
+            switch event {
+            case .scanFinished: return true
+            case .scanFailed: return false
+            case .scanStarted, .scanProgress, .scanCancelled, .emptied: continue
+            }
+        }
+        return false
     }
 
     public func rebuild() async throws {

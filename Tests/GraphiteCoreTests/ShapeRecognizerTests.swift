@@ -118,6 +118,31 @@ final class ShapeRecognizerTests: XCTestCase {
         }
     }
 
+    /// Both are near an ellipse all the way around, and became a circle or an oval.
+    func testFiveAndSixSidedStrokesBecomeAPentagonAndAHexagon() throws {
+        for cornerCount in [5, 6] {
+            for (horizontalRadius, turnDegrees) in [(100.0, 0.0), (100.0, 17.0), (150.0, 40.0)] {
+                let corners = (0..<cornerCount).map { cornerIndex in
+                    let angle = (turnDegrees + 360 * Double(cornerIndex) / Double(cornerCount)) * .pi / 180
+                    return CGPoint(x: 250 + horizontalRadius * cos(angle), y: 250 + 100 * sin(angle))
+                }
+                let shape = try XCTUnwrap(ShapeRecognizer.recognize(strokeAlong(corners)))
+                guard case .polygon(let fitted) = shape else { return XCTFail("\(cornerCount) sides became \(shape)") }
+                XCTAssertEqual(fitted.count, cornerCount)
+                for corner in corners {
+                    XCTAssertTrue(fitted.contains { fittedCorner in hypot(fittedCorner.x - corner.x, fittedCorner.y - corner.y) < 12 }, "\(corner) missing")
+                }
+            }
+        }
+    }
+
+    func testAnUnsteadyCircleIsNoPolygon() throws {
+        for amplitude in [1.5, 4, 6] {
+            let stroke = ellipseStroke(center: CGPoint(x: 200, y: 200), horizontalRadius: 90, verticalRadius: 90, rotationDegrees: 0, wobbleAmplitude: amplitude)
+            guard case .ellipse = try XCTUnwrap(ShapeRecognizer.recognize(stroke)) else { return XCTFail("A wobble of \(amplitude) points made it a polygon.") }
+        }
+    }
+
     func testHandwritingAndOpenCurvesStayAsDrawn() {
         // A wave, like cursive.
         let wave = (0...80).map { pointIndex in CGPoint(x: Double(pointIndex) * 4, y: 100 + 25 * sin(Double(pointIndex) * 0.35)) }

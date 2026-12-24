@@ -70,7 +70,7 @@ struct BaseSortSheet: View {
     }
 
     private func sortRow(_ sortKey: BaseSortKey, at position: Int) -> some View {
-        let choice = choices.first { choice in choice.property == sortKey.property }
+        let choice = choices.choice(of: sortKey.property)
         let kind = choice?.kind ?? .text
         return HStack(spacing: 12) {
             Label(choice?.title ?? sortKey.property.defaultDisplayName, systemImage: choice?.systemImage ?? "text.alignleft")
@@ -125,7 +125,7 @@ struct BaseGroupSheet: View {
                 }
                 if let groupBy {
                     Section("Order of the Groups") {
-                        let kind = choices.first { choice in choice.property == groupBy.property }?.kind ?? .text
+                        let kind = choices.choice(of: groupBy.property)?.kind ?? .text
                         Picker("Order", selection: Binding(get: { groupBy.direction }, set: { direction in
                             setGrouping(BaseSortKey(property: groupBy.property, direction: direction))
                         })) {
@@ -142,7 +142,7 @@ struct BaseGroupSheet: View {
     }
 
     private func title(of property: BasePropertyIdentifier) -> String {
-        choices.first { choice in choice.property == property }?.title ?? property.defaultDisplayName
+        choices.choice(of: property)?.title ?? property.defaultDisplayName
     }
 
     private func setGrouping(_ groupBy: BaseSortKey?) {

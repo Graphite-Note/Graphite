@@ -5,8 +5,8 @@
  * Description: Reads a .base file: its filters, formulas, properties, summaries and views.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -24,7 +24,7 @@ public enum BasePropertyIdentifier: Hashable, Sendable, Comparable {
     public init(_ text: String) {
         let trimmedText = text.trimmingCharacters(in: .whitespaces)
         if trimmedText.hasPrefix("note.") { self = .note(String(trimmedText.dropFirst(5))) }
-        else if trimmedText.hasPrefix("file.") { self = .file(String(trimmedText.dropFirst(5))) }
+        else if trimmedText.hasPrefix("file.") { self = .file(BaseExpressionNames.fileField(String(trimmedText.dropFirst(5)))) }
         else if trimmedText.hasPrefix("formula.") { self = .formula(String(trimmedText.dropFirst(8))) }
         else { self = .note(trimmedText) }
     }
@@ -197,7 +197,7 @@ public enum BaseViewOptionValue: Hashable, Sendable {
 
 public struct BaseView: Hashable, Sendable, Identifiable {
     /// Position in the file's `views` list; names may repeat.
-    public let id: Int
+    public private(set) var id: Int
     public var type: BaseViewType
     public var name: String
     public var limit: Int?
@@ -238,6 +238,33 @@ public struct BaseView: Hashable, Sendable, Identifiable {
         groupBy = nil
         summaries = [:]
         columnWidths = [:]
+    }
+
+    /// Whether both views read the same, wherever each stands in the file's `views` list.
+    public func hasSameContent(as other: BaseView) -> Bool {
+        var movedView = self
+        movedView.id = other.id
+        return movedView == other
+    }
+
+    /// Where the view at `index` of `previousViews` stands in `views`, the same base read again; nil when no view has its name.
+    ///
+    /// Several views may have one name. One that reads as another of the previous views did is that one, so the one left
+    /// over is the view looked for, edited and moved as it may be.
+    public static func index(ofViewAt index: Int, of previousViews: [BaseView], in views: [BaseView]) -> Int? {
+        let view = previousViews[index]
+        if views.indices.contains(index), views[index].hasSameContent(as: view) { return index }
+        let namedIndices = views.indices.filter { namedIndex in views[namedIndex].name == view.name }
+        guard namedIndices.count > 1 else { return namedIndices.first }
+        var openIndices = namedIndices
+        for (otherIndex, other) in previousViews.enumerated() where otherIndex != index {
+            let sameIndices = openIndices.filter { openIndex in views[openIndex].hasSameContent(as: other) }
+            guard let takenIndex = sameIndices.contains(otherIndex) ? otherIndex : sameIndices.first else { continue }
+            openIndices.removeAll { openIndex in openIndex == takenIndex }
+        }
+        if let movedIndex = openIndices.first(where: { openIndex in views[openIndex].hasSameContent(as: view) }) { return movedIndex }
+        let likelyIndices = openIndices.isEmpty ? namedIndices : openIndices
+        return likelyIndices.contains(index) ? index : likelyIndices.first
     }
 
     /// Columns to show. Obsidian shows the file name when `order` is empty.

@@ -136,7 +136,7 @@ extension WorkspaceModel {
         }
         guard !replacements.isEmpty, let firstRange = replacements.first?.range, let lastRange = replacements.last?.range else { return .noEmbed }
         // The text may have changed while links were resolved; the edit is made only on the text read.
-        guard session.text == text else { return .textChanged }
+        guard session.text.isExactly(text) else { return .textChanged }
         let spannedRange = NSRange(location: firstRange.location, length: NSMaxRange(lastRange) - firstRange.location)
         let spannedText = source.substring(with: spannedRange)
         let shiftedReplacements = replacements.map { replacement in

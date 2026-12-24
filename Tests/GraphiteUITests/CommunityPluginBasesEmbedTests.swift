@@ -358,6 +358,17 @@ final class CommunityPluginBasesEmbedTests: XCTestCase {
         XCTAssertEqual(try BaseDefinition.parse(editor.yaml()).views.first?.pluginOptions, ["title": .text("Another"), "firstHour": .number(8)])
     }
 
+    /// An emptied text left the file, and the plugin's default was in the field again.
+    func testAnEmptiedTextOptionStaysEmptyWhereThePluginHasADefault() throws {
+        XCTAssertEqual(BaseViewPluginOptionRow.value(ofText: "", defaultValue: .text("Week")), .text(""))
+        XCTAssertNil(BaseViewPluginOptionRow.value(ofText: "", defaultValue: nil))
+        XCTAssertEqual(BaseViewPluginOptionRow.value(ofText: "Day", defaultValue: .text("Week")), .text("Day"))
+        let yaml = "views:\n  - type: week-table\n    name: First\n    title: A heading\n"
+        var editor = try BaseDefinitionEditor(yaml: yaml)
+        try editor.setOption("title", value: .text(""), forViewAt: 0)
+        XCTAssertEqual(try BaseDefinition.parse(editor.yaml()).views.first?.pluginOptions, ["title": .text("")])
+    }
+
     // MARK: Autosave
 
     func testSavingTheNoteAroundAnEmbedDoesNotRunTheBaseUnlessItsRowsOrFiltersAreTouched() async throws {

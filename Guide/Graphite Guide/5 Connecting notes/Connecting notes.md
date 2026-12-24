@@ -1,7 +1,3 @@
----
-tags:
-  - guide/connecting
----
 # Connecting notes
 
 A folder of notes becomes much more useful once the notes point at each other. A recipe links to the restaurant where you first ate it; a trip links to the restaurants you want to try; a lecture links to its slides. Graphite then shows you those connections in several ways.

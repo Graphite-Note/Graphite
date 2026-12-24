@@ -6,8 +6,8 @@
  *              waits for a moment, and with them those it does not need.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -69,18 +69,18 @@ extension WorkspaceModel {
         _ = await (templateReading, shortcutReading, bookmarkReading, mediaReading)
     }
 
+    /// Each shows as soon as it is read: kept until the other file was read as well, it replaced what was changed in
+    /// Settings meanwhile.
     private func reloadTemplateAndDailyNoteSettings(from store: VaultStore) async {
-        async let templateReading = Self.settingsReading { try await store.templateSettings() }
-        async let dailyNoteReading = Self.settingsReading { try await store.dailyNoteSettings() }
-        let readings = await (template: templateReading, dailyNote: dailyNoteReading)
+        async let templateReading: Void = rereadTemplateSettings()
+        async let dailyNoteReading: Void = rereadDailyNoteSettings()
+        _ = await (templateReading, dailyNoteReading)
         guard store === self.store else { return }
-        templateSettingsReading = readings.template
-        dailyNoteSettingsReading = readings.dailyNote
         reportSettingsProblem(.templatesOrDailyNotes, message: unreadableSettingsMessage)
     }
 
     /// Obsidian's own settings (`.obsidian/app.json`).
-    private func reloadApplicationSettings(from store: VaultStore) async {
+    func reloadApplicationSettings(from store: VaultStore) async {
         do {
             // On the phone "Automatically update internal links" is on while the vault's file does not say (nothing is written).
             let settings = try await store.settings(updatesLinksWhenKeyIsAbsent: SettingsDevice.current == .phone)

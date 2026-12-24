@@ -6,7 +6,7 @@
  *              note, the Properties rows calm until tapped, and the headings held back at the accessibility text sizes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 23/12/2026
  */
 
@@ -94,6 +94,14 @@ final class PhoneNoteHeaderTests: XCTestCase {
                        "A pasted line break reads as a space.")
     }
 
+    func testATitleWithOnlyTheCursorInItTakesANameGivenElsewhere() {
+        XCTAssertTrue(InlineTitleEdit.showsNameGivenElsewhere(typed: "Trip", previousName: "Trip", isEditing: true),
+                      "The old name left in the field would rename the note back.")
+        XCTAssertFalse(InlineTitleEdit.showsNameGivenElsewhere(typed: "Trip to Bern", previousName: "Trip", isEditing: true),
+                       "A name being typed is not overwritten.")
+        XCTAssertTrue(InlineTitleEdit.showsNameGivenElsewhere(typed: "Trip to Bern", previousName: "Trip", isEditing: false))
+    }
+
     func testANameThatCannotBeUsedIsSaidInAFewWords() async throws {
         let (workspace, _) = try await opened(files: ["Note.md": "text", "Other.md": "text"])
         let path = try VaultPath("Note.md")
@@ -103,6 +111,7 @@ final class PhoneNoteHeaderTests: XCTestCase {
         XCTAssertNotNil(workspace.inlineTitleProblem("Week #2", renaming: path), "A # would break links to the note.")
         XCTAssertNil(workspace.inlineTitleProblem("Renamed", renaming: path))
         XCTAssertNil(workspace.inlineTitleProblem("note", renaming: path), "A change of capitals names the same note.")
+        XCTAssertEqual(workspace.inlineTitleProblem("Other.md", renaming: path), "A note named “Other” is already in this folder.")
     }
 
     func testRenamingFromTheTitleMovesTheFileAndTheLinksFollow() async throws {
@@ -111,9 +120,9 @@ final class PhoneNoteHeaderTests: XCTestCase {
         await workspace.open(try VaultPath("Note.md"))
         let session = try XCTUnwrap(workspace.markdownSession)
 
-        let nameAfterwards = await workspace.inlineTitleRenaming(of: session).rename("Renamed")
+        let nameAfterwards = await workspace.inlineTitleRenaming(of: session).rename("Renamed.md")
 
-        XCTAssertEqual(nameAfterwards, "Renamed")
+        XCTAssertEqual(nameAfterwards, "Renamed", "The extension the note keeps is not doubled.")
         XCTAssertEqual(session.path, try VaultPath("Renamed.md"), "The note goes on in its own session.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appending(path: "Renamed.md").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appending(path: "Note.md").path))
@@ -181,6 +190,7 @@ final class PhoneNoteHeaderTests: XCTestCase {
         XCTAssertFalse(opens("## Recipes", withName: "Recipes"))
         XCTAssertFalse(opens("", withName: "Untitled"))
         XCTAssertFalse(opens("---\ntags: [a]\n", withName: "Notes"))
+        XCTAssertTrue(opens("---\r\ncover: x.png\r\n---\r\n\r\n# Recipes\r\nText", withName: "Recipes"), "A note written on Windows.")
     }
 
     /// The note's pane follows the opening heading, to leave out a title that repeats it. Following the text there rebuilt

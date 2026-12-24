@@ -282,7 +282,7 @@ extension Formatter.Block {
       guard let container else {
         return nil
       }
-      return .table(columns: columns, children: container.tableRows)
+      return container.table(columns: columns)
     case .thematicBreak:
       return .thematicBreak
     default:
@@ -307,26 +307,47 @@ extension Formatter.Block.Container {
     }
   }
 
-  var tableRows: [Formatter.TableRow] {
-    children.compactMap { block in
+  /// Graphite patch 54: every cell in the column its intent names.
+  ///
+  /// A cell with nothing in it has no text and so no block, and what came after it moved a column to the left. A
+  /// selection within one row has only the columns it goes over.
+  func table(columns: [PresentationIntent.TableColumn]) -> Formatter.BlockNode {
+    let rows = children.compactMap { block -> [Int: [Formatter.InlineNode]]? in
       guard
         block.intentType.kind.isTableRow,
         let container = block.container
       else {
         return nil
       }
-      return .init(
-        cells: container.children.compactMap(\.leaf?.inlineNodes)
-      )
+      var cells: [Int: [Formatter.InlineNode]] = [:]
+      for (position, cell) in container.children.enumerated() {
+        guard let leaf = cell.leaf else { continue }
+        cells[cell.intentType.kind.tableColumnIndex ?? position, default: []] += leaf.inlineNodes
+      }
+      return cells
     }
+    let namedColumns = rows.flatMap(\.keys)
+    let takenColumns =
+      rows.count == 1
+      ? (namedColumns.min() ?? 0)..<((namedColumns.max() ?? -1) + 1)
+      : 0..<max(columns.count, (namedColumns.max() ?? -1) + 1)
+    return .table(
+      columns: takenColumns.filter(columns.indices.contains).map { column in columns[column] },
+      children: rows.map { cells in
+        .init(cells: takenColumns.map { column in cells[column] ?? [] })
+      }
+    )
   }
 }
 
 extension Formatter.Block.Leaf {
   var inlineNodes: [Formatter.InlineNode] {
-    self.attributedString.runs
-      .map { self.attributedString[$0.range] }
-      .map(Formatter.InlineNode.init)
+    let pieces = self.attributedString.runs.map { run in
+      // Graphite patch 54: a selection that begins inside a formula drawn in pieces takes the formula.
+      let beginsText = run.range.lowerBound == self.attributedString.startIndex
+      return Formatter.StyledInlineNode(self.attributedString[run.range], beginsText: beginsText)
+    }
+    return Formatter.StyledInlineNode.joined(pieces[...])
   }
 }
 
@@ -339,47 +360,99 @@ extension PresentationIntent.Kind {
       return false
     }
   }
+
+  fileprivate var tableColumnIndex: Int? {
+    if case .tableCell(let columnIndex) = self { columnIndex } else { nil }
+  }
 }
 
 // MARK: - InlineNode construction
 
-extension Formatter.InlineNode {
-  fileprivate init(_ attributedString: AttributedSubstring) {
-    let intent = attributedString.inlinePresentationIntent ?? []
-
-    var node: Self
-
-    if let attachment = attributedString.textual.attachment {
-      node = .attachment(attachment)
-    } else if intent.contains(.lineBreak) {
-      node = .lineBreak
-    } else if intent.contains(.softBreak) {
-      node = .text(" ")
-    } else if intent.contains(.code) {
-      node = .code(String(attributedString.characters[...]))
-    } else {
-      node = .text(String(attributedString.characters[...]))
+extension Formatter {
+  /// Graphite patch 55: what a run of text shows, and the styles and the link around it that are still to be written.
+  fileprivate struct StyledInlineNode {
+    enum Style: Equatable {
+      case noteLink(target: String)
+      case link(URL)
+      case strikethrough
+      case emphasized
+      case strong
     }
 
-    if intent.contains(.stronglyEmphasized) {
-      node = .strong(children: [node])
+    let node: InlineNode
+    /// The outermost first, for a run by itself.
+    var styles: [Style]
+
+    init(_ attributedString: AttributedSubstring, beginsText: Bool) {
+      let intent = attributedString.inlinePresentationIntent ?? []
+
+      if let attachment = attributedString.textual.attachment {
+        node = .attachment(beginsText ? attachment.wholeFormula : attachment)
+      } else if intent.contains(.lineBreak) {
+        node = .lineBreak
+      } else if intent.contains(.softBreak) {
+        node = .text(" ")
+      } else if intent.contains(.code) {
+        node = .code(String(attributedString.characters[...]))
+      } else {
+        node = .text(String(attributedString.characters[...]))
+      }
+
+      styles = []
+      if let target = attributedString[CopiedNoteLinkAttribute.self] {
+        styles.append(.noteLink(target: target))
+      } else if let url = attributedString.link {
+        styles.append(.link(url))
+      }
+      if intent.contains(.strikethrough) { styles.append(.strikethrough) }
+      if intent.contains(.emphasized) { styles.append(.emphasized) }
+      if intent.contains(.stronglyEmphasized) { styles.append(.strong) }
     }
 
-    if intent.contains(.emphasized) {
-      node = .emphasized(children: [node])
+    /// Graphite patch 55: the runs with each style written once around all the runs it goes over.
+    ///
+    /// A link or bold text that holds code, a formula or italics is several runs. Each was written by itself, so
+    /// one link was copied as several links side by side. The style that goes over the most runs is the outer one.
+    static func joined(_ pieces: ArraySlice<Self>) -> [InlineNode] {
+      var nodes: [InlineNode] = []
+      var remaining = pieces
+      while let first = remaining.first {
+        var outerStyle: Style?
+        var outerPieceCount = 0
+        for style in first.styles {
+          let pieceCount = remaining.prefix { piece in piece.styles.contains(style) }.count
+          if pieceCount > outerPieceCount {
+            outerStyle = style
+            outerPieceCount = pieceCount
+          }
+        }
+        guard let outerStyle else {
+          // Code whose words have attributes of their own, as text read aloud has, is still one piece of code.
+          if case .code(let code) = first.node, case .code(let codeBefore)? = nodes.last {
+            nodes[nodes.endIndex - 1] = .code(codeBefore + code)
+          } else {
+            nodes.append(first.node)
+          }
+          remaining = remaining.dropFirst()
+          continue
+        }
+        let children = joined(
+          remaining.prefix(outerPieceCount).map { piece in
+            var inner = piece
+            inner.styles.removeAll { style in style == outerStyle }
+            return inner
+          }[...])
+        switch outerStyle {
+        case .noteLink(let target): nodes.append(.noteLink(target: target, children: children))
+        case .link(let url): nodes.append(.link(url: url, children: children))
+        case .strikethrough: nodes.append(.strikethrough(children: children))
+        case .emphasized: nodes.append(.emphasized(children: children))
+        case .strong: nodes.append(.strong(children: children))
+        }
+        remaining = remaining.dropFirst(outerPieceCount)
+      }
+      return nodes
     }
-
-    if intent.contains(.strikethrough) {
-      node = .strikethrough(children: [node])
-    }
-
-    if let target = attributedString[CopiedNoteLinkAttribute.self] {
-      node = .noteLink(target: target, children: [node])
-    } else if let url = attributedString.link {
-      node = .link(url: url, children: [node])
-    }
-
-    self = node
   }
 }
 

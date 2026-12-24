@@ -5,8 +5,8 @@
  * Description: What folds in the note on screen and how folds follow its edits, the same in the iPad's and the Mac's editors.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -35,6 +35,8 @@ final class EditorFoldTracking {
     private var lengthBeforeEdit = 0
     private var editLocationBeforeEdit = 0
     private var foldedBeforeEdit: [FoldableRegion] = []
+    /// Those folds with the ones inside another, which stay folded when the outer one opens.
+    private var foldedAtAnyDepthBeforeEdit: [FoldableRegion] = []
     /// Keeps the folded regions and the headers that show a fold button, worked out again only
     /// when the regions or the folds change: they were worked out several times on every
     /// frame of a scroll, each a pass over every foldable region.
@@ -106,6 +108,7 @@ final class EditorFoldTracking {
         lengthBeforeEdit = textLength
         editLocationBeforeEdit = location
         foldedBeforeEdit = followsFolds ? folded(foldedKeys: foldedKeys) : []
+        foldedAtAnyDepthBeforeEdit = foldedBeforeEdit.isEmpty ? [] : regions.filter { region in foldedKeys.contains(region.key) }
     }
 
     /// A folded heading or list item whose line was edited has a new key; the fold moves to
@@ -120,11 +123,14 @@ final class EditorFoldTracking {
         // Every fold follows its header to where the edit moved it, whatever key the header
         // has now: keys count headings of the same text, so a new "## Notes" typed above a
         // folded one took its key, and the fold jumped to the other heading.
-        var keys = foldedKeys.subtracting(previouslyFolded.map(\.key))
-        for region in previouslyFolded {
-            let headerStart = region.headerRange.location + (editLocation < region.headerRange.location ? lengthChange : 0)
-            if let moved = regions.first(where: { candidate in candidate.headerRange.location == headerStart }) {
-                keys.insert(moved.key)
+        var keys = foldedKeys.subtracting(foldedAtAnyDepthBeforeEdit.map(\.key))
+        let keysByStart = Dictionary(regions.map { region in (region.headerRange.location, region.key) }) { firstKey, _ in firstKey }
+        for region in foldedAtAnyDepthBeforeEdit {
+            let isMovedByEdit = editLocation < region.headerRange.location
+                || (editLocation == region.headerRange.location && isPutDown(region, byInserting: lengthChange))
+            let headerStart = region.headerRange.location + (isMovedByEdit ? lengthChange : 0)
+            if let movedKey = keysByStart[headerStart] {
+                keys.insert(movedKey)
             } else if regions.contains(where: { candidate in candidate.key == region.key }) {
                 keys.insert(region.key)
             }
@@ -136,6 +142,15 @@ final class EditorFoldTracking {
             NSRange(location: region.hiddenRange.location + (editLocation < region.hiddenRange.location ? lengthChange : 0), length: region.hiddenRange.length)
         }) { changed = true }
         return (changed, keys)
+    }
+
+    /// Whether text put in right before `region`'s header line moved it down as it was, as a section pasted there does. Text
+    /// typed at the header's start, or a new `#`, leaves the line where it starts.
+    private func isPutDown(_ region: FoldableRegion, byInserting insertedLength: Int) -> Bool {
+        guard insertedLength > 0, let source, region.headerRange.location + insertedLength <= source.length else { return false }
+        let start = region.headerRange.location + insertedLength
+        return source.lineRange(for: NSRange(location: start, length: 0)).location == start
+            && regions.contains { candidate in candidate.headerRange == NSRange(location: start, length: region.headerRange.length) }
     }
 
     /// Where a cursor that landed in a folded section goes instead: past the section when

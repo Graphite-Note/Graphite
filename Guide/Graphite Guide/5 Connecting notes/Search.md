@@ -1,10 +1,6 @@
----
-tags:
-  - guide/connecting
----
 # Search
 
-Search reads the name and the text of every note. On iPad type in **Search** in the sidebar; on iPhone type in **Search** at the bottom of the file list, which lists the matching names first, then the notes whose text matches; on the Mac use **Search** at the top right of the window. ⇧⌘F goes straight there.
+Search reads the name and the text of every note. ⟦iphone duo: Type in **Search Notes** at the bottom of your files. Matching names come first, then the notes whose text matches.⟧⟦ipad: Type in **Search Notes** at the top of your files, or press ⇧⌘F.⟧⟦mac: Type in **Search Notes** at the top right of the window, or press ⇧⌘F.⟧
 
 A few words narrow it down. The search field suggests them as you type.
 
@@ -25,9 +21,9 @@ A few words narrow it down. The search field suggests them as you type.
 
 ## The other ways to find things
 
-- **Quick Switcher** (⌘O): opens a note as you type part of its name. If none matches, it offers to make one. On iPhone it is the **Find Note** pill in the bottom bar; before you type, it lists **Today's Note**, **New from Template** and your pinned and recent notes.
-- **Command Palette** (⌘P on iPad, ⇧⌘P on the Mac): runs any command by name, such as *Insert table* or *Open graph view*. On iPhone, type `>` in **Find Note** first.
-- **Filter** at the top of the file list (⌥⌘J): keeps only the files and folders whose names match. On iPhone the search field does this too: its **Names** come before the text of notes.
-- In the open note, **Find** (⌘F; on iPhone **Commands** in the bar above the keyboard › **Find in Note**).
+⟦ipad mac: - **Quick Switcher** (⌘O): opens a note as you type part of its name. If none matches, it offers to make one.⟧⟦iphone duo: - **Quick Switcher**: opens a note as you type part of its name. If none matches, it offers to make one. It is the **Find Note** pill in the bottom bar; before you type, it lists **Today's Note**, **New from Template** and your pinned and recent notes.⟧
+- **Command Palette**⟦ipad:  (⌘P)⟧⟦mac:  (⇧⌘P)⟧: runs any command by name, such as *Insert table* or *Open graph view*.⟦iphone duo:  Type `>` in **Find Note** first.⟧
+⟦ipad mac: - **Filter** at the top of the file list (⌥⌘J): keeps only the files and folders whose names match.⟧
+- In the open note, ⟦ipad mac: **Find** (⌘F).⟧⟦iphone duo: **Commands** in the bar above the keyboard › **Find in Note**.⟧
 
 Back to [[Connecting notes]].

@@ -8,8 +8,8 @@
  *              drawn, and the eraser removes a mark it passes over.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -116,7 +116,7 @@ final class PDFTextHighlighterHostedTests: XCTestCase {
 
     /// While the Pencil drags, the text it has covered shows in the style's colour, before it lifts: PDFKit drew nothing
     /// for a selection set during the drag, so the mark showed only after lifting (2026-11-17). It is Graphite's
-    /// own layer, not PDFKit's highlighted selections, which left a frame without fill at each move and are read aloud's.
+    /// own layer, not PDFKit's highlighted selections, which left a frame without fill at each move.
     func testThePencilsDragShowsTheTextCoveredInTheStylesColourBeforeItLifts() async throws {
         guard SynthesizedTouches.canMakePencilTouches else { throw TouchesUnavailable(reason: "UIKit's setter of a touch's type was not found") }
         restoreDevicePreferences.append(HostedDevicePreferences.set(PDFMarkupStyle.highlight(.green).rawValue, forKey: PDFAnnotationPreferenceKey.markupStyle))
@@ -139,7 +139,7 @@ final class PDFTextHighlighterHostedTests: XCTestCase {
         let shownHalfwayInWindow = fixture.pdfView.convert(try XCTUnwrap(shownHalfway.path).boundingBox, to: fixture.window)
         XCTAssertEqual(shownHalfwayInWindow.minX, lineInWindow.lowerBound, accuracy: 6, "It shows from the line's start.")
         XCTAssertLessThan(shownHalfwayInWindow.maxX, end.x - 20, "Only as far as the Pencil.")
-        XCTAssertNil(fixture.pdfView.highlightedSelections, "PDFKit's highlighted selections are left to read aloud.")
+        XCTAssertNil(fixture.pdfView.highlightedSelections, "PDFKit's highlighted selections are not used.")
         await touches.slide(to: [end], steps: 12)
         XCTAssertEqual(fixture.pdfView.currentSelection?.string, Self.pageText, "It grows with the drag.")
         let shownAtTheEnd = fixture.pdfView.convert(try XCTUnwrap(coveredText(in: fixture.pdfView)?.path).boundingBox, to: fixture.window)

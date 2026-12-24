@@ -212,6 +212,31 @@ final class NotabilityNoteReaderTests: XCTestCase {
         XCTAssertEqual(pageCount(shapeBottom: 1e12, importedPageNumber: .max), 2)
     }
 
+    /// One stray point of a stroke, or one picture far below every page, made the note millions of pages long, or, past
+    /// what an integer holds, left it without any.
+    func testAStrokeOrPictureFarBeyondTheNoteAddsNoPages() throws {
+        for strayPosition in [Float(1e9), Float(1e30)] {
+            var builder = Self.completeNote()
+            builder.curves.append(.pen([(10, 20), (20, 30), (30, 40), (40, strayPosition)], uuidByte: 0xF1))
+            builder.curves.append(.pen([(10, strayPosition), (20, strayPosition), (30, strayPosition), (40, strayPosition)], uuidByte: 0xF2))
+            builder.pictures.append(SyntheticNotabilityPicture(origin: "{10, 1000000000000}"))
+            let reader = try reader(builder)
+            XCTAssertEqual(reader.pageCount, 2, "a point at \(strayPosition)")
+            let strayStrokes = try reader.page(number: 1).curves.filter { curve in curve.points.contains { point in point.y == Double(strayPosition) } }
+            XCTAssertEqual(strayStrokes.count, 1, "The stroke that starts on the first page is still on it.")
+            XCTAssertEqual(NotebookImportReport.notebookEntries(of: reader, recordings: NotabilityRecordingPlanner.plan(reader.note)).prefix(2),
+                           [.strokesBeyondPagesLeftOut(count: 2), .picturesBeyondPagesLeftOut(count: 1)])
+            guard case .planned(let firstPage) = NotabilityPagePlanner.plan(try reader.page(number: 1), note: reader.note) else {
+                return XCTFail("The first page is planned.")
+            }
+            XCTAssertFalse(firstPage.report.contains { entry in entry.kind == .pointsFarOutsidePageLeftOut }, "The stroke is named once.")
+        }
+    }
+
+    func testAnUndamagedNoteHasNothingBeyondItsPages() throws {
+        XCTAssertEqual(try reader(Self.completeNote()).contentBeyondPages, [])
+    }
+
     func testFileBytesAreReadFromTheNoteFolder() throws {
         let reader = try reader(Self.completeNote())
         XCTAssertEqual(Array(try reader.contents(ofFileAt: .fixture("Images/Image 1.png"))), [0x89, 0x50, 0x4E, 0x47])

@@ -196,6 +196,8 @@ struct LassoPicture: Equatable {
 protocol LassoCanvasContent: AnyObject {
     /// The pictures under the ink, the lowest first.
     func lassoPictures() -> [LassoPicture]
+    /// Whether text boxes go here, and the lasso's panel has a switch for them.
+    var offersTextBoxesToLasso: Bool { get }
     /// The picture's image as it is drawn, upright.
     func lassoPictureImage(_ identifier: String) -> UIImage?
     /// Moves or resizes pictures to new frames, each kept turned as it was. Called in the
@@ -229,8 +231,10 @@ protocol LassoCanvasContent: AnyObject {
     func possibleLassoPictureArrangements(_ identifiers: [String]) -> Set<PDFArrangement>
 }
 
-/// A drawing's pictures have no stacking order to change: only a PDF page's objects do.
+/// A drawing has no text boxes, and its pictures have no stacking order to change: only a PDF page has both.
 extension LassoCanvasContent {
+    var offersTextBoxesToLasso: Bool { false }
+
     func arrangeLassoPictures(_ identifiers: [String], _ arrangement: PDFArrangement) {}
 
     func possibleLassoPictureArrangements(_ identifiers: [String]) -> Set<PDFArrangement> { [] }

@@ -83,7 +83,7 @@ public enum NoteProperties {
             FrontmatterRegion(in: body as NSString) == nil ? body : sourceText.replacingCharacters(in: frontmatter.yamlRange, with: "")
         }
         let yaml = sourceText.substring(with: frontmatter.yamlRange)
-        if let splicedYAML = splicedYAML(yaml, with: properties, declaredTypes: declaredTypes, lineEnding: frontmatter.lineEnding) {
+        if let splicedYAML = splicedYAMLKeepingAliases(yaml, with: properties, declaredTypes: declaredTypes, lineEnding: frontmatter.lineEnding) {
             // Entries Graphite cannot name (`? [a, b]`) keep the frontmatter alive.
             guard !properties.isEmpty || mappingEntries(ofYAML: splicedYAML)?.isEmpty == false else { return textWithoutProperties() }
             return sourceText.replacingCharacters(in: frontmatter.yamlRange, with: splicedYAML)
@@ -184,7 +184,7 @@ public enum NoteProperties {
 
     /// The root mapping's entries, an empty list for empty or comment-only YAML, or nil
     /// when the YAML is invalid or not a mapping.
-    private static func mappingEntries(ofYAML yaml: String) -> [(key: Node, value: Node)]? {
+    static func mappingEntries(ofYAML yaml: String) -> [(key: Node, value: Node)]? {
         if yaml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [] }
         guard !YAMLNesting.exceedsSafeDepth(yaml), !YAMLAliasExpansion.exceedsAnchorCount(yaml) else { return nil }
         let rootNode: Node?
@@ -210,7 +210,7 @@ public enum NoteProperties {
     }
 
     private static func unsupportedValue(of node: Node) -> PropertyValue {
-        .unsupported((try? Yams.serialize(node: node).trimmingCharacters(in: .newlines)) ?? "")
+        .unsupported((try? Yams.serialize(node: withTextThatNeedsThemInQuotes(node)).trimmingCharacters(in: .newlines)) ?? "")
     }
 
     /// The type Obsidian gives a property across the vault: the one assigned in
@@ -245,7 +245,7 @@ public enum NoteProperties {
     /// (and is written back quoted), and `!!int "7"` is a number. Quoted scalars carry the
     /// `str` tag. Yams resolves an implicit tag in place when a node is compared, hashed or
     /// written, so this reads the tag before any of those.
-    private static func isReadByValue(_ scalar: Node.Scalar) -> Bool {
+    static func isReadByValue(_ scalar: Node.Scalar) -> Bool {
         switch scalar.tag.rawValue {
         case Tag.Name.str.rawValue, Tag.Name.nonSpecific.rawValue:
             return false
@@ -309,10 +309,15 @@ public enum NoteProperties {
     }
 
     /// Equality that also treats two `.nan` numbers as the same value, so a `.nan` property
-    /// counts as unchanged.
-    private static func isSameValue(_ leftValue: PropertyValue, _ rightValue: PropertyValue) -> Bool {
+    /// counts as unchanged, and nested YAML written another way, such as `{a: 1}` for `a: 1` on a line of its own.
+    static func isSameValue(_ leftValue: PropertyValue, _ rightValue: PropertyValue) -> Bool {
         if case .number(let leftNumber) = leftValue, case .number(let rightNumber) = rightValue, leftNumber.isNaN, rightNumber.isNaN { return true }
-        return leftValue == rightValue
+        if leftValue == rightValue { return true }
+        guard case .unsupported(let leftYAML) = leftValue, case .unsupported(let rightYAML) = rightValue,
+              // With the line break its last line had, which a block of lines (`|`) ends in.
+              let leftNode = try? BoundedYAML.composed(leftYAML + "\n"), // YAML that cannot be read is compared by its text, above.
+              let rightNode = try? BoundedYAML.composed(rightYAML + "\n") else { return false } // As the line above.
+        return leftNode == rightNode
     }
 
     // MARK: Writing values
@@ -343,22 +348,26 @@ public enum NoteProperties {
     /// A value of the vault as it is written where one is typed in the YAML: a date, a number and a checkbox plain, so
     /// they keep their type, other text in quotes only when plain YAML would change it.
     /// - Parameters:
+    ///   - isText: Whether the vault writes it in quotes, as text: `"0791234567"` without them would be a number, and lose its zero.
     ///   - isInInlineList: Whether it is an item of `[a, b]`, where a comma or a bracket ends an item.
     ///   - openQuote: The quote already typed before the value, inside which the value only needs its escapes.
-    public static func writtenValue(_ text: String, isInInlineList: Bool, openQuote: Character?) -> String {
+    public static func writtenValue(_ text: String, isText: Bool = false, isInInlineList: Bool, openQuote: Character?) -> String {
         if openQuote == "'" { return text.replacingOccurrences(of: "'", with: "''") }
         if openQuote == "\"" { return String(quoted(text).dropFirst().dropLast()) }
-        if looksLikeDate(text) || Double(text) != nil || coreSchemaNumber(text) != nil || ["true", "false"].contains(text) { return text }
+        if !isText {
+            if case .checkbox = value(ofScalarText: text, isPlain: true, declaredType: nil) { return text }
+            if looksLikeDate(text) || Double(text) != nil || coreSchemaNumber(text) != nil { return text }
+        }
         let endsAnItem = isInInlineList && text.contains { character in ",[]{}".contains(character) }
         return needsQuotes(text) || endsAnItem ? quoted(text) : text
     }
 
-    /// Quotes only when plain YAML would change the meaning, as Obsidian does.
-    static func quotedIfNeeded(_ text: String) -> String {
+    /// A property's name or text as YAML, in quotes only when plain YAML would change the meaning, as Obsidian does.
+    public static func quotedIfNeeded(_ text: String) -> String {
         needsQuotes(text) ? quoted(text) : text
     }
 
-    private static func quoted(_ text: String) -> String {
+    static func quoted(_ text: String) -> String {
         var quoted = "\""
         for scalar in text.unicodeScalars {
             switch scalar {
@@ -406,7 +415,7 @@ public enum NoteProperties {
     /// `yaml` with each changed property's lines replaced, each removed property's lines
     /// dropped, and new properties appended, or nil when the entries cannot be matched to
     /// their lines or the result would not read back as `properties`.
-    private static func splicedYAML(_ yaml: String, with properties: [NoteProperty], declaredTypes: [String: PropertyType], lineEnding: String) -> String? {
+    static func splicedYAML(_ yaml: String, with properties: [NoteProperty], declaredTypes: [String: PropertyType], lineEnding: String) -> String? {
         guard let entries = mappingEntries(ofYAML: yaml) else { return nil }
         let lines = yamlLines(of: yaml)
         var entryStartLineIndices: [Int] = []

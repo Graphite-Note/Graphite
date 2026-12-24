@@ -98,6 +98,19 @@ final class SectionLinkTests: XCTestCase {
         XCTAssertEqual(SectionLink.address(address, following: moves), "obsidian://open?vault=Study&file=Languages%2FTopic%23Pointers")
     }
 
+    /// `Lecture 1.pdf` names the PDF, so the addresses of the note `Lecture 1.pdf.md` keep its `.md`.
+    func testTheAddressOfANoteNamedAsAnotherFileNamesTheNote() throws {
+        let notesOnPDF = try VaultPath("Physics/Lecture 1.pdf.md")
+        let link = SectionLink(notePath: notesOnPDF, subpath: "Entropy")
+        let url = try XCTUnwrap(link.openingURL(inVaultNamed: "Study"))
+
+        XCTAssertEqual(link.note, "Physics/Lecture 1.pdf.md")
+        XCTAssertEqual(SectionLink(openingURL: url), link)
+        XCTAssertEqual(SectionLink.address(url.absoluteString, following: [notesOnPDF: try VaultPath("Entropy.md")]), "obsidian://open?vault=Study&file=Entropy%23Entropy")
+        XCTAssertEqual(VaultURI.openingLink(to: notesOnPDF, inVaultNamed: "Study"), "graphite://open?vault=Study&file=Physics/Lecture%201.pdf.md")
+        XCTAssertEqual(SectionLink(notePath: try VaultPath("Version 1.2.md"), subpath: nil).note, "Version 1.2")
+    }
+
     func testTheAddressIsObsidiansAndReadsBack() throws {
         let link = SectionLink(note: "Physics/Lecture 1", subpath: "Second law & more")
         let url = try XCTUnwrap(link.openingURL(inVaultNamed: "Study Vault"))

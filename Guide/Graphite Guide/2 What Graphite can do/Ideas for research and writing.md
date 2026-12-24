@@ -1,7 +1,3 @@
----
-tags:
-  - guide/ideas
----
 # Ideas for research and writing
 
 > Read, mark up, connect and write, with everything you read one link away.
@@ -12,7 +8,7 @@ tags:
 
 ### Papers you have read, and what they said
 Add each paper's PDF, highlight as you read, and keep a note beside it with the main idea in your own words. Link papers that answer or contradict each other.
-**How:** [[Writing on slides]], [[PDF markup on the Mac]], [[Links and backlinks]]
+**How:** ⟦ipad duo: [[Writing on slides]]⟧⟦iphone: [[Reading and highlighting PDFs]]⟧⟦mac: [[PDF markup on the Mac]]⟧, [[Links and backlinks]]
 
 ### A reading list with ratings
 A note per book with the author, when you read it and your rating, and a gallery of covers in a base.
@@ -28,7 +24,7 @@ A chapter per note, put together with embeds, footnotes for sources, and comment
 
 ### Find the quote you half remember
 Search finds words across all your notes, and **Find in PDF** finds them inside a paper.
-**How:** [[Search]], [[PDF markup on the Mac]]
+**How:** [[Search]], ⟦ipad duo: [[Writing on slides]]⟧⟦iphone: [[Reading and highlighting PDFs]]⟧⟦mac: [[PDF markup on the Mac]]⟧
 
 ### A newsroom
 A student paper's stories, sections and style guide, with every story's stage on a board.

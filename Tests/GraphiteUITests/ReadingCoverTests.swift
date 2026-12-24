@@ -7,8 +7,8 @@
  *              callout's paragraphs as blocks of their own; lines of an icon and a link stay on one line.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -79,6 +79,11 @@ final class ReadingCoverTests: XCTestCase {
         configuration.drawsCover = true
         let missing = try await build("---\nbanner: \"[[Missing.png]]\"\n---\n", configuration: configuration)
         XCTAssertNil(missing.pageLook.cover)
+        XCTAssertTrue(missing.hasUnresolvedEmbeds, "Built again once the index knows more files.")
+        configuration.drawsPageLook = true
+        let missingIcon = try await build("---\nicon: \"[[Missing.png]]\"\n---\n", configuration: configuration)
+        XCTAssertNil(missingIcon.pageLook.icon)
+        XCTAssertTrue(missingIcon.hasUnresolvedEmbeds)
         let note = try await build("---\nbanner: \"[[Lab]]\"\n---\n", configuration: configuration)
         XCTAssertNil(note.pageLook.cover, "A note is not a picture.")
         let none = try await build("No frontmatter.", configuration: configuration)
@@ -160,6 +165,23 @@ final class ReadingCoverTests: XCTestCase {
         XCTAssertEqual(catalog.linkPrefixes.version, version, "The same icons change nothing, so nothing is drawn again.")
         await catalog.reload(from: nil)
         XCTAssertNil(catalog.icon(of: try VaultPath("Lab.md")))
+    }
+
+    func testACopyOfAVaultReadsItsLinksPictureIconsFromItsOwnFolder() async throws {
+        let icons: [VaultPath: NoteIcon] = [try VaultPath("Lab.md"): .emoji("🧪")]
+        let vault = URL(fileURLWithPath: "/Vault"), copy = URL(fileURLWithPath: "/Vault copy")
+        let catalog = NoteIconCatalog()
+        await catalog.reload(from: FixedIconLookup(icons: icons), root: vault)
+        let version = catalog.linkPrefixes.version
+
+        await catalog.reload(from: FixedIconLookup(icons: icons), root: copy)
+
+        XCTAssertEqual(catalog.linkPrefixes.root, copy)
+        XCTAssertNotEqual(catalog.linkPrefixes.version, version, "The links are drawn again, with the copy's pictures.")
+        await catalog.reload(from: FixedIconLookup(icons: [:]), root: copy)
+        let versionWithoutIcons = catalog.linkPrefixes.version
+        await catalog.reload(from: FixedIconLookup(icons: [:]), root: vault)
+        XCTAssertEqual(catalog.linkPrefixes.version, versionWithoutIcons, "Without icons nothing is drawn again.")
     }
 
     func testTheIconChosenIsWrittenIntoTheNotesFrontmatterAndSaved() async throws {

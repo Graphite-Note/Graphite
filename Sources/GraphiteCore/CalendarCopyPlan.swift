@@ -6,8 +6,8 @@
  *              the events to add, change and remove so the "Graphite" calendar matches the vault again.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -135,20 +135,22 @@ public enum CalendarCopyEvents {
         "Copied by Graphite from \(path.rawValue). Change the note to change this event: edits made in Calendar are replaced at the next copy."
     }
 
-    /// One event per entry that meets the window: all-day for a date, timed for a date with a time, until the end when
-    /// it is a time after the start, else for `defaultTimedDuration`.
+    /// One event per entry whose event meets the window: all-day for a date, timed for a date with a time, until the end
+    /// when it is a time after the start, else for `defaultTimedDuration`. The window ends before its `end`, as EventKit
+    /// reads it: an event made outside it would not be found at the next copy and be added again.
     public static func events(of entries: [BaseCalendarEntry], titles: [VaultPath: String], vaultName: String, window: DateInterval,
                               calendar: Calendar) -> [CopiedEvent] {
         let windowFirstDay = CalendarDay(window.start, in: calendar)
-        let windowLastDay = CalendarDay(window.end, in: calendar)
+        let firstDayAfterWindow = CalendarDay(window.end, in: calendar)
         return entries.compactMap { entry in
-            guard entry.lastDay >= windowFirstDay, entry.firstDay <= windowLastDay else { return nil }
             let timing: CopiedEventTiming
             if let startTime = entry.startTime {
                 let writtenEndTime = entry.end.flatMap { end in end.hasTime && end.date > startTime ? end.date : nil }
                 let endTime = writtenEndTime ?? startTime.addingTimeInterval(defaultTimedDuration)
+                guard endTime > window.start, startTime < window.end else { return nil }
                 timing = .timed(start: startTime, end: endTime)
             } else {
+                guard entry.lastDay >= windowFirstDay, entry.firstDay < firstDayAfterWindow else { return nil }
                 timing = .allDay(firstDay: entry.firstDay, lastDay: entry.lastDay)
             }
             let title = titles[entry.path] ?? BaseValue.file(entry.path).displayText

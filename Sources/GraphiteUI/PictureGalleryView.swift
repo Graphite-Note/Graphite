@@ -7,8 +7,8 @@
  *              back into it, or pulled down to close.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 09/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -27,6 +27,8 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     static let pageGap: CGFloat = 20
 
     private let gallery: PictureGallery
+    /// Whether the note behind the viewer is dark (`PicturePage`).
+    private let isNoteDark: Bool
     /// Removes the viewer once the picture is back in the note.
     var close: () -> Void
     private let backdrop = UIView()
@@ -51,8 +53,9 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     /// While the pages are laid out for a new size: UIKit moves the offset for the new width on its own, which turns no page.
     private var isLayingOutPages = false
 
-    init(gallery: PictureGallery, close: @escaping () -> Void) {
+    init(gallery: PictureGallery, isNoteDark: Bool = false, close: @escaping () -> Void) {
         self.gallery = gallery
+        self.isNoteDark = isNoteDark
         self.close = close
         super.init(frame: .zero)
         backgroundColor = .clear
@@ -162,19 +165,30 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         page.leavesEdgePansToPager = true
         page.singleTapWhileFitted = { [weak self] in self?.closeToNote() }
         let fileLocation = shownPictures[index].fileLocation
-        if let image = images.image(at: fileLocation) {
-            page.image = UIImage(cgImage: image)
+        if let picture = images.picture(at: fileLocation) {
+            show(picture, on: page)
         } else if index == gallery.currentIndex, let travellingImage = travellingPicture.image {
             // The picture opened or pulled, shown while its file decodes, as the note's pictures come in.
             page.image = travellingImage
+            page.showsWhitePage = travellingPicture.backgroundColor == .white
         }
         pager.addSubview(page)
-        images.load(fileLocation) { [weak self, weak page] image in
+        images.load(fileLocation) { [weak self, weak page] picture in
             guard let self, let page, self.pages[index] === page else { return }
-            if let image, page.image?.cgImage !== image, page.isFitted { page.image = UIImage(cgImage: image) }
-            if image == nil { self.showFailure(on: page) }
+            if let picture, page.image?.cgImage !== picture.image, page.isFitted { self.show(picture, on: page) }
+            if picture == nil { self.showFailure(on: page) }
         }
         return page
+    }
+
+    private func show(_ picture: ZoomedPictureContent, on page: ZoomingImageScrollView) {
+        page.image = UIImage(cgImage: picture.image)
+        page.showsWhitePage = picture.isOnWhite(isNoteDark: isNoteDark)
+    }
+
+    /// Whether the note's own picture, which the viewer opens with until the file is read, has a white page behind it.
+    private func isOnWhite(shownInNote image: CGImage) -> Bool {
+        PicturePage.isWhiteInZoom(isSeeThrough: image.maySeeThrough, isDrawing: false, isNoteDark: isNoteDark)
     }
 
     private func showFailure(on page: ZoomingImageScrollView) {
@@ -275,8 +289,12 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
             settleOnCurrentPage()
             return
         }
-        if let picturePage = currentPage as? ZoomingImageScrollView, picturePage.image == nil { picturePage.image = UIImage(cgImage: shownImage) }
+        if let picturePage = currentPage as? ZoomingImageScrollView, picturePage.image == nil {
+            picturePage.image = UIImage(cgImage: shownImage)
+            picturePage.showsWhitePage = isOnWhite(shownInNote: shownImage)
+        }
         travellingPicture.image = UIImage(cgImage: shownImage)
+        travellingPicture.backgroundColor = isOnWhite(shownInNote: shownImage) ? .white : .clear
         travellingPicture.frame = anchor.convert(anchor.bounds, to: self)
         travellingPicture.isHidden = false
         let fitted = PictureViewerGeometry.fittedFrame(imageSize: CGSize(width: shownImage.width, height: shownImage.height), in: bounds)
@@ -338,7 +356,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         // A picture still decoding stays on its page; a video whose poster is not read yet travels as a black frame.
         guard image != nil || page is GalleryVideoPage else { return }
         travellingPicture.image = image
-        travellingPicture.backgroundColor = image == nil ? .black : .clear
+        travellingPicture.backgroundColor = image == nil ? .black : (page as? ZoomingImageScrollView)?.showsWhitePage == true ? .white : .clear
         travellingPicture.frame = page.shownImageFrame(in: self)
         travellingPicture.alpha = 1
         travellingPicture.isHidden = false

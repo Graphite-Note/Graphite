@@ -7,8 +7,8 @@
  *              icons on a third of the notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -98,10 +98,7 @@ extension PerformanceBenchmarkTests {
     }
 
     private static func fileTree(in window: NSWindow) -> FileTreeOutlineView? {
-        func search(_ view: NSView) -> FileTreeOutlineView? {
-            (view as? FileTreeOutlineView) ?? view.subviews.lazy.compactMap(search).first
-        }
-        return window.contentView.flatMap(search)
+        window.contentView?.firstView(of: FileTreeOutlineView.self)
     }
 }
 #endif

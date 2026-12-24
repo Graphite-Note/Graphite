@@ -136,6 +136,27 @@ final class AppleDrawingFixTests: XCTestCase {
         try assertBandedEncodingReproduces(stripedImage(width: 24, height: 40_000, isOpaque: true), isOpaque: true)
     }
 
+    /// Ink on a picture of one line, 760 by 17 points, was refused: ImageIO's small decoding of it is a row lower than the reference.
+    func testALongThinDrawingPassesTheDecoderVerification() throws {
+        for height in stride(from: 4, through: 70, by: 2) {
+            let line = try stripedImage(width: 1_520, height: height, isOpaque: true)
+            try assertBandedEncodingReproduces(line, isOpaque: true)
+        }
+    }
+
+    /// A line across the whole of a thin picture was refused too: in one to five rows each resampling puts its edge elsewhere.
+    func testALongThinDrawingWithALineAcrossItPassesTheDecoderVerification() throws {
+        for (width, height) in [(1_520, 7), (1_520, 19), (1_520, 91), (3_000, 21), (3_000, 39)] {
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                  space: standardColorSpace, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: height / 3, width: width, height: max(1, height / 6)))
+            try assertBandedEncodingReproduces(XCTUnwrap(context.makeImage()), isOpaque: true)
+        }
+    }
+
     func testDecoderVerificationRejectsAFileThatShowsSomethingElse() throws {
         let raster = try XCTUnwrap(BandedPNGEncoder.Raster(size: CGSize(width: 60, height: 900), preferredScale: 2, isOpaque: true))
         let white = try stripedImage(width: raster.pixelWidth, height: raster.pixelHeight, isOpaque: true)

@@ -6,8 +6,8 @@
  *              device for every window of the process: the quick switcher and the command palette rank by it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -80,17 +80,28 @@ final class VaultUsageStore {
         store(ranking, domain, forVault: vaultIdentifier)
     }
 
-    /// Moves a renamed or moved file's use to its new path.
+    /// Moves the use of a renamed or moved file or folder to its new path: as a file opened, a folder moved into and a link suggested.
     func renameFile(_ oldPath: String, to newPath: String, forVault vaultIdentifier: UUID) {
-        var ranking = frecency(.files, forVault: vaultIdentifier)
-        ranking.rename(oldPath, to: newPath)
-        store(ranking, .files, forVault: vaultIdentifier)
+        updatePathRankings(forVault: vaultIdentifier) { ranking, key in ranking.rename(key(oldPath), to: key(newPath)) }
     }
 
     func removeFile(_ path: String, forVault vaultIdentifier: UUID) {
-        var ranking = frecency(.files, forVault: vaultIdentifier)
-        ranking.remove(path)
-        store(ranking, .files, forVault: vaultIdentifier)
+        updatePathRankings(forVault: vaultIdentifier) { ranking, key in ranking.remove(key(path)) }
+    }
+
+    /// Changes each ranking that names files or folders, given with the key it keeps a path under.
+    private func updatePathRankings(forVault vaultIdentifier: UUID, change: (_ ranking: inout Frecency, _ key: (String) -> String) -> Void) {
+        for domain in FrecencyDomain.allCases {
+            let key: (String) -> String
+            switch domain {
+            case .files, .moveDestinations: key = { path in path }
+            case .suggestions: key = SuggestionRanking.linkKey
+            case .commands: continue
+            }
+            var ranking = frecency(domain, forVault: vaultIdentifier)
+            change(&ranking, key)
+            store(ranking, domain, forVault: vaultIdentifier)
+        }
     }
 
     private func store(_ ranking: Frecency, _ domain: FrecencyDomain, forVault vaultIdentifier: UUID) {

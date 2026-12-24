@@ -6,8 +6,8 @@
  *              sideways, the smallest zoom, a split PDF turned to landscape and back, and the three-dot menu's icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 15/12/2026
+ * Version: 0.11
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -171,7 +171,7 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
         for width in [140, 180, 245, 320, 400, 640, 1_100] as [CGFloat] {
             PencilToolRowForm.lastShown = nil
             let controller = UIHostingController(rootView: PencilToolRow(toolbox: PencilToolbox.shared, drawsShapes: .constant(false), addImage: {},
-                                                                         offersReadAloudPen: true, offersTextBoxes: true, offersTextMarking: true)
+                                                                         offersTextBoxes: true, offersTextMarking: true)
                 .frame(width: width, height: PencilToolbarMetrics.height)
                 .background(Color(uiColor: .systemBackground)))
             let window = UIWindow(windowScene: scene)
@@ -398,9 +398,11 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
     // HUNT-144, the phone's keyboard bar on an iPhone held upright, is checked by `PhoneKeyboardBarHostedTests` since the
     // phone has its own floating bar.
 
-    /// HUNT-155: while the sidebar's search shows its results, no panel of the picker above them is lit, as on an
-    /// iPhone held upright; choosing a panel ends the search and lights that panel.
+    /// HUNT-155: while the sidebar's search shows its results, no panel of the picker above them is lit; choosing a panel
+    /// ends the search and lights that panel. The iPhone's panels are tabs of their own (`FileListPhoneTabs`), checked by
+    /// `FileListPhoneAccessibilityHostedTests`.
     func testWhileSearchingNoPanelOfTheSidebarsPickerIsLitAndChoosingOneEndsTheSearch() async throws {
+        guard SettingsDevice.current == .pad else { return }
         let directory = try makeDirectory("SidebarSearchPicker")
         try Data("# Lecture\n".utf8).write(to: directory.appendingPathComponent("Lecture.md"))
         let workspace = WorkspaceModel()

@@ -204,12 +204,12 @@ final class CheckCommandTests: XCTestCase {
     }
 
     func testABaselineHoldsNoTextOfTheNote() async throws {
-        let vault = try makeVault(["Home.md": "A private sentence. [[Lost]]"])
+        let vault = try makeVault(["Home.md": "A confidential sentence. [[Lost]]"])
         let folder = vault.root.appending(path: ".baseline")
         _ = await run(["check", "--save-baseline", folder.path, "Home.md"], in: vault)
         let records = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         let text = try String(contentsOf: XCTUnwrap(records.first), encoding: .utf8)
-        XCTAssertFalse(text.contains("private"))
+        XCTAssertFalse(text.contains("confidential"), text)
         XCTAssertTrue(text.contains("Lost"))
     }
 

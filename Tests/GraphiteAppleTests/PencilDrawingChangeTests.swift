@@ -52,6 +52,24 @@ final class PencilDrawingChangeTests: XCTestCase {
         XCTAssertNil(PencilDrawingChange(from: PKDrawing(strokes: strokes), to: PKDrawing(strokes: strokes)))
     }
 
+    /// Another device wrote on the page while a stroke was drawn here, or the eraser passed.
+    func testAChangeJoinsADrawingThatChangedMeanwhile() throws {
+        let shared = stroke(startX: 0, createdAt: 100)
+        let erased = stroke(startX: 50, createdAt: 200)
+        let drawn = stroke(startX: 100, createdAt: 300)
+        let foreign = stroke(startX: 300, createdAt: 900)
+        let change = try XCTUnwrap(PencilDrawingChange(from: PKDrawing(strokes: [shared, erased]), to: PKDrawing(strokes: [shared, drawn])))
+        func joined(_ strokes: [PKStroke]) -> [PDFStrokeFingerprint] {
+            change.joining(PKDrawing(strokes: strokes)).strokes.map { stroke in PDFStrokeFingerprint(stroke: stroke) }
+        }
+        func fingerprints(_ strokes: [PKStroke]) -> [PDFStrokeFingerprint] { strokes.map { stroke in PDFStrokeFingerprint(stroke: stroke) } }
+
+        XCTAssertEqual(joined([shared, erased]), fingerprints([shared, drawn]), "The drawing it was made to.")
+        XCTAssertEqual(joined([foreign, erased, shared]), fingerprints([foreign, shared, drawn]))
+        XCTAssertEqual(joined([foreign]), fingerprints([foreign, drawn]), "Erased on the other device as well.")
+        XCTAssertEqual(joined([]), fingerprints([drawn]))
+    }
+
     func testARevertedStrokeIsRebuiltFromItsInkPathTransformMaskAndSeed() throws {
         let transform = CGAffineTransform(translationX: 12, y: -4).scaledBy(x: 1.5, y: 1.5)
         let mask = UIBezierPath(rect: CGRect(x: 0, y: 0, width: 30, height: 30))

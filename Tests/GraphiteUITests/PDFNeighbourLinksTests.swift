@@ -7,14 +7,14 @@
  *              is never handed to the system; and web addresses written without a scheme are completed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
 import XCTest
 import PDFKit
-import GraphiteApple
+@testable import GraphiteApple
 import GraphiteCore
 import GraphiteTestSupport
 @testable import GraphiteUI
@@ -131,6 +131,24 @@ final class PDFNeighbourLinksTests: XCTestCase {
         }
         await workspace.openNeighbour(at: "Paper.pdf#gone", ofPDF: try VaultPath("Course/Index.pdf"))
         XCTAssertNil(workspace.errorMessage, "A name that is gone leaves the PDF as it opens.")
+    }
+
+    /// HUNT-1485: a damaged tree of names whose branches name each other many times is given up after as many branches as names
+    /// are looked at.
+    func testADamagedListOfNamedPlacesIsReadOnlyAsFarAsItsLimit() throws {
+        let ownBranches = Array(repeating: "4 0 R", count: 400).joined(separator: " "), missingBranches = Array(repeating: "null", count: 400).joined(separator: " ")
+        for branches in [ownBranches, ownBranches + " " + missingBranches, "5 0 R " + ownBranches] {
+            let data = Self.file(["<< /Type /Catalog /Pages 2 0 R /Names << /Dests 4 0 R >> >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] >>", "<< /Kids [\(branches)] >>",
+                                  "<< /Names [(section.1) [3 0 R /Fit]] >>"])
+            let document = try XCTUnwrap(CGPDFDocument(try XCTUnwrap(CGDataProvider(data: data as CFData))))
+            var names: CGPDFDictionaryRef?, root: CGPDFDictionaryRef?
+            XCTAssertTrue(CGPDFDictionaryGetDictionary(try XCTUnwrap(document.catalog), "Names", &names))
+            XCTAssertTrue(CGPDFDictionaryGetDictionary(try XCTUnwrap(names), "Dests", &root))
+            let search = PDFLinkedFile.search(forPlaceNamed: "gone", inTreeFrom: try XCTUnwrap(root), maximumNameCount: 1_000)
+            XCTAssertNil(search.place)
+            XCTAssertEqual(search.readBranchCount, 1_000, "Each of the 1,000 names looked at would add 400 branches or more.")
+        }
     }
 
     func testAFileOutsideTheVaultIsNotOpenedByTheSystem() async throws {

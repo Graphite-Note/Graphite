@@ -5,14 +5,13 @@
  * Description: Where the app keeps its own files outside the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 04/11/2026
+ * Version: 0.5
+ * Date: 22/12/2026
  */
 import XCTest
 import GraphiteCore
 import GraphiteApple
 import GraphiteIndex
-import GraphiteVoices
 @testable import GraphiteUI
 import GraphiteTestSupport
 
@@ -52,12 +51,6 @@ final class ApplicationStorageLocationsTests: XCTestCase {
         let folder = try XCTUnwrap(ThemeTokenResolver.cacheFolder)
 
         XCTAssertTrue(folder.path.hasSuffix("/Library/Caches/Graphite/ThemeTokens"), folder.path)
-    }
-
-    func testRenderedReadAloudAudioIsKeptInCachesUnderReadAloudAudio() throws {
-        let folder = try ReadAloudAudioCache.defaultFolder()
-
-        XCTAssertTrue(folder.path.hasSuffix("/Library/Caches/ReadAloudAudio"), folder.path)
     }
 
     func testDiagnosticRecordsAreKeptInTheLibraryFolderNamedDiagnostics() throws {

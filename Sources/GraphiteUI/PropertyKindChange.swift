@@ -43,7 +43,14 @@ struct PropertyKindChange {
                 Task { await choices.save(property.key, nil) }
             }
         }
-        if let convertedValue = PropertyValueKind.converted(property.value, to: kind.valueKind), convertedValue != property.value { commit(convertedValue) }
+        if let convertedValue = Self.converted(property.value, to: kind), convertedValue != property.value { commit(convertedValue) }
+    }
+
+    /// `value` as `kind` holds it. Text that becomes Tags is the tags it names: `fiction, classic` is two, as the vault
+    /// reads that text in its other notes, and no app reads one tag with a comma.
+    @MainActor private static func converted(_ value: PropertyValue, to kind: PropertyKind) -> PropertyValue? {
+        if kind == .tags, case .text(let text) = value { return NoteProperties.value(ofScalarText: text, isPlain: false, declaredType: .tags) }
+        return PropertyValueKind.converted(value, to: kind.valueKind)
     }
 
     /// The kinds the value can take without losing it, the current one included; Select and Status only where the

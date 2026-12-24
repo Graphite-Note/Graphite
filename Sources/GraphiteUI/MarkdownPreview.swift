@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.136
+ * Version: 0.141
  * Date: 23/12/2026
  */
 
@@ -53,8 +53,6 @@ struct ReadingConfiguration: Equatable, Sendable {
     /// Changes when the index takes in new files; a note with links or embeds not found
     /// yet is built again then.
     var indexVersion = 0
-    /// Derived source-word mapping is needed only for a note with a reading session.
-    var mapsReadAloudSourceLocations = false
     /// Code block languages the vault's community plugins draw; such blocks are drawn by
     /// their plugin instead of shown as code.
     var pluginCodeBlockLanguages: Set<String> = []
@@ -295,26 +293,15 @@ enum GraphiteOpenLink {
               let rawPath = queryItems.first(where: { item in item.name == zoomedImageKey })?.value else { return nil }
         return try? VaultPath(rawPath) // A link no vault path can hold zooms into nothing.
     }
-
-    /// The target for a Markdown link's destination as written, such as `../Syllabus.md`,
-    /// `Lecture.pdf#page=3` or `#Some%20Heading`. The path stays percent-encoded, as link
-    /// following expects of a Markdown link (so an encoded `#` in a file name is not taken
-    /// for a heading); the heading or page after the `#` is decoded.
-    static func markdownLinkTarget(destination: String) -> String {
-        let parts = destination.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 2 else { return destination }
-        return parts[0] + "#" + (parts[1].removingPercentEncoding ?? parts[1])
-    }
 }
 
-/// A note's reading-view blocks, and whether any Wikilink embed in its text could not be
-/// found, so the note is built again once the index knows more files.
+/// A note's reading-view blocks, and whether any Wikilink embed in its text, its cover or its
+/// picture icon could not be found, so the note is built again once the index knows more files.
 struct ReadingViewBuild: Sendable {
     let blocks: [RenderedBlock]
     let hasUnresolvedEmbeds: Bool
     /// Where each of the note's own top-level blocks starts in its text.
     var blockLocations: [ReadingBlockLocation] = []
-    var readingSourceTokensByBlock: [String: [ReadAloudSourceToken]] = [:]
     var foldKeys = ReadingFoldKeys()
     /// The note's cover and icon, found from its `banner` and `icon` properties while they are drawn.
     var pageLook = ReadingPageLook()
@@ -327,19 +314,23 @@ struct ReadingViewBuild: Sendable {
 
 /// The keys the reading view folds by, taken from the note as it is written. A heading's
 /// text and a callout's title are rewritten for display (links, highlights, closing
-/// hashes), so keys made from the displayed text would differ from the editor's and Read
-/// Aloud's, and a fold made in one view would not show in the others.
+/// hashes), so keys made from the displayed text would differ from the editor's, and a fold made in one view would not show in the others.
 struct ReadingFoldKeys: Equatable, Sendable {
     /// The editor's fold key (`NoteFolding`) of each of the note's own headings, by block.
     var headingKeysByBlock: [String: String] = [:]
     /// The title of each callout as written in the note, by block; with its type it makes the
-    /// key under which Live Preview and Read Aloud remember the callout's expansion.
+    /// key under which Live Preview remembers the callout's expansion.
     var calloutTitlesByBlock: [String: String] = [:]
     /// Which of the callouts with the same type and title each callout is, by block
-    /// (`ReadAloudFolding.calloutOccurrences`), so opening one leaves the others as they were.
+    /// (`CalloutFoldKeys.calloutOccurrences`), so opening one leaves the others as they were.
     var calloutOccurrencesByBlock: [String: Int] = [:]
     /// The weight of each column of a multi-column callout whose columns are not all even (`wide-2` to `wide-5`), by block.
     var columnWeightsByBlock: [String: [Int]] = [:]
+}
+
+extension EnvironmentValues {
+    /// The keys the reading view folds headings and remembers callouts by (`ReadingFoldKeys`).
+    @Entry var readingFoldKeys = ReadingFoldKeys()
 }
 
 /// Where one of the reading view's top-level blocks starts in the note's text, and for a
@@ -395,7 +386,8 @@ actor ReadingViewBuilder {
     private let imageService = ImageFileService()
     /// The note being built; blocks of a note it embeds are built with that note's path.
     private var hostNote: VaultPath?
-    private var hasUnresolvedEmbeds = false
+    /// Whether an embed, the cover or the picture icon names a file not found yet.
+    var hasUnresolvedEmbeds = false
     /// The audio files played inside text, whose players the note keeps as it does a block's.
     private var inlineAudioLocations: Set<URL> = []
     /// Heading anchors given to a heading already, so only the first heading with an anchor
@@ -475,20 +467,8 @@ actor ReadingViewBuilder {
         if let footnotes = try await footnotesBlock(readableBody.notes, note: note, root: root, index: index, configuration: configuration) {
             rendered.append(footnotes)
         }
-        // Narration is bounded independently from preview. Unsupported or oversized
-        // notes still render; they simply carry no unsafe source highlight mapping.
-        var readingSourceTokensByBlock: [String: [ReadAloudSourceToken]] = [:]
-        if configuration.mapsReadAloudSourceLocations, source.utf16.count <= ReadAloudDocument.maximumSourceUTF16Count {
-            do {
-                let spokenDocument = try ReadAloudDocument.markdown(source, paletteHexByName: configuration.paletteHexByName)
-                let tokens = ReadAloudSourceToken.tokens(in: spokenDocument)
-                readingSourceTokensByBlock = sourceTokens(tokens, for: locatedBlocks, rendered: renderedBody,
-                                                         endOffset: readableBody.text.utf16.count, taskSource: taskSource)
-            } catch is CancellationError { throw CancellationError() }
-            catch { /* Preview remains available when narration cannot map this note. */ }
-        }
         return ReadingViewBuild(blocks: rendered, hasUnresolvedEmbeds: hasUnresolvedEmbeds, blockLocations: blockLocations,
-                                readingSourceTokensByBlock: readingSourceTokensByBlock, foldKeys: foldKeys, pageLook: pageLook,
+                                foldKeys: foldKeys, pageLook: pageLook,
                                 inlineAudioLocations: inlineAudioLocations, embedTargets: Self.embedTargets(in: source))
     }
 
@@ -508,37 +488,6 @@ actor ReadingViewBuilder {
     /// much as building it.
     private static func embedTargets(in source: String) -> [String] {
         source.contains("![") ? LivePreviewText.embeds(in: source).map(\.target) : []
-    }
-
-    private func sourceTokens(_ tokens: [ReadAloudSourceToken], for locatedBlocks: [NotePreviewDocument.LocatedBlock],
-                              rendered: [RenderedBlock], endOffset: Int, taskSource: ReadingTaskSource) -> [String: [ReadAloudSourceToken]] {
-        var tokensByBlock: [String: [ReadAloudSourceToken]] = [:]
-        for (blockIndex, pair) in zip(locatedBlocks, rendered).enumerated() {
-            let (located, block) = pair
-            let nextOffset = blockIndex + 1 < locatedBlocks.count ? locatedBlocks[blockIndex + 1].startOffset : endOffset
-            guard let start = taskSource.noteOffset(located.startOffset),
-                  let end = taskSource.noteOffset(nextOffset), end >= start else { continue }
-            var lowerBound = 0
-            var upperBound = tokens.count
-            while lowerBound < upperBound {
-                let middleIndex = lowerBound + (upperBound - lowerBound) / 2
-                if tokens[middleIndex].sourceRange.location < start { lowerBound = middleIndex + 1 }
-                else { upperBound = middleIndex }
-            }
-            let blockTokens = tokens[lowerBound...].prefix { token in token.sourceRange.location < end }
-                .filter { token in NSMaxRange(token.sourceRange) <= end }
-            switch block {
-            case .markdown, .heading, .displayMath:
-                tokensByBlock[block.id] = blockTokens
-            case .callout(_, _, _, _, let body):
-                let titleEnd = located.body.first.flatMap { child in taskSource.noteOffset(child.startOffset) } ?? end
-                tokensByBlock[block.id] = blockTokens.filter { token in NSMaxRange(token.sourceRange) <= titleEnd }
-                tokensByBlock.merge(sourceTokens(blockTokens, for: located.body, rendered: body, endOffset: nextOffset,
-                                                 taskSource: taskSource), uniquingKeysWith: { existing, _ in existing })
-            default: break
-            }
-        }
-        return tokensByBlock
     }
 
     private func identifier() -> Int { nextIdentifier += 1; return nextIdentifier }
@@ -646,22 +595,22 @@ actor ReadingViewBuilder {
     }
 
     private func renderEmbed(_ embed: EmbedReference, note: VaultPath, root: URL, index: VaultIndex, configuration: ReadingConfiguration, allowsTransclusion: Bool) async throws -> RenderedBlock {
-        if let video = WebVideo(embed: embed) { return .webVideo(id: identifier(), video: video, writtenTitle: embed.label) }
+        if let video = WebVideo(embed: embed) { return .webVideo(id: identifier(), video: video, writtenTitle: embed.title) }
         guard let path = await resolve(embed.target, isWiki: embed.isWiki, note: note, root: root, index: index),
               let location = try? path.url(in: root) else {
             return .missingEmbed(id: identifier(), target: embed.target)
         }
         let fileExtension = path.fileExtension
-        let subpath = embed.target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init)
         if DocumentKind.videoFileExtensions.contains(fileExtension) { return .video(id: identifier(), location: location) }
         if DocumentKind.audioFileExtensions.contains(fileExtension) { return .audio(id: identifier(), location: location, name: path.name) }
         switch DocumentKind(path: path) {
         case .base:
-            return .baseFile(id: identifier(), path: path, viewName: subpath)
+            return .baseFile(id: identifier(), path: path, viewName: embed.subpath)
         case .pdf where !(await imageService.isEditableDrawingPDF(at: location)):
-            return .pdf(id: identifier(), path: path, location: location, options: subpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions())
+            let options = embed.writtenSubpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions()
+            return .pdf(id: identifier(), path: path, location: location, options: options)
         case .markdown where allowsTransclusion:
-            return try await renderEmbeddedNote(at: path, location: location, subpath: subpath, root: root, index: index, configuration: configuration)
+            return try await renderEmbeddedNote(at: path, location: location, subpath: embed.subpath, root: root, index: index, configuration: configuration)
         case .image, .pdf:
             // A PDF reaches here only when it is a Graphite drawing.
             return picture(embed, path: path, location: location, configuration: configuration)
@@ -817,10 +766,9 @@ actor ReadingViewBuilder {
         let leadingPadding = FrontmatterLocator.length(in: markdown as NSString) > 0 ? "\n" : ""
         let paddingLength = (leadingPadding as NSString).length
         let semantics = try MarkdownSemantics.parse(leadingPadding + markdown)
-        let projected = NSMutableString(string: markdown)
-        // Links are replaced last first, so earlier ranges stay valid; a link around an image
-        // already replaced, as in `[![a](a.png)](b.md)`, no longer has its parsed range.
-        var earliestReplacedLocation = Int.max
+        let written = markdown as NSString
+        // Of a link around a picture, as in `[![a](a.png)](b.md)`, the address and the picture both change.
+        var changes: [(range: NSRange, text: String)] = []
         // A link written over two lines becomes one line, after which the lines no longer
         // have the indices `taskLocation` knows them by.
         var keepsLines = true
@@ -832,14 +780,14 @@ actor ReadingViewBuilder {
             guard let linkRange = link.length > 0 ? NSRange(location: link.location - paddingLength, length: link.length)
                 : Self.writtenImageRange(of: link, at: link.location - paddingLength, in: markdown) else { continue }
             if !link.isWiki, !link.isEmbed {
-                if NSMaxRange(linkRange) <= earliestReplacedLocation, let destinationRange = ReadingBlockText.notePathDestinationRange(of: link,
-                    in: projected, linkRange: linkRange) {
+                if let destinationRange = ReadingBlockText.notePathDestinationRange(of: link, in: written, linkRange: linkRange) {
                     let target = markdownLinkTarget(of: link, in: note)
-                    projected.replaceCharacters(in: destinationRange, with: GraphiteOpenLink.markdownDestination(target: target.target, isWiki: target.isWiki))
-                    earliestReplacedLocation = linkRange.location
+                    changes.append((destinationRange, GraphiteOpenLink.markdownDestination(target: target.target, isWiki: target.isWiki)))
                 }
                 continue
             }
+            // A link holds no other link: an embed in its text that is no picture is the file's name there.
+            let isInLinkText = link.isEmbed && semantics.links.contains { outer in outer.holdsInItsText(link) }
             let replacement: String
             if link.isEmbed, let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index), let location = try? path.url(in: root) {
                 var isInlineImage = DocumentKind(path: path) == .image
@@ -852,6 +800,8 @@ actor ReadingViewBuilder {
                     // A player in the line, as Obsidian has inside text and table cells.
                     inlineAudioLocations.insert(location)
                     replacement = player
+                } else if isInLinkText {
+                    replacement = Self.escapedLabel(path.name)
                 } else {
                     // The path found from this note, which may be an embedded one and is where a
                     // Markdown embed's relative path starts.
@@ -863,6 +813,7 @@ actor ReadingViewBuilder {
             } else if link.isWiki {
                 // An embed the index may not know yet is shown as a link until it does.
                 if link.isEmbed { hasUnresolvedEmbeds = true }
+                let shownText = Self.escapedLabel(Self.displayText(target: link.target, alias: link.label))
                 let target = linkTarget(of: link, in: note)
                 var destination = GraphiteOpenLink.markdownDestination(target: target.target, isWiki: target.isWiki)
                 // With a theme, a link no file answers is marked, and drawn in the theme's unresolved color.
@@ -873,15 +824,14 @@ actor ReadingViewBuilder {
                 // A link to a note with an icon shows it first, outside the link's text, as Notion shows a link to a page.
                 let icon = pageGlyphLinkLocations.contains(linkRange.location) ? pageGlyphPrefix(configuration: configuration)
                     : await iconPrefix(ofLinkTo: link, note: note, root: root, index: index, configuration: configuration)
-                replacement = icon + "[\(Self.escapedLabel(Self.displayText(target: link.target, alias: link.label)))](\(destination))"
+                replacement = isInLinkText ? shownText : icon + "[\(shownText)](\(destination))"
             } else {
                 continue
             }
-            if projected.substring(with: linkRange).contains("\n") || replacement.contains("\n") { keepsLines = false }
-            projected.replaceCharacters(in: linkRange, with: replacement)
-            earliestReplacedLocation = linkRange.location
+            if written.substring(with: linkRange).contains("\n") || replacement.contains("\n") { keepsLines = false }
+            changes.append((linkRange, replacement))
         }
-        return readingText(projected as String, configuration: configuration, taskLocation: keepsLines ? taskLocation : nil)
+        return readingText(LinkRewriter.applying(changes, to: markdown), configuration: configuration, taskLocation: keepsLines ? taskLocation : nil)
     }
 
     /// Where a Markdown image whose range the parser could not give is written, found from where it
@@ -902,7 +852,7 @@ actor ReadingViewBuilder {
     /// built. A link in an embedded note is relative to that note, so its path is resolved
     /// here.
     private func markdownLinkTarget(of link: NoteLink, in note: VaultPath) -> (target: String, isWiki: Bool) {
-        let target = GraphiteOpenLink.markdownLinkTarget(destination: link.target)
+        let target = LinkLocator.markdownLinkTarget(destination: link.target)
         guard let hostNote, note != hostNote else { return (target, false) }
         let parts = target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
         let fragment = parts.count == 2 ? parts[1] : nil
@@ -998,15 +948,18 @@ struct HeadingScrollRequest: Equatable {
 
     /// The reading-view scroll target a `#` link's anchor goes to: the heading with that
     /// anchor, or else the heading whose GitHub slug it is, as tables of contents written
-    /// for GitHub link (`[Setup](#2-setup)`). A footnote's anchor stays that footnote.
+    /// for GitHub link (`[Setup](#2-setup)`), or the one its heading path leads to
+    /// (`[[#Chapter 2#Setup]]`). A footnote's anchor stays that footnote.
     static func readingScrollTarget(forLinkAnchor anchor: String, in blocks: [RenderedBlock]) -> String {
         var headingTargets: [String] = []
+        var headingLevels: [Int] = []
         // Only headings and footnotes have anchors; `if case` names them without a `default:`
         // that would take in kinds of blocks added later (FR-18).
         for block in blocks {
-            if case .heading(_, _, _, let headingTarget?) = block {
+            if case .heading(_, let level, _, let headingTarget?) = block {
                 if headingTarget == anchor { return anchor }
                 headingTargets.append(headingTarget)
+                headingLevels.append(level)
             } else if case .footnotes(_, let notes) = block,
                       notes.contains(where: { footnote in RenderedFootnote.anchor(for: footnote.linkNumber) == anchor }) {
                 return anchor
@@ -1019,8 +972,10 @@ struct HeadingScrollRequest: Equatable {
         if let keyPosition = headingAnchors.firstIndex(where: { headingAnchor in NotePreviewDocument.headingLinkKey(forAnchor: headingAnchor) == linkKey }) {
             return headingTargets[keyPosition]
         }
-        guard let slugPosition = HeadingSlug.position(ofSlug: anchor, amongHeadingAnchors: headingAnchors) else { return anchor }
-        return headingTargets[slugPosition]
+        if let slugPosition = HeadingSlug.position(ofSlug: anchor, amongHeadingAnchors: headingAnchors) { return headingTargets[slugPosition] }
+        let headings = zip(headingLevels, headingAnchors).map { level, headingAnchor in (level, headingAnchor) }
+        let pathPosition = NotePreviewDocument.headingPosition(ofPath: anchor, among: headings)
+        return pathPosition.map { position in headingTargets[position] } ?? anchor
     }
 
     /// The identifier of the note's top-level block that holds a scroll target: the heading's
@@ -1298,7 +1253,9 @@ final class ReadingPosition {
     /// What the reading view shows, for the editor the note switches to, nil before any block was laid out.
     func switchSnapshot() -> NoteViewSwitchSnapshot? {
         guard hasLaidOutBlocks else { return nil }
-        return NoteViewSwitchSnapshot(spans: shownSpans(), visibleHeight: visibleHeight, isAtTop: topLocation() == nil)
+        // Scrolled down a first block that starts the note, `topLocation()` is nil too: a long paragraph, or the title or
+        // the cover above it.
+        return NoteViewSwitchSnapshot(spans: shownSpans(), visibleHeight: visibleHeight, isAtTop: topLocation() == nil && shownVerticalOffset <= 1)
     }
 }
 
@@ -1361,11 +1318,6 @@ struct MarkdownPreview: View {
     /// Ticks or unticks a task of this note, or of a note it embeds; nil draws checkboxes
     /// as pictures. False when the note no longer has the task at that place.
     var toggleTask: (@MainActor (VaultPath, ReadingTasks.Location) async -> Bool)? = nil
-    /// Where the word read aloud is. Only a small view inside reads it, so a new word changes
-    /// the texts it leaves and enters and nothing else (`ReadingWordTracker`).
-    var readingWord: ReadingWordSource? = nil
-    var followsReading = false
-    var suspendReadingFollow: (() -> Void)? = nil
     /// How long a jump to a heading lets the lazy stack lay out between its scrolls.
     static let headingScrollSettlingDelay = Duration.milliseconds(80)
     /// How long an animated jump to a heading is left to run before the stack's place is checked.
@@ -1403,14 +1355,12 @@ struct MarkdownPreview: View {
     /// Room above and below the note's column; a cover reaches up through it to the view's top.
     static let verticalPaddingPoints: CGFloat = 32
     @State private var pageLook = ReadingPageLook()
-    @State private var readingSourceTokensByBlock: [String: [ReadAloudSourceToken]] = [:]
     @State private var foldKeys = ReadingFoldKeys()
     /// Where the note's own top-level blocks start in its text, by block, for dragging headings (`ReadingSectionDrags`).
     @State private var blockOffsets: [String: Int] = [:]
-    /// The word read, where it is drawn and where the view is scrolled, for following the
-    /// word; kept out of the view's state, which each would otherwise update at every word.
-    @State private var readingFollow = ReadingFollowState()
-    @Environment(\.readingHighlightReceiver) private var outerHighlightReceiver
+    /// Where the view is scrolled, and how often by hand; kept out of the view's state, which each would otherwise
+    /// update as the note scrolls.
+    @State private var scrollState = ReadingScrollState()
     /// Held back on a phone at the accessibility text sizes (`HeadingGrowth`), as the headings are.
     @Environment(\.headingGrowth) private var headingGrowth
     @State private var errorMessage: String?
@@ -1422,8 +1372,6 @@ struct MarkdownPreview: View {
     @State private var blocksVersion = 0
     /// What the blocks do when tapped, in one object that stays (`ReadingNoteBlocks`).
     @State private var blockActions = ReadingBlockActions()
-    /// The word read, one cell per text, so a word changes only the texts it leaves and enters.
-    @State private var wordCells = ReadingWordCells()
     /// The note's players, which Live Preview shares (`MarkdownSession.mediaPlayers`); the view's own where none is given.
     @Environment(\.readingMediaPlayers) private var notePlayers
     @State private var ownPlayers = ReadingMediaPlayers()
@@ -1443,7 +1391,7 @@ struct MarkdownPreview: View {
     /// What builds the note again when it changes: its text, the files its shown build embeds, how it is drawn, and the
     /// index while an embed is missing.
     private var buildRequest: ReadingBuildRequest {
-        ReadingBuildRequest(source: source, fileVersion: configuration.fileVersion(ofEmbedTargets: shownBuildKey?.embedTargets ?? []),
+        ReadingBuildRequest(source: ExactText(source), fileVersion: configuration.fileVersion(ofEmbedTargets: shownBuildKey?.embedTargets ?? []),
                             renderingHash: configuration.hashValueForReload,
                             indexVersion: hasMissingEmbeds ? configuration.indexVersion : -1, embeddedNoteTaskEditCount: embeddedNoteTaskEditCount)
     }
@@ -1460,8 +1408,6 @@ struct MarkdownPreview: View {
                             .accessibilityAddTraits(.isHeader)
                             .padding(.bottom, 6)
                     }
-                    let _ = readingFollow.framesDidChange = followReadingWordIfNeeded
-                    let _ = readingFollow.outerReceiver = outerHighlightReceiver
                     let _ = blockActions.update(navigate: navigate, scrollToHeading: { anchor in
                         pendingRestorationOffset = nil
                         let target = HeadingScrollRequest.readingScrollTarget(forLinkAnchor: anchor, in: blocks)
@@ -1524,33 +1470,14 @@ struct MarkdownPreview: View {
                 // including when edits have shortened the document since it was read.
                 if phase == .interacting {
                     pendingRestorationOffset = nil
-                    readingFollow.handScrollCount += 1
-                    suspendReadingFollow?()
+                    scrollState.handScrollCount += 1
                     linkPreviews?.close()
                     pictureHover.hide()
                 }
             }
-            // The word's frames come from the text that draws it (`ReadingHighlightReceiver`), not through a preference,
-            // which the lazy stack reduced over every block at every update while nothing was read (Textual patch 34).
-            .environment(\.readingHighlightReceiver, readingFollow.highlightReceiver)
-            .onChange(of: followsReading) { _, _ in
-                wordDidMove(to: readingFollow.range)
-                followReadingWordIfNeeded()
-            }
-            .background {
-                if let readingWord {
-                    ReadingWordTracker(source: readingWord) { range in
-                        readingFollow.scrollProxy = scrollProxy
-                        wordDidMove(to: range)
-                    }
-                }
-            }
             .environment(\.baseEmbedContext, baseContext)
-            .environment(\.readingSourceTokensByBlock, readingSourceTokensByBlock)
             .environment(\.readingFoldKeys, foldKeys)
             .environment(\.readingSectionDrags, ReadingSectionDrags(notePath: path, noteText: source, vaultRoot: root, blockOffsets: blockOffsets))
-            .environment(\.readingWordCells, wordCells)
-            .environment(\.readingFollowsSource, followsReading)
             .environment(\.readingMediaPlayers, mediaPlayers)
             .environment(\.webFramePresentation, .live)
             .environment(\.webFrameLiveViews, webFrameLiveViews)
@@ -1620,8 +1547,7 @@ struct MarkdownPreview: View {
                 let key = ReadingBuildKey(source: source, path: path, root: root, configuration: configuration, dependsOnIndex: hasMissingEmbeds,
                                           embedTargets: build.embedTargets)
                 let cachedBuild = ReadingBlocksCache.Build(key: key, blocks: build.blocks, hasMissingEmbeds: hasMissingEmbeds,
-                                                          blockLocations: build.blockLocations, readingSourceTokensByBlock: build.readingSourceTokensByBlock,
-                                                          foldKeys: build.foldKeys, pageLook: build.pageLook,
+                                                          blockLocations: build.blockLocations, foldKeys: build.foldKeys, pageLook: build.pageLook,
                                                           inlineAudioLocations: build.inlineAudioLocations)
                 show(cachedBuild)
                 blocksCache?.lastBuild = cachedBuild
@@ -1645,10 +1571,10 @@ struct MarkdownPreview: View {
     /// The reading follow's viewport, and the top held while the width changes, unless the person scrolled meanwhile or
     /// the view places a saved position or the editor's text.
     private func follow(_ viewport: ReadingViewport) {
-        readingFollow.viewport = viewport
+        scrollState.viewport = viewport
         let isHoldingTop = hasRestoredPosition && pendingRestorationOffset == nil && isPlacingShownText != true
         let widthAndOffset = ReadingWidthAndOffset(width: viewport.width, verticalOffset: viewport.verticalOffset)
-        if topHold.follow(widthAndOffset, isEnabled: isHoldingTop, handScrollCount: readingFollow.handScrollCount) { scrollPosition.scrollTo(y: 0) }
+        if topHold.follow(widthAndOffset, isEnabled: isHoldingTop, handScrollCount: scrollState.handScrollCount) { scrollPosition.scrollTo(y: 0) }
     }
 
     /// Shows a row at the top and keeps it there. The stack places a row it has not built by
@@ -1657,7 +1583,7 @@ struct MarkdownPreview: View {
     /// stays put, a bounded number of times. False when the view went away or the person
     /// scrolled by hand meanwhile, which wins.
     private func bringRowToTop(_ rowIdentifier: String, scrollProxy: ScrollViewProxy, isAnimated: Bool = false) async -> Bool {
-        let handScrollCount = readingFollow.handScrollCount
+        let handScrollCount = scrollState.handScrollCount
         // A jump within the note scrolls there on the surface spring instead of cutting; the stack's corrections after it
         // do not animate. Reduce Motion gives no animation, and so no wait.
         let animation = isAnimated ? GraphiteMotion.animation(for: .surface) : nil
@@ -1668,7 +1594,7 @@ struct MarkdownPreview: View {
         var previousFrame: CGRect?
         for _ in 0..<Self.rowScrollAttemptLimit {
             do { try await headingScrollClock.sleep(for: Self.headingScrollSettlingDelay) } catch { return false }
-            guard readingFollow.handScrollCount == handScrollCount else { return false }
+            guard scrollState.handScrollCount == handScrollCount else { return false }
             let frame = savedPosition?.frame(ofBlock: rowIdentifier)
             // Built, at the top, and where it was a moment ago.
             if let frame, frame == previousFrame, abs(frame.minY - (savedPosition?.visibleTop ?? 0)) < 1 { break }
@@ -1688,7 +1614,7 @@ struct MarkdownPreview: View {
         // One scroll to a row far down a long note ended somewhere else: the note was at another
         // place after every switch from writing.
         guard await bringRowToTop(identifier, scrollProxy: scrollProxy), fractionDown > 0 else { return }
-        let viewHeight = readingFollow.viewport.height
+        let viewHeight = scrollState.viewport.height
         guard let frame = savedPosition?.frame(ofBlock: identifier),
               let anchor = Self.anchor(showingAtTop: fractionDown, ofRowWithHeight: frame.height, inViewWithHeight: viewHeight) else { return }
         // Asked of the row itself, not as an offset: the offset the view last reported can be
@@ -1706,76 +1632,19 @@ struct MarkdownPreview: View {
             guard let savedPosition else { return }
             isPlacingShownText = true
             pendingRestorationOffset = nil
-            let handScrollCount = readingFollow.handScrollCount
+            let handScrollCount = scrollState.handScrollCount
             await ReadingShownTextPlacement(position: savedPosition, clock: headingScrollClock).show(snapshot,
-                isScrolledByHand: { readingFollow.handScrollCount != handScrollCount },
+                isScrolledByHand: { scrollState.handScrollCount != handScrollCount },
                 bringIntoStack: { identifier in scrollProxy.scrollTo(identifier, anchor: .top) },
                 scrollTo: { offset in scrollPosition.scrollTo(y: offset) },
                 didPlace: { isPlacingShownText = false }, addRoomBelow: { room in roomBelowShownText += room })
         }
     }
 
-    /// The word read moved: its text shows it, and the view follows it when it follows reading.
-    private func wordDidMove(to range: NSRange?) {
-        readingFollow.range = range
-        wordCells.show(range)
-        readingFollow.followTask?.cancel()
-        guard followsReading, let range else { return }
-        revealFoldedReadingSection(containing: range)
-        let readingFollow = readingFollow
-        let savedPosition = savedPosition
-        readingFollow.followTask = Task { @MainActor in
-            await Task.yield()
-            guard !Task.isCancelled, !readingFollow.highlightFrames.contains(where: { frame in frame.sourceRange == range }),
-                  let (identifier, _) = savedPosition?.block(containing: range.location),
-                  savedPosition?.frame(ofBlock: identifier) == nil else { return }
-            // Lazy stacks revise estimated heights as distant blocks appear.
-            // Reconcile a bounded number of layouts instead of assuming the
-            // first estimated destination reveals the actual word.
-            for _ in 0..<3 {
-                guard !Task.isCancelled, readingFollow.range == range else { return }
-                readingFollow.scrollProxy?.scrollTo(identifier, anchor: .center)
-                try? await Task.sleep(for: .milliseconds(80))
-                if readingFollow.highlightFrames.contains(where: { frame in frame.sourceRange == range }) { return }
-            }
-        }
-    }
-
-    private func followReadingWordIfNeeded() {
-        let readingViewport = readingFollow.viewport
-        guard followsReading, let range = readingFollow.range, readingViewport.height > 80 else { return }
-        let frame = readingFollow.highlightFrames.filter { geometry in geometry.sourceRange == range }
-            .reduce(CGRect.null) { union, geometry in union.union(geometry.frame) }
-        guard !frame.isNull, !frame.isEmpty,
-              frame.minY < readingViewport.topInset + 40 || frame.maxY > readingViewport.height - 120 else { return }
-        pendingRestorationOffset = nil
-        // The word comes back a third of the way down, so the following lines are in view.
-        let destination = readingViewport.verticalOffset + frame.minY - readingViewport.topInset - (readingViewport.height - readingViewport.topInset) / 3
-        scrollPosition.scrollTo(y: max(0, min(destination, readingViewport.maximumVerticalOffset)))
-    }
-
-    private func revealFoldedReadingSection(containing range: NSRange) {
-        guard let folding, !folding.foldedKeys.isEmpty, let locations = savedPosition?.blockLocations else { return }
-        for (blockIndex, block) in blocks.enumerated() {
-            guard case .heading(_, let level, _, _) = block, let key = foldKeys.headingKeysByBlock[block.id],
-                  let start = locations.first(where: { location in location.blockIdentifier == block.id })?.noteOffset else { continue }
-            guard folding.foldedKeys.contains(key), range.location >= start else { continue }
-            let nextHeading = blocks.dropFirst(blockIndex + 1).first { candidate in
-                if case .heading(_, let nextLevel, _, _) = candidate { return nextLevel <= level }
-                return false
-            }
-            let end = nextHeading.flatMap { heading in locations.first(where: { location in location.blockIdentifier == heading.id })?.noteOffset } ?? source.utf16.count
-            if range.location < end { folding.toggle(key) }
-        }
-    }
-
     private func show(_ build: ReadingBlocksCache.Build) {
         savedPosition?.blockLocations = build.blockLocations
-        readingSourceTokensByBlock = build.readingSourceTokensByBlock
         foldKeys = build.foldKeys
         blockOffsets = Dictionary(build.blockLocations.map { location in (location.blockIdentifier, location.noteOffset) }) { first, _ in first }
-        wordCells.index(build.readingSourceTokensByBlock)
-        wordDidMove(to: readingFollow.range)
         blocks = build.blocks; errorMessage = nil
         if pageLook != build.pageLook { pageLook = build.pageLook }
         blocksVersion += 1
@@ -1804,137 +1673,17 @@ struct MarkdownPreview: View {
     }
 }
 
-/// Where the word read aloud is, as a function the reading view calls only from a small view
-/// of its own (`ReadingWordTracker`): reading it in the view's body would update the whole
-/// view, and the pane around it, at every word.
-struct ReadingWordSource {
-    let range: @MainActor () -> NSRange?
-}
-
-/// Reads the word read aloud and reports it when it moves. It is the only view that reads
-/// it, so it is the only view SwiftUI updates for a new word.
-private struct ReadingWordTracker: View {
-    let source: ReadingWordSource
-    let wordDidMove: (NSRange?) -> Void
-
-    var body: some View {
-        let range = source.range()
-        Color.clear
-            .onChange(of: range, initial: true) { _, newRange in wordDidMove(newRange) }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The reading view's word read and what following it needs, kept out of the view's state.
+/// Where the reading view is scrolled, kept out of the view's state.
 @MainActor
-fileprivate final class ReadingFollowState {
-    var range: NSRange?
-    var highlightFrames: [ReadingHighlightGeometry] = []
-    /// Follows the word once its frames arrive; the view sets it at each update, as what it reads changes.
-    var framesDidChange: (() -> Void)?
-    /// A receiver given around the view, told the frames too.
-    weak var outerReceiver: ReadingHighlightReceiver?
-    /// Where the texts report the frames of the word read (Textual patch 34), one for the view's life.
-    lazy var highlightReceiver = ReadingHighlightReceiver { [weak self] frames in
-        guard let self else { return }
-        self.highlightFrames = frames
-        self.framesDidChange?()
-        self.outerReceiver?.forward(frames)
-    }
+fileprivate final class ReadingScrollState {
     var viewport = ReadingViewport(verticalOffset: 0, maximumVerticalOffset: 0, topInset: 0)
-    var scrollProxy: ScrollViewProxy?
-    var followTask: Task<Void, Never>?
     /// How many times the person began scrolling by hand, so a scroll still settling gives way.
     var handScrollCount = 0
 }
 
-/// The word read aloud for one text of the reading view. Only the text whose cell it is
-/// reads it, so a new word updates the text it leaves and the one it enters, not every text.
-@MainActor @Observable
-final class ReadingWordCell {
-    var range: NSRange?
-}
-
-/// The cells of the word read, one per text of the note, found by the text's first word.
-/// Moving to the next word looks the text up by binary search over where the texts start;
-/// nothing goes over the note.
-@MainActor
-final class ReadingWordCells {
-    private struct TextSpan {
-        let firstLocation: Int
-        let end: Int
-        let tokens: [ReadAloudSourceToken]
-    }
-
-    private var cells: [Int: ReadingWordCell] = [:]
-    /// The word read wherever it is, for the few views that look at every word, as a
-    /// callout opening for the word inside it.
-    let current = ReadingWordCell()
-    /// Each text with words, by where its first word starts.
-    private var spans: [TextSpan] = []
-    private var shownFirstLocation: Int?
-
-    /// The cell of the text whose words these are; nil for a text without words.
-    func cell(forTextWith tokens: [ReadAloudSourceToken]) -> ReadingWordCell? {
-        guard let firstLocation = tokens.first?.sourceRange.location else { return nil }
-        if let cell = cells[firstLocation] { return cell }
-        let cell = ReadingWordCell()
-        cells[firstLocation] = cell
-        return cell
-    }
-
-    /// Takes the texts of a new build of the note.
-    func index(_ tokensByBlock: [String: [ReadAloudSourceToken]]) {
-        spans = tokensByBlock.values.compactMap { tokens in
-            guard let first = tokens.first else { return nil }
-            return TextSpan(firstLocation: first.sourceRange.location, end: tokens.map { token in NSMaxRange(token.sourceRange) }.max() ?? 0, tokens: tokens)
-        }.sorted { leftSpan, rightSpan in leftSpan.firstLocation < rightSpan.firstLocation }
-        for (firstLocation, cell) in cells where !spans.contains(where: { span in span.firstLocation == firstLocation }) {
-            cell.range = nil
-        }
-        shownFirstLocation = nil
-    }
-
-    /// Shows the word read in the text that holds it, and in no other.
-    func show(_ range: NSRange?) {
-        if current.range != range { current.range = range }
-        let firstLocation = range.flatMap(textFirstLocation(holding:))
-        if let shownFirstLocation, shownFirstLocation != firstLocation { cells[shownFirstLocation]?.range = nil }
-        shownFirstLocation = firstLocation
-        guard let firstLocation else { return }
-        let cell = cells[firstLocation] ?? cellCreated(at: firstLocation)
-        if cell.range != range { cell.range = range }
-    }
-
-    private func cellCreated(at firstLocation: Int) -> ReadingWordCell {
-        let cell = ReadingWordCell()
-        cells[firstLocation] = cell
-        return cell
-    }
-
-    /// The text whose words include the range: the last text starting at or before it, or one
-    /// of the few before that when texts nest, as a callout's title and its body do.
-    private func textFirstLocation(holding range: NSRange) -> Int? {
-        var lowerIndex = 0
-        var upperIndex = spans.count
-        while lowerIndex < upperIndex {
-            let middleIndex = (lowerIndex + upperIndex) / 2
-            if spans[middleIndex].firstLocation <= range.location { lowerIndex = middleIndex + 1 } else { upperIndex = middleIndex }
-        }
-        let nearestNestingCount = 4
-        for spanIndex in stride(from: lowerIndex - 1, through: max(0, lowerIndex - nearestNestingCount), by: -1) {
-            let span = spans[spanIndex]
-            guard range.location < span.end else { continue }
-            if span.tokens.contains(where: { token in NSIntersectionRange(token.sourceRange, range).length > 0 }) { return span.firstLocation }
-        }
-        return nil
-    }
-}
-
 /// What the note's blocks do when tapped: follow a link, scroll to a heading, open a PDF,
 /// change the properties, fold a heading. The reading view makes new closures for these at
-/// every update, as at each word read aloud; kept in one object whose identity stays, they
+/// every update; kept in one object whose identity stays, they
 /// do not make the blocks' view go over every block of the note again.
 @MainActor
 final class ReadingBlockActions {
@@ -1952,10 +1701,10 @@ final class ReadingBlockActions {
 }
 
 /// The note's own blocks in the reading view. It holds only values and the actions' object,
-/// and SwiftUI compares it with `==`, so the update that each word read aloud makes does not
+/// and SwiftUI compares it with `==`, so an update of the note's view does not
 /// go over every block of a long note again (2,600 blocks for a 0.8 MB note). It is not
 /// wrapped in `.equatable()`: that makes it one view to the lazy stack around it, which then
-/// makes every block of the note at once (900 ms of the main thread per word, seen while
+/// makes every block of the note at once (900 ms of the main thread at each update, seen while
 /// this was written).
 private struct ReadingNoteBlocks: View, Equatable {
     let blocks: [RenderedBlock]
@@ -1993,12 +1742,11 @@ private struct ReadingNoteBlocks: View, Equatable {
 }
 
 /// What starts a new build of the reading view: SwiftUI compares it at every update of the
-/// view, as each word read aloud makes. The note's text is compared, not hashed: comparing a
-/// text with itself, the same storage, takes no time, where hashing read the whole note at
-/// every update. A long note read aloud kept the main thread hashing until the system ended
-/// Graphite (`Character.hashValue` under `MarkdownPreview.body`, the physical iPad, 2026-10-12).
+/// view. The note's text is compared, not hashed: comparing a text with itself, the same storage, takes no time,
+/// where hashing read the whole note at every update, long enough to hold the main thread in a long note
+/// (`Character.hashValue` under `MarkdownPreview.body`, the physical iPad, 2026-10-12).
 private struct ReadingBuildRequest: Equatable {
-    let source: String
+    let source: ExactText
     /// `ReadingConfiguration.fileVersion(ofEmbedTargets:)` of the files the shown build embeds.
     let fileVersion: Int
     let renderingHash: Int
@@ -2032,7 +1780,7 @@ struct ReadingBuildKey: Equatable {
     func describesBuild(of source: String, path: VaultPath, root: URL, configuration: ReadingConfiguration) -> Bool {
         self.path == path && self.root == root && fileVersion == configuration.fileVersion(ofEmbedTargets: embedTargets)
             && renderingHash == configuration.hashValueForReload && (indexVersion == nil || indexVersion == configuration.indexVersion)
-            && self.source == source
+            && self.source.isExactly(source)
     }
 }
 
@@ -2045,7 +1793,6 @@ final class ReadingBlocksCache {
         let blocks: [RenderedBlock]
         let hasMissingEmbeds: Bool
         var blockLocations: [ReadingBlockLocation] = []
-        var readingSourceTokensByBlock: [String: [ReadAloudSourceToken]] = [:]
         var foldKeys = ReadingFoldKeys()
         var pageLook = ReadingPageLook()
         var inlineAudioLocations: Set<URL> = []
@@ -2061,7 +1808,6 @@ extension ReadingConfiguration {
     var hashValueForReload: Int {
         var hasher = Hasher()
         hasher.combine(usesStrictLineBreaks); hasher.combine(colorsEnabled); hasher.combine(showsProperties)
-        hasher.combine(mapsReadAloudSourceLocations)
         hasher.combine(paletteHexByName.sorted { firstEntry, secondEntry in firstEntry.key < secondEntry.key }.map { entry in entry.key + entry.value })
         hasher.combine(declaredPropertyTypes.sorted { firstEntry, secondEntry in firstEntry.key < secondEntry.key }.map { entry in entry.key + "=" + entry.value.rawValue })
         hasher.combine(pluginCodeBlockLanguages.sorted())
@@ -2102,10 +1848,6 @@ struct ReadingBlocksView: View {
     @Environment(\.propertySuggestionLookup) private var propertySuggestions
     /// Follows where the note's own blocks are as the view scrolls; nil for embedded notes.
     var blockPositions: ReadingPosition? = nil
-    // The word being read is not read here: it changes with every word, and this view's body
-    // goes over every block of the note. Only the views that show the word, and callouts
-    // (`ReadingCallout`), read it.
-    @Environment(\.readingSourceTokensByBlock) private var readingSourceTokensByBlock
     @Environment(\.readingFoldKeys) private var foldKeys
     @Environment(\.readingSectionDrags) private var sectionDrags
     /// Draws plugins' code blocks; nil where plugins do not draw, which shows them as code.
@@ -2162,8 +1904,7 @@ struct ReadingBlocksView: View {
                 PropertiesPanel(properties: properties, update: updateProperties, follow: navigate, declaredTypes: declaredPropertyTypes,
                                 suggestions: propertySuggestions, hiddenKeys: hiddenKeys)
             case .markdown(_, let text):
-                ObsidianMarkdownText(markdown: text, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
-                                     sourceTokens: readingSourceTokensByBlock[block.id])
+                ObsidianMarkdownText(markdown: text, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading)
                     // Where its paragraphs are, for a switch to the editor to keep the one read still.
                     .textual.blockFrameReceiver(blockPositions?.partFrameReceiver(forBlock: block.id, text: text))
                     .coordinateSpace(.named(ReadingPosition.partCoordinateSpaceName))
@@ -2173,19 +1914,17 @@ struct ReadingBlocksView: View {
                         ObsidianMarkdownText(markdown: text, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading)
                     }
                 } else {
-                    ObsidianMarkdownText(markdown: text, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
-                                         sourceTokens: readingSourceTokensByBlock[block.id])
+                    ObsidianMarkdownText(markdown: text, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading)
                 }
             case .displayMath(_, let text):
                 // Centered, as Obsidian shows display math.
-                ObsidianMarkdownText(markdown: text, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
-                                     sourceTokens: readingSourceTokensByBlock[block.id])
+                ObsidianMarkdownText(markdown: text, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading)
                     .frame(maxWidth: .infinity)
             case .heading(_, let level, let text, let anchor):
                 // On the Mac an open section's chevron shows while the pointer is over its heading, as in Obsidian.
                 let heading = PointerRevealing(leadingReach: ReadingHeadingFoldButton.leadingReach) { showsControls in
                     ObsidianMarkdownText(markdown: String(repeating: "#", count: level) + " " + text, root: root, textSize: textSize, navigate: navigate,
-                                         scrollToHeading: scrollToHeading, sourceTokens: readingSourceTokensByBlock[block.id])
+                                         scrollToHeading: scrollToHeading)
                         .overlay(alignment: .leading) {
                             if let folding, let foldKey = entry.foldKey, entry.hasBody {
                                 ReadingHeadingFoldButton(folding: folding, foldKey: foldKey, headingText: text)
@@ -2198,10 +1937,9 @@ struct ReadingBlocksView: View {
             case .callout(_, let type, let title, let folding, let body):
                 switch drawsCalloutLayouts ? CalloutLayout(type: type) : .box {
                 case .box:
-                    ReadingCallout(type: type, title: title, foldKeyTitle: foldKeys.calloutTitlesByBlock[block.id],
-                                   foldOccurrence: foldKeys.calloutOccurrencesByBlock[block.id] ?? 0, folding: folding, root: root, textSize: textSize,
-                                   navigate: navigate, scrollToHeading: scrollToHeading, sourceTokens: readingSourceTokensByBlock[block.id],
-                                   blocksInside: body) {
+                    CalloutView(type: type, title: title, folding: folding, root: root, textSize: textSize, navigate: navigate,
+                                scrollToHeading: scrollToHeading, foldKeyTitle: foldKeys.calloutTitlesByBlock[block.id],
+                                foldOccurrence: foldKeys.calloutOccurrencesByBlock[block.id] ?? 0) {
                         ReadingBlocksView(blocks: body, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
                                           openPDF: openPDF, updateProperties: nil)
                     }
@@ -2257,8 +1995,7 @@ struct ReadingBlocksView: View {
                 }
                 .padding(.top, 12)
             case .missingEmbed(_, let target):
-                Label("“\(target)” is not in this vault yet.", systemImage: "questionmark.square.dashed")
-                    .font(.callout).foregroundStyle(.secondary)
+                MissingEmbedLabel(target: target)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
             case .pluginCodeBlock(_, let language, let source, let note, let firstLine, let lineCount):
@@ -2318,55 +2055,6 @@ private struct ReadingHeadingFoldButton: View {
     }
 }
 
-private struct ReadingCallout<Content: View>: View {
-    let type: String
-    let title: String
-    /// The title as written in the note, which the fold key is made of; nil when not known.
-    let foldKeyTitle: String?
-    /// Which of the callouts with this type and title it is, which the fold key also holds.
-    let foldOccurrence: Int
-    let folding: CalloutFolding
-    let root: URL
-    let textSize: Double
-    let navigate: (String, Bool) -> Void
-    let scrollToHeading: (String) -> Void
-    let sourceTokens: [ReadAloudSourceToken]?
-    /// The callout's own blocks.
-    let blocksInside: [RenderedBlock]
-    let content: () -> Content
-    @Environment(\.readingSourceTokensByBlock) private var readingSourceTokensByBlock
-    @Environment(\.readingWordCells) private var readingWordCells
-    @Environment(\.readingFollowsSource) private var readingFollowsSource
-    /// The word read: the reading view's current word.
-    private var readingActiveSourceRange: NSRange? { readingWordCells?.current.range }
-
-    init(type: String, title: String, foldKeyTitle: String?, foldOccurrence: Int, folding: CalloutFolding, root: URL, textSize: Double,
-        navigate: @escaping (String, Bool) -> Void,
-         scrollToHeading: @escaping (String) -> Void, sourceTokens: [ReadAloudSourceToken]?, blocksInside: [RenderedBlock],
-         @ViewBuilder content: @escaping () -> Content) {
-        self.type = type; self.title = title; self.foldKeyTitle = foldKeyTitle; self.foldOccurrence = foldOccurrence; self.folding = folding;
-        self.root = root; self.textSize = textSize
-        self.navigate = navigate; self.scrollToHeading = scrollToHeading; self.sourceTokens = sourceTokens
-        self.blocksInside = blocksInside; self.content = content
-    }
-
-    var body: some View {
-        CalloutView(type: type, title: title, folding: folding, root: root, textSize: textSize, navigate: navigate,
-                    scrollToHeading: scrollToHeading, sourceTokens: sourceTokens,
-                    automaticallyExpandsForReading: containsReadingWord(blocksInside), foldKeyTitle: foldKeyTitle, foldOccurrence: foldOccurrence,
-                        content: content)
-    }
-
-    private func containsReadingWord(_ blocks: [RenderedBlock]) -> Bool {
-        guard readingFollowsSource, let range = readingActiveSourceRange else { return false }
-        return blocks.contains { block in
-            if readingSourceTokensByBlock[block.id]?.contains(where: { token in NSIntersectionRange(token.sourceRange, range).length > 0 }) == true { return true }
-            if case .callout(_, _, _, _, let body) = block { return containsReadingWord(body) }
-            return false
-        }
-    }
-}
-
 /// Reports a block's frame in the reading view as it scrolls, where the note's place is
 /// followed (`ReadingPosition`); does nothing for embedded notes.
 private struct ReadingBlockPositionReporter: ViewModifier {
@@ -2403,30 +2091,17 @@ private struct ReadingBlockPositionReporter: ViewModifier {
 }
 
 /// One Markdown run rendered with Obsidian-like styles and Graphite's link handling.
-///
-/// The word read aloud changes several times a second, and every text of the note on screen
-/// hears of it. This view only finds whether the word is in its text; the text is drawn
-/// again only when it is (`ObsidianMarkdownTextContent`). Drawing every text of a long note
-/// again at each word took the main thread whole while a note was read aloud.
+/// The text is drawn again only when what it shows changes (`ObsidianMarkdownTextContent`).
 struct ObsidianMarkdownText: View {
     let markdown: String
     let root: URL
     let textSize: Double
     let navigate: (String, Bool) -> Void
     let scrollToHeading: (String) -> Void
-    var sourceTokens: [ReadAloudSourceToken]? = nil
-    /// The reading view's cells of the word read, one per text; nil elsewhere, as in Live
-    /// Preview's rendered blocks, which pass the word in the environment.
-    @Environment(\.readingWordCells) private var readingWordCells
 
     var body: some View {
-        if let readingWordCells {
-            WordCellText(markdown: markdown, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
-                         sourceTokens: sourceTokens, cell: sourceTokens.flatMap { tokens in readingWordCells.cell(forTextWith: tokens) })
-        } else {
-            WordEnvironmentText(markdown: markdown, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
-                                sourceTokens: sourceTokens)
-        }
+        ObsidianMarkdownTextContent(markdown: markdown, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading)
+            .equatable()
     }
 
     /// Graphite's line spacing in reading view without a theme: Textual's own.
@@ -2482,49 +2157,7 @@ struct ObsidianMarkdownText: View {
     }
 }
 
-/// A text of the reading view: it hears the word read only through its own cell, which
-/// changes only when the word enters or leaves this text.
-private struct WordCellText: View {
-    let markdown: String
-    let root: URL
-    let textSize: Double
-    let navigate: (String, Bool) -> Void
-    let scrollToHeading: (String) -> Void
-    let sourceTokens: [ReadAloudSourceToken]?
-    let cell: ReadingWordCell?
-
-    var body: some View {
-        ObsidianMarkdownTextContent(markdown: markdown, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
-                                    sourceTokens: sourceTokens, activeRange: cell?.range)
-            .equatable()
-    }
-}
-
-/// A text that finds the word read in the environment, as Live Preview's rendered blocks give it.
-private struct WordEnvironmentText: View {
-    let markdown: String
-    let root: URL
-    let textSize: Double
-    let navigate: (String, Bool) -> Void
-    let scrollToHeading: (String) -> Void
-    let sourceTokens: [ReadAloudSourceToken]?
-    @Environment(\.readingActiveSourceRange) private var readingActiveSourceRange
-
-    var body: some View {
-        ObsidianMarkdownTextContent(markdown: markdown, root: root, textSize: textSize, navigate: navigate, scrollToHeading: scrollToHeading,
-                                    sourceTokens: sourceTokens, activeRange: activeRangeInText)
-            .equatable()
-    }
-
-    private var activeRangeInText: NSRange? {
-        guard let range = readingActiveSourceRange, let sourceTokens,
-              sourceTokens.contains(where: { token in NSIntersectionRange(token.sourceRange, range).length > 0 }) else { return nil }
-        return range
-    }
-}
-
-/// The text of `ObsidianMarkdownText`, drawn again only when what it shows changes: the
-/// word read aloud reaches it only while the word is inside it.
+/// The text of `ObsidianMarkdownText`, drawn again only when what it shows changes.
 private struct ObsidianMarkdownTextContent: View, Equatable {
     let markdown: String
     @Environment(\.displayScale) private var displayScale
@@ -2539,11 +2172,6 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
     let textSize: Double
     let navigate: (String, Bool) -> Void
     let scrollToHeading: (String) -> Void
-    let sourceTokens: [ReadAloudSourceToken]?
-    /// The word being read, when it is in this text; nil otherwise.
-    let activeRange: NSRange?
-    @Environment(\.readingHighlightFill) private var readingHighlightFill
-    @Environment(\.readingHighlightReceiver) private var readingHighlightReceiver
     @Environment(\.readingIsPrinted) private var isPrinted
     @Environment(\.readingTagSearch) private var tagSearch
     @Environment(\.readingImageActions) private var imageActions
@@ -2551,25 +2179,23 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
     @Environment(\.renderedBlockMenuContext) private var renderedBlockMenu
     @Environment(\.textBlockFrameReceiver) private var blockFrameReceiver
 
-    /// The same text, read at the same word. The closures are left out: their owners make
+    /// The same text. The closures are left out: their owners make
     /// new ones at every update, which do the same.
     nonisolated static func == (leftText: ObsidianMarkdownTextContent, rightText: ObsidianMarkdownTextContent) -> Bool {
         leftText.markdown == rightText.markdown && leftText.root == rightText.root && leftText.textSize == rightText.textSize
-            && leftText.sourceTokens == rightText.sourceTokens && leftText.activeRange == rightText.activeRange
     }
 
     var body: some View {
         if let numberedEquation {
             numberedEquationView(numberedEquation)
         } else {
-            StructuredText(markdown, parser: ObsidianMarkdownParser(baseURL: root, textSize: textSize, sourceTokens: sourceTokens,
+            StructuredText(markdown, parser: ObsidianMarkdownParser(baseURL: root, textSize: textSize,
                                                                     themeColors: ReadingThemeColors(theme: theme), accent: accent,
                                                                     linksTags: tagSearch != nil, marksBlockStartLines: blockFrameReceiver != nil))
                 // StructuredText parses again only when its text changes, and the parse sizes
                 // footnote numbers and colors the theme's links and tags, or the tags in the accent,
                 // so a new text size, theme or accent starts a new view.
                 .id(textSize)
-                .id(sourceTokens)
                 .id(theme?.tokens.fingerprint)
                 .id(accent)
                 .id(tagSearch != nil)
@@ -2597,33 +2223,16 @@ private struct ObsidianMarkdownTextContent: View, Equatable {
                                                                         searchTag: tagSearch?.search, zoomImage: imageActions?.viewImage))
                 .textual.linkInteractions(TextLinkInteractions.combining([pictureLinkInteractions, noteLinkOpening?.textLinkInteractions]))
                 .textual.copiedLinks { location in TextCopiedLink(GraphiteOpenLink.copiedLink(for: location)) }
-                .textual.readingHighlight(activeRange, color: readingHighlightFill, coordinateSpace: ReadingCoordinateSpace.name)
         }
     }
 
-    /// A numbered equation on a line of its own, with the reading highlight behind it while it is read aloud.
+    /// A numbered equation on a line of its own.
     private func numberedEquationView(_ equation: NumberedEquation) -> some View {
         NumberedEquationView(equation: equation, textSize: textSize)
             .textual.selectedWithAllTexts()
             // For the links of an `\href`.
             .tint(accent)
             .environment(\.openURL, ObsidianMarkdownText.linkAction(root: root, navigate: navigate, scrollToHeading: scrollToHeading))
-            .background {
-                if let activeRange, sourceTokens?.contains(where: { token in
-                    token.isEquation && NSIntersectionRange(token.sourceRange, activeRange).length > 0
-                }) == true {
-                    RoundedRectangle(cornerRadius: 3).fill(ReadAloudHighlightStyle.color)
-                    GeometryReader { geometry in
-                        let frame = geometry.frame(in: .named(ReadingCoordinateSpace.name))
-                        Color.clear
-                            .onChange(of: frame, initial: true) { _, frame in
-                                readingHighlightReceiver?.report([ReadingHighlightGeometry(sourceRange: activeRange, frame: frame)], of: activeRange)
-                            }
-                            .onDisappear { readingHighlightReceiver?.report([], of: activeRange) }
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
     }
 
     /// The menu and ⌘-click of the pictures in the text. On the iPad a rendered block of Live
@@ -2784,7 +2393,6 @@ extension ReadingWholeNoteCopy {
 struct ObsidianMarkdownParser: MarkupParser {
     let baseURL: URL?
     let textSize: Double
-    var sourceTokens: [ReadAloudSourceToken]? = nil
     /// The vault theme's colors, or nil for Graphite's.
     var themeColors: ReadingThemeColors? = nil
     /// The color of a `#tag` and of its pill when the theme gives none.
@@ -2835,7 +2443,6 @@ struct ObsidianMarkdownParser: MarkupParser {
         Self.replaceLineBreakMarkers(in: &attributed)
         Self.restoreEscapedCharacters(in: &attributed)
         if let baseURL { Self.linkImagesToTheirZoom(in: &attributed, root: baseURL) }
-        if let sourceTokens { _ = ReadingSourceAlignment.apply(sourceTokens, to: &attributed) }
         return attributed
     }
 
@@ -2856,7 +2463,8 @@ struct ObsidianMarkdownParser: MarkupParser {
     /// when asked to, and only while the prepared text has the lines it was given, which are the lines the block knows.
     private func markdownParser(for markdown: String, preparedFrom input: String) -> AttributedStringMarkdownParser {
         let marksLines = marksBlockStartLines && Self.lineCount(of: markdown) == Self.lineCount(of: input)
-        return AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math], marksBlockStartLines: marksLines)
+        return AttributedStringMarkdownParser(baseURL: baseURL, syntaxExtensions: [.math(drawnAs: ReadingMathPreparation.drawnLatex)],
+                                              marksBlockStartLines: marksLines)
     }
 
     static func lineCount(of text: String) -> Int {
@@ -3563,8 +3171,6 @@ struct CalloutView<Body: View>: View {
     /// Scrolls to a heading of the note that shows the callout; nil leaves `#Heading` links
     /// in the title to `navigate`.
     let scrollToHeading: ((String) -> Void)?
-    let sourceTokens: [ReadAloudSourceToken]?
-    let automaticallyExpandsForReading: Bool
     @ViewBuilder let content: () -> Body
     @Environment(\.displayScale) private var displayScale
     @Environment(\.embeddedImageZoomScale) private var imageZoomScale
@@ -3575,17 +3181,17 @@ struct CalloutView<Body: View>: View {
     @State private var localIsExpanded: Bool
     @Environment(\.calloutFoldNote) private var foldNote
 
-    /// The person's expansion, kept where Read Aloud can see it when the note is known.
+    /// The person's expansion, kept for the note when it is known (`CalloutFoldStore`).
     private var isExpanded: Bool {
         get {
             guard let foldNote else { return localIsExpanded }
-            return foldNote.store.isExpanded(notePath: foldNote.notePath, key: ReadAloudFolding.calloutKey(type: type, title: foldKeyTitle,
+            return foldNote.store.isExpanded(notePath: foldNote.notePath, key: CalloutFoldKeys.calloutKey(type: type, title: foldKeyTitle,
                 occurrence: foldOccurrence),
                                              initially: folding != .collapsed)
         }
         nonmutating set {
             localIsExpanded = newValue
-            foldNote?.store.setExpanded(newValue, notePath: foldNote?.notePath ?? "", key: ReadAloudFolding.calloutKey(type: type,
+            foldNote?.store.setExpanded(newValue, notePath: foldNote?.notePath ?? "", key: CalloutFoldKeys.calloutKey(type: type,
                 title: foldKeyTitle, occurrence: foldOccurrence))
         }
     }
@@ -3602,14 +3208,12 @@ struct CalloutView<Body: View>: View {
     private var calloutRadius: CGFloat { theme?.calloutRadius.map { radius in NoteThemeStyle.scaled(radius, textSize: textSize) } ?? 8 }
 
     init(type: String, title: String, folding: CalloutFolding, root: URL, textSize: Double, navigate: @escaping (String, Bool) -> Void,
-         scrollToHeading: ((String) -> Void)? = nil, sourceTokens: [ReadAloudSourceToken]? = nil,
-         automaticallyExpandsForReading: Bool = false, foldKeyTitle: String? = nil, foldOccurrence: Int = 0, @ViewBuilder content: @escaping () -> Body) {
+         scrollToHeading: ((String) -> Void)? = nil,
+         foldKeyTitle: String? = nil, foldOccurrence: Int = 0, @ViewBuilder content: @escaping () -> Body) {
         // A callout written for one device (`> [!iphone]-`) starts open on that device and folded on the others.
         let startingFolding = CalloutFolding.starting(type: type, written: folding, on: SettingsDevice.current.calloutDevice)
         self.type = type; self.title = title; self.folding = startingFolding; self.root = root; self.textSize = textSize; self.navigate = navigate
         self.scrollToHeading = scrollToHeading; self.content = content
-        self.sourceTokens = sourceTokens
-        self.automaticallyExpandsForReading = automaticallyExpandsForReading
         _localIsExpanded = State(initialValue: startingFolding != .collapsed)
         self.foldKeyTitle = foldKeyTitle ?? title
         self.foldOccurrence = foldOccurrence
@@ -3670,9 +3274,8 @@ struct CalloutView<Body: View>: View {
                 // covers the whole text with its link tap, which took every tap on the
                 // title, so a folded callout opened only from its icon or chevron: a
                 // title without a link leaves the tap to the fold button.
-                StructuredText(title, parser: ObsidianMarkdownParser(baseURL: root, textSize: textSize, sourceTokens: sourceTokens))
+                StructuredText(title, parser: ObsidianMarkdownParser(baseURL: root, textSize: textSize))
                     .id(textSize)
-                    .id(sourceTokens)
                     .font(typography.textSwiftUIFont(size: textSize).weight(.semibold))
                     .foregroundStyle(appearance.titleColor)
                     .textual.inlineStyle(InlineStyle.default.link(.foregroundColor(accent)))
@@ -3792,7 +3395,8 @@ struct VaultImageLoader: AttachmentLoader {
         }
         let thumbnail = try await ReadingImageCache.shared.thumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
         return AnyAttachment(VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
-                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth) as any Textual.Attachment)
+                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth,
+                                                  isDrawing: thumbnail.isEditableDrawing) as any Textual.Attachment)
     }
 
     private func isInsideVault(_ fileLocation: URL) -> Bool {
@@ -3827,7 +3431,8 @@ struct VaultImageLoader: AttachmentLoader {
         guard let thumbnail = ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
                 ?? ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline) else { return nil }
         return AnyAttachment(VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
-                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth) as any Textual.Attachment)
+                                                  path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth,
+                                                  isDrawing: thumbnail.isEditableDrawing) as any Textual.Attachment)
     }
 }
 
@@ -3844,8 +3449,10 @@ struct VaultImageAttachment: Attachment {
     var iconSide: Double? = nil
     /// How wide a drawing says it is, in points (`ReadingThumbnail.statedWidth`).
     var statedWidth: CGFloat? = nil
+    /// Whether it is a Graphite drawing with see-through parts, shown on white in the dark (`PicturePage`).
+    var isDrawing = false
     @MainActor var body: some View {
-        InlinePictureView(image: image, description: description, path: path)
+        InlinePictureView(image: image, description: description, path: path, isDrawing: isDrawing)
     }
     func baselineOffset(in environment: TextEnvironmentValues) -> CGFloat {
         iconSide.map { side in -side * Self.zoomScale(in: environment) * NoteIconInlineAddress.shareBelowBaseline } ?? 0
@@ -3937,8 +3544,8 @@ struct ReadingThumbnail: @unchecked Sendable {
     let image: CGImage
     /// Width over height, 1 when the image has no size.
     let aspectRatio: CGFloat
-    /// Whether the file is a Graphite drawing that can be edited; false for an inline image,
-    /// which is not checked.
+    /// Whether the file is a Graphite drawing that can be edited. An image inside text or in the grid, which only a white
+    /// page behind it asks this for (`PicturePage`), is checked only when it has see-through parts, and false otherwise.
     let isEditableDrawing: Bool
     /// How wide, in points, an SVG or PDF inside text says it is; nil for a photo, which is as wide as its pixels, and
     /// where the note or the column gives the width.
@@ -4070,7 +3677,7 @@ final class ReadingImageCache: @unchecked Sendable {
                                       displayPixelWidth: displayPixelWidth ?? pixelWidthOfStatedWidth ?? kind.maximumDimension)
         let image = try await ImageFileService().displayImage(at: location, limit: limit)
         let thumbnail = ReadingThumbnail(image: image, aspectRatio: image.height > 0 ? CGFloat(image.width) / CGFloat(image.height) : 1,
-                                         isEditableDrawing: kind == .block && DrawingMetadataReader.hasEditableStrokes(at: location),
+                                         isEditableDrawing: (kind == .block || image.maySeeThrough) && DrawingMetadataReader.hasEditableStrokes(at: location),
                                          statedWidth: statedWidth)
         if let modificationDate, let byteCount {
             entries.setObject(Entry(fileModificationDate: modificationDate, fileByteCount: byteCount, thumbnail: thumbnail), forKey: key,
@@ -4279,6 +3886,7 @@ private struct ReadingImageBlock: View {
                 EmbeddedImageView(image: thumbnail.image, aspectRatio: thumbnail.aspectRatio,
                                   displayWidth: EmbeddedImageDisplayWidth.width(ofAspectRatio: thumbnail.aspectRatio, displaySize: shownDisplaySize,
                                                                                         maximumHeight: maximumHeight),
+                                  isDrawing: thumbnail.isEditableDrawing,
                                   edit: thumbnail.isEditableDrawing ? imageActions?.editDrawing.map { editDrawing in { editDrawing(path) } } : nil,
                                   view: imageActions.map { imageActions in { imageActions.viewImage(path) } },
                                   drawOnImage: DrawableImages.canDrawOn(path) ? imageActions?.drawOnImage.map { drawOnImage in { drawOnImage(path) } } : nil,

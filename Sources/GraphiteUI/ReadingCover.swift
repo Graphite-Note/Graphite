@@ -63,8 +63,11 @@ extension ReadingViewBuilder {
             return ReadingCover(picture: .webAddress(address), verticalFocus: banner.verticalFocus)
         case .vaultFile(let linkTarget):
             let link = NoteBanner.pictureLink(toTarget: linkTarget)
-            guard let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index), DocumentKind(path: path) == .image,
-                  let location = try? path.url(in: root) else { return nil } // A path outside the vault names no cover.
+            guard let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index) else {
+                hasUnresolvedEmbeds = true
+                return nil
+            }
+            guard DocumentKind(path: path) == .image, let location = try? path.url(in: root) else { return nil } // A path outside the vault names no cover.
             return ReadingCover(picture: .vaultFile(path: path, location: location), verticalFocus: banner.verticalFocus)
         }
     }
@@ -74,8 +77,11 @@ extension ReadingViewBuilder {
     private func resolved(_ icon: NoteIcon, note: VaultPath, root: URL, index: some ReadingFileLookup) async -> NoteIcon? {
         guard case .picture(.vaultFile(let linkTarget)) = icon else { return icon }
         let link = NoteBanner.pictureLink(toTarget: linkTarget)
-        guard let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index),
-              DocumentKind(path: path) == .image else { return nil }
+        guard let path = await resolve(link.target, isWiki: link.isWiki, note: note, root: root, index: index) else {
+            hasUnresolvedEmbeds = true
+            return nil
+        }
+        guard DocumentKind(path: path) == .image else { return nil }
         return .picture(.vaultFile(linkTarget: path.rawValue))
     }
 }

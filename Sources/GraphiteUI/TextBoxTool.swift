@@ -4,14 +4,14 @@ import PencilKit
 
 /// The text tool on one canvas of a PDF page: a tap of Apple Pencil, or of a finger, tells
 /// the canvas's owner where it landed, which starts a new text box there or types in the box
-/// under it (`PDFTextBoxInteraction`). Like the Read Aloud pen it draws nothing itself, and a
+/// under it (`PDFTextBoxInteraction`). It draws nothing itself, and a
 /// drag is not a tap, so fingers still scroll the page and a hand resting on the page while
 /// the Pencil writes taps nothing (`CanvasToolTouches`).
 @MainActor
 final class TextBoxToolController: NSObject, UIGestureRecognizerDelegate {
     private unowned let canvas: HistoryCanvasView
-    private lazy var tapRecognizer: ReadAloudPenTapRecognizer = {
-        let recognizer = ReadAloudPenTapRecognizer(target: self, action: #selector(handleTap(_:)))
+    private lazy var tapRecognizer: PencilTapRecognizer = {
+        let recognizer = PencilTapRecognizer(target: self, action: #selector(handleTap(_:)))
         recognizer.delegate = self
         return recognizer
     }()
@@ -33,7 +33,7 @@ final class TextBoxToolController: NSObject, UIGestureRecognizerDelegate {
         !CanvasToolTouches.isHandResting(touch)
     }
 
-    @objc private func handleTap(_ recognizer: ReadAloudPenTapRecognizer) {
+    @objc private func handleTap(_ recognizer: PencilTapRecognizer) {
         guard recognizer.state == .ended, let window = canvas.window else { return }
         canvas.textToolTapped?(recognizer.location(in: window))
     }

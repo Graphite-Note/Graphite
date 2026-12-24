@@ -5,8 +5,8 @@
  * Description: The Guide's buttons that open the Graphite Guide vault at a note, downloading it first if it is not here.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 19/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -29,10 +29,11 @@ struct GuideVaultButton: View {
     var didOpen: () -> Void = {}
     @Environment(AddOnLibrary.self) private var addOns: AddOnLibrary?
     @Environment(\.openURL) private var openURL
-    /// Set by a press while the pack downloads, so the vault opens when it arrives.
+    /// Set by a press while the pack downloads, so the vault opens when it arrives. A failed download forgets it: the next press may
+    /// be on another of the Guide's buttons, which opens the vault at its own note.
     @State private var opensWhenDownloaded = false
 
-    private var pack: AddOnPack? { GuideVaultPack.pack }
+    private var pack: AddOnPack? { GuideVaultPack.pack(for: .current, on: .current) }
     private var state: AddOnPackState { pack.flatMap { pack in addOns?.state(of: pack) } ?? .notDownloaded }
 
     var body: some View {
@@ -40,9 +41,9 @@ struct GuideVaultButton: View {
             if isListRow { listRow } else { standalone }
         }
         .onChange(of: state) { _, newState in
-            guard opensWhenDownloaded, newState == .downloaded else { return }
+            guard opensWhenDownloaded, newState.endsDownload else { return }
             opensWhenDownloaded = false
-            open()
+            if newState == .downloaded { open() }
         }
     }
 
@@ -123,6 +124,6 @@ struct GuideVaultButton: View {
     private func open() {
         guard let link = VaultURI.guideLink(to: note, freshCopy: freshCopy) else { return }
         didOpen()
-        openURL(link)
+        openURL.openInThisApplication(link)
     }
 }

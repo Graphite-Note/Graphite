@@ -24,11 +24,14 @@ enum SearchNames {
     static let maximumCount = 200
 
     /// The words names are matched against: the query as typed, or nothing when it uses an operator (`tag:`, `path:`,
-    /// `[status:draft]`, a `-` before a word), which asks the text search alone.
+    /// `[status:draft]`, a `-` before a word), which asks the text search alone. A `-` on its own, as in "2024 - Budget",
+    /// leaves nothing out there either (`SearchQuery`), so it is a word of the name.
     static func nameText(for query: String) -> String {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         let terms = trimmed.split(separator: " ").map(String.init)
-        let usesOperator = terms.contains { term in term.hasPrefix("-") || SearchNoResultsAdvice.isOperatorTerm(term) || term == "OR" }
+        let usesOperator = terms.contains { term in
+            (term.hasPrefix("-") && term != "-") || SearchNoResultsAdvice.isOperatorTerm(term) || term == "OR"
+        }
         return usesOperator ? "" : trimmed
     }
 }

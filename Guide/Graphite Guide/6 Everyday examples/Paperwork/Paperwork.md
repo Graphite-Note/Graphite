@@ -4,15 +4,15 @@
 
 **How it works.** Each receipt or document is a short note with a few facts at the top: what it is, from whom, how much, when, and until when it is covered. Scan the paper with **Scan Document** (or add the PDF from your email) right into that note. The tables below are built from those facts, so they sort and add up by themselves.
 
-## ~={#337EA9}Receipts=~
+## Receipts
 
 ![[Paperwork.base#Receipts]]
 
-## ~={#D9730D}Still under warranty=~
+## Still under warranty
 
 ![[Paperwork.base#Under warranty]]
 
-## ~={#448361}Documents=~
+## Documents
 
 ![[Paperwork.base#Documents]]
 

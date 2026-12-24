@@ -6,8 +6,8 @@
  *              document the import writes owns its pages and PDFKit writes their thousands of strokes in linear time.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 import Foundation
 import PDFKit
@@ -28,7 +28,11 @@ import NotebookImport
 struct ImportedPaperDocument {
     private let papers = PDFDocument()
     private var backgrounds: ImportedBackgroundPages
+    private var textAhead = ImportedFlowingTextAhead()
+    private var links = ImportedPaperLinks()
     private(set) var pageIndexBySourcePageNumber: [Int: Int] = [:]
+    /// The pages that got plain paper because their own background could not be read.
+    private(set) var pageIndexesWithoutTheirBackground: Set<Int> = []
 
     init(sourceFiles: any ImportSourceFiles) {
         backgrounds = ImportedBackgroundPages(sourceFiles: sourceFiles)
@@ -38,7 +42,15 @@ struct ImportedPaperDocument {
     /// the PDF's bookmarks follow the pages' order.
     mutating func add(paperOf plan: ImportedPagePlan) throws {
         let pageIndex = papers.pageCount
-        papers.insert(try backgrounds.page(for: plan, pageIndex: pageIndex), at: pageIndex)
+        var textAhead = textAhead
+        textAhead.add(pageOf: plan)
+        let paper = try backgrounds.paper(for: plan, pageIndex: pageIndex) { textAhead.runsOnTheLastPage() }
+        self.textAhead = textAhead
+        if paper.replacesUnreadableBackground { pageIndexesWithoutTheirBackground.insert(pageIndex) }
+        papers.insert(paper.page, at: pageIndex)
+        if case .pdfPage(let file, let pageNumber) = plan.background, !paper.replacesUnreadableBackground {
+            links.add(paper.page, at: pageIndex, onPage: pageNumber, of: file, targets: paper.linkTargets)
+        }
         pageIndexBySourcePageNumber[plan.sourcePageNumber] = pageIndex
         if plan.isBookmarked {
             try PDFPageManager.apply(.bookmark(page: pageIndex, label: PDFPageManager.bookmarkLabelPrefix + "\(pageIndex + 1)"), to: papers)
@@ -55,6 +67,7 @@ struct ImportedPaperDocument {
             return (document, outline.count)
         }
         let outlineEntriesWithoutPage = ImportedOutlineItems.insert(outline, into: papers, pageIndexBySourcePageNumber: pageIndexBySourcePageNumber)
+        links.leadToPages(of: papers)
         guard let paperBytes = PDFPageManager.writtenData(of: papers), let document = PDFDocument(data: paperBytes) else {
             throw NotebookImportWriterError.verificationFailed(pageCount: papers.pageCount)
         }

@@ -6,8 +6,8 @@
  *              does not take a folder's former look, read just before the new one was written, for a look changed in Finder.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -18,7 +18,7 @@ import GraphiteCore
 @MainActor
 final class FolderLookChanges {
     /// The last look being written; the next one waits for it.
-    var lastWrite: Task<(isWritten: Bool, look: FinderFolderLook), Never>?
+    var lastWrite: Task<WrittenLook, Never>?
     /// The styles deleted folders had, by the path deleted, for the deletion's Undo.
     var stylesOfDeletedFolders: [VaultPath: Task<[VaultPath: FolderStyle], Never>] = [:]
     /// How many changes have ended. A read of looks notes it when it begins.
@@ -30,7 +30,13 @@ final class FolderLookChanges {
     /// The windows' looks of this vault's folders.
     private let shownLooks = NSHashTable<LibraryFolderLooks>.weakObjects()
 
-    nonisolated init() {}
+    /// The pictures the vault's folders last had as their icons in Finder.
+    let writtenIcons: WrittenFolderIcons
+
+    /// - Parameter writtenIcons: What the device keeps of the vault; without it, what is learned lasts for this run.
+    nonisolated init(writtenIcons: WrittenFolderIcons = WrittenFolderIcons()) {
+        self.writtenIcons = writtenIcons
+    }
 
     func begin(for folder: VaultPath) {
         changesUnderWay[folder, default: 0] += 1
@@ -56,4 +62,12 @@ final class FolderLookChanges {
     func showWrittenLook(_ look: FinderFolderLook, of folder: VaultPath, writtenBy writer: LibraryFolderLooks) {
         for looks in shownLooks.allObjects where looks !== writer { looks.take(look, of: folder, styles: writer.styles) }
     }
+}
+
+/// What a folder shows after a look was written to it.
+struct WrittenLook: Sendable {
+    let isWritten: Bool
+    let look: FinderFolderLook
+    /// The files behind the folder's icon, for a look with a picture; nil while the picture waits for sync.
+    let iconFiles: FolderIconFiles?
 }

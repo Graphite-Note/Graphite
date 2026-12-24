@@ -140,7 +140,7 @@ private struct MathSnippetPatternTranslator {
     private(set) var groupNumbers: [String: Int] = [:]
 
     init(source: String, flags: String) {
-        units = Array(source.utf16)
+        units = flags.contains("u") || flags.contains("v") ? Self.withCharactersForCodePoints(Array(source.utf16)) : Array(source.utf16)
         self.flags = flags
         groupNumbers = Self.groupNumbers(in: units)
     }
@@ -153,6 +153,28 @@ private struct MathSnippetPatternTranslator {
         guard let ending = translateAlternatives() else { return nil }
         // Anything left is a `)` without its `(`.
         return position == units.count ? ending : nil
+    }
+
+    /// `\u{1F44D}`, which only the flags `u` and `v` know, as the character it names, or as `\u` with four digits.
+    private static func withCharactersForCodePoints(_ units: [UInt16]) -> [UInt16] {
+        var written: [UInt16] = []
+        var index = 0
+        while index < units.count {
+            guard units[index] == UInt16(UInt8(ascii: "\\")), index + 1 < units.count else {
+                written.append(units[index])
+                index += 1
+                continue
+            }
+            if units[index...].starts(with: #"\u{"#.utf16), let end = units[index...].firstIndex(of: UInt16(UInt8(ascii: "}"))),
+               let scalar = UInt32(String(decoding: units[(index + 3)..<end], as: UTF16.self), radix: 16).flatMap(Unicode.Scalar.init) {
+                written += scalar.value > 0xFFFF ? Array(String(scalar).utf16) : Array(String(format: #"\u%04x"#, scalar.value).utf16)
+                index = end + 1
+            } else {
+                written += units[index...(index + 1)]
+                index += 2
+            }
+        }
+        return written
     }
 
     /// Names are read first, as `\k<name>` may come before its group.
@@ -315,7 +337,7 @@ private struct MathSnippetPatternTranslator {
 
     private mutating func translateGroup() -> Ending? {
         position += 1
-        var isLookaround = false
+        var isLookaround = false, ignoresCase = false
         if isAt("?<=") || isAt("?<!") {
             output += "(" + String(decoding: units[position..<(position + 3)], as: UTF16.self)
             position += 3
@@ -327,6 +349,10 @@ private struct MathSnippetPatternTranslator {
         } else if isAt("?:") {
             output += "(?:"
             position += 2
+        } else if isAt("?i:") {
+            output += "(?i:"
+            position += 3
+            ignoresCase = true
         } else if isAt("?<") {
             // Foundation's group names allow no `_`: the group is numbered instead.
             guard let end = units[position...].firstIndex(of: UInt16(UInt8(ascii: ">"))) else { return nil }
@@ -337,9 +363,10 @@ private struct MathSnippetPatternTranslator {
         } else {
             output += "("
         }
-        guard let ending = translateAlternatives(), current == UInt16(UInt8(ascii: ")")) else { return nil }
+        guard var ending = translateAlternatives(), current == UInt16(UInt8(ascii: ")")) else { return nil }
         position += 1
         output += ")"
+        if ignoresCase { ending.finalCharacters = ending.finalCharacters.ignoringCase }
         return isLookaround ? Ending() : ending
     }
 

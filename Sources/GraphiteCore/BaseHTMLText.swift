@@ -79,15 +79,6 @@ extension BaseHTMLText {
     private static let underlinedElements: Set<String> = ["u", "ins"]
     private static let struckThroughElements: Set<String> = ["s", "strike", "del"]
     private static let monospacedElements: Set<String> = ["code", "kbd", "samp", "tt", "pre"]
-    private static let linkSchemes: Set<String> = ["http", "https", "mailto"]
-
-    private static let namedCharacters: [String: String] = [
-        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{A0}", "copy": "©", "reg": "®", "trade": "™", "hellip": "…",
-        "mdash": "—", "ndash": "–", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”", "laquo": "«", "raquo": "»", "bull": "•", "middot": "·",
-        "deg": "°", "times": "×", "divide": "÷", "plusmn": "±", "frac12": "½", "euro": "€", "pound": "£", "yen": "¥", "cent": "¢", "sect": "§",
-        "para": "¶", "larr": "←", "rarr": "→", "uarr": "↑", "darr": "↓", "harr": "↔", "check": "✓", "cross": "✗", "star": "☆", "starf": "★",
-        "hearts": "♥", "ensp": "\u{2002}", "emsp": "\u{2003}", "thinsp": "\u{2009}", "shy": "\u{AD}", "micro": "µ", "infin": "∞", "ne": "≠", "le": "≤", "ge": "≥",
-    ]
 
     private enum Separator: Int {
         case none, space, lineBreak
@@ -101,6 +92,8 @@ extension BaseHTMLText {
         let outerPreservesWhitespace: Bool
         /// Text written when the element closes, such as the closing mark of `<q>`.
         let closingText: String?
+        /// The number of an ordered list's next item; nil for any other element.
+        var nextItemNumber: Int?
     }
 
     private struct Parser {
@@ -208,17 +201,7 @@ extension BaseHTMLText {
             while end < characters.count, end - position <= 12, characters[end] != ";", characters[end].isLetter || characters[end].isNumber || characters[end] == "#" { end += 1 }
             guard end < characters.count, characters[end] == ";", end > position + 1 else { return nil }
             let name = String(characters[(position + 1)..<end])
-            let decodedText: String?
-            if name.hasPrefix("#") {
-                let digits = name.dropFirst()
-                let codePoint = digits.hasPrefix("x") || digits.hasPrefix("X") ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits, radix: 10)
-                // A code point that is no character (zero, a surrogate, beyond Unicode) shows
-                // as the replacement character, as browsers show it.
-                decodedText = codePoint.map { codePoint in codePoint == 0 ? "\u{FFFD}" : String(Unicode.Scalar(codePoint) ?? "\u{FFFD}") }
-            } else {
-                decodedText = BaseHTMLText.namedCharacters[name]
-            }
-            guard let decodedText else { return nil }
+            guard let decodedText = BaseHTMLMarkupValue.text(ofCharacterReference: name) else { return nil }
             position = end + 1
             return decodedText
         }
@@ -358,9 +341,9 @@ extension BaseHTMLText {
             case "sup": style.baseline = .raised
             case "sub": style.baseline = .lowered
             case "pre": preservesWhitespace = true
-            case "a": style.linkDestination = attributes["href"].flatMap(Self.linkDestination)
+            case "a": style.linkDestination = attributes["href"].flatMap(BaseHTMLMarkupValue.linkDestination)
             case "font": if let color = attributes["color"].flatMap(BaseColorParsing.color(from:)) { style.foregroundColor = color }
-            case "li": appendText("•\u{A0}", collapsesWhitespace: true)
+            case "li": appendText(listItemMarker(writtenNumber: attributes["value"]) + "\u{A0}", collapsesWhitespace: true)
             case "q":
                 appendText("“", collapsesWhitespace: true)
                 closingText = "”"
@@ -368,8 +351,23 @@ extension BaseHTMLText {
             }
             if let styleText = attributes["style"] { applyStyleAttribute(styleText) }
             if attributes["hidden"] != nil { isOmitted = true }
+            if name == "progress" || name == "meter" {
+                // The bar as its share. What is written inside is only for browsers that do not know the element.
+                if let percentage = BaseHTMLMarkupValue.percentageText(attributes) { appendText(percentage, collapsesWhitespace: true) }
+                isOmitted = true
+            }
             openElements.append(OpenElement(name: name, outerStyle: outerStyle, outerIsOmitted: outerIsOmitted,
-                                            outerPreservesWhitespace: outerPreservesWhitespace, closingText: closingText))
+                                            outerPreservesWhitespace: outerPreservesWhitespace, closingText: closingText,
+                                            nextItemNumber: name == "ol" ? attributes["start"].flatMap(Int.init) ?? 1 : nil))
+        }
+
+        /// The number of an item of an ordered list, which `<li value="3">` can set, or a bullet.
+        private mutating func listItemMarker(writtenNumber: String?) -> String {
+            guard let listIndex = openElements.lastIndex(where: { element in element.name == "ol" || element.name == "ul" }),
+                  let nextItemNumber = openElements[listIndex].nextItemNumber else { return "•" }
+            let itemNumber = writtenNumber.flatMap(Int.init) ?? nextItemNumber
+            openElements[listIndex].nextItemNumber = itemNumber &+ 1
+            return "\(itemNumber)."
         }
 
         private mutating func closeElement(named name: String) {
@@ -402,14 +400,6 @@ extension BaseHTMLText {
                 candidate += 1
             }
             position = characters.count
-        }
-
-        /// A destination a tap may open: a web or mail address. Anything else, such as
-        /// `javascript:`, `file:` or another app's scheme, is no link.
-        private static func linkDestination(_ reference: String) -> URL? {
-            let trimmedReference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let destination = URL(string: trimmedReference), let scheme = destination.scheme?.lowercased(), BaseHTMLText.linkSchemes.contains(scheme) else { return nil }
-            return destination
         }
 
         /// The declarations of a `style` attribute that are text formatting.

@@ -6,8 +6,8 @@
  *              simulator's screen is recorded from outside, and rehearses steps given one at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -46,13 +46,16 @@ final class GuideVideosHostedTests: XCTestCase {
             guard let performance = try Self.performance(of: topic) else { continue }
             let stage = try await GuideVideoStage.open(performance, for: self)
             try await mark(topic, "begin", in: marks)
+            let times = GuideVideoTimes()
             var phase = "end"
             do {
-                for step in performance.steps { try await stage.perform(step) }
+                try await expectThroughout(seconds: 0.8)
+                try await stage.play(performance.steps, times: times)
             } catch {
                 phase = "stopped"
                 XCTFail("\(topic) stopped: \(error)")
             }
+            try times.write(to: "\(marks.path).times-\(topic).json", screen: stage.screenSize)
             try await mark(topic, phase, in: marks)
             stage.close()
         }
@@ -108,7 +111,6 @@ final class GuideVideosHostedTests: XCTestCase {
         try await waitUntil("the recording of \(topic) has \(phase == "begin" ? "started" : "stopped")", timeoutSeconds: 60) {
             FileManager.default.fileExists(atPath: marks.path + ".\(phase)-\(topic)")
         }
-        if phase == "begin" { try await expectThroughout(seconds: 0.8) }
     }
 }
 

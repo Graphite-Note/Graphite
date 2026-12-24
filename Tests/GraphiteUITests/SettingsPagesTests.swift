@@ -6,8 +6,8 @@
  *              vault and the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -76,6 +76,17 @@ final class SettingsPagesTests: XCTestCase {
             XCTAssertEqual(AddOnPackAction.actions(for: .downloading, canOpen: canOpen), [.waitForDownload])
             XCTAssertEqual(AddOnPackAction.actions(for: .checking, canOpen: canOpen), [.waitForDownload])
         }
+    }
+
+    func testAnotherDevicesGuideIsListedOnlyOnceItWasAskedFor() throws {
+        for ownDevice in GuideDevice.allCases {
+            for device in GuideDevice.allCases {
+                let pack = try XCTUnwrap(GuideVaultPack.pack(for: device, on: ownDevice))
+                XCTAssertEqual(AddOnsSettingsSection.lists(pack.id, in: .notDownloaded, on: ownDevice), device == ownDevice, "\(device) on \(ownDevice)")
+                XCTAssertTrue(AddOnsSettingsSection.lists(pack.id, in: .downloaded, on: ownDevice))
+            }
+        }
+        XCTAssertTrue(AddOnsSettingsSection.lists("welcome-tour", in: .notDownloaded, on: .mac), "Another kind of pack.")
     }
 
     // MARK: HUNT-240, HUNT-248: wording that fits the screen
@@ -380,8 +391,9 @@ extension SettingsPagesTests {
         let actionsOfFirstVault = workspace.calendarSettingsActions()
 
         try await workspace.openFolderAsVault(secondVault)
-        await actionsOfFirstVault.saveSettings(CalendarSettings(defaultEventNoteFolder: "Lectures"))
+        let isSaved = await actionsOfFirstVault.saveSettings(CalendarSettings(defaultEventNoteFolder: "Lectures"), CalendarSettings())
 
+        XCTAssertTrue(isSaved)
         XCTAssertNotEqual(shownSettings(), settingsOfFirstVault, "The page starts afresh for the second vault.")
         let writtenPath = CalendarSettings.configurationPath
         XCTAssertFalse(FileManager.default.fileExists(atPath: secondVault.appendingPathComponent(writtenPath).path))
@@ -447,3 +459,33 @@ extension SettingsPagesTests {
         XCTAssertEqual(installedThemes, ["Minimal"])
     }
 }
+
+// MARK: HUNT-1081: the example of a template's date and time
+
+#if os(macOS)
+extension SettingsPagesTests {
+    /// Arabic writes `{{time}}` in digits of its own, so the example under Time Format does too.
+    func testTheExampleOfTemplateDatesAndTimesIsInTheLanguageOfDateNames() async throws {
+        HostedAccessibility.turnOn(for: self)
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(try makeVault(files: ["Note.md": "x"]))
+        workspace.preferences.dateNames.language = .named("ar")
+        let hostingView = NSHostingView(rootView: TemplatesSettingsPage(workspace: workspace).formStyle(.grouped).frame(width: 700, height: 700))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = hostingView
+        window.showInvisibly()
+
+        var example = ""
+        try await waitUntil("the example shows", timeoutSeconds: 10) {
+            example = HostedAccessibility.elements(in: hostingView).map(\.value).first { text in text.contains("{{time}} as") } ?? ""
+            return !example.isEmpty
+        }
+        let written = example.components(separatedBy: "Formats use").first ?? "" // What follows names Moment.js, not a date.
+        let digits = written.filter(\.isNumber)
+        XCTAssertGreaterThan(digits.count, 8, "A date and a time: \(example)")
+        XCTAssertTrue(digits.allSatisfy { digit in !digit.isASCII }, example)
+    }
+}
+#endif

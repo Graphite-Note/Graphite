@@ -6,8 +6,8 @@
  *              why a typed name cannot be used, and what Return, Escape and clicking elsewhere do.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -55,6 +55,21 @@ protocol FileTreeNaming: AnyObject {
     /// Whether rows can be named now (the tree on screen, not filtered), so an item not listed yet, such as a note just
     /// made, is worth waiting for.
     var canNameInRows: Bool { get }
+    /// An item was deleted, told before the lists or the tabs change: the Mac's tree then leaves nothing highlighted where
+    /// it was.
+    func itemLeftItsFolder(_ path: VaultPath)
+    /// An item gets another name or folder, told before it has it: the Mac's tree keeps a renamed item highlighted, and leaves
+    /// nothing highlighted where one was moved away.
+    func itemIsMoved(_ path: VaultPath, to newPath: VaultPath)
+    /// Another vault is about to open: a name being typed is kept as when the field is left by a click elsewhere, and this
+    /// returns once the item has it.
+    func keepNameBeingTyped() async
+}
+
+extension FileTreeNaming {
+    func keepNameBeingTyped() async {}
+    func itemLeftItsFolder(_ path: VaultPath) {}
+    func itemIsMoved(_ path: VaultPath, to newPath: VaultPath) {}
 }
 
 /// What a finished name field asks for.
@@ -122,7 +137,7 @@ struct FileTreeNameDraft: Equatable {
     func problem(typed: String) -> String? {
         switch subject {
         case .newItem(let kind, _):
-            let name = trimmed(typed)
+            let name = newItemName(typed, kind: kind)
             if name.isEmpty { return nil }
             if let problem = FileNameRules.problem(with: name, isNote: kind.isNote) { return problem }
             return takenProblem(fileName: Self.fileName(name, fileExtension: kind.fileExtension), shownName: name)
@@ -145,7 +160,7 @@ struct FileTreeNameDraft: Equatable {
         let problem = problem(typed: typed)
         switch subject {
         case .newItem(let kind, let directory):
-            let name = trimmed(typed)
+            let name = newItemName(typed, kind: kind)
             if end == .focusLeft && (name.isEmpty || problem != nil) { return .cancel }
             if problem != nil { return nil }
             return .create(kind, name: name.isEmpty ? untitledName(for: kind) : name, in: directory)
@@ -170,6 +185,12 @@ struct FileTreeNameDraft: Equatable {
 
     private func takenProblem(fileName: String, shownName: String) -> String? {
         takenNames.contains(fileName.lowercased()) ? "“\(shownName)” is already in this folder. Choose a different name." : nil
+    }
+
+    /// A new file gets its kind's extension, so a typed copy of it is dropped as a rename's is: "Groceries.md" made
+    /// "Groceries.md.md".
+    private func newItemName(_ typed: String, kind: FileTreeCreatableKind) -> String {
+        RenamedFileName.withoutTypedExtension(typed, fileExtension: kind.fileExtension)
     }
 
     /// A renamed file keeps its extension, so a typed copy of it is dropped rather than doubled.

@@ -5,8 +5,8 @@
  * Description: The Mac's scenes, menus and the saving that quitting waits for.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.16
- * Date: 21/12/2026
+ * Version: 0.19
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -47,7 +47,7 @@ public struct GraphiteMacScenes: Scene {
             .handlesExternalEvents(matching: ["*"])
             .commands {
                 GraphiteCommands(keyboardShortcutsOutsideFocus: frontmostWindow.settingsWorkspace.keyboardShortcuts,
-                                 preferencesOutsideFocus: processServices.preferences)
+                                 preferencesOutsideFocus: processServices.preferences, offersItems: frontmostWindow.menuBarItems.areOffered)
                 GuideCommands()
                 ResponsivenessCommands()
             }
@@ -102,6 +102,8 @@ final class FrontmostWindow {
     var isSettingsInFront = false
     /// Runs from the first window to come to the front, as only the scenes' own instance gets one.
     @ObservationIgnored private let furtherShortcuts = FurtherMenuShortcutMonitor()
+    /// When the menu bar's menus get their items.
+    @ObservationIgnored let menuBarItems = MacMenuBarItems()
     /// Settings while no window is open: a workspace with no vault, over the same preferences.
     @ObservationIgnored let workspaceWithoutWindow: WorkspaceModel
     /// Manage Vaults was chosen in Settings with no window open: the window opened for it shows the vaults.
@@ -162,6 +164,8 @@ private struct MacSettingsWindow: View {
             frontmostWindow.manageVaults { openWindow(id: GraphiteWindow.identifier) }
         }
         .environment(frontmostWindow)
+        // The Keyboard Shortcuts page shows the keys the menu bar's items hold.
+        .onAppear { frontmostWindow.menuBarItems.makeAll(in: NSApplication.shared.mainMenu) }
         .onChange(of: controlActiveState, initial: true) { _, state in
             if state == .key { frontmostWindow.isSettingsInFront = true }
         }
@@ -196,10 +200,19 @@ struct ProblemAlertOfOneWindow: ViewModifier {
 }
 
 extension View {
-    /// ⌘W closes the window this view is in, as any window. The menu bar's ⌘W is "Close Tab", for the main window's tabs;
-    /// the window's own shortcut is found before the menu bar's.
+    /// ⌘W closes the window this view is in, as any window.
     func closesWindowWithCommandW(_ title: String) -> some View {
-        background {
+        modifier(ClosingWithCommandW(title: title))
+    }
+}
+
+/// The menu bar's ⌘W is "Close Tab", for the main window's tabs; the window's own shortcut is found before the menu bar's. A
+/// type of its own, so a test can see which of the scenes have it.
+private struct ClosingWithCommandW: ViewModifier {
+    let title: String
+
+    func body(content: Content) -> some View {
+        content.background {
             Button(title) { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: .command)
                 .opacity(0)
@@ -232,6 +245,8 @@ public final class GraphiteApplicationDelegate: NSObject, NSApplicationDelegate 
     /// file another app holds.
     private static let saveDeadline = Duration.seconds(5)
 
+    @MainActor private let refusals = MacQuitRefusals()
+
     /// Kept as long as the application runs, for the text fields of every window.
     @MainActor private lazy var textFieldHistory = MacTextFieldHistory()
 
@@ -244,19 +259,20 @@ public final class GraphiteApplicationDelegate: NSObject, NSApplicationDelegate 
 
     @MainActor public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let windows = Self.openWindows?.all ?? []
-        guard !windows.isEmpty else { return .terminateNow }
-        let reply = TerminationReply(application: sender)
+        guard !windows.isEmpty, !refusals.quitsAnyway else { return .terminateNow }
+        guard !refusals.isAsking else { return .terminateCancel }
+        let reply = TerminationReply(application: sender, windows: windows, refusals: refusals)
         Task { @MainActor in
             // A save that fails does not end the quitting: what it holds goes to a draft
             // outside the vault, and only what not even that can keep holds Graphite open,
             // with the window that has it saying why.
-            guard let firstFailure = await Self.saveTogether(windows) else { return reply.finish(with: .succeeded) }
+            guard let firstFailure = await Self.saveUntilNothingIsLeft(windows, isAnswered: { reply.hasReplied }) else {
+                return reply.finish(with: .succeeded)
+            }
             reply.windowSaving = firstFailure.window
-            for window in windows {
-                guard await window.keepUnsavedDocuments(true) else {
-                    reply.windowSaving = window
-                    return reply.finish(with: .failed(firstFailure.error))
-                }
+            if let window = await Self.firstWindowNotKept(windows, writesPDFCopies: true) {
+                reply.windowSaving = window
+                return reply.finish(with: .failed(firstFailure.error))
             }
             reply.finish(with: .keptInDrafts)
         }
@@ -264,15 +280,32 @@ public final class GraphiteApplicationDelegate: NSObject, NSApplicationDelegate 
             do { try await Task.sleep(for: Self.saveDeadline) } catch { return }
             // A file another app holds may never answer. Drafts are the app's own files, which
             // do, so this cannot hang, and a save cut short by quitting damages nothing.
-            for window in windows {
-                guard await window.keepUnsavedDocuments(false) else {
-                    reply.windowSaving = window
-                    return reply.finish(with: .timedOut)
-                }
+            if let window = await Self.firstWindowNotKept(windows, writesPDFCopies: false) {
+                reply.windowSaving = window
+                return reply.finish(with: .timedOut)
             }
             reply.finish(with: .keptInDrafts)
         }
         return .terminateLater
+    }
+
+    /// Saves every window until nothing is left to save. The windows take typing and commands while quitting waits: what was
+    /// typed or moved in one that was done, while another was still saving, was lost.
+    /// - Parameter isAnswered: Whether quitting was decided meanwhile, by the deadline.
+    @MainActor static func saveUntilNothingIsLeft(_ windows: [OpenWindow],
+                                                  isAnswered: () -> Bool) async -> (window: OpenWindow, error: any Error)? {
+        repeat {
+            if let firstFailure = await saveTogether(windows) { return firstFailure }
+        } while !isAnswered() && windows.contains(where: { window in window.hasMoreToSave() })
+        return nil
+    }
+
+    /// Has every window keep what it could not save, also those after one that could not, whose text is then in its draft
+    /// should the person quit all the same. Returns the first with something kept nowhere.
+    @MainActor private static func firstWindowNotKept(_ windows: [OpenWindow], writesPDFCopies: Bool) async -> OpenWindow? {
+        var firstWindow: OpenWindow?
+        for window in windows where await !window.keepUnsavedDocuments(writesPDFCopies) { firstWindow = firstWindow ?? window }
+        return firstWindow
     }
 
     /// Saves every window's documents at the same time, so quitting takes as long as the slowest window and not as long as
@@ -291,13 +324,17 @@ public final class GraphiteApplicationDelegate: NSObject, NSApplicationDelegate 
     /// the window whose save failed, or was still running, shows why.
     @MainActor private final class TerminationReply {
         private let application: NSApplication
-        private var hasReplied = false
+        private let windows: [OpenWindow]
+        private let refusals: MacQuitRefusals
+        private(set) var hasReplied = false
         var deadline: Task<Void, Never>?
         /// The window whose documents are being saved.
         var windowSaving: OpenWindow?
 
-        init(application: NSApplication) {
+        init(application: NSApplication, windows: [OpenWindow], refusals: MacQuitRefusals) {
             self.application = application
+            self.windows = windows
+            self.refusals = refusals
         }
 
         func finish(with outcome: QuitSaveOutcome) {
@@ -305,10 +342,12 @@ public final class GraphiteApplicationDelegate: NSObject, NSApplicationDelegate 
             hasReplied = true
             deadline?.cancel()
             let decision = QuitSaveDecision(outcome: outcome)
-            if let blockingReason = decision.blockingReason {
-                windowSaving?.presentProblem(blockingReason.presentedMessage)
-            }
             application.reply(toApplicationShouldTerminate: decision.allowsTermination)
+            if let blockingReason = decision.blockingReason {
+                refusals.quittingWasRefused(for: blockingReason, by: windowSaving, among: windows)
+            } else {
+                refusals.quittingWentAhead()
+            }
         }
     }
 }

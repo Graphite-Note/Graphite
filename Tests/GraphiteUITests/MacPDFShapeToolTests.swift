@@ -7,8 +7,8 @@
  *              for another application's shape, and the shapes saved as standard annotations.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if os(macOS)
@@ -157,6 +157,24 @@ final class MacPDFShapeToolTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(shapes(fixture).first).boxRectangle.minX, 150, accuracy: 0.5)
     }
 
+    /// The shape was given another name each time it was read: its own look chosen again was a step, and Undo of a move left
+    /// nothing selected.
+    func testAnotherApplicationsUnnamedShapeKeepsItsLookWithoutAStepAndStaysSelectedAfterUndo() throws {
+        let fixture = try makeFixture()
+        let square = PDFAnnotation(bounds: CGRect(x: 50, y: 50, width: 100, height: 80), forType: .square, withProperties: nil)
+        square.color = .black
+        fixture.page.addAnnotation(square)
+        try fixture.drag(through: [CGPoint(x: 100, y: 90)])
+        let ownStyle = PDFMarkupShapeStyle(shape: try XCTUnwrap(PDFShape(annotation: square)))
+        fixture.step { fixture.toolbar.chooseShapeStyle(ownStyle) }
+        XCTAssertNotEqual(fixture.session.undoManager.undoActionName, "Format Shape")
+
+        try fixture.drag(through: [CGPoint(x: 100, y: 90), CGPoint(x: 200, y: 190)])
+        fixture.session.undoManager.undo()
+        try fixture.step { XCTAssertTrue(try fixture.pressDelete()) }
+        XCTAssertTrue(shapes(fixture).isEmpty)
+    }
+
     func testShapesAreSavedAsStandardAnnotationsThatReadersShow() async throws {
         let fixture = try makeFixture()
         for kind in PDFShapeKind.allCases {
@@ -191,6 +209,21 @@ final class MacPDFShapeToolTests: XCTestCase {
         XCTAssertTrue(surface.needsDisplay)
     }
 
+    func testAClickThatSlipsByTwoPointsOfTheScreenDrawsNothing() throws {
+        let fixture = try makeFixture()
+        fixture.toolbar.useShapeStyle(PDFMarkupShapeStyle(kind: .oval, borderColor: red, fillColor: blue, width: .bold))
+        fixture.view.autoScales = false
+        fixture.view.scaleFactor = 0.5
+        fixture.view.layoutDocumentView()
+        let version = fixture.session.changeVersion
+        // At half size, 3 points of the page are 1.5 points of the screen each way: 2.1 in all.
+        fixture.tools?.mouseDown(try fixture.event(.leftMouseDown, at: CGPoint(x: 200, y: 300)))
+        fixture.tools?.mouseDragged(try fixture.event(.leftMouseDragged, at: CGPoint(x: 203, y: 297)))
+        fixture.tools?.mouseUp(try fixture.event(.leftMouseUp, at: CGPoint(x: 203, y: 297)))
+        XCTAssertTrue(shapes(fixture).isEmpty)
+        XCTAssertEqual(fixture.session.changeVersion, version, "No step.")
+    }
+
     /// A click a few points off a handle's middle resized the shape by as much (HUNT-496).
     func testAClickOnAHandleOrOnTheShapeChangesNothing() throws {
         let fixture = try makeFixture()
@@ -203,6 +236,24 @@ final class MacPDFShapeToolTests: XCTestCase {
         }
         assertRectangle(shapes(fixture).first?.boxRectangle, drawn.boxRectangle)
         XCTAssertEqual(fixture.session.changeVersion, version, "No step.")
+    }
+
+    /// The selected shape was looked for on the page as it was before another device wrote there: Delete, a colour and a
+    /// drag did nothing, without a word.
+    func testTheSelectedShapeIsRestyledAndDeletedAfterAnotherDeviceWroteOnItsPage() async throws {
+        let fixture = try makeFixture()
+        fixture.toolbar.useShapeStyle(PDFMarkupShapeStyle(kind: .rectangle, borderColor: .black, fillColor: nil, width: .medium))
+        try fixture.drag(through: [CGPoint(x: 100, y: 400), CGPoint(x: 200, y: 300)])
+        try await fixture.session.takeVersionOfAnotherDevice { otherDevice in
+            try otherDevice.addNote(PDFNote(contents: "Elsewhere", iconBounds: CGRect(x: 300, y: 100, width: 24, height: 24)),
+                                    on: try XCTUnwrap(otherDevice.document.page(at: 0)))
+        }
+        let page = try XCTUnwrap(fixture.session.document.page(at: 0))
+        fixture.toolbar.chooseShapeStyle(PDFMarkupShapeStyle(kind: .rectangle, borderColor: red, fillColor: nil, width: .medium))
+        XCTAssertEqual(page.annotations.compactMap(PDFShape.init(annotation:)).map(\.borderColor), [red])
+        XCTAssertTrue(try fixture.pressDelete())
+        XCTAssertTrue(page.annotations.compactMap(PDFShape.init(annotation:)).isEmpty)
+        XCTAssertEqual(page.annotations.filter(PDFNote.isNote).count, 1, "The other device's note stays.")
     }
 
     /// The surface takes the press before the PDF view, so its side of a split was not focused (HUNT-494).

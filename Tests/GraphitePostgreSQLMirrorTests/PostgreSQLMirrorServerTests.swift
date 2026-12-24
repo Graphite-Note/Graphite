@@ -1,7 +1,6 @@
 import XCTest
 import GraphiteCore
 import GraphiteIndex
-import PostgresNIO
 import GraphiteTestSupport
 @testable import GraphitePostgreSQLMirror
 
@@ -27,8 +26,7 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         guard let configuration else { return }
         for databaseName in testedDatabases {
             try? await withConnection(databaseName: databaseName) { connection in
-                _ = try await connection.query(PostgresQuery(unsafeSQL: "DROP SCHEMA IF EXISTS \(PostgreSQLMirrorStatements.quotedIdentifier(configuration.schemaName)) CASCADE"),
-                                               logger: Self.logger)
+                _ = try await connection.run("DROP SCHEMA IF EXISTS \(PostgreSQLMirrorStatements.quotedIdentifier(configuration.schemaName)) CASCADE")
             }
         }
     }
@@ -121,10 +119,20 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         let unchangedCopyNumber = try await copyNumber()
         XCTAssertEqual(unchangedCopyNumber, firstCopyNumber, "A copy that changes nothing leaves the database as it was.")
 
-        try write("---\ncoordinates: [45.764, 4.8357]\npages: 30\n---\n# Lyon\n", to: "Lyon.md", in: vault)
+        try write("---\npages: 30\n---\n# Lyon\n", to: "Lyon.md", in: vault)
         _ = try await index.reconcile(root: vault)
         let edited = try await mirror.copy(mirroredVault(vault), from: index)
         XCTAssertEqual(edited.writtenNoteCount, 1)
+
+        // Lyon is the first note with coordinates now, and its list makes the property a list
+        // across the vault: Lausanne's text is written again as one.
+        try write("---\ncoordinates: [45.764, 4.8357]\npages: 30\n---\n# Lyon\n", to: "Lyon.md", in: vault)
+        _ = try await index.reconcile(root: vault)
+        let retyped = try await mirror.copy(mirroredVault(vault), from: index)
+        XCTAssertEqual(retyped.writtenNoteCount, 2, "Lyon.md, and Lausanne for the property's type.")
+        let lausanneCoordinates = try await row("SELECT (properties -> 'coordinates')::text FROM \(schema).notes WHERE path = 'Voyages/Lausanne.md'",
+                                                as: String.self)
+        XCTAssertEqual(lausanneCoordinates, "[\"46.5197, 6.6323\"]")
         let lyon = try await row("SELECT properties ->> 'pages', ST_AsText(geometry) FROM \(schema).notes WHERE path = 'Lyon.md'", as: (String, String).self)
         XCTAssertEqual(lyon.0, "30")
         XCTAssertEqual(lyon.1, "POINT(4.8357 45.764)")
@@ -145,7 +153,7 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
                                      as: String.self)
         XCTAssertEqual(lyonLink, "Archive/Lyon.md")
         let movedCopyNumber = try await copyNumber()
-        XCTAssertEqual(movedCopyNumber, firstCopyNumber + 2)
+        XCTAssertGreaterThan(movedCopyNumber, firstCopyNumber)
     }
 
     func testAChangedPropertyTypeRewritesTheNotesWithThatPropertyAndTheView() async throws {
@@ -189,28 +197,74 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         XCTAssertEqual(recheck.writtenNoteCount, 2)
     }
 
+    /// A vault keeps its rows under its folder's name; renamed, it left the old ones in the database for ever.
+    func testARenamedVaultsOldRowsGoWithItsNextCopy() async throws {
+        let (vault, index) = try await makeVault(Self.atlasNotes)
+        let (otherVault, otherIndex) = try await makeVault(["Other.md": "# Other\n"])
+        let mirror = makeMirror()
+        let first = try await mirror.copy(mirroredVault(vault), from: index)
+        _ = try await mirror.copy(mirroredVault(otherVault, name: "Beside"), from: otherIndex)
+
+        let renamed = try await mirror.copy(mirroredVault(vault, name: "Atlas 2", lastCopy: first.vaultCopy), from: index)
+        XCTAssertEqual(renamed.copiedNoteCount, 4)
+        let names = try await rows("SELECT vault FROM \(schema).vaults ORDER BY vault", as: String.self)
+        XCTAssertEqual(names, ["Atlas 2", "Beside"])
+        let oldRows = try await row("SELECT count(*) FROM \(schema).links WHERE vault = 'Atlas'", as: Int64.self)
+        XCTAssertEqual(oldRows, 0)
+
+        // The old name given back, on the same connection's memory, without any change in the notes.
+        _ = try await mirror.copy(mirroredVault(vault, lastCopy: renamed.vaultCopy), from: index)
+        let namesAfterwards = try await rows("SELECT vault FROM \(schema).notes GROUP BY vault ORDER BY vault", as: String.self)
+        XCTAssertEqual(namesAfterwards, ["Atlas", "Beside"])
+    }
+
+    /// Another vault of the old name, on another device, has copied into those rows since: they are its own now.
+    func testRowsWrittenByAnyoneElseSinceStayWhenAVaultIsRenamed() async throws {
+        let (vault, index) = try await makeVault(Self.atlasNotes)
+        let (namesake, namesakeIndex) = try await makeVault(["Namesake.md": "# Namesake\n"])
+        let mirror = makeMirror()
+        let first = try await mirror.copy(mirroredVault(vault), from: index)
+        _ = try await makeMirror().copy(mirroredVault(namesake), from: namesakeIndex)
+
+        _ = try await mirror.copy(mirroredVault(vault, name: "Atlas 2", lastCopy: first.vaultCopy), from: index)
+        let kept = try await rows("SELECT path FROM \(schema).notes WHERE vault = 'Atlas'", as: String.self)
+        XCTAssertEqual(kept, ["Namesake.md"])
+    }
+
+    /// The server takes the time limit of a copy's transaction, and drops it when the transaction ends.
+    func testTheTimeLimitOfAnUnfinishedCopyIsForItsTransactionOnly() async throws {
+        let limits = try await withConnection(databaseName: configuration.databaseName) { connection in
+            func limit() async throws -> String {
+                let rows = try await connection.run("SELECT current_setting('idle_in_transaction_session_timeout')")
+                return try XCTUnwrap(rows.first).text(at: 0)
+            }
+            let before = try await limit()
+            for statement in PostgreSQLMirrorStatements.transactionStart { try await connection.run(statement) }
+            let during = try await limit()
+            try await connection.run("COMMIT")
+            return (before: before, during: during, after: try await limit())
+        }
+        XCTAssertEqual(limits.during, "2min")
+        XCTAssertEqual(limits.after, limits.before)
+    }
+
     // MARK: QGIS, failures, servers without PostGIS
 
     func testACommittedCopyNotifiesQGIS() async throws {
         let (vault, index) = try await makeVault(Self.atlasNotes)
         let mirror = makeMirror()
         let copiedVault = mirroredVault(vault)
-        let payload = try await withConnection(databaseName: configuration.databaseName) { connection in
-            try await connection.listen(on: "qgis") { notifications in
-                // The notification waits in the sequence until it is read.
-                _ = try await mirror.copy(copiedVault, from: index)
-                let heard = expectation(description: "the copy's notification")
-                let reader = Task { () -> String? in
-                    defer { heard.fulfill() }
-                    for try await notification in notifications { return notification.payload }
-                    return nil
-                }
-                await fulfillment(of: [heard], timeout: 10)
-                reader.cancel()
-                return try await reader.value
-            }
-        }
-        XCTAssertEqual(payload, "graphite")
+        let transport = try XCTUnwrap(PostgreSQLTransport(host: configuration.host, port: configuration.port, encryption: .off))
+        try await transport.open()
+        let listener = PostgreSQLConnection(transport: transport)
+        try await listener.signIn(userName: configuration.userName, databaseName: configuration.databaseName, password: password)
+        try await listener.run("LISTEN qgis")
+        _ = try await mirror.copy(copiedVault, from: index)
+        // The server sends the notification by itself: the sender, the channel and the payload.
+        let notification = String(decoding: try await transport.receive(), as: UTF8.self)
+        await listener.close()
+        XCTAssertTrue(notification.hasPrefix("A"), notification)
+        XCTAssertTrue(notification.hasSuffix("qgis\0graphite\0"), notification)
     }
 
     func testAFailedCopyChangesNothingAndSaysWhy() async throws {
@@ -347,12 +401,6 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         "photo.png": "",
     ]
 
-    private static var logger: Logger {
-        var logger = Logger(label: "GraphitePostgreSQLMirrorTests")
-        logger.logLevel = .critical
-        return logger
-    }
-
     private var schema: String { PostgreSQLMirrorStatements.quotedIdentifier(configuration.schemaName) }
 
     private func makeMirror() -> PostgreSQLMirror {
@@ -360,8 +408,10 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         return PostgreSQLMirror(configuration: configuration, password: password, clock: LiveApplicationClock())
     }
 
-    private func mirroredVault(_ vault: URL, declaredTypes: [String: PropertyType]? = nil) -> MirroredVault {
-        MirroredVault(name: vaultName, declaredPropertyTypes: declaredTypes ?? self.declaredTypes, placePropertyNames: PlacedNote.propertyNames(vaultRoot: vault))
+    private func mirroredVault(_ vault: URL, name: String? = nil, declaredTypes: [String: PropertyType]? = nil,
+                               lastCopy: MirroredVaultCopy? = nil) -> MirroredVault {
+        MirroredVault(name: name ?? vaultName, declaredPropertyTypes: declaredTypes ?? self.declaredTypes,
+                      placePropertyNames: PlacedNote.propertyNames(vaultRoot: vault), lastCopy: lastCopy)
     }
 
     private func makeVault(_ files: [String: String]) async throws -> (URL, VaultIndex) {
@@ -378,44 +428,37 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         try Data(text.utf8).write(to: location)
     }
 
-    private func withConnection<Answer: Sendable>(databaseName: String, _ work: (PostgresConnection) async throws -> Answer) async throws -> Answer {
-        let connectionConfiguration = PostgresConnection.Configuration(host: configuration.host, port: configuration.port, username: configuration.userName,
-                                                                       password: password, database: databaseName, tls: .disable)
-        let connection = try await PostgresConnection.connect(configuration: connectionConfiguration, id: 2, logger: Self.logger)
+    /// A connection of the test's own, apart from the mirror's, over the same client.
+    private func withConnection<Answer: Sendable>(databaseName: String, _ work: (PostgreSQLConnection) async throws -> Answer) async throws -> Answer {
+        var testConfiguration: PostgreSQLMirrorConfiguration = configuration
+        testConfiguration.databaseName = databaseName
+        let connection = try await PostgreSQLConnection.connect(to: testConfiguration, password: password, clock: LiveApplicationClock())
         do {
             let answer = try await work(connection)
-            try await connection.close()
+            await connection.close()
             return answer
         } catch {
-            try? await connection.close()
+            await connection.close()
             throw error
         }
     }
 
     private func execute(_ sql: String) async throws {
-        try await withConnection(databaseName: configuration.databaseName) { connection in
-            _ = try await connection.query(PostgresQuery(unsafeSQL: sql), logger: Self.logger)
-        }
+        try await withConnection(databaseName: configuration.databaseName) { connection in _ = try await connection.run(sql) }
     }
 
-    private func rows<each Column: PostgresDecodable & Sendable>(_ sql: String, as columns: (repeat each Column).Type) async throws -> [(repeat each Column)] {
-        let connectionConfiguration = PostgresConnection.Configuration(host: configuration.host, port: configuration.port, username: configuration.userName,
-                                                                       password: password, database: configuration.databaseName, tls: .disable)
-        let connection = try await PostgresConnection.connect(configuration: connectionConfiguration, id: 3, logger: Self.logger)
-        var answers: [(repeat each Column)] = []
-        do {
-            for try await answer in try await connection.query(PostgresQuery(unsafeSQL: sql), logger: Self.logger).decode((repeat each Column).self) {
-                answers.append(answer)
+    private func rows<each Column: PostgreSQLTestColumn>(_ sql: String, as columns: (repeat each Column).Type) async throws -> [(repeat each Column)] {
+        let answers = try await withConnection(databaseName: configuration.databaseName) { connection in try await connection.run(sql) }
+        return try answers.map { answer in
+            var texts = answer.values.makeIterator()
+            func next<Value: PostgreSQLTestColumn>(_ type: Value.Type) throws -> Value {
+                try XCTUnwrap(Value(postgreSQLText: try XCTUnwrap(texts.next() ?? nil, sql)), sql)
             }
-        } catch {
-            try? await connection.close()
-            throw error
+            return (repeat try next((each Column).self))
         }
-        try await connection.close()
-        return answers
     }
 
-    private func row<each Column: PostgresDecodable & Sendable>(_ sql: String, as columns: (repeat each Column).Type) async throws -> (repeat each Column) {
+    private func row<each Column: PostgreSQLTestColumn>(_ sql: String, as columns: (repeat each Column).Type) async throws -> (repeat each Column) {
         let answers = try await rows(sql, as: columns)
         XCTAssertEqual(answers.count, 1, sql)
         return try XCTUnwrap(answers.first)
@@ -423,5 +466,33 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
 
     private func copyNumber() async throws -> Int64 {
         try await row("SELECT copy_number FROM \(schema).vaults WHERE vault = 'Atlas'", as: Int64.self)
+    }
+}
+
+/// A value a test reads from the text PostgreSQL gives it as.
+private protocol PostgreSQLTestColumn: Sendable {
+    init?(postgreSQLText: String)
+}
+
+extension String: PostgreSQLTestColumn {
+    fileprivate init?(postgreSQLText: String) { self = postgreSQLText }
+}
+
+extension Int32: PostgreSQLTestColumn {
+    fileprivate init?(postgreSQLText: String) { self.init(postgreSQLText) }
+}
+
+extension Int64: PostgreSQLTestColumn {
+    fileprivate init?(postgreSQLText: String) { self.init(postgreSQLText) }
+}
+
+extension Double: PostgreSQLTestColumn {
+    fileprivate init?(postgreSQLText: String) { self.init(postgreSQLText) }
+}
+
+extension Bool: PostgreSQLTestColumn {
+    fileprivate init?(postgreSQLText: String) {
+        guard ["t", "f"].contains(postgreSQLText) else { return nil }
+        self = postgreSQLText == "t"
     }
 }

@@ -6,7 +6,7 @@
  *              delete. A phone's file menu is short enough to show without scrolling and copies a link, not a path.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 22/12/2026
  */
 
@@ -43,12 +43,12 @@ struct VaultEntryMenu: View {
             actionButton(.openOnOtherSide)
             OpenInNewWindowButton { Task { await workspace.open(entry.path, placement: .newWindow) } }
         }
-        if let navigator = workspace.readAloudNavigator { ReadAloudQueueMenuItems(navigator: navigator, path: entry.path) }
         Divider()
         actionButton(.rename)
         actionButton(.moveTo)
         actionButton(.makeCopy)
-        FileShareMenuButton(path: entry.path, vaultRoot: workspace.folderAccess?.root, shareNote: workspace.shareNote(at:))
+        FileShareMenuButton(path: entry.path, vaultRoot: workspace.folderAccess?.root, shareNote: workspace.shareNote(at:),
+                            shareFiles: workspace.shareFiles(at:))
         if isPhone {
             // A link to paste into a note, in the vault's own link format, in place of a path and a graphite:// address.
             Button("Copy Link", systemImage: "link") { Task { Pasteboard.copy(await workspace.linkToCopy(for: entry.path)) } }

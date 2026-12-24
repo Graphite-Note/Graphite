@@ -1,5 +1,4 @@
 ---
-icon: 🌶️
 stage: growing
 sown: 2026-02-28
 harvest: August to November

@@ -1,17 +1,13 @@
----
-tags:
-  - guide/settings
----
 # Themes and snippets
 
 ## Graphite's look
 
-Settings › **Appearance** (on iPhone, **Theme and Fonts**):
+Settings › **⟦iphone duo: Theme and Fonts⟧⟦ipad mac: Appearance⟧**:
 
-- **Base Color Scheme**: **Adapt to System**, **Light** or **Dark**. On iPhone, Graphite follows the light or dark look set in the iPhone's Settings › **Display & Brightness**.
+⟦ipad mac: - **Base Color Scheme**: **Adapt to System**, **Light** or **Dark**.⟧⟦iphone duo: - **Light or dark** follows your iPhone, in its own Settings › **Display & Brightness**.⟧
 - **Accent Color**: a colour of your choice, a **Custom Color**, or **Use the Vault's Obsidian Accent**.
-- **Font**: the interface, text and monospace fonts. **Quick Font Size Adjustment** changes the text size with a pinch over the note (on the Mac, Control-scrolling), or ⌘+ and ⌘-.
-- **App Icon** (iPad and iPhone): Graphite's icon on the Home Screen.
+- **Font**: the interface, text and monospace fonts. **Quick Font Size Adjustment** changes the text size with ⟦iphone duo: a pinch over the note.⟧⟦ipad: a pinch over the note, or ⌘+ and ⌘-.⟧⟦mac: Control-scrolling, or ⌘+ and ⌘-.⟧
+⟦iphone ipad duo: - **App Icon**: Graphite's icon on the Home Screen.⟧
 - **Show Files As**: **List** or **Library** (see [[Library and list]]).
 
 ## Your vault's Obsidian theme

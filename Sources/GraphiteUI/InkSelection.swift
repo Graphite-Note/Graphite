@@ -7,13 +7,13 @@
  *              floating toolbar `LassoSelectionToolbar`.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 18/11/2026
+ * Version: 0.20
+ * Date: 23/12/2026
  */
 import Foundation
 
 /// Graphite's own tools that the canvases following the floating palette take instead of
-/// drawing: its lasso, its laser pointer, the Read Aloud pen and the text tool. The palette's
+/// drawing: its lasso, its laser pointer and the text tool. The palette's
 /// own lasso is PencilKit's, which can neither resize nor recolor what it selects and tells
 /// nobody what that is. Each is switched on from the palette's accessory menu and off again
 /// by choosing any tool; only one is on at a time, as one value holds which. They are not
@@ -25,7 +25,7 @@ import Foundation
 final class PaletteInkSelection {
     /// The tool of Graphite's the palette's canvases use, or none, while they draw.
     enum Tool: Equatable {
-        case none, lasso, laser, readAloudPen, textBox
+        case none, lasso, laser, textBox
     }
 
     /// Posted with the selection that changed as its object.
@@ -43,11 +43,6 @@ final class PaletteInkSelection {
     var pointsWithLaser: Bool {
         get { tool == .laser }
         set { take(.laser, isOn: newValue) }
-    }
-    /// The Read Aloud pen.
-    var pointsToRead: Bool {
-        get { tool == .readAloudPen }
-        set { take(.readAloudPen, isOn: newValue) }
     }
     /// The text tool, on PDF pages.
     var placesTextBoxes: Bool {
@@ -394,6 +389,10 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         selectContents(enclosedByDrawingLoop: loop.map(drawingPoint(fromCanvas:)))
     }
 
+    private var includedKinds: LassoSelectionKinds {
+        LassoSelectionKinds.stored(in: preferences).effective(among: LassoOptionsPanel.shownKinds(offersTextBoxes: content?.offersTextBoxesToLasso == true))
+    }
+
     /// Selects what a loop in the drawing's coordinates takes, each stroke by where it runs on
     /// the page with its own transform (`InkLasso.takesStroke(_:inLoop:)`).
     private func selectContents(enclosedByDrawingLoop loop: [CGPoint]) {
@@ -401,7 +400,7 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         let loopBounds = InkLasso.bounds(of: drawingLoop)
         guard !loopBounds.isNull else { return }
         // Only the kinds switched on in the Lasso panel; a loop around nothing else marks its area.
-        let kinds = LassoSelectionKinds.stored(in: preferences)
+        let kinds = includedKinds
         let strokeIndices = !kinds.contains(.handwriting) ? [] : canvas.drawing.strokes.enumerated().compactMap { strokeIndex, stroke -> Int? in
             InkLasso.takesStroke(stroke, inLoop: drawingLoop) ? strokeIndex : nil
         }
@@ -425,7 +424,7 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
     /// there is none or the Lasso panel has Handwriting off, and the selection then ends.
     @discardableResult
     func selectStroke(at point: CGPoint) -> Bool {
-        guard LassoSelectionKinds.stored(in: preferences).contains(.handwriting) else {
+        guard includedKinds.contains(.handwriting) else {
             select([])
             return false
         }
@@ -591,6 +590,11 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         selectionView = selection
         return selection
     }
+
+    /// Whether the selection's frame is being dragged, resized or turned.
+    var isDraggingSelection: Bool { dragStart != nil }
+    /// The whole drawing while the selection's frame is dragged, which the canvas shows without the ink it carries.
+    var drawingBeforeDrag: PKDrawing? { dragStart?.drawing }
 
     /// A drag of the selection's frame began; for tests too, which cannot send touches.
     func selectionDragDidBegin() {
@@ -989,5 +993,13 @@ private final class SelectedPicturesContent: LassoCanvasContent {
     var lassoCaptureName: String { "Selection" }
     var lassoNoteDestination: LassoNoteDestination? { nil }
     func pastePicture(_ imageData: Data, centeredAt drawingPoint: CGPoint) {}
+}
+
+extension HistoryCanvasView {
+    /// Whether the lasso's selection is being dragged: the canvas then shows its drawing without the ink dragged, which is
+    /// no drawing to record or to save.
+    var isDraggingInkSelection: Bool { hasInkSelection && inkSelection.isDraggingSelection }
+    /// The drawing with the ink a drag carries, where the drag took it from.
+    var drawingWithDraggedInk: PKDrawing { (hasInkSelection ? inkSelection.drawingBeforeDrag : nil) ?? drawing }
 }
 #endif

@@ -28,9 +28,16 @@ public enum ImportReportEntry: Sendable, Hashable {
     /// Goodnotes sticky notes, written as text boxes with the note's colour, without the author's name Goodnotes prints
     /// at the bottom: Graphite has no sticky notes.
     case stickyNotesAsTextBoxes(count: Int)
-    /// Text boxes that could not be placed (a size or position that is not a number, or more text than one box holds);
-    /// they are left out.
+    /// Text boxes that could not be placed (a size or position that is not a number, more text than one box holds, or text
+    /// that does not read); they are left out.
     case textBoxesNotPlaced(count: Int)
+    /// Strokes with points of a damaged source far outside the page, or that are not a number: they are drawn without them.
+    case pointsFarOutsidePageLeftOut(strokeCount: Int)
+    /// Strokes that go on, or lie whole, beyond any page a note has (`NotabilityPagePlacement.greatestPageNumber`): that
+    /// part of a damaged note is left out.
+    case strokesBeyondPagesLeftOut(count: Int)
+    /// Pictures beyond any page a note has; they are left out.
+    case picturesBeyondPagesLeftOut(count: Int)
     /// Pictures the source draws over some of its ink; Graphite draws a page's pictures under all its ink.
     case picturesMovedUnderInk(count: Int)
     /// Animated pictures (GIFs), kept as their first frame in the PDF.
@@ -52,9 +59,13 @@ public enum ImportReportEntry: Sendable, Hashable {
     case outlineEntriesWithoutPage(count: Int)
     /// A paper ruling the import does not describe, drawn as plain paper.
     case paperRulingNotDrawn
+    /// The page is larger or smaller than PDF allows (3 to 14,400 points a side): it was brought into that range with
+    /// everything on it.
+    case pageSizeAdjusted
     /// The page has no paper record, so its size and background are not known; it is left out.
     case pageWithoutPaper
-    /// The paper names a PDF attachment that is not in the notebook; the page is plain white paper.
+    /// The PDF under the page is not in the notebook, or it is damaged, locked with a password or too short; the page is
+    /// plain paper its ink shows on.
     case backgroundFileMissing
     /// A Notability note whose page size is not known (a paper size not described); its pages are left out.
     case pageGeometryUnknown

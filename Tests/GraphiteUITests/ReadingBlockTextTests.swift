@@ -6,8 +6,8 @@
  *              tasks, callout fold keys, raw HTML, tags, reference links and nested heading links.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/11/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -61,6 +61,36 @@ final class ReadingBlockTextTests: XCTestCase {
         XCTAssertTrue(prepared.contains("](\(GraphiteOpenLink.markdownDestination(target: "#Setup", isWiki: false)))"), prepared)
         XCTAssertTrue(prepared.contains("](\(GraphiteOpenLink.markdownDestination(target: "../Other.md", isWiki: false)))"), prepared)
         XCTAssertTrue(prepared.contains("](https://example.com)"), "A web address is left to the system.")
+    }
+
+    func testAPictureThatIsALinkIsDrawnAndItsLinkIsFollowed() async throws {
+        try Data("picture".utf8).write(to: vault.appendingPathComponent("Plate.png"))
+        let drawnPicture = "](" + vault.standardizedFileURL.absoluteString
+        for picture in ["![[Plate.png]]", "![Plate](Plate.png)"] {
+            let note = try await build("[\(picture)](https://example.com) and [\(picture)](Plates.md)")
+            let text = try XCTUnwrap(markdownRuns(note.blocks).first)
+            XCTAssertFalse(text.contains("[["), text)
+            XCTAssertEqual(text.components(separatedBy: drawnPicture).count, 3, "Both pictures are drawn: \(text)")
+            XCTAssertTrue(text.contains(")](https://example.com)"), text)
+            XCTAssertTrue(text.contains(")](\(GraphiteOpenLink.markdownDestination(target: "Plates.md", isWiki: false)))"), "The note is followed from here: \(text)")
+        }
+        let noteWithoutFile = try await build("[![[Gone.png]]](https://example.com)")
+        let missing = try XCTUnwrap(markdownRuns(noteWithoutFile.blocks).first)
+        XCTAssertTrue(missing.contains("[Gone.png](https://example.com)"), "A link holds no other link: \(missing)")
+    }
+
+    func testAMarkdownEmbedOfASectionOrAViewWithASpaceShowsIt() async throws {
+        try Data("# Lecture\nIntro.\n\n## Second law\nHeat flows.\n\n## Later\nMore.\n".utf8).write(to: vault.appendingPathComponent("Lecture.md"))
+        try Data("views:\n  - type: table\n    name: This course\n".utf8).write(to: vault.appendingPathComponent("My Courses.base"))
+        let noteWithASection = try await build("![law](Lecture.md#Second%20law)")
+        guard case .transclusion(_, _, let heading, let body)? = noteWithASection.blocks.first else { return XCTFail("\(noteWithASection.blocks)") }
+        XCTAssertEqual(heading, "Second law")
+        let text = markdownRuns(body).joined(separator: "\n")
+        XCTAssertTrue(text.contains("Heat flows."), text)
+        XCTAssertFalse(text.contains("More."), text)
+        let noteWithABase = try await build("![My Courses](My%20Courses.base#This%20course)")
+        guard case .baseFile(_, _, let viewName)? = noteWithABase.blocks.first else { return XCTFail("\(noteWithABase.blocks)") }
+        XCTAssertEqual(viewName, "This course")
     }
 
     // MARK: Footnotes and tasks in a callout (HUNT-131, HUNT-135)

@@ -19,6 +19,7 @@ public enum CompactLinkLines {
     public static func compacted(_ markdown: String) -> String {
         guard markdown.contains("[["), !markdown.contains("```"), !markdown.contains("~~~"), !markdown.contains("- [") else { return markdown }
         let lines = markdown.components(separatedBy: "\n")
+        guard !lines.contains(where: ReadingTasks.isTaskLine) else { return markdown }
         var output: [String] = []
         var index = 0
         while index < lines.count {

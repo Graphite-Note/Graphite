@@ -6,8 +6,8 @@
  *              read the same, and its outgoing links; and what an empty list of mentions says.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -42,6 +42,9 @@ extension NoteLinksInspector {
     struct OutgoingLink: Hashable, Sendable {
         let target: String
         let isWiki: Bool
+
+        /// What following the link asks for: a Markdown link's heading is percent-encoded in the note (`Note.md#Second%20law`).
+        var followedTarget: String { isWiki ? target : LinkLocator.markdownLinkTarget(destination: target) }
 
         /// Where a web or app address opens; nil for a link to a file of the vault.
         var externalLocation: URL? { WikiLinkResolver.externalLocation(of: target, isWiki: isWiki) }

@@ -8,8 +8,8 @@
  *              on a played video reaches the video's menu rather than AVKit's.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import AVFoundation
@@ -29,6 +29,11 @@ final class EmbeddedVideoMenuTests: XCTestCase {
                        [.play, .openInFullScreen, .offload, .keepDownloaded], "Downloaded: Offload, which never deletes")
         XCTAssertEqual(EmbeddedVideoCommand.offered(isInCloud: true, needsDownload: false, keepsDownloads: false),
                        [.play, .openInFullScreen, .offload], "Outside an open vault nothing remembers a kept video")
+    }
+
+    func testAVideoThatCouldNotBeDownloadedSaysSo() {
+        XCTAssertEqual(EmbeddedMediaPlayer.cloudOnlyWords(cloudName: "iCloud", downloadFailed: false), "In iCloud")
+        XCTAssertEqual(EmbeddedMediaPlayer.cloudOnlyWords(cloudName: "iCloud", downloadFailed: true), "Couldn't download it from iCloud")
     }
 
     func testTheBlocksMenuListsWhatTheVideoCanDoNow() {

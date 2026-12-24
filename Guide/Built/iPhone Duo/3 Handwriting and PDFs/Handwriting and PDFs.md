@@ -1,0 +1,19 @@
+# Handwriting and PDFs
+
+Graphite is built for Apple Pencil first. Handwriting goes in two places:
+
+- **Inside a note**, as a drawing between paragraphs: a sketch, a derivation, a map of an idea. See [[Drawings in notes]].
+- **On a PDF**: a notebook with paper, or slides and papers you write on. See [[Notebooks and paper]] and [[Writing on slides]].
+
+Both use the same tools: [[Pencil tools]].
+
+| Note | What it shows |
+| --- | --- |
+| [[Drawings in notes]] | Draw, insert, edit later; PNG, PDF or SVG |
+| [[Pencil tools]] | Pens, colours arranged by dragging, the lasso, shapes, the eraser, palm rejection |
+| [[Notebooks and paper]] | New notebooks, paper templates, pages, bookmarks |
+| [[Writing on slides]] | Ink, highlights and text boxes on any PDF |
+| [[Slides in your notes]] | A slide inside a note, a piece of a note on a slide |
+| [[Recording a lecture]] | Audio or video while you write |
+
+The example course, [[Everyday Electronics]], uses all of it: slides with notes written on them, a notebook, and a drawing in the lecture notes.

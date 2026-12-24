@@ -1,11 +1,15 @@
 import Foundation
 
-/// Obsidian's `%%` comments, which the reading view, the outline, sections and Read Aloud
-/// leave out.
+/// Obsidian's `%%` comments, which the reading view, the outline and sections leave out.
 enum ObsidianComments {
     /// Removes Obsidian `%%` comments, markers included. `%%` in code is text.
     static func removingComments(from markdown: String) -> String {
         removing(commentRanges(in: markdown), from: markdown)
+    }
+
+    /// Whether the text is comments alone. At the edge of a table's line such a text is part of no cell.
+    static func isAll(of text: String) -> Bool {
+        containsCommentMarker(text) && removingComments(from: text).allSatisfy(\.isWhitespace)
     }
 
     /// `markdown` without `ranges`, which are in order and do not overlap.
@@ -50,6 +54,28 @@ enum ObsidianComments {
         return ranges
     }
 
+    /// The comments taken out of a note's body before it is read for headings, embeds and other blocks: the `%%` comments,
+    /// and the HTML comments over several lines. In order, none overlapping another.
+    static func rangesHidingBlocks(in body: String) -> [NSRange] {
+        let obsidianComments = commentRanges(in: body)
+        let htmlComments = HTMLCommentsOverLines.ranges(in: body, outside: obsidianComments)
+        return htmlComments.isEmpty ? obsidianComments : SortedRangeSet(obsidianComments + htmlComments).intervals
+    }
+
+    /// The comments that hide blocks in the note `text` as Live Preview draws it: the `%%` comments and the HTML comments
+    /// over several lines, found after the note's properties. An HTML comment in a quote is not among them: a callout
+    /// leaves its own out as it is drawn.
+    static func rangesHidingLivePreviewBlocks(inNoteText text: NSString) -> [NSRange] {
+        let obsidianComments = commentRanges(inNoteText: text as String)
+        guard text.range(of: "<!--", options: .literal).location != NSNotFound else { return obsidianComments }
+        let frontmatterLength = FrontmatterLocator.length(in: text)
+        let commentsInBody = obsidianComments.map { range in NSRange(location: range.location - frontmatterLength, length: range.length) }
+        let htmlComments = HTMLCommentsOverLines.ranges(in: text.substring(from: frontmatterLength), outside: commentsInBody).map { range in
+            NSRange(location: range.location + frontmatterLength, length: range.length)
+        }.filter { range in MarkdownQuoteSyntax.leadingMarkerCount(before: range.location, in: text) == 0 }
+        return htmlComments.isEmpty ? obsidianComments : SortedRangeSet(obsidianComments + htmlComments).intervals
+    }
+
     /// The comments of a whole note. Its properties hold none: a `%%` in one (`discount: 50%%`) is text, and paired with
     /// the first marker of the note's text it hid what stands between them and showed what the comments hide.
     static func commentRanges(inNoteText text: String) -> [NSRange] {
@@ -60,6 +86,22 @@ enum ObsidianComments {
         return commentRanges(in: source.substring(from: frontmatterLength)).map { range in
             NSRange(location: range.location + frontmatterLength, length: range.length)
         }
+    }
+
+    /// `commentRanges(inNoteText:)` with the HTML comments, those on one line too: nothing written in them is part of what a
+    /// reader sees.
+    static func rangesHidingText(inNoteText text: String) -> SortedRangeSet {
+        let obsidianComments = commentRanges(inNoteText: text)
+        let source = text as NSString
+        guard HTMLCommentsOnALine.mayHoldAny(in: source) else { return SortedRangeSet(obsidianComments) }
+        let frontmatterLength = FrontmatterLocator.length(in: source)
+        let commentsInBody = obsidianComments.map { range in NSRange(location: range.location - frontmatterLength, length: range.length) }
+        let commentsOnALine = HTMLCommentsOnALine.ranges(in: source, codeRanges: MarkdownCodeRanges.rangeSet(in: source))
+            .filter { range in range.location >= frontmatterLength }
+        let commentsOverLines = HTMLCommentsOverLines.ranges(in: source.substring(from: frontmatterLength), outside: commentsInBody).map { range in
+            NSRange(location: range.location + frontmatterLength, length: range.length)
+        }
+        return SortedRangeSet(obsidianComments + commentsOnALine + commentsOverLines)
     }
 
     /// Whether `markdown` holds `%%` anywhere. Every note is checked on every render, and

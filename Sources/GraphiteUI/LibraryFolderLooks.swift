@@ -19,6 +19,8 @@ final class LibraryFolderLooks {
     private(set) var styles = FolderStyleList()
     /// Finder's looks of the folders listed, read with the listing.
     private(set) var finderLooks: [VaultPath: FinderFolderLook] = [:]
+    /// The files behind the icons of the listed folders with a picture, read with their looks.
+    private var iconFiles: [VaultPath: FolderIconFiles] = [:]
     /// The pictures of the folder tiles on screen; a tile's picture goes when it scrolls away.
     private(set) var tileImages: [VaultPath: FolderTileImage] = [:]
     /// The Mac's plain folder, drawn once.
@@ -77,7 +79,30 @@ final class LibraryFolderLooks {
 
     func shownLook(of folder: VaultPath) -> ShownFolderLook {
         ShownFolderLook.resolve(stored: styles.style(for: folder), finder: finderLooks[folder] ?? .plain,
-                                canWritePictures: FinderFolderAttributes.canWriteCustomIcons)
+                                canWritePictures: FinderFolderAttributes.canWriteCustomIcons, lastIcon: lastIcon(of: folder))
+    }
+
+    /// What this device knows of the icon a folder last had, beside the picture its style has now.
+    private func lastIcon(of folder: VaultPath) -> LastFolderIcon {
+        guard let picture = styles.style(for: folder)?.picture, let files = iconFiles[folder],
+              let writtenIcon = changes.writtenIcons.icon(of: folder) else { return .unknown }
+        return writtenIcon.lastIcon(besides: picture, files: files)
+    }
+
+    /// Remembers the icons that listed folders have beside a picture of Graphite's, where nothing is known of them, and
+    /// forgets those of folders whose picture is gone from their style.
+    private func noteListedIcons() {
+        guard FinderFolderAttributes.canWriteCustomIcons else { return }
+        let writtenIcons = changes.writtenIcons
+        for (folder, look) in finderLooks where !changes.isUnderWay(for: folder) {
+            let writtenIcon = writtenIcons.icon(of: folder)
+            guard let picture = styles.style(for: folder)?.picture else {
+                if writtenIcon != nil { writtenIcons.setIcon(nil, of: folder) }
+                continue
+            }
+            guard look.showsCustomIconFile, let files = iconFiles[folder], writtenIcon?.isOfFolder(files) != true else { continue }
+            writtenIcons.setIcon(WrittenFolderIcon(picture, files: files, isWrittenHere: false), of: folder)
+        }
     }
 
     /// The listed folders whose style and attributes differ, and what brings them together.
@@ -96,7 +121,8 @@ final class LibraryFolderLooks {
         guard attributes != nil, !unwritableFolders.contains(folder), !changes.isUnderWay(for: folder),
               let finder = finderLooks[folder] else { return .none }
         let stored = styles.style(for: folder)
-        let action = FolderLookReconciliation.action(stored: stored, finder: finder, canWritePictures: FinderFolderAttributes.canWriteCustomIcons)
+        let action = FolderLookReconciliation.action(stored: stored, finder: finder, canWritePictures: FinderFolderAttributes.canWriteCustomIcons,
+                                                      lastIcon: lastIcon(of: folder))
         if case .adoptFinderLook = action, let stored, looksOlderThanStyles[folder] == finder { return .writeAttributes(stored) }
         return action
     }
@@ -118,6 +144,8 @@ final class LibraryFolderLooks {
         for folder in changedFolders where !changes.isUnderWay(for: folder) && looksOlderThanStyles[folder] == nil && reconciliation(of: folder) == .none {
             looksOlderThanStyles[folder] = finderLooks[folder]
         }
+        // A picture taken from a folder is written there anew when it is chosen again.
+        for folder in changedFolders where newStyles.style(for: folder)?.picture == nil { changes.writtenIcons.setIcon(nil, of: folder) }
         styles = newStyles
         redrawImages(of: changedFolders)
     }
@@ -129,28 +157,43 @@ final class LibraryFolderLooks {
         startedLookReads += 1
         let lookRead = startedLookReads
         let readLooks = readLooks
-        var looks: [VaultPath: FinderFolderLook] = [:]
+        var looks: [VaultPath: FinderFolderLook] = [:], files: [VaultPath: FolderIconFiles] = [:]
+        let foldersWithPictures = FinderFolderAttributes.canWriteCustomIcons ? Set(folders.filter { folder in styles.style(for: folder)?.picture != nil }) : []
         var unreadFolders = folders
         while !unreadFolders.isEmpty {
             let foldersToRead = unreadFolders, changesEndedBefore = changes.endedCount
-            let readNow = await Task.detached(priority: .userInitiated) { await readLooks(attributes, foldersToRead) }.value
+            let (looksNow, filesNow) = await Task.detached(priority: .userInitiated) {
+                (await readLooks(attributes, foldersToRead), Self.iconFiles(of: foldersToRead.filter(foldersWithPictures.contains), attributes: attributes))
+            }.value
             guard lookRead == startedLookReads else { return }
-            looks.merge(readNow) { _, newer in newer }
+            looks.merge(looksNow) { _, newer in newer }
+            files.merge(filesNow) { _, newer in newer }
             // A look written during the read may have been read as it was before, which would bring the former look back.
             unreadFolders = foldersToRead.filter { folder in changes.hasEnded(for: folder, since: changesEndedBefore) }
         }
         // What is read during a change can be half written: the look known stays until the change ends and gives its own.
         for folder in folders where changes.isUnderWay(for: folder) {
-            if let knownLook = finderLooks[folder] { looks[folder] = knownLook }
+            if let knownLook = finderLooks[folder] {
+                looks[folder] = knownLook
+                files[folder] = iconFiles[folder]
+            }
         }
         // The looks of a large folder left meanwhile must not take the place of those of the folder shown now.
         guard lookRead == startedLookReads else { return }
+        if files != iconFiles { iconFiles = files }
         redrawImages(of: foldersMissingTheirPicture)
+        defer { noteListedIcons() }
         guard looks != finderLooks else { return }
         let changedFolders = Set(looks.keys).union(finderLooks.keys).filter { folder in looks[folder] != finderLooks[folder] }
         finderLooks = looks
         for folder in changedFolders { looksOlderThanStyles[folder] = nil }
         redrawImages(of: changedFolders)
+    }
+
+    private nonisolated static func iconFiles(of folders: [VaultPath], attributes: FinderFolderAttributes) -> [VaultPath: FolderIconFiles] {
+        var iconFiles: [VaultPath: FolderIconFiles] = [:]
+        for folder in folders { iconFiles[folder] = attributes.iconFiles(of: folder) }
+        return iconFiles
     }
 
     /// Another window wrote this look: what this one last listed is older.
@@ -175,13 +218,19 @@ final class LibraryFolderLooks {
             // In the order they were chosen: a picture takes longer to write than the plain folder chosen after it.
             _ = await previousWrite?.value
             let currentLook = attributes.look(of: folder)
-            if let style, attributes.isWaitingForPicture(of: style, look: currentLook) { return (isWritten: true, look: currentLook) }
+            if let style, attributes.isWaitingForPicture(of: style, look: currentLook) {
+                return WrittenLook(isWritten: true, look: currentLook, iconFiles: nil)
+            }
             let change = FinderFolderLookChange.change(for: style, from: currentLook, colorTagNames: colorTagNames)
             let isWritten = (try? attributes.write(change, to: folder)) != nil // The caller reports a failed write.
-            return (isWritten: isWritten, look: attributes.look(of: folder))
+            return WrittenLook(isWritten: isWritten, look: attributes.look(of: folder),
+                               iconFiles: style?.picture == nil ? nil : attributes.iconFiles(of: folder))
         }
         changes.lastWrite = write
-        let (isWritten, look) = await write.value
+        let written = await write.value
+        let isWritten = written.isWritten, look = written.look
+        iconFiles[folder] = written.iconFiles
+        if isWritten { rememberIcon(of: style, writtenAs: written, on: folder) }
         if finderLooks[folder] != look {
             finderLooks[folder] = look
         }
@@ -191,6 +240,15 @@ final class LibraryFolderLooks {
         // The system's icon changes even when the look reads the same, as with a new picture.
         redrawImages(of: [folder])
         return isWritten
+    }
+
+    private func rememberIcon(of style: FolderStyle?, writtenAs written: WrittenLook, on folder: VaultPath) {
+        guard FinderFolderAttributes.canWriteCustomIcons else { return }
+        var writtenIcon: WrittenFolderIcon?
+        if let picture = style?.picture, let files = written.iconFiles, written.look.showsCustomIconFile {
+            writtenIcon = WrittenFolderIcon(picture, files: files, isWrittenHere: true)
+        }
+        changes.writtenIcons.setIcon(writtenIcon, of: folder)
     }
 
     // MARK: Tile pictures

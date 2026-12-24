@@ -5,8 +5,8 @@
  * Description: What Live Preview draws as rendered blocks: properties, tables, math, embeds, callouts, rules.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.7
- * Date: 18/11/2026
+ * Version: 0.8
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -169,8 +169,7 @@ final class LivePreviewBlockTests: XCTestCase {
         XCTAssertFalse(drawn.contains { block in block.contains("hidden.png") || block.contains("[!tip]") }, "\(drawn)")
         XCTAssertEqual(NotePictureEmbeds.pictures(inNoteText: note).map(\.target), ["shown.png"])
         XCTAssertEqual(Footnotes.parse(note).references.map(\.label), ["1"])
-        XCTAssertEqual(try ReadAloudSection.sections(in: note).map(\.title), ["Shown"])
-        XCTAssertEqual(ReadAloudFolding.calloutOccurrences(in: note).count, 1)
+        XCTAssertEqual(CalloutFoldKeys.calloutOccurrences(in: note).count, 1)
         XCTAssertEqual(Mentions.unlinkedMentions(of: ["Zebra"], in: note).map(\.location), [source.range(of: "Zebra").location])
     }
 
@@ -228,5 +227,30 @@ final class LivePreviewBlockTests: XCTestCase {
         XCTAssertFalse(calloutWithoutTable.holdsEditableTable)
         let cut = try XCTUnwrap(LivePreviewBlockScanner.blocks(in: "| a | b |\n| - | - |\n| 1 %%x | 2 |\n| 3 | 4 %% |\n" as NSString).first)
         XCTAssertFalse(cut.holdsEditableTable, "A table a comment cuts is edited as source.")
+    }
+
+    private func drawnBlocks(in note: String) -> [String] {
+        let source = note as NSString
+        return LivePreviewBlockScanner.blocks(in: source).map { block in source.substring(with: block.range).trimmingCharacters(in: .newlines) }
+    }
+
+    /// Obsidian leaves an HTML comment as text: the blocks in it were drawn.
+    func testBlocksInAnHTMLCommentOverLinesAreNotDrawn() {
+        let hidden = "<!--\n| a |\n| - |\n\n> [!tip] T\n\n![[hidden.png]]\n-->\n\n![[shown.png]]"
+        XCTAssertEqual(drawnBlocks(in: hidden), ["![[shown.png]]"])
+        XCTAssertEqual(drawnBlocks(in: hidden.replacingOccurrences(of: "\n", with: "\r\n")), ["![[shown.png]]"])
+        XCTAssertEqual(drawnBlocks(in: "---\na: 1\n---\n" + hidden).dropFirst(), ["![[shown.png]]"], "Counted from the note's start, its properties included.")
+        XCTAssertEqual(drawnBlocks(in: "<!-- never closed\n\n![[shown.png]]"), ["![[shown.png]]"])
+        XCTAssertEqual(drawnBlocks(in: "```\n<!--\n```\n![[shown.png]]\n\n-->"), ["![[shown.png]]"], "A marker in code is text.")
+    }
+
+    /// The comment's lines lost their `>` before the callout was looked for, so its drawing ended there.
+    func testACommentOverSeveralLinesOfACalloutKeepsTheCalloutWhole() throws {
+        for (opening, closing) in [("%%", "%%"), ("<!--", "-->")] {
+            let note = "> [!note] T\n> \(opening)\n> hidden\n> \(closing)\n> shown"
+            let callout = try XCTUnwrap(LivePreviewBlockScanner.blocks(in: note as NSString).first)
+            XCTAssertEqual(callout.range.length, (note as NSString).length, opening)
+            XCTAssertEqual(callout.sourceLines, note)
+        }
     }
 }

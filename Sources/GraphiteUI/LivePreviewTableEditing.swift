@@ -6,8 +6,8 @@
  *              puts its layer over the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 19/12/2026
+ * Version: 0.15
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -105,6 +105,7 @@ final class LivePreviewTableEditor {
 
     /// Where the caret goes in the cell the editor opens next.
     @ObservationIgnored private(set) var caret: TableCellCaret = .end
+    @ObservationIgnored let keptSelection = TableCellKeptSelection()
     @ObservationIgnored private(set) var textSize: Double = 16
     @ObservationIgnored private(set) var tableSource: String?
     @ObservationIgnored private(set) var table: MarkdownTable?
@@ -265,6 +266,7 @@ final class LivePreviewTableEditor {
             sourceEditing?.setDraftCommit(ObjectIdentifier(self)) { [weak self] in self?.commitDraft() }
         }
         self.caret = caret
+        keptSelection.cellWasOpened()
         if cell != editingCell { editedCellHeight = nil }
         committedDraft = text
         cellTextAsWritten = text

@@ -8,8 +8,8 @@
  *              made a frontmatter for closes in a window that cannot take the keyboard, as a test's cannot. Pictures are written when `GRAPHITE_PAGE_LOOK_PICTURES` names a folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -49,6 +49,23 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         entry.requestName(madeFrontmatter: false)
         let panel = PropertiesPanel(properties: properties, update: { written in recorder.writtenProperties.append(written) },
                                     entry: entry, pageLookActions: pageLookActions)
+            .padding(16)
+            .frame(width: 560, height: 260, alignment: .topLeading)
+            .background(Color(nsColor: .textBackgroundColor))
+        let hosting = NSHostingView(rootView: panel)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 260), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = hosting
+        window.showInvisibly()
+        windows.append(window)
+        hosting.layoutSubtreeIfNeeded()
+        return hosting
+    }
+
+    /// The panel as a note shows it, with the properties its header draws left out.
+    private func showPanel(properties: [NoteProperty], hiddenKeys: Set<String>) -> NSHostingView<some View> {
+        let panel = PropertiesPanel(properties: properties, update: { _ in }, hiddenKeys: hiddenKeys)
             .padding(16)
             .frame(width: 560, height: 260, alignment: .topLeading)
             .background(Color(nsColor: .textBackgroundColor))
@@ -219,6 +236,19 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         let drawn = try drawnTexts(in: withoutPageLook).map(\.text)
         XCTAssertFalse(drawn.contains { text in isDrawnWord(text, "Icon") || isDrawnWord(text, "Cover") },
                        "Where the note draws neither, neither is offered: \(drawn)")
+    }
+
+    /// The guide's front page has only its icon and its cover, which its header draws: "Properties 0" stood above its title
+    /// on the iPad, and an empty "Properties" on the Mac (2026-12-23).
+    func testANoteWithOnlyAnIconAndACoverHasNoHeadingOverNothing() async throws {
+        try await TextRecognitionCapability.requireOnDeviceTextRecognition()
+        let pageLook = [NoteProperty(key: "icon", value: .text("👋")), NoteProperty(key: "banner", value: .text("[[Sunset.png]]"))]
+        let onlyPageLook = showPanel(properties: pageLook, hiddenKeys: ["icon", "banner"])
+        _ = try await frameOfDrawnWord("Property", in: onlyPageLook)
+        XCTAssertFalse(try drawnTexts(in: onlyPageLook).contains { drawn in drawn.text.hasPrefix("Properties") }, "Nothing is listed, so nothing is headed.")
+
+        let withStatus = showPanel(properties: pageLook + [NoteProperty(key: "status", value: .text("done"))], hiddenKeys: ["icon", "banner"])
+        _ = try await frameOfDrawnWord("Properties", in: withStatus)
     }
 }
 #endif

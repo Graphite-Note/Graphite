@@ -6,8 +6,8 @@
  *              plugin that needs it.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 19/12/2026
+ * Version: 0.13
+ * Date: 23/12/2026
  */
 
 // Obsidian's `MetadataCache` for plugins: the headings, links, embeds, tags, sections,
@@ -22,7 +22,7 @@
 
     const runtime = globalScope.GraphitePluginRuntime;
     const exportedApi = runtime.obsidianModule;
-    const { Events, TFile, normalizePath, parseLinktext, parseYaml, getFrontMatterInfo, stripHeading } = exportedApi;
+    const { Events, TFile, parseLinktext, parseYaml, getFrontMatterInfo, stripHeading } = exportedApi;
     const hostBridge = runtime.hostBridge;
 
     /// Notes larger than this are not read for metadata, so one huge file cannot hold
@@ -80,11 +80,124 @@
         return metadata;
     }
 
+    /// The code block a line of a quote or a list opens, after the quote's and the items' own marks (`> 1. ```), with the
+    /// number of quotes it is in; null for a line that opens none, as a code span of three backticks.
+    function innerFenceOpened(line) {
+        const match = /^((?:\s*(?:>|(?:[-*+]|\d{1,9}[.)])(?=\s)(?:\s*\[.\](?=\s))?))*)\s*(?:(`{3,})[^`]*|(~{3,}).*)$/.exec(line);
+        return match ? { marker: match[2] || match[3], quoteDepth: quoteMarkCount(match[1]) } : null;
+    }
+
+    function quoteMarkCount(text) { return (text.match(/>/g) || []).length; }
+
+    /// The column after `whitespace` that starts at `startColumn`: a tab goes to the next multiple of four.
+    function columnAfter(whitespace, startColumn) {
+        let column = startColumn;
+        for (const character of whitespace) column += character === '\t' ? 4 - column % 4 : 1;
+        return column;
+    }
+
+    /// Whether `whitespace` still starts code once a list item's `removedColumns` are taken off it. Obsidian takes a tab off
+    /// whole, and wants four spaces or a tab after that.
+    function startsCodeAfter(removedColumns, whitespace) {
+        let index = 0;
+        for (let column = 0; column < removedColumns; index += 1) {
+            if (index >= whitespace.length) return false;
+            column = columnAfter(whitespace[index], column);
+        }
+        return /^(?: {4}|\t)/.test(whitespace.slice(index));
+    }
+
+    /// The list items the lines of a note, or of a quote in it, are in, which decide whether a line is code by its
+    /// indentation: as `ListItemContainers` follows them for the app's own reading. Told each line outside fenced code in
+    /// order. Where CommonMark and Obsidian part, a line is text: only what is code for both is left out of the metadata.
+    class ListItemContainers {
+        constructor(isTextAbove) {
+            /// Innermost last: the column an item's text starts at, and the columns Obsidian takes off the lines below it.
+            this.items = [];
+            /// Whether the line above is text, which goes on in an indented line.
+            this.isTextAbove = isTextAbove;
+            /// Whether that text is a quote's, and whether a quote stands in the list, which ends the list for CommonMark and
+            /// not for Obsidian: nothing below it is certain to be an item's code.
+            this.isQuoteAbove = false;
+            this.isListCutByQuote = false;
+            /// Whether the last line starts an item whose own text is code: `-     code`.
+            this.isItemOfCode = false;
+            /// Whether the last line starts an item of `items`; text that goes on can look like one.
+            this.isItemStarted = false;
+        }
+
+        /// The column the outermost item's text starts at; 0 outside lists.
+        get outermostColumn() { return this.items.length > 0 ? this.items[0].column : 0; }
+        get innermostColumn() { return this.items.length > 0 ? this.items[this.items.length - 1].column : 0; }
+
+        /// The metadata's entry of the innermost item, which `parseBody` gives it.
+        get innermostListItem() { return this.items.length > 0 ? this.items[this.items.length - 1].listItem : undefined; }
+
+        /// A footnote's text goes on in lines of four spaces.
+        startFootnote() {
+            this.items = [{ column: 4, removedColumns: 4 }];
+            this.isTextAbove = true;
+        }
+
+        /// Whether `text`, which starts at `startColumn` of its line, is code by its indentation.
+        isCode(text, startColumn = 0) {
+            this.isItemOfCode = false;
+            this.isItemStarted = false;
+            const isQuoteAbove = this.isQuoteAbove;
+            this.isQuoteAbove = false;
+            if (text.trim() === '') { this.isTextAbove = false; return false; }
+            const whitespace = /^[ \t]*/.exec(text)[0];
+            const content = text.slice(whitespace.length);
+            const indentation = columnAfter(whitespace, startColumn) - startColumn;
+            let reachedCount = this.items.length;
+            while (reachedCount > 0 && this.items[reachedCount - 1].column > indentation) reachedCount -= 1;
+            const container = reachedCount > 0 ? this.items[reachedCount - 1] : { column: 0, removedColumns: 0 };
+            const isIndentedAsCode = indentation >= container.column + 4;
+            if (!isIndentedAsCode && content.startsWith('>')) {
+                this.isTextAbove = /[^>\s]/.test(content);
+                this.isQuoteAbove = this.isTextAbove;
+                this.isListCutByQuote = this.items.length > 0;
+                return false;
+            }
+            const isWholeBlock = !isIndentedAsCode && /^(?:#{1,6}(?:\s|$)|`{3,}|~{3,}|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/.test(content);
+            const markerMatch = isIndentedAsCode || isWholeBlock ? null : /^([-*+]|(\d{1,9})[.)])([ \t]+|$)/.exec(content);
+            const hasItemText = markerMatch !== null && content.length > markerMatch[0].length;
+            // Inside a paragraph only `1.` starts a numbered list, and no empty item does.
+            const startsItem = markerMatch !== null && (!this.isTextAbove || isQuoteAbove || reachedCount < this.items.length
+                || (hasItemText && (markerMatch[2] === undefined || Number(markerMatch[2]) === 1)));
+            // Text goes on in a line that is not indented enough for its item, too.
+            if (this.isTextAbove && !startsItem && !isWholeBlock) { this.isQuoteAbove = isQuoteAbove; return false; }
+            this.items.length = reachedCount;
+            if (reachedCount === 0) this.isListCutByQuote = false;
+            if (isIndentedAsCode && startsCodeAfter(container.removedColumns, whitespace)) return true;
+            this.isTextAbove = !isWholeBlock || this.isListCutByQuote;
+            if (startsItem) this.startItem(markerMatch, hasItemText, indentation, startColumn, container);
+            return false;
+        }
+
+        startItem(markerMatch, hasText, indentation, startColumn, container) {
+            const [, marker, , spacing] = markerMatch;
+            const markerEnd = indentation + marker.length;
+            const spacingWidth = columnAfter(spacing, startColumn + markerEnd) - startColumn - markerEnd;
+            // After five columns or more the item's text is code, and starts one column after the marker.
+            const textWidth = hasText && spacingWidth <= 4 ? spacingWidth : 1;
+            let ownColumns = Math.max(0, indentation - container.removedColumns) + marker.length + textWidth;
+            // Obsidian takes an even number of columns off the lines of `1.` to `9.`.
+            if (Number(marker) < 10 && ownColumns % 2 === 1) ownColumns += 1;
+            this.items.push({ column: markerEnd + textWidth, removedColumns: container.removedColumns + ownColumns });
+            this.isItemStarted = true;
+            this.isItemOfCode = hasText && !this.isListCutByQuote && spacingWidth > 4 && startsCodeAfter(1, spacing);
+            if (this.isItemOfCode) this.isTextAbove = false;
+        }
+    }
+
     class NoteParser {
         constructor(text) {
             this.text = text;
             this.lineOffsets = lineStartOffsets(text);
             this.lines = text.split('\n').map((line) => line.replace(/\r$/, ''));
+            /// What `nextWrittenLine` found last.
+            this.nextWrittenLineNumber = -1;
         }
 
         location(offset) {
@@ -138,6 +251,13 @@
             return copyStringsOutOfNoteText(metadata);
         }
 
+        /// The line, or the last one above it that is not empty.
+        lastWrittenLine(lineNumber) {
+            let lastLine = lineNumber;
+            while (lastLine > 0 && this.lines[lastLine].trim() === '') lastLine -= 1;
+            return lastLine;
+        }
+
         parseBody(startLine, metadata) {
             const sections = metadata.sections || (metadata.sections = []);
             const headings = metadata.headings = [];
@@ -150,9 +270,21 @@
             let fence = null;
             let isInMathBlock = false;
             let isInComment = false;
+            /// A code block inside a quote, a callout or a list item: its section is theirs, and nothing in it is a link or a tag.
+            let innerFence = null;
             const listParents = [];
             let listFirstLine = null;
+            let listMarkerKind = null;
             const endList = () => { listParents.length = 0; listFirstLine = null; };
+            const containers = new ListItemContainers(false);
+            /// The same inside the quote the lines are in, for its number of marks.
+            let quoteContainers = null;
+            let quoteDepth = 0;
+            /// The item this line is in, which may be one around the last item, goes on to it.
+            const extendItem = (lineNumber) => {
+                const item = containers.innermostListItem || listItems[listItems.length - 1];
+                if (item) item.position = this.position(item.position.start.offset, this.lineEndOffset(lineNumber));
+            };
 
             const closeSection = (lastLine) => {
                 if (!currentSection) return;
@@ -167,7 +299,7 @@
                 currentSection = null;
             };
             const openSection = (type, lineNumber) => {
-                closeSection(lineNumber - 1);
+                if (currentSection) closeSection(this.lastWrittenLine(lineNumber - 1));
                 currentSection = { type, firstLine: lineNumber, blockIdentifier: null };
             };
 
@@ -189,8 +321,38 @@
                     continue;
                 }
 
+                const leadingColumns = columnAfter(/^\s*/.exec(line)[0], 0);
+                const quoteMatch = leadingColumns <= 3 ? /^(?:\s{0,3}>)+\s?/.exec(line) : null;
+                if (innerFence && this.isInsideFence(innerFence, line)) {
+                    if (currentSection && currentSection.type === 'list') extendItem(lineNumber);
+                    containers.isTextAbove = false;
+                    if (quoteContainers) quoteContainers.isTextAbove = false;
+                    const { marker, quoteDepth: fenceQuoteDepth } = innerFence;
+                    if (new RegExp('^(?:\\s*>){' + fenceQuoteDepth + '}\\s*' + marker[0] + '{' + marker.length + ',}\\s*$').test(line)) innerFence = null;
+                    continue;
+                }
+                innerFence = null;
+
+                const isInList = currentSection !== null && currentSection.type === 'list';
+                const isTextAbove = containers.isTextAbove;
+                if (containers.isCode(line)) {
+                    if (isInList) extendItem(lineNumber);
+                    else if (!currentSection || currentSection.type !== 'code') openSection('code', lineNumber);
+                    continue;
+                }
+                if (line.trim() === '') {
+                    if (isInList && this.continuesList(lineNumber, containers.outermostColumn, listMarkerKind)) continue;
+                    if (currentSection && currentSection.type === 'code' && this.continuesCode(lineNumber)) continue;
+                    if (currentSection) closeSection(this.lastWrittenLine(lineNumber - 1));
+                    if (listFirstLine !== null && !this.continuesList(lineNumber, containers.outermostColumn, listMarkerKind)) endList();
+                    continue;
+                }
+                if (currentSection && currentSection.type === 'code') closeSection(this.lastWrittenLine(lineNumber - 1));
+
                 const fenceMatch = /^(\s{0,3})(`{3,}|~{3,})/.exec(line);
-                if (fenceMatch) {
+                // Indented as far as its text, a code block is the item's.
+                const isFenceOfItem = isInList && containers.innermostColumn > 0 && leadingColumns >= containers.innermostColumn;
+                if (fenceMatch && !isFenceOfItem) {
                     openSection('code', lineNumber);
                     fence = { marker: fenceMatch[2] };
                     continue;
@@ -207,12 +369,6 @@
                     else closeSection(lineNumber);
                     continue;
                 }
-                if (line.trim() === '') {
-                    closeSection(lineNumber - 1);
-                    if (listFirstLine !== null && !this.continuesList(lineNumber)) endList();
-                    continue;
-                }
-
                 const headingMatch = /^\s{0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$|^\s{0,3}(#{1,6})$/.exec(line);
                 if (headingMatch) {
                     openSection('heading', lineNumber);
@@ -244,6 +400,7 @@
                 const footnoteMatch = /^\[\^([^\]\s]+)\]:\s?/.exec(line);
                 if (footnoteMatch) {
                     openSection('footnoteDefinition', lineNumber);
+                    containers.startFootnote();
                     footnotes.push({ id: footnoteMatch[1], position: this.linePosition(lineNumber, lineNumber) });
                     this.parseInline(line.slice(footnoteMatch[0].length), lineOffset + footnoteMatch[0].length, inline);
                     continue;
@@ -258,12 +415,18 @@
 
                 const listMatch = /^(\s*)([-*+]|\d{1,9}[.)])(\s+|$)(\[(.)\](?:\s|$))?/.exec(line);
                 if (listMatch) {
-                    if (!currentSection || currentSection.type !== 'list') openSection('list', lineNumber);
-                    if (listParents.length === 0 && listFirstLine === null) listFirstLine = lineNumber;
                     const indentation = listMatch[1].replace(/\t/g, '    ').length;
                     while (listParents.length > 0 && listParents[listParents.length - 1].indentation >= indentation) listParents.pop();
-                    // A top-level item's parent is minus the line of the list's first item.
-                    const parent = listParents.length > 0 ? listParents[listParents.length - 1].line : -listFirstLine;
+                    if (listParents.length === 0) {
+                        // Another kind of mark, `*` after `-`, starts another list.
+                        const markerKind = listMatch[2].slice(-1);
+                        if (isInList && markerKind !== listMarkerKind) closeSection(this.lastWrittenLine(lineNumber - 1));
+                        if (listFirstLine === null || markerKind !== listMarkerKind) listFirstLine = lineNumber;
+                        listMarkerKind = markerKind;
+                    }
+                    if (!currentSection || currentSection.type !== 'list') openSection('list', lineNumber);
+                    // A top-level item's parent is minus the line of the list's first item, and -1 for the note's first line.
+                    const parent = listParents.length > 0 ? listParents[listParents.length - 1].line : -(listFirstLine || 1);
                     const listItem = { parent, position: this.linePosition(lineNumber, lineNumber) };
                     if (listMatch[4] !== undefined) listItem.task = listMatch[5];
                     const blockMatch = /\s\^([A-Za-z0-9-]+)\s*$/.exec(line);
@@ -273,21 +436,32 @@
                     }
                     listItems.push(listItem);
                     listParents.push({ indentation, line: lineNumber });
+                    if (containers.isItemStarted) containers.items[containers.items.length - 1].listItem = listItem;
+                    if (containers.isItemOfCode) continue;
+                    innerFence = innerFenceOpened(line);
+                    if (innerFence) continue;
                     this.parseInline(line, lineOffset, inline);
                     continue;
                 }
-                if (currentSection && currentSection.type === 'list' && /^\s+\S/.test(line)) {
-                    const lastItem = listItems[listItems.length - 1];
-                    if (lastItem) lastItem.position = this.position(lastItem.position.start.offset, this.lineEndOffset(lineNumber));
-                    this.parseInline(line, lineOffset, inline);
+                if (isInList && /^\s+\S/.test(line)) {
+                    extendItem(lineNumber);
+                    innerFence = innerFenceOpened(line);
+                    if (!innerFence) this.parseInline(line, lineOffset, inline);
                     continue;
                 }
 
-                if (/^\s{0,3}>/.test(line)) {
+                if (quoteMatch) {
                     if (!currentSection || (currentSection.type !== 'blockquote' && currentSection.type !== 'callout')) {
                         openSection(/^\s{0,3}>\s*\[![^\]]+\]/.test(line) ? 'callout' : 'blockquote', lineNumber);
+                        if (!isTextAbove) quoteContainers = null;
                     }
-                    this.parseInline(line, lineOffset, inline);
+                    const markCount = quoteMarkCount(quoteMatch[0]);
+                    if (!quoteContainers || markCount !== quoteDepth) quoteContainers = new ListItemContainers(quoteContainers !== null || isTextAbove);
+                    quoteDepth = markCount;
+                    if (quoteContainers.isCode(line.slice(quoteMatch[0].length), columnAfter(quoteMatch[0], 0)) || quoteContainers.isItemOfCode) continue;
+                    innerFence = innerFenceOpened(line);
+                    // Its marks are no part of the text: `>#tag` is a tag.
+                    if (!innerFence) this.parseInline(' '.repeat(quoteMatch[0].length) + line.slice(quoteMatch[0].length), lineOffset, inline);
                     continue;
                 }
                 if (/^\s{0,3}\|/.test(line) || (currentSection && currentSection.type === 'table')) {
@@ -303,8 +477,7 @@
                 if (!currentSection || ['heading', 'list', 'blockquote', 'callout', 'thematicBreak', 'html'].includes(currentSection.type)) {
                     if (currentSection && currentSection.type === 'list' && !/^\s/.test(line)) {
                         // A lazy continuation line of the last list item.
-                        const lastItem = listItems[listItems.length - 1];
-                        if (lastItem) lastItem.position = this.position(lastItem.position.start.offset, this.lineEndOffset(lineNumber));
+                        extendItem(lineNumber);
                         this.parseInline(line, lineOffset, inline);
                         continue;
                     }
@@ -326,13 +499,38 @@
             }
         }
 
-        continuesList(blankLineNumber) {
-            for (let lineNumber = blankLineNumber + 1; lineNumber < this.lines.length; lineNumber += 1) {
-                const line = this.lines[lineNumber];
-                if (line.trim() === '') continue;
-                return /^(\s*)([-*+]|\d{1,9}[.)])(\s|$)/.test(line) || /^\s+\S/.test(line);
+        /// A quote's code block ends with the quote it is in, a list item's at the first line that is not indented.
+        isInsideFence(fence, line) {
+            if (fence.quoteDepth > 0) return quoteMarkCount(/^(?:\s*>)*/.exec(line)[0]) >= fence.quoteDepth;
+            return line.trim() === '' || /^\s/.test(line);
+        }
+
+        /// The next line that is not empty; null after the last one.
+        nextWrittenLine(lineNumber) {
+            // Asked for each line of a run of empty ones, which is gone through once.
+            if (this.nextWrittenLineNumber <= lineNumber) {
+                let nextLine = lineNumber + 1;
+                while (nextLine < this.lines.length && this.lines[nextLine].trim() === '') nextLine += 1;
+                this.nextWrittenLineNumber = nextLine;
             }
-            return false;
+            return this.nextWrittenLineNumber < this.lines.length ? this.lines[this.nextWrittenLineNumber] : null;
+        }
+
+        /// Whether a list goes on after an empty line: with an item of the same kind, or with a line indented as far as the
+        /// text of its outermost item.
+        continuesList(blankLineNumber, outermostColumn, markerKind) {
+            const line = this.nextWrittenLine(blankLineNumber);
+            if (line === null) return false;
+            const whitespace = /^[ \t]*/.exec(line)[0];
+            if (outermostColumn > 0 && columnAfter(whitespace, 0) >= outermostColumn) return true;
+            const markerMatch = /^\s*(?:[-*+]|\d{1,9}[.)])(?=\s|$)/.exec(line);
+            return markerMatch !== null && markerMatch[0].slice(-1) === markerKind;
+        }
+
+        /// Whether code marked by its indentation goes on after an empty line.
+        continuesCode(blankLineNumber) {
+            const line = this.nextWrittenLine(blankLineNumber);
+            return line !== null && startsCodeAfter(0, /^[ \t]*/.exec(line)[0]);
         }
 
         /// Links, embeds, tags and footnote references on one line, outside code and math.
@@ -352,9 +550,13 @@
                 (match[1] ? inline.embeds : inline.links).push(reference);
                 linkRanges.push([match.index, match.index + match[0].length]);
             }
-            const markdownLinkPattern = /(!?)\[((?:[^\]\\\n]|\\.)*)\]\(\s*(<[^>\n]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+            // A link's text may hold brackets in pairs, and pictures, `[![[a.png|200]]](Note.md)`: each is an embed, and the
+            // link around them a link.
+            const wikilinkRanges = linkRanges.slice();
+            const markdownLinkPattern = /(!?)\[((?:!\[\[[^\]\n]*\]\]|!\[(?:[^\]\\\n]|\\.)*\]\([^()\n]*\)|\[[^\[\]\n]*\](?!\()|[^\[\]\\\n]|\\.)*)\]\(\s*(<[^>\n]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
             while ((match = markdownLinkPattern.exec(masked)) !== null) {
-                if (linkRanges.some((range) => match.index >= range[0] && match.index < range[1])) continue;
+                if (wikilinkRanges.some((range) => match.index >= range[0] && match.index < range[1])) continue;
+                if (match[2].includes('![')) markdownLinkPattern.lastIndex = match.index + match[1].length + 1;
                 const destination = decodedMarkdownDestination(match[3]);
                 if (destination === null) continue;
                 const original = line.slice(match.index, match.index + match[0].length);
@@ -462,7 +664,7 @@
             return metadata || null;
         }
         getCache(path) {
-            const normalizedPath = normalizePath(path);
+            const normalizedPath = this.vault.storedPath(path);
             const metadata = this.metadataByPath.get(normalizedPath);
             if (!metadata) this.notePluginAskedFor(this.vault.getFileByPath(normalizedPath));
             return metadata || null;

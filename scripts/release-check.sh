@@ -44,7 +44,6 @@ cd "$repository_root"
 # class, or Class/test) is reported in the summary and does not stop the run; any other failure stops it.
 KNOWN_FAILURES=(
   "PDFTextBoxesTests"                  # hosted: three tests failing on main in the iPad simulator (2026-11-12)
-  "ReadAloudLectureHighlightTests/testReadAloudPenReadsFromATappedWordThenExactlyToASecondTap"  # hosted: failing on main (2026-11-12)
   "UiPdfSessionFixTests"               # Mac: timing under --parallel and load
   "PixelEraserPassTests"               # Mac: timing under --parallel and load
   "BaseWholeVaultTimingTests"          # Mac: timing under --parallel and load

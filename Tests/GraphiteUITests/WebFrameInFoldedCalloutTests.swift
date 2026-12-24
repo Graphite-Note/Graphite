@@ -74,7 +74,7 @@ final class WebFrameInFoldedCalloutTests: XCTestCase {
             window.contentView?.layoutSubtreeIfNeeded()
             return !self.server.requestedPaths.contains("/ipad")
         }
-        folds.setExpanded(true, notePath: Self.notePath, key: ReadAloudFolding.calloutKey(type: "ipad", title: "Steps on iPad", occurrence: 0))
+        folds.setExpanded(true, notePath: Self.notePath, key: CalloutFoldKeys.calloutKey(type: "ipad", title: "Steps on iPad", occurrence: 0))
         try await waitUntil("the opened callout's page is asked for", timeoutSeconds: 40) {
             window.contentView?.layoutSubtreeIfNeeded()
             return self.server.requestedPaths.contains("/ipad")

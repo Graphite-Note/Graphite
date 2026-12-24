@@ -5,7 +5,7 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.15
+ * Version: 0.17
  * Date: 23/12/2026
  */
 
@@ -25,9 +25,6 @@ struct NativeMarkdownEditor: NSViewRepresentable {
     /// `MarkdownEditorRetention`.
     var retention: MarkdownEditorRetention?
     var retentionOwner: TabDocument?
-    var readAloudRange: NSRange?
-    var followsReading = false
-    var suspendReadingFollow: (() -> Void)?
     /// What Live Preview's rendered blocks read.
     let environment: LivePreviewEnvironment?
     /// The Color, Format, Paragraph and Insert submenus of the context menu; see `EditorContextMenuContent`.
@@ -44,9 +41,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
     /// links elsewhere, and focusing the note's side.
     init(session: MarkdownSession, configuration: EditorConfiguration, environment: LivePreviewEnvironment? = nil,
          headingScrollRequest: HeadingScrollRequest?, actions: EditorActions = EditorActions(),
-         retention: MarkdownEditorRetention? = nil, retentionOwner: TabDocument? = nil, readAloudRange: NSRange? = nil,
-         followsReading: Bool = false, suspendReadingFollow: (() -> Void)? = nil,
-         readAloudHooks: ReadAloudEditorHooks? = nil, contextMenu: EditorContextMenuActions? = nil,
+         retention: MarkdownEditorRetention? = nil, retentionOwner: TabDocument? = nil,
+         contextMenu: EditorContextMenuActions? = nil,
          keyCommandTable: EditorKeyCommandTable = .defaults, follow: @escaping (String, Bool) -> Void) {
         self.contextMenu = contextMenu
         self.keyCommandTable = keyCommandTable
@@ -56,9 +52,6 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         self.actions = actions
         self.retention = retention
         self.retentionOwner = retentionOwner
-        self.readAloudRange = readAloudRange
-        self.followsReading = followsReading
-        self.suspendReadingFollow = suspendReadingFollow
         self.environment = environment
         self.follow = follow
     }
@@ -141,6 +134,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
 
     func updateNSView(_ container: MarkdownEditorContainerView, context: Context) {
         let coordinator = context.coordinator
+        session.readForEditorUpdate()
         guard let scrollView = container.scrollViewShownHere else {
             // An earlier view of this note still shows the editor; this view's state
             // reaches it when the editor moves here.
@@ -200,7 +194,6 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         }
         coordinator.serveSessionRequests(in: textView)
         coordinator.performPendingJumpIfReady(in: textView)
-        if followsReading { (textView as? MarkdownMacTextView)?.followReadingRange() }
     }
 
     static func dismantleNSView(_ container: MarkdownEditorContainerView, coordinator: Coordinator) {
@@ -419,6 +412,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 insertAttachment(data, stem, fileExtension, request.range)
             }
             textView.noteAttachmentSaver = { [weak self] in self?.actions.insertAttachment }
+            textView.pasteDestination = { [weak self] in self?.pasteDestination }
             textView.followPlace = { [weak self, weak textView] range in
                 let revision = self?.textState.history.revision ?? 0
                 return { [weak self, weak textView] in
@@ -464,6 +458,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
             textView.didLayOutViewport = { [weak self, weak textView] in
                 guard let self, let textView else { return }
+                self.styling.paragraphsBelowTheScreen.viewportWasLaidOut(by: textView.textLayoutManager)
                 self.placeBlockViews(in: textView)
                 self.positionFoldButtons(in: textView)
                 // The suggestions follow the cursor as the note scrolls.
@@ -781,8 +776,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 return
             }
             let replacement = newSource.substring(with: replacementRange)
-            let edit = CharacterEdit(editedRange: replacementRange, changeInLength: newSource.length - oldSource.length)
-            let selection = TextRangeMapping.insertionTarget(textView.selectedRange(), through: edit)
+            let selection = TextDifference.selection(textView.selectedRange(), from: oldSource, to: newSource, changedAt: (replacedRange, replacementRange))
             isApplyingOwnEdit = true
             defer { isApplyingOwnEdit = false }
             guard textView.shouldChangeText(in: replacedRange, replacementString: replacement) else {
@@ -1020,7 +1014,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             guard let blockRange = renderedBlocks.rangeOfBlock(withKey: key, editedBy: editor, in: textState.blockEntries, source: source) else { return }
             let placement = RenderedBlockCaretPlacement(beside: blockRange, side: side, in: source)
             if let lineBreakLocation = placement.lineBreakLocation {
-                replaceText(with: source.replacingCharacters(in: NSRange(location: lineBreakLocation, length: 0), with: "\n"), in: textView)
+                replaceText(with: source.replacingCharacters(in: NSRange(location: lineBreakLocation, length: 0), with: placement.lineBreak), in: textView)
             }
             textView.window?.makeFirstResponder(textView)
             textView.setSelectedRange(NSRange(location: placement.caretLocation, length: 0))

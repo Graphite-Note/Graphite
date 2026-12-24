@@ -39,8 +39,6 @@ struct NotabilityInk: Sendable {
     private let curveIndicesByLowestY: [Int]
     /// The largest vertical extent of one curve, which bounds how far above a page a curve on it can start.
     let tallestVerticalExtent: Double
-    /// The largest y of any curve's finite points; nil when no curve has one.
-    let highestY: Double?
 
     init(fields: KeyedArchiveFields, archive: KeyedArchive, issues: inout NotabilityReadingIssues) throws(NotabilityReadingError) {
         let curveCount = try Self.count(of: NotabilityInkKey.curveCount, in: fields, archive: archive)
@@ -75,7 +73,19 @@ struct NotabilityInk: Sendable {
             (locations[leftIndex].lowestY, leftIndex) < (locations[rightIndex].lowestY, rightIndex)
         }
         tallestVerticalExtent = measuredCurveIndices.map { curveIndex in locations[curveIndex].highestY - locations[curveIndex].lowestY }.max() ?? 0
-        highestY = measuredCurveIndices.map { curveIndex in locations[curveIndex].highestY }.max()
+    }
+
+    /// The largest y the curves reach above `limit`: a curve that goes on past it counts with its lowest y, and one that
+    /// is all beyond it not at all; nil when no curve counts.
+    func highestY(above limit: Double) -> Double? {
+        curveIndicesByLowestY.compactMap { curveIndex in
+            NotabilityPagePlacement.bottom(ofLowest: locations[curveIndex].lowestY, highest: locations[curveIndex].highestY, above: limit)
+        }.max()
+    }
+
+    /// How many curves have a vertical extent `isCounted` picks; +∞ and −∞ for a curve without a finite point.
+    func curveCount(where isCounted: ((lowest: Double, highest: Double)) -> Bool) -> Int {
+        locations.count { location in isCounted((location.lowestY, location.highestY)) }
     }
 
     /// The curve at an index the caller checked against `curveCount`.

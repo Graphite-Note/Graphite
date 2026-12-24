@@ -6,8 +6,8 @@
  *              the top of the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import GraphiteCore
@@ -36,17 +36,34 @@ struct MessageAlert: ViewModifier {
         .sensoryFeedback(HapticMoment.warning.sensoryFeedback, trigger: message) { _, newMessage in newMessage != nil }
     }
 
-    /// The message's first sentence and the sentences after it. A sentence ends at a period,
-    /// question mark or exclamation mark followed by a space, so a file name such as
-    /// “Lecture.md” inside a sentence does not end it.
+    /// The message's first sentence and the sentences after it. A sentence ends at a period, question mark or exclamation
+    /// mark followed by a space, so “Lecture.md” inside a sentence does not end it, and at a line's end, where a list
+    /// begins. What a pair of quotation marks holds is a name, whatever is written in it: “1. Introduction.md” ends nothing.
     static func parts(of message: String) -> (title: String, detail: String) {
         let trimmedMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let sentenceEnd = trimmedMessage.range(of: #"[.?!](?=\s)"#, options: .regularExpression) else {
-            return (trimmedMessage, "")
-        }
-        let title = String(trimmedMessage[..<sentenceEnd.upperBound])
-        let detail = trimmedMessage[sentenceEnd.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let sentenceEnd = firstSentenceEnd(in: trimmedMessage) else { return (trimmedMessage, "") }
+        let title = String(trimmedMessage[..<sentenceEnd])
+        let detail = trimmedMessage[sentenceEnd...].trimmingCharacters(in: .whitespacesAndNewlines)
         return (title, detail)
+    }
+
+    /// Where the first sentence of `message` ends; nil when the message is one sentence.
+    private static func firstSentenceEnd(in message: String, skipsQuotedNames: Bool = true) -> String.Index? {
+        var openQuotationCount = 0
+        var position = message.startIndex
+        while position < message.endIndex {
+            let character = message[position]
+            let next = message.index(after: position)
+            if skipsQuotedNames, "“«".contains(character) { openQuotationCount += 1 }
+            if skipsQuotedNames, "”»".contains(character) { openQuotationCount = max(openQuotationCount - 1, 0) }
+            if openQuotationCount == 0 {
+                if character.isNewline { return position }
+                if ".?!".contains(character), next < message.endIndex, message[next].isWhitespace { return next }
+            }
+            position = next
+        }
+        // A name with a quotation mark of its own can leave a pair open to the end: then the marks count for nothing.
+        return openQuotationCount > 0 ? firstSentenceEnd(in: message, skipsQuotedNames: false) : nil
     }
 }
 

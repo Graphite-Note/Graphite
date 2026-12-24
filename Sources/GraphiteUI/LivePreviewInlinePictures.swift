@@ -7,8 +7,8 @@
  *              task's pictures are drawn among their text at all times.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if canImport(UIKit)
@@ -24,11 +24,14 @@ final class InlinePictureLayout: NSObject {
     let image: CGImage
     /// The picture's size in points; it stands on the line's baseline.
     let size: CGSize
+    /// Whether it is a Graphite drawing, shown on white in the dark (`PicturePage`).
+    let isDrawing: Bool
     /// Room left on each side of the picture, about the gap `ImageLineFlowLayout` leaves.
     static let horizontalPadding: CGFloat = 1
 
-    init(image: CGImage, size: CGSize) {
-        self.image = image
+    init(picture: ReadingThumbnail, size: CGSize) {
+        image = picture.image
+        isDrawing = picture.isEditableDrawing
         self.size = size
     }
 }
@@ -67,7 +70,7 @@ enum LivePreviewInlinePictures {
                 guard !revealedMarkup.showsInlineElement(at: range), isEmbed(embed, at: range, in: source),
                       let found = thumbnail(embed) else { continue }
                 let pictureSize = size(of: embed, aspectRatio: found.aspectRatio, columnWidth: columnWidth, zoomScale: zoomScale)
-                pictures.append(InlinePicture(range: range, layout: InlinePictureLayout(image: found.image, size: pictureSize)))
+                pictures.append(InlinePicture(range: range, layout: InlinePictureLayout(picture: found, size: pictureSize)))
             }
         }
         return pictures
@@ -105,7 +108,7 @@ enum LivePreviewInlinePictures {
             guard revealedMarkup?.showsInlineElement(at: embed.range) != true, isEmbed(embed, at: embed.range, in: source) else { return nil }
             guard let found = thumbnail(embed) else { missing(embed); return nil }
             let pictureSize = size(of: embed, aspectRatio: found.aspectRatio, columnWidth: columnWidth, zoomScale: zoomScale)
-            return InlinePicture(range: embed.range, layout: InlinePictureLayout(image: found.image, size: pictureSize))
+            return InlinePicture(range: embed.range, layout: InlinePictureLayout(picture: found, size: pictureSize))
         }
     }
 
@@ -185,6 +188,19 @@ extension ConcealedReplacementLayoutFragment {
             let roomStartX = point.x + roomExtent(of: NSRange(location: roomCharacterLocation, length: 2), in: lineFragment).minX
             let frame = CGRect(x: roomStartX + InlinePictureLayout.horizontalPadding, y: baseline - layout.size.height,
                                width: layout.size.width, height: layout.size.height)
+            #if canImport(UIKit)
+            let isDark = UITraitCollection.current.userInterfaceStyle == .dark
+            #else
+            let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            #endif
+            if PicturePage.isWhiteInWindow(isDrawing: layout.isDrawing, isWindowDark: isDark) {
+                PlatformColor.white.setFill()
+                #if canImport(UIKit)
+                UIRectFill(frame)
+                #else
+                frame.fill()
+                #endif
+            }
             #if canImport(UIKit)
             UIImage(cgImage: layout.image).draw(in: frame)
             #else

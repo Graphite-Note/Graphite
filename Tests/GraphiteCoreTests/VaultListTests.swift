@@ -1,4 +1,5 @@
 import XCTest
+import GraphiteTestSupport
 @testable import GraphiteCore
 
 final class VaultListTests: XCTestCase {
@@ -34,6 +35,111 @@ final class VaultListTests: XCTestCase {
         XCTAssertEqual(list.vaults.count, 1)
         XCTAssertEqual(list.vault(withIdentifier: identifier)?.name, "Physics 2026")
         XCTAssertEqual(list.vault(withIdentifier: identifier)?.lastKnownPath, "/Users/student/Archive/Physics 2026")
+    }
+
+    // MARK: A new vault where an older one was
+
+    private func identity(_ fileNumber: UInt64) -> VaultFolderIdentity {
+        VaultFolderIdentity(volume: "0A1B2C3D-0000-0000-0000-000000000000", fileNumber: fileNumber, createdSecond: 1_700_000_000)
+    }
+
+    func testAVaultFollowsItsMovedFolderAsANewOneIsMadeAtItsPlace() throws {
+        var list = VaultList()
+        let older = list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(1), at: .now)
+        XCTAssertEqual(list.vaults(lastSeenAt: "/Users/student/documents/physics", or: VaultLocation(anchor: .applicationDocuments)).map(\.id), [older],
+                       "Most disks take other capitals for the same folder.")
+        let movedLocation = VaultLocation(anchor: .bookmark(Data("moved".utf8)))
+        list.follow(try XCTUnwrap(list.vault(withIdentifier: older)), to: movedLocation, path: "/Archive/Physics 2025", folderIdentity: identity(1))
+        XCTAssertEqual(list.vault(withIdentifier: older)?.name, "Physics 2025")
+        XCTAssertEqual(list.vault(withIdentifier: older)?.location, movedLocation)
+
+        let newer = list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(2), at: .now)
+        XCTAssertNotEqual(newer, older)
+        XCTAssertEqual(list.vaults.count, 2)
+        XCTAssertNil(list.vaultsThatGaveWay)
+    }
+
+    func testAVaultThatGaveWayIsTheSameVaultOnceItsFolderOpensAgain() throws {
+        var list = VaultList()
+        let older = list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(1), at: .now)
+        list.setLastOpenedDocument(try VaultPath("Optics.md"), inVault: older)
+        list.giveWay(try XCTUnwrap(list.vault(withIdentifier: older)))
+        XCTAssertTrue(list.vaults.isEmpty)
+        let newer = list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(2), at: .now)
+        XCTAssertNotEqual(newer, older)
+
+        let storedList = try JSONDecoder().decode(VaultList.self, from: JSONEncoder().encode(list))
+        XCTAssertEqual(storedList, list)
+        let returning = list.recordOpening(name: "Physics", location: VaultLocation(anchor: .bookmark(Data("moved".utf8))), path: "/Archive/Physics",
+                                           folderIdentity: identity(1), at: .now)
+        XCTAssertEqual(returning, older)
+        XCTAssertEqual(list.vault(withIdentifier: older)?.lastOpenedDocument, try VaultPath("Optics.md"))
+        XCTAssertEqual(Set(list.vaults.map(\.id)), [older, newer])
+        XCTAssertNil(list.vaultsThatGaveWay)
+    }
+
+    /// Moved back over the place of the newer vault, whose own folder went elsewhere: one place never has two vaults.
+    func testAVaultBackAtItsOldPlaceTakesTheNewersTurn() throws {
+        var list = VaultList()
+        let older = list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(1), at: .now)
+        list.giveWay(try XCTUnwrap(list.vault(withIdentifier: older)))
+        let newer = list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(2), at: .now)
+
+        XCTAssertEqual(list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(1), at: .now), older)
+        XCTAssertEqual(list.vaults.map(\.id), [older])
+        XCTAssertEqual(list.vaultsThatGaveWay?.map(\.id), [newer])
+    }
+
+    /// The newer vault thrown away and the older one's folder given its name back: the newer one's entry leads there, and what
+    /// is kept for the newer one was offered for the older one's notes.
+    func testAVaultsOwnFolderAtTheNewersPlaceOpensAsItselfWhicheverIsAskedFor() {
+        var list = VaultList()
+        let older = list.recordOpening(name: "Old", location: VaultLocation(anchor: .bookmark(Data("moved".utf8))), path: "/Archive/Old",
+                                       folderIdentity: identity(1), at: .now)
+        let newer = list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(2), at: .now)
+
+        XCTAssertEqual(list.existingIdentifier(identifier: newer, location: physicsLocation, path: physicsPath, folderIdentity: identity(1)), older)
+        XCTAssertEqual(list.recordOpening(identifier: newer, name: "Physics", location: physicsLocation, path: physicsPath,
+                                          folderIdentity: identity(1), at: .now), older)
+        XCTAssertEqual(list.vaults.map(\.id), [older])
+        XCTAssertEqual(list.vaultsThatGaveWay?.map(\.folderIdentity), [identity(2)], "It is known again once its folder is put back.")
+        // A folder no vault is known to be is still the vault asked for, as after a restore from a backup.
+        XCTAssertEqual(list.recordOpening(identifier: older, name: "Physics", location: physicsLocation, path: physicsPath,
+                                          folderIdentity: identity(3), at: .now), older)
+    }
+
+    /// An earlier build knew no folder's identity: whether its vault at this place is the returning one is not known, and it
+    /// has newer copies. Neither goes from the list.
+    func testAVaultOfAnEarlierBuildStaysListedBesideTheOneThatReturnsToItsPlace() throws {
+        var list = VaultList()
+        let older = list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(1), at: .now)
+        list.giveWay(try XCTUnwrap(list.vault(withIdentifier: older)))
+        let ofEarlierBuild = list.recordOpening(name: "Physics", location: physicsLocation, path: "/Archive/Physics", at: .now)
+
+        XCTAssertEqual(list.recordOpening(name: "Physics", location: physicsLocation, path: "/Archive/Physics", folderIdentity: identity(1), at: .now), older)
+        XCTAssertEqual(Set(list.vaults.map(\.id)), [older, ofEarlierBuild])
+        XCTAssertEqual(list.recordOpening(identifier: ofEarlierBuild, name: "Physics", location: physicsLocation, path: "/Archive/Physics",
+                                          folderIdentity: identity(1), at: .now), ofEarlierBuild)
+    }
+
+    /// A folder restored from a backup, or copied there by hand, is another folder to the disk.
+    func testAnotherFolderFoundAtAVaultsPlaceIsStillTheVault() {
+        var list = VaultList()
+        let identifier = list.recordOpening(name: "Physics", location: physicsLocation, path: physicsPath, folderIdentity: identity(1), at: .now)
+        XCTAssertEqual(list.recordOpening(name: "Physics", location: VaultLocation(anchor: .bookmark(Data("picked".utf8))), path: physicsPath,
+                                          folderIdentity: identity(2), at: .now), identifier)
+        XCTAssertEqual(list.vaults.map(\.folderIdentity), [identity(2)])
+    }
+
+    func testAFolderIsKnownByItsNumberWhereverItMoves() throws {
+        let vault = try TemporaryVault.make(prefix: "VaultFolderIdentity", files: ["Fresh/Note.md": "text"], for: self).root
+        let folder = vault.appendingPathComponent("Fresh", isDirectory: true), movedFolder = vault.appendingPathComponent("Moved", isDirectory: true)
+        let folderIdentity = try XCTUnwrap(VaultFolderIdentity.read(folder))
+        try FileManager.default.moveItem(at: folder, to: movedFolder)
+        XCTAssertNil(VaultFolderIdentity.read(folder))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        XCTAssertEqual(VaultFolderIdentity.read(movedFolder), folderIdentity)
+        XCTAssertNotEqual(VaultFolderIdentity.read(folder), folderIdentity)
     }
 
     func testVaultsSortByNameAndRestoreTheMostRecent() throws {

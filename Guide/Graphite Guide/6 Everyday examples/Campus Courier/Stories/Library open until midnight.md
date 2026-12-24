@@ -1,5 +1,4 @@
 ---
-icon: 📝
 section: "[[News]]"
 writer: Ines
 words: 450

@@ -1,6 +1,5 @@
 ---
-tags:
-  - guide/handwriting
+devices: [ipad, duo]
 ---
 # Notebooks and paper
 
@@ -23,10 +22,6 @@ The line above is:
 3. Pick a cover under **Covers** and a paper under **Paper Templates**. Below the built-in ones are your own, from the vault's *Templates* folder.
 4. Tap the checkmark to make it, then write.
 
-![[iPad - Writing on a page.gif|460]]
-
-*Writing on a ruled page of the example course's notebook.*
-
 From inside a note, **Insert** › **New Notebook…** makes one and embeds it without leaving the note.
 
 ## Your own covers and paper
@@ -47,6 +42,6 @@ A cover of your own fills the first page as it is designed; the notebook's name 
 - **Bookmark This Page** marks a page; the bookmarked filter in **Show Pages** lists only those.
 - **Go to Page…** jumps to a page by number.
 
-**Paper settings.** Settings › Pencil Drawings › **Notebook Paper** sets the line spacing and the colours of new notebooks' paper.
+**Paper settings.** Settings › ⟦iphone duo: Drawings⟧⟦ipad mac: Pencil Drawings⟧ › **Notebook Paper** sets the line spacing and the colours of new notebooks' paper.
 
 Next: [[Writing on slides]].

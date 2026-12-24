@@ -1,6 +1,7 @@
 import XCTest
 import UniformTypeIdentifiers
 import CoreTransferable
+import GraphiteTestSupport
 @testable import GraphiteUI
 
 /// What a dragged vault item, tab or PDF page carries: JSON under the type Info.plist
@@ -17,6 +18,17 @@ final class VaultItemTransferPersistedFormatTests: XCTestCase {
         let exported = try await item.exported(as: .graphiteVaultItem)
         XCTAssertEqual(exported, try JSONEncoder().encode(item))
         XCTAssertEqual(try JSONDecoder().decode(VaultItemTransfer.self, from: exported).path, item.path)
+    }
+
+    /// A drag out of the library waits for the item's edits before another app is given the file.
+    func testAFileDraggedToAnotherAppIsSavedFirst() async throws {
+        let file = try TemporaryVault.make(prefix: "Dragged", for: self).writeFile("Dragged.txt", text: "Before")
+        var item = VaultItemTransfer(path: "Dragged.txt", fileLocation: file)
+        item.saveEdits = { try? Data("Saved".utf8).write(to: file) } // Not written: the comparison below fails.
+
+        let givenFile = try await item.savedFile()
+
+        XCTAssertEqual(try String(contentsOf: givenFile, encoding: .utf8), "Saved")
     }
 
     func testATabAndAPDFPageAreExportedAsJSONUnderTheirOwnTypes() async throws {

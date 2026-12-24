@@ -5,8 +5,8 @@
  * Description: Pasting a web page or rich text into the Mac editor as Markdown.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -36,17 +36,19 @@ extension MarkdownMacTextView {
     /// may no longer exist, so the text goes at the cursor instead.
     /// - Parameter textBeforePaste: The note when the paste was asked for, when plugins were asked about it since; the
     ///   note as it is now when nil.
-    func insertConvertedHTML(_ htmlData: Data, plainText: String?, at pastedRange: NSRange, textBeforePaste: String? = nil) {
+    /// - Parameter destination: The paste's own, whose text `pastedRange` is in, when plugins were asked about it since.
+    func insertConvertedHTML(_ htmlData: Data, plainText: String?, at pastedRange: NSRange, textBeforePaste: String? = nil,
+                             destination: PasteDestination? = nil) {
         let textWhenPasted = textBeforePaste ?? string
+        let destination = destination ?? pasteDestination?()
         Task { @MainActor [weak self] in
-            let markdown = await Task.detached(priority: .userInitiated) { () -> String? in
-                guard let html = String(data: htmlData, encoding: .utf8) ?? String(data: htmlData, encoding: .utf16) else { return nil }
-                if plainText?.isEmpty == false, HTMLToMarkdown.isPictureOfItsPlainText(html) { return nil }
-                let markdown = HTMLToMarkdown.markdown(from: html)
-                return markdown.isEmpty ? nil : markdown
-            }.value
+            let markdown = await PastedWebPage.markdown(of: htmlData, plainText: plainText)
+            if let destination, destination.isLeft(by: self) {
+                if let pastedText = markdown ?? plainText, !pastedText.isEmpty { await destination.insert(pastedText, at: pastedRange) }
+                return
+            }
             guard let self else { return }
-            let isTextUnchanged = self.string == textWhenPasted
+            let isTextUnchanged = self.string.isExactly(textWhenPasted)
             guard let pastedText = isTextUnchanged ? (markdown ?? plainText) : plainText, !pastedText.isEmpty else { return }
             let range = isTextUnchanged ? pastedRange : self.selectedRange()
             if self.replaceSelectedPieces(with: pastedText, pastedAt: range) { return }

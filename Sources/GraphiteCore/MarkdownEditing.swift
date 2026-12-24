@@ -5,8 +5,8 @@
  * Description: Obsidian's editing commands on a note's text, each as one edit that leaves the rest unchanged.
  *
  * Authors: Bahey Shalash
- * Version: 1.3
- * Date: 22/12/2026
+ * Version: 1.5
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -259,6 +259,14 @@ public enum MarkdownEditing {
         indentation.utf16.reduce(0) { width, unit in width + (unit == 9 ? max(tabSize, 1) : 1) }
     }
 
+    /// Whether the line has no text, only spaces or the markers of a quote as deep as `quoteDepth` (of any quote for nil):
+    /// a `>` between the items of a callout's list ends the list no more than a blank line does elsewhere.
+    static func isBlankLine(_ line: String, inQuoteOfDepth quoteDepth: Int?) -> Bool {
+        if line.trimmingCharacters(in: .whitespaces).isEmpty { return true }
+        guard line.allSatisfy({ character in character == ">" || character == " " || character == "\t" }) else { return false }
+        return quoteDepth == nil || line.filter { character in character == ">" }.count == quoteDepth
+    }
+
     /// The number of the closest numbered item above `lineStart` at `indentationWidth`, or
     /// nil when the item there is a bullet or the list ends first.
     static func orderedNumber(ofItemAbove lineStart: Int, quotePrefix: String, indentationWidth targetWidth: Int,
@@ -269,7 +277,7 @@ public enum MarkdownEditing {
             let previousRange = text.lineRange(for: NSRange(location: location - 1, length: 0))
             location = previousRange.location
             guard let previousLine = lineContents(in: text, range: previousRange).first?.content,
-                  !previousLine.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+                  !isBlankLine(previousLine, inQuoteOfDepth: quoteDepth) else { continue }
             let parsed = MarkdownListSyntax.listLine(previousLine)
             guard (parsed?.quotePrefix ?? "").filter({ character in character == ">" }).count == quoteDepth else { return nil }
             guard let parsed, parsed.isListItem else {
@@ -303,7 +311,7 @@ public enum MarkdownEditing {
             let line = text.substring(with: NSRange(location: location, length: contentsEnd - location))
             let wholeLine = text.substring(with: NSRange(location: location, length: lineEnd - location))
             defer { location = lineEnd }
-            if line.trimmingCharacters(in: .whitespaces).isEmpty { unchangedSinceLastItem += wholeLine; continue }
+            if isBlankLine(line, inQuoteOfDepth: quoteDepth) { unchangedSinceLastItem += wholeLine; continue }
             let parsed = MarkdownListSyntax.listLine(line)
             guard (parsed?.quotePrefix ?? "").filter({ character in character == ">" }).count == quoteDepth else { break }
             guard let parsed, parsed.isListItem else {
@@ -338,7 +346,7 @@ public enum MarkdownEditing {
             let quotePrefixLength = MarkdownListSyntax.listLine(line)?.quotePrefix.utf16.count ?? 0
             return LineChange(range: NSRange(location: quotePrefixLength, length: 0), replacement: indentUnit)
         }
-        return renumberingLists(after: edit, in: text, tabSize: tabSize)
+        return renumberingLists(after: edit, in: text, tabSize: tabSize, movesItemsWithTheirText: true)
     }
 
     /// Moves the selected lines one level out (Shift-Tab), with the lines nested under the last
@@ -355,7 +363,7 @@ public enum MarkdownEditing {
             guard remainingLength < leadingWhitespace.utf16.count else { return nil }
             return LineChange(range: NSRange(location: quotePrefixLength + remainingLength, length: leadingWhitespace.utf16.count - remainingLength), replacement: "")
         }
-        return renumberingLists(after: edit, in: text, tabSize: tabSize)
+        return renumberingLists(after: edit, in: text, tabSize: tabSize, movesItemsWithTheirText: true)
     }
 
     /// Where the lines nested under the list item on the last line `selection` touches end:
@@ -524,44 +532,39 @@ public enum MarkdownEditing {
     /// the markers are inserted with the cursor between them.
     public static func togglingWrap(_ marker: String, closingMarker: String? = nil, in text: NSString, selection: NSRange) -> MarkdownTextEdit {
         let closing = closingMarker ?? marker
-        let openingLength = marker.utf16.count, closingLength = closing.utf16.count
+        let openingLength = marker.utf16.count
         // Markdown's inline markup ends with its paragraph, so over several lines each line's text gets its own.
         if selection.length > 0, closing == marker, let lineByLine = togglingWrapLineByLine(marker, in: text, selection: selection) { return lineByLine }
-        let selection = closing == marker ? selectionTakingMarkup(marker, in: text, selection: selection) : selection
+        let selection = closing == marker
+            ? selectionTakingCutElements(marker, in: text, selection: selectionTakingMarkup(marker, in: text, selection: selection)) : selection
         // The cursor inside a phrase in this markup, `**hello wo|rld**`, takes the markup off
         // the whole phrase, not only the word under the cursor.
-        if selection.length == 0, closing == marker, let unwrapped = removingEnclosingMarkup(marker, at: selection.location, in: text) { return unwrapped }
+        if selection.length == 0, closing == marker, let unwrapped = removingEnclosingMarkup(marker, around: selection, in: text) { return unwrapped }
         // A coloured highlight's opening is `==` and its emoji (`==🔴text==`), which the markers' runs below do not see; nor do
         // they see a highlight from a part of its text, where they would write markers inside it.
         if marker == "==", closing == marker, let unwrapped = HighlightColorEditing.removingHighlight(around: selection, in: text) { return unwrapped }
+        if closing == marker, let unwrapped = removingMarkersRightOutside(marker, selection: selection, in: text) { return unwrapped }
+        if closing == marker, let joined = joiningMarkupCutByTheSelection(marker, in: text, selection: selection) { return joined }
         var range = selection
         if range.length == 0 { range = wordRange(at: range.location, in: text) ?? range }
         let selectedText = text.substring(with: range)
         if let markerUnit = repeatedUnit(of: marker), closing == marker {
             if let unwrapped = removingRepeatedMarker(markerUnit, length: openingLength, around: range, selection: selection, in: text) { return unwrapped }
-        } else {
-            // Markers just outside the selection.
-            if range.location >= openingLength, NSMaxRange(range) + closingLength <= text.length,
-               text.substring(with: NSRange(location: range.location - openingLength, length: openingLength)) == marker,
-               text.substring(with: NSRange(location: NSMaxRange(range), length: closingLength)) == closing {
-                let outer = NSRange(location: range.location - openingLength, length: range.length + openingLength + closingLength)
-                return MarkdownTextEdit(range: outer, replacement: selectedText,
-                                        selectionAfter: NSRange(location: selection.location - openingLength, length: selection.length))
-            }
-            // Markers inside the selection.
-            if selectedText.hasPrefix(marker), selectedText.hasSuffix(closing), selectedText.utf16.count >= openingLength + closingLength {
-                let inner = String(decoding: Array(selectedText.utf16)[openingLength..<(selectedText.utf16.count - closingLength)], as: UTF16.self)
-                return MarkdownTextEdit(range: range, replacement: inner, selectionAfter: NSRange(location: range.location, length: inner.utf16.count))
-            }
+        } else if let unwrapped = removingMarkersThatDiffer(marker, closing, around: range, selection: selection, in: text) {
+            return unwrapped
         }
+        // A part of a phrase in this markup takes it off the whole phrase, as the cursor in it does: markers written inside
+        // the phrase, `**one **two****`, would show, and one more pair at each press.
+        if selection.length > 0, closing == marker, let unwrapped = removingEnclosingMarkup(marker, around: selection, in: text) { return unwrapped }
         // Spans of this markup inside the selection join the one made, so `**a** and **b**`
-        // becomes one span instead of having its outer markers taken for one pair.
+        // becomes one span instead of having its outer markers taken for one pair. A marker that stands alone is text.
         var wrappedText = selectedText
-        if marker == "==", closing == marker {
-            // A coloured highlight's emoji goes with its markers; `==` of its own, as in code, is taken out as before.
-            wrappedText = HighlightColorEditing.textWithoutHighlights(in: range, of: text)
+        if closing == marker {
+            if selection.length > 0 { range = rangeTakingLoneMarkersBeside(range, marker: marker, in: text) }
+            // A coloured highlight's emoji goes with its markers.
+            let joinedMarkers = openingLength >= 2 ? markersOfPhrases(marker, in: range, of: text) : []
+            wrappedText = phraseContent(of: range, without: joinedMarkers, opening: marker, marker: marker, in: text)
         }
-        if closing == marker, openingLength >= 2, wrappedText.contains(marker) { wrappedText = wrappedText.replacingOccurrences(of: marker, with: "") }
         let wrapped = marker + wrappedText + closing
         if wrappedText != selectedText {
             return MarkdownTextEdit(range: range, replacement: wrapped, selectionAfter: NSRange(location: range.location + openingLength, length: wrappedText.utf16.count))
@@ -573,7 +576,7 @@ public enum MarkdownEditing {
     }
 
     /// The style a marker writes, for finding a span of it around the cursor.
-    private static func delimitedStyle(of marker: String) -> MarkdownStyle? {
+    static func delimitedStyle(of marker: String) -> MarkdownStyle? {
         switch marker {
         case "**", "__": .strong
         case "*", "_": .emphasis
@@ -585,43 +588,48 @@ public enum MarkdownEditing {
         }
     }
 
-    /// Removes the markers of the span written with `marker` around `location` on its line.
-    private static func removingEnclosingMarkup(_ marker: String, at location: Int, in text: NSString) -> MarkdownTextEdit? {
-        guard location <= text.length else { return nil }
+    /// Removes the markers of the span written with `marker` around the cursor, or holding the whole selection, on its line.
+    private static func removingEnclosingMarkup(_ marker: String, around selection: NSRange, in text: NSString) -> MarkdownTextEdit? {
+        let location = selection.location
+        guard NSMaxRange(selection) <= text.length else { return nil }
+        func isInside(_ whole: NSRange) -> Bool {
+            guard selection.length > 0 else { return location > whole.location && location < NSMaxRange(whole) }
+            return location >= whole.location && NSMaxRange(selection) <= NSMaxRange(whole)
+        }
         let markerLength = marker.utf16.count
         if marker == "%%" {
-            return enclosingComment(at: location, in: text).map { comment in
-                removingMarkers(ofLength: markerLength, from: comment, cursor: location, in: text)
+            return enclosingComment(at: location, in: text, isInside).map { comment in
+                removingMarkers(marker, from: comment, selection: selection, in: text)
             }
         }
         guard let style = delimitedStyle(of: marker) else { return nil }
         let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
         let enclosing = MarkdownStyleScanner.spans(in: text, range: lineRange).first { span in
             guard span.style == style, let whole = span.inlineElementRange, whole.length >= 2 * markerLength,
-                  location > whole.location, location < NSMaxRange(whole) else { return false }
+                  isInside(whole) else { return false }
             guard text.substring(with: NSRange(location: whole.location, length: markerLength)) == marker else { return false }
             // Code in two backticks and `$$` display math are written with other markers than the command's.
             let isCodeOrMath = style == .inlineCode || style == .math
             return !isCodeOrMath || text.character(at: whole.location + markerLength) != text.character(at: whole.location)
         }
         guard let enclosing, let whole = enclosing.inlineElementRange else { return nil }
-        return removingMarkers(ofLength: markerLength, from: whole, cursor: location, in: text)
+        return removingMarkers(marker, from: whole, selection: selection, in: text)
     }
 
-    /// The phrase at `whole` without its markers, the cursor kept on its text.
-    private static func removingMarkers(ofLength markerLength: Int, from whole: NSRange, cursor: Int, in text: NSString) -> MarkdownTextEdit {
-        let content = text.substring(with: NSRange(location: whole.location + markerLength, length: whole.length - 2 * markerLength))
-        let cursorAfter = min(max(cursor - markerLength, whole.location), whole.location + content.utf16.count)
-        return MarkdownTextEdit(range: whole, replacement: content, selectionAfter: NSRange(location: cursorAfter, length: 0))
+    /// The phrase at `whole` without its markers, the cursor or the selection kept on its text.
+    private static func removingMarkers(_ marker: String, from whole: NSRange, selection: NSRange, in text: NSString) -> MarkdownTextEdit {
+        let markerLength = marker.utf16.count
+        let contentRange = NSRange(location: whole.location + markerLength, length: whole.length - 2 * markerLength)
+        return removingPhrase(whole, content: contentRange, marker: marker, selection: selection, in: text)
     }
 
-    /// The `%%` comment written on the line around `location`, markers included.
-    private static func enclosingComment(at location: Int, in text: NSString) -> NSRange? {
+    /// The `%%` comment written on the line of `location` that holds what `isInside` asks for, markers included.
+    private static func enclosingComment(at location: Int, in text: NSString, _ isInside: (NSRange) -> Bool) -> NSRange? {
         let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
         guard !isInCodeOrFrontmatter(lineStart: lineRange.location, in: text) else { return nil }
         return ObsidianComments.commentRanges(in: text.substring(with: lineRange))
             .map { comment in NSRange(location: lineRange.location + comment.location, length: comment.length) }
-            .first { comment in location > comment.location && location < NSMaxRange(comment) }
+            .first(where: isInside)
     }
 
     /// The UTF-16 unit a marker such as `*`, `**` or `==` repeats, or nil for other markers.
@@ -652,15 +660,14 @@ public enum MarkdownEditing {
         let isPresent = (leftRun == markerLength && rightRun == markerLength)
             || (isEmphasis && markerLength < 3 && leftRun == 3 && rightRun == 3)
         guard isPresent else { return nil }
-        let content = text.substring(with: NSRange(location: contentStart, length: contentEnd - contentStart))
+        let contentRange = NSRange(location: contentStart, length: contentEnd - contentStart)
+        guard let markerScalar = Unicode.Scalar(markerUnit), canBePhraseContent(contentRange, in: text), !isEscaped(runStart, in: text) else { return nil }
+        let marker = String(repeating: Character(markerScalar), count: markerLength)
         // `**a** and **b**`: the outer markers belong to two spans, not one around the rest.
-        if markerLength >= 2, let markerScalar = Unicode.Scalar(markerUnit),
-           content.contains(String(repeating: Character(markerScalar), count: markerLength)) { return nil }
-        let selectionAfter = selection.length == 0
-            ? NSRange(location: min(max(selection.location, contentStart), contentEnd) - markerLength, length: 0)
-            : NSRange(location: contentStart - markerLength, length: contentEnd - contentStart)
-        return MarkdownTextEdit(range: NSRange(location: contentStart - markerLength, length: contentEnd - contentStart + 2 * markerLength),
-                                replacement: content, selectionAfter: selectionAfter)
+        if text.substring(with: contentRange).contains(marker),
+           !isWholePhrase(marker, at: NSRange(location: runStart, length: runEnd - runStart), in: text) { return nil }
+        return removingPhrase(NSRange(location: contentStart - markerLength, length: contentRange.length + 2 * markerLength), content: contentRange,
+                              marker: marker, selection: selection.length == 0 ? selection : contentRange, in: text)
     }
 
     /// The character the UTF-16 unit at `index` belongs to, both halves of a surrogate pair

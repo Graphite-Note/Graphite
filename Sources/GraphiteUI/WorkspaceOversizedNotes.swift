@@ -6,8 +6,8 @@
  *              for editing when the person asks, and opened again as its file changes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 
 import Foundation
@@ -26,14 +26,6 @@ extension WorkspaceModel {
             self?.refreshIndex(for: [savedPath])
         }
         session.didLoseFileToMove = { [weak self] session, copyPath in self?.noteLostItsFile(session, keptIn: copyPath) }
-        // An edit while the note is read: reading goes on at the same sentence.
-        session.textDidChange = { [weak self, weak session] in
-            guard let self, let session else { return }
-            readAloud?.noteTextDidChange(path: session.path, text: session.text,
-                hiddenRanges: ReadAloudFolding.hiddenRanges(in: session.text, foldedKeys: session.foldedKeys,
-                                                            calloutExpansion: calloutFolds.expansion(for: session.path.rawValue),
-                                                            device: SettingsDevice.current.calloutDevice))
-        }
         await restoreUnsavedDraft(into: session)
         restoreViewMode(of: session); restoreFolds(of: session)
         returnToRememberedPlace(of: session); watchForRecovery(session)

@@ -52,7 +52,7 @@ final class BaseCalendarViewMacTests: XCTestCase {
 
     private func hostedCalendar(_ result: BaseQueryResult, scope: BaseCalendarScope, width: CGFloat, appearance: NSAppearance.Name = .aqua) -> (NSWindow, NSHostingView<AnyView>) {
         let view = BaseCalendarView(result: result, actions: inertActions, layoutMemoryKey: "Test.base#\(scope.rawValue)",
-                                    moves: BaseCalendarMoves(canMove: { _ in true }, move: { _, _ in }), editView: nil, defaultScope: scope)
+                                    moves: BaseCalendarMoves(canMove: { _ in true }, move: { _, _, _ in }), editView: nil, defaultScope: scope)
             .environment(\.basesScrollVertically, false)
             .background(.background)
         let hostingView = NSHostingView(rootView: AnyView(view))
@@ -96,7 +96,7 @@ final class BaseCalendarViewMacTests: XCTestCase {
                                                   copyNow: {}, removeCopiedEvents: {})
         return [
             ("no-start-date", AnyView(BaseCalendarView(result: withoutDatesResult, actions: inertActions, layoutMemoryKey: "T",
-                                                        moves: BaseCalendarMoves(canMove: { _ in false }, move: { _, _ in }), editView: {})
+                                                        moves: BaseCalendarMoves(canMove: { _ in false }, move: { _, _, _ in }), editView: {})
                 .background(.background)), 420),
             ("edit-view", AnyView(editor.background(.background)), 1_300),
             ("calendar-copy-settings", AnyView(NavigationStack { CalendarCopySettingsPage(controller: controller, choice: CalendarCopyChoice(actions: actions)) }

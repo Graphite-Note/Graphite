@@ -35,7 +35,7 @@ extension GraphiteOpenLink {
         if let linkNumber = footnoteNumber(of: location) { return .text("[\(RenderedFootnote.number(ofLinkNumber: linkNumber))]") }
         guard let link = target(of: location) else { return .unlinked }
         guard !link.isWiki else { return .note(target: link.target) }
-        // The path is percent-encoded and the heading after it is not (`markdownLinkTarget`).
+        // The path is percent-encoded and the heading after it is not (`LinkLocator.markdownLinkTarget`).
         let parts = link.target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
         let fragment = parts.dropFirst().first?.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).map { encoded in "#" + encoded }
         return URL(string: parts[0] + (fragment ?? "")).map(ReadingCopiedLink.address) ?? .unlinked

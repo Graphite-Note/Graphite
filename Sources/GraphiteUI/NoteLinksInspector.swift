@@ -6,17 +6,47 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.16
- * Date: 22/12/2026
+ * Version: 0.17
+ * Date: 23/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
+/// The window's right sidebar (`NoteLinksInspector`) for the note in front. SwiftUI makes the views of a closed sidebar too,
+/// so the panels are made once the sidebar was first opened, and rest while it is closed.
+struct NoteLinksInspectorColumn<Panels: View>: ViewModifier {
+    /// The note in front; the sidebar closes without one.
+    let note: () -> MarkdownSession?
+    @Binding var showsInspector: Bool
+    /// The sidebar's panels for a note, and whether they are shown.
+    @ViewBuilder let panels: (_ note: MarkdownSession, _ isShown: Bool) -> Panels
+    /// Whether the sidebar was open in this window: its panels then stay, with their folded headings and their place.
+    @State private var wasShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .inspector(isPresented: Binding(get: { showsInspector && note() != nil }, set: { isPresented in
+                showsInspector = GraphiteRootView.inspectorRequest(afterPresentation: isPresented, showsNote: note() != nil, current: showsInspector)
+            })) {
+                Group {
+                    if let note = note(), showsInspector || wasShown {
+                        panels(note, showsInspector)
+                    }
+                }
+                .inspectorColumnWidth(min: 240, ideal: 280)
+            }
+            .onChange(of: showsInspector, initial: true) { if showsInspector { wasShown = true } }
+    }
+}
+
 /// Obsidian's right sidebar: outline, backlinks, outgoing links, tags.
 struct NoteLinksInspector: View {
     let session: MarkdownSession
     @Bindable var workspace: WorkspaceModel
+    /// False while the sidebar is closed. SwiftUI keeps a closed sidebar's views, which then keep what they show and read
+    /// nothing: otherwise every letter typed read the whole note again for a panel nobody sees.
+    var isShown = true
     @State private var outgoing: [OutgoingLink] = []
     @State private var linkedMentions: [MentionGroup] = []
     /// How many notes link here, those past the limit of `linkedMentions` included.
@@ -160,11 +190,13 @@ struct NoteLinksInspector: View {
         .onAppear { selectAvailablePanel() }
         // Settings can turn off the shown panel's plugin while the sidebar stays open.
         .onChange(of: availablePanels) { selectAvailablePanel() }
-        .task(id: NoteTextSource(path: session.path, text: session.exactText)) { await readNoteParts() }
+        .task(id: isShown ? NoteTextSource(path: session.path, text: session.exactText) : nil) { if isShown { await readNoteParts() } }
+        // Opened again: what changed in the note meanwhile shows at once, without the wait for a pause in typing.
+        .onChange(of: isShown) { notePartsReadPath = nil }
         // Mentions are in other notes: they change when the index takes in new contents of
         // another note, or this note's name or aliases change, not as this note is typed.
-        .task(id: "\(selectedPanel)-\(workspace.indexChangeLog.newestVersionAffectingBacklinks(of: session.path))-\(session.path.rawValue)") {
-            guard selectedPanel == .backlinks else { return }
+        .task(id: isShown ? "\(selectedPanel)-\(workspace.indexChangeLog.newestVersionAffectingBacklinks(of: session.path))-\(session.path.rawValue)" : nil) {
+            guard isShown, selectedPanel == .backlinks else { return }
             await loadLinkedMentions()
             if showsUnlinkedMentions { await loadUnlinkedMentions() }
         }
@@ -283,8 +315,8 @@ struct NoteLinksInspector: View {
             Link(link.target, destination: location)
                 .contextMenu { Button("Copy Link", systemImage: "doc.on.doc") { Pasteboard.copy(location.absoluteString) } }
         } else {
-            Button(link.target) { jump { Task { await workspace.follow(link.target, from: session.path, isWiki: link.isWiki) } } }
-                .contextMenu { workspace.noteLinkMenuItems(target: link.target, isWiki: link.isWiki, source: session.path) }
+            Button(link.target) { jump { Task { await workspace.follow(link.followedTarget, from: session.path, isWiki: link.isWiki) } } }
+                .contextMenu { workspace.noteLinkMenuItems(target: link.followedTarget, isWiki: link.isWiki, source: session.path) }
         }
     }
 

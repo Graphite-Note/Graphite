@@ -6,8 +6,8 @@
  *              SwiftUIMath.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 19/12/2026
+ * Version: 0.16
+ * Date: 22/12/2026
  */
 
 import XCTest
@@ -98,6 +98,7 @@ final class AppProjectTextualPatchTests: XCTestCase {
         XCTAssertEqual(try inlineMathFormulas(in: "$x$"), ["x"])
         XCTAssertEqual(try inlineMathFormulas(in: "$x_1$, $x_2$"), ["x_1", "x_2"])
         XCTAssertEqual(try inlineMathFormulas(in: "It costs $5 and $10"), [])
+        XCTAssertEqual(try inlineMathFormulas(in: #"$a\\$ and $b$"#), [#"a\\"#, "b"], "A formula may end in a line break: its last backslash is no escape.")
         XCTAssertEqual(try inlineMathFormulas(in: "$x$2"), [])
         XCTAssertEqual(try inlineMathFormulas(in: "$ x$ and $x $"), [])
         XCTAssertEqual(try inlineMathFormulas(in: "a \\$ sign: $\\$5$"), ["\\$5"])
@@ -133,7 +134,8 @@ final class AppProjectTextualPatchTests: XCTestCase {
         let formula = #"\color{#7852ee} A^{T}A:\mathbb{R}^{n}\to\mathbb{R}^{n},\qquad (A^{T}A)^{T}=A^{T}A, \qquad \operatorname{rank}(A^{T}A)=r."#
         for markdown in ["$$ " + formula + " $$", "$$\n" + formula + "\n$$"] {
             let prepared = ObsidianInlineMarkup.preparedForReading(markdown, colorsEnabled: false, paletteHexByName: [:])
-            let parsed = try AttributedStringMarkdownParser(baseURL: nil, syntaxExtensions: [.math]).attributedString(for: prepared)
+            let parsed = try AttributedStringMarkdownParser(baseURL: nil, syntaxExtensions: [.math(drawnAs: ReadingMathPreparation.drawnLatex)])
+                .attributedString(for: prepared)
             let attachment = try XCTUnwrap(parsed.attachments().first?.base as? MathAttachment)
             XCTAssertEqual(attachment.displayStyle, .block)
             XCTAssertFalse(String(parsed.characters).contains("$$"), "The formula must not fall back to source text.")
@@ -165,7 +167,7 @@ final class AppProjectTextualPatchTests: XCTestCase {
         XCTAssertEqual(LaTeXCompatibility.normalized(#"\color{#7852ee}a+{\color{#ff0000}b}+c"#), #"\textcolor{#7852ee}{a+{\textcolor{#ff0000}{b}}+c}"#)
         XCTAssertEqual(LaTeXCompatibility.normalized(#"\color{#7852ee}\{a\}+b"#), #"\textcolor{#7852ee}{\{a\}+b}"#)
         XCTAssertEqual(LaTeXCompatibility.normalized(#"\textcolor{#7852ee}{a}+b"#), #"\textcolor{#7852ee}{a}+b"#)
-        XCTAssertEqual(LaTeXCompatibility.normalized(#"\operatorname{rank}(A)"#), #"\mathrm{rank}(A)"#)
+        XCTAssertEqual(LaTeXCompatibility.normalized(#"\operatorname{rank}(A)"#), #"\operatorname{rank}(A)"#)
         XCTAssertEqual(LaTeXCompatibility.normalized(#"\operatorname*{argmax}_x f(x)"#), #"\operatorname*{argmax}_x f(x)"#)
     }
 
@@ -1082,6 +1084,8 @@ final class AppProjectTextualPatchTests: XCTestCase {
         XCTAssertEqual(pieces("a := b"), ["a :=\\;", " b"], "never between two relations")
         XCTAssertEqual(pieces("\\{a + b\\}"), ["\\{a +\\>", " b\\}"], "escaped braces are brackets")
         XCTAssertEqual(pieces("x^+ y"), nil, "a script's operator is not at the outer level")
+        XCTAssertEqual(pieces("2\\pi*r"), ["2\\pi*\\>", "r"], "a star after a command is an operator")
+        XCTAssertEqual(pieces("\\operatorname*{arg} x*y"), ["\\operatorname*{arg} x*\\>", "y"], "unless it belongs to the command")
         for whole in ["k_n", "x^{a+b}", "\\frac{a+b}{c}", "\\sqrt[n+1]{a+b}", "\\left( a + b \\right)", "\\text{a + b}",
                       "\\begin{matrix} a + b \\end{matrix}", "a + b \\over c", "\\displaystyle a + b", "a + b}", "a + \\\\ b",
                       "a +", "\\operatorname*{arg} x"] {

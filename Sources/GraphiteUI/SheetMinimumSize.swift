@@ -7,8 +7,8 @@
  *              least height is never more than its screen shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 import SwiftUI
@@ -23,16 +23,6 @@ extension View {
     func sheetMinimumSize(width: CGFloat, height: CGFloat) -> some View {
         #if os(macOS)
         frame(minWidth: width, minHeight: MacSheetHeight.fitting(height))
-        #else
-        self
-        #endif
-    }
-
-    /// The least and the first size of a sheet on the Mac, which opens a sheet at its ideal size. An iOS sheet takes
-    /// the room it is given: a minimum of 420 to 480 points of height was taller than a phone held sideways (HUNT-272).
-    func sheetSize(minimumWidth: CGFloat, idealWidth: CGFloat, minimumHeight: CGFloat, idealHeight: CGFloat) -> some View {
-        #if os(macOS)
-        frame(minWidth: minimumWidth, idealWidth: idealWidth, minHeight: MacSheetHeight.fitting(minimumHeight), idealHeight: idealHeight)
         #else
         self
         #endif

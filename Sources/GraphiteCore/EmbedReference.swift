@@ -5,8 +5,8 @@
  * Description: An embed written in note source: its target, its display size and the text in its brackets.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -28,6 +28,27 @@ public struct EmbedReference: Equatable, Sendable {
         self.displaySize = displaySize
         self.range = range
         self.label = label
+    }
+
+    /// The words of `label`, without the size that may follow them (`![Lecture 3|560](https://youtu.be/…)`), as a web
+    /// video's card shows them; nil when it holds none.
+    public var title: String? {
+        guard let label else { return nil }
+        let words = EmbedDisplaySize.parse(label: label) == nil ? label : label.split(separator: "|").dropLast().joined(separator: "|")
+        let title = words.trimmingCharacters(in: .whitespaces)
+        return title.isEmpty ? nil : title
+    }
+
+    /// The part of the file after the `#` of the target: a note's heading, a block's `^id` or the view of a base. A
+    /// Markdown embed writes it percent-encoded (`![](Courses.base#This%20term)`) and is decoded here, as a link is.
+    /// The place in a PDF is read from `writtenSubpath` instead, whose values are decoded one by one.
+    public var subpath: String? {
+        writtenSubpath.map { subpath in isWiki ? subpath : (subpath.removingPercentEncoding ?? subpath) }
+    }
+
+    /// `subpath` as the note writes it.
+    public var writtenSubpath: String? {
+        target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init)
     }
 
     /// The width given for the image, in points, before fitting any height.
