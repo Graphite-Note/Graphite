@@ -1,40 +1,42 @@
 /**
- * File: NotionAPITransport.swift
- * ------------------------------
+ * File: NoteAppAPITransport.swift
+ * -------------------------------
  * Layer: UI
- * Description: How an import through Notion's API reaches Notion: its requests sent with URLSession, the integration's
- *              token added to the requests to Notion's API alone, and the clock the Importer keeps Notion's rate by.
+ * Description: How an import through Notion's or Airtable's API reaches it: its requests sent with URLSession, the token
+ *              added to the requests to that API alone, and the clock the Importer keeps the API's rate by.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
+import NoteAppImport
 import NotionImport
 
-/// Sends the Importer's requests with an ephemeral `URLSession`, which keeps no cookie or cache on disk. The token is
-/// added only to a request the Importer marks for Notion's API whose address is Notion's API, and taken off again when
-/// an answer sends the request to another server, so a file's address never sees it.
-struct NotionURLSessionTransport: NotionTransport {
-    /// The server of Notion's API, the only one the token is sent to.
-    static let apiHost = "api.notion.com"
-
+/// Sends requests with an ephemeral `URLSession`, which keeps no cookie or cache on disk. The token is added only to a
+/// request the Importer marks for the API whose address is the API's, and taken off again when an answer sends the
+/// request to another server, so a file's address never sees it.
+struct TokenRequestSender: Sendable {
+    /// The server of the API, the only one the token is sent to.
+    let apiHost: String
     private let token: String
     private let session: URLSession
 
-    init(token: String) {
+    init(apiHost: String, token: String) {
+        self.apiHost = apiHost
         self.token = token
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 60
         session = URLSession(configuration: configuration)
     }
 
+    /// Sends `request`, which carries the token when it is marked for the API. The Importer has one kind of answer for every API.
     func send(_ request: NotionRequest) async throws -> NotionResponse {
-        guard let urlRequest = Self.urlRequest(for: request, token: token) else { throw URLError(.badURL) }
+        guard let urlRequest = urlRequest(for: request) else { throw URLError(.badURL) }
         let data: Data, response: URLResponse
         do {
-            (data, response) = try await session.data(for: urlRequest, delegate: NotionRedirectGuard())
+            (data, response) = try await session.data(for: urlRequest, delegate: TokenRedirectGuard(apiHost: apiHost))
         } catch {
             throw Self.failure(of: error)
         }
@@ -51,12 +53,12 @@ struct NotionURLSessionTransport: NotionTransport {
     /// end cancelled is no lost connection, and one the system ended by itself is not the person's Cancel.
     static func failure(of error: any Error) -> any Error {
         if Task.isCancelled { return CancellationError() }
-        return NotionConnectionFailure(description: error.reasonInsideASentence)
+        return ImportConnectionFailure(description: error.reasonInsideASentence)
     }
 
     /// The `URLRequest` of `request`: https only, the Importer's headers but any authorization of its own, and the
-    /// token for Notion's API. Nil for an address that is not https.
-    static func urlRequest(for request: NotionRequest, token: String) -> URLRequest? {
+    /// token for the API. Nil for an address that is not https.
+    func urlRequest(for request: NotionRequest) -> URLRequest? {
         guard let url = URL(string: request.url), url.scheme?.lowercased() == "https" else { return nil }
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = request.method
@@ -72,19 +74,52 @@ struct NotionURLSessionTransport: NotionTransport {
 }
 
 /// Why a request got no answer, in the system's words for a person.
-struct NotionConnectionFailure: Error, Equatable, CustomStringConvertible {
+struct ImportConnectionFailure: Error, Equatable, CustomStringConvertible {
     let description: String
 }
 
-/// Takes the token off a request that an answer redirects to a server other than Notion's API.
-final class NotionRedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest) async -> URLRequest? {
-        Self.redirected(request)
+/// Sends the requests of an import through Notion's API.
+struct NotionURLSessionTransport: NotionTransport {
+    let sender: TokenRequestSender
+
+    init(token: String) {
+        sender = TokenRequestSender(apiHost: "api.notion.com", token: token)
     }
 
-    static func redirected(_ request: URLRequest) -> URLRequest {
-        guard request.url?.host?.lowercased() != NotionURLSessionTransport.apiHost else { return request }
+    func send(_ request: NotionRequest) async throws -> NotionResponse { try await sender.send(request) }
+}
+
+/// Sends the requests of an import through Airtable's API, each of which only reads.
+struct AirtableURLSessionTransport: AirtableTransport {
+    let sender: TokenRequestSender
+
+    init(token: String) {
+        sender = TokenRequestSender(apiHost: "api.airtable.com", token: token)
+    }
+
+    func send(_ request: AirtableRequest) async throws -> AirtableResponse { try await sender.send(Self.readingRequest(request)) }
+
+    /// `request` in the form the sender takes, marked for the API as the Importer marked it.
+    static func readingRequest(_ request: AirtableRequest) -> NotionRequest {
+        NotionRequest(method: "GET", url: request.url, headers: request.headers, isNotionAPI: request.isAirtableAPI)
+    }
+}
+
+/// Takes the token off a request that an answer redirects to a server other than the API's.
+final class TokenRedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
+    private let apiHost: String
+
+    init(apiHost: String) {
+        self.apiHost = apiHost
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        redirected(request)
+    }
+
+    func redirected(_ request: URLRequest) -> URLRequest {
+        guard request.url?.host?.lowercased() != apiHost else { return request }
         var stripped = request
         stripped.setValue(nil, forHTTPHeaderField: "Authorization")
         return stripped
@@ -93,7 +128,7 @@ final class NotionRedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
 
 /// The Importer's clock: the monotonic `clock` it is given, counted from the moment the import starts, and waits that
 /// end early when the import is cancelled.
-struct NotionContinuousClock: NotionClock {
+struct ImportContinuousClock: NotionClock {
     private let clock: ContinuousClock
     private let start: ContinuousClock.Instant
 

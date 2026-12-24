@@ -1,92 +1,100 @@
 /**
- * File: NotionImportSheet.swift
+ * File: NoteAppImportSheet.swift
  * -----------------------------
  * Layer: UI
- * Description: Import from Notion's sheets: an export file or Notion's API to import from, the offer of the
- *              same importer as a plugin, the progress card while it is imported, and the summary when it ends.
+ * Description: Import from Another App's sheets: the app and its export, or Notion's API, to import from, the offer of
+ *              the Notion importer as a plugin, the progress card while it is imported, and the summary when it ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 24/12/2026
  */
 
 import SwiftUI
 import UniformTypeIdentifiers
 import GraphiteCore
 
-/// Where Import from Notion reads the workspace from.
-enum NotionImportSource: String, CaseIterable, Identifiable {
-    case export = "Export File"
-    case api = "Notion's API"
-    var id: Self { self }
+/// The ways the sheet starts an import, each in the workspace (`WorkspaceModel.noteAppImportStarts`).
+struct NoteAppImportStarts {
+    let export: @MainActor (_ sources: [URL], _ app: ImportableNoteApp, _ directory: VaultPath) -> Void
+    let notionAPI: @MainActor (_ token: String, _ directory: VaultPath, _ earlierImport: VaultPath?) -> Void
+    let airtable: @MainActor (_ token: String, _ directory: VaultPath) -> Void
 }
 
-/// The sheet Import from Notion opens. From an export file: how to get the HTML export from Notion, the folder it goes
-/// into, and Choose Export, whose file chooser takes Notion's zip, the `Part-N` zips of a large export, or the folder a
-/// zip unzips to. From Notion's API: the integration's token and a new folder or an earlier import to update
-/// (`NotionAPIImportForm`).
-/// Below the export's chooser, the offer of the Notion Importer plugin (`NotionImporterPluginOffer`).
-struct NotionImportSheet: View {
-    let choice: NotionImportChoice
+/// The sheet Import from Another App opens: the app to import from, how to get its export, the folder it goes into, and
+/// Choose Export, whose file chooser takes the files, the zips or the folder the app gives. From Notion's API: the
+/// integration's token and a new folder or an earlier import to update (`NotionAPIImportForm`). For Notion, below them,
+/// the offer of the Notion Importer plugin (`NotionImporterPluginOffer`).
+struct NoteAppImportSheet: View {
+    let choice: NoteAppImportChoice
     /// The offer of the Notion Importer plugin, made once for the sheet; nil without a vault.
     let makePluginOffer: @MainActor () -> NotionImporterPluginOffer?
-    let start: @MainActor ([URL], VaultPath) -> Void
-    let startAPI: @MainActor (String, VaultPath, VaultPath?) -> Void
+    let starts: NoteAppImportStarts
     let earlierImports: [VaultPath]
     @Environment(\.dismiss) private var dismiss
     @State private var showsChooser = false
     @State private var pluginOffer: NotionImporterPluginOffer?
-    @State private var source = NotionImportSource.export
+    @State private var app = ImportableNoteApp.notion
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("From", selection: $source) {
-                        ForEach(NotionImportSource.allCases) { source in Text(source.rawValue).tag(source) }
+                    Picker("From", selection: $app) {
+                        ForEach(ImportableNoteApp.allCases) { app in Text(app.choiceTitle).tag(app) }
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("notion-import-source")
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("note-app-import-source")
                 }
-                if source == .api {
-                    NotionAPIImportForm(directory: choice.directory, earlierImports: earlierImports) { token, directory, earlierImport in
-                        dismiss()
-                        startAPI(token, directory, earlierImport)
-                    }
-                } else {
-                    exportSections
-                }
-                if let pluginOffer { NotionImporterPluginOfferSection(offer: pluginOffer) }
+                sourceSections
+                if let pluginOffer, app == .notion || app == .notionAPI { NotionImporterPluginOfferSection(offer: pluginOffer) }
             }
             .onAppear { if pluginOffer == nil { pluginOffer = makePluginOffer() } }
             .formStyle(.grouped)
-            .navigationTitle("Import from Notion")
+            .navigationTitle("Import from Another App")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
-            .fileImporter(isPresented: $showsChooser, allowedContentTypes: [.zip, .folder], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $showsChooser, allowedContentTypes: app == .notion ? [.zip, .folder] : [.item, .folder], allowsMultipleSelection: true) { result in
                 // A cancelled chooser leaves the sheet as it was.
                 guard case .success(let sources) = result, !sources.isEmpty else { return }
                 dismiss()
-                start(sources, choice.directory)
+                starts.export(sources, app, choice.directory)
             }
         }
         .sheetMinimumSize(width: 460, height: 420)
     }
 
+    /// How to import from the app chosen: through its API, or from the export it gives.
+    @ViewBuilder private var sourceSections: some View {
+        if app == .notionAPI {
+            NotionAPIImportForm(directory: choice.directory, earlierImports: earlierImports) { token, directory, earlierImport in
+                dismiss()
+                starts.notionAPI(token, directory, earlierImport)
+            }
+        } else if app == .airtable {
+            AirtableImportForm(directory: choice.directory) { token, directory in
+                dismiss()
+                starts.airtable(token, directory)
+            }
+        } else {
+            exportSections
+        }
+    }
+
     @ViewBuilder private var exportSections: some View {
         Section {
-            Text(NotionImportWording.exportSteps)
+            Text(app.exportSteps)
         } header: {
-            Text("In Notion")
+            Text(app.stepsHeading)
         }
         Section {
-            LabeledContent("Into", value: NotionImportWording.destinationDescription(of: choice.directory))
+            LabeledContent("Into", value: NoteAppImportWording.destinationDescription(of: choice.directory, app: app))
         } footer: {
-            Text(NotionImportWording.whatIsImported).explanatoryFooterText()
+            Text(NoteAppImportWording.whatIsImported(from: app)).explanatoryFooterText()
         }
         Section {
             Button("Choose Export…", systemImage: "doc.zipper") { showsChooser = true }
@@ -97,22 +105,22 @@ struct NotionImportSheet: View {
 
 /// The import's progress while the vault stays usable: a small card at the top of the document area with the pages
 /// written, a bar, Pause or Resume, and Cancel.
-struct NotionImportProgressCard: View {
-    let progress: NotionImportProgress
+struct NoteAppImportProgressCard: View {
+    let progress: NoteAppImportProgress
     let isPaused: Bool
     let isCancelling: Bool
-    let session: NotionImportSession
+    let session: NoteAppImportSession
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(NotionImportWording.progressTitle(isPaused: isPaused, isCancelling: isCancelling)).font(.callout.weight(.semibold))
+                Text(NoteAppImportWording.progressTitle(of: progress.app, isPaused: isPaused, isCancelling: isCancelling)).font(.callout.weight(.semibold))
                 if let fractionCompleted = progress.fractionCompleted {
                     ProgressView(value: fractionCompleted)
                 } else {
                     ProgressView().progressViewStyle(.linear)
                 }
-                Text(NotionImportWording.progressDetail(progress))
+                Text(NoteAppImportWording.progressDetail(progress))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Button(isPaused ? "Resume" : "Pause") {
@@ -133,8 +141,8 @@ struct NotionImportProgressCard: View {
 }
 
 /// The summary shown when an import ends: what it wrote, how much its report lists, and the report note to open.
-struct NotionImportSummarySheet: View {
-    let summary: NotionImportSummary
+struct NoteAppImportSummarySheet: View {
+    let summary: NoteAppImportSummary
     let openReport: @MainActor (VaultPath) -> Void
     let done: @MainActor () -> Void
 
@@ -142,8 +150,8 @@ struct NotionImportSummarySheet: View {
         NavigationStack {
             List {
                 Section {
-                    Text(NotionImportWording.headline(of: summary))
-                    ForEach(NotionImportWording.details(of: summary), id: \.self) { detail in
+                    Text(NoteAppImportWording.headline(of: summary))
+                    ForEach(NoteAppImportWording.details(of: summary), id: \.self) { detail in
                         Text(detail).foregroundStyle(.secondary)
                     }
                 }
@@ -153,7 +161,7 @@ struct NotionImportSummarySheet: View {
                     }
                 }
             }
-            .navigationTitle(NotionImportWording.title(of: summary))
+            .navigationTitle(NoteAppImportWording.title(of: summary))
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -165,16 +173,25 @@ struct NotionImportSummarySheet: View {
     }
 }
 
-/// Shows Import from Notion over the document area: its sheet while the export is chosen, its progress card at the top
-/// while it runs, and its summary when it ends.
-struct NotionImportPresentation: ViewModifier {
-    /// The sheet's folder while the sheet is on screen (`WorkspaceModel.notionImportChoice`).
-    @Binding var choice: NotionImportChoice?
-    let session: NotionImportSession?
+/// The progress card of an import from another app, while it runs (`WindowActivityCards`).
+struct NoteAppImportCard: View {
+    let session: NoteAppImportSession?
+
+    var body: some View {
+        if let session, case .importing(let progress, let isPaused, let isCancelling) = session.state {
+            NoteAppImportProgressCard(progress: progress, isPaused: isPaused, isCancelling: isCancelling, session: session)
+        }
+    }
+}
+
+/// Shows Import from Another App: its sheet while the export is chosen, and its summary when the import ends.
+struct NoteAppImportPresentation: ViewModifier {
+    /// The sheet's folder while the sheet is on screen (`WorkspaceModel.noteAppImportChoice`).
+    @Binding var choice: NoteAppImportChoice?
+    let session: NoteAppImportSession?
+    let accentColor: Color
     let makePluginOffer: @MainActor () -> NotionImporterPluginOffer?
-    let start: @MainActor ([URL], VaultPath) -> Void
-    /// Starts an import through Notion's API with the token, into the folder, or over the earlier import.
-    let startAPI: @MainActor (String, VaultPath, VaultPath?) -> Void
+    let starts: NoteAppImportStarts
     /// The earlier imports through the API in a folder, which the sheet offers to update.
     let earlierImports: @MainActor (VaultPath) -> [VaultPath]
     let openReport: @MainActor (VaultPath) -> Void
@@ -183,28 +200,24 @@ struct NotionImportPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // At the top, below the tab bar, as the notebook import's card: the Pencil palette takes the bottom.
-            .overlay(alignment: .top) {
-                if let session, case .importing(let progress, let isPaused, let isCancelling) = session.state {
-                    NotionImportProgressCard(progress: progress, isPaused: isPaused, isCancelling: isCancelling, session: session)
-                }
-            }
             .sheet(item: $choice) { choice in
-                NotionImportSheet(choice: choice, makePluginOffer: makePluginOffer, start: start, startAPI: startAPI,
+                NoteAppImportSheet(choice: choice, makePluginOffer: makePluginOffer, starts: starts,
                                   earlierImports: earlierImports(choice.directory))
+                    .tint(accentColor)
             }
             .sheet(isPresented: Binding(get: { finishedSummary != nil }, set: { isPresented in if !isPresented { close() } })) {
                 if let finishedSummary {
-                    NotionImportSummarySheet(summary: finishedSummary, openReport: { path in
+                    NoteAppImportSummarySheet(summary: finishedSummary, openReport: { path in
                         close()
                         openReport(path)
                     }, done: close)
+                    .tint(accentColor)
                     .closesSheetWithCommandW()
                 }
             }
     }
 
-    private var finishedSummary: NotionImportSummary? {
+    private var finishedSummary: NoteAppImportSummary? {
         if case .finished(let summary)? = session?.state { summary } else { nil }
     }
 }

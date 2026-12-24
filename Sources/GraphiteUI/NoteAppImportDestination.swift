@@ -1,5 +1,5 @@
 /**
- * File: NotionImportDestination.swift
+ * File: NoteAppImportDestination.swift
  * -----------------------------------
  * Layer: UI
  * Description: The open vault as the Importer's destination: every folder and file written through the vault's
@@ -7,8 +7,8 @@
  *              an earlier import, a file is replaced only while it is what the import read.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -19,12 +19,12 @@ import Synchronization
 /// The open vault as the Importer's `ImportDestination`. A folder is made with the store, a note or base is saved as a
 /// new file, and an attachment is written piece by piece into a staged file outside the vault that moves into place as
 /// one coordinated write when it ends, so a sync provider never sees half of it. Nothing already in the vault is
-/// replaced. Before each write the import waits while it is paused (`NotionImportPause`), and each file written is
+/// replaced. Before each write the import waits while it is paused (`NoteAppImportPause`), and each file written is
 /// handed to `filesWritten`, which refreshes the index in batches.
-struct NotionImportDestination: ImportDestination {
+struct NoteAppImportDestination: ImportDestination {
     let store: VaultStore
-    let pause: NotionImportPause
-    let filesWritten: NotionImportWrittenFiles
+    let pause: NoteAppImportPause
+    let filesWritten: NoteAppImportWrittenFiles
 
     func createFolder(at path: ImporterCore.VaultPath) async throws {
         await pause.waitWhilePaused()
@@ -47,7 +47,7 @@ struct NotionImportDestination: ImportDestination {
         let vaultPath = try Self.vaultPath(of: path)
         let location = try vaultPath.url(in: store.root)
         if FileManager.default.fileExists(atPath: location.path) { throw ImportDestinationError.fileAlreadyExists(path) }
-        return try NotionImportStagedFile(destination: location, writer: store.writer, pause: pause) { [filesWritten] in
+        return try NoteAppImportStagedFile(destination: location, writer: store.writer, pause: pause) { [filesWritten] in
             await filesWritten.add(vaultPath)
         }
     }
@@ -76,7 +76,7 @@ struct NotionImportDestination: ImportDestination {
     /// Notion did not give, whose query lets anyone who reads the note ask for that file while it is valid. Any other
     /// file is as the Importer wrote it.
     private static func withoutSignatures(_ contents: Data, of path: ImporterCore.VaultPath) -> Data {
-        guard path.name.hasPrefix(NotionImportRun.reportName), let text = String(data: contents, encoding: .utf8) else { return contents }
+        guard path.name.hasPrefix(NoteAppImportRun.notionReportName), let text = String(data: contents, encoding: .utf8) else { return contents }
         return Data(text.replacingOccurrences(of: "(the file at https?[^\\s?]+)\\?\\S*", with: "$1", options: .regularExpression).utf8)
     }
 
@@ -88,7 +88,7 @@ struct NotionImportDestination: ImportDestination {
 
 /// The folder of an earlier import, updated by a later import of the same workspace through Notion's API: a file is
 /// replaced only while it still holds the bytes the import read, by the store's save checked against the revision read.
-extension NotionImportDestination: UpdatingImportDestination {
+extension NoteAppImportDestination: UpdatingImportDestination {
     func readFile(at path: ImporterCore.VaultPath) async throws -> [UInt8]? {
         let vaultPath = try Self.vaultPath(of: path)
         guard try await store.fileExists(vaultPath) else { return nil }
@@ -128,16 +128,16 @@ extension NotionImportDestination: UpdatingImportDestination {
 /// An attachment being written: its pieces go to a file in a private folder on the vault's volume, which moves into the
 /// vault through the coordinated writer when it is closed, never over a file already there. A file left unclosed (the
 /// import failed or stopped) is removed with its folder.
-actor NotionImportStagedFile: ImportFileWriting {
+actor NoteAppImportStagedFile: ImportFileWriting {
     private let destination: URL
     private let writer: AtomicFileWriter
-    private let pause: NotionImportPause
+    private let pause: NoteAppImportPause
     private let whenWritten: @Sendable () async -> Void
     private let stagingFolder: URL
     private let stagedFile: URL
     private let handle: FileHandle
 
-    init(destination: URL, writer: AtomicFileWriter, pause: NotionImportPause, whenWritten: @escaping @Sendable () async -> Void) throws {
+    init(destination: URL, writer: AtomicFileWriter, pause: NoteAppImportPause, whenWritten: @escaping @Sendable () async -> Void) throws {
         self.destination = destination
         self.writer = writer
         self.pause = pause
@@ -146,7 +146,7 @@ actor NotionImportStagedFile: ImportFileWriting {
         stagedFile = stagingFolder.appendingPathComponent(UUID().uuidString)
         guard FileManager.default.createFile(atPath: stagedFile.path, contents: nil) else {
             try? FileManager.default.removeItem(at: stagingFolder) // A folder the system made for this file alone.
-            throw NotionImportFileFailure.noTemporaryFile(fileName: destination.lastPathComponent)
+            throw NoteAppImportFileFailure.noTemporaryFile(fileName: destination.lastPathComponent)
         }
         do {
             handle = try FileHandle(forWritingTo: stagedFile)
@@ -172,14 +172,14 @@ actor NotionImportStagedFile: ImportFileWriting {
         do {
             try writer.replace(destination, expecting: .absent) { staging in try FileManager.default.moveItem(at: stagedFile, to: staging) }
         } catch GraphiteError.conflict {
-            throw NotionImportFileFailure.appearedWhileImported(fileName: destination.lastPathComponent)
+            throw NoteAppImportFileFailure.appearedWhileImported(fileName: destination.lastPathComponent)
         }
         await whenWritten()
     }
 }
 
 /// Why an import could not write one of its files or folders.
-enum NotionImportFileFailure: LocalizedError, Equatable {
+enum NoteAppImportFileFailure: LocalizedError, Equatable {
     /// No temporary file could be made to write an attachment into.
     case noTemporaryFile(fileName: String)
     /// Another file was put at an attachment's place while it was written, and that file is kept.
@@ -197,7 +197,7 @@ enum NotionImportFileFailure: LocalizedError, Equatable {
 }
 
 /// Holds an import while it is paused: each write waits here until the import is resumed or stopped.
-final class NotionImportPause: Sendable {
+final class NoteAppImportPause: Sendable {
     private struct State {
         var isPaused = false
         var waiting: [CheckedContinuation<Void, Never>] = []
@@ -237,7 +237,7 @@ final class NotionImportPause: Sendable {
 
 /// The files an import has written, handed to the vault in batches so the file list and the index take them in while the
 /// import goes on, without a refresh for every file.
-actor NotionImportWrittenFiles {
+actor NoteAppImportWrittenFiles {
     /// How many written files make a batch.
     static let batchFileCount = 50
     private let deliver: @MainActor @Sendable ([GraphiteCore.VaultPath]) async -> Void

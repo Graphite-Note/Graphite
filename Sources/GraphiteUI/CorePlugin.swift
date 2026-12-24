@@ -6,8 +6,8 @@
  *              defaults and symbols.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -17,7 +17,9 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
     case backlinks, outgoingLinks, outline, properties, tags, wordCount
     case colors, drawings, audioRecorder, bases, slashCommands
     case templates, dailyNotes, calendar, calendarCopy, footnotes, fileRecovery, bookmarks, graph, map, canvas, notebookImport
-    case postgreSQLMirror, pagePreview, slides, pageLook, notionImport, mathSnippets
+    case postgreSQLMirror, pagePreview, slides, pageLook, mathSnippets, recordingTranscripts
+    /// Named for Notion alone in the preferences, which it read first.
+    case noteAppImport = "notionImport"
 
     var id: String { rawValue }
 
@@ -45,12 +47,13 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .map: "Map View"
         case .canvas: "Canvas"
         case .notebookImport: "Goodnotes and Notability Import"
-        case .notionImport: "Notion Import"
+        case .noteAppImport: "Import from Other Apps"
         case .postgreSQLMirror: "PostgreSQL Mirror"
         case .pagePreview: "Page Preview"
         case .slides: "Slides"
         case .pageLook: "Icons, Covers and Columns"
         case .mathSnippets: "Math Snippets"
+        case .recordingTranscripts: "Recording Transcripts"
         }
     }
 
@@ -92,8 +95,8 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
                 + "The notes themselves are never changed."
         case .notebookImport:
             "Turns Goodnotes and Notability notebooks into PDFs with editable handwriting when they are imported. Off, they are copied as they are."
-        case .notionImport:
-            "Imports Notion's HTML export, from Import from Notion in the New menu: pages as notes, databases as bases, and their attachments."
+        case .noteAppImport:
+            "Imports from Notion, Evernote, Bear, Google Keep, Roam, Logseq and other apps, with Import from Another App in the New menu: notes with their files, tags and links."
         case .pagePreview:
             "Shows a note beside a link to it while the pointer or Apple Pencil rests on the link, or when the link is held."
         case .slides:
@@ -103,17 +106,21 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .mathSnippets:
             "Expands short triggers into LaTeX as you type, with the snippets and settings of the LaTeX Suite plugin for Obsidian: "
                 + "@a becomes \\alpha and x/y a fraction, and Tab goes through the places to fill in."
+        case .recordingTranscripts:
+            "Writes what was said in a recording into a note beside it, entirely on this device. Each paragraph starts with a link that plays "
+                + "the recording from there."
         }
     }
 
-    /// Whether the plugin is on until the person turns it off. The PostgreSQL
-    /// Mirror sends the vault's notes to a server, which only the person can choose to do. Math Snippets changes what is typed, so it is chosen too.
+    /// Whether the plugin is on until the person turns it off. The PostgreSQL Mirror sends the vault's notes to a server,
+    /// which only the person can choose to do. Math Snippets changes what is typed, so it is chosen too.
+    /// Recording Transcripts writes notes and needs the system's speech models, some of which are downloaded.
     var isEnabledByDefault: Bool {
         switch self {
-        case .postgreSQLMirror, .calendarCopy, .mathSnippets: false
+        case .postgreSQLMirror, .calendarCopy, .mathSnippets, .recordingTranscripts: false
         case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .drawings, .audioRecorder,
              .bases, .templates, .dailyNotes, .calendar, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport, .pagePreview,
-             .slides, .slashCommands, .pageLook, .notionImport: true
+             .slides, .slashCommands, .pageLook, .noteAppImport: true
         }
     }
 
@@ -141,12 +148,13 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .map: "map"
         case .canvas: "rectangle.3.group"
         case .notebookImport: "square.and.arrow.down.on.square"
-        case .notionImport: "tray.and.arrow.down"
+        case .noteAppImport: "tray.and.arrow.down"
         case .postgreSQLMirror: "cylinder.split.1x2"
         case .pagePreview: "doc.text.magnifyingglass"
         case .slides: "play.rectangle"
         case .pageLook: "face.smiling"
         case .mathSnippets: "function"
+        case .recordingTranscripts: "text.quote"
         }
     }
 }

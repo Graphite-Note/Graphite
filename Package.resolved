@@ -1,5 +1,5 @@
 {
-  "originHash" : "9b790fac6ea9c5461835e388c91463f4ba92a96f7e95a81da544b3e0028cdbe6",
+  "originHash" : "7977915365526945249e256219217eaafa0681961d43c8311f3716d244446554",
   "pins" : [
     {
       "identity" : "grdb.swift",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Graphite-Note/Importer.git",
       "state" : {
-        "revision" : "ac86b7f259730f6c855f3e50ef27336e94a40340",
-        "version" : "0.5.2"
+        "revision" : "57639791bb93414c185fba369bb5e068a964488f",
+        "version" : "0.9.0"
       }
     },
     {

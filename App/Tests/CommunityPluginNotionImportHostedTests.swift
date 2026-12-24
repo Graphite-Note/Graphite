@@ -6,8 +6,8 @@
  *              and installed from Obsidian's directory to import real exports beside the linked Swift import.
  *
  * Authors: Bahey Shalash
- * Version: 1.1
- * Date: 27/11/2026
+ * Version: 1.2
+ * Date: 23/12/2026
  */
 import XCTest
 import CryptoKit
@@ -149,11 +149,11 @@ extension CommunityPluginHostTests {
 
             let swiftFolder = try VaultPath("Swift import of \(label)")
             try await store.createDirectory(swiftFolder)
-            let run = NotionImportRun(store: store, pause: NotionImportPause(), filesDidChange: { _ in }, importDate: WallClock.currentDate(),
+            let run = NoteAppImportRun(store: store, pause: NoteAppImportPause(), filesDidChange: { _ in }, importDate: WallClock.currentDate(),
                                       calendar: BaseDateFormatting.displayCalendar)
-            let (progress, continuation) = AsyncStream.makeStream(of: NotionImportProgress.self)
+            let (progress, continuation) = AsyncStream.makeStream(of: NoteAppImportProgress.self)
             let swiftStarted = ContinuousClock.now
-            let swiftSummary = await run.run(sources: parts, into: swiftFolder, progress: continuation)
+            let swiftSummary = await run.run(sources: parts, from: .notion, into: swiftFolder, progress: continuation)
             continuation.finish()
             for await _ in progress {}
             let swiftDuration = ContinuousClock.now - swiftStarted

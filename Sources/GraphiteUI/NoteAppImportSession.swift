@@ -1,49 +1,49 @@
 /**
- * File: NotionImportSession.swift
+ * File: NoteAppImportSession.swift
  * -------------------------------
  * Layer: UI
- * Description: One import from Notion into the open vault, its HTML export or its API, from its start to closing its summary,
+ * Description: One import from another app into the open vault, its export or Notion's API, from its start to closing its summary,
  *              with Pause, Resume and Cancel.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import Foundation
 import Observation
 import GraphiteCore
 
-/// One import of Notion's export into the open vault, from the moment the person chooses the export until they close its
-/// summary. It owns the import's work, which runs away from the main actor (`NotionImportRun`), and shows its progress,
+/// One import of another app's export into the open vault, from the moment the person chooses the export until they close its
+/// summary. It owns the import's work, which runs away from the main actor (`NoteAppImportRun`), and shows its progress,
 /// then its summary. The workspace makes one only when an import starts and lets it go when its summary is closed, so
 /// nothing of the Importer exists while it is not used.
 @MainActor @Observable
-final class NotionImportSession {
+final class NoteAppImportSession {
     enum State: Equatable {
-        case importing(NotionImportProgress, isPaused: Bool, isCancelling: Bool)
-        case finished(NotionImportSummary)
+        case importing(NoteAppImportProgress, isPaused: Bool, isCancelling: Bool)
+        case finished(NoteAppImportSummary)
     }
 
-    private(set) var state: State = .importing(NotionImportProgress(), isPaused: false, isCancelling: false)
+    private(set) var state: State = .importing(NoteAppImportProgress(), isPaused: false, isCancelling: false)
 
-    @ObservationIgnored private let pause: NotionImportPause
-    @ObservationIgnored private var importTask: Task<NotionImportSummary, Never>?
+    @ObservationIgnored private let pause: NoteAppImportPause
+    @ObservationIgnored private var importTask: Task<NoteAppImportSummary, Never>?
     @ObservationIgnored private var progressTask: Task<Void, Never>?
 
     var isImporting: Bool {
         if case .importing = state { true } else { false }
     }
 
-    /// Starts importing `sources` (Notion's zips, or the folder one unzips to, chosen by the person) into `directory`.
-    convenience init(sources: [URL], directory: VaultPath, run: NotionImportRun) {
-        self.init(pause: run.pause) { progress in await run.run(sources: sources, into: directory, progress: progress) }
+    /// Starts importing `sources`, the files the person chose as `app`'s export, into `directory`.
+    convenience init(sources: [URL], app: ImportableNoteApp, directory: VaultPath, run: NoteAppImportRun) {
+        self.init(pause: run.pause) { progress in await run.run(sources: sources, from: app, into: directory, progress: progress) }
     }
 
     /// Starts `work`, an import that reports its progress to the continuation it is given, away from the main actor.
-    init(pause: NotionImportPause, work: @escaping @Sendable (AsyncStream<NotionImportProgress>.Continuation) async -> NotionImportSummary) {
+    init(pause: NoteAppImportPause, work: @escaping @Sendable (AsyncStream<NoteAppImportProgress>.Continuation) async -> NoteAppImportSummary) {
         self.pause = pause
-        let (progressUpdates, continuation) = AsyncStream.makeStream(of: NotionImportProgress.self, bufferingPolicy: .bufferingNewest(1))
+        let (progressUpdates, continuation) = AsyncStream.makeStream(of: NoteAppImportProgress.self, bufferingPolicy: .bufferingNewest(1))
         let importTask = Task.detached(priority: .utility) {
             let summary = await work(continuation)
             continuation.finish()
@@ -86,7 +86,7 @@ final class NotionImportSession {
         progressTask?.cancel()
     }
 
-    private func show(_ progress: NotionImportProgress) {
+    private func show(_ progress: NoteAppImportProgress) {
         guard case .importing(_, let isPaused, let isCancelling) = state else { return }
         state = .importing(progress, isPaused: isPaused, isCancelling: isCancelling)
     }

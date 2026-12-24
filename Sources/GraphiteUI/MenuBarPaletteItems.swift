@@ -9,8 +9,8 @@
  *              Sidebar and Collapse All Folders. An item that cannot act is dimmed; a core plugin that is off has none.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -133,7 +133,7 @@ struct FileMenuOpeningItems: View {
     let showQuickSwitcher: (@MainActor () -> Void)?
     let importFiles: (@MainActor () -> Void)?
     /// Nil while the Notion importer is off.
-    let importFromNotion: (@MainActor () -> Void)?
+    let importFromAnotherApp: (@MainActor () -> Void)?
     let fileActions: FileMenuFileActions?
     let versionsActions: FileVersionsMenuActions
     let tabActions: TabMenuActions
@@ -147,9 +147,9 @@ struct FileMenuOpeningItems: View {
             .keyboardShortcut(shortcut(.quickSwitcher))
         // PDFs, pictures, Goodnotes and Notability notebooks and folders, copied into the vault (`FileManagementPresentation`).
         Button("Import…") { importFiles?() }
-        if offers(.notionImport) {
-            Button("Import from Notion…") { importFromNotion?() }
-                .disabled(importFromNotion == nil)
+        if offers(.noteAppImport) {
+            Button("Import from Another App…") { importFromAnotherApp?() }
+                .disabled(importFromAnotherApp == nil)
         }
         Divider()
         FileMenuFileItems(actions: fileActions, offersBookmarks: offers(.bookmarks), shortcut: shortcut)
@@ -164,7 +164,7 @@ extension FileMenuOpeningItems {
     /// The items, dimmed, while no window with a vault is in front.
     static func withoutAWorkspace(offers: @escaping (CorePlugin) -> Bool,
                                   shortcut: @escaping (GraphiteCommand) -> KeyboardShortcut?) -> FileMenuOpeningItems {
-        FileMenuOpeningItems(showQuickSwitcher: nil, importFiles: nil, importFromNotion: nil, fileActions: nil,
+        FileMenuOpeningItems(showQuickSwitcher: nil, importFiles: nil, importFromAnotherApp: nil, fileActions: nil,
                              versionsActions: FileVersionsMenuActions(), tabActions: TabMenuActions(), offers: offers, shortcut: shortcut)
     }
 }
@@ -174,7 +174,7 @@ extension WorkspaceModel {
     func fileMenuOpeningItems(window: WindowActions?, offers: @escaping (CorePlugin) -> Bool,
                               shortcut: @escaping (GraphiteCommand) -> KeyboardShortcut?) -> FileMenuOpeningItems {
         FileMenuOpeningItems(showQuickSwitcher: window?.showQuickSwitcher, importFiles: { self.isChoosingFilesToImport = true },
-                             importFromNotion: preferences.isEnabled(.notionImport) ? { self.chooseNotionExport(into: nil) } : nil,
+                             importFromAnotherApp: preferences.isEnabled(.noteAppImport) ? { self.chooseNoteAppExport(into: nil) } : nil,
                              fileActions: fileMenuActions, versionsActions: fileVersionsMenuActions(), tabActions: tabMenuActions(window: window),
                              offers: offers, shortcut: shortcut)
     }

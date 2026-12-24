@@ -7,8 +7,8 @@
  *              display, sidebar or Markdown syntax.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -36,8 +36,8 @@ enum CorePluginGroup: CaseIterable, Identifiable {
         case .writing: [.properties, .templates, .slashCommands, .mathSnippets, .colors, .footnotes, .wordCount, .pageLook]
         case .organizing: [.tags, .bookmarks, .dailyNotes, .calendar, .calendarCopy, .bases, .fileRecovery]
         case .linksAndViews: [.backlinks, .outgoingLinks, .outline, .pagePreview, .graph, .map, .canvas, .slides]
-        case .media: [.drawings, .audioRecorder]
-        case .importingAndCopying: [.notebookImport, .notionImport, .postgreSQLMirror]
+        case .media: [.drawings, .audioRecorder, .recordingTranscripts]
+        case .importingAndCopying: [.notebookImport, .noteAppImport, .postgreSQLMirror]
         }
     }
 
@@ -55,7 +55,7 @@ extension CorePlugin {
         case .pageLook: "Emoji, Covers and Columns"
         case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .audioRecorder, .bases, .slashCommands,
              .templates, .dailyNotes, .calendar, .calendarCopy, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport,
-             .postgreSQLMirror, .pagePreview, .slides, .notionImport, .mathSnippets: title
+             .postgreSQLMirror, .pagePreview, .slides, .noteAppImport, .mathSnippets, .recordingTranscripts: title
         }
     }
 
@@ -88,11 +88,12 @@ extension CorePlugin {
         case .canvas: "Opens canvases: boards of cards joined by arrows."
         case .postgreSQLMirror: "Copies notes into a PostgreSQL database for other apps to read. Your notes are not changed."
         case .notebookImport: "Turns Goodnotes and Notability notebooks into PDFs when they are imported."
-        case .notionImport: "Imports a Notion export: pages become notes, databases become bases."
+        case .noteAppImport: "Imports notes from Notion, Evernote, Bear, Google Keep and other apps, with their files."
         case .pagePreview: "Shows a note when you touch and hold a link to it."
         case .slides: "Presents a note as full-screen slides."
         case .pageLook: "Shows a note's emoji, its cover picture, and callouts side by side as columns."
         case .mathSnippets: "Turns short triggers into math as you type, as LaTeX Suite does in Obsidian."
+        case .recordingTranscripts: "Writes what was said in a recording into a note, on this phone. Each time plays it from there."
         }
     }
 }

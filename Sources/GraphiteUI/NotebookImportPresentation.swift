@@ -1,28 +1,45 @@
+/**
+ * File: NotebookImportPresentation.swift
+ * --------------------------------------
+ * Layer: UI
+ * Description: A notebook import's progress card while it runs, and its report when it ends.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 24/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 
-/// Shows a notebook import over the document area: its progress card at the top while it runs, and its report when
-/// it ends.
+/// The progress card of a notebook import, while it runs (`WindowActivityCards`).
+struct NotebookImportCard: View {
+    let session: NotebookImportSession?
+
+    var body: some View {
+        if case .importing(let progress, let isCancelling)? = session?.state {
+            NotebookImportProgressCard(progress: progress, isCancelling: isCancelling) { session?.cancelImport() }
+        }
+    }
+}
+
+/// Shows a notebook import's report when it ends.
 struct NotebookImportPresentation: ViewModifier {
     let session: NotebookImportSession?
+    let accentColor: Color
     let openNotebook: @MainActor (VaultPath) -> Void
     /// Closes the report; the workspace then lets the session go.
     let close: @MainActor () -> Void
 
     func body(content: Content) -> some View {
         content
-            // At the top, below the tab bar: the Pencil palette takes the bottom of an open notebook.
-            .overlay(alignment: .top) {
-                if case .importing(let progress, let isCancelling)? = session?.state {
-                    NotebookImportProgressCard(progress: progress, isCancelling: isCancelling) { session?.cancelImport() }
-                }
-            }
             .sheet(isPresented: Binding(get: { finishedSummary != nil }, set: { isPresented in if !isPresented { close() } })) {
                 if let finishedSummary {
                     NotebookImportReportSheet(summary: finishedSummary, openNotebook: { path in
                         close()
                         openNotebook(path)
                     }, done: close)
+                    .tint(accentColor)
                     .closesSheetWithCommandW()
                 }
             }

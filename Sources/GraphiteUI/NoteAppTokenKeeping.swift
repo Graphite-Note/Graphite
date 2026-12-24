@@ -1,5 +1,5 @@
 /**
- * File: NotionTokenKeeping.swift
+ * File: NoteAppTokenKeeping.swift
  * ------------------------------
  * Layer: UI
  * Description: Which token an import through Notion's API starts with, and when it waits because the keychain did not
@@ -13,7 +13,7 @@ import Foundation
 
 /// Keeps the token typed in the import's form when its button is pressed. A keychain that does not keep it is said in
 /// the form, which stays open for that: starting closes it. The next press with the same token imports all the same.
-struct NotionTokenKeeping: Equatable {
+struct NoteAppTokenKeeping: Equatable {
     /// The token the keychain did not keep at the last press, nil when it kept it.
     private(set) var refusedToken: String?
 

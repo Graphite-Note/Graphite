@@ -6,8 +6,8 @@
  *              run, then every imported file opened by the release pass and every link checked.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 #if os(macOS)
@@ -20,7 +20,7 @@ import GraphiteTestSupport
 /// Docs/Notion-import-todo.md, section 8. Real exports found online have no license that allows committing them, so
 /// they stay in a folder outside the repository, named by `GRAPHITE_NOTION_LOCAL_EXPORTS`, one export per folder. Each
 /// test returns at once when the variable is not set. With it, the export is imported into a new vault as the app imports
-/// it (`NotionImportRun`, Graphite's own store), the release pass opens every imported note in Live Preview, the reading
+/// it (`NoteAppImportRun`, Graphite's own store), the release pass opens every imported note in Live Preview, the reading
 /// view and source mode and every base and attachment in its own view (`ReleaseVaultPass`), and the index lists the links
 /// that resolve to nothing. Findings and unresolved links are printed on `NOTION-LOCAL-` lines and fail the test.
 @MainActor
@@ -39,12 +39,12 @@ final class NotionLocalExportsPassTests: XCTestCase {
         return FileManager.default.fileExists(atPath: folder.path) ? folder : nil
     }
 
-    private func importExport(_ folder: URL, into vault: URL) async -> NotionImportSummary {
-        let run = NotionImportRun(store: VaultStore(root: vault), pause: NotionImportPause(), filesDidChange: { _ in },
+    private func importExport(_ folder: URL, into vault: URL) async -> NoteAppImportSummary {
+        let run = NoteAppImportRun(store: VaultStore(root: vault), pause: NoteAppImportPause(), filesDidChange: { _ in },
                                   importDate: WallClock.currentDate(), calendar: BaseDateFormatting.displayCalendar)
-        let (progress, continuation) = AsyncStream.makeStream(of: NotionImportProgress.self, bufferingPolicy: .bufferingNewest(1))
+        let (progress, continuation) = AsyncStream.makeStream(of: NoteAppImportProgress.self, bufferingPolicy: .bufferingNewest(1))
         let started = ContinuousClock.now
-        let summary = await run.run(sources: [folder], into: .root, progress: continuation)
+        let summary = await run.run(sources: [folder], from: .notion, into: .root, progress: continuation)
         continuation.finish()
         for await _ in progress {}
         print("NOTION-LOCAL-IMPORT export=\(folder.lastPathComponent) notes=\(summary.noteCount) bases=\(summary.baseCount) "
@@ -62,7 +62,7 @@ final class NotionLocalExportsPassTests: XCTestCase {
         XCTAssertGreaterThan(summary.noteCount, 0)
 
         let pass = try await ReleaseVaultPass.open(for: self, vault: source)
-        try await pass.runFiles(inTopLevel: [NotionImportRun.folderName])
+        try await pass.runFiles(inTopLevel: [ImportableNoteApp.notion.name])
         pass.printReport()
         for finding in pass.findings { print("NOTION-LOCAL-FINDING export=\(name) \(finding)") }
         XCTAssertEqual(pass.findings.count, 0, "Each finding is printed on a NOTION-LOCAL-FINDING line.")
@@ -72,9 +72,9 @@ final class NotionLocalExportsPassTests: XCTestCase {
         let unresolvedTargets = Set(graph.nodes.filter { node in node.kind == .unresolved }.map(\.id))
         // A Markdown file the export itself held (a site's own index beside the export) is copied as it is, links included.
         let copiedMarkdown = Set((FileManager.default.subpaths(atPath: folder.path) ?? []).filter { path in path.hasSuffix(".md") }
-            .map { path in NotionImportRun.folderName + "/" + path })
+            .map { path in ImportableNoteApp.notion.name + "/" + path })
         let unresolved = graph.edges.filter { edge in
-            unresolvedTargets.contains(edge.target) && edge.source.hasPrefix(NotionImportRun.folderName + "/") && !copiedMarkdown.contains(edge.source)
+            unresolvedTargets.contains(edge.target) && edge.source.hasPrefix(ImportableNoteApp.notion.name + "/") && !copiedMarkdown.contains(edge.source)
         }
         for edge in unresolved { print("NOTION-LOCAL-UNRESOLVED export=\(name) note=\(edge.source) target=\(edge.target)") }
         print("NOTION-LOCAL-LINKS export=\(name) unresolved=\(unresolved.count)")

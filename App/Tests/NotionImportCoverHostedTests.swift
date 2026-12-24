@@ -6,8 +6,8 @@
  *              reading view in the vault and drawn above the note as its cover, in the app on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 #if os(iOS)
@@ -79,12 +79,12 @@ final class NotionImportCoverHostedTests: XCTestCase {
         workspace.index = index
         workspace.hasCompletedIndexScan = true
 
-        XCTAssertTrue(workspace.importNotionExport([try makeExport()], into: .root))
+        XCTAssertTrue(workspace.importNoteAppExport([try makeExport()], from: .notion, into: .root))
         try await waitUntil("the Notion import has ended", timeoutSeconds: 60) {
-            if case .finished = workspace.notionImport?.state { true } else { false }
+            if case .finished = workspace.noteAppImport?.state { true } else { false }
         }
-        guard case .finished(let summary)? = workspace.notionImport?.state else { return XCTFail("The import did not end.") }
-        workspace.endNotionImport()
+        guard case .finished(let summary)? = workspace.noteAppImport?.state else { return XCTFail("The import did not end.") }
+        workspace.endNoteAppImport()
         XCTAssertNil(summary.failureMessage)
         let note = try String(contentsOf: vault.appendingPathComponent("Notion/Course.md"), encoding: .utf8)
         XCTAssertTrue(note.hasPrefix("---\nbanner: \"[[Hills.png]]\"\n---\n"), note)
@@ -102,7 +102,8 @@ final class NotionImportCoverHostedTests: XCTestCase {
         let expected = ReadingCover(picture: .vaultFile(path: picture, location: try picture.url(in: vault)), verticalFocus: NoteBanner.defaultVerticalFocus)
         XCTAssertEqual(cover, expected)
 
-        // Drawn as the reading view draws it above the note's title: the picture fills the cover's band.
+        // Drawn as the reading view draws it above the note's title: the picture fills the cover's band, which in a view as low
+        // as this one takes its upper half, less the fold button.
         let controller = UIHostingController(rootView: ReadingCoverView(cover: cover, notePath: try VaultPath("Notion/Course.md"))
             .frame(width: 600, height: ReadingCoverView.largestExpandedHeightPoints))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -114,9 +115,9 @@ final class NotionImportCoverHostedTests: XCTestCase {
         var share = 0.0
         try await waitUntil("the cover's picture is drawn", timeoutSeconds: 20) {
             share = Self.redShare(of: controller.view)
-            return share > 0.5
+            return share > 0.45
         }
-        XCTAssertGreaterThan(share, 0.5, "The share of the cover's band drawn in the picture's red.")
+        XCTAssertGreaterThan(share, 0.45, "The share of the cover's band drawn in the picture's red.")
     }
 }
 #endif
