@@ -195,13 +195,15 @@ struct BasesOfOneNoteBenchmark {
         let view = base.definition.views[0]
         let prefilter = BaseRecordPrefilter.extract(from: [base.definition.filters, view.filters].compactMap { filter in filter }, definition: base.definition,
                                                     environment: environment, thisRecord: thisRecord, provider: provider)
-        let (batch, loadedRecords) = try await index.baseRecords(matching: prefilter, contents: contents, reusing: previousRecords)
-        _ = try await index.basePropertyKeys(of: batch, limit: Self.maximumPropertyKeys)
         let engine = BaseQueryEngine(definition: base.definition, environment: environment, thisRecord: thisRecord, provider: provider)
-        let result = engine.run(viewIndex: 0, records: batch.records, sortOverride: nil)
+        let filters = [base.definition.filters, view.filters].compactMap { filter in filter }
+        let (batch, loadedRecords) = try await index.baseRecords(matching: prefilter, contents: contents, reusing: previousRecords,
+                                                                 conditions: BaseFilterConditions(filters: filters, engine: engine))
+        _ = try await index.basePropertyKeys(of: batch, limit: Self.maximumPropertyKeys)
+        let (result, filesLeftOut) = engine.runNamingFilesLeftOut(viewIndex: 0, records: batch.records)
         try provider.throwIfLookupFailed()
         guard result.displayedCount > 0, result.problems.isEmpty else { throw UnexpectedResult(viewName: view.name, problems: "\(result.problems)") }
-        return HeldBase(result: result, loadedRecords: loadedRecords)
+        return HeldBase(result: result, loadedRecords: loadedRecords.lettingGo(of: filesLeftOut))
     }
 
     /// Every base at once, as a note's embeds start.
