@@ -125,6 +125,9 @@ if [ "$mode" != dry-run ]; then
 fi
 if [ "$mode" = publish ]; then
   gh repo view "$tap_repository" > /dev/null 2>&1 || stop "$tap_repository does not exist yet (Docs/Homebrew.md)"
+  if git -C "$repository_root" show "$commit:Homebrew/README.md" | grep -q "first release here is being prepared"; then
+    stop "Homebrew/README.md of this commit still says that the app is not released; remove that note first"
+  fi
 fi
 if [ "$release_exists" = yes ]; then
   [ "$mode" = publish ] || stop "$tag is already released; raise MARKETING_VERSION for a new release"
