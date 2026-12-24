@@ -32,6 +32,14 @@
       }
     }
 
+    /// Graphite patch 59: a host's own items stand after the system's first, Copy.
+    func editMenu(for textRange: UITextRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+      guard let selectionMenu, let selection = model.selectionInText() else { return nil }
+      let hostItems = selectionMenu.items(selection)
+      guard !hostItems.isEmpty else { return nil }
+      return UIMenu(children: suggestedActions.prefix(1) + hostItems + suggestedActions.dropFirst())
+    }
+
     var markedTextRange: UITextRange? {
       nil
     }

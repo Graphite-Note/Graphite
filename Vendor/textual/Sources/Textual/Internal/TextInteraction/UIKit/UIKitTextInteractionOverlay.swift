@@ -23,6 +23,7 @@
       let view = UITextInteractionView(model: model, openURL: context.environment.openURL)
       view.linkHoverAction = context.environment.textLinkHoverAction
       view.linkInteractions = context.environment.textLinkInteractions
+      view.selectionMenu = context.environment.textSelectionMenu
       view.copiedLinkResolver = context.environment.textCopiedLinkResolver
       return view
     }
@@ -34,6 +35,7 @@
       uiView.openURL = context.environment.openURL
       uiView.linkHoverAction = context.environment.textLinkHoverAction
       uiView.linkInteractions = context.environment.textLinkInteractions
+      uiView.selectionMenu = context.environment.textSelectionMenu
       uiView.copiedLinkResolver = context.environment.textCopiedLinkResolver
     }
   }
