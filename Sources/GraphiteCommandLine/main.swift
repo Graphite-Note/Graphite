@@ -6,12 +6,15 @@
  *              its code.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
 
+// What the system logs stays out of the command's own messages: every move, though done, logs that a sandbox extension
+// "failed" with "Operation not permitted", which reads as a refusal. The messages still reach the system's log.
+setenv("CFLOG_FORCE_DISABLE_STDERR", "1", 1)
 CloudDownloads.refuse()
 let result = await CommandLineTool(currentDirectory: URL(filePath: FileManager.default.currentDirectoryPath, directoryHint: .isDirectory),
                                    cache: .standard())

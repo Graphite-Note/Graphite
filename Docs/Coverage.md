@@ -27,10 +27,10 @@ Last updated: 2026-12-24.
 [Agent-CLI-todo.md](Agent-CLI-todo.md) ([#505](https://github.com/Graphite-Note/Graphite/issues/505), [#506](https://github.com/Graphite-Note/Graphite/issues/506), [#507](https://github.com/Graphite-Note/Graphite/issues/507)). How to use it is in [Agent-CLI.md](Agent-CLI.md).
 
 - **Built:** `graphite`, a program of its own beside the app: `check` finds broken links, headings, blocks, properties, bases and canvases, `move` renames with the links, `attach` adds files as the vault's settings say, `pdf` changes pages and keeps ink. A skill and a hook for Claude Code (`AgentSkills/graphite-vault`). The app does nothing new.
-- **Automated tests:** 49 of the command, its hook and its rules, and 4 that run it beside the app with unsaved edits in the same note. The package suite without the classes that record, speak or play: 8,729 tests, all passing but four that pass when repeated alone, three times out of three (three limits of speed, and `testSavesThroughTheVaultWriterAreNotReportedToTheVaultPresenter`). The iOS app builds.
+- **Automated tests:** 49 of the command, its hook and its rules, and 5 that run it beside the app with unsaved edits in the same note or unsaved ink in the same PDF. The package suite without the classes that record, speak or play: 8,729 tests, all passing but four that pass when repeated alone, three times out of three (three limits of speed, and `testSavesThroughTheVaultWriterAreNotReportedToTheVaultPresenter`). The iOS app builds.
 - **Compared with Obsidian 1.15.1** on a generated vault: 69 findings the same, 10 different, each of them listed in the todo file.
 - **Checked by hand:** the hook in a real Claude Code session on a generated vault.
-- **Not checked:** files that really are only in iCloud Drive, a real privacy prompt, Codex, unsaved ink in an open PDF, and a signed download.
+- **Not checked:** files that really are only in iCloud Drive, a real privacy prompt, Codex, and a signed download.
 
 ## A smaller PostgreSQL client of Graphite's own: 2026-12-23
 
