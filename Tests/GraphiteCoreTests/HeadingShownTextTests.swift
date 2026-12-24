@@ -5,8 +5,8 @@
  * Description: A list of headings shows a heading's words, without the Markdown around them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -34,6 +34,19 @@ final class HeadingShownTextTests: XCTestCase {
         for heading in ["1. Introduction", "a == b and c == d", "2 * 3 * 4", "snake_case_name", "P(A|B)", "$5 and $10", "C#", "[1] First", "**", "100 % and 20 %",
                         String(repeating: "*a ", count: 1_000)] {
             XCTAssertEqual(HeadingShownText.text(of: heading), heading)
+        }
+    }
+
+    /// A list that draws formulas gets them apart from the words, those between markers too; code and prices are words.
+    func testAHeadingsFormulasAreApartFromItsWords() {
+        for (heading, parts) in [
+            (#"**Bold** and $\mathbb{N}$"#, [.words("Bold and "), .formula(#"\mathbb{N}"#)]),
+            ("**Speed $v$** of `$x$`", [.words("Speed "), .formula("v"), .words(" of $x$")]),
+            (#"%%Later%% $a$ and \$b\$ %%now%%"#, [.formula("a"), .words(" and $b$")]),
+            ("Costs $5", [.words("Costs $5")]),
+            ("$$", [.words("$$")]),
+        ] as [(String, [HeadingShownText.Part])] {
+            XCTAssertEqual(HeadingShownText.parts(of: heading), parts, heading)
         }
     }
 }

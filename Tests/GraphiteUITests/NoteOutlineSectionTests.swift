@@ -6,11 +6,12 @@
  *              as Obsidian's outline does (#409).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
+import Textual
 @testable import GraphiteUI
 
 final class NoteOutlineSectionTests: XCTestCase {
@@ -49,6 +50,24 @@ final class NoteOutlineSectionTests: XCTestCase {
         let rows = NoteLinksInspector.visibleOutlineHeadings(of: outline, collapsed: [try key("Part A")])
         XCTAssertEqual(rows.last?.heading.text, "Part A")
         XCTAssertEqual(rows.last?.heading.occurrence, 1)
+    }
+
+    /// A heading's formulas are drawn and its markup is gone; the rest is text, a price and a number at its start too,
+    /// which Markdown reads as a list.
+    @MainActor func testAHeadingsFormulasAreDrawnAndItsMarkupIsGone() throws {
+        for (markdown, words, formulas) in [
+            (#"## **Bold** and $\mathbb{N}$"#, ["Bold and "], [#"$\mathbb{N}$"#]),
+            (#"## 1. Nombres ($\mathbb{N}$) *a* $5"#, ["1. Nombres (", ") a $5"], [#"$\mathbb{N}$"#]),
+            (#"## ==Light $x$== and `$y$`"#, ["Light ", " and $y$"], ["$x$"]),
+            ("## Costs $5", ["Costs $5"], []),
+            (#"## Costs \$5 or $6"#, ["Costs $5 or $6"], []),
+        ] {
+            let parts = try XCTUnwrap(NoteLinksInspector.outlineHeadings(in: markdown).first).shownParts
+            let heading = try OutlineHeadingParser(parts: parts).attributedString(for: "")
+            XCTAssertEqual(heading.runs.compactMap { run in run.textual.attachment?.description }, formulas, markdown)
+            let runsOfWords = heading.runs.filter { run in run.textual.attachment == nil }.map { run in String(heading[run.range].characters) }
+            XCTAssertEqual(runsOfWords, words, markdown)
+        }
     }
 
     /// The panel listed `**Bold**` and `[[Recipes|my recipes]]` as written, with the stars and the brackets.

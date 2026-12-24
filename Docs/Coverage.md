@@ -13,6 +13,15 @@ Last updated: 2026-12-24.
 - **Seen in the simulator:** iPad Pro 11-inch, iOS 27.2, with real touches: both pulls, both drags into a note, Show Pages on each side upright and on its side, guides on one PDF of two, and the freeze of the tour's popover before the change and gone after it.
 - **Not established:** a real iPad with Apple Pencil, and whether the freeze reported in #403 as a pen is chosen is the one that was found.
 
+## Formulas in links to headings and in the Outline: 2026-12-24
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 53 ([#554](https://github.com/Graphite-Note/Graphite/issues/554)).
+
+- **Built:** a link to a heading, `[[#Integers ($\mathbb{Z}$)]]`, draws the heading's formulas in Reading, in Live Preview and in its drawn blocks (`HeadingLinkFormulas`), and so does the Outline, whose words lose their markup (`HeadingShownText.parts`). A note's name and an alias stay as written.
+- **Automated tests, passing on macOS:** the core tests and 140 UI test classes about reading, links, styles and Live Preview, among them the five of HUNT-1901.
+- **Seen:** in the iPad and iPhone simulators (iOS 27.2) and in the Mac app, in dark appearance and on the iPhone in light too, a table of contents in both views and in a callout, and the Outline; a formula followed by a tap and, on the Mac, by a click.
+- **Not established:** the look in light appearance on the Mac and the iPad, and on a device.
+
 ## Highlighting and formatting selected text in the reading view: 2026-12-24
 
 [Reading-view-formatting-todo.md](Reading-view-formatting-todo.md) section 1 ([#548](https://github.com/Graphite-Note/Graphite/issues/548)).
