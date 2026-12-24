@@ -2,7 +2,6 @@ import CryptoKit
 import Foundation
 import GraphiteCore
 import GraphiteIndex
-import PostgresNIO
 
 /// A vault as the mirror copies it.
 public struct MirroredVault: Sendable {
@@ -52,7 +51,6 @@ public actor PostgreSQLMirror {
     private let password: String
     private let clock: any ApplicationClock
     private let statements: PostgreSQLMirrorStatements
-    private let logger: Logger
     private var hasPreparedSchema = false
     /// Per vault: what this mirror computed from the index, valid for the notes whose file
     /// revision is unchanged.
@@ -100,10 +98,6 @@ public actor PostgreSQLMirror {
         self.password = password
         self.clock = clock
         statements = PostgreSQLMirrorStatements(schemaName: self.configuration.schemaName)
-        var logger = Logger(label: "Graphite.PostgreSQLMirror")
-        // PostgresNIO logs every query at debug level; the settings page reports what matters.
-        logger.logLevel = .critical
-        self.logger = logger
     }
 
     // MARK: Connecting
@@ -113,38 +107,24 @@ public actor PostgreSQLMirror {
         try await withConnection { connection in try await self.serverState(on: connection).description }
     }
 
-    private func withConnection<Answer: Sendable>(_ work: (PostgresConnection) async throws -> Answer) async throws -> Answer {
-        let connection: PostgresConnection
+    private func withConnection<Answer: Sendable>(_ work: (PostgreSQLConnection) async throws -> Answer) async throws -> Answer {
+        let connection: PostgreSQLConnection
         do {
-            connection = try await PostgresConnection.connect(configuration: try connectionConfiguration(), id: 1, logger: logger)
+            connection = try await PostgreSQLConnection.connect(to: configuration, password: password, clock: clock)
+        } catch let cancellation as CancellationError {
+            throw cancellation
         } catch {
             throw PostgreSQLMirrorError.connecting(error, to: configuration)
         }
         do {
             let answer = try await work(connection)
-            try? await connection.close() // The answer is in hand; the server drops a connection that does not close cleanly.
+            await connection.close()
             return answer
         } catch {
-            try? await connection.close() // The work's own failure is the one to report.
+            await connection.close()
             if error is CancellationError { throw error }
             throw PostgreSQLMirrorError.running(error)
         }
-    }
-
-    private func connectionConfiguration() throws -> PostgresConnection.Configuration {
-        let transportSecurity: PostgresConnection.Configuration.TLS
-        switch configuration.transportSecurity {
-        case .off:
-            transportSecurity = .disable
-        case .preferred:
-            var tlsConfiguration = TLSConfiguration.makeClientConfiguration()
-            tlsConfiguration.certificateVerification = .none
-            transportSecurity = .prefer(try NIOSSLContext(configuration: tlsConfiguration))
-        case .verified:
-            transportSecurity = .require(try NIOSSLContext(configuration: .makeClientConfiguration()))
-        }
-        return PostgresConnection.Configuration(host: configuration.host, port: configuration.port, username: configuration.userName,
-                                                password: password, database: configuration.databaseName, tls: transportSecurity)
     }
 
     private struct ServerState {
@@ -154,23 +134,22 @@ public actor PostgreSQLMirror {
         let postGISSchema: String?
     }
 
-    private func serverState(on connection: PostgresConnection) async throws -> ServerState {
+    private func serverState(on connection: PostgreSQLConnection) async throws -> ServerState {
         var version = ""
         var versionNumber = 0
-        let versionSelection: PostgresQuery = "SELECT current_setting('server_version'), current_setting('server_version_num')"
-        for try await (versionText, numberText) in try await connection.query(versionSelection, logger: logger).decode((String, String).self) {
-            version = versionText
-            versionNumber = Int(numberText) ?? 0
+        for row in try await connection.run("SELECT current_setting('server_version'), current_setting('server_version_num')") {
+            version = try row.text(at: 0)
+            versionNumber = Int(try row.integer(at: 1))
         }
         var postGISSchema: String?
         var postGISVersion: String?
-        let extensionQuery: PostgresQuery = """
+        let extensionSelection = """
             SELECT namespace.nspname, extension.extversion FROM pg_extension extension
             JOIN pg_namespace namespace ON namespace.oid = extension.extnamespace WHERE extension.extname = 'postgis'
             """
-        for try await (schemaName, extensionVersion) in try await connection.query(extensionQuery, logger: logger).decode((String, String).self) {
-            postGISSchema = schemaName
-            postGISVersion = extensionVersion
+        for row in try await connection.run(extensionSelection) {
+            postGISSchema = try row.text(at: 0)
+            postGISVersion = try row.text(at: 1)
         }
         return ServerState(description: PostgreSQLServerDescription(version: version, postGISVersion: postGISVersion),
                            validatesInput: versionNumber >= 160_000, postGISSchema: postGISSchema)
@@ -286,7 +265,7 @@ public actor PostgreSQLMirror {
     }
 
     private func write(_ vault: MirroredVault, indexedDigests: [String: CopiedNoteDigests], columns: [MirroredPropertyColumn],
-                       resolvedLinks: ResolvedLinks, index: VaultIndex, renamedCopy: MirroredVaultCopy?, connection: PostgresConnection,
+                       resolvedLinks: ResolvedLinks, index: VaultIndex, renamedCopy: MirroredVaultCopy?, connection: PostgreSQLConnection,
                        start: Duration) async throws -> PostgreSQLMirrorReport {
         let server = try await serverState(on: connection)
         let addsGeometry = try await prepareSchema(on: connection, postGISSchema: server.postGISSchema)
@@ -297,15 +276,14 @@ public actor PostgreSQLMirror {
             try await run(statements.vaultLock, on: connection, vault.name)
             try await run(statements.vaultRegistration, on: connection, vault.name)
             var copyNumber: Int64 = 0
-            for try await number in try await query(statements.copyNumberSelection, on: connection, vault.name).decode(Int64.self) { copyNumber = number }
+            for row in try await query(statements.copyNumberSelection, on: connection, vault.name) { copyNumber = try row.integer(at: 0) }
             var copiedNotes: [String: CopiedNoteDigests]
             if let copiedState = copiedStates[vault.name], copiedState.copyNumber == copyNumber {
                 copiedNotes = copiedState.notes
             } else {
                 copiedNotes = [:]
-                for try await (path, contentDigest, linksDigest) in try await query(statements.copiedNoteSelection, on: connection, vault.name)
-                    .decode((String, String, String).self) {
-                    copiedNotes[path] = CopiedNoteDigests(contentDigest: contentDigest, linksDigest: linksDigest)
+                for row in try await query(statements.copiedNoteSelection, on: connection, vault.name) {
+                    copiedNotes[try row.text(at: 0)] = CopiedNoteDigests(contentDigest: try row.text(at: 1), linksDigest: try row.text(at: 2))
                 }
             }
             let plan = PostgreSQLMirrorPlan(indexedNotes: indexedDigests, copiedNotes: copiedNotes)
@@ -362,7 +340,7 @@ public actor PostgreSQLMirror {
                 try await replaceViews(postGISSchema: server.postGISSchema, validatesInput: server.validatesInput, on: connection)
             }
             if !plan.isEmpty || changesColumns || addsGeometry || !viewExists || copyNumber < PostgreSQLMirrorStatements.firstTimedCopyNumber {
-                for try await number in try await query(statements.copyNumberIncrement, on: connection, vault.name).decode(Int64.self) { copyNumber = number }
+                for row in try await query(statements.copyNumberIncrement, on: connection, vault.name) { copyNumber = try row.integer(at: 0) }
                 try await run(PostgreSQLMirrorStatements.notification, on: connection)
             }
             try await run("COMMIT", on: connection)
@@ -379,21 +357,14 @@ public actor PostgreSQLMirror {
 
     /// Deletes the rows a renamed vault left under its old name, and says whether there were any. Rows anyone has written
     /// since stay: they may be another vault's of that name, or the same vault's on a device that has not renamed it.
-    private func deleteRows(of renamedCopy: MirroredVaultCopy, on connection: PostgresConnection) async throws -> Bool {
+    private func deleteRows(of renamedCopy: MirroredVaultCopy, on connection: PostgreSQLConnection) async throws -> Bool {
         try await run(statements.vaultLock, on: connection, renamedCopy.vaultName)
-        var bindings = PostgresBindings()
-        bindings.append(renamedCopy.vaultName)
-        bindings.append(renamedCopy.copyNumber)
-        var deletedVaultCount = 0
-        for try await _ in try await connection.query(PostgresQuery(unsafeSQL: statements.renamedVaultDeletion, binds: bindings), logger: logger) {
-            deletedVaultCount += 1
-        }
-        return deletedVaultCount > 0
+        return try await !connection.run(statements.renamedVaultDeletion, [.text(renamedCopy.vaultName), .integer(renamedCopy.copyNumber)]).isEmpty
     }
 
     /// Creates the schema the first time, and the geometry column once PostGIS is installed.
     /// Returns whether the geometry column was added now, which the views must then show.
-    private func prepareSchema(on connection: PostgresConnection, postGISSchema: String?) async throws -> Bool {
+    private func prepareSchema(on connection: PostgreSQLConnection, postGISSchema: String?) async throws -> Bool {
         if !hasPreparedSchema {
             let propertyColumnsTable = PostgreSQLMirrorStatements.quotedLiteral(statements.schema + ".property_columns")
             let tablesExist = try await exists("SELECT to_regclass(\(propertyColumnsTable)) IS NOT NULL", on: connection)
@@ -418,11 +389,10 @@ public actor PostgreSQLMirror {
 
     /// Records the vault's properties for the view; returns whether their names or types changed.
     private func replacePropertyColumns(of vault: MirroredVault, with columns: [MirroredPropertyColumn],
-                                        on connection: PostgresConnection) async throws -> Bool {
+                                        on connection: PostgreSQLConnection) async throws -> Bool {
         var storedTypes: [String: String] = [:]
-        let storedColumns = try await query(statements.vaultPropertyColumnSelection, on: connection, vault.name).decode((String, String).self)
-        for try await (propertyName, propertyType) in storedColumns {
-            storedTypes[propertyName] = propertyType
+        for row in try await query(statements.vaultPropertyColumnSelection, on: connection, vault.name) {
+            storedTypes[try row.text(at: 0)] = try row.text(at: 1)
         }
         let currentTypes = Dictionary(columns.map { column in (column.propertyName, column.propertyType.rawValue) }, uniquingKeysWith: { first, _ in first })
         try await run(statements.vaultPropertyColumnDeletion, on: connection, vault.name)
@@ -434,12 +404,11 @@ public actor PostgreSQLMirror {
     }
 
     /// Defines `notes_with_properties` from every vault's properties, and `links_on_map` with PostGIS.
-    private func replaceViews(postGISSchema: String?, validatesInput: Bool, on connection: PostgresConnection) async throws {
+    private func replaceViews(postGISSchema: String?, validatesInput: Bool, on connection: PostgreSQLConnection) async throws {
         var columns: [MirroredPropertyColumn] = []
-        for try await (propertyName, propertyTypeText, noteCount) in try await query(statements.allPropertyColumnSelection, on: connection)
-            .decode((String, String, Int32).self) {
-            guard let propertyType = PropertyType(rawValue: propertyTypeText) else { continue }
-            columns.append(MirroredPropertyColumn(propertyName: propertyName, propertyType: propertyType, noteCount: Int(noteCount)))
+        for row in try await query(statements.allPropertyColumnSelection, on: connection) {
+            guard let propertyType = PropertyType(rawValue: try row.text(at: 1)) else { continue }
+            columns.append(MirroredPropertyColumn(propertyName: try row.text(at: 0), propertyType: propertyType, noteCount: Int(try row.integer(at: 2))))
         }
         // Dropped and created, not replaced: a replaced view cannot lose or retype a column.
         // A view of the person's own that reads this one makes the drop fail, and the copy says so.
@@ -472,29 +441,20 @@ public actor PostgreSQLMirror {
 
     // MARK: Queries
 
-    private func query(_ sql: String, on connection: PostgresConnection, _ firstValue: String? = nil,
-                       _ paths: [String]? = nil) async throws -> PostgresRowSequence {
-        var bindings = PostgresBindings()
-        if let firstValue { bindings.append(firstValue) }
-        if let paths { bindings.append(paths) }
-        return try await connection.query(PostgresQuery(unsafeSQL: sql, binds: bindings), logger: logger)
+    private func query(_ sql: String, on connection: PostgreSQLConnection, _ value: String? = nil) async throws -> [PostgreSQLRow] {
+        try await connection.run(sql, value.map { value in [.text(value)] } ?? [])
     }
 
-    private func run(_ sql: String, on connection: PostgresConnection, _ firstValue: String? = nil, _ paths: [String]) async throws {
-        _ = try await query(sql, on: connection, firstValue, paths)
+    private func run(_ sql: String, on connection: PostgreSQLConnection, _ firstValue: String, _ paths: [String]) async throws {
+        try await connection.run(sql, [.text(firstValue), .texts(paths)])
     }
 
-    private func run(_ sql: String, on connection: PostgresConnection, _ firstValue: String? = nil, _ secondValue: String? = nil) async throws {
-        var bindings = PostgresBindings()
-        if let firstValue { bindings.append(firstValue) }
-        if let secondValue { bindings.append(secondValue) }
-        _ = try await connection.query(PostgresQuery(unsafeSQL: sql, binds: bindings), logger: logger)
+    private func run(_ sql: String, on connection: PostgreSQLConnection, _ firstValue: String? = nil, _ secondValue: String? = nil) async throws {
+        try await connection.run(sql, [firstValue, secondValue].compactMap { value in value.map(PostgreSQLParameter.text) })
     }
 
-    private func exists(_ sql: String, on connection: PostgresConnection, _ value: String? = nil) async throws -> Bool {
-        var answer = false
-        for try await isTrue in try await query(sql, on: connection, value).decode(Bool.self) { answer = isTrue }
-        return answer
+    private func exists(_ sql: String, on connection: PostgreSQLConnection, _ value: String? = nil) async throws -> Bool {
+        try await query(sql, on: connection, value).last?.flag(at: 0) ?? false
     }
 
     static func chunks(of paths: [String], size: Int) -> [[String]] {

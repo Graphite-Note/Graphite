@@ -6,8 +6,8 @@
  *              core plugin is on, for the file list, tabs, the quick switcher, links and Library mode.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -78,7 +78,9 @@ final class NoteIconCatalog {
     }
 
     private func replaceIcons(with icons: [VaultPath: NoteIcon]) {
-        guard icons != iconsByPath else { return }
+        // A copy of a vault has the same icons at the same paths, but its pictures are its own.
+        let isAnotherVaultsPictures = !icons.isEmpty && root != linkPrefixes.root
+        guard icons != iconsByPath || isAnotherVaultsPictures else { return }
         iconsByPath = icons
         changeCount += 1
         linkPrefixes = NoteIconLinkPrefixes(iconsByPath: icons, root: root, version: changeCount)

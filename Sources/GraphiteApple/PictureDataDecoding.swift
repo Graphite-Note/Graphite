@@ -6,8 +6,8 @@
  *              notes written as web addresses, such as Notion's own icon set.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -21,9 +21,6 @@ public enum PictureDataDecodingError: Error, Equatable {
 
 /// Decodes a picture held in memory, no larger than `maximumPixelDimension` on its longest side.
 public enum PictureDataDecoding {
-    /// The first bytes looked at to tell an SVG from a raster picture.
-    static let sniffedByteCount = 1_024
-
     public static func image(from pictureData: Data, maximumPixelDimension: Int) throws -> CGImage {
         let limit = PreviewPixelLimit(maximumPixelDimension: maximumPixelDimension)
         if isSVG(pictureData) { return try SVGImageRenderer.image(fromFileData: pictureData, limit: limit) }
@@ -37,9 +34,24 @@ public enum PictureDataDecoding {
         return image
     }
 
-    /// Whether the bytes are SVG markup: an `<svg` element near their start, after any XML declaration or comment.
+    /// Whether the bytes are SVG markup: their first element is an `<svg>`, after any XML declaration, document type or
+    /// comment. Adobe Illustrator writes more than a thousand bytes of those before it.
     static func isSVG(_ pictureData: Data) -> Bool {
-        let start = String(decoding: pictureData.prefix(sniffedByteCount), as: UTF8.self).lowercased()
-        return start.contains("<svg")
+        let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
+        let text = pictureData.starts(with: byteOrderMark) ? pictureData.dropFirst(byteOrderMark.count) : pictureData
+        guard let firstByte = text.first(where: { byte in !isSpace(byte) }), firstByte == UInt8(ascii: "<") else { return false }
+        var remaining = text
+        while let tagStart = remaining.firstIndex(of: UInt8(ascii: "<")) {
+            remaining = remaining[(tagStart + 1)...]
+            if remaining.starts(with: "!--".utf8) {
+                guard let commentEnd = remaining.range(of: Data("-->".utf8)) else { return false }
+                remaining = remaining[commentEnd.upperBound...]
+            } else if let mark = remaining.first, mark != UInt8(ascii: "!"), mark != UInt8(ascii: "?") {
+                return String(decoding: remaining.prefix(3), as: UTF8.self).lowercased() == "svg"
+            }
+        }
+        return false
     }
+
+    private static func isSpace(_ byte: UInt8) -> Bool { byte == 0x20 || (0x09...0x0D).contains(byte) }
 }

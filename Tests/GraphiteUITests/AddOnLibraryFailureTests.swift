@@ -2,11 +2,11 @@
  * File: AddOnLibraryFailureTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: Checks which reason an add-on download failure is given.
+ * Description: Checks which reason an add-on download failure is given, and that a failure ends the download.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -22,6 +22,15 @@ final class AddOnLibraryFailureTests: XCTestCase {
         for code in networkCodes {
             XCTAssertEqual(AddOnLibrary.failure(for: URLError(code)), .noConnection, "\(code.rawValue)")
         }
+    }
+
+    /// A button of the Guide pressed before the failure still opened the vault once another button's download arrived.
+    func testAFailureEndsTheDownloadAButtonWaitsFor() {
+        XCTAssertTrue(AddOnPackState.failed(.noConnection).endsDownload)
+        XCTAssertTrue(AddOnPackState.downloaded.endsDownload)
+        XCTAssertFalse(AddOnPackState.checking.endsDownload)
+        XCTAssertFalse(AddOnPackState.downloading.endsDownload)
+        XCTAssertFalse(AddOnPackState.notDownloaded.endsDownload, "The state between a look at the app's own copy and the download.")
     }
 
     func testFileErrorsStayCouldNotSave() {

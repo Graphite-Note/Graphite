@@ -18,6 +18,55 @@ final class FootnoteTests: XCTestCase {
         XCTAssertEqual(references[1].inlineText, "Said in class.")
     }
 
+    /// The two were replaced one inside the other: text after the footnote vanished, and at the end of a note Graphite quit.
+    func testAReferenceInAnInlineFootnoteIsThatFootnotesText() {
+        let note = "[^1]: Defined.\n\nSaid 👩‍🔬^[see also [^1]] and more.\n\nAt the end^[see also the note [^1]]"
+        let (text, notes) = Footnotes.preparedForReading(note) { number in "<\(number)>" }
+        XCTAssertEqual(text, "\nSaid 👩‍🔬<1> and more.\n\nAt the end<2>")
+        XCTAssertEqual(notes.map(\.text), ["see also <3>", "see also the note <3>", "Defined."])
+        XCTAssertEqual(Footnotes.preparedForReading("A^[^1]\n\n[^1]: Defined.") { number in "<\(number)>" }.text, "A<1>\n\n")
+    }
+
+    func testAFootnoteThatRefersToAnotherShowsItsNumber() {
+        let note = "One[^a].\n\n[^a]: As in [^B], not `[^b]` or [^missing].\n    See [^a].\n[^b]: Beta."
+        XCTAssertEqual(Footnotes.preparedForReading(note) { number in "<\(number)>" }.notes.map(\.text),
+                       ["As in <2>, not `[^b]` or [^missing].\nSee <1>.", "Beta."])
+    }
+
+    /// Obsidian counts what a definition holds where the definition is written; `^[inner]` was printed as written there.
+    func testAnInlineFootnoteInAFootnotesTextIsAFootnoteOfItsOwn() {
+        func prepared(_ note: String) -> (text: String, notes: [Footnotes.Note]) { Footnotes.preparedForReading(note) { number in "<\(number)>" } }
+        let note = "One[^a], two[^b].\r\n\r\n[^a]: Text 👩‍🔬^[inner] and [^c].\r\n[^b]: Beta.\r\n[^c]: Gamma^[last]."
+        XCTAssertEqual(prepared(note).text, "One<1>, two<2>.\r\n\r\n")
+        XCTAssertEqual(prepared(note).notes.map(\.text), ["Text 👩‍🔬<3> and <4>.", "Beta.", "inner", "Gamma<5>.", "last"])
+        XCTAssertEqual(prepared("A^[outer ^[inner [^x]] end]\n\n[^x]: X").notes.map(\.text), ["outer <2> end", "inner <3>", "X"])
+        XCTAssertEqual(prepared("[^a]: See [^b].\n\nText[^a]\n\n[^b]: Beta").text, "\nText<2>\n\n", "Beta is referred to first, in Alpha.")
+    }
+
+    /// `^[Yes.]` after a `!` or a `]` was printed as written.
+    func testAnInlineFootnoteMayFollowAnyText() {
+        let (text, notes) = Footnotes.preparedForReading("Really!^[Yes.] So[^a]^[And this.]^[Too.] \\^[text] $[0]^[2]$\n\n[^a]: A") { number in "<\(number)>" }
+        XCTAssertEqual(text, "Really!<1> So<2><3><4> \\^[text] $[0]^[2]$\n\n")
+        XCTAssertEqual(notes.map(\.text), ["Yes.", "A", "And this.", "Too."])
+    }
+
+    func testAnInlineFootnoteMayHaveCodeInItsText() {
+        let (text, notes) = Footnotes.preparedForReading("Run it^[with `make [^1]` or `x`] `^[code]`.\n\n[^1]: Defined.") { number in "<\(number)>" }
+        XCTAssertEqual(text, "Run it<1> `^[code]`.\n\n")
+        XCTAssertEqual(notes.map(\.text), ["with `make [^1]` or `x`", "Defined."])
+    }
+
+    func testTheListOfFootnotesNamesTheOnesReferredToByNumber() {
+        let listed = Footnotes.listed(in: "One[^a].\n\n[^a]: As in [^b]^[and here].\n[^b]: Beta.")
+        XCTAssertEqual(listed.map(\.note.text), ["As in \\[2\\]\\[3\\].", "Beta.", "and here"])
+    }
+
+    func testAnEmbeddedPartTakesTheFootnotesItsFootnotesReferTo() {
+        let body = "Here[^a].\n\n## End\n[^d]: D\n[^a]: See [^b]\n[^b]: See [^c] and ^[in [^d]]\n[^c]: C, as [^a]"
+        let prepared = Footnotes.preparedForReadingKeepingOffsets(embeddedPart: "Here[^a].", of: body) { number in "<\(number)>" }
+        XCTAssertEqual(prepared.notes.map(\.text), ["See <2>", "See <3> and <4>", "C, as <1>", "in <5>", "D"])
+    }
+
     func testNumbersFootnotesInOrderOfFirstReference() {
         let text = "B[^b] then A[^a] then ^[inline] then B again[^B].\n\n[^a]: Alpha\n[^b]: Beta\n[^c]: Unreferenced\n"
         let (prepared, notes) = Footnotes.preparedForReading(text) { number in "{\(number)}" }

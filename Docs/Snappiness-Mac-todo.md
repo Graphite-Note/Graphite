@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), and that side keeps its reading place (section 3). Each fix is a numbered section with its times before and after.
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5). Each fix is a numbered section with its times before and after.
 
 ## Request
 
@@ -135,3 +135,42 @@ Four faults:
 - With the line still found at the top, the editor took the lines above it for laid out. They were laid out about a second later, and the view stood several sections further on (seen in a 40 KB lecture read in its middle).
 - In a wider column a note becomes shorter, and AppKit scrolls up to its new end. The editor took that for the person's own scrolling and gave the line up. A scroll while the text view changes its size or lays itself out is now AppKit's.
 - After the whole note had been laid out in the narrow column, TextKit kept those heights for the lines above in the wide one, so the view stopped at the note's end, 19 paragraphs from its line in the test. That layout is discarded when the line does not land in its place.
+
+## 4. The menus get their items after the window
+
+Issue: [#533](https://github.com/Graphite-Note/Graphite/issues/533)
+
+- [x] The first window no longer waits for the menu bar's items. Done 2026-12-23: `MacMenuBarItems`. Tests: `MacMenuBarItemsTests`. Checked in a re-signed copy of the app with a generated vault: ⌥⌘N opens a second window before any menu was opened, and after ⌘ goes down File, Edit, Format, View, Insert, Tools and Go hold all their items.
+
+SwiftUI makes every item of the menu bar, with its picture, its shortcut and its submenus, before the first window. It hands a menu its items again each time the menu opens, so nobody sees the ones made at launch, and only a shortcut needs them. File, Edit, View, Format, Insert, Tools and Go now start with one dimmed item each, which keeps them in the menu bar, and offer the rest when the application has finished launching: the window is on screen then, and no click or key has been handled. The items are made when a menu opens, or all at once when ⌘ or ⌃ first goes down, before the key held with it is looked up (about 40 ms of work on the main thread, once in a launch). Settings asks for them too, as its Keyboard Shortcuts page shows the keys they hold.
+
+Measured with Release copies on main e02b9112, started in turns, medians with the range (load average about 32 with the note, 21 to 68, and about 17 without a vault):
+
+| Launch | Before | After |
+| --- | --- | --- |
+| First window, a vault and a note open (12 starts each) | 666 ms (473 to 1,879) | 635 ms (458 to 719) |
+| Memory once settled, the same | 104.0 MB | 95.6 MB |
+| First window, no vault (8 starts each) | 527 ms (437 to 729) | 497 ms (394 to 700) |
+| Memory once settled, the same | 55.3 MB | 48.6 MB |
+
+The ranges of the times overlap, so the gain in time is a tendency and the gain in memory is the certain part. These copies also held section 5.
+
+## 5. The menus in the bar of a PDF, a canvas and other documents are made on a click
+
+Issue: [#534](https://github.com/Graphite-Note/Graphite/issues/534)
+
+- [x] Add Page and More of a PDF, More of a canvas and the More of other documents make their entries when they are opened. Done 2026-12-23: `ToolbarMenuMadeOnClick`, which Format, Insert and More of a note already used. Tests: `MacDocumentToolbarMenusTests`, `MacNoteMoreMenuCoverTests`, and on iOS `PDFAddPageMenuHostedTests`, as Add Page has its entries in a view of its own now. 
+
+A SwiftUI menu in the Mac's toolbar made every entry as an AppKit menu item each time AppKit laid the toolbar out: when a document came to the front, and for a PDF at each page scrolled to, as Add Page names the page.
+
+Measured with `testMacOpeningEachKindOfFile` on main ca07e706, four runs of each build in turns, 16 openings each (load average 15 to 33), medians with the range. The instructions are those of the whole process, which vary far less with the load than times do:
+
+| Step | Before | After | Instructions, in millions |
+| --- | --- | --- | --- |
+| Opening a PDF of slides, until it is shown | 257 ms (213 to 362) | 112 ms (99 to 188) | 2,334 to 1,033 |
+| Going back from it to a note | 176 ms (149 to 225) | 139 ms (105 to 202) | 1,066 to 1,028 |
+| Opening a canvas | 163 ms (131 to 203) | 107 ms (78 to 123) | 1,164 to 845 |
+| Going back from it to a note | 183 ms (153 to 272) | 140 ms (118 to 220) | 1,096 to 1,077 |
+| Opening a note with formulas | 118 ms (101 to 153) | 91 ms (82 to 109) | 953 to 819 |
+
+An earlier comparison on main b1618432 under a load average of 60 to 118 had shown the way back to a note slower (117 to 182 ms from the PDF). That was not seen again, and the instructions show no added work.

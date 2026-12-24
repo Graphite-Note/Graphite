@@ -77,6 +77,20 @@ final class PDFFormFieldPagesTests: XCTestCase {
         XCTAssertEqual(PDFFormFieldPages.pageNumbers(at: location), Set(fieldPageIndices.map { pageIndex in pageIndex + 1 }))
     }
 
+    /// A PDF that opens only with a password shows none of its pages before it is unlocked: taken as having no fields, its
+    /// fields took typing that nothing saved.
+    func testTheFieldsOfAPDFWithAPasswordAreFoundOnceItIsUnlocked() throws {
+        let worksheet = try XCTUnwrap(PDFDocument(url: try writeWorksheet(named: "Worksheet.pdf", fieldPageIndices: [1], inkPageIndices: [])))
+        let location = temporaryDirectory.appendingPathComponent("Protected.pdf")
+        XCTAssertTrue(worksheet.write(to: location, withOptions: [.userPasswordOption: "reader", .ownerPasswordOption: "owner"]))
+        let pageNumbers = PDFFormFieldPages.pageNumbers(at: location)
+        XCTAssertNil(pageNumbers)
+        let document = try XCTUnwrap(PDFDocument(url: location))
+        XCTAssertTrue(document.unlock(withPassword: "reader"))
+        XCTAssertTrue(PDFFormFieldPages.mayHaveFormField(try XCTUnwrap(document.page(at: 1)), in: document, pageNumbers: pageNumbers))
+        XCTAssertFalse(PDFFormFieldPages.mayHaveFormField(try XCTUnwrap(document.page(at: 0)), in: document, pageNumbers: pageNumbers))
+    }
+
     /// PDFKit names no visible page yet as it says that a jump changed them, and does not say it again: a field there kept
     /// taking text, which a save drops.
     func testTheFieldsOfAPageReachedByAJumpAreReadOnly() async throws {

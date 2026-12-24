@@ -1794,7 +1794,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             guard let blockRange = renderedBlocks.rangeOfBlock(withKey: key, editedBy: editor, in: blockEntries, source: source) else { return }
             let placement = RenderedBlockCaretPlacement(beside: blockRange, side: side, in: source)
             if let lineBreakLocation = placement.lineBreakLocation {
-                replaceText(with: source.replacingCharacters(in: NSRange(location: lineBreakLocation, length: 0), with: "\n"), in: textView)
+                replaceText(with: source.replacingCharacters(in: NSRange(location: lineBreakLocation, length: 0), with: placement.lineBreak), in: textView)
             }
             // The note's view takes the keyboard only after a touch or when asked: an arrow key is neither.
             if let markdownTextView = textView as? MarkdownTextView { markdownTextView.beginEditing() } else { textView.becomeFirstResponder() }

@@ -6,8 +6,8 @@
  *              written in the vault's link style.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import XCTest
@@ -34,9 +34,17 @@ final class BaseEmbedViewEditingTests: XCTestCase {
         XCTAssertNil(BaseEmbedViewEditing.settingView("New", ofEmbedOf: "Photo.png", in: "![[Photo.png]]"))
     }
 
-    func testANameThatCannotBeWrittenInAWikilinkIsRefused() {
-        XCTAssertNil(BaseEmbedViewEditing.settingView("A|B", ofEmbedOf: "Courses.base", in: "![[Courses.base]]"))
-        XCTAssertNil(BaseEmbedViewEditing.settingView("A]]B", ofEmbedOf: "Courses.base", in: "![[Courses.base]]"))
+    func testANameNoWikilinkCanHoldMakesTheEmbedAMarkdownOne() throws {
+        let written = try XCTUnwrap(BaseEmbedViewEditing.settingView("Open | Late", ofEmbedOf: "Course work/Tasks.base#Old", in: "Before ![[Course work/Tasks.base#Old]]\n"))
+        XCTAssertEqual(written, "Before ![Tasks](Course%20work/Tasks.base#Open%20%7C%20Late)\n")
+        let embed = try XCTUnwrap(EmbedLocator.embed(at: 10, in: written as NSString))
+        XCTAssertEqual(embed.subpath, "Open | Late", "Read back as the view chosen.")
+        XCTAssertEqual(BaseEmbedViewEditing.settingView("A]]B", ofEmbedOf: "Courses.base", in: "![[Courses.base|400]]"), "![400](Courses.base#A%5D%5DB)",
+                       "The size or words after the bar stay.")
+        XCTAssertEqual(BaseEmbedViewEditing.settingView("Plain", ofEmbedOf: embed.target, in: written), "Before ![Tasks](Course%20work/Tasks.base#Plain)\n")
+    }
+
+    func testAnEmptyNameIsRefused() {
         XCTAssertNil(BaseEmbedViewEditing.settingView("  ", ofEmbedOf: "Courses.base", in: "![[Courses.base]]"))
     }
 

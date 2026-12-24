@@ -2,6 +2,38 @@
 
 ## 1.0.3
 
+### 2026-12-24 00:56
+
+- Changed: Graphite takes up less space.
+- Changed: The PostgreSQL Mirror says at once when a server refuses the connection.
+
+### 2026-12-24 00:30
+
+- Fixed [iPad]: The library no longer has the sidebar beside it when Graphite starts sideways or is turned.
+- Changed [Mac]: Opening a PDF or a canvas is quicker, and Graphite uses a little less memory after starting.
+- Fixed: What's New opens after an update also when the getting-started tour was not finished.
+- Fixed: File Recovery and the sheet for conflicting versions show long notes from start to end, not an empty page.
+- Fixed: Ink, marks and text boxes stay where you put them in journals and cropped PDFs after you add, move or delete a page or a bookmark, also on notebook pages given a taller paper.
+- Fixed: Links to a part of a page in such a PDF still show that part, and its own bookmarks and links lead to the right place.
+- Fixed: A web link inside an HTML comment, or a footnote that refers to another one, no longer quits Graphite or takes words away in the reading view.
+- Fixed: Ticking a task in the reading view ticks that task, also in notes with links on lines of their own above it.
+- Fixed: Two code blocks with the same accented text written in different ways no longer get wrong colors or quit Graphite.
+- Fixed: Sections of notes and views of bases embedded as Markdown embeds are found when their names have spaces.
+- Fixed: Links in a list or table that goes on over several pages of an exported PDF or a print are links on every page.
+- Fixed: A form in a PDF with a password can no longer be filled in, as Graphite cannot save it.
+- Fixed [iPad, iPhone]: Pulling up past the last page of a PDF with handwriting from another app adds empty paper, not the same handwriting again.
+- Fixed: Footnotes with code in them or right after a "!" are footnotes, and one that refers to another shows its number.
+- Fixed: HTML comments with code in them stay hidden in the reading view, and tags such as small and font after a comment's mark keep their look.
+- Fixed: Checking a large download takes only a few megabytes of memory, not as much as the file.
+- Fixed [Mac]: The Guide and the welcome tour name the buttons and menus of the Mac.
+- Fixed: Choosing a view of an embedded base works when the view's name has a bar or brackets in it.
+- Fixed: A video that cannot be downloaded from iCloud says so.
+- Fixed [Mac]: A video Graphite cannot play opens in the Mac's own app for it.
+- Fixed [iPhone]: A table added to a note with Windows line endings shows as a table at once.
+- Fixed: SVG icons from Adobe Illustrator and others with a long start are shown.
+- Fixed: A PDF bookmark whose title begins with "/" keeps its title in every PDF.
+- Fixed: The title of a message about a file such as "1. Introduction.md" is no longer cut inside the name.
+
 ### 2026-12-23 09:16
 
 - Changed: Read Aloud is removed. The voices and audio it saved are deleted, which frees their space.

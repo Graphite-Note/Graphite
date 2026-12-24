@@ -5,7 +5,7 @@
  * Description: The sheet that lists the conflicting versions of a file that a sync service left, to keep or remove.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.8
+ * Version: 0.9
  * Date: 23/12/2026
  */
 
@@ -305,11 +305,7 @@ struct ConflictVersionPreview: View {
             if let comparison, !showsWholeText {
                 TextComparisonView(rows: TextComparisonRows.rows(for: comparison))
             } else {
-                ScrollView {
-                    Text(text)
-                        .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                }
+                PlainTextReader(text: text, padding: 16)
             }
         }
     }

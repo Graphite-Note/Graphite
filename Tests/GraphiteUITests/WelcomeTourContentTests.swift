@@ -47,4 +47,16 @@ final class WelcomeTourContentTests: XCTestCase {
         XCTAssertEqual(ProjectAddresses.issues?.absoluteString, "https://github.com/Graphite-Note/Graphite/issues")
         XCTAssertTrue(WelcomeTourPage.gettingStarted.content.points.contains { point in point.destination == ProjectAddresses.issues })
     }
+
+    #if os(macOS)
+    /// The Mac arranges canvases, makes no notebook, chooses no app icon and has no microphone in its toolbar.
+    func testTheMacsTourTellsOnlyWhatTheMacDoes() {
+        let words = WelcomeTourPage.pagesOnThisPlatform.flatMap { page in page.content.points.map(\.detail) }.joined(separator: "\n")
+        XCTAssertFalse(words.contains("arrange them on iPad"))
+        XCTAssertFalse(words.contains("a notebook"))
+        XCTAssertFalse(words.contains("app icon"))
+        XCTAssertFalse(words.contains("microphone button"))
+        XCTAssertFalse(words.contains("from the sidebar."), "The search field is in the window's toolbar.")
+    }
+    #endif
 }

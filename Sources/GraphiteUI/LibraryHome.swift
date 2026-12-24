@@ -6,7 +6,7 @@
  *              and what the library's top row offers of the window.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 23/12/2026
  */
 
@@ -44,6 +44,8 @@ struct LibraryModeSidebarVisibility: ViewModifier {
     let presentation: LibraryPresentation
     let isCompactWidth: Bool
     @Binding var columnVisibility: NavigationSplitViewVisibility
+    /// The sidebar the window goes back to when it turns sideways, which belongs to the mode it was kept in.
+    @Binding var sidewaysColumnVisibility: NavigationSplitViewVisibility?
     /// The presentation this modifier last answered. The column folds in the change that follows a switch to Library,
     /// after one update of the window in which the switch is made and the column still shown.
     @State private var answeredPresentation: LibraryPresentation?
@@ -53,6 +55,8 @@ struct LibraryModeSidebarVisibility: ViewModifier {
             .environment(\.sidebarFilesPlace, sidebarFilesPlace)
             .onChange(of: presentation, initial: true) { previousPresentation, presentation in
                 answeredPresentation = presentation
+                // Upright, the sidebar List mode had sideways came back beside the library at the next turn.
+                if previousPresentation != presentation { sidewaysColumnVisibility = nil }
                 guard !isCompactWidth else { return }
                 switch presentation {
                 case .library: columnVisibility = .detailOnly
@@ -60,6 +64,10 @@ struct LibraryModeSidebarVisibility: ViewModifier {
                 // the window's own choice, which its first shape made (`GraphiteRootView`).
                 case .list: if previousPresentation == .library { columnVisibility = .all }
                 }
+            }
+            // A window opened as narrow as a phone was not answered above, and shows its sidebar by itself once wide.
+            .onChange(of: isCompactWidth) { _, isCompactWidth in
+                if !isCompactWidth, presentation == .library { columnVisibility = .detailOnly }
             }
     }
 

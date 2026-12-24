@@ -99,15 +99,17 @@ final class NewTableCellEditing {
     /// table. A table that would end the note gets a line break after it, for the cursor to go to.
     nonisolated static func insertionLeavingTheGrid(_ edit: MarkdownTextEdit, in source: NSString) -> (edit: MarkdownTextEdit, tableStart: Int)? {
         var replacement = edit.replacement
-        let blockRange = (replacement as NSString).range(of: EditorContextMenuContent.tableBlock, options: .literal)
+        let lineBreak = NoteLineBreaks.lineBreak(in: source as String)
+        let block = NoteLineBreaks.rewriting(EditorContextMenuContent.tableBlock, asIn: source as String)
+        let blockRange = (replacement as NSString).range(of: block, options: .literal)
         guard blockRange.location != NSNotFound, NSMaxRange(edit.range) <= source.length else { return nil }
         let textAfterBlock = (replacement as NSString).substring(from: NSMaxRange(blockRange))
             + source.substring(from: NSMaxRange(edit.range))
         let lineBreakAfterBlock = textAfterBlock.hasPrefix("\r\n") ? 2 : textAfterBlock.hasPrefix("\n") ? 1 : 0
         if lineBreakAfterBlock == 0 {
-            replacement = (replacement as NSString).replacingCharacters(in: NSRange(location: NSMaxRange(blockRange), length: 0), with: "\n")
+            replacement = (replacement as NSString).replacingCharacters(in: NSRange(location: NSMaxRange(blockRange), length: 0), with: lineBreak)
         }
-        let cursor = edit.range.location + NSMaxRange(blockRange) + max(lineBreakAfterBlock, 1)
+        let cursor = edit.range.location + NSMaxRange(blockRange) + (lineBreakAfterBlock == 0 ? lineBreak.utf16.count : lineBreakAfterBlock)
         let movedEdit = MarkdownTextEdit(range: edit.range, replacement: replacement, selectionAfter: NSRange(location: cursor, length: 0))
         return (movedEdit, edit.range.location + blockRange.location)
     }

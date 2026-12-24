@@ -6,7 +6,7 @@
  *              came since the last update marked; and its opening once after every update.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 23/12/2026
  */
 
@@ -69,13 +69,14 @@ final class WhatsNewOpening {
 }
 
 /// Opens What's New once after every update, when the launch has settled. When several windows reopen at once, the
-/// first to settle opens it. The build is recorded as seen once the page is on the screen, so a page that something
-/// else on the screen kept from showing opens at the next launch. On a new install it opens nothing: it records the
+/// first to settle opens it. The build is recorded as seen once the page is in a window, so a page that something
+/// else on the screen kept from showing opens at the next launch: SwiftUI calls `onAppear` for such a page too. On a new install it opens nothing: it records the
 /// build, and the welcome tour opens instead.
 struct AfterUpdateWhatsNew: ViewModifier {
     /// False until the launch has settled, and always false for a launch that hosts tests.
     let isReadyToShow: Bool
     let opening: WhatsNewOpening
+    var currentBuild = WhatsNewPreference.currentBuild
     @AppStorage(WhatsNewPreference.lastShownBuildKey) private var lastShownBuild = ""
     @AppStorage(WelcomeTourPreference.shownKey) private var hasSeenWelcomeTour = false
     /// What this window opened the page with: the moment after which groups are new.
@@ -90,12 +91,12 @@ struct AfterUpdateWhatsNew: ViewModifier {
                 WhatsNewPage(history: .bundledForThisDevice, newSince: presentation.newSince)
                     .whatsNewSheetSize()
                     .closesSheetWithCommandW()
-                    .onAppear(perform: recordCurrentBuild)
+                    .background { WindowArrivalReader(didArrive: recordCurrentBuild).accessibilityHidden(true) }
             }
     }
 
     private func decide() {
-        switch WhatsNewAtLaunch.decide(currentBuild: WhatsNewPreference.currentBuild, lastShownBuild: lastShownBuild.isEmpty ? nil : lastShownBuild,
+        switch WhatsNewAtLaunch.decide(currentBuild: currentBuild, lastShownBuild: lastShownBuild.isEmpty ? nil : lastShownBuild,
                                        hasSeenWelcomeTour: hasSeenWelcomeTour, history: .bundledForThisDevice) {
         case .show(let newSince):
             if opening.take() { presentation = WhatsNewPresentation(newSince: newSince) }
@@ -105,7 +106,7 @@ struct AfterUpdateWhatsNew: ViewModifier {
     }
 
     private func recordCurrentBuild() {
-        if let build = WhatsNewPreference.currentBuild { lastShownBuild = build }
+        if let currentBuild { lastShownBuild = currentBuild }
     }
 }
 

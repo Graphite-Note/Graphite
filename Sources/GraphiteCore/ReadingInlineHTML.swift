@@ -6,8 +6,8 @@
  *              spans that colour their text or its background, tags that make text smaller or larger, and tables.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -33,13 +33,12 @@ enum ReadingInlineHTML {
 
     static func prepared(_ writtenMarkdown: String) -> String {
         guard writtenMarkdown.contains("<") else { return writtenMarkdown }
-        let markdown = markingColorSpans(in: writtenMarkdown)
+        let markdown = markingColorSpans(in: removingComments(from: writtenMarkdown))
         let source = markdown as NSString
         let wholeText = NSRange(location: 0, length: source.length)
         let matches = tagPattern.matches(in: markdown, range: wholeText)
         let linkMatches = linkTagPattern.matches(in: markdown, range: wholeText)
-        let styleTags = InlineHTMLStyleTags.found(in: source)
-        var replacements = styledTagReplacements(styleTags)
+        var replacements = styledTagReplacements(InlineHTMLStyleTags.found(in: source))
         if !matches.isEmpty || !linkMatches.isEmpty {
             let codeRanges = MarkdownCodeRanges.rangeSet(in: source)
             for match in matches where !codeRanges.intersects(match.range) {
@@ -55,6 +54,14 @@ enum ReadingInlineHTML {
             output.replaceCharacters(in: replacement.range, with: replacement.text)
         }
         return output as String
+    }
+
+    /// `markdown` without its comments on one line, taken out before its tags are read: a tag in a comment goes with it.
+    /// Those over several lines are gone before (`HTMLCommentsOverLines`).
+    private static func removingComments(from markdown: String) -> String {
+        let source = markdown as NSString
+        guard HTMLCommentsOnALine.mayHoldAny(in: source) else { return markdown }
+        return ObsidianComments.removing(HTMLCommentsOnALine.ranges(in: source, codeRanges: MarkdownCodeRanges.rangeSet(in: source)), from: markdown)
     }
 
     /// Each pair of styled tags made the markers of the look it gives (a pair of no look is
@@ -113,10 +120,9 @@ enum ReadingInlineHTML {
         (style.colorHex == nil ? "" : String(ReadingMarkers.colorEndMarker)) + (style.fontScale == nil ? "" : String(ReadingMarkers.fontScaleEndMarker))
     }
 
-    /// The replacement of a tag on its own: "" for a comment.
+    /// The replacement of a tag on its own.
     private static func replacement(for match: NSTextCheckingResult, in source: NSString) -> String {
         let tag = source.substring(with: match.range).lowercased()
-        if tag.hasPrefix("<!--") { return "" }
         if match.range(at: 1).location != NSNotFound {
             // `<sub>…</sub>` and `<sup>…</sup>`: the text in lowered or raised characters when it has them all.
             let isSubscript = source.substring(with: match.range(at: 1)).lowercased() == "sub"
@@ -169,10 +175,10 @@ enum ReadingInlineHTML {
 
 /// The constant patterns of `ReadingInlineHTML`; `StaticPatternTests` compiles every case.
 enum ReadingInlineHTMLPattern: String, StaticPatternSet {
-    /// A comment on one line (those over several are gone before, `HTMLCommentsOverLines`), a `<sub>` or `<sup>` pair (groups 1 and 2), `<br>` (group 3), or one tag of the
+    /// A `<sub>` or `<sup>` pair (groups 1 and 2), `<br>` (group 3), or one tag of the
     /// simple others, with or without attributes (group 4). The tags that size or colour text are
     /// `InlineHTMLStyleTags`'.
-    case tagPattern = #"<!--(?:-?>|[^\n]*?-->)|<(sub|sup)>([^<\n]*)</\1>|(<br\h*/?>)|</?(mark|u|ins|kbd|code|b|strong|i|em|s|del|strike)(?:\s[^<>\n]*)?>"#
+    case tagPattern = #"<(sub|sup)>([^<\n]*)</\1>|(<br\h*/?>)|</?(mark|u|ins|kbd|code|b|strong|i|em|s|del|strike)(?:\s[^<>\n]*)?>"#
     /// A link to an address with a scheme: its address and its text (groups 1 and 2).
     case linkTagPattern = #"<a\s[^<>\n]*?href\s*=\s*["']([a-z][a-z0-9+.-]*:[^"'\s<>]+)["'][^<>\n]*>([^<\n]*)</a>"#
 

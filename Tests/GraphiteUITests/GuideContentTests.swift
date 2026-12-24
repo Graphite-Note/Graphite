@@ -64,4 +64,45 @@ final class GuideContentTests: XCTestCase {
         let boldRuns = styled.runs.filter { run in run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
         XCTAssertEqual(boldRuns.count, 2)
     }
+
+    // MARK: The names of the controls
+
+    private func words(of topic: GuideTopic) -> String {
+        let content = topic.content
+        return ([content.summary] + content.steps.map(\.text) + content.tips).joined(separator: "\n")
+    }
+
+    func testReadingAndWritingNamesTheThreeButtonsOfTheNote() {
+        let words = words(of: .readAndWrite)
+        for segment in NoteViewModeSegment.all { XCTAssertTrue(words.contains("**\(segment.title)**"), segment.title) }
+        XCTAssertFalse(words.contains("Source Mode"), "No menu of a note has an entry of this name.")
+    }
+
+    @MainActor
+    func testTheInspectorIsCalledWhatItsButtonIs() {
+        XCTAssertTrue(words(of: .links).contains("**\(LinksInspectorToolbarButton.title)**"))
+    }
+
+    func testBlocksAreFoundInTheInsertMenu() {
+        XCTAssertTrue(words(of: .tables).contains("**Insert** › **\(NoteAddMenuEntry.table.insertMenuTitle(on: .mac))**"))
+        XCTAssertTrue(words(of: .calloutsMathAndCode).contains("**Insert**"))
+        for topic in [GuideTopic.tables, .calloutsMathAndCode] {
+            XCTAssertFalse(words(of: topic).contains("**Format**"), "\(topic): the Format menu has no blocks.")
+        }
+    }
+
+    #if os(macOS)
+    func testTheMacsGuideTellsHowToMakeAndArrangeACanvas() {
+        XCTAssertTrue(CreationKind.canvas.canBeEditedOnThisDevice)
+        let words = words(of: .canvas)
+        XCTAssertTrue(words.contains("**\(CreatableItem.document(.canvas).menuTitle)**"))
+        XCTAssertFalse(words.contains("for now"))
+    }
+
+    func testTheMacsGuideNamesItsOwnMenus() {
+        XCTAssertTrue(words(of: .templatesAndDailyNotes).contains("**\(CreatableItem.noteFromTemplate.menuTitle)**"))
+        XCTAssertTrue(words(of: .search).contains("⌘F"))
+        XCTAssertFalse(words(of: .keyboardShortcuts).contains("Quick Font Size Adjustment"), "The Mac has no such setting: its keys always work.")
+    }
+    #endif
 }

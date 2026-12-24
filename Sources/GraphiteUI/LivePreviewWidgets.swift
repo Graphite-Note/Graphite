@@ -715,7 +715,7 @@ struct LivePreviewEmbedView: View {
                 Label(NoteBlocks.missingSectionMessage(subpath: subpath, noteName: path.stem), systemImage: "questionmark.square.dashed")
                     .font(.callout).foregroundStyle(.secondary).onTapGesture(perform: revealSource)
             case .file(let path) where DocumentKind(path: path) == .base:
-                BaseFileEmbedView(path: path, viewName: embed.target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init),
+                BaseFileEmbedView(path: path, viewName: embed.subpath,
                                   context: environment.baseContext, openWithoutContext: environment.open)
                     .environment(\.baseEmbedViewChoice, chooseBaseView.map(BaseEmbedViewChoice.init))
             case .file(let path) where SettingsDevice.current == .phone && DocumentKind(path: path) == .other:
@@ -804,11 +804,11 @@ struct LivePreviewEmbedView: View {
             return
         }
         LivePreviewEmbedImageLocations.forget(embed, in: environment.root, from: environment.notePath)
-        let subpath = embed.target.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init)
         if DocumentKind(path: path) == .pdf {
-            resolution = .pdf(path, location, subpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions())
+            resolution = .pdf(path, location, embed.writtenSubpath.map(PDFEmbedOptions.init(fragment:)) ?? PDFEmbedOptions())
             return
         }
+        let subpath = embed.subpath
         if DocumentKind(path: path) == .markdown && allowsNoteEmbeds,
            let part = await Task.detached(priority: .userInitiated, operation: { Self.embeddedNotePart(at: location, subpath: subpath) }).value {
             switch part {

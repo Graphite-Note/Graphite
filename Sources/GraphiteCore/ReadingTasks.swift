@@ -91,6 +91,11 @@ public enum ReadingTasks {
     /// group 2 the status character. Any single character is a status, as in Obsidian.
     static let pattern = ReadingTasksPattern.pattern.compiled()
 
+    /// Whether `line` is a task, whatever its list marker (`- [ ]`, `* [ ]`, `1. [ ]`).
+    static func isTaskLine(_ line: String) -> Bool {
+        pattern.firstMatch(in: line, range: NSRange(location: 0, length: line.utf16.count)) != nil
+    }
+
     private static let lineFeed = UInt16(UInt8(ascii: "\n"))
     private static let carriageReturn = UInt16(UInt8(ascii: "\r"))
     private static let openingBracket = UInt16(UInt8(ascii: "["))

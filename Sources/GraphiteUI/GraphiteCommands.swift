@@ -52,14 +52,19 @@ public struct GraphiteCommands: Commands {
     /// The Mac's preferences, which say what core plugins are on while no window with a workspace is in front.
     private let preferencesOutsideFocus: GraphitePreferences?
 
+    /// Whether the menus offer their items yet (`MacMenuBarItems`). Always outside the Mac.
+    private let offersItems: Bool
+
     public init() {
         keyboardShortcutsOutsideFocus = nil
         preferencesOutsideFocus = nil
+        offersItems = true
     }
 
-    init(keyboardShortcutsOutsideFocus: VaultKeyboardShortcuts, preferencesOutsideFocus: GraphitePreferences) {
+    init(keyboardShortcutsOutsideFocus: VaultKeyboardShortcuts, preferencesOutsideFocus: GraphitePreferences, offersItems: Bool) {
         self.keyboardShortcutsOutsideFocus = keyboardShortcutsOutsideFocus
         self.preferencesOutsideFocus = preferencesOutsideFocus
+        self.offersItems = offersItems
     }
 
     var workspace: WorkspaceModel? { actions?.workspace.store == nil ? nil : actions?.workspace }
@@ -83,8 +88,10 @@ public struct GraphiteCommands: Commands {
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Group { fileCommands }.disabled(workspace == nil)
-            openingItems
+            onceOffered {
+                Group { fileCommands }.disabled(workspace == nil)
+                openingItems
+            }
         }
         CommandGroup(replacing: .saveItem) { saveItems }
         CommandGroup(replacing: .printItem) {
@@ -102,23 +109,17 @@ public struct GraphiteCommands: Commands {
                 .keyboardShortcut(shortcut(.openSettings))
         }
         #endif
-        CommandGroup(after: .textEditing) { textEditingItems }
-        CommandGroup(before: .sidebar) {
-            viewCommands
-        }
+        CommandGroup(after: .textEditing) { onceOffered { textEditingItems } }
+        CommandGroup(before: .sidebar) { onceOffered { viewCommands } }
         #if os(macOS)
         // As in Obsidian, the same items as the note's right-click menu and toolbar.
-        CommandGroup(replacing: .textFormatting) {
-            editorMenu(\.format)
-        }
-        CommandMenu("Insert") {
-            editorMenu(\.insert)
-        }
+        CommandGroup(replacing: .textFormatting) { onceOffered { editorMenu(\.format) } }
+        CommandMenu("Insert") { onceOffered { editorMenu(\.insert) } }
         // As in Preview.
-        CommandMenu("Tools") { toolsMenuItems }
+        CommandMenu("Tools") { onceOffered { toolsMenuItems } }
         #endif
         CommandMenu("Go") {
-            Group { goCommands }.disabled(workspace?.offersOtherPlaces(window: actions?.window) != true)
+            onceOffered { Group { goCommands }.disabled(workspace?.offersOtherPlaces(window: actions?.window) != true) }
         }
     }
 
@@ -383,18 +384,21 @@ public struct GraphiteCommands: Commands {
             }
         }
     }
+}
 
-    /// Whether a command the palette lists has a shortcut only a menu item can make work.
-    private static func needsMenuItem(_ commandIdentifier: String?) -> Bool {
-        guard let commandIdentifier else { return false }
-        guard let command = GraphiteCommand(rawValue: commandIdentifier) else { return true }
-        if case .commandsMenu = command.binding { return true }
-        return false
-    }
-
-    private static func hasCommandWithShortcut(in table: KeyboardShortcutTable, pluginCommands: [CommunityPluginCommand]) -> Bool {
-        pluginCommands.contains { command in !table.combinations(for: command.id).isEmpty }
-            || GraphiteCommand.allCases.contains { command in needsMenuItem(command.identifier) && !table.combinations(for: command.identifier).isEmpty }
+extension GraphiteCommands {
+    /// `items`, on the Mac from the moment the menus offer them. Until then one dimmed item keeps the menu in the menu bar:
+    /// SwiftUI leaves out a menu that starts with none, also later.
+    @ViewBuilder private func onceOffered(@ViewBuilder _ items: () -> some View) -> some View {
+        #if os(macOS)
+        if offersItems {
+            items()
+        } else {
+            Button("Opening Graphite…") {}.disabled(true)
+        }
+        #else
+        items()
+        #endif
     }
 }
 

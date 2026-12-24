@@ -88,6 +88,22 @@ enum ObsidianComments {
         }
     }
 
+    /// `commentRanges(inNoteText:)` with the HTML comments, those on one line too: nothing written in them is part of what a
+    /// reader sees.
+    static func rangesHidingText(inNoteText text: String) -> SortedRangeSet {
+        let obsidianComments = commentRanges(inNoteText: text)
+        let source = text as NSString
+        guard HTMLCommentsOnALine.mayHoldAny(in: source) else { return SortedRangeSet(obsidianComments) }
+        let frontmatterLength = FrontmatterLocator.length(in: source)
+        let commentsInBody = obsidianComments.map { range in NSRange(location: range.location - frontmatterLength, length: range.length) }
+        let commentsOnALine = HTMLCommentsOnALine.ranges(in: source, codeRanges: MarkdownCodeRanges.rangeSet(in: source))
+            .filter { range in range.location >= frontmatterLength }
+        let commentsOverLines = HTMLCommentsOverLines.ranges(in: source.substring(from: frontmatterLength), outside: commentsInBody).map { range in
+            NSRange(location: range.location + frontmatterLength, length: range.length)
+        }
+        return SortedRangeSet(obsidianComments + commentsOnALine + commentsOverLines)
+    }
+
     /// Whether `markdown` holds `%%` anywhere. Every note is checked on every render, and
     /// most have no comment, so this compares bytes instead of characters.
     private static func containsCommentMarker(_ markdown: String) -> Bool {

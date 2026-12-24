@@ -7,8 +7,8 @@
  *              a file whose bytes name no widget is not read at all.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/12/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -23,7 +23,7 @@ import PDFKit
 /// 27). The file's own page dictionaries say which pages have fields, read once as the PDF opens, off the main thread.
 enum PDFFormFieldPages {
     /// The one-based numbers of the pages of the file at `fileLocation` with a form field; nil when the file cannot be
-    /// read, so every page is looked at as before.
+    /// read, or only with a password, so every page is looked at as before.
     ///
     /// Reading a page's `/Annots` makes Core Graphics read every annotation of the page, each stroke's points included,
     /// and keep them with the document: opening a 330-page lecture with 45,000 Graphite strokes held 238 MB in 5.25
@@ -57,7 +57,10 @@ enum PDFFormFieldPages {
     }
 
     private static func pageNumbersReadFromPages(at fileLocation: URL) -> Set<Int>? {
-        guard let pageCount = CGPDFDocument(fileLocation as CFURL)?.numberOfPages else { return nil }
+        // A file that opens only with a password shows none of its pages here: read as having no fields, its fields took
+        // typing that no save would write.
+        guard let file = CGPDFDocument(fileLocation as CFURL), file.isUnlocked else { return nil }
+        let pageCount = file.numberOfPages
         var pageNumbers = Set<Int>()
         var firstPageNumber = 1
         while firstPageNumber <= pageCount {

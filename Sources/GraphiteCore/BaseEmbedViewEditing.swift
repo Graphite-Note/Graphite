@@ -7,8 +7,8 @@
  *              touches the base file.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import Foundation
@@ -28,8 +28,7 @@ public enum BaseEmbedViewEditing {
 
     /// `source` with the first embed in it, of `target`, showing the view named `viewName`: only the `#View` part of the
     /// link changes, so an alias or a size after `|` and the text around the embed stay as they are. Nil when the first
-    /// embed is not of `target` (the note changed meanwhile), is not a link to a base, or the name cannot be written in
-    /// the link.
+    /// embed is not of `target` (the note changed meanwhile), is not a link to a base, or the name is empty.
     public static func settingView(_ viewName: String, ofEmbedOf target: String, in source: String) -> String? {
         let start = (source as NSString).range(of: "![")
         guard start.location != NSNotFound else { return nil }
@@ -55,9 +54,13 @@ public enum BaseEmbedViewEditing {
         let reserved = CharacterSet(charactersIn: "|[]#^")
         let wikilinkFits = target.rangeOfCharacter(from: reserved) == nil && (name.map(isWritableInWikilink) ?? true)
         if usesWikilinks && wikilinkFits { return "![[" + target + (name.map { name in "#" + name } ?? "") + "]]" }
-        let label = ((target as NSString).lastPathComponent as NSString).deletingPathExtension
+        return "![" + stemAsLabel(of: target) + "](" + encodedDestination(target) + (name.map { name in "#" + encodedFragment(name) } ?? "") + ")"
+    }
+
+    /// The base's name without `.base`, its brackets escaped, as a Markdown embed's label.
+    private static func stemAsLabel(of target: String) -> String {
+        ((target as NSString).lastPathComponent as NSString).deletingPathExtension
             .replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
-        return "![" + label + "](" + encodedDestination(target) + (name.map { name in "#" + encodedFragment(name) } ?? "") + ")"
     }
 
     private static func basePart(of target: String) -> String {
@@ -65,8 +68,10 @@ public enum BaseEmbedViewEditing {
     }
 
     /// `![[Base.base#Old|label]]`: the target is kept as written up to its `#`, and the alias or size after `|` is kept whole.
+    /// For a view name no Wikilink can hold (`Open | Late`) the embed becomes the Markdown one `embedText` writes for it, the
+    /// alias or size as its label: the choice wrote nothing, without a word.
     private static func wikiEmbed(_ embedText: String, viewName: String) -> String? {
-        guard embedText.hasPrefix("![["), embedText.hasSuffix("]]"), isWritableInWikilink(viewName) else { return nil }
+        guard embedText.hasPrefix("![["), embedText.hasSuffix("]]") else { return nil }
         let content = String(embedText.dropFirst(3).dropLast(2))
         let separator = content.firstIndex(of: "|")
         var targetPart = separator.map { separator in String(content[..<separator]) } ?? content
@@ -74,6 +79,10 @@ public enum BaseEmbedViewEditing {
         let escape = targetPart.hasSuffix("\\") && separator != nil ? "\\" : ""
         if !escape.isEmpty { targetPart.removeLast() }
         let rest = separator.map { separator in String(content[separator...]) } ?? ""
+        guard isWritableInWikilink(viewName) else {
+            let label = separator.map { separator in String(content[content.index(after: separator)...]) } ?? stemAsLabel(of: basePart(of: targetPart))
+            return "![" + label + "](" + encodedDestination(basePart(of: targetPart)) + "#" + encodedFragment(viewName) + ")"
+        }
         return "![[" + basePart(of: targetPart) + "#" + viewName + escape + rest + "]]"
     }
 

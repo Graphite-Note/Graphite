@@ -48,6 +48,21 @@ final class MarkdownSectionUnitsTests: XCTestCase {
         XCTAssertEqual(units.markdown(forUnits: 1..<2), "~~~\ntwo")
     }
 
+    /// Only the last run held them: a link on an earlier page of a printed list showed as `[docs][a]`, and a definition was
+    /// printed in a code block that has `[a]` in its code.
+    func testEveryRunKeepsTheLinkDefinitionsAfterTheSection() throws {
+        func parts(_ markdown: String) throws -> [String] {
+            let units = try XCTUnwrap(MarkdownSectionUnits.units(of: markdown))
+            return (0..<units.unitCount).map { unit in units.markdown(forUnits: unit..<(unit + 1)) }
+        }
+        XCTAssertEqual(try parts("- one [docs][a]\n- two\n\n[a]: https://example.com"),
+                       ["- one [docs][a]\n\n[a]: https://example.com", "- two\n\n[a]: https://example.com"])
+        XCTAssertEqual(try parts("| h |\n| - |\n| [x][a] |\n| y |\n\n[a]: https://example.com\n[b]: https://example.org"),
+                       ["| h |\n| - |\n| [x][a] |\n\n[a]: https://example.com\n[b]: https://example.org",
+                        "| h |\n| - |\n| y |\n\n[a]: https://example.com\n[b]: https://example.org"])
+        XCTAssertEqual(try parts("```\nx[a]\ny\n```\n\n[a]: https://example.com").map { part in part.components(separatedBy: "\n")[1] }, ["x[a]", "y"])
+    }
+
     func testParagraphsQuotesAndSingleItemsAreNotDivided() {
         XCTAssertNil(MarkdownSectionUnits.units(of: "A paragraph\nthat runs over two lines."))
         XCTAssertNil(MarkdownSectionUnits.units(of: "> A quote\n> on two lines"))
