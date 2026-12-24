@@ -3832,6 +3832,8 @@ Found in the simulators and by the tests of other work.
 - [x] **HUNT-1246** (low, visual, seen) In Import from Another App on the iPhone, the button that starts an import through an API has a black title and an icon in the accent color while no token is typed, so it did not look disabled. `Sources/GraphiteUI/AirtableImportForm.swift`, `NotionAPIImportForm.swift`.
   Cause: a form's row draws the title of a button with a symbol in the text's color, also while the button is disabled.
   Done 2026-12-24: both forms use one button that is grey until a token is there (`NoteAppImportStartButton` in `NoteAppTokenSection.swift`). Seen in the iPhone simulator.
+- [ ] **HUNT-1248** (low, visual, seen in a test) A switch between the reading view and the editor could move the text by about 4 points when a bulleted list of one item, such as a single nested item, was the first line at the top of the screen. `Sources/GraphiteUI/MarkdownPreview.swift`.
+  Cause: the list is as tall as its only item's text, and which of the two said where the line is came down to chance; the list gives its bullet's baseline, not the text's.
 
 ## 42. Mac bug hunt, round 11 (2026-12-22)
 

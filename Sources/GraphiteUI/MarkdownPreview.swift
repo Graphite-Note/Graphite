@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.142
+ * Version: 0.143
  * Date: 24/12/2026
  */
 
@@ -1235,10 +1235,14 @@ final class ReadingPosition {
     }
 
     /// A run of Markdown's parts as spans: at each character the innermost part starting there, a list's first item
-    /// rather than the list, each ending where the next begins.
+    /// rather than the list, each ending where the next begins. A list of one item is as tall as the item's text, and
+    /// says the bullet's baseline is its first one: of two as tall as each other the narrower is the text.
     private func partSpans(of parts: [Int: [Int: ReadingPartFrame]], baselines: [Int: [Int: CGFloat]], blockTop: CGFloat) -> [NoteViewSpan] {
         let innermost = parts.compactMap { partLocation, framesByIdentity -> (location: Int, identity: Int, part: ReadingPartFrame)? in
-            framesByIdentity.min { first, second in first.value.frame.height < second.value.frame.height }.map { identity, part in (partLocation, identity, part) }
+            framesByIdentity.min { first, second in
+                let tallerBy = first.value.frame.height - second.value.frame.height
+                return abs(tallerBy) < 0.5 ? first.value.frame.width < second.value.frame.width : tallerBy < 0
+            }.map { identity, part in (partLocation, identity, part) }
         }.sorted { first, second in first.location < second.location }
         return innermost.enumerated().map { index, entry in
             let frame = entry.part.frame
