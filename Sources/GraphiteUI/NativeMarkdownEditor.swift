@@ -971,7 +971,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 guard UIDevice.current.userInterfaceIdiom == .phone else { return EditorKeyboardToolbar(actions: toolbarActions, readNote: readNote, run: run) }
                 let accent = UIColor.graphiteAccent(hex: buttons.accentHex) ?? .tintColor
                 let bar = PhoneKeyboardBar(actions: toolbarActions, accent: accent, readNote: readNote,
-                canRedo: { [weak textView] in textView?.undoManager?.canRedo ?? false },
+                history: { [weak textView] in textView?.undoManager },
                 presentPanel: { [weak textView] panel in textView?.showKeyboardPanel(panel) }, editedTableCell: {
                     // A table cell's editor inside the note has the keyboard: its table's commands.
                     guard let self, let textView, textView.keyboardPanelTarget !== textView else { return nil }
