@@ -313,6 +313,8 @@ extension GuideVaultPack {
                   sha256: "80830a43a50133a805956d9ba9eead0d696b813318dfd422426005a67503e460"),
         AddOnFile(name: "3 PDFs and recordings/Reading and highlighting PDFs.md", byteCount: 898,
                   sha256: "94f2731fdea1db7ffb6a3efae5217d392834a0aeb8150d881535e9940c37b34e"),
+        AddOnFile(name: "3 PDFs and recordings/Reading and highlighting PDFs.md", byteCount: 1020,
+                  sha256: "fbd42e48d540fcba14f965b1f9c887e8726cc1b6cf32f7a5a00d353319e6565a"),
         AddOnFile(name: "3 PDFs and recordings/Recording a lecture.md", byteCount: 1134,
                   sha256: "b221b5e28856e55cbedb7b7f8df45af93dbc9ed9fbf7c8c329695d0ce40642d0"),
         AddOnFile(name: "3 PDFs and recordings/Recording a lecture.md", byteCount: 1076,

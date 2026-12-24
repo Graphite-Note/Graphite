@@ -13,7 +13,7 @@
 import GraphiteCore
 
 extension GuideVaultPack {
-    static let revision = "0c55a58f27da7f57e0df5512598daf1655c38434"
+    static let revision = "96594f61510c42b50ff613210f3a3954a91aaa7a"
 
     /// Every file of the guides, those of the same devices together.
     static let fileGroups: [GuideVaultFileGroup] = [
@@ -578,8 +578,8 @@ extension GuideVaultPack {
                       sha256: "7d32fa5643d3e278c5583691598ecdc38c565767ac7e6cf4f7e4ec220c80fc88"),
             AddOnFile(name: "3 PDFs and recordings/PDFs and recordings.md", byteCount: 483,
                       sha256: "25f411c9dbe58ccda86ced9709ecc89ce72daaaaa93e3dcff4005e3f9dba547c"),
-            AddOnFile(name: "3 PDFs and recordings/Reading and highlighting PDFs.md", byteCount: 1020,
-                      sha256: "fbd42e48d540fcba14f965b1f9c887e8726cc1b6cf32f7a5a00d353319e6565a"),
+            AddOnFile(name: "3 PDFs and recordings/Reading and highlighting PDFs.md", byteCount: 1100,
+                      sha256: "9726bdcf97ad10fe05abae60686e89b1b236faeb4bcde061a85de3b801656e7d"),
             AddOnFile(name: "3 PDFs and recordings/Recording a lecture.md", byteCount: 1106,
                       sha256: "fed44020da8872f54951f486772a24e412a2dbb237808140361b9674c8dec5fb"),
             AddOnFile(name: "3 PDFs and recordings/Slides in your notes.md", byteCount: 1237,
