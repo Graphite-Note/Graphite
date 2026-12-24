@@ -13,7 +13,7 @@ Both use the same tools: [[Pencil tools]].
 | [[Pencil tools]] | Pens, colours arranged by dragging, the lasso, shapes, the eraser, palm rejection |
 | [[Notebooks and paper]] | New notebooks, paper templates, pages, bookmarks |
 | [[Writing on slides]] | Ink, highlights and text boxes on any PDF |
-| [[Slides in your notes]] | A slide inside a note, a piece of a note on a slide |
+| [[Slides in your notes]] | A slide or a piece of one inside a note, a piece of a note on a slide |
 | [[Recording a lecture]] | Audio or video while you write |
 
 The example course, [[Everyday Electronics]], uses all of it: slides with notes written on them, a notebook, and a drawing in the lecture notes.

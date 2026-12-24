@@ -13,6 +13,11 @@ You will forget where you put things. That is fine.
 >
 > ![[iPad - Quick Switcher.jpg|420]]
 
+> [!duo]- iPhone Duo
+> **Closed:** Tap **Find Note**, the magnifying glass beside the note, and type a bit of the name. Try *soup*.
+>
+> **Open:** Tap **•••** beside the note, then **Quick Switcher…**, near the end of the menu. Type a bit of the name. Try *soup*.
+
 > [!mac]- Mac
 > Press ⌘O and type a bit of the name. Try *soup*.
 
@@ -29,6 +34,11 @@ Every command has a name, and you can just type it:
 
 > [!ipad]- iPad
 > Choose **•••** › **Command Palette…** (or press ⌘P). Try *table*.
+
+> [!duo]- iPhone Duo
+> **Closed:** Tap **Find Note** and type `>` first. Try *> table*.
+>
+> **Open:** Tap **•••** beside the note, then **Command Palette…**, near the end of the menu. Try *table*.
 
 > [!mac]- Mac
 > Press ⇧⌘P. Try *table*.

@@ -33,6 +33,6 @@ Graphite works the other way round. **A vault is an ordinary folder.** Every not
 3. It goes in Graphite's own folder, which the Files app shows under **On My iPhone** › **Graphite**. **Choose Folder…** puts it somewhere else, such as iCloud Drive.
 4. Choose **Create**. The vault opens, empty and ready.
 
-To switch between vaults later, tap the title above your files and pick another. **Manage Vaults…** adds and removes vaults. **Remove from List** only forgets a vault: its folder and files stay where they are.
+To switch between vaults later, tap the vault's name in your files (at the top when closed, at the bottom when open) and pick another. **Manage Vaults…** adds and removes vaults. **Remove from List** only forgets a vault: its folder and files stay where they are.
 
 Next: [[Where a vault can live]].

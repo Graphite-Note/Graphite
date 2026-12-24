@@ -1,5 +1,7 @@
 # Lesson 6: Writing by hand
 
+<iframe title="Writing by hand" src="https://graphite-note.github.io/GuideVideos/writing-by-hand/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 Pick up your Apple Pencil. Open your iPhone Duo first, so you have the big page.
 
 1. Open the [[Practice note]] and put the cursor where the drawing should go.

@@ -1,5 +1,7 @@
 # Lesson 5: Linking notes
 
+<iframe title="Linking notes" src="https://graphite-note.github.io/GuideVideos/linking-notes/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 This is where notes get interesting. Tap this: [[Pancakes]]. You just followed a link. Come back, and let's make one.
 
 1. In the [[Practice note]], type two square brackets: `[[`

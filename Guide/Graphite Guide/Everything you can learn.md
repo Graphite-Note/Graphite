@@ -115,4 +115,5 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 | --- | --- | --- | --- |
 | Bring my notebooks from Goodnotes or Notability | | [[Moving in from Goodnotes and Notability]] | |
 | Bring my pages from Notion | | [[Moving in from Notion]] | |
+| Bring my notes from Apple Notes, Evernote, OneNote, Bear or Google Keep | | [[Moving in from another app]] | |
 | Open the vault I already have in Obsidian | | [[What Graphite opens]] | |

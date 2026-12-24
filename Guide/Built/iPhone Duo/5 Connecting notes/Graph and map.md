@@ -30,7 +30,7 @@ The restaurants of the examples have one. Their base has a map view, drawn from 
 
 ![[Restaurants.base#Map]]
 
-- Tap **Find Note**, type `>` and run **Map View**.
+- Tap **Commands** in the bar above the keyboard and run **Map View**.
 - **Links and Outline** › **Map** shows the open note's places.
 - The map can centre on where you are, once you allow it.
 

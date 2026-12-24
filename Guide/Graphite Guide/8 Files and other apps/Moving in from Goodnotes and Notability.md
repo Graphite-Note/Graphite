@@ -20,7 +20,7 @@ The result opens in any PDF reader, and Graphite keeps editing it.
 There are three ways, and they all do the same thing:
 
 1. **Straight from the share sheet.** In the old app's share sheet, choose **Graphite**. The notebook is converted and lands in the vault that is open.
-2. **From the Files app.** Save the export to Files first. Then in Graphite choose ⟦iphone ipad duo: **New** › **Import**⟧⟦mac: File › **Import…**⟧ and pick the notebooks, a whole folder of them, or a ZIP.
+2. **From the Files app.** Save the export to Files first. Then in Graphite choose ⟦iphone: **•••** › **New…** › **Import** in your files⟧⟦ipad: **New** › **Import**⟧⟦duo: **New** › **Import** (closed: **•••** › **New…** in your files)⟧⟦mac: File › **Import…**⟧ and pick the notebooks, a whole folder of them, or a ZIP.
 3. **By dragging.** Drag the files onto Graphite's file list.
 
 Graphite shows the import's progress and, at the end, a short report of each notebook: how many pages, and anything it could not bring across.

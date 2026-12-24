@@ -4,16 +4,18 @@ banner: "[[Attachments/Cover - Graphite Guide.png]]"
 ---
 # Welcome to Graphite
 
-⟦video: getting-to-know-graphite⟧
 Hi! This is a notebook about Graphite, made in Graphite. Poke around: it is your own copy, and nothing you do here can break anything.
 
 **First time?** Let's make a note together. It takes two minutes.
 
 **[[Learn Graphite|Start the first lesson]]**
 
+**Rather watch first?** A tour in forty seconds:
+
+⟦video: getting-to-know-graphite⟧
 **Rather look around?** [[What Graphite can do|See everything Graphite does]], on one page.
 
-**Have notes somewhere else?** Bring them: [[Moving in from Notion|from Notion]], [[Moving in from Goodnotes and Notability|from Goodnotes or Notability]], [[What Graphite opens|from Obsidian]].
+**Have notes somewhere else?** Bring them: [[Moving in from Notion|from Notion]], [[Moving in from Goodnotes and Notability|from Goodnotes or Notability]], [[What Graphite opens|from Obsidian]], [[Moving in from another app|from another app]].
 
 ## What will you keep in it?
 

@@ -571,6 +571,14 @@ def pack_lines(files, indentation):
                    for name, contents in files)
 
 
+def earlier_lines(files, indentation):
+    """Each path once, with a line for every version it had: a path has many, and the list grows with each pin."""
+    versions = {}
+    for name, contents in files:
+        versions.setdefault(name, []).append(f'{indentation}    ({len(contents)}, "{hashlib.sha256(contents).hexdigest()}")')
+    return "".join(f'{indentation}GuideVaultEarlierFile(name: "{name}", versions: [\n' + ",\n".join(lines) + "]),\n" for name, lines in versions.items())
+
+
 def write_list(path, list_name, element, lines, revision=None):
     definition = open(path, encoding="utf-8").read()
     if revision:
@@ -595,7 +603,7 @@ def write_pack_list(revision, from_checkout):
     group_lines = "".join(f"        GuideVaultFileGroup(devices: [{', '.join('.' + device for device in devices)}], files: [\n"
                           + pack_lines(files, " " * 12) + "        ]),\n" for devices, files in sorted(groups.items(), key=lambda group: -len(group[0])))
     write_list(PACK_DEFINITION, "fileGroups", "GuideVaultFileGroup", group_lines, revision)
-    write_list(PACK_EARLIER_FILES, "filesPinnedBefore", "AddOnFile", pack_lines(earlier, " " * 8))
+    write_list(PACK_EARLIER_FILES, "filesPinnedBefore", "GuideVaultEarlierFile", earlier_lines(earlier, " " * 8))
     for device, files in guides.items():
         print(f"{DEVICE_FOLDERS[device]}: {len(files)} files, {sum(len(contents) for _, contents in files) / 1_048_576:.2f} MB")
     print(f"{os.path.relpath(PACK_DEFINITION, REPOSITORY_ROOT)}: {len(devices_by_file)} different files "

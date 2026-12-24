@@ -46,7 +46,7 @@ Type `#` after the note's name to pick a heading, or `#^` for a single paragraph
 
 ## Backlinks: who links here
 
-Every link works both ways. Open ⟦ipad mac: the right sidebar (**Inspector** at the top right)⟧⟦iphone duo: **Links and Outline** in the bottom bar⟧ and choose **Backlinks** (the arrow that turns back): under **Linked Mentions** it lists every note that links to this one, with the line of each link. Open [[Tomato soup]] and look: this note is there.
+Every link works both ways. Open ⟦ipad mac: the right sidebar (**Inspector** at the top right)⟧⟦iphone: **Links and Outline** in the bottom bar⟧⟦duo: **Links and Outline** beside the note (open, with your files showing, it is under **•••** there)⟧ and choose **Backlinks** (the arrow that turns back): under **Linked Mentions** it lists every note that links to this one, with the line of each link. Open [[Tomato soup]] and look: this note is there.
 
 **Unlinked mentions** lists places where a note's name is written without a link; **Link** turns one into a link.
 

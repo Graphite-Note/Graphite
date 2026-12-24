@@ -25,6 +25,8 @@ A `#` and a space make a heading; more `#` make smaller ones, down to six. The h
 
 **bold**, *italic*, ***both***, ~~struck through~~, ==highlighted== and `code`
 
+**While reading, too.** Select words in a note you are only reading and choose **Highlight**, **Highlight Color** or **Format** in the menu. The marks are written into the note for you.
+
 Keyboard: ⌘B bold, ⌘I italic, ⇧⌘H highlight, ⇧⌘X strikethrough, ⌃⌘1 to ⌃⌘6 headings.
 
 ## Colours

@@ -23,7 +23,7 @@ The whole course on one board: [[Course map.canvas]].
 
 ## How a course can work in Graphite
 
-1. Put the slides in the course's folder (**New** › **Import**, or the Files app).
+1. Put the slides in the course's folder (File › **Import…**, or the Finder).
 2. Make one note per lecture from the [[Lecture]] template.
 3. Embed the slide you are talking about in the note, at the height you like, and write beside it.
 4. Write on the slides themselves during the lecture, with the [[PDF markup on the Mac|markup tools]], and [[Recording a lecture|record the lecture]] if you are allowed.

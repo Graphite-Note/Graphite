@@ -1,5 +1,7 @@
 # Lesson 1: Finding your way around
 
+<iframe title="Finding your way around" src="https://graphite-note.github.io/GuideVideos/finding-your-way-around/iphone.html" width="240" style="aspect-ratio: 720 / 1688; border-radius: 12px"></iframe>
+
 Graphite has two screens you will use all day: your **files**, and the **note** you are reading. Right now you are in a note.
 
 ![[iPhone - A note.jpg|240]]

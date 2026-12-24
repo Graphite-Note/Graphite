@@ -1,5 +1,7 @@
 # Lesson 10: Tags and properties
 
+<iframe title="Tags and properties" src="https://graphite-note.github.io/GuideVideos/tags-and-properties/ipad.html" width="1280" style="aspect-ratio: 1280 / 978; border-radius: 12px"></iframe>
+
 A note lives in one folder. But a recipe can be *vegetarian*, and *quick*, and *for guests*. That is what tags are for.
 
 ## Tag it
@@ -12,7 +14,7 @@ To see everything with a tag, open the **Tags** panel in your files, and tap one
 
 A book has an author and a rating. A trip has a date. Those are **properties**, and they sit at the top of a note. Look at [[The Quiet Harbour]] to see some.
 
-To add one, tap **•••** › **Property**, give it a name such as *rating*, and fill it in.
+To add one, tap **•••** beside the note, then **Add Property…** (closed, it just says **Property**), give it a name such as *rating*, and fill it in.
 
 ## Here is the fun part
 

@@ -22,7 +22,7 @@ Write and draw with Apple Pencil as on paper, inside a typed note or on a page o
 
 Open lecture slides, papers and textbooks and write straight on them. Highlight, underline or strike through text, add text boxes, bookmark pages, and add blank, lined, squared or Cornell pages anywhere. A notebook is simply a PDF with paper on its pages. What you add is saved inside the PDF itself, so every PDF app shows it.
 
-Drag a heading of a note onto a slide, and the slide gets a picture of that section that opens it with a tap.
+Drag a heading of a note onto a slide, and the slide gets a picture of that section that opens it with a tap. Drag a piece of a slide into a note, and the note shows it as it is now, your writing included.
 
 **See it:** [[Everyday Electronics]] · **Learn how:** [[Lesson 7 - Notebooks and PDFs]], [[Writing on slides]], [[Notebooks and paper]], [[Slides in your notes]]
 
@@ -94,7 +94,7 @@ Give a note a place and it appears on a map, or pick the place on the map itself
 
 ## Find anything
 
-Search reads the name and every word of every note. Narrow it to a folder, a tag, a section or unfinished tasks. **Find Note** opens a note as you type a few letters of its name, and runs any command once you type `>`, so you never have to remember where a button is.
+Search reads the name and every word of every note. Narrow it to a folder, a tag, a section or unfinished tasks. The Quick Switcher opens a note as you type a few letters of its name, and the Command Palette runs any command by name, so you never have to remember where a button is.
 
 **Learn how:** [[Lesson 9 - Finding anything]], [[Search]]
 
@@ -124,7 +124,7 @@ Tabs, and two files side by side when your iPhone is open. See your files as a l
 
 ## Your files, your choice
 
-Every note is a Markdown file, every notebook a PDF, every drawing a picture, in a folder you choose: on the device, in iCloud Drive or in another drive. Share one folder with a friend or a team. Open the same notes in Obsidian, the Files app or the Finder. Bring your notebooks in from Goodnotes and Notability, and your pages from Notion.
+Every note is a Markdown file, every notebook a PDF, every drawing a picture, in a folder you choose: on the device, in iCloud Drive or in another drive. Share one folder with a friend or a team. Open the same notes in Obsidian, the Files app or the Finder. Bring your notebooks in from Goodnotes and Notability, your pages from Notion, and your notes from [[Moving in from another app|Apple Notes, Evernote, OneNote and others]].
 
 **Learn how:** [[Lesson 11 - Your own vault]], [[Your files and other apps]]
 

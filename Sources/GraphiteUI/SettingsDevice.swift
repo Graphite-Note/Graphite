@@ -6,7 +6,7 @@
  *              nor a keyboard to speak of.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 24/12/2026
  */
 
@@ -50,6 +50,10 @@ enum SettingsDevice {
 
     /// "Settings › Features" or "Settings › Core Plugins": how a message sends a person to the switches.
     @MainActor static var corePluginsPath: String { "Settings › " + current.corePluginsName }
+
+    /// Whether a note's ••• menu has Add Property: not beside an iPad's wide window. A phone has it in every width, iPhone
+    /// Duo being one closed and open.
+    func noteMenuOffersAddProperty(isCompactWidth: Bool) -> Bool { self != .pad || isCompactWidth }
 
     /// The one line a phone's Settings says where a setting is kept in the vault, for Obsidian to read too.
     static let sharedWithObsidian = "Shared with Obsidian."

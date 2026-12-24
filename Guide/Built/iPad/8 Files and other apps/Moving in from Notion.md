@@ -13,10 +13,10 @@ The API also updates an earlier import: import again into the same folder, and p
 
 ## Step 2: import
 
-Choose **New** › **Import from Notion…**, in the menu of the **New Note** button, then pick **Export File** or **Notion's API** at the top of the sheet:
+Choose **New** › **Import from Another App**. Then, under **From**, pick the way you took in step 1:
 
-- **Export File**: **Choose Export…**, then pick the zip, all the Part zips, or the unpacked folder.
-- **Notion's API**: paste the token and choose **Import from Notion**.
+- **Notion (Export File)**: choose **Choose Export…**, then pick the zip, all the Part zips, or the unpacked folder.
+- **Notion (API)**: paste the token and choose **Import from Notion**.
 
 Everything goes into a new folder called **Notion**, and nothing already in the vault is changed. A card at the top of the window shows the pages written, with **Pause** and **Cancel**; you can keep working while it runs.
 
@@ -78,6 +78,6 @@ Some of Notion has no Markdown form. The import keeps the content and tells you 
 
 At the end the sheet says how many notes, bases and attachments were written, and **Open the Import Report** opens a note in the import's folder, **Notion import report**. It lists every note and base written, with a link to each, then everything that was simplified or left out and why. Read it once: it is the list of things to check by hand.
 
-**Turn it off.** Import from Notion is a feature you can switch off in Settings › Core Plugins › **Notion Import**.
+**Turn it off.** Importing is a feature you can switch off in Settings › Core Plugins › **Import from Other Apps**.
 
-Next: [[Backups]].
+Next: [[Moving in from another app]].

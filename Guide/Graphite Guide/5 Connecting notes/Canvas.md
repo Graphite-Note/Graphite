@@ -6,7 +6,7 @@ Open [[Course map.canvas]] for the example course laid out on a board: the cours
 
 ## Make one
 
-⟦iphone ipad duo: 1. Choose **New** › **Canvas** and name it.
+⟦iphone: 1. In your files, choose **•••** › **New…** › **Canvas** and name it.⟧⟦ipad: 1. Choose **New** › **Canvas** and name it.⟧⟦duo: 1. Choose **New** › **Canvas** (closed: **•••** › **New…** in your files) and name it.⟧⟦iphone ipad duo: 
 2. The bar at the bottom adds things: **Add Text Card**, **Add Note from Vault**, **Add Media from Vault**, **Add Web Link** and **Add Group**.
 3. Drag a card to move it, or its handles to resize it. To connect two cards, select one and drag from the dot on its side to the other.
 4. With cards selected, the bar above them colours, duplicates, deletes and arranges them. **Zoom to Fit** shows the whole board.

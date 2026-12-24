@@ -30,7 +30,7 @@ The restaurants of the examples have one. Their base has a map view, drawn from 
 
 ![[Restaurants.base#Map]]
 
-- ⟦ipad: Run **Map view: Open map view** in the Command Palette.⟧⟦iphone duo: Tap **Find Note**, type `>` and run **Map View**.⟧⟦mac: Choose View › **Map View**.⟧
+- ⟦ipad: Run **Map view: Open map view** in the Command Palette.⟧⟦iphone: Tap **Find Note**, type `>` and run **Map View**.⟧⟦duo: Tap **Commands** in the bar above the keyboard and run **Map View**.⟧⟦mac: Choose View › **Map View**.⟧
 - ⟦iphone duo: **Links and Outline** › **Map**⟧⟦ipad mac: The right sidebar's **Map** panel⟧ shows the open note's places.
 - The map can centre on where you are, once you allow it.
 

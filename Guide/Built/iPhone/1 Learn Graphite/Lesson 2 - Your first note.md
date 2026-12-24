@@ -1,5 +1,7 @@
 # Lesson 2: Your first note
 
+<iframe title="Your first note" src="https://graphite-note.github.io/GuideVideos/your-first-note/iphone.html" width="240" style="aspect-ratio: 720 / 1688; border-radius: 12px"></iframe>
+
 Let's make one.
 
 1. Tap **New Note**, the coloured circle at the bottom of the screen.

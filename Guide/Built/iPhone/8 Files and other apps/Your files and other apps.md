@@ -18,6 +18,7 @@ Graphite keeps nothing locked away. Your notes are ordinary files in a folder yo
 | --- | --- |
 | [[Moving in from Goodnotes and Notability]] | Notebooks from Goodnotes and Notability, as PDFs you keep writing on |
 | [[Moving in from Notion]] | Notion pages with their covers, icons, columns and databases |
+| [[Moving in from another app]] | Apple Notes, Evernote, OneNote, Bear, Google Keep and others |
 
 ## Coming from Obsidian
 

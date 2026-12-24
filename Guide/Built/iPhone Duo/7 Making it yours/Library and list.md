@@ -14,17 +14,15 @@ Coming from Goodnotes, the library will feel familiar: your notebooks as covers,
 
 ## Tabs and splits
 
-Several files can be open in tabs. **Split Right** shows two side by side, such as a PDF and the note about it; **Split Down** shows them one above the other, as Obsidian's *Split down* does. Touch and hold **Split Right** in the tab bar for **Split Down**. Choosing the other one turns a split around and keeps both sides' tabs. Drag the line between the sides to share the space differently, and **Close This Side** ends the split. **More** › **Focus** hides everything but the page.
+Several files can be open in tabs. **Split Right** shows two side by side, such as a PDF and the note about it; **Split Down** shows them one above the other, as Obsidian's *Split down* does. Choosing the other one turns a split around and keeps both sides' tabs. Drag the line between the sides to share the space differently, and **Close This Side** ends the split. **More** › **Focus** hides everything but the page.
 
-Closed, your iPhone shows one side at a time.
+To open a file beside the one in front of you, touch and hold it in your files, or a link to it in a note, and choose **Open to the Right**.
+
+Two files side by side need your iPhone Duo open. Your files step out of the way for them, and come back when you close one of the two. Closed, it shows one side at a time.
 
 ## Pinned tabs, stacked tabs and all your tabs
 
-Touch and hold a tab to **Pin** it, so it stays first and is not closed by mistake, to move it to the other side of a split. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does. **Show All Tabs** is in the bottom bar once two notes are open.
-
-## Several windows
-
-File › **New Window** (⌥⌘N) opens another window, on the same vault or another one: a PDF in one window and your notes in the other, or one vault on each screen.
+Touch and hold a tab to **Pin** it, so it stays first and is not closed by mistake, to move it to the other side of a split. **Stack Tabs** in the tab group's menu stacks the group's tabs, as Obsidian's *Stack tabs* does. **Show All Tabs** is beside the note when closed, once two notes are open, and under **•••** there when open.
 
 ## Bigger or smaller text
 

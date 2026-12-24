@@ -13,7 +13,7 @@ To see everything with a tag, open the **Tags** panel ⟦iphone ipad duo: in you
 
 A book has an author and a rating. A trip has a date. Those are **properties**, and they sit at the top of a note. Look at [[The Quiet Harbour]] to see some.
 
-To add one, ⟦iphone duo: tap **•••** › **Property**⟧⟦ipad: tap **Add Property** at the top of the note⟧⟦mac: choose **Insert** › **Add Property…**⟧, give it a name such as *rating*, and fill it in.
+To add one, ⟦iphone: tap **•••** › **Property**⟧⟦duo: tap **•••** beside the note, then **Add Property…** (closed, it just says **Property**)⟧⟦ipad: tap **Add Property** at the top of the note⟧⟦mac: choose **Insert** › **Add Property…**⟧, give it a name such as *rating*, and fill it in.
 
 ## Here is the fun part
 
