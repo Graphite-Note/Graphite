@@ -7,8 +7,8 @@
  *              blocks, into a list and beside another picture as one Undo, and a swipe over a picture still scrolls.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -581,19 +581,27 @@ final class EmbedMovingHostedTests: XCTestCase {
         let text = "# Photos\n\nIntro text.\n\n\(stack.map { name in "![[\(name)]]" }.joined(separator: "\n"))\n\nLast text.\n\n\(Self.fillerLines)\n"
         let (editor, session, window) = try await openNote(text, embedViewsShown: 1, photos: stack)
         let moving = try mover(of: editor)
-        // The photo the embed is let go above near the screen's top, the photos before it above the screen.
-        editor.contentOffset.y = try lineTop(of: "![[IMG_4299", in: editor) - editor.adjustedContentInset.top - 60
-        editor.layoutIfNeeded()
+        // The photo the embed is let go above near the screen's top, the photos before it above the screen. Photos take their
+        // height as they are read, each perhaps in a new view, and those above the screen move the ones below them: the views
+        // are looked up until nothing moves, and the note is scrolled there again when they moved away.
         var above: UIView?
         var lifted: UIView?
-        try await waitUntil("the two photos' views") {
-            above = self.keyedBlockViewIfPlaced(at: "![[IMG_4299", in: editor)
-            lifted = self.keyedBlockViewIfPlaced(at: "![[IMG_4301", in: editor)
-            return above != nil && lifted != nil
+        func isInPlace() -> Bool {
+            guard let above, lifted != nil else { return false }
+            return window.bounds.contains(above.convert(CGPoint(x: 60, y: 12), to: window))
+        }
+        for _ in 0..<5 where !isInPlace() {
+            editor.contentOffset.y = try lineTop(of: "![[IMG_4299", in: editor) - editor.adjustedContentInset.top - 60
+            editor.layoutIfNeeded()
+            try await waitUntilSettled("the photos laid out", polls: 15) {
+                above = self.keyedBlockViewIfPlaced(at: "![[IMG_4299", in: editor)
+                lifted = self.keyedBlockViewIfPlaced(at: "![[IMG_4301", in: editor)
+                return [editor.contentOffset.y, above?.frame.minY ?? 0, above?.frame.height ?? 0, lifted?.frame.minY ?? 0]
+            }
         }
         let aboveView = try XCTUnwrap(above)
         let liftedView = try XCTUnwrap(lifted)
-        try await waitUntilSettled("the photos laid out", polls: 15) { [editor.contentOffset.y, aboveView.frame.height, liftedView.frame.minY] }
+        XCTAssertTrue(isInPlace(), "The photo it is let go above is on the screen.")
         XCTAssertGreaterThan(aboveView.frame.height, 300, "Photos the width of the note")
         XCTAssertTrue(moving.beginMove(at: CGPoint(x: liftedView.bounds.midX, y: min(liftedView.bounds.midY, 120)), in: liftedView))
         moving.updateTarget(atWindowPoint: aboveView.convert(CGPoint(x: 60, y: 12), to: window))

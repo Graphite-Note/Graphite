@@ -6,8 +6,8 @@
  *              `FakeConflictVersionStore`.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/11/2026
+ * Version: 0.4
+ * Date: 22/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -69,9 +69,7 @@ final class ConflictVersionsTests: XCTestCase {
         await workspace.refreshDirectory()
         try await waitUntil { workspace.conflictedPaths == [try VaultPath("Lecture.md")] }
 
-        _ = try host(AnyView(NavigationStack {
-            VaultSidebar(workspace: workspace, creation: .constant(nil), showsSettings: .constant(false), showsVaultManager: .constant(false))
-        }))
+        _ = try host(AnyView(SidebarAlone(workspace: workspace)))
         try await Task.sleep(for: .milliseconds(500))
         attachScreenshot(named: "Sidebar with a marked file")
     }

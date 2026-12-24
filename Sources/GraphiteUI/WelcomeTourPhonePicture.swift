@@ -7,8 +7,8 @@
  *              share (the note's top bar, the bottom bar, the view buttons).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 10/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -22,7 +22,7 @@ enum WelcomeTourPhonePicture: CaseIterable {
     /// What the picture shows, read by VoiceOver.
     var accessibilityDescription: String {
         switch self {
-        case .note: "A note with a checklist and a link, Back and Files at the top left, and Links, Find Note and New Note at the bottom."
+        case .note: "A note with a checklist and a link, Back and Home at the top left, and Links, Find Note and New Note at the bottom."
         case .writing: "A note being written, the menu of Attach open above the bar over the keyboard."
         case .finding: "Find Note, with Today's Note and recent notes listed before anything is typed."
         }
@@ -93,17 +93,16 @@ struct WelcomeTourGlassGroup<Content: View>: View {
     }
 }
 
-/// The note's top bar: Back and Files on the left, Add, the book, the page with a pen and `</>` with ••• on the right.
+/// The note's top bar: Back and Home on the left, the book, the page with a pen and `</>` with ••• on the right.
 struct WelcomeTourNoteTopBarDrawing: View {
     var body: some View {
         HStack(spacing: 0) {
             WelcomeTourGlassGroup {
                 Image(systemName: "chevron.backward").fontWeight(.semibold).frame(width: 22)
-                Image(systemName: "folder").frame(width: 22)
+                Image(systemName: "house").frame(width: 22)
             }
             Spacer(minLength: 8)
             WelcomeTourGlassGroup {
-                Image(systemName: "plus").frame(width: 22)
                 WelcomeTourViewButtonsDrawing()
                 Image(systemName: "ellipsis").frame(width: 22)
             }

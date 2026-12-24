@@ -5,8 +5,8 @@
  * Description: Styles Markdown source in place, with attributes only, for the editor.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.25
- * Date: 23/12/2026
+ * Version: 0.26
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -580,6 +580,7 @@ struct MarkdownTextStyler {
                 }
             }
         }
+        if isLivePreview && drawsConcealedReplacements { indentWrappedLinesOfListItems(markedBy: spans, within: restyledRanges, in: textStorage) }
     }
 
     /// Hides a folded section: its text is concealed and its lines take no height.
@@ -860,10 +861,10 @@ struct MarkdownTextStyler {
         textStorage.addAttribute(.kern, value: max(0, replacementWidth - markerWidth), range: range)
     }
 
-    /// The length of a quoted list item's marker at `location`: `- `, `1. ` or `1) `, and
+    /// The length of a list item's marker at `location`: `- `, `1. ` or `1) `, and
     /// a task's `[ ] ` after it; 0 when there is none. Read in place: a pattern needed the
     /// whole note as a string, copied for every quoted line styled.
-    private static func quotedListMarkerLength(at location: Int, before end: Int, in source: NSString) -> Int {
+    private static func listMarkerLength(at location: Int, before end: Int, in source: NSString) -> Int {
         func isSpace(_ index: Int) -> Bool { index < end && (source.character(at: index) == 0x20 || source.character(at: index) == 0x09) }
         func spacesEnd(from index: Int) -> Int {
             var spaceEnd = index
@@ -896,7 +897,7 @@ struct MarkdownTextStyler {
         let lineRange = source.lineRange(for: markerRange)
         var contentStart = NSMaxRange(markerRange)
         while contentStart < NSMaxRange(lineRange), source.character(at: contentStart) == 0x20 || source.character(at: contentStart) == 0x09 { contentStart += 1 }
-        contentStart += Self.quotedListMarkerLength(at: contentStart, before: NSMaxRange(lineRange), in: source)
+        contentStart += Self.listMarkerLength(at: contentStart, before: NSMaxRange(lineRange), in: source)
         let indent = textStorage.attributedSubstring(from: NSRange(location: lineRange.location, length: contentStart - lineRange.location)).size().width
         guard indent > 0 else { return }
         // TextKit takes a paragraph's style from its first character.
@@ -904,6 +905,52 @@ struct MarkdownTextStyler {
             ?? NSMutableParagraphStyle()
         paragraphStyle.headIndent = indent
         textStorage.addAttribute(.paragraphStyle, value: paragraphStyle, range: lineRange)
+    }
+
+    /// The lines a long list item or task wraps onto start under its text, as in Obsidian and in
+    /// the reading view, not under its bullet, number or checkbox. A quote's items are indented
+    /// with the quote (`indentWrappedLines(ofQuoteMarkedBy:in:)`).
+    private func indentWrappedLinesOfListItems(markedBy spans: [MarkdownStyleSpan], within restyledRanges: [NSRange], in textStorage: NSTextStorage) {
+        let source = textStorage.mutableString
+        var indentedLine = NSRange(location: NSNotFound, length: 0)
+        // By what stands before an item's text and how it is drawn: a long list measures `- ` once.
+        var measuredIndents: [ListItemPrefix: CGFloat] = [:]
+        for span in spans where span.style == .listMarker && NSMaxRange(span.range) <= source.length {
+            // A line's later markers (`- - item`) are part of what its first one is measured with.
+            guard !NSLocationInRange(span.range.location, indentedLine), !Self.pieces(of: span.range, within: restyledRanges).isEmpty else { continue }
+            let lineRange = source.lineRange(for: span.range)
+            indentedLine = lineRange
+            guard Self.isIndentation(from: lineRange.location, to: span.range.location, in: source) else { continue }
+            var contentStart = span.range.location
+            while case let markerLength = Self.listMarkerLength(at: contentStart, before: NSMaxRange(lineRange), in: source), markerLength > 0 {
+                contentStart += markerLength
+            }
+            let prefixRange = NSRange(location: lineRange.location, length: contentStart - lineRange.location)
+            // The bullet before a checkbox is hidden, and shown again while the cursor is at it.
+            let markerFont = textStorage.attribute(.font, at: span.range.location, effectiveRange: nil) as? PlatformFont
+            let prefix = ListItemPrefix(text: source.substring(with: prefixRange), markerFontSize: markerFont?.pointSize)
+            let indent = measuredIndents[prefix] ?? min(textStorage.attributedSubstring(from: prefixRange).size().width, Self.greatestListItemIndent)
+            measuredIndents[prefix] = indent
+            guard indent > 0 else { continue }
+            // TextKit takes a paragraph's style from its first character.
+            let currentStyle = textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle
+            let paragraphStyle = currentStyle?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+            paragraphStyle.headIndent = indent
+            textStorage.addAttribute(.paragraphStyle, value: paragraphStyle, range: lineRange)
+        }
+    }
+
+    /// What stands before a list item's text, and the size its first marker is drawn at.
+    private struct ListItemPrefix: Hashable {
+        let text: String
+        let markerFontSize: CGFloat?
+    }
+
+    /// Past this, a deeply nested item's wrapped lines keep room for words beside an iPhone's margin.
+    private static let greatestListItemIndent: CGFloat = 240
+
+    private static func isIndentation(from start: Int, to end: Int, in source: NSString) -> Bool {
+        (start..<end).allSatisfy { location in source.character(at: location) == 0x20 || source.character(at: location) == 0x09 }
     }
 
     /// Measured formulas by font size and LaTeX; nil marks LaTeX that cannot be typeset,

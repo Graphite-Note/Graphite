@@ -6,8 +6,8 @@
  *              the finger over a picture of the file list taken when a note was opened from it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
@@ -21,7 +21,26 @@ import UIKit
 /// note since Back became the previous note and the swipe Home (2026-12-04).
 final class PhoneFileListSnapshot {
     /// The file list as it was last left. Taken by a swipe, and put back when the swipe stays.
-    var picture: UIView?
+    private(set) var picture: UIView?
+    /// What the picture was taken in: light or dark, and the text's size. The list looks another way in any other.
+    private var userInterfaceStyle = UIUserInterfaceStyle.unspecified
+    private var textSize = UIContentSizeCategory.unspecified
+
+    func keep(_ picture: UIView, takenIn traits: UITraitCollection) {
+        self.picture = picture
+        userInterfaceStyle = traits.userInterfaceStyle
+        textSize = traits.preferredContentSizeCategory
+    }
+
+    func drop() { picture = nil }
+
+    /// The picture for a page of `size`, nil when the list would look another way by now: the phone was turned, or its
+    /// appearance or text size changed while the note was open. The page under the note is plain then.
+    func picture(forPageOf size: CGSize, in traits: UITraitCollection) -> UIView? {
+        guard let picture, abs(picture.bounds.width - size.width) < 1, userInterfaceStyle == traits.userInterfaceStyle,
+              textSize == traits.preferredContentSizeCategory else { return nil }
+        return picture
+    }
 }
 
 /// The slide of one swipe, laid over the navigation stack below its bar: the page under (the picture of the file list,
@@ -39,6 +58,9 @@ final class PhoneBackSlide {
     /// The stack's bar, whose items fade out as the note slides away and back in with the file list's, as the system's
     /// swipe cross-fades them.
     private weak var navigationBar: UINavigationBar?
+    /// Counts the settles begun and stopped, so one a finger caught does not end as if it had run to its place.
+    private var settleCount = 0
+    private var isSettling = false
 
     init(over column: UIView, in navigation: UINavigationController, under underContent: UIView?) {
         self.underContent = underContent
@@ -75,6 +97,24 @@ final class PhoneBackSlide {
 
     private var width: CGFloat { container.bounds.width }
 
+    /// Where the note on top is, as it was last placed.
+    var topOffset: CGFloat { top.transform.tx }
+
+    /// Lets a finger catch the note while it settles: the slide covers the column then, so the edge swipe gets no touch.
+    func add(_ recognizer: UIGestureRecognizer) { container.addGestureRecognizer(recognizer) }
+
+    /// Stops the note where it is on screen while it settles, for the finger that caught it; nil when it was not settling.
+    func stopSettling() -> CGFloat? {
+        guard isSettling else { return nil }
+        isSettling = false
+        settleCount += 1
+        let shownOffset = top.layer.presentation().map { shown in shown.affineTransform().tx } ?? topOffset
+        for view in [top, under, dimming] { view.layer.removeAllAnimations() }
+        navigationBar?.layer.removeAllAnimations()
+        place(topOffset: shownOffset)
+        return shownOffset
+    }
+
     func follow(translation: CGFloat) { place(topOffset: PhoneBackSwipeMotion.topOffset(translation: translation, width: width)) }
 
     private func place(topOffset: CGFloat) {
@@ -84,7 +124,8 @@ final class PhoneBackSlide {
         navigationBar?.alpha = PhoneBackSwipeMotion.barOpacity(topOffset: topOffset, width: width)
     }
 
-    /// Slides the note away (`goesBack`) or back into place with the finger's speed, then calls `completion`.
+    /// Slides the note away (`goesBack`) or back into place with the finger's speed, then calls `completion`, unless a
+    /// finger caught it on the way (`stopSettling`).
     func settle(goesBack: Bool, velocity: CGFloat, completion: @escaping () -> Void) {
         let start = top.transform.tx
         let end = goesBack ? width : 0
@@ -95,7 +136,14 @@ final class PhoneBackSlide {
             completion()
             return
         }
-        UIView.animate(animation, changes: { self.place(topOffset: end) }, completion: completion)
+        settleCount += 1
+        isSettling = true
+        let settle = settleCount
+        UIView.animate(animation, changes: { self.place(topOffset: end) }, completion: { [weak self] in
+            guard let self, settle == settleCount else { return }
+            isSettling = false
+            completion()
+        })
     }
 
     /// Fades the slide into the file list, now drawn under it, and takes it away.
@@ -148,7 +196,7 @@ struct PhoneFileListPicture: UIViewRepresentable {
             defer { lastOpenFile = openFile; wasListInFront = isListInFront }
             let isLeaving = (isListInFront && openFile != lastOpenFile && openFile != nil) || (wasListInFront && !isListInFront)
             guard isLeaving, let list = listView(), list.window != nil, let picture = list.snapshotView(afterScreenUpdates: false) else { return }
-            snapshot.picture = picture
+            snapshot.keep(picture, takenIn: list.traitCollection)
         }
 
         /// The view of the controller at the bottom of the collapsed split view's stack: the file list's column.

@@ -215,7 +215,8 @@ Issue: [#217](https://github.com/Graphite-Note/Graphite/issues/217)
 Decided 2026-11-19: build these later, after the open issues are finished ("dont open new doors").
 
 - [ ] Handwriting language in the New Notebook sheet, offered once Graphite recognizes handwriting (today nothing reads a notebook's ink; Vision reads printed scanned pages only, and finds their language itself).
-- [ ] "New Linked Note" from a notebook, once a PDF can hold such a link in a standard way that Obsidian also reads.
+- [x] "New Linked Note" from a notebook, once a PDF can hold such a link in a standard way that Obsidian also reads.
+  Done 2026-12-22: such a way exists since text boxes carry standard `/Link` annotations with Obsidian's own address (`obsidian://open?vault=…&file=…`). New Linked Note in the PDF's More menu makes "Paper, p.3" beside the PDF, starting with a link to the page, opens it on the other side, and writes the note's name on the page, linking to it; the link follows a renamed note, and the note's backlinks show the PDF. Tests: `PDFLinkedNoteTests`, passing on macOS; seen on an iPhone simulator (iOS 27.2) on 2026-12-24.
 
 ## Open questions
 

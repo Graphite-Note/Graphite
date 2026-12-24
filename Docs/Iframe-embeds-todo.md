@@ -32,6 +32,7 @@ Obsidian shows the live page at the note's width, 900 points tall, with a 1-poin
 3. **Only `<iframe>`.** Other HTML blocks (`<div>`, `<video>`, `<details>`, tables written in HTML) stay as they are drawn today. Graphite does not become an HTML renderer (no web view for the note's text, as Export to PDF also decided).
 4. **The frame's look comes from the tag**: `width` (points or a percentage of the note's width), `height` (points), and from `style` only `border`, `border-radius`, `width`, `height` and, since 2026-12-22, `aspect-ratio` (without a `height`, the frame is as tall as its shape makes it at the width shown, so a video fits any column). Without a `height` the frame is 150 points tall, as a browser makes it; without a `width` it is 300 points wide, capped at the note's width. Any other style is ignored.
 5. **One small web view per frame, from Apple's WebKit (`WKWebView`)**, with a website data store of Graphite's own shared by every frame, so a site remembers what it remembers in a browser (cookies, settings), apart from the community plugins' store. Links the page opens in a new window (`target="_blank"`, `window.open`) open in the system browser; navigation inside the frame stays in the frame.
+6. **No page starts a sound by itself; a silent video may start, as in a browser** (2026-12-23). Until then every video waited for a tap, and WebKit then left a video's poster over the playing picture, or never loaded a video whose page asks for no preloading ([Bug-hunt-todo.md](Bug-hunt-todo.md), HUNT-1226).
 
 ## 1. Tags inside HTML stay text
 

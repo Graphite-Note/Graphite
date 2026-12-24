@@ -6,8 +6,8 @@
  *              vault's root after Home, its first row at the top or the library at the root folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -43,13 +43,13 @@ struct FileListReturnFromNote: ViewModifier {
     /// The row the list is scrolling to (`VaultSidebar`'s reveal), which Home cancels: a reveal of a note opened while
     /// the list was behind it went on once the list was back and took it from its top (seen in the simulator,
     /// 2026-12-04).
-    @Binding var fileToReveal: VaultPath?
+    @Binding var fileToReveal: FileToReveal?
     let revealOpenNote: () -> Void
     /// The last Home request shown; a request made before the list existed is not shown again.
     @State private var shownHomeRequest: Int
 
     init(state: FileListReturnState, isListInFront: Bool, scrollProxy: ScrollViewProxy, libraryShown: LibraryModel?,
-         fileToReveal: Binding<VaultPath?>, revealOpenNote: @escaping () -> Void) {
+         fileToReveal: Binding<FileToReveal?>, revealOpenNote: @escaping () -> Void) {
         self.state = state
         self.isListInFront = isListInFront
         self.libraryShown = libraryShown

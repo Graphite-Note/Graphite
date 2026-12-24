@@ -6,8 +6,8 @@
  *              came since the last update marked; and its opening once after every update.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import GraphiteCore
@@ -81,6 +81,7 @@ struct AfterUpdateWhatsNew: ViewModifier {
     @AppStorage(WelcomeTourPreference.shownKey) private var hasSeenWelcomeTour = false
     /// What this window opened the page with: the moment after which groups are new.
     @State private var presentation: WhatsNewPresentation?
+    @Environment(\.accent) private var accent
 
     func body(content: Content) -> some View {
         content
@@ -89,6 +90,7 @@ struct AfterUpdateWhatsNew: ViewModifier {
             }
             .sheet(item: $presentation) { presentation in
                 WhatsNewPage(history: .bundledForThisDevice, newSince: presentation.newSince)
+                    .tint(accent)
                     .whatsNewSheetSize()
                     .closesSheetWithCommandW()
                     .background { WindowArrivalReader(didArrive: recordCurrentBuild).accessibilityHidden(true) }

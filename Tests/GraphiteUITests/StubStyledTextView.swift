@@ -36,6 +36,10 @@ final class StubStyledTextView: MarkdownStyledTextView {
         rangesLaidOut.append(range)
     }
 
+    /// Nothing is laid out here, so no text on a screen has to keep its place.
+    var noteLayout: NoteLayoutOnScreen? { nil }
+    func scrollNote(by distance: CGFloat) {}
+
     /// Moves the selection as a person does, without counting it as styling's doing.
     func moveSelection(to newSelection: NSRange) {
         selection = newSelection

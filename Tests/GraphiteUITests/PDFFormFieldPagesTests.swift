@@ -70,7 +70,7 @@ final class PDFFormFieldPagesTests: XCTestCase {
     }
 
     func testFieldsAreFoundOnEveryPartOfALongFileReadAPartAtATime() throws {
-        let partSize = PDFFormFieldPages.pagesReadPerDocument
+        let partSize = PDFAnnotationPages.pagesReadPerDocument
         let fieldPageIndices: Set<Int> = [0, partSize - 1, partSize, 2 * partSize + 3]
         let location = try writeWorksheet(named: "Long worksheet.pdf", pageCount: 3 * partSize + 5, fieldPageIndices: fieldPageIndices,
                                           inkPageIndices: [1, partSize + 1])

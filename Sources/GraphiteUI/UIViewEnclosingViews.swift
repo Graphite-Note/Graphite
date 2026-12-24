@@ -2,17 +2,23 @@
  * File: UIViewEnclosingViews.swift
  * --------------------------------
  * Layer: UI
- * Description: The scroll view and the PDF page canvas a view sits in, found by walking up its superviews.
+ * Description: The scroll view and the PDF page canvas a view sits in, found by walking up its superviews, and whether
+ *              the first responder is inside a view.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 22/12/2026
  */
 
 #if canImport(UIKit)
 import UIKit
 
 extension UIView {
+    /// Whether this view or a view inside it, such as a canvas's lasso selection, is first responder.
+    var containsFirstResponder: Bool {
+        isFirstResponder || subviews.contains { subview in subview.containsFirstResponder }
+    }
+
     /// The nearest scroll view above this view, such as the one PDFKit scrolls pages in.
     var enclosingScrollView: UIScrollView? {
         var ancestor = superview

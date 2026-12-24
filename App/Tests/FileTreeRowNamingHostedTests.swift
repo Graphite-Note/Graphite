@@ -3,12 +3,12 @@
  * ----------------------------------------
  * Layer: Tests
  * Description: The iPad's file list names a new note in a row of its folder and renames in the item's row, in the
- *              window as the app draws it; a name the folder has keeps the field open; without the tree the sheet
- *              stands in.
+ *              window as the app draws it; a name the folder has keeps the field open; a field low in a long list
+ *              moves clear of the keyboard; without the tree the sheet stands in.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -22,8 +22,7 @@ import GraphiteCore
 final class FileTreeRowNamingHostedTests: SettingsHostedTestCase {
     private var vault: URL?
 
-    private func openWorkspace() async throws -> WorkspaceModel {
-        let files = ["Courses/Week 1.md": "Week one.\n", "Root.md": "Root.\n"]
+    private func openWorkspace(files: [String: String] = ["Courses/Week 1.md": "Week one.\n", "Root.md": "Root.\n"]) async throws -> WorkspaceModel {
         let vault = try TemporaryVault.make(prefix: "FileTreeRowNamingHosted", files: files, for: self).root
         self.vault = vault
         let workspace = device.makeWorkspace()
@@ -210,6 +209,38 @@ final class FileTreeRowNamingHostedTests: SettingsHostedTestCase {
         XCTAssertFalse(fileExists("Courses/Week 3 draft.md"), "The name Escape dropped is never made.")
     }
 
+    /// The last row of a long list, renamed, ends above the keyboard, and still holds the keyboard there (HUNT-1236).
+    func testTheLastRowOfALongListIsRenamedAboveTheKeyboard() async throws {
+        var files = Dictionary(uniqueKeysWithValues: (10..<70).map { number in ("Lecture \(number).md", "Lecture.\n") })
+        files["Root.md"] = "Root.\n"
+        let workspace = try await openWorkspace(files: files)
+        let controller = try await showWindow(of: workspace)
+        let naming = workspace.fileTreeContents.rowNaming
+        let keyboard = KeyboardTopObserver()
+        defer { keyboard.stop() }
+
+        workspace.requestRename(try VaultPath("Root.md"))
+        XCTAssertNil(workspace.fileSheet, "No Rename sheet while the tree shows the row.")
+        let field = try await nameField(in: controller, placeholder: nil)
+        XCTAssertEqual(field.text, "Root")
+        try await waitUntil("the field's row says where it is") { !naming.fieldFrame.isNull && naming.fieldFrame.height > 0 }
+
+        // A simulator with a hardware keyboard shows none that covers the list; there the name is only typed.
+        let windowBottom = try XCTUnwrap(window).bounds.maxY
+        if let top = keyboard.top, top < windowBottom - 100 {
+            try await waitUntil("the field is above the keyboard") {
+                naming.fieldFrame.maxY <= (keyboard.top ?? top) + 0.5 && naming.fieldFrame.minY >= naming.listFrame.minY
+            }
+        }
+        attachScreenshot(named: "The last row renamed above the keyboard")
+        let focused = textFields(in: controller.view).first { field in field.window != nil && field.isFirstResponder }
+        let kept = try XCTUnwrap(focused, "The field keeps the keyboard.")
+        try await waitUntil("the whole name is selected") { kept.selectedTextRange.flatMap(kept.text(in:)) == "Root" }
+        kept.insertText("Zenith")
+        pressReturn(in: kept)
+        try await waitUntil("the file is renamed") { self.fileExists("Zenith.md") && !self.fileExists("Root.md") }
+    }
+
     /// While the list shows search results, no row can be named: the Rename sheet stands in.
     func testTheSheetStandsInWhenTheTreeIsNotShown() async throws {
         let workspace = try await openWorkspace()
@@ -224,6 +255,26 @@ final class FileTreeRowNamingHostedTests: SettingsHostedTestCase {
         workspace.requestRename(try VaultPath("Root.md"))
         guard case .rename(let renamed) = workspace.fileSheet else { return XCTFail("The Rename sheet stands in: \(String(describing: workspace.fileSheet))") }
         XCTAssertEqual(renamed, try VaultPath("Root.md"))
+    }
+}
+
+/// Where the keyboard last said its top will be, in the window's coordinates; nil until one shows.
+@MainActor
+private final class KeyboardTopObserver {
+    private(set) var top: CGFloat?
+    private var observer: (any NSObjectProtocol)?
+
+    init() {
+        let name = UIResponder.keyboardWillShowNotification
+        observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] notification in
+            let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            MainActor.assumeIsolated { self?.top = frame?.minY ?? self?.top }
+        }
+    }
+
+    func stop() {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
     }
 }
 #endif

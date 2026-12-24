@@ -5,8 +5,8 @@
  * Description: The small pictures of tabs as they were last seen, for the tab overview's cards.
  *
  * Authors: felixchvl
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 23/12/2026
  */
 
 import SwiftUI
@@ -176,6 +176,10 @@ final class TabThumbnails {
         #else
         guard let window = area.window, let contentView = window.contentView, let layer = contentView.layer,
               !area.isHiddenOrHasHiddenAncestor else { return nil }
+        // What just closed is not in the picture, as the list a slash command was chosen from. Text that was styled again
+        // has empty layers until the window draws, and drawing the layers one by one leaves them empty.
+        contentView.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
         let frame = area.convert(area.bounds, to: contentView)
         guard frame.width >= 1, frame.height >= 1 else { return nil }
         let scale = min(window.backingScaleFactor, longestSidePixels / max(frame.width, frame.height))

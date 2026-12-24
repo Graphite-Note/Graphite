@@ -9,8 +9,8 @@
  *              line's other pictures staying drawn (issue #102).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -96,6 +96,8 @@ final class InlineImagesSideBySideHostedTests: XCTestCase {
         XCTAssertEqual(Set(Self.allPictureNames.map(Self.stem)).subtracting(sightings.inlineLabels), [], "Every picture is drawn.")
         XCTAssertEqual(sightings.linkLabels.filter { label in Self.allPictureNames.contains { name in label.contains(Self.stem(name)) } }, [],
                        "No picture is left as a link.")
+        // A phone's page is too narrow for two of these photos on one row.
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         // Side by side: the two photos of the first line share a row, and the ten 250-point photos take rows of several.
         let firstRow = try XCTUnwrap(sightings.inlineFrames["IMG_3599"]), secondPicture = try XCTUnwrap(sightings.inlineFrames["IMG_3598"])
         XCTAssertEqual(firstRow.maxY, secondPicture.maxY, accuracy: 2, "The first two photos stand on one row.")

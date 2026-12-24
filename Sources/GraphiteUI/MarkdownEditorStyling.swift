@@ -36,6 +36,9 @@ protocol MarkdownStyledTextView: AnyObject, Sendable {
     /// restyled line's height for an estimate until it lays the line out again, and that
     /// estimate leaves out the space a hidden block's line reserves under it.
     func layOutRestyledText(in range: NSRange)
+    /// The note's layout and what of it is on the screen; nil before the view has a size.
+    var noteLayout: NoteLayoutOnScreen? { get }
+    func scrollNote(by distance: CGFloat)
 }
 
 #if canImport(UIKit)
@@ -617,28 +620,7 @@ final class MarkdownEditorStyling {
             return
         }
         guard let entry = textState.blockEntries.first(where: { candidate in candidate.key == key }) else { return }
-        restyle(entry.range, in: textView)
+        restyleForNewHeight(of: entry, in: textView)
         didReserveMeasuredHeights(textView)
-    }
-
-    /// Applies heights measured while the text could not be styled.
-    func restyleBlocksAwaitingRestyle(in textView: any MarkdownStyledTextView) {
-        let keys = renderedBlocks.takeKeysAwaitingRestyle()
-        guard !keys.isEmpty else { return }
-        for entry in textState.blockEntries where keys.contains(entry.key) { restyle(entry.range, in: textView) }
-        didReserveMeasuredHeights(textView)
-    }
-
-    /// Restyles the blocks a placement pass found reserving another height than the one now
-    /// known for them, on the next turn of the run loop: not inside the layout the pass is
-    /// part of.
-    func restyleLater(_ entries: [LivePreviewBlockEntry], in textView: any MarkdownStyledTextView) {
-        guard !entries.isEmpty, !textState.hasUnstyledEdit else { return }
-        let keys = Set(entries.map(\.key))
-        DispatchQueue.main.async { [weak self, weak textView] in
-            guard let self, let textView, self.canStyle(textView), !self.textState.hasUnstyledEdit else { return }
-            for entry in self.textState.blockEntries where keys.contains(entry.key) { self.restyle(entry.range, in: textView) }
-            self.didReserveMeasuredHeights(textView)
-        }
     }
 }

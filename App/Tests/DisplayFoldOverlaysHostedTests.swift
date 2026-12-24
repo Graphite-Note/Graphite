@@ -3,7 +3,7 @@
  * ------------------------------------------
  * Layer: Tests
  * Description: The notice banner beside a book fold of iPhone Duo's inner display, drawn with a made-up fold in place
- *              of the system's.
+ *              of the system's, and with the system's own where the display is partly folded.
  *
  * Authors: Bahey Shalash
  * Version: 0.2
@@ -45,6 +45,25 @@ final class DisplayFoldOverlaysHostedTests: XCTestCase {
         XCTAssertGreaterThan(picture.coveredPixels(columns: leading, rows: 0..<120), 500, "The banner is drawn at the top of the leading side.")
     }
 
+    /// The system's own fold, on an iPhone Duo held partly folded; any other display has nothing to check. The simulator's hinge is
+    /// moved only by the simulator panel, so this runs with the display half open and held like a book.
+    func testOnAPartlyFoldedDisplayTheBannerStaysBesideTheSystemsFold() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let size = scene.effectiveGeometry.coordinateSpace.bounds.size
+        let folds = FoundFolds()
+        let picture = try await draw(standInFolds: nil, size: size, folds: folds, named: "Duo partly folded: notice")
+        guard let fold = folds.divisions.first(where: { division in division.height > division.width }) else {
+            return print("Not checked: the display is not held partly folded like a book: \(size), folds \(folds.divisions).")
+        }
+        // The band the system reports, or the points on each side of a fold without a width.
+        let band = Int(fold.minX.rounded(.down)) - 1..<Int(fold.maxX.rounded(.up)) + 1
+        XCTAssertEqual(picture.coveredPixels(columns: band), 0, "Nothing is drawn on the fold \(fold).")
+        XCTAssertGreaterThan(picture.coveredPixels(columns: 0..<picture.width), 500, "The banner is drawn.")
+    }
+
+    /// The folds the system reports to the window's content.
+    private final class FoundFolds { var divisions: [CGRect] = [] }
+
     /// Flat, with no fold, the same banner crosses the middle: the check above sees it.
     func testFlatTheSameBannerCrossesTheMiddle() async throws {
         let picture = try await draw(standInFolds: [], named: "Duo flat: notice")
@@ -53,9 +72,10 @@ final class DisplayFoldOverlaysHostedTests: XCTestCase {
 
     // MARK: - Drawing
 
-    private func draw(standInFolds: [CGRect], named name: String) async throws -> DrawnPicture {
+    private func draw(standInFolds: [CGRect]?, size: CGSize = innerDisplaySize, folds: FoundFolds? = nil, named name: String) async throws -> DrawnPicture {
         let rootView = Color(uiColor: Self.documentColor)
             .ignoresSafeArea()
+            .onGeometryChange(for: [CGRect].self) { geometry in DisplayFolds.activeDivisions(in: geometry) } action: { found in folds?.divisions = found }
             .overlay { NoticeBanner(notice: .constant("This storage has no system trash, so “Old draft.md” was moved to the vault's .trash folder instead."))
                 .placedBesideDisplayFold(alignment: .top) }
             .environment(\.standInDisplayFoldDivisions, standInFolds)
@@ -65,11 +85,11 @@ final class DisplayFoldOverlaysHostedTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .light
-        window.frame = CGRect(origin: .zero, size: Self.innerDisplaySize)
+        window.frame = CGRect(origin: .zero, size: size)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         self.window = window
-        XCTAssertEqual(window.bounds.size, Self.innerDisplaySize)
+        XCTAssertEqual(window.bounds.size, size)
         // The banner's transition ends.
         try await Task.sleep(for: .milliseconds(600))
         let format = UIGraphicsImageRendererFormat()
