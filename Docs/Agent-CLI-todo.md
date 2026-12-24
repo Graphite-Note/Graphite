@@ -75,7 +75,7 @@ Found with the generated vault, and left as they are:
 
 - A vault with files that really are only in iCloud Drive, and a real privacy prompt of macOS.
 - Codex, or an agent using the skill for its own work.
-- A binary that is signed, notarized and downloaded.
+- ~~A binary that is signed, notarized and downloaded.~~ Checked 2026-12-24 with version 0.1.0 (`Homebrew-todo.md` section 6).
 
 ## Later, not now
 

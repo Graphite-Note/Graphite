@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status, 2026-12-24: the scripts, the cask, the formula and the documents are ready, and the tap exists. Signing and notarizing work and need no setup. Neither the app nor the command is published. The command's release is made from `main` once the work in progress there has landed.
+Status, 2026-12-24: the `graphite` command 0.1.0 is published and installs with Homebrew. The app is not published; its script, cask and documents are ready, and the next step is a new complete run of the script (section 3).
 
 ## Request
 
@@ -74,9 +74,12 @@ Issue: [#517](https://github.com/Graphite-Note/Graphite/issues/517)
   Decided 2026-12-22, see Decisions: a formula `graphite-cli` in the same tap with a prebuilt, signed and notarized binary.
 - [x] `Homebrew/Formula/graphite-cli.rb`, and a script that builds, signs, notarizes and attaches the tool.
   Done 2026-12-24: `scripts/release-command-line-homebrew.sh`, a script of its own, ran completely without `--publish` for version 0.1.0. Apple notarized the command; the program has 19 MB and the zip 7 MB. A copy with a browser's download mark ran `check`, `move`, `attach` and `pdf` on a generated vault, and `spctl` answers "accepted, source=Notarized Developer ID". In a separate Homebrew the formula, with only the address changed to the local zip, was installed, tested with `brew test` and removed, the installed program is the notarized one byte for byte, and `brew audit --strict` passes. `--publish` was tried with a stand-in for GitHub and a local tap: the release, a file with another checksum, which stops it, the formula alone after that, and a second run. Not tried: the download mark set by a real browser, a Mac without network, another Mac.
-- [ ] The release `graphite-cli-0.1.0` with the zip, and the formula in the tap.
-- [ ] `brew install graphite-note/tap/graphite-cli` from the published tap, and `brew audit --formula --online` against it.
-- [ ] Graphite's README and `Agent-CLI.md` say how to install it.
+- [x] The release `graphite-cli-0.1.0` with the zip, and the formula in the tap.
+  Done 2026-12-24: https://github.com/Graphite-Note/Graphite/releases/tag/graphite-cli-0.1.0, from main 2562d08d. GitHub serves the zip that was tested, by its checksum. As long as the app has no release, GitHub names this one the latest although it was not marked so; the app's first release takes that place.
+- [x] `brew install graphite-note/tap/graphite-cli` from the published tap.
+  Done 2026-12-24 in a separate Homebrew: installed with the public command, `brew test` and `brew audit --strict` pass, the installed program is notarized, and it was removed again.
+- [ ] `brew audit --online` and `brew livecheck` against the release. Without a token for GitHub's interface Homebrew asks the keychain for one, and both wait for an answer to its window. By hand, the download and the homepage answer without signing in, and the formula's pattern finds 0.1.0 in the list of releases.
+- [x] Graphite's README and `Agent-CLI.md` say how to install it. Done 2026-12-24.
 - [ ] A second version arrives with `brew upgrade graphite-cli`.
 - [ ] Shell completions, if the tool can print them.
 
