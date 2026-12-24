@@ -128,7 +128,7 @@ struct WelcomeTourPhonePageLayout: View {
     }
 
     @ViewBuilder private var startChoices: some View {
-        if let closeTourForVault { WelcomeTourStartChoices(vaultActions: vaultActions, closeTour: closeTourForVault) }
+        if let closeTourForVault { WelcomeTourStartChoices(vaultActions: vaultActions, closeTour: closeTourForVault, isShort: isShort) }
     }
 }
 

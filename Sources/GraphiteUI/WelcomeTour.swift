@@ -5,7 +5,7 @@
  * Description: The welcome tour that shows once on a device, and the pictures it asks for at launch.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
+ * Version: 0.13
  * Date: 24/12/2026
  */
 
@@ -28,6 +28,9 @@ struct FirstLaunchWelcomeTour: ViewModifier {
     /// reopens, the copy installed with the app is found (or, without it, downloaded) rather than when the tour opens
     /// and the first page waits (HUNT-270). False for a launch that hosts tests, which fetch nothing.
     var fetchesPicturesAtLaunch = false
+    /// Set by the welcome screen's Take the Tour. The window presents that tour too, so it stays open when iPhone Duo is
+    /// unfolded, which makes the welcome screen anew (seen 2026-12-24).
+    @Binding var isAskedFor: Bool
     /// What the iPhone's last page needs to create a vault or open a folder.
     var vaultActions: WelcomeTourVaultActions?
     @AppStorage(WelcomeTourPreference.shownKey) private var hasBeenShown = false
@@ -41,8 +44,8 @@ struct FirstLaunchWelcomeTour: ViewModifier {
                       let pack = WelcomeTourScreenshotPack.forThisPlatform else { return }
                 addOns?.download(pack)
             }
-            .welcomeTour(isPresented: Binding(get: { isReadyToShow && !hasBeenShown }, set: { isPresented in
-                if !isPresented { hasBeenShown = true }
+            .welcomeTour(isPresented: Binding(get: { isAskedFor || isReadyToShow && !hasBeenShown }, set: { isPresented in
+                if !isPresented { hasBeenShown = true; isAskedFor = false }
             }), vaultActions: vaultActions)
     }
 }

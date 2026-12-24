@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.20
- * Date: 22/12/2026
+ * Version: 0.21
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -107,7 +107,6 @@ struct VaultManagerView: View {
     @Environment(\.accent) private var accent
     @State private var showsFolderPicker = false
     @State private var showsNewVaultForm = false
-    @State private var showsWelcomeTour = false
     @State private var showsGuide = false
     @State private var errorMessage: String?
     /// A vault to take off the list that keeps text its files could not take, asked about first.
@@ -177,14 +176,13 @@ struct VaultManagerView: View {
             Text(welcomeSummary)
                 .font(.title3).foregroundStyle(GraphiteChrome.explanatoryText).multilineTextAlignment(.center)
             HStack(spacing: 12) {
-                Button("Take the Tour", systemImage: "sparkles") { showsWelcomeTour = true }
+                Button("Take the Tour", systemImage: "sparkles") { workspace.isWelcomeTourAskedFor = true }
                 Button("Guide", systemImage: "book") { showsGuide = true }
             }
             .buttonStyle(.bordered)
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
-        .welcomeTour(isPresented: $showsWelcomeTour, vaultActions: workspace.welcomeTourVaultActions)
         .guide(isPresented: $showsGuide)
     }
 
