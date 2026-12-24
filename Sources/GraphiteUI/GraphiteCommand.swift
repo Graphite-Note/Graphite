@@ -6,8 +6,8 @@
  *              where its shortcut is listened for.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.17
- * Date: 21/12/2026
+ * Version: 0.18
+ * Date: 24/12/2026
  */
 import Foundation
 import GraphiteCore
@@ -74,7 +74,7 @@ enum GraphiteCommand: String, CaseIterable {
     case showCalendar = "graphite:calendar-show"
     case startPresentation = "slides:start"
     // Go
-    case searchAllFiles = "global-search:open", goBack = "app:go-back", goForward = "app:go-forward"
+    case askGraphite = "graphite:ask", searchAllFiles = "global-search:open", goBack = "app:go-back", goForward = "app:go-forward"
     case nextTab = "workspace:next-tab", previousTab = "workspace:previous-tab"
     case goToTab1 = "workspace:goto-tab-1", goToTab2 = "workspace:goto-tab-2", goToTab3 = "workspace:goto-tab-3", goToTab4 = "workspace:goto-tab-4"
     case goToTab5 = "workspace:goto-tab-5", goToTab6 = "workspace:goto-tab-6", goToTab7 = "workspace:goto-tab-7", goToTab8 = "workspace:goto-tab-8"
@@ -309,6 +309,9 @@ extension GraphiteCommand {
         case .searchAllFiles:
             return Descriptor(title: "Search: Search in all files", group: .go, defaultCombinations: command("F", [.command, .shift]),
                               binding: .menuBar, macMenuTitles: ["Search in All Files"])
+        case .askGraphite:
+            return Descriptor(title: "Ask Graphite: Ask a question about your notes", group: .go, binding: .menuBar, corePlugin: .askGraphite,
+                              macMenuTitles: ["Ask Graphite…"])
         case .goBack: return Descriptor(title: "Navigate back", group: .go, defaultCombinations: command("["), binding: .menuBar, macMenuTitles: ["Back"])
         case .goForward:
             return Descriptor(title: "Navigate forward", group: .go, defaultCombinations: command("]"), binding: .menuBar, macMenuTitles: ["Forward"])

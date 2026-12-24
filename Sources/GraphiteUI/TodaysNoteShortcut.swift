@@ -7,7 +7,7 @@
  *              settings and writes, and starts nothing else.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -75,11 +75,11 @@ public enum TodaysNoteShortcut {
     @MainActor @discardableResult
     static func add(_ text: String, defaults: UserDefaults, openNotes: OpenNoteFiles, date: Date) async throws -> Outcome {
         guard CorePluginSwitches(storedIn: defaults).isEnabled(.dailyNotes) else { throw Failure.dailyNotesTurnedOff }
-        guard let vault = mostRecentlyOpenedVault(in: defaults) else { throw Failure.noVault }
+        guard let vault = LastOpenedVault.vault(in: defaults) else { throw Failure.noVault }
         let languages = DateNamePreferences(defaults: defaults).readingLanguages
         do {
             // Held until the line is written: it keeps the vault's folder readable.
-            let folderAccess = try await accessFolder(of: vault)
+            let folderAccess = try await LastOpenedVault.accessFolder(of: vault)
             let store = VaultStore(root: folderAccess.root)
             let dailyNotes = try await store.dailyNoteSettings()
             let templates = try await store.templateSettings()
@@ -102,6 +102,8 @@ public enum TodaysNoteShortcut {
             return Outcome(vaultName: vault.name, noteName: notePath.stem)
         } catch let failure as Failure {
             throw failure
+        } catch let unreachable as LastOpenedVault.Unreachable {
+            throw Failure.vaultUnreachable(reason: unreachable.reason)
         } catch let refusal as DailyNoteCaptureError {
             throw Failure.refused(reason: refusal.errorDescription ?? Failure.notAdded.message)
         } catch GraphiteError.conflict {
@@ -109,28 +111,6 @@ public enum TodaysNoteShortcut {
         } catch {
             throw Failure.notAdded
         }
-    }
-
-    /// Access to the vault's folder. A folder that cannot be reached says why, in the folder access's own words where it
-    /// has them (iCloud Drive off or signed out, a folder of Graphite's moved or deleted), else by the vault's name (a
-    /// picked folder whose bookmark no longer resolves). Seen in the simulator on 2026-12-04: an iCloud Drive vault without
-    /// an iCloud account was answered with "Open the vault in Graphite once", which opening it does not mend.
-    private static func accessFolder(of vault: KnownVault) async throws -> FolderAccess {
-        do {
-            return try await VaultLocator.accessInBackground(vault.location).access
-        } catch let unreachable as GraphiteError {
-            throw Failure.vaultUnreachable(reason: unreachable.errorDescription ?? Failure.notAdded.message)
-        } catch {
-            throw Failure.vaultUnreachable(reason: "Graphite can't find the vault “\(vault.name)”. It may have been moved, renamed or deleted. "
-                                               + "Open it in Graphite, then try again.")
-        }
-    }
-
-    /// The vault opened most recently of the list the windows saved (`VaultLibrary`, which passes over an entry this build
-    /// cannot decode), or nil when none was saved.
-    @MainActor
-    static func mostRecentlyOpenedVault(in defaults: UserDefaults) -> KnownVault? {
-        VaultLibrary(defaults: defaults).vaults.max { first, second in first.lastOpenedDate < second.lastOpenedDate }
     }
 
     /// The note the day already has, also under another language's name (a language chosen earlier) or at the vault's top

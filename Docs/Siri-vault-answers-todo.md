@@ -2,7 +2,7 @@
 
 Created: 2026-10-19. Rewritten 2026-12-22 after three independent reviews: Apple's rules, fit for any vault, and Graphite's code.
 
-Status: the search action of section 2 is built (2026-12-24, `SearchNotesIntent`); answers from the notes are not. Graphite has no App Entities or Core Spotlight code, and no use of the Foundation Models framework.
+Status: the search action of section 2 (`SearchNotesIntent`) and Graphite's own answers of section 3 ("Ask Graphite") are built (2026-12-24). Siri's own answers from the notes are not: Graphite has no App Entities or Core Spotlight code.
 
 Each section says when it can reach everyone who has Graphite: *now*, or in *spring*, when Apple opens the App Store to custom Siri actions. The issues carry the labels `now` and `spring`. Recording by voice and transcripts have their own plan, [Recordings-todo.md](Recordings-todo.md).
 
@@ -36,7 +36,7 @@ Other sources: [WWDC26 session 240](https://developer.apple.com/videos/play/wwdc
 
 - The result that decides comes from an external TestFlight install, under an Apple Account that is not an internal tester. An Xcode or internal build is only a first look.
 - Only made-up vaults are used for tests.
-- Everything is off until the person turns it on, for each vault separately.
+- Everything that gives notes to Siri, to the system's index or to a server is off until the person turns it on, for each vault separately. Ask Graphite is on (Decisions, 2026-12-24).
 - What is excluded is never sent, by any route: an embed, a transcript, the note on screen, or Graphite's own answers.
 - What was sent to the system index is a disposable copy outside the vault (as IX-01 for Graphite's own index). Losing it costs only search, never content.
 - Graphite itself sends nothing off the device, unless the person chose Private Cloud Compute for Graphite's own answers. Siri may send parts of notes to Apple's Private Cloud Compute, and the settings say so before the switch is turned on.
@@ -144,10 +144,14 @@ Issue: [#46](https://github.com/Graphite-Note/Graphite/issues/46)
 
 When: now. The person names the app. It serves everyone Siri AI leaves out: German and Italian speakers, iPhones and iPads in the EU, and older devices. It can also quote its sources and add up numbers.
 
-- [ ] First version, on every device: `AskVaultIntent` with the phrase "Ask Graphite", which then asks "What do you want to know?". It shows the matching passages with their notes, without a written answer. Also reachable in Graphite itself.
-- [ ] Finding passages works in languages written without spaces. Today's search index uses SQLite's `unicode61`, which does not separate the words of Japanese, Chinese or Thai.
-- [ ] Try Apple's `SpotlightSearchTool` over the index of section 2 first. A passages table of Graphite's own (split as in section 2, ranked with BM25 and `NLContextualEmbedding`) is built only if the tool falls short or is missing on macOS 26.
-- [ ] Written answers from the on-device model, where it is available and speaks the language: only from the passages found, each statement with its note, or a clear statement that the vault does not hold the answer. The size of the context is read from `SystemLanguageModel.contextSize`, not assumed.
+- [ ] First version, on every device: `AskVaultIntent` with the phrase "Ask Graphite", which then asks "What do you want to know?". Where no answer can be written it shows the matching passages with their notes. Also reachable in Graphite itself: the command "Ask Graphite", the Mac's Edit menu, and a row over the search results when what was typed reads as a question. Built 2026-12-24 (`AskVaultIntent`, `AskGraphiteShortcut`, `AskGraphiteSheet`), with `AskGraphiteTests`. Checked 2026-12-24 with a made-up vault of 250 notes: on the Mac, the sheet from the Edit menu and from the search, a German question about an English note, a question the notes do not answer, and opening the note; on an iPad simulator, the same from the search, and the action in Shortcuts with Graphite open and closed, whose card opened its note. Open: the iPhone, and Siri itself, which is not available in the simulators.
+- [x] Finding passages works in languages written without spaces. The search index uses SQLite's `unicode61`, which does not separate the words of Japanese, Chinese or Thai. Done 2026-12-24: the question's words are parted by the system's rules (`VaultQuestion`) and looked for inside the text; `VaultPassageSearchTests`, `VaultQuestionTests`.
+- [x] ~~Try Apple's `SpotlightSearchTool` over the index of section 2 first. A passages table of Graphite's own is built only if the tool falls short.~~ Decided otherwise 2026-12-24: the tool needs the notes in the system's index, which section 2 has not built and the person would have to allow. Graphite's own index does it without a new table: the full-text index ranks notes, the best are cut into passages when the question is asked, and BM25 ranks those (`NotePassages`, `PassageRanking`, `VaultPassageSearch`). On the made-up vaults the right passage was among the first six for 186 of 200 plain questions and 179 of 200 in harder wordings, in at most 70 ms with 10,018 notes.
+- [x] Written answers from the on-device model, where it is available and speaks the language: only from the passages found, with their notes, or a clear statement that the vault does not hold the answer. The size of the context is read from `SystemLanguageModel.contextSize`, not assumed. Done 2026-12-24: `VaultAnswerer`, `OnDeviceAnswerModel`; `VaultAnswererTests` (13) and `AnswerPromptsTests` (4), with a made-up model.
+  - An answer is given only when it names its passages, each of its numbers is written in them or in the question, and a second request to the model confirms it. Otherwise the note is quoted ("I'm not sure, but your note … says"). A question without an answer is tried once more with synonyms and in the vault's other languages.
+  - Measured 2026-12-24 with the real model on macOS 27.2.1, over ten made-up vaults and in the harder of two wordings. Of 100 questions the notes do not answer, none got an answer: 93 were told so and 7 were answered with a quoted note. Of 200 they do answer, 157 were answered rightly, 30 with the note quoted that holds the answer, 9 were not found (7 of them asked in English about notes in other languages) and 4 were answered wrongly or in a muddle. Half of the answers took less than 1.4 seconds, the slowest 7.
+  - The four: a price without the discount asked about, "60 percent of 2,300 words" from two separate lines, and two names carried over badly from Japanese and Hebrew.
+  - What it does badly: a question over many notes ("What did I spend in November?") can get the part of the answer that one note holds. The sheet says that it cannot add up or count across notes, until the next item is built. Words of a note can be muddled inside a right-looking sentence, so the note's own line stands under every answer.
 - [ ] Totals and counts are computed in code from properties and table columns, not by the language model. The answer names the property or column, the dates and the number of notes used, and how many were skipped. Different currencies are never added together, numbers are read in the note's format (`1.234,50 €`), and Graphite asks when more than one property could be meant.
 - [ ] Optional, last: larger answers through Private Cloud Compute. Request the entitlement and check the Small Business Program first. The person turns it on, and reaching the daily limit or being offline falls back to the device.
 - [ ] Check whether the on-device model may run when Siri starts Graphite in the background, where Apple may limit it.
@@ -221,6 +225,8 @@ When: spring. No schema domain that Siri AI reads describes a PDF's page (Files 
 - 2026-12-22: the plan is for any vault. "Quiz me" ([#479](https://github.com/Graphite-Note/Graphite/issues/479)) was dropped because it serves studying only, and "Read a note aloud by voice" ([#480](https://github.com/Graphite-Note/Graphite/issues/480)) because Read Aloud itself is not planned for now.
 - 2026-12-22: "Start a lecture by voice" became starting a recording for anything, and moved with the transcripts to [Recordings-todo.md](Recordings-todo.md). Neither is needed for answers from notes.
 - 2026-12-22: the order is the device test, notes, Graphite's own answers, every vault, then other files.
+- 2026-12-24: the core plugin Ask Graphite is on by default. It gives notes to nobody: it runs only when a question is asked, on this device, copies nothing to the system's index and keeps nothing of the question. Siri asks for the device to be unlocked first. It can be turned off in Settings › Core Plugins.
+- 2026-12-24: numbers written in Chinese or Japanese words are quoted from the note and never translated: the model turned 八万四千円 (84,000 yen) into "eight thousand four hundred yen".
 
 ## Open questions
 

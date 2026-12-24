@@ -6,8 +6,8 @@
  *              the address that opens the vault in Files, and what Community Plugins says of each plugin's fit for the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -87,7 +87,7 @@ final class TodaysNoteShortcutTests: XCTestCase {
         list.recordOpening(name: "Old", location: VaultLocation(anchor: .bookmark(Data("a".utf8))), path: "/a", at: Date(timeIntervalSince1970: 10))
         list.recordOpening(name: "New", location: VaultLocation(anchor: .bookmark(Data("b".utf8))), path: "/b", at: Date(timeIntervalSince1970: 20))
         defaults.set(try JSONEncoder().encode(list), forKey: "GraphiteKnownVaults")
-        XCTAssertEqual(TodaysNoteShortcut.mostRecentlyOpenedVault(in: defaults)?.name, "New")
+        XCTAssertEqual(LastOpenedVault.vault(in: defaults)?.name, "New")
     }
 
     /// Seen on 2026-12-04 in the simulator: a vault in Graphite's iCloud Drive folder, run without iCloud, was answered with

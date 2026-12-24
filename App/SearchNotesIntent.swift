@@ -5,17 +5,12 @@
  * Description: Graphite's own search, for Siri and Shortcuts: "search Graphite for lasagne" opens the search with those words.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
 import AppIntents
 import GraphiteCore
-#if os(macOS)
-import AppKit
-#else
-import UIKit
-#endif
 
 /// Opens the search of the vault that is open with the words the person named. Siri looks for this schema when a request
 /// names the app, and says that the app does not support searching when it has none. Nothing of a note reaches Siri: the
@@ -35,12 +30,7 @@ struct SearchNotesIntent: ShowInAppSearchResultsIntent {
     func perform() async throws -> some IntentResult {
         // Through the link other apps use: it waits for the window and the vault when this action starts Graphite.
         guard let link = VaultURI.searchLink(for: criteria.term) else { return .result() }
-        #if os(macOS)
-        // To this app by its place: with two copies of Graphite on the Mac, the system would pick one for the scheme.
-        _ = try await NSWorkspace.shared.open([link], withApplicationAt: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration())
-        #else
-        await UIApplication.shared.open(link)
-        #endif
+        try await OwnLink.open(link)
         return .result()
     }
 }

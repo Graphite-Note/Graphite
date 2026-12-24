@@ -7,8 +7,8 @@
  *              display, sidebar or Markdown syntax.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -35,7 +35,7 @@ enum CorePluginGroup: CaseIterable, Identifiable {
         switch self {
         case .writing: [.properties, .templates, .slashCommands, .mathSnippets, .colors, .footnotes, .wordCount, .pageLook]
         case .organizing: [.tags, .bookmarks, .dailyNotes, .calendar, .calendarCopy, .bases, .fileRecovery]
-        case .linksAndViews: [.backlinks, .outgoingLinks, .outline, .pagePreview, .graph, .map, .canvas, .slides]
+        case .linksAndViews: [.backlinks, .outgoingLinks, .outline, .pagePreview, .askGraphite, .graph, .map, .canvas, .slides]
         case .media: [.drawings, .audioRecorder, .recordingTranscripts]
         case .importingAndCopying: [.notebookImport, .noteAppImport, .postgreSQLMirror]
         }
@@ -55,7 +55,7 @@ extension CorePlugin {
         case .pageLook: "Emoji, Covers and Columns"
         case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .audioRecorder, .bases, .slashCommands,
              .templates, .dailyNotes, .calendar, .calendarCopy, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport,
-             .postgreSQLMirror, .pagePreview, .slides, .noteAppImport, .mathSnippets, .recordingTranscripts: title
+             .postgreSQLMirror, .pagePreview, .slides, .noteAppImport, .mathSnippets, .recordingTranscripts, .askGraphite: title
         }
     }
 
@@ -94,6 +94,7 @@ extension CorePlugin {
         case .pageLook: "Shows a note's emoji, its cover picture, and callouts side by side as columns."
         case .mathSnippets: "Turns short triggers into math as you type, as LaTeX Suite does in Obsidian."
         case .recordingTranscripts: "Writes what was said in a recording into a note, on this phone. Each time plays it from there."
+        case .askGraphite: "Answers a question from your notes, on this phone. Say “Ask Graphite” to Siri, or use the command."
         }
     }
 }

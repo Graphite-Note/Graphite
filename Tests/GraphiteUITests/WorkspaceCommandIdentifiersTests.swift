@@ -5,8 +5,8 @@
  * Description: The command palette's commands and the sidebar panels some of them show.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 23/12/2026
+ * Version: 0.12
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -170,7 +170,7 @@ final class WorkspaceCommandIdentifiersTests: XCTestCase {
     /// The same with `Folder/Note.md` open in the only tab: the file, tab, note and editing commands join the list.
     static let identifiersWithANoteOpen = withoutWhatThisDeviceCannotEdit([
         "switcher", "search", "new-note", "new-notebook", "new-folder", "toggle-left-sidebar", "settings", "vaults", "collapse-folders", "filter-files",
-        "new-base", "new-canvas", "new-tab", "close-tab", "pin-tab", "show-tab-overview", "toggle-stacked-tabs", "split-right", "split-down", "move-tab", "file-recovery-all", "file-recovery-note",
+        "ask-graphite", "new-base", "new-canvas", "new-tab", "close-tab", "pin-tab", "show-tab-overview", "toggle-stacked-tabs", "split-right", "split-down", "move-tab", "file-recovery-all", "file-recovery-note",
         "copy-url", "workspace-focus", "graph-open", "graph-local", "map-open", "map-local", "bookmarks-show", "bookmarks-file",
         "daily-today", "daily-previous", "daily-next", "calendar-show", "calendar-event-note", "rename", "move", "copy", "delete", "reveal",
         "toggle-reading", "toggle-source", "toggle-right-sidebar", "find-in-note", "replace-in-note", "toggle-fold", "fold-all", "unfold-all",

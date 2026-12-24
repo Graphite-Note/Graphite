@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.78
+ * Version: 0.79
  * Date: 24/12/2026
  */
 
@@ -635,6 +635,10 @@ struct VaultSidebar: View {
     }
 
     @ViewBuilder private var searchResults: some View {
+        AskSearchedQuestionRow(query: workspace.searchQuery, isEnabled: workspace.preferences.isEnabled(.askGraphite)) { question in
+            isSearchFocused = false // The keyboard stayed up over the answer.
+            workspace.askGraphite.show(asking: question)
+        }
         Section {
             // Folders that `folder:` found lead, as results of their own.
             ForEach(workspace.searchResults.filter { result in result.kind == .folder }) { result in folderResult(result.path) }

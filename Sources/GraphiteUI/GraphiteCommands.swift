@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.30
- * Date: 23/12/2026
+ * Version: 0.31
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -215,6 +215,11 @@ public struct GraphiteCommands: Commands {
         Button("Search in All Files") { workspace?.searchFocusRequest += 1 }
             .keyboardShortcut(shortcut(.searchAllFiles))
             .disabled(workspace == nil)
+        if offers(.askGraphite) {
+            Button("Ask Graphite…") { workspace?.askGraphite.show() }
+                .keyboardShortcut(shortcut(.askGraphite))
+                .disabled(workspace?.store == nil)
+        }
         Button("Filter Files") { workspace?.requestFileTreeFilter() }
             .keyboardShortcut(shortcut(.filterFiles))
             .disabled(workspace == nil)

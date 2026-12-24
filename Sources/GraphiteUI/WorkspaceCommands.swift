@@ -5,7 +5,7 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.33
+ * Version: 0.34
  * Date: 24/12/2026
  */
 
@@ -81,6 +81,9 @@ enum WorkspaceCommandList {
         ]
         // The Mac cannot write in a notebook, so it does not offer to make one (`CreationKind.canBeEditedOnThisDevice`).
         if !CreationKind.notebook.canBeEditedOnThisDevice { commands.removeAll { command in command.id == "new-notebook" } }
+        if workspace.preferences.isEnabled(.askGraphite), workspace.store != nil {
+            commands.append(PaletteCommand(id: "ask-graphite", command: .askGraphite, systemImage: "questionmark.bubble") { workspace.askGraphite.show() })
+        }
         if workspace.preferences.isEnabled(.bases) {
             commands.append(PaletteCommand(id: "new-base", command: .newBase, systemImage: "tablecells") { window.create(.base) })
         }

@@ -548,6 +548,8 @@ Added 2026-12-17, for Save All Images to Photos ([Save-images-to-Photos-todo.md]
 
 Added 2026-12-22, for the Recording Transcripts core plugin ([Recordings-todo.md](../Recordings-todo.md), issue #475): `GraphiteApple` may import Speech, for `OnDeviceRecordingTranscriber`, the one adapter that has the system's on-device recognition write down a recording and, once the person asks, download a language's speech model. `GraphiteUI` reaches it through the `RecordingTranscribing` protocol and never imports Speech; the timed words it hands over (`TimedSpeechPhrase`), the paragraphs and the note's text are Core's.
 
+Added 2026-12-24, for the Ask Graphite core plugin ([Siri-vault-answers-todo.md](../Siri-vault-answers-todo.md) section 3, issue #46): `GraphiteApple` may import FoundationModels and NaturalLanguage, for `OnDeviceAnswerModel`, the one adapter that asks the system's on-device language model, and for `LanguageReading.system`, which tells a text's language and naming words. `GraphiteCore` holds the rest (passages, ranking, requests, `VaultAnswerer`) and reaches the model through the `AnswerLanguageModel` protocol; `GraphiteUI` hands the adapter over and never imports either framework.
+
 ```
 App target ── LaunchMode, live / hosted-test / voice-benchmark compositions, feature registration list
    │

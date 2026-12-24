@@ -6,8 +6,8 @@
  *              defaults and symbols.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -17,7 +17,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
     case backlinks, outgoingLinks, outline, properties, tags, wordCount
     case colors, drawings, audioRecorder, bases, slashCommands
     case templates, dailyNotes, calendar, calendarCopy, footnotes, fileRecovery, bookmarks, graph, map, canvas, notebookImport
-    case postgreSQLMirror, pagePreview, slides, pageLook, mathSnippets, recordingTranscripts
+    case postgreSQLMirror, pagePreview, slides, pageLook, mathSnippets, recordingTranscripts, askGraphite
     /// Named for Notion alone in the preferences, which it read first.
     case noteAppImport = "notionImport"
 
@@ -54,6 +54,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .pageLook: "Icons, Covers and Columns"
         case .mathSnippets: "Math Snippets"
         case .recordingTranscripts: "Recording Transcripts"
+        case .askGraphite: "Ask Graphite"
         }
     }
 
@@ -109,6 +110,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .recordingTranscripts:
             "Writes what was said in a recording into a note beside it, entirely on this device. Each paragraph starts with a link that plays "
                 + "the recording from there."
+        case .askGraphite: "Answers a question from the vault's notes on this device, and links the notes it used. Siri knows it as “Ask Graphite”."
         }
     }
 
@@ -120,7 +122,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .postgreSQLMirror, .calendarCopy, .mathSnippets, .recordingTranscripts: false
         case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .drawings, .audioRecorder,
              .bases, .templates, .dailyNotes, .calendar, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport, .pagePreview,
-             .slides, .slashCommands, .pageLook, .noteAppImport: true
+             .slides, .slashCommands, .pageLook, .noteAppImport, .askGraphite: true
         }
     }
 
@@ -155,6 +157,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .pageLook: "face.smiling"
         case .mathSnippets: "function"
         case .recordingTranscripts: "text.quote"
+        case .askGraphite: "questionmark.bubble"
         }
     }
 }

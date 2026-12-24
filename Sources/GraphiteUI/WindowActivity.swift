@@ -3,10 +3,10 @@
  * --------------------------
  * Layer: UI
  * Description: What a window tells while the person goes on working (a notice, an import's progress, a transcript being
- *              written), at the top of the column in front, and the sheets of the imports and transcripts, at the window's root.
+ *              written), at the top of the column in front, and the sheets of the imports, transcripts and questions, at the window's root.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -38,15 +38,16 @@ struct WindowActivityCards: View {
     }
 }
 
-/// The sheets of the imports and of the transcripts. At the window's root and not on the document column: a phone's file
+/// The sheets of the imports, of the transcripts and of Ask Graphite. At the window's root and not on the document column: a phone's file
 /// list hides that column, and a sheet asked for there waited until a note was opened (HUNT-1231).
 struct WindowActivitySheets: ViewModifier {
     let notebookImport: NotebookImportPresentation
     let noteAppImport: NoteAppImportPresentation
     let transcript: RecordingTranscriptPresentation
+    let question: AskGraphitePresentation
 
     func body(content: Content) -> some View {
-        content.modifier(notebookImport).modifier(noteAppImport).modifier(transcript)
+        content.modifier(notebookImport).modifier(noteAppImport).modifier(transcript).modifier(question)
     }
 }
 
@@ -70,7 +71,9 @@ extension WorkspaceModel {
                                                      openReport: openInWindow, close: { [weak self] in self?.endNoteAppImport() }),
             transcript: RecordingTranscriptPresentation(transcripts: shownRecordingTranscripts, accentColor: accentColor,
                                                         makeSetup: { [weak self] recording in self?.makeRecordingTranscriptSetup(for: recording) },
-                                                        openNote: openInWindow))
+                                                        openNote: openInWindow),
+            question: AskGraphitePresentation(question: askGraphite, accentColor: accentColor,
+                                              openPassage: { [weak self] passage in self?.openPassage(passage) }))
     }
 
     private var openInWindow: @MainActor (VaultPath) -> Void {

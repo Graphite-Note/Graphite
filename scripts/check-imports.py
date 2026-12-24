@@ -73,7 +73,7 @@ MODULE_ROWS = {
         "modules": {"GraphiteCore"},
         "frameworks": {"UIKit", "AppKit", "PDFKit", "PencilKit", "AVFoundation", "Vision", "Security", "MetricKit", "ImageIO",
                        "CoreText", "CoreImage", "QuickLookThumbnailing", "UniformTypeIdentifiers", "CoreLocation", "EventKit",
-                       "SwiftDraw", "Photos", "Speech"},
+                       "SwiftDraw", "Photos", "Speech", "FoundationModels", "NaturalLanguage"},
         "allows_runtime": True,
     },
     "GraphitePostgreSQLMirror": {

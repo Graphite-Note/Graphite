@@ -5,8 +5,8 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.22
- * Date: 23/12/2026
+ * Version: 0.23
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -92,6 +92,8 @@ public final class ProcessServices {
     /// The device's speech recognition for the Recording Transcripts core plugin; it loads nothing until a transcript runs.
     let recordingTranscriber: any RecordingTranscribing
     let recordingTranscriptPreferences: RecordingTranscriptPreferences
+    /// The device's language model for the Ask Graphite core plugin; the system loads it when a question is asked.
+    let answerModel: any AnswerLanguageModel
     /// The photo library Save All Images to Photos adds a note's pictures to, shared by every window; nil where Graphite
     /// does not save to it (the Mac). The live library asks for access only at the first save.
     let photoLibrarySaving: PhotoLibrarySaving?
@@ -103,7 +105,8 @@ public final class ProcessServices {
     /// - Parameter photoLibrary: The live library on iOS (`livePhotoLibrary()`); tests give one that answers for it.
     init(defaults: UserDefaults, applicationFolders: ApplicationFolders, minimumSpacingOfSpacedScans: Duration = .seconds(30), calendarStore: any CalendarStore,
          calendarCopyStore: any CalendarCopyStore = LiveCalendarCopyStore(), photoLibrary: (any PhotoLibrary)?,
-         recordingTranscriber: any RecordingTranscribing = OnDeviceRecordingTranscriber()) {
+         recordingTranscriber: any RecordingTranscribing = OnDeviceRecordingTranscriber(),
+         answerModel: any AnswerLanguageModel = OnDeviceAnswerModel()) {
         self.defaults = defaults
         preferences = GraphitePreferences(defaults: defaults)
         vaultLibrary = VaultLibrary(defaults: defaults)
@@ -120,6 +123,7 @@ public final class ProcessServices {
         calendar = CalendarServices(store: calendarStore)
         self.calendarCopyStore = calendarCopyStore
         self.recordingTranscriber = recordingTranscriber
+        self.answerModel = answerModel
         recordingTranscriptPreferences = RecordingTranscriptPreferences(defaults: defaults)
         photoLibrarySaving = photoLibrary.map(PhotoLibrarySaving.init)
     }

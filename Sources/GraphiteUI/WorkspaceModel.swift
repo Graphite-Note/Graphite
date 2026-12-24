@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.172
+ * Version: 0.173
  * Date: 24/12/2026
  */
 
@@ -437,6 +437,8 @@ final class WorkspaceModel {
     @ObservationIgnored private(set) lazy var mathSnippets = MathSnippetLibrary(store: { [weak self] in self?.store })
     /// The transcripts of the window's recordings (`WorkspaceRecordingTranscripts.swift`).
     @ObservationIgnored private(set) lazy var recordingTranscripts = makeRecordingTranscripts()
+    /// The question asked about the vault's notes (`WorkspaceAskGraphite.swift`).
+    @ObservationIgnored private(set) lazy var askGraphite = makeAskGraphite()
     /// A window to open on this vault, asked for by "Open in New Window"; the window's scene
     /// opens it and clears the request.
     var newWindowRequest: GraphiteWindowContent?
@@ -557,6 +559,8 @@ final class WorkspaceModel {
             mathSnippets.close()
         } else if plugin == .recordingTranscripts, !isEnabled {
             recordingTranscripts.stop()
+        } else if plugin == .askGraphite, !isEnabled {
+            askGraphite.close()
         }
     }
 
@@ -637,7 +641,10 @@ final class WorkspaceModel {
         rememberPlacesOfOpenDocuments()
         try await savingBeforeLeavingVault { try await self.saveOpenDocuments() }
         // A card of a recording of this vault says nothing about the next one.
-        if !isReopeningCurrentVault { recordingTranscripts.stop() }
+        if !isReopeningCurrentVault {
+            recordingTranscripts.stop()
+            askGraphite.close()
+        }
     }
 
     private func openVault(identifier: UUID?, location: VaultLocation, tabs: WindowTabsToRestore = .vaultsLast) async throws {
@@ -1208,6 +1215,7 @@ final class WorkspaceModel {
         stopVideoOffloadPasses()
         postgreSQLMirror.stop()
         recordingTranscripts.stop()
+        askGraphite.close()
         monitor?.stop(); monitor = nil
         externalChangeTask?.cancel()
         stopIndexing()

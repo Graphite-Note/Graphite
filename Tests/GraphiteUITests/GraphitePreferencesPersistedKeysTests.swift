@@ -373,6 +373,7 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
             "slides", "pageLook",
             "mathSnippets",
             "recordingTranscripts",
+            "askGraphite",
             "notionImport",
         ])
     }

@@ -10,6 +10,7 @@
 		A00000000000000000000010 /* GraphiteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000005 /* GraphiteApp.swift */; };
 		A00000000000000000000600 /* TodaysNoteIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000601 /* TodaysNoteIntent.swift */; };
 		A00000000000000000000604 /* SearchNotesIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000605 /* SearchNotesIntent.swift */; };
+		A00000000000000000000614 /* AskVaultIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000615 /* AskVaultIntent.swift */; };
 		A00000000000000000047700 /* RecordingIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000047701 /* RecordingIntents.swift */; };
 		A00000000000000000000022 /* GraphiteUI in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000021 /* GraphiteUI */; };
 		A00000000000000000000060 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000050 /* AppIcon.icon */; };
@@ -63,6 +64,7 @@
 		A00000000000000000000005 /* GraphiteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphiteApp.swift; sourceTree = "<group>"; };
 		A00000000000000000000601 /* TodaysNoteIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodaysNoteIntent.swift; sourceTree = "<group>"; };
 		A00000000000000000000605 /* SearchNotesIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchNotesIntent.swift; sourceTree = "<group>"; };
+		A00000000000000000000615 /* AskVaultIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskVaultIntent.swift; sourceTree = "<group>"; };
 		A00000000000000000047701 /* RecordingIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingIntents.swift; sourceTree = "<group>"; };
 		A00000000000000000000006 /* Graphite.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Graphite.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000033 /* GraphiteIntegrationTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GraphiteIntegrationTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -150,6 +152,7 @@
 				GraphiteTestSupport/SharedRunner.swift,
 				GraphiteTestSupport/SimulatorAudio.swift,
 				GraphiteTestSupport/StoredZipArchive.swift,
+				GraphiteTestSupport/FakeAnswerModel.swift,
 				GraphiteTestSupport/FakeRecordingTranscriber.swift,
 				GraphiteTestSupport/TemporaryVault.swift,
 				GraphiteTestSupport/TextRecognitionCapability.swift,
@@ -266,6 +269,7 @@
 				A00000000000000000000005 /* GraphiteApp.swift */,
 				A00000000000000000000601 /* TodaysNoteIntent.swift */,
 				A00000000000000000000605 /* SearchNotesIntent.swift */,
+				A00000000000000000000615 /* AskVaultIntent.swift */,
 				A00000000000000000047701 /* RecordingIntents.swift */,
 				A00000000000000000000055 /* IconPreviews.xcassets */,
 				A00000000000000000000206 /* Info.plist */,
@@ -454,6 +458,7 @@
 				A00000000000000000000010 /* GraphiteApp.swift in Sources */,
 				A00000000000000000000600 /* TodaysNoteIntent.swift in Sources */,
 				A00000000000000000000604 /* SearchNotesIntent.swift in Sources */,
+				A00000000000000000000614 /* AskVaultIntent.swift in Sources */,
 				A00000000000000000047700 /* RecordingIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

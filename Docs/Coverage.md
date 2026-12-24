@@ -4,6 +4,16 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-24.
 
+## Ask Graphite: 2026-12-24
+
+[Siri-vault-answers-todo.md](Siri-vault-answers-todo.md) section 3 ([#46](https://github.com/Graphite-Note/Graphite/issues/46)).
+
+- **Built:** the core plugin Ask Graphite (on by default): a question answered from the vault's notes by Apple's on-device model, with the notes the answer is from, in a sheet and through Siri and Shortcuts (`AskVaultIntent`). Without the model, or when an answer is not confirmed, the notes are quoted.
+- **Automated tests:** `NotePassagesTests` (8), `VaultQuestionTests` (6), `PassageRankingTests` (3), `AnswerPromptsTests` (4), `VaultAnswererTests` (13), `VaultPassageSearchTests` (6) and `AskGraphiteTests` (12), with a made-up model (`FakeAnswerModel`).
+- **Measured with the real model, on a Mac:** macOS 27.2.1, 302 questions to ten made-up vaults. None of the 100 that the notes do not answer got an answer. Of the 200 they do, 157 were answered rightly, 30 got the right note quoted, 9 were not found and 4 were wrong. Two questions over many notes got a part of the answer. The median time was 1.3 seconds.
+- **Seen:** with a made-up vault of 250 notes. On the Mac: asked from the Edit menu and from the search, in English and in German, a question the notes do not answer, and the note of an answer opened. On an iPad simulator (iOS 27.2): asked from the search, and with the action in Shortcuts while Graphite was open and while it was closed; its card shows the answer and its note, and a tap opened the note.
+- **Not established:** the phrase "Ask Graphite" said or typed to Siri (Siri is not available in the simulators), the iPhone, a device without Apple Intelligence, the model's time on an iPhone or iPad, and whether the system stops a question asked from the background in a vault of many thousand notes.
+
 ## Highlighting and formatting selected text in the reading view: 2026-12-24
 
 [Reading-view-formatting-todo.md](Reading-view-formatting-todo.md) section 1 ([#548](https://github.com/Graphite-Note/Graphite/issues/548)).

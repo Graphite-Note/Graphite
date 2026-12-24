@@ -5,8 +5,8 @@
  * Description: The device state of a workspace under test: a preferences suite of its own and temporary
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 23/12/2026
+ * Version: 0.12
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -36,6 +36,8 @@ struct IsolatedWorkspaceDevice {
     /// The speech recognition of Recording Transcripts, which answers with made-up words: no workspace made here runs the
     /// machine's or asks for a speech model.
     let recordingTranscriber = FakeRecordingTranscriber()
+    /// The language model of Ask Graphite, which answers as a test sets it up: no workspace made here runs the machine's.
+    let answerModel = FakeAnswerModel()
     /// The photo library, in memory: no workspace made here asks for access to the machine's photo library or adds to it.
     /// Nil on the Mac, as in the app, whose menus then have no save to Photos. A test that needs a library there, or
     /// another answer, sets its own before making a workspace.
@@ -75,7 +77,7 @@ struct IsolatedWorkspaceDevice {
     func makeServices() -> ProcessServices {
         ProcessServices(defaults: defaults, applicationFolders: applicationFolders, minimumSpacingOfSpacedScans: minimumSpacingOfSpacedScans,
                         calendarStore: calendarStore, calendarCopyStore: calendarCopyStore, photoLibrary: photoLibrary,
-                        recordingTranscriber: recordingTranscriber)
+                        recordingTranscriber: recordingTranscriber, answerModel: answerModel)
     }
 
     /// A workspace on this device whose delays run on `clock`.
