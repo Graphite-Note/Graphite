@@ -6,8 +6,8 @@
  *              delete. A phone's file menu is short enough to show without scrolling and copies a link, not a path.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -63,14 +63,12 @@ struct VaultEntryMenu: View {
 
     private func openingItems(in surroundings: VaultEntryMenuSurroundings) -> [VaultEntryMenuItem] {
         var items = [actionItem(.openInNewTab)]
-        // A phone shows no split and no second window, so Open to the Right would send the file to a side nobody sees.
-        if !isPhone {
-            items.append(actionItem(.openOnOtherSide))
-            if surroundings.supportsMultipleWindows {
-                items.append(VaultEntryMenuItem(.openInNewWindow, OpenInNewWindowButton.title, systemImage: OpenInNewWindowButton.symbol) {
-                    Task { await workspace.open(entry.path, placement: .newWindow) }
-                })
-            }
+        // A phone's compact window shows no split, so Open to the Right would send the file to a side nobody sees.
+        if workspace.offersOtherSide { items.append(actionItem(.openOnOtherSide)) }
+        if !isPhone, surroundings.supportsMultipleWindows {
+            items.append(VaultEntryMenuItem(.openInNewWindow, OpenInNewWindowButton.title, systemImage: OpenInNewWindowButton.symbol) {
+                Task { await workspace.open(entry.path, placement: .newWindow) }
+            })
         }
         if let transcripts = workspace.shownRecordingTranscripts, DocumentKind(path: entry.path) == .media {
             items.append(VaultEntryMenuItem(.transcribeRecording, TranscribeRecordingAction.title, systemImage: TranscribeRecordingAction.systemImage) {

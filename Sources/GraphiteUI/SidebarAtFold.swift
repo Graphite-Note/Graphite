@@ -6,7 +6,7 @@
  *              so each document has a half of the display, and comes back once the display is flat.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -63,7 +63,8 @@ struct SidebarMakesWayAtFold: ViewModifier {
             .onGeometryChange(for: Bool.self) { geometry in
                 DisplayFoldLayout.hasFoldDownTheMiddle(DisplayFolds.activeDivisions(in: geometry), widthPoints: geometry.size.width)
             } action: { hasFold in hasFoldDownTheMiddle = hasFold }
-            .onChange(of: hasFoldDownTheMiddle && showsSidesBesideEachOther) { _, documentsHaveHalves in
+            // iPhone Duo open and flat too: beside the files each of the two documents was a column of 280 points.
+            .onChange(of: (hasFoldDownTheMiddle || PencilToolbarStyle.isPhone) && showsSidesBesideEachOther) { _, documentsHaveHalves in
                 if documentsHaveHalves {
                     if let visibility = sidebar.documentsTookBothHalves(isSidebarBesideDocuments: isSidebarBesideDocuments) { show(visibility) }
                 } else if let visibility = sidebar.documentsLeftTheHalves(isSidebarUnwanted: isSidebarUnwanted) {

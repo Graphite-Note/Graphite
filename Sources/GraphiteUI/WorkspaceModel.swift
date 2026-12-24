@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.172
+ * Version: 0.173
  * Date: 24/12/2026
  */
 
@@ -20,6 +20,9 @@ final class WorkspaceModel {
     /// Beyond this many changed paths, one reconciling scan is cheaper than refreshing each.
     static let maximumIncrementalRefreshCount = 200
 
+    /// Whether the window's width is regular, told by the window (`GraphiteRootView`): a phone offers the other side of a
+    /// split only then (`offersOtherSide`).
+    var isWindowWideEnoughForSplit = false
     var folderAccess: FolderAccess?
     /// The open vault's entry in `vaultLibrary`.
     private(set) var currentVaultIdentifier: UUID? {

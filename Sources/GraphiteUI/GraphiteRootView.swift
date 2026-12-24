@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.101
+ * Version: 0.102
  * Date: 24/12/2026
  */
 
@@ -43,6 +43,8 @@ struct GraphiteRootView: View {
     /// The person's own paper templates, which the New Notebook sheets of the window read from the environment.
     @State private var templateLibrary = TemplateLibraryModel()
     @State private var showsInspector = false
+    /// Links and Outline stood beside the note as iPhone Duo was closed, and shows as a sheet since then.
+    @State private var isLinksPanelNowASheet = false
     @State private var activePalette: ActivePalette?
     @State private var windowCover = WindowCover()
     @State private var columnVisibility = NavigationSplitViewVisibility.automatic
@@ -205,9 +207,17 @@ struct GraphiteRootView: View {
             focusMode.widthDidChange(isCompactWidth: isCompact, columnVisibility: &columnVisibility, showsInspector: &showsInspector)
             if !isRestoringVault { keepWhatIsInFront(isCompact: isCompact) }
             makeRoomForLinksPanel()
+            isLinksPanelNowASheet = isCompact && showsInspector && PencilToolbarStyle.isPhone
+        }
+        .onChange(of: isCompactWidth, initial: true) { _, isCompact in workspace.isWindowWideEnoughForSplit = !isCompact }
+        // Typing goes on in the note, so the panel does not stay over it as a sheet: the note's keyboard lay across that sheet
+        // (2026-12-24). Links and Outline asked for on the closed display, from the command list say, comes as asked.
+        .onChange(of: isLinksPanelNowASheet && workspace.markdownSession?.isTyping == true) { _, coversNoteTypedIn in
+            if coversNoteTypedIn { showsInspector = false }
         }
         .onChange(of: showsInspector) { _, requestedInspector in
             makeRoomForLinksPanel()
+            if !requestedInspector { isLinksPanelNowASheet = false }
             if focusMode.isActive, requestedInspector {
                 focusMode.leave(columnVisibility: &columnVisibility, showsInspector: &showsInspector)
                 showsInspector = true

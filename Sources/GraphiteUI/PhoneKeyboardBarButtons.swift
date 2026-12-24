@@ -7,8 +7,8 @@
  *              their panel shows, and Link to Note's menu on a link.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -248,10 +248,10 @@ extension PhoneKeyboardBar {
         if buttons[.redo]?.isEnabled != hasRedo { buttons[.redo]?.isEnabled = hasRedo }
     }
 
-    /// Aa or the block button lights while its page stands in the keyboard's place.
+    /// Aa or the block button lights while its page stands in the keyboard's place, both while both pages do.
     func lightPanelButtons() {
         for button in [PhoneKeyboardBarButton.format, .blocks] {
-            let isLit = shownPanel != nil && shownPanel == button.panelPage
+            let isLit = showsBothPanels || (shownPanel != nil && shownPanel == button.panelPage)
             buttons[button]?.isSelected = isLit
         }
     }

@@ -5,7 +5,7 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.43
+ * Version: 0.44
  * Date: 24/12/2026
  */
 
@@ -232,14 +232,14 @@ extension WorkspaceModel {
         }
     }
 
-    /// Whether files offer to open on the other side of a split: not on a phone, which never shows one (the file would
-    /// go to a hidden second side).
-    var offersOtherSide: Bool { SettingsDevice.current != .phone }
+    /// Whether files offer to open on the other side of a split: not in a phone's compact window, which never shows one
+    /// (the file would go to a hidden second side). iPhone Duo open is wide enough for both sides.
+    var offersOtherSide: Bool { SettingsDevice.current != .phone || isWindowWideEnoughForSplit }
 
-    /// Beside what is open: on the other side of the split, and in a tab of its own on a phone.
+    /// Beside what is open: on the other side of the split, and in a tab of its own where a phone shows one side.
     var placementBeside: TabPlacement { offersOtherSide ? .otherGroup : .newTab }
 
-    /// `openOnOtherSideTitle` where files offer the other side, nil on a phone.
+    /// `openOnOtherSideTitle` where files offer the other side, nil elsewhere.
     var otherSideTitleIfOffered: String? { offersOtherSide ? openOnOtherSideTitle : nil }
 
     /// Whether the tab in front shows a note, or reads the one it is about to show.

@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.104
+ * Version: 0.105
  * Date: 24/12/2026
  */
 
@@ -2072,7 +2072,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 phoneLinkMenu = PhoneLinkMenu(textView: textView, link: { [weak self, weak textView] point in
                     guard let self, let textView, case .note(let target, let isWiki)? = link(at: point, in: textView) else { return nil }
                     return (target, isWiki)
-                }, open: { [weak self] target, isWiki, placement in self?.followLink(target, isWiki, placement: placement) })
+                }, otherSideTitle: { [weak self] in self?.actions.otherSideTitle() ?? "" },
+                   open: { [weak self] target, isWiki, placement in self?.followLink(target, isWiki, placement: placement) })
             }
             if SettingsDevice.current == .pad, linkContextMenu == nil {
                 linkContextMenu = LinkContextMenu(textView: textView, link: { [weak self, weak textView] point in
