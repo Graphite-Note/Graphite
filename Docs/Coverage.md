@@ -80,7 +80,8 @@ Last updated: 2026-12-24.
 - **Automated tests on macOS:** the package suite without the classes that record, speak or play (8,607 tests, of which 8,604 pass), joined with ca07e706, with `ReadAloudLeftoversTests` (3) and the Guide's pack pinned again. The three that fail are limits of speed, missed on a busy Mac and not yet repeated alone: `ViewSwitchingMacTests` (3.04 s of 3.0 for the file tree across library mode), `BaseWholeVaultTimingTests` (1.53 of 1.5) and `PixelEraserPassTests` (8.55 ms of 8.0 for the lift).
 - **Hosted tests (iOS 27.2):** 89 of 90 tests of 19 classes pass in an iPad simulator, joined with ca07e706, and `PDFTextHighlighterHostedTests` (11) in three more rounds. The one that fails is `EditingContinuityTests.testLongNoteRestyleCostWithAndWithoutATheme`, a measurement that fails on main too (19.9 and 25.0 ms for a letter in a long note with a theme, 16.7 allowed).
 - **Checked in an iPad simulator (iOS 27.2), joined with b1618432:** an update of an installed app with files put in the places of the downloaded voices and the saved audio deletes both, and keeps the folders beside them and the vault's pronunciations.
-- **Not established:** the pencil bar, Settings and a `graphite://read` link looked at by eye, the iPhone and the Mac by eye, and an update with voices that Read Aloud itself downloaded.
+- **Looked at in an iPad simulator (iOS 27.2) on 2026-12-24, built from f7c07379:** nothing of Read Aloud is left in a note's toolbar and More menu, a PDF's toolbar, pencil bar and More menu, Settings' list of pages with its General and Core Plugins pages, or the keyboard shortcuts searched for "read". The other pages of Settings were not opened. A `graphite://read` link says that no community plugin in the vault opens "read" links.
+- **Not established:** the iPhone and the Mac by eye, and an update with voices that Read Aloud itself downloaded.
 
 ## A note opened as an iPhone's window comes up: 2026-12-22
 

@@ -6,8 +6,8 @@
  *              open over the window kept the page from showing.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -75,20 +75,42 @@ final class WhatsNewAfterUpdateHostedTests: XCTestCase {
         try await waitUntil("the update is recorded") { self.recordedBuild(in: preferences) == Self.updatedBuild }
     }
 
-    func testAnUpdateWhosePageCouldNotOpenIsNotRecorded() async throws {
+    /// SwiftUI may close the popover and open the page after all, which then counts. What must not happen is an update recorded
+    /// with no page on the screen.
+    func testAnUpdateIsNotRecordedWithoutItsPageWhileAPopoverIsOpen() async throws {
         let launch = Launch()
         let preferences = try makePreferences()
         let controller = try host(launch, preferences: preferences)
+        let popover = try await presentPopover(over: controller)
+
+        launch.isSettled = true
+        var hasShownPage = false
+        try await expectThroughout(seconds: 3, "the update is recorded only with its page on the screen") {
+            if let presented = controller.presentedViewController, presented !== popover, presented.viewIfLoaded?.window != nil { hasShownPage = true }
+            return hasShownPage || self.recordedBuild(in: preferences) == Self.earlierBuild
+        }
+    }
+
+    /// The page as UIKit refuses it: laid out, and never in a window.
+    func testAPageThatUIKitRefusesHasNotArrived() async throws {
+        let controller = try host(Launch(), preferences: try makePreferences())
+        let popover = try await presentPopover(over: controller)
+        var arrivals = 0
+        let page = UIHostingController(rootView: Color.clear.background { WindowArrivalReader { arrivals += 1 } })
+        controller.present(page, animated: false)
+        page.view.layoutIfNeeded()
+        try await expectThroughout(seconds: 1, "the refused page has not arrived") { arrivals == 0 }
+        XCTAssertTrue(controller.presentedViewController === popover, "UIKit left the popover open and refused the page.")
+        XCTAssertNil(page.viewIfLoaded?.window)
+    }
+
+    private func presentPopover(over controller: UIViewController) async throws -> UIViewController {
         let popover = UIViewController()
         popover.modalPresentationStyle = .popover
         popover.popoverPresentationController?.sourceView = controller.view
         controller.present(popover, animated: false)
         try await waitUntil("the popover is open") { popover.viewIfLoaded?.window != nil }
-
-        launch.isSettled = true
-        try await expectThroughout(seconds: 2, "the update is not recorded while the popover keeps the page away") {
-            self.recordedBuild(in: preferences) == Self.earlierBuild && controller.presentedViewController === popover
-        }
+        return popover
     }
 }
 #endif
