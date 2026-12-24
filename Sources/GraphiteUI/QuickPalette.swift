@@ -6,7 +6,7 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
+ * Version: 0.25
  * Date: 24/12/2026
  */
 
@@ -57,6 +57,9 @@ struct QuickPalette: View {
     /// The keys pressed since the last update, in order. The field's own actions may still be those of an earlier update, with
     /// the rows of before the results came in, so they only note the key; `onChange` carries it out with the rows shown.
     @State private var keyPresses: [PaletteKeyPress] = []
+    /// Set once Return has run a row. A phone's field reports the same press again as a line break while the panel is still
+    /// closing, which ran the row twice: a command that shows a panel then hid it at once.
+    @State private var hasRunRow = false
     /// Set when the arrow keys moved the selection, so Return chooses exactly that item.
     @State private var hasMovedSelection = false
     @State private var resultsHeight: CGFloat = 0
@@ -153,7 +156,7 @@ struct QuickPalette: View {
         .onChange(of: horizontalSizeClass) { isFieldFocused = true }
         #endif
         .preference(key: PaletteFieldFocusedPreferenceKey.self, value: isFieldFocused)
-        .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false; droppedRowCount = 0 }
+        .onChange(of: query) { selectedIndex = 0; hasMovedSelection = false; droppedRowCount = 0; hasRunRow = false }
         .onChange(of: keyPresses) { _, presses in
             guard !presses.isEmpty else { return }
             keyPresses = []
@@ -390,13 +393,15 @@ struct QuickPalette: View {
     private func runSelected(placement: TabPlacement? = nil) {
         // Return pressed right after typing picks from the results for what was typed.
         guard submissions.submit(PaletteSubmission(placement: placement), query: query, isUpdating: isUpdating) != nil else { return }
-        guard rows.indices.contains(selectedIndex) else { return }
+        guard !hasRunRow, rows.indices.contains(selectedIndex) else { return }
         let item = items[selectedIndex]
         if item.requiresExplicitChoice && !hasMovedSelection { return }
         if let placement {
             guard let openElsewhere = item.openElsewhere else { return }
+            hasRunRow = true
             Self.perform({ openElsewhere(placement) }, closing: close)
         } else {
+            hasRunRow = true
             Self.perform(item.run, closing: close)
         }
     }

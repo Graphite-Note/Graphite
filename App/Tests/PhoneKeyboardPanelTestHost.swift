@@ -7,8 +7,8 @@
  *              and pictures of the window.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -20,19 +20,22 @@ import GraphiteCore
 /// The bar in a window of its own, its note a string whose edits are made as the editor makes them.
 @MainActor
 final class PhoneKeyboardPanelTestHost {
-    static let width: CGFloat = 402
+    /// The width of a phone held upright, unless a test asks for another display's.
+    private let width: CGFloat
     private(set) var window: UIWindow?
     private(set) var bar: PhoneKeyboardBar?
     var noteText: NSString = ""
     var noteSelection = NSRange(location: 0, length: 0)
     private(set) var ranCommands: [EditorCommand] = []
 
+    init(width: CGFloat = 402) { self.width = width }
+
     /// The bar over a note, in light or dark; its commands edit `noteText` as the editor would.
     func showBar(style: UIUserInterfaceStyle = .light, actions: EditorActions = EditorActions(), accent: UIColor = .systemPurple) throws -> PhoneKeyboardBar {
         window?.isHidden = true
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: Self.width, height: 520)
+        window.frame = CGRect(x: 0, y: 0, width: width, height: 520)
         window.overrideUserInterfaceStyle = style
         window.traitOverrides.horizontalSizeClass = .compact
         let controller = UIViewController()
@@ -46,7 +49,7 @@ final class PhoneKeyboardPanelTestHost {
                                    presentPanel: { [weak self] panel in self?.showInPlaceOfTheKeyboard(panel) }) { [weak self] command in
             self?.run(command)
         }
-        bar.frame = CGRect(x: 0, y: 100, width: Self.width, height: PhoneKeyboardBar.height)
+        bar.frame = CGRect(x: 0, y: 100, width: width, height: PhoneKeyboardBar.height)
         view.addSubview(bar)
         bar.layoutIfNeeded()
         self.bar = bar
@@ -70,6 +73,13 @@ final class PhoneKeyboardPanelTestHost {
         try XCTUnwrap(Self.descendants(of: view).first { button in button.accessibilityLabel == label && Self.isShown(button, in: view) }, label)
     }
 
+    /// Every key with the label that is on the panels' visible part.
+    func shownKeys(_ label: String, in view: UIView) -> [UIButton] {
+        Self.descendants(of: view).filter { button in
+            button.accessibilityLabel == label && Self.isShown(button, in: view) && view.bounds.contains(button.convert(button.bounds, to: view))
+        }
+    }
+
     func picture() -> UIImage? {
         guard let window else { return nil }
         return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
@@ -88,7 +98,7 @@ final class PhoneKeyboardPanelTestHost {
         for subview in view.subviews where subview.accessibilityIdentifier == "keyboard place" { subview.removeFromSuperview() }
         guard let panel else { return }
         let height = panel.intrinsicContentSize.height
-        let keyboardPlace = UIView(frame: CGRect(x: 0, y: 100 + PhoneKeyboardBar.height, width: Self.width, height: height))
+        let keyboardPlace = UIView(frame: CGRect(x: 0, y: 100 + PhoneKeyboardBar.height, width: width, height: height))
         keyboardPlace.accessibilityIdentifier = "keyboard place"
         keyboardPlace.backgroundColor = UIColor { traits in
             traits.userInterfaceStyle == .dark ? UIColor(white: 0.17, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)

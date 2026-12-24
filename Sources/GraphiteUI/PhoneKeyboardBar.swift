@@ -233,10 +233,13 @@ final class PhoneKeyboardBar: UIInputView, UIInputViewAudioFeedback {
 
     // MARK: Panels
 
+    /// Whether the panels stand in the keyboard's place with both pages on the screen (`KeyboardPanelArrangement`).
+    var showsBothPanels: Bool { shownPanel != nil && panels?.arrangement == .bothPages }
+
     /// Aa and the block button: their page in the keyboard's place, or the keyboard again when it already shows.
     func togglePanel(_ page: KeyboardPanelPage) {
         feedback.click()
-        guard shownPanel != page else { return showKeyboard() }
+        guard shownPanel != page, !showsBothPanels else { return showKeyboard() }
         let panels = self.panels ?? KeyboardPanelsView(owner: self, height: panelHeight)
         self.panels = panels
         panels.setHeight(panelHeight)

@@ -8,8 +8,8 @@
  *              Footnote, Delete and Return, each filled where it applies at the cursor.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -19,7 +19,9 @@ import GraphiteCore
 /// The Aa panel, laid out as Obsidian 1.16's: four rows of 40-point keys centred in the panel. Row one names the line's
 /// level (H6 is still typed as `######`); row two the marks, then Highlight and the colour it writes, and the text's
 /// colour and the colour it writes; row three the lists, their indentation and Delete; row four links, embeds, math, footnotes and Return. In a
-/// maths span row one holds the maths symbols instead (`KeyboardMathSymbolRow`).
+/// maths span row one holds the maths symbols instead (`KeyboardMathSymbolRow`). Beside the block pad the panel leaves the
+/// lists, their indentation, Delete and Return to it, and the marks and the colours take a row each, so the two stand
+/// four rows high together.
 final class KeyboardFormatPanel: UIView {
     private weak var owner: PhoneKeyboardBar?
     /// Body is level 0.
@@ -39,15 +41,17 @@ final class KeyboardFormatPanel: UIView {
     private var headingsRow: UIStackView?
     private var mathSymbolRow: KeyboardMathSymbolRow?
     private var shownState: KeyboardPanelState?
+    private let rows = KeyboardPanelRowStack()
+    var isBesideBlockPad = false {
+        didSet { if isBesideBlockPad != oldValue { buildRows() } }
+    }
 
     static let headingLevels = 1...5
 
     init(owner: PhoneKeyboardBar) {
         self.owner = owner
         super.init(frame: .zero)
-        configureTextColorKeys()
-        configureHighlightKeys()
-        let rows = KeyboardPanelRowStack(arrangedSubviews: [headingsOrMathSymbolsRow(), marksRow(), listsRow(), insertionsRow()])
+        buildRows()
         rows.axis = .vertical
         rows.distribution = .fillEqually
         rows.spacing = KeyboardPanelMetrics.rowGap
@@ -56,9 +60,11 @@ final class KeyboardFormatPanel: UIView {
         // Four rows of keys at their height, centred; a short panel (a phone turned sideways) makes them shorter.
         let naturalHeight = rows.heightAnchor.constraint(equalToConstant: 4 * KeyboardPanelMetrics.keyHeight + 3 * KeyboardPanelMetrics.rowGap)
         naturalHeight.priority = .defaultHigh
+        let width = rows.widthAnchor.constraint(equalTo: widthAnchor, constant: -2 * KeyboardPanelMetrics.sideInset)
+        width.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            rows.leadingAnchor.constraint(equalTo: leadingAnchor, constant: KeyboardPanelMetrics.sideInset),
-            rows.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -KeyboardPanelMetrics.sideInset),
+            rows.centerXAnchor.constraint(equalTo: centerXAnchor), width,
+            rows.widthAnchor.constraint(lessThanOrEqualToConstant: KeyboardPanelArrangement.widestPageAlone - 2 * KeyboardPanelMetrics.sideInset),
             rows.centerYAnchor.constraint(equalTo: centerYAnchor), naturalHeight,
             rows.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -4),
         ])
@@ -88,6 +94,23 @@ final class KeyboardFormatPanel: UIView {
     }
 
     // MARK: Rows
+
+    /// The rows made again with their keys, for the panel alone or beside the block pad.
+    private func buildRows() {
+        for row in rows.arrangedSubviews { row.removeFromSuperview() }
+        listKeys = [:]
+        outdentKey = nil
+        indentKey = nil
+        configureTextColorKeys()
+        configureHighlightKeys()
+        let arrangedRows = isBesideBlockPad ? [headingsOrMathSymbolsRow(), KeyboardPanelRow.make([.weighted(marksGroup(), weight: 1)]),
+                                               KeyboardPanelRow.make([.weighted(colorsGroup(), weight: 1)]), insertionsRow()]
+            : [headingsOrMathSymbolsRow(), marksRow(), listsRow(), insertionsRow()]
+        for row in arrangedRows { rows.addArrangedSubview(row) }
+        guard let state = shownState else { return }
+        shownState = nil
+        show(state)
+    }
 
     /// Row one: the headings, with the maths symbols on top of them, shown instead while the cursor is in a maths span.
     private func headingsOrMathSymbolsRow() -> UIView {
@@ -127,10 +150,12 @@ final class KeyboardFormatPanel: UIView {
     }
 
     private func marksRow() -> UIStackView {
-        let marks = KeyboardPanelGroup([KeyboardBarMark.bold, .italic, .strikethrough, .code].map(markKey))
-        let highlightAndColor = KeyboardPanelGroup([highlightKey, highlightColorDotKey, textColorKey, colorDotKey])
-        return KeyboardPanelRow.make([.weighted(marks, weight: 4), .weighted(highlightAndColor, weight: 4)])
+        KeyboardPanelRow.make([.weighted(marksGroup(), weight: 4), .weighted(colorsGroup(), weight: 4)])
     }
+
+    private func marksGroup() -> KeyboardPanelGroup { KeyboardPanelGroup([KeyboardBarMark.bold, .italic, .strikethrough, .code].map(markKey)) }
+
+    private func colorsGroup() -> KeyboardPanelGroup { KeyboardPanelGroup([highlightKey, highlightColorDotKey, textColorKey, colorDotKey]) }
 
     private func listsRow() -> UIStackView {
         let lists: [(KeyboardBarBlockKind, EditorCommand)] = [(.bulletedList, .bulletList), (.numberedList, .numberedList), (.task, .task)]
@@ -158,11 +183,13 @@ final class KeyboardFormatPanel: UIView {
         let embed = groupKey("rectangle.and.paperclip", "Embed", .insertEmbed)
         let math = groupKey("sum", "Math", .math)
         let footnote = groupKey("textformat.superscript", "Footnote", .insertFootnote)
+        let groups: [KeyboardPanelRow.Part] = [.weighted(KeyboardPanelGroup([link, embed]), weight: 2),
+                                               .weighted(KeyboardPanelGroup([math, footnote]), weight: 2)]
+        if isBesideBlockPad { return KeyboardPanelRow.make(groups) }
         let returnKey = KeyboardPanelKey(.symbol("return"), label: "Return", shape: .round) { [weak self] in
             self?.owner?.perform(.key(.newLine), changesText: true)
         }
-        return KeyboardPanelRow.make([.weighted(KeyboardPanelGroup([link, embed]), weight: 2), .weighted(KeyboardPanelGroup([math, footnote]), weight: 2),
-                                      .weighted(returnKey, weight: 1.6)])
+        return KeyboardPanelRow.make(groups + [.weighted(returnKey, weight: 1.6)])
     }
 
     private func markKey(_ mark: KeyboardBarMark) -> KeyboardPanelKey {

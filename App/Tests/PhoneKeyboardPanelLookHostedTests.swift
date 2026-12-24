@@ -8,8 +8,8 @@
  *              colour picked once kept with the favorites.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 03/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -155,6 +155,50 @@ final class PhoneKeyboardPanelLookHostedTests: XCTestCase {
         }
     }
 
+    // MARK: iPhone Duo open
+
+    /// Sideways the open display has room for both pages: no page behind a swipe, no key twice, nothing across the fold.
+    func testBothPagesStandSideBySideOnAWideDisplayWithEveryKeyOnce() throws {
+        let host = PhoneKeyboardPanelTestHost(width: 951)
+        defer { host.close() }
+        var actions = EditorActions()
+        actions.textColors = PaletteColor.defaultPalette
+        actions.draw = {}
+        let bar = try host.showBar(actions: actions)
+        host.setNote("- one\n- **two** words", cursorAfter: "- **t")
+        bar.togglePanel(.blocks)
+        let panels = try XCTUnwrap(bar.panels)
+        XCTAssertEqual(panels.arrangement, .bothPages)
+        for label in ["Bold", "Text Color", "Heading 1", "Bulleted List", "Outdent", "Delete", "Return", "Callout"] {
+            XCTAssertEqual(host.shownKeys(label, in: panels).count, 1, label)
+        }
+        XCTAssertTrue(try host.key("Bold", in: panels.formatPanel).isSelected, "The rows made again show the cursor's state.")
+        let bold = try host.key("Bold", in: panels.formatPanel), lines = panels.blockPad.linePad!
+        XCTAssertLessThan(bold.convert(bold.bounds, to: panels).maxX, 951 / 2)
+        XCTAssertGreaterThan(lines.convert(lines.bounds, to: panels).minX, 951 / 2)
+        XCTAssertEqual(try host.key("Heading 1", in: panels).convert(CGPoint.zero, to: panels).y,
+                       try host.key("Bulleted List", in: panels).convert(CGPoint.zero, to: panels).y, accuracy: 1, "The two pages' rows are level.")
+        attach(named: "Both pages", of: host)
+        XCTAssertEqual([PhoneKeyboardBarButton.format, .blocks].map { button in bar.buttons[button]?.isSelected }, [true, true])
+        bar.togglePanel(.format)
+        XCTAssertNil(bar.shownPanel, "Either lit button brings the keyboard back.")
+    }
+
+    func testAPageAloneKeepsToTheMiddleOfAWiderDisplay() throws {
+        let host = PhoneKeyboardPanelTestHost(width: 669)
+        defer { host.close() }
+        let bar = try host.showBar()
+        for page in KeyboardPanelPage.allCases {
+            bar.togglePanel(page)
+            let panels = try XCTUnwrap(bar.panels)
+            XCTAssertEqual(panels.arrangement, .onePage)
+            let key = try host.key("Return", in: page == .format ? panels.formatPanel : panels.blockPad)
+            XCTAssertEqual(key.convert(key.bounds, to: panels).maxX, (669 + KeyboardPanelArrangement.widestPageAlone) / 2 - KeyboardPanelMetrics.sideInset,
+                           accuracy: 1, page.title)
+            attach(named: "\(page.title) page upright on the open display", of: host)
+        }
+    }
+
     private func checkTheAaPanel(_ panel: KeyboardFormatPanel, bar: PhoneKeyboardBar) throws {
         let bold = try host.key("Bold", in: panel)
         XCTAssertEqual(bold.bounds.height, KeyboardPanelMetrics.keyHeight, accuracy: 0.5, "Keys of Obsidian's height.")
@@ -189,8 +233,8 @@ final class PhoneKeyboardPanelLookHostedTests: XCTestCase {
         XCTAssertGreaterThan(delete.minY, cursorPadFrame.midY)
     }
 
-    private func attach(named name: String) {
-        guard let picture = host.picture() else { return }
+    private func attach(named name: String, of otherHost: PhoneKeyboardPanelTestHost? = nil) {
+        guard let picture = (otherHost ?? host).picture() else { return }
         let attachment = XCTAttachment(image: picture)
         attachment.name = name
         attachment.lifetime = .keepAlways

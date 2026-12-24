@@ -252,10 +252,10 @@ extension PhoneKeyboardBar {
         if buttons[.redo]?.isEnabled != hasRedo { buttons[.redo]?.isEnabled = hasRedo }
     }
 
-    /// Aa or the block button lights while its page stands in the keyboard's place.
+    /// Aa or the block button lights while its page stands in the keyboard's place, both while both pages do.
     func lightPanelButtons() {
         for button in [PhoneKeyboardBarButton.format, .blocks] {
-            let isLit = shownPanel != nil && shownPanel == button.panelPage
+            let isLit = showsBothPanels || (shownPanel != nil && shownPanel == button.panelPage)
             buttons[button]?.isSelected = isLit
         }
     }

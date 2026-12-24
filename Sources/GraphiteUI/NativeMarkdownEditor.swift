@@ -2093,7 +2093,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 phoneLinkMenu = PhoneLinkMenu(textView: textView, link: { [weak self, weak textView] point in
                     guard let self, let textView, case .note(let target, let isWiki)? = link(at: point, in: textView) else { return nil }
                     return (target, isWiki)
-                }, open: { [weak self] target, isWiki, placement in self?.followLink(target, isWiki, placement: placement) })
+                }, otherSideTitle: { [weak self] in self?.actions.otherSideTitle() ?? "" },
+                   open: { [weak self] target, isWiki, placement in self?.followLink(target, isWiki, placement: placement) })
             }
             if SettingsDevice.current == .pad, linkContextMenu == nil {
                 linkContextMenu = LinkContextMenu(textView: textView, link: { [weak self, weak textView] point in
