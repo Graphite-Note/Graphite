@@ -1,3 +1,13 @@
+/**
+ * File: GoodnotesPicturePlannerTests.swift
+ * ----------------------------------------
+ * Layer: Tests
+ * Description: Tests where Goodnotes pictures are placed, how they are cropped and on which side of the ink they go.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import CoreGraphics
 import Foundation
 import XCTest
@@ -60,8 +70,7 @@ final class GoodnotesPicturePlannerTests: XCTestCase {
         XCTAssertEqual(plan.report, [.animatedPicturesKeptStill(count: 1)])
     }
 
-    /// Ink drawn before a picture was under it in Goodnotes and is over it in Graphite.
-    func testPicturesKeepTheirDrawingOrderAndThoseDrawnAfterInkAreCountedAsMovedUnderIt() throws {
+    func testPicturesThatTouchKeepTheirDrawingOrderAndGoOverTheInkTheyWereDrawnOver() throws {
         let elements = [
             Self.picture(file: "attachments/FIRST", counter: 1),
             Self.stroke(counter: 2),
@@ -69,13 +78,15 @@ final class GoodnotesPicturePlannerTests: XCTestCase {
             Self.picture(file: "attachments/THIRD", counter: 4)
         ]
         let plan = try XCTUnwrap(Self.plannedPlan(GoodnotesPagePlanner.plan(Self.page(elements: elements), pageNumber: 1)))
-        XCTAssertEqual(plan.pictures.map(\.file.pathInSource), ["attachments/FIRST", "attachments/SECOND", "attachments/THIRD"])
+        XCTAssertEqual(Self.paths(plan.objectsUnderInk), ["attachments/FIRST"])
+        XCTAssertEqual(Self.paths(plan.objectsOverInk), ["attachments/SECOND", "attachments/THIRD"])
+        XCTAssertEqual(plan.pictures.count, 3)
         XCTAssertEqual(plan.strokes.count, 1)
-        XCTAssertEqual(plan.report, [.picturesMovedUnderInk(count: 2)])
+        XCTAssertEqual(plan.report, [], "Every picture is on the side of the ink it had.")
     }
 
-    /// Goodnotes draws highlighters over everything, and strokes left out draw nothing, so neither moves a picture.
-    func testHighlighterAndStrokesLeftOutBeforeAPictureDoNotCountItAsMoved() throws {
+    /// Goodnotes draws highlighters over everything, and strokes left out draw nothing, so neither puts a picture over the ink.
+    func testHighlighterAndStrokesLeftOutBeforeAPictureLeaveItUnderTheInk() throws {
         let elements = [
             Self.stroke(isHighlighter: true, counter: 1),
             Self.stroke(isTape: true, counter: 2),
@@ -83,13 +94,17 @@ final class GoodnotesPicturePlannerTests: XCTestCase {
             Self.picture(file: "attachments/PHOTO", counter: 4)
         ]
         let plan = try XCTUnwrap(Self.plannedPlan(GoodnotesPagePlanner.plan(Self.page(elements: elements), pageNumber: 1)))
-        XCTAssertEqual(plan.pictures.count, 1)
+        XCTAssertEqual(plan.objectsUnderInk.count, 1)
         XCTAssertEqual(plan.report, [
             .highlighterNotMultiplied(strokeCount: 1), .tapeLeftOut(strokeCount: 1), .elementsNotYetConverted(kind: .shape, count: 1)
         ])
     }
 
     // MARK: Builders
+
+    private static func paths(_ objects: [ImportedPageObject]) -> [String] {
+        objects.compactMap { object in if case .picture(let picture) = object { picture.file.pathInSource } else { nil } }
+    }
 
     private static func plannedPlan(_ outcome: ImportedPageOutcome) -> ImportedPagePlan? {
         guard case .planned(let plan) = outcome else { return nil }
@@ -118,7 +133,7 @@ final class GoodnotesPicturePlannerTests: XCTestCase {
     }
 
     private static func stroke(isHighlighter: Bool = false, isTape: Bool = false, shape: GoodnotesShape? = nil, counter: UInt64) -> GoodnotesElement {
-        let subpath = GoodnotesSubpath(start: CGPoint(x: 0, y: 0), curves: [GoodnotesQuadraticCurve(control: CGPoint(x: 55, y: 0), end: CGPoint(x: 110, y: 0))])
+        let subpath = GoodnotesSubpath(start: CGPoint(x: 0, y: 110), curves: [GoodnotesQuadraticCurve(control: CGPoint(x: 110, y: 110), end: CGPoint(x: 220, y: 110))])
         let path = GoodnotesStrokePath.constantWidth(GoodnotesConstantWidthPath(width: 11, subpaths: [subpath], dashPattern: []))
         return element(.stroke(GoodnotesStroke(ink: isTape ? .fountainPenBrushPenOrTape : .ballPenOrHighlighter, color: inkColor,
                                                isHighlighter: isHighlighter, isTape: isTape, groupIdentifier: nil, offset: .zero, shape: shape,

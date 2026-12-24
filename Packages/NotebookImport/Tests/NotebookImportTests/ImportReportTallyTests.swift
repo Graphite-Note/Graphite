@@ -1,3 +1,13 @@
+/**
+ * File: ImportReportTallyTests.swift
+ * ----------------------------------
+ * Layer: Tests
+ * Description: Tests how the counts of an import are added up into the entries of its report.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import Foundation
 import XCTest
 @testable import NotebookImport
@@ -48,7 +58,12 @@ final class ImportReportTallyTests: XCTestCase {
         tally.count(.highlighter)
         tally.count(.pencil)
         tally.count(.tape)
-        tally.count(.olderVaryingWidthInk)
+        tally.count(.olderVaryingWidthInkLeftOut)
+        tally.count(.olderVaryingWidthInkTraced)
+        tally.count(.shapeAsInk(.turned))
+        tally.count(.shapeAsInk(.curved))
+        tally.count(.stackedUnderInk(.picture))
+        tally.count(.stackedOverInk(.shape))
         tally.count(.dashes)
         tally.count(.element(.shape))
         tally.count(.element(.textWithoutFrame))
@@ -57,7 +72,9 @@ final class ImportReportTallyTests: XCTestCase {
         tally.count(.textBoxNotPlaced)
         XCTAssertEqual(tally.report, [
             .highlighterNotMultiplied(strokeCount: 1), .pencilTextureNotKept(strokeCount: 1), .tapeLeftOut(strokeCount: 1),
-            .olderVaryingWidthInkLeftOut(strokeCount: 1), .dashesNotKept(strokeCount: 1),
+            .olderVaryingWidthInkLeftOut(strokeCount: 1), .olderVaryingWidthInkTraced(strokeCount: 1),
+            .shapesDrawnAsInk(reason: .turned, count: 1), .shapesDrawnAsInk(reason: .curved, count: 1),
+            .stackedUnderInk(kind: .picture, count: 1), .stackedOverInk(kind: .shape, count: 1), .dashesNotKept(strokeCount: 1),
             .elementsNotYetConverted(kind: .shape, count: 1), .elementsNotYetConverted(kind: .textWithoutFrame, count: 1),
             .textStylesNotKept(runCount: 1), .stickyNotesAsTextBoxes(count: 1), .textBoxesNotPlaced(count: 1)
         ])

@@ -1,7 +1,17 @@
+/**
+ * File: ShapeOutlineSampling.swift
+ * --------------------------------
+ * Layer: Planning
+ * Description: Samples the outline of a shape that arrives as ink.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import CoreGraphics
 import Foundation
 
-/// The center line of a drawn shape as points, so that a shape can arrive as ink until Graphite has editable shapes.
+/// The center line of a drawn shape as points, for a shape Graphite has no editable one for, which arrives as ink.
 /// Straight sides get a point at least every `maximumStraightSpacing`, because PencilKit draws a smooth curve through a
 /// stroke's points and would bow a long side with only its two ends; curves are sampled within `tolerance`.
 enum ShapeOutlineSampling {

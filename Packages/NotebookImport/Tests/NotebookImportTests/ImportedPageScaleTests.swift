@@ -56,6 +56,14 @@ final class ImportedPageScaleTests: XCTestCase {
         XCTAssertEqual(scale.picture(picture), ImportedPicture(file: file, frame: CGRect(x: 5, y: 10, width: 150, height: 200), rotationRadiansClockwise: 0.3,
                                                                cropRectangleInPixels: crop, isFlippedHorizontally: true, isFlippedVertically: false))
 
+        let shape = ImportedShape(kind: .rectangle, start: CGPoint(x: 10, y: 20), end: CGPoint(x: 110, y: 220), appearance: ImportedShape.Appearance(
+            lineColor: Self.ink, lineWidth: 4, fillColor: Self.ink, dashLengths: [6, 2]))
+        XCTAssertEqual(scale.shape(shape), ImportedShape(kind: .rectangle, start: CGPoint(x: 5, y: 10), end: CGPoint(x: 55, y: 110),
+                                                         appearance: ImportedShape.Appearance(lineColor: Self.ink, lineWidth: 2, fillColor: Self.ink,
+                                                                                              dashLengths: [3, 1])))
+        XCTAssertEqual(scale.tape(ImportedTape(start: CGPoint(x: 0, y: 30), end: CGPoint(x: 90, y: 30), thickness: 16, color: Self.ink)),
+                       ImportedTape(start: CGPoint(x: 0, y: 15), end: CGPoint(x: 45, y: 15), thickness: 8, color: Self.ink))
+
         func textBox(_ content: ImportedTextContent, lengthFactor: Double) -> ImportedTextBox {
             ImportedTextBox(content: content, origin: CGPoint(x: 40 * lengthFactor, y: 60 * lengthFactor), width: 200 * lengthFactor, height: nil,
                             rotationRadiansClockwise: 0.2, padding: 10 * lengthFactor, fillColor: Self.ink)

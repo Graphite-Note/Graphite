@@ -97,7 +97,7 @@ struct ImportedBackgroundPages {
                                    height: textBox.height, rotationRadiansClockwise: textBox.rotationRadiansClockwise, padding: textBox.padding,
                                    fillColor: textBox.fillColor)
         }
-        return ImportedReplacementPaper.color(recordedPaperColor: plan.recordedPaperColor, strokes: plan.strokes, pictures: plan.pictures,
+        return ImportedReplacementPaper.color(recordedPaperColor: plan.recordedPaperColor, strokes: plan.strokes, objects: plan.objects,
                                               textBoxes: textBoxes, flowingText: importedRuns(flowingText))
     }
 

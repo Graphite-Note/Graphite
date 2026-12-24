@@ -1,3 +1,13 @@
+/**
+ * File: GoodnotesPagePlannerSampleTests.swift
+ * -------------------------------------------
+ * Layer: Tests
+ * Description: Plans the pages of the made-up Goodnotes notebooks and compares them with what they are known to hold.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 22/12/2026
+ */
 import CoreGraphics
 import Foundation
 import XCTest
@@ -20,7 +30,8 @@ final class GoodnotesPagePlannerSampleTests: XCTestCase {
                     continue
                 }
                 expectedStrokeCount += page.elements.reduce(0) { total, element in total + Self.expectedStrokeCount(element.content) }
-                plannedStrokeCount += plan.strokes.count
+                // A shape with a border is one element, as ink or as an editable shape; a fill alone has no border.
+                plannedStrokeCount += plan.strokes.count + plan.shapes.count { shape in shape.lineWidth > 0 }
                 sampleCount += plan.strokes.reduce(0) { total, stroke in total + stroke.samples.count }
                 for stroke in plan.strokes { Self.assertFinite(stroke, in: samplePath) }
             }
@@ -81,18 +92,26 @@ final class GoodnotesPagePlannerSampleTests: XCTestCase {
     }
 
     /// One planned stroke per subpath of each ink stroke the planner converts, and one per shape with geometry and a
-    /// width (its own, or its path's single width); none for other shapes, tape and the older ink.
+    /// width (its own, or its path's single width); none for other shapes and tape. The older ink gives as many as its
+    /// outline traces to.
     private static func expectedStrokeCount(_ content: GoodnotesElementContent) -> Int {
         guard case .stroke(let stroke) = content else { return 0 }
         if let shape = stroke.shape { return shape.geometry != nil && (shape.width != nil || hasSingleWidth(stroke.path)) ? 1 : 0 }
         guard !stroke.isTape else { return 0 }
         switch stroke.path {
         case .constantWidth(let path): return path.subpaths.count
-        case .varyingWidth(let path): return path.centerLine == nil ? 0 : 1
-        case .olderVaryingWidth: return 0
+        case .varyingWidth(let path): return path.centerLine == nil ? tracedStrokeCount(path.outline) : 1
+        case .olderVaryingWidth(let path): return tracedStrokeCount(path.outline)
         case .pencil(let path): return path.subpaths.count
         case .unknownLayout: return 0
         }
+    }
+
+    private static func tracedStrokeCount(_ outline: [[GoodnotesOutlineCommand]]) -> Int {
+        let scale = GoodnotesPagePlanner.pointsPerUnit
+        let polygons = GoodnotesOutlineFlattening.subpaths(outline, transform: { point in CGPoint(x: point.x * scale, y: point.y * scale) },
+                                                           length: { length in length * scale })
+        return OutlineCenterLine.strokes(outlining: polygons, color: NotebookImportColor(red: 0, green: 0, blue: 0, alpha: 1))?.count ?? 0
     }
 
     private static func hasSingleWidth(_ path: GoodnotesStrokePath) -> Bool {
