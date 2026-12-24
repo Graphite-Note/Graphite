@@ -2,7 +2,7 @@
 
 Created: 2026-10-19. Rewritten 2026-12-22 after three independent reviews: Apple's rules, fit for any vault, and Graphite's code.
 
-Status: not started. Graphite has one App Intent (`AddToTodaysNoteIntent`, `App/TodaysNoteIntent.swift`), no App Entities or Core Spotlight code, and no use of the Foundation Models framework.
+Status: the search action of section 2 is built (2026-12-24, `SearchNotesIntent`); answers from the notes are not. Graphite has no App Entities or Core Spotlight code, and no use of the Foundation Models framework.
 
 Each section says when it can reach everyone who has Graphite: *now*, or in *spring*, when Apple opens the App Store to custom Siri actions. The issues carry the labels `now` and `spring`. Recording by voice and transcripts have their own plan, [Recordings-todo.md](Recordings-todo.md).
 
@@ -128,7 +128,8 @@ Opening and searching:
   - Checked with Siri on macOS 27.2.1, on a development copy of the app under another name with the made-up notes. "Search … for lasagne", "Search my notes in … for the lasagne recipe" with the app closed, and "Find the blue drill in …" each opened the search with "lasagne", "lasagne recipe" and "blue drill", and the right note was the result. Siri says "Done."
   - A question with the app's name ("Search …: how long does my lasagne go in the oven?") does not open the search: Siri answers from the screen or the web.
   - The app has to declare the `graphite` scheme: a copy without it cannot open its own link ("could not be launched because a miscellaneous error occurred").
-- [ ] The same request on an iPad and an iPhone. The action is built for both and was not tried there.
+- [x] The action on an iPad and an iPhone. Done 2026-12-24: run as "Search Notes" in Shortcuts, in iOS 27.2 simulators with the made-up notes. With Graphite open and with Graphite closed, on both, it opened the search with the words ("lasagne" on the iPad, "blue drill" on the iPhone) and the right note was the result. On a first start the welcome tour covers the search until it is closed.
+- [ ] The same request to Siri itself on an iPad and an iPhone that support Siri AI. Not tried.
 
 Checks:
 
