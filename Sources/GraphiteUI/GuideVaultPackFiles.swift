@@ -652,8 +652,8 @@ extension GuideVaultPack {
         GuideVaultFileGroup(devices: [.iPhoneDuo], files: [
             AddOnFile(name: "1 Learn Graphite/Lesson 1 - Finding your way around.md", byteCount: 1061,
                       sha256: "3ff6afda63f68678128816a1eea74a467aa484c5018433fbec46e28148497ab9"),
-            AddOnFile(name: "1 Learn Graphite/Lesson 2 - Your first note.md", byteCount: 980,
-                      sha256: "6781a466ae2301d67ae2170acf1ee85366f727f5337c3fc47f816c731e540548"),
+            AddOnFile(name: "1 Learn Graphite/Lesson 2 - Your first note.md", byteCount: 982,
+                      sha256: "edad742c96a459fba58f5119bba8e122ed7541f36790d4aa3007a66f30ffc32a"),
             AddOnFile(name: "1 Learn Graphite/Lesson 3 - Making text look good.md", byteCount: 1547,
                       sha256: "76b4a73a60b0817d3cb717d4fffd6731e1a136953ed90f83061e4850d5c95f72"),
             AddOnFile(name: "1 Learn Graphite/Lesson 4 - Folders and files.md", byteCount: 1015,

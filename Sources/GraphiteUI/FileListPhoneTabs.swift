@@ -7,8 +7,8 @@
  *              where the names do not fit, and each offers the Large Content Viewer.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 10/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -36,7 +36,7 @@ struct FileListPhoneTab<Choice: Hashable>: Identifiable {
     }
 }
 
-/// How the tabs share the row: the tabs are as wide as each other, at least a touch target each.
+/// How the tabs share the row: as wide as each other where their names allow it, and at least a touch target each.
 enum FileListPhoneTabLayout {
     /// The narrowest a tab may be.
     static let minimumTabWidth: CGFloat = 44
@@ -81,7 +81,11 @@ struct FileListPhoneTabs<Choice: Hashable>: View {
                     withAnimation(GraphiteMotion.animation(for: .control)) { selection = tab.choice }
                 } label: {
                     label(of: tab, names: names)
-                        .frame(minWidth: FileListPhoneTabLayout.minimumTabWidth, maxWidth: .infinity, minHeight: FileListPhoneTabLayout.tabHeight - 8)
+                        // At least as wide as its name: in the sidebar of iPhone Duo's inner display five even tabs were
+                        // narrower than "Properties" and "Bookmarks", which touched (2026-12-24).
+                        .frame(minWidth: FileListPhoneTabLayout.minimumTabWidth, minHeight: FileListPhoneTabLayout.tabHeight - 8)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(maxWidth: .infinity)
                         .background {
                             if isChosen {
                                 Capsule().fill(.background).shadow(color: .black.opacity(0.12), radius: 2, y: 1)

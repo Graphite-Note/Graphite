@@ -52,5 +52,6 @@ Request (2026-12-24): the welcome pages adapted to the Duo, one page seen at a t
 - [ ] One page at a time: the pages end at the safe area, so nothing of the next page is drawn in the strip the system keeps at the side, at rest or during a swipe.
 - [ ] The closed display shows each of the four pages whole at the standard text size: the picture gives up the height the words need, and the last page has its symbol beside its title.
 - [ ] The open display shows a page in two columns, the picture beside the words and, on the last page, the words beside the three choices. Partly folded, the room between the columns is on the fold. Held upright it stays one column.
+- [ ] In the open display's sidebar the names under the panel icons stand apart: "Properties" and "Bookmarks" touched, since the five tabs were equally wide. Each tab is now at least as wide as its name (`FileListPhoneTabs`). Found while reading the guide; the row was seen in the Duo simulator in the same small app, 288 points wide.
 
 Built 2026-12-24 with tests (`WelcomeTourPhoneLayoutTests`, hosted `WelcomeTourDuoLayoutHostedTests`), not run yet. The tour's own views were looked at in the iPhone Duo simulator (iOS 27.2) in a small app with stand-ins for two of the pictures: closed, open, half open and upright, as described above. Open: the tests run, and the tour seen in Graphite itself.
