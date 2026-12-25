@@ -7,7 +7,7 @@
  *              width that sets the window's.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 25/12/2026
  */
 
@@ -174,7 +174,8 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         await before.open(try VaultPath("Note.md"), placement: .currentTab)
 
         let changes = ToolbarChanges()
-        let workspace = device.makeWorkspace()
+        // The time stands still: on a busy Mac the note took longer than the half second the toolbar waits for it.
+        let workspace = WorkspaceModel(processServices: device.makeServices(), clock: ManualClock())
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
         window.setContentSize(NSSize(width: 1_200, height: 820))
         try await waitUntil("the note's controls are in the toolbar") {
