@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.72
- * Date: 24/12/2026
+ * Version: 0.73
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -448,6 +448,7 @@ private struct TabBar: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 tabs(tabIDs)
             }
+            .hidesOwnToolbarEdge()
             // Past the last tab, a dropped tab goes to the end.
             .dropDestination(for: TabTransfer.self) { items, _ in moveDroppedTabs(items, to: group.tabs.count) } isTargeted: { isTargeted in
                 insertionMark.dragChanged(over: group.tabs.count, isTargeted: isTargeted)
