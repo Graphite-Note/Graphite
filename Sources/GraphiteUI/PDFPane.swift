@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.49
- * Date: 24/12/2026
+ * Version: 0.50
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -281,7 +281,7 @@ private struct PDFPaneContent: View {
             textFinder.endSearch()
             #endif
         }
-        .toolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } }
+        .modifier(DocumentToolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } })
         .sheet(isPresented: Binding(get: { viewer.showsPagesList && presentsPagesAsSheet },
                                     set: { isShown in if !isShown { viewer.showsPagesList = false } })) {
             NavigationStack {

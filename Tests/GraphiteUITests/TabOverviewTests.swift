@@ -226,5 +226,26 @@ final class TabOverviewTests: XCTestCase {
 @MainActor
 private final class TouchOnTheScreen {
     var isDown = true
+
+    /// The document's tools make way for the overview's New Tab, search field and Done, and come back with the document.
+    func testTheDocumentsToolbarMakesWayForTheOverview() async throws {
+        let model = TabOverviewModel(clock: ManualClock())
+        let document = Text("Page").frame(width: 600, height: 400)
+            .modifier(DocumentToolbar { ToolbarItem(placement: .primaryAction) { Button("Export", systemImage: "square.and.arrow.up") {} } })
+            .environment(model)
+        let controller = NSHostingController(rootView: document)
+        controller.sceneBridgingOptions = [.toolbars]
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .resizable]
+        window.isReleasedWhenClosed = false
+        window.showInvisibly()
+        defer { window.close() }
+        func itemCount() -> Int { window.toolbar?.items.count { item in item.view != nil || item.image != nil } ?? 0 }
+        try await waitUntil("the document's tool shows") { itemCount() > 0 }
+        model.present(layout: TabLayout(), vaultIdentifier: nil, previewLoader: nil)
+        try await waitUntil("the tool goes") { itemCount() == 0 }
+        model.dismiss()
+        try await waitUntil("the tool comes back") { itemCount() > 0 }
+    }
 }
 #endif

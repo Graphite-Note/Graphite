@@ -5,8 +5,8 @@
  * Description: The cards of a canvas: text, notes, images, PDFs and bases.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 24/12/2026
+ * Version: 0.13
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -255,6 +255,9 @@ private struct CanvasTextCardEditor: View {
     /// Whether the vault is set to "Right-to-left".
     let runsFromRightToLeft: Bool
     @FocusState private var isEditorFocused: Bool
+    /// The words stay where the card shows them, 12 points down: the iPad's text view leaves 8 points of its own above
+    /// them, the Mac's none.
+    private static let verticalPadding: CGFloat = SettingsDevice.current == .mac ? 12 : 4
 
     /// A card without a letter yet starts from the vault's side, as it does once it is typed. From the first letter on, each line
     /// finds its own side: a text field cannot do so and keep the lines without letters at the right.
@@ -269,7 +272,7 @@ private struct CanvasTextCardEditor: View {
             .writingDirection(strategy: startsFromTheVaultsSide ? .layoutBased : .default)
             .laidOutFromTheRight(runsFromRightToLeft)
             .scrollContentBackground(.hidden)
-            .padding(.horizontal, 11).padding(.vertical, 4)
+            .padding(.horizontal, 11).padding(.vertical, Self.verticalPadding)
             .focused($isEditorFocused)
             .onAppear { isEditorFocused = true }
             .accessibilityLabel("Card text")
