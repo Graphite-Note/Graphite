@@ -8,7 +8,7 @@
  *              with their name and whether they are open, and touch targets of 44 points.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 25/12/2026
  */
 
@@ -195,6 +195,45 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
         await follow(try XCTUnwrap(shownInBar("Back to Tags")))
         try await assertBar(titled: "Tags", backTo: "Files")
         XCTAssertEqual(workspace.searchQuery, "")
+    }
+
+    /// On iPhone Duo's closed display the field stayed half off the screen with the keyboard, the list beside it narrower. In a
+    /// window of the device's own size: the buttons beside the list are what made the difference.
+    func testAListChosenTheMomentTheSearchOffersItClosesTheField() async throws {
+        guard SettingsDevice.current == .phone else { return }
+        for list in ["Properties", "Tags"] {
+            let files = ["Recipes/Pancakes.md": "---\nmeal: morning\n---\n# Pancakes\n\n#breakfast\n"]
+            let vault = try TemporaryVault.make(prefix: "ListChosenAtOnce", files: files, for: self).root
+            device.defaults.set(SidebarPanel.files.rawValue, forKey: SidebarPanelSettingKey.panel)
+            let workspace = device.makeWorkspace()
+            try await workspace.openFolderAsVault(vault)
+            let controller = try host(GraphiteRootView(workspace: workspace))
+            _ = try await element(in: controller, "the files") { object in object.accessibilityLabel == "Recipes" }
+            try await expectThroughout(seconds: 1.5)
+            let insetsOfTheFiles = listInsets()
+            workspace.searchFocusRequest += 1
+            await follow(try await element(in: controller, "\(list) under the search field") { object in
+                object.accessibilityLabel == list && object.accessibilityHint == "Lists the vault's \(list.lowercased())"
+            })
+            try await assertBar(titled: list, backTo: "Files")
+            try await waitUntil("the field has let go of the keyboard") { !self.isSearchFieldInUse() }
+            try await expectThroughout(seconds: 1.5, "the field stays closed after \(list)") { !isSearchFieldInUse() }
+            XCTAssertEqual(listInsets(), insetsOfTheFiles, "\(list) has the room the files had.")
+            attachWhatIsOnScreen(in: controller, named: "\(list) chosen at once")
+        }
+    }
+
+    private func isSearchFieldInUse() -> Bool {
+        window.map { window in views(of: UISearchTextField.self, in: window).contains(where: \.isFirstResponder) } ?? false
+    }
+
+    /// What the bars, the buttons and the search field at the sides take from the lists on the screen.
+    private func listInsets() -> Set<CGFloat> {
+        Set((window.map { window in views(of: UICollectionView.self, in: window) } ?? []).map { list in list.safeAreaInsets.right.rounded() })
+    }
+
+    private func views<Found: UIView>(of kind: Found.Type, in view: UIView) -> [Found] {
+        ((view as? Found).map { found in [found] } ?? []) + view.subviews.flatMap { subview in views(of: kind, in: subview) }
     }
 
     private func pageSwipes(in view: UIView) -> [FileListPageBackSwipeView] {

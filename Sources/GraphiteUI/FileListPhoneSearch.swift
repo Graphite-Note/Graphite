@@ -4,11 +4,11 @@
  * Layer: UI
  * Description: The phone's file list has one search field, at its bottom: as the words are typed it lists the files and
  *              folders whose names match ("Names"), then the notes whose text does ("In Notes"). The name filter that
- *              stood above the list reads the field's words.
+ *              stood above the list reads the field's words. On iPhone Duo a list chosen before the field is up waits for it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 11/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -152,5 +152,60 @@ struct PhoneSearchClearing: ViewModifier {
             .onChange(of: query) { oldQuery, newQuery in
                 if clearTap.queryChanged(from: oldQuery, to: newQuery, at: clock.now), isEnabled { isSearchFocused.wrappedValue = false }
             }
+    }
+}
+
+/// Holds a list chosen from a phone's search until the search field has come up, where the system's buttons stand in a column
+/// beside the list: iPhone Duo's closed display. Chosen sooner, the field stayed half off the screen with the keyboard, the
+/// list beside it 88 points narrower, and nothing closed it later (18 rounds in the iPhone Duo simulator, iOS 27.2, 2026-12-25:
+/// left open in all chosen up to 0.45 seconds after the search was asked for, closed in all from 0.6 seconds on). The field is up
+/// once the search leaves and returns by itself, a millisecond apart, some 0.6 seconds after it began.
+@MainActor
+final class PhoneSearchOpening {
+    /// A search that never returned counts as up after this: twice as long as the field took in the simulator.
+    static let longestOpening = Duration.milliseconds(1200)
+    /// Far longer than the search is away when the field comes up, and shorter than anyone takes to search again.
+    static let longestAbsence = Duration.milliseconds(100)
+    /// The field is let be for this long after the search's return. 20 milliseconds were enough in the simulator.
+    static let restAfterReturn = Duration.milliseconds(50)
+
+    /// Whether the system's buttons stand beside the list; elsewhere nothing waits.
+    var hasButtonsBesideList = false
+    /// When the field counts as up; nil before the first search.
+    private var upTime: Duration?
+    private var leftTime: Duration?
+    private var waitingChoice: (() -> Void)?
+    private var wait: Task<Void, Never>?
+
+    /// The search began or ended, as SwiftUI's `isSearching` tells.
+    func searchingChanged(to isSearching: Bool, clock: any ApplicationClock) {
+        guard isSearching else {
+            leftTime = clock.now
+            return
+        }
+        let hasReturned = leftTime.map { leftTime in clock.now - leftTime <= Self.longestAbsence } ?? false
+        upTime = clock.now + (hasReturned ? Self.restAfterReturn : Self.longestOpening)
+        if waitingChoice != nil { waitForField(clock: clock) }
+    }
+
+    /// Runs `choice` now, or once the field is up. Of several choices made meanwhile the last one counts.
+    func choose(clock: any ApplicationClock, _ choice: @escaping () -> Void) {
+        guard hasButtonsBesideList, let upTime, clock.now < upTime else {
+            waitingChoice = nil
+            return choice()
+        }
+        waitingChoice = choice
+        waitForField(clock: clock)
+    }
+
+    private func waitForField(clock: any ApplicationClock) {
+        wait?.cancel()
+        wait = Task {
+            guard let upTime else { return }
+            do { try await clock.sleep(for: upTime - clock.now) } catch { return }
+            let choice = waitingChoice
+            waitingChoice = nil
+            choice?()
+        }
     }
 }

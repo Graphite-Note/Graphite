@@ -133,6 +133,9 @@ struct FileListPhonePageFollowing: ViewModifier {
     let searchEnd: PhoneSearchEnd
     /// Whether the search is a phone's list's own, which hides the bar while it is presented.
     let endsSearches: Bool
+    /// Told how the search field comes up, for the lists chosen from the search.
+    let searchOpening: PhoneSearchOpening
+    let clock: any ApplicationClock
     /// Goes back one level; does nothing while the files are in front.
     let goBack: () -> Void
     /// A search was asked for outside the list whose page is in front.
@@ -140,6 +143,7 @@ struct FileListPhonePageFollowing: ViewModifier {
     let panelWasAskedFor: (SidebarPanel) -> Void
     /// Of the search field around the list (`searchable`), which this is inside of; does nothing while no search is presented.
     @Environment(\.dismissSearch) private var dismissSearch
+    @Environment(\.isSearching) private var isSearching
     /// A search ended while a note was in front, whose field leaves once the list is: out of the window, the field's presentation
     /// is not to be touched (HUNT-183).
     @State private var endsSearchWhenInFront = false
@@ -154,6 +158,12 @@ struct FileListPhonePageFollowing: ViewModifier {
             #if canImport(UIKit)
             .background { if page != nil { FileListPageBackSwipe(goBack: goBack) } }
             #endif
+            .onChange(of: isSearching) { _, isSearching in searchOpening.searchingChanged(to: isSearching, clock: clock) }
+            .onGeometryChange(for: Bool.self) { geometry in
+                geometry.safeAreaInsets.leading != geometry.safeAreaInsets.trailing
+            } action: { hasButtonsBesideList in
+                searchOpening.hasButtonsBesideList = hasButtonsBesideList
+            }
             .onChange(of: search) { earlierSearch, search in
                 if page != nil, search.isAskedForElsewhere(after: earlierSearch) { searchLeftPage() }
             }
