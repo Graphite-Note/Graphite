@@ -26,7 +26,7 @@ Section 25 of [iPhone-UX-todo.md](iPhone-UX-todo.md) (issue #557). iPhone only: 
 
 The README's table for the Mac, of main 5387b288 but for the app's size, in Release, with made-up vaults. [Speed improvements](Speed-improvements.md) lists what got faster on every device.
 
-- **App size:** 55.1 MB installed and 25.5 MB to download, as App Store Connect gives them for the Mac build 20261225.0627 of main ce6fe12d. Build 20261225.0021 had 54.9 and 25.4 MB, and 20261224.1850 before it 58.1 and 26.0.
+- **App size:** 55.4 MB installed and 25.6 MB to download, as App Store Connect gives them for the Mac build 20261225.1056 of main a84c1d10. Build 20261225.0627 had 55.1 and 25.5 MB, 20261225.0021 54.9 and 25.4, and 20261224.1850 before it 58.1 and 26.0.
 - **Launch to the first window** (load average 6.3 to 9.7): with a vault and a note open 353 ms (351 to 402, five starts), without a vault 380 ms (361 to 392, five starts). The app had been started before; the first start of a fresh copy takes about a second longer while macOS checks it, measured on an earlier build.
 - **Memory at rest** (load 7.1 to 8.8, three starts each): 79.6 MB (79.5 to 79.6) with the 28-file vault and a note open, 48.7 MB without a vault.
 - **Processor time over 30 s at rest** (the same starts): 0.006 to 0.008 s with a vault and a note, 0.007 to 0.008 s without.
