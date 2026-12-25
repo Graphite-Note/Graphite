@@ -7,8 +7,8 @@
  *              whose bytes name no widget is not read page by page, and a long one is read a part at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 import XCTest
 import PDFKit
@@ -117,6 +117,24 @@ final class PDFFormFieldPagesTests: XCTestCase {
         try await waitUntil("the field takes no text") { field.isReadOnly }
         XCTAssertEqual(view.pageIndicesInView?.contains(7), true)
         XCTAssertEqual(view.pageIndicesInView?.contains(0), false)
+    }
+
+    /// PDFKit leaves out a file attached to a place on a page as it writes the pages anew; the question before a page change
+    /// said that every annotation stays.
+    func testTheQuestionBeforeAPageChangeNamesFilesAttachedToPages() async throws {
+        let worksheet = try writeWorksheet(named: "Worksheet.pdf", fieldPageIndices: [1], inkPageIndices: [0])
+        let entriesWithoutFile = try await PDFSession.open(worksheet).structureEntriesLostByPageChanges
+        XCTAssertFalse(entriesWithoutFile.contains("files attached to pages"))
+        let document = try XCTUnwrap(PDFDocument(url: worksheet))
+        try XCTUnwrap(document.page(at: 2)).addAnnotation(PDFAnnotation(bounds: CGRect(x: 40, y: 40, width: 20, height: 20),
+                                                                        forType: PDFAnnotationSubtype(rawValue: "/FileAttachment"), withProperties: nil))
+        let withFile = temporaryDirectory.appendingPathComponent("With a file.pdf")
+        XCTAssertTrue(document.write(to: withFile))
+
+        let session = try await PDFSession.open(withFile)
+
+        XCTAssertEqual(session.structureEntriesLostByPageChanges, (entriesWithoutFile + ["files attached to pages"]).sorted())
+        XCTAssertEqual(session.formFieldPageNumbers, [2], "The page with the file has no field.")
     }
 
     /// `pageCount` pages, a text field on each of `fieldPageIndices` and forty ink strokes on each of `inkPageIndices`.

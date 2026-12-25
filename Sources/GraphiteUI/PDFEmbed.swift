@@ -6,8 +6,8 @@
  *              of that part of the page, which opens the PDF there.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import GraphiteApple
@@ -18,8 +18,18 @@ extension EnvironmentValues {
     /// How often the files a note embeds changed, for the embeds of its reading view that
     /// read their file themselves.
     @Entry var embeddedFileChangeCounts = EmbeddedFileChangeCounts()
+    /// Changes with what the vault cannot tell by name (`WorkspaceModel.drawingVersion`), where notes are read.
+    @Entry var embeddedFilesDrawingVersion = 0
     /// The workspace's own record of changed files, for how often Graphite saved a PDF.
     @Entry var embeddedFileChanges: EmbeddedFileChanges?
+}
+
+extension View {
+    /// Tells the embeds of a note that is read which files changed since: its blocks are not built again for them.
+    func followingEmbeddedFiles(of configuration: ReadingConfiguration) -> some View {
+        environment(\.embeddedFileChangeCounts, configuration.embeddedFileChangeCounts)
+            .environment(\.embeddedFilesDrawingVersion, configuration.drawingVersion)
+    }
 }
 
 /// `![[Paper.pdf]]` and `![[Paper.pdf#page=3&rect=…]]` in the reading view and Live Preview.
@@ -27,7 +37,7 @@ struct PDFEmbed: View {
     let path: VaultPath
     let location: URL
     let options: PDFEmbedOptions
-    /// Changes when the file does, which draws the part of its page again.
+    /// Changes when the file does; 0 where notes are read, which say so in the environment (`shownFileVersion`).
     let fileVersion: Int
     /// Opens the PDF in its own tab at a zero-based page index.
     let openInPane: (_ pageIndex: Int) -> Void
@@ -38,6 +48,7 @@ struct PDFEmbed: View {
     private static let pictures = PDFRegionPictures()
 
     @Environment(\.embeddedFileChangeCounts) private var embeddedFileChangeCounts
+    @Environment(\.embeddedFilesDrawingVersion) private var embeddedFilesDrawingVersion
     @Environment(\.embeddedFileChanges) private var embeddedFileChanges
     @Environment(\.readingIsPrinted) private var isPrinted
     @State private var picture: PDFRegionPicture?
@@ -53,7 +64,7 @@ struct PDFEmbed: View {
                 PDFPageOnSlide(location: location, pageNumber: options.startPageNumber ?? 1, height: options.height.map { height in CGFloat(height) })
             } else {
                 EmbeddedPDFViewer(location: location, startPageNumber: options.startPageNumber, height: options.height.map { height in CGFloat(height) },
-                                  drawingVersion: fileVersion, openInPane: openInPane)
+                                  drawingVersion: shownFileVersion, openInPane: openInPane)
             }
         }
         // Runs beside the viewer too: a place that was gone may be on the page again.
@@ -69,10 +80,14 @@ struct PDFEmbed: View {
     /// The part of a page the link names, if it names one.
     private var area: PDFLinkPlace? { options.place.flatMap { place in place.isArea ? place : nil } }
 
+    /// Changes with the file, as other apps change it. In the reading view it never did, and a PDF embedded there stayed as
+    /// it was when the note opened.
+    private var shownFileVersion: Int { fileVersion + embeddedFilesDrawingVersion + embeddedFileChangeCounts.changeCount(of: path) }
+
     /// Changes with the file: another app's changes and, for a part of a page, Graphite's own saves.
     private var pictureVersion: Int {
         guard area != nil else { return 0 }
-        return fileVersion + embeddedFileChangeCounts.changeCount(of: path) + (embeddedFileChanges?.saveCount(of: path) ?? 0)
+        return shownFileVersion + (embeddedFileChanges?.saveCount(of: path) ?? 0)
     }
 
     private struct PictureRequest: Equatable {

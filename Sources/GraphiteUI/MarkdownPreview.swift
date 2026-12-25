@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.152
- * Date: 24/12/2026
+ * Version: 0.153
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -1628,7 +1628,7 @@ struct MarkdownPreview: View {
             .environment(\.embeddedImageColumnWidth, configuration.usesReadableLineLength ? readableColumnWidth : nil)
             // A diagram's SVG without a title is named after the note.
             .environment(\.readingDiagramNoteName, path.stem)
-            .environment(\.embeddedFileChangeCounts, configuration.embeddedFileChangeCounts)
+            .followingEmbeddedFiles(of: configuration)
             #if canImport(UIKit)
             .environment(\.readingDiagramPictures, diagramPictures)
             #endif

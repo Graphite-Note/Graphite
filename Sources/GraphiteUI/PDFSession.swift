@@ -5,8 +5,8 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.44
- * Date: 24/12/2026
+ * Version: 0.45
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -105,10 +105,12 @@ private actor PDFLoader {
                     // A group whose one annotation cannot draw it would show a single stroke: the page is shown whole.
                     (document, shownCopy) = (try Self.openShown(baseline.location), nil)
                 }
+                let (formFieldPageNumbers, hasAttachedFiles) = PDFFormFieldPages.pageNumbersAndAttachedFiles(at: baseline.location)
+                let entriesLostByPageChanges = PDFStructureInspection.entriesLostByPageChanges(in: baseline.location, hasFilesAttachedToPages: hasAttachedFiles)
                 return LoadedPDF(document: document, revision: try FileRevision.read(baseline.location), baseline: baseline,
-                                 structureEntriesLostByPageChanges: PDFStructureInspection.entriesLostByPageChanges(in: baseline.location),
+                                 structureEntriesLostByPageChanges: entriesLostByPageChanges,
                                  hasDigitalSignatures: PDFSignatureDetection.hasDigitalSignatures(at: baseline.location),
-                                 formFieldPageNumbers: PDFFormFieldPages.pageNumbers(at: baseline.location),
+                                 formFieldPageNumbers: formFieldPageNumbers,
                                  originalFileData: originalFileData, shownCopy: shownCopy?.copy)
             }
         }
@@ -674,7 +676,10 @@ final class PDFSession {
         guard !hasExternalConflict else { throw GraphiteError.conflict }
         let saveTask = Task { try await self.writePendingEdits() }
         runningSave = saveTask
-        defer { if runningSave == saveTask { runningSave = nil } }
+        defer {
+            if runningSave == saveTask { runningSave = nil }
+            lookAtFileReportedDuringSave()
+        }
         try await saveTask.value
     }
 
@@ -815,8 +820,10 @@ final class PDFSession {
         return exported
     }
 
+    /// Whether another program wrote the file. While a save runs or a move holds the saves the answer is no, and what shows the
+    /// PDF looks again once that is over: a version written after the save's own was not shown until the file changed again.
     func hasChangedExternally() async throws -> Bool {
-        guard !isSaving, moveHold == nil else { return false }
+        guard !isSaving, moveHold == nil else { return lookAgainOnceSaved() }
         let location = location
         let writer = writer
         let revisionBeforeRead = revision
@@ -832,12 +839,12 @@ final class PDFSession {
         do {
             currentRevision = try await Task.detached { try PDFFileStamp.revision(of: location, writer: writer) }.value
         } catch {
-            guard location == self.location, moveHold == nil else { return false } // The PDF moved during the read, or is moving now.
+            guard location == self.location, moveHold == nil else { return lookAgainOnceSaved() } // The PDF moved during the read, or is moving now.
             throw error
         }
         // A save that ran during the read replaced the file, so the hash may be of the
         // file before it. The next check compares with the revision that save wrote.
-        guard !isSaving, revision == revisionBeforeRead, location == self.location, moveHold == nil else { return false }
+        guard !isSaving, revision == revisionBeforeRead, location == self.location, moveHold == nil else { return lookAgainOnceSaved() }
         let changed = currentRevision != revision
         if !changed {
             if let stamp { unchangedStamp = (stamp, revisionBeforeRead) }
@@ -853,6 +860,7 @@ final class PDFSession {
     /// The file is the version the edits here were made on, as when it was moved away and put back, or the other device's
     /// version was taken back: a conflict with it is over and the edits are saved, as for a note and a canvas.
     private func fileWasFoundUnchanged() {
+        versionWaitingForInk.drop()
         if hasExternalConflict {
             hasExternalConflict = false
             errorMessage = nil
@@ -862,6 +870,9 @@ final class PDFSession {
 
     /// The file could not be looked at or read again; the message goes once a check finds the file as it is here.
     func reportFailedFileCheck(_ error: any Error) { failedFileCheck.report(error, in: &errorMessage) }
+
+    /// The version of the file the pages here are from, but for the edits made since.
+    var shownVersion: FileRevision { revision }
 
     /// The private copy of the file this session's saves replay its edits on.
     var currentBaseline: PDFBaselineSnapshot { baseline }
@@ -884,6 +895,10 @@ final class PDFSession {
     /// The file's size and modification date, read before a check, and the revision the
     /// check found the file still at.
     @ObservationIgnored private var unchangedStamp: (stamp: PDFFileStamp, revision: FileRevision)?
+    /// Has what shows the PDF look at its file again: the window's tabs, or the note it is embedded in.
+    @ObservationIgnored var lookAtFile: (@MainActor () -> Void)?
+    /// Whether the file was to be looked at while a save ran or a move held the saves.
+    @ObservationIgnored var wasFileReportedDuringSave = false
 
     // MARK: Navigation
 

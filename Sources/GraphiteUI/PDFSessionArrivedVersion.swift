@@ -6,8 +6,8 @@
  *              drag of the lasso's selection), and the ink drawn meanwhile put on the page that takes its page's place.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -65,9 +65,36 @@ final class PDFVersionWaitingForInk {
     }
 
     fileprivate func hold(_ version: PDFArrivedVersion?) { self.version = version }
+
+    /// The file is the version on screen again: the one held back is no longer in it.
+    func drop() { version = nil }
 }
 
 extension PDFSession {
+    /// The file cannot be compared now, as a save writes it or a move holds it: it is looked at once it can be. Nothing waits
+    /// here, so a move that waits for the PDF's save is not held up.
+    /// - Returns: False, as no other version was found.
+    func lookAgainOnceSaved() -> Bool {
+        wasFileReportedDuringSave = true
+        lookAtFileReportedDuringSave()
+        return false
+    }
+
+    /// A save or a move ended: the file is looked at when it was reported meanwhile.
+    func lookAtFileReportedDuringSave() {
+        guard wasFileReportedDuringSave, !isSaving, moveHold == nil else { return }
+        wasFileReportedDuringSave = false
+        lookAtFile?()
+    }
+
+    /// Whether the pages are still the version a look at the file began with. Another look or a save was faster otherwise:
+    /// what was read says nothing about the pages shown now, and the file is looked at again.
+    func stillShows(_ version: FileRevision) -> Bool {
+        guard shownVersion != version else { return true }
+        _ = lookAgainOnceSaved()
+        return false
+    }
+
     /// Takes another device's version of the PDF, or holds it back while ink is in hand: a page replaced under a stroke took
     /// the stroke with it. A newer version takes the place of one held. The views say when their ink may have ended
     /// (`takeVersionWaitingForInk`), and once a second.
@@ -117,6 +144,24 @@ extension PDFSession {
 }
 
 extension WorkspaceModel {
+    /// Shows the version of a PDF another program wrote in the tabs that show it. Unsaved edits are kept, and the conflict is
+    /// shown instead.
+    /// - Parameter openChangedPDF: As in `checkOpenDocumentsForExternalChanges(limitedTo:openChangedPDF:)`.
+    func checkExternalChange(of pdfSession: PDFSession, openChangedPDF: ((URL, String?) async throws -> PDFSession)? = nil) async {
+        do {
+            let shownVersion = pdfSession.shownVersion
+            guard try await pdfSession.hasChangedExternally(), !pdfSession.hasUnsavedChanges,
+                  let document = documents(holding: pdfSession).first else { return }
+            let password = document.loadedPath.flatMap { path in pdfPasswords[path] }
+            let reloadedSession = try await (openChangedPDF ?? openPDFSession(at:password:))(pdfSession.location, password)
+            let change = await pdfSession.change(toReadingOf: reloadedSession)
+            // Reading a large PDF takes a while, and the old session stays on screen.
+            // Another file may have opened in the tab by now, and it stays.
+            guard !documents(holding: pdfSession).isEmpty, pdfSession.stillShows(shownVersion) else { return }
+            takeVersion(reloadedSession, change: change, of: pdfSession)
+        } catch { pdfSession.reportFailedFileCheck(error) }
+    }
+
     /// Ink and markup written on another device: the session on screen takes the pages that changed. More than that, and the
     /// session read takes its place. Both once no ink is in hand on it.
     func takeVersion(_ reloadedSession: PDFSession, change: PDFFileChange, of pdfSession: PDFSession) {

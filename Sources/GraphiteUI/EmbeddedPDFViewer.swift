@@ -5,8 +5,8 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.28
- * Date: 24/12/2026
+ * Version: 0.29
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -199,7 +199,11 @@ struct EmbeddedPDFViewer: View {
         // before its first save replaces the file it was read from.
         .onChange(of: session.map { session in ObjectIdentifier(session) }) { _, _ in
             thumbnailRenderer.removeThumbnails()
-            if let session { thumbnailRenderer.prepare(for: session) }
+            guard let session else { return }
+            thumbnailRenderer.prepare(for: session)
+            session.lookAtFile = { [weak session] in
+                if let session, self.session === session { showChangeOnDisk(of: session) }
+            }
         }
         // Another embed of this PDF started annotating; only one edits it at a time.
         .onChange(of: session.map { session in sessions.isAnnotating(session) }) { _, isStillAnnotating in
@@ -544,11 +548,12 @@ struct EmbeddedPDFViewer: View {
         // names the place it left, so a PDF put there since is the one to show.
         if session === shownSession, WorkspaceModel.comparablePath(of: shownSession.location) != WorkspaceModel.comparablePath(of: location),
            FileManager.default.fileExists(atPath: location.path) { return showAnotherPDF() }
+        let shownVersion = shownSession.shownVersion
         guard try await shownSession.hasChangedExternally(), !shownSession.hasUnsavedChanges else { return }
         let readSession = try await sessions.openSession(at: shownSession.location)
         let change = await shownSession.change(toReadingOf: readSession)
         // Released, replaced or written on meanwhile: what the embed shows now stays.
-        guard session === shownSession else { return }
+        guard session === shownSession, shownSession.stillShows(shownVersion) else { return }
         shownSession.take(PDFArrivedVersion(session: readSession, change: change) {
             if session === shownSession { reload(showing: readSession) }
         })

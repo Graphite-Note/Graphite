@@ -6,8 +6,8 @@ import CoreGraphics
 /// PDFKit rewrites the document catalog whenever pages are inserted, deleted, reordered,
 /// or the outline changes, and the rewritten catalog keeps only the page tree, outline
 /// and XMP metadata. Anything else, such as page numbering labels, viewer settings or the
-/// PDF version the catalog declares, disappears from the saved file. The user is told
-/// before that happens.
+/// PDF version the catalog declares, disappears from the saved file, and so do the files
+/// attached to places on the pages. The user is told before that happens.
 public enum PDFStructureInspection {
     private static let catalogKeysKeptByRewrite: Set<String> = ["Type", "Pages", "Outlines", "Metadata"]
     /// Bounds the form fields read while looking for a signature, since a file can nest
@@ -16,7 +16,9 @@ public enum PDFStructureInspection {
 
     /// Readable names of the entries a page change would remove from this PDF, empty when
     /// nothing would be lost. Reads only the catalog, which CoreGraphics loads lazily.
-    public static func entriesLostByPageChanges(in fileLocation: URL) -> [String] {
+    /// - Parameter hasFilesAttachedToPages: Whether a page has a file attached to a place on it (`/FileAttachment`), which
+    ///   the pages say and not the catalog. PDFKit writes such an annotation without its file.
+    public static func entriesLostByPageChanges(in fileLocation: URL, hasFilesAttachedToPages: Bool = false) -> [String] {
         guard let document = CGPDFDocument(fileLocation as CFURL), let catalog = document.catalog else { return [] }
         var keys: [String] = []
         CGPDFDictionaryApplyBlock(catalog, { key, _, _ in
@@ -25,6 +27,7 @@ public enum PDFStructureInspection {
         }, nil)
         var descriptions = Set(keys.filter { key in !catalogKeysKeptByRewrite.contains(key) }.map(description(ofCatalogKey:)))
         if hasDigitalSignature(catalog: catalog) { descriptions.insert("digital signatures") }
+        if hasFilesAttachedToPages { descriptions.insert("files attached to pages") }
         return descriptions.sorted()
     }
 

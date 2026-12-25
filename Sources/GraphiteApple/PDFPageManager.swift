@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.31
- * Date: 24/12/2026
+ * Version: 0.32
+ * Date: 25/12/2026
  */
 import Foundation
 import PDFKit
@@ -478,6 +478,8 @@ public enum PDFPageManager {
     /// The rewrite also drops the standard `/NM` name. Graphite's own annotations repeat it
     /// in `annotationNameKey`; another application's named markup gets the same backup
     /// here, so edits recorded against its name still find it in the written file.
+    ///
+    /// The rewrite also carries out the redactions another application only marked, so those marks are set aside for it.
     public static func preserveGraphiteKeysThroughPageTreeRewrite(in document: PDFDocument) {
         for pageIndex in 0..<document.pageCount {
             for annotation in document.page(at: pageIndex)?.annotations ?? [] {
@@ -490,6 +492,7 @@ public enum PDFPageManager {
                 }
                 if let contents = PDFAnnotationFileEntries.contentsWrittenAsName(of: annotation) { annotation.contents = contents }
                 preserveTextBoxEntriesThroughPageTreeRewrite(of: annotation)
+                PDFAnnotationsSetAside.setAside(annotation)
             }
         }
     }

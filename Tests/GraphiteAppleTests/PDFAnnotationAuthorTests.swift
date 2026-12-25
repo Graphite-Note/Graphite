@@ -9,6 +9,7 @@ import GraphiteTestSupport
 /// none. PDFKit's own author, "Mobile User" on an iPad or iPhone, is never left in the file. The files are written as saving
 /// writes them, read back by PDFKit and, for the key itself, by CoreGraphics.
 final class PDFAnnotationAuthorTests: XCTestCase {
+    private static let corners = [CGPoint(x: 300, y: 200), CGPoint(x: 380, y: 220), CGPoint(x: 340, y: 280)]
     private var suiteName = ""
     private var defaults: UserDefaults!
     private var savedFolder: TemporaryVault!
@@ -73,7 +74,13 @@ final class PDFAnnotationAuthorTests: XCTestCase {
             .addMarkup(page: 0, markup: PDFMarkup(name: "underline", kind: .underline, color: .green, lineBounds: [CGRect(x: 60, y: 450, width: 200, height: 20)])),
             .addMarkup(page: 0, markup: PDFMarkup(name: "strike", kind: .strikeOut, color: .red, lineBounds: [CGRect(x: 60, y: 420, width: 200, height: 20)])),
             .addPicture(page: 0, picture: PDFPicture(name: "picture", imageData: try pixelData(), bounds: CGRect(x: 20, y: 100, width: 100, height: 50), quarterTurns: 0)),
-            .addTextBox(page: 0, textBox: PDFTextBoxTestDocuments.sampleBox(name: "box", link: URL(string: "https://example.org/")))
+            .addTextBox(page: 0, textBox: PDFTextBoxTestDocuments.sampleBox(name: "box", link: URL(string: "https://example.org/"))),
+            .addShape(page: 0, shape: PDFShape(name: "rectangle", kind: .rectangle, start: CGPoint(x: 300, y: 100), end: CGPoint(x: 380, y: 160),
+                                               borderColor: PDFTextColor(red: 1, green: 0, blue: 0), lineWidth: 2)),
+            .addShape(page: 0, shape: try XCTUnwrap(PDFShape(kind: .polygon, vertices: Self.corners, name: "polygon",
+                                                             borderColor: PDFTextColor(red: 1, green: 0, blue: 0), lineWidth: 2))),
+            .addShape(page: 0, shape: try XCTUnwrap(PDFShape(kind: .polyline, vertices: Self.corners, name: "polyline",
+                                                             borderColor: PDFTextColor(red: 1, green: 0, blue: 0), lineWidth: 2)))
         ]
         for edit in edits { try PDFPageManager.apply(edit, to: document, drawsInkOutlines: true, author: author) }
     }
@@ -112,7 +119,7 @@ final class PDFAnnotationAuthorTests: XCTestCase {
         let (reloaded, data) = try saved(document)
 
         let written = try authors(of: reloaded)
-        XCTAssertEqual(written.count, 8, "Two ink strokes, three markups, a picture, a text box and the link over its text: \(written.keys.sorted())")
+        XCTAssertEqual(written.count, 11, "Two ink strokes, three markups, a picture, a text box, the link over its text and three shapes: \(written.keys.sorted())")
         // PDFKit writes no author on a link, so the link over the box's text has none to name.
         for (annotation, name) in written where !annotation.hasPrefix("Link/") { XCTAssertEqual(name, "Ada Lovelace", annotation) }
         // By a second reader, the key itself.

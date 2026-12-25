@@ -7,8 +7,8 @@
  *              EmbeddedPDFViewer.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 24/12/2026
+ * Version: 0.10
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -40,6 +40,7 @@ struct PDFNotSaved: LocalizedError {
 final class EmbeddedPDFSessions {
     private struct ShownSession {
         weak var session: PDFSession?
+        let isInTab: Bool
     }
 
     /// How sessions of one vault's PDFs save, and open the files their pages link to. The writer coordinates with the vault's
@@ -87,7 +88,10 @@ final class EmbeddedPDFSessions {
         let saving = vaultSaving(containing: location)
         let session = try await PDFSession.open(location, inVaultFolder: saving?.vaultFolder, writer: saving?.writer ?? AtomicFileWriter(),
                                                 inkCopyTurns: inkCopyTurns)
-        session.didSave = saving?.didSave
+        session.didSave = { [weak self, weak session] savedLocation in
+            saving?.didSave(savedLocation)
+            if let self, let session, savedLocation == session.location { showSave(of: session) }
+        }
         session.recordedWriting.follower = saving?.writingFollower
         session.writingGuides.place = saving?.writingGuidesPlace(location)
         if let saving { session.openNeighbour = { address in saving.openNeighbour(address, location) } }
@@ -101,15 +105,31 @@ final class EmbeddedPDFSessions {
 
     /// Counts a view showing `session`: once for each, as one PDF can show on both sides of a split and stays shown
     /// while one of them goes.
-    func add(_ session: PDFSession) {
-        shownSessions = shownSessions.filter { shownSession in shownSession.session != nil } + [ShownSession(session: session)]
+    func add(_ session: PDFSession, isInTab: Bool = false) {
+        shownSessions = shownSessions.filter { shownSession in shownSession.session != nil } + [ShownSession(session: session, isInTab: isInTab)]
+    }
+
+    /// The other notes that show the PDF look at its file again, which `session` has just saved: Graphite's own saves are not
+    /// reported to this window as another program's are, and an embed went on without what was marked in the PDF's tab.
+    func showSave(of session: PDFSession) {
+        let key = Self.key(for: session.location)
+        for shownSession in shownSessions where !shownSession.isInTab {
+            if let embedded = shownSession.session, embedded !== session, Self.key(for: embedded.location) == key { embedded.lookAtFile?() }
+        }
     }
 
     /// One view showing `session` went; it stops annotating once no view shows it.
     func remove(_ session: PDFSession) {
         shownSessions.removeAll { shownSession in shownSession.session == nil }
-        if let index = shownSessions.firstIndex(where: { shownSession in shownSession.session === session }) { shownSessions.remove(at: index) }
-        if !shownSessions.contains(where: { shownSession in shownSession.session === session }) { endAnnotating(session) }
+        var isInTab = true
+        if let index = shownSessions.firstIndex(where: { shownSession in shownSession.session === session }) {
+            isInTab = shownSessions.remove(at: index).isInTab
+        }
+        if !shownSessions.contains(where: { shownSession in shownSession.session === session }) {
+            endAnnotating(session)
+            // The view that looked is gone; a tab's session is looked at by its window, shown or not.
+            if !isInTab { session.lookAtFile = nil }
+        }
     }
 
     func otherSessions(showing location: URL, besides session: PDFSession) -> [PDFSession] {
