@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-25 19:30
+
+- Changed [iPad, iPhone]: Graphite starts a little sooner.
+
 ### 2026-12-25 18:15
 
 - Fixed: Unsaved edits of a canvas are kept when you open the same canvas in a second window and choose another version there.
