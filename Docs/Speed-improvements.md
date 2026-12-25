@@ -30,6 +30,8 @@ How to read the figures:
 | The same, iPad | 1,801 ms | 304 ms |
 | Zooming a canvas of 60 text cards, longest stop, iPhone ([section 8](Snappiness-iPhone-and-iPad-todo.md)) | 267 and 283 ms | 50 and 50 ms |
 | The same, iPad | 567 and 617 ms | 83 and 117 ms |
+| Dragging the scroll bar of a base of 1,000 notes, columns of the files, main thread per step, iPhone ([section 12](Snappiness-iPhone-and-iPad-todo.md)) | 45 to 57 ms | 33 to 48 ms |
+| The same, iPad | 59 to 77 ms | 43 ms |
 | Installed size of the app for every iPhone and iPad, builds of 24 and 25 December ([App size](App-size-todo.md)) | 93.5 MB | 90.4 MB |
 | A key at the end of a long note with accents, iPad ([section 4](Vault-index-speed-todo.md)) | 51 to 76 ms | 9 to 13 ms |
 | A key in a long note scrolled through to its end and back, iPad ([section 7](Vault-index-speed-todo.md)) | 14.6 ms | 5.9 ms |

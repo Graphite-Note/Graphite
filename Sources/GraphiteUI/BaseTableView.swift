@@ -2,12 +2,12 @@
  * File: BaseTableView.swift
  * -------------------------
  * Layer: UI
- * Description: The table view of a base: header, rows, groups and column resizing. On the Mac its rows are Obsidian's 30
- *              points, reach the view's edge, and name each file in the text colour after its kind's symbol.
+ * Description: The table view of a base: header, groups and column resizing; a row is a BaseTableRow. On the Mac the rows are
+ *              Obsidian's 30 points, reach the view's edge, and name each file in the text colour after its kind's symbol.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -46,7 +46,7 @@ struct BaseTableLayout {
 /// resizes the column, group sections with their summaries, and a pinned header and
 /// summary row. Wide tables scroll sideways under a pinned first column (see `BaseTableLayout`).
 struct BaseTableView: View {
-    private static let horizontalCellPadding: CGFloat = 10
+    static let horizontalCellPadding: CGFloat = 10
     /// The strip at a header's trailing edge that resizes its column: wide enough for a
     /// finger, narrow enough to leave the header its tap.
     private static let resizeHandleWidth: CGFloat = 22
@@ -164,7 +164,10 @@ struct BaseTableView: View {
                                 summaryRow(visibleGroup.group.summaries, isPinned: false, columnWidths: columnWidths, pinsFirstColumn: pinsFirstColumn)
                             }
                         }
-                        ForEach(visibleGroup.rows) { row in rowView(row, columnWidths: columnWidths, pinsFirstColumn: pinsFirstColumn) }
+                        ForEach(visibleGroup.rows) { row in
+                            BaseTableRow(row: row, columns: result.columns, columnWidths: columnWidths, width: totalWidth, height: rowLayout.height * heightScale,
+                                         lineLimit: rowLayout.lineLimit, pinsFirstColumn: pinsFirstColumn, actions: actions)
+                        }
                     }
                 } header: {
                     headerRow(columnWidths: columnWidths, pinsFirstColumn: pinsFirstColumn)
@@ -309,55 +312,6 @@ struct BaseTableView: View {
         }
     }
 
-    private func rowView(_ row: BaseResultRow, columnWidths: [CGFloat], pinsFirstColumn: Bool) -> some View {
-        let showsFileNames = result.columns.contains { column in column.property == .file("name") }
-        return HStack(spacing: 0) {
-            ForEach(Array(result.columns.enumerated()), id: \.element.id) { position, column in
-                let cell = row.cells[position]
-                let editRequest = actions.editRequest(row.path, column.property, cell)
-                Group {
-                    if column.property == .file("name") {
-                        BaseTableFileName(path: row.path, lineLimit: rowLayout.lineLimit)
-                            .opensFromKeyboard { actions.openPath(row.path) }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { actions.openPath(row.path) }
-                    } else {
-                        BaseCellView(cell: cell, lineLimit: rowLayout.lineLimit, actions: actions, editRequest: editRequest, holdsTags: column.property.holdsTags)
-                    }
-                }
-                .padding(.horizontal, Self.horizontalCellPadding)
-                .frame(width: columnWidths[position], height: rowLayout.height * heightScale, alignment: .leading)
-                .clipped()
-                .opensFromKeyboardBehindValue(of: row.path, isOffered: position == 0 && !showsFileNames) { actions.openPath(row.path) }
-                .modifier(BaseInPlaceEditingModifier(request: column.property == .file("name") ? nil : editRequest, actions: actions))
-                .overlay(alignment: .trailing) { if position < result.columns.count - 1 { HStack { Divider() } } }
-                .pinnedToLeadingEdge(position == 0 && pinsFirstColumn, rowBackground: nil)
-                // The whole cell, also beside its value and where it has none yet, which is where Edit is wanted most.
-                .contentShape(.interaction, Rectangle())
-                .contextMenu {
-                    openButton(row)
-                    if let editRequest {
-                        Button("Edit “\(column.displayName)”…", systemImage: "pencil") { actions.beginEditing(editRequest) }
-                    }
-                }
-            }
-        }
-        .frame(width: Self.rowWidth(columnsWidth: columnWidths.reduce(0, +), viewWidth: viewWidth, isPrinted: isPrinted), alignment: .leading)
-        .modifier(BaseTableRowHover())
-        .contentShape(Rectangle())
-        .onTapGesture { actions.openPath(row.path) }
-        // Beside the last column too, where a click opens the note as well.
-        .contextMenu { openButton(row) }
-        .overlay(alignment: .bottom) { Divider().opacity(SettingsDevice.current == .mac ? 0.6 : 1) }
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Open") { actions.openPath(row.path) }
-    }
-
-    private func openButton(_ row: BaseResultRow) -> some View {
-        Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) }
-    }
-
     private func groupHeader(_ group: BaseResultGroup, totalWidth: CGFloat) -> some View {
         HStack(spacing: 8) {
             // The property's name from the base, as the cards and list views show it.
@@ -418,36 +372,6 @@ struct BaseTableView: View {
     }
 }
 
-/// A row's file: its kind's symbol and its name in the text colour, as Obsidian's table and the file list show a file,
-/// rather than a column of link-blue names (seen on the Mac 2026-12-14). The symbol says the kind, so no name shows an
-/// extension.
-private struct BaseTableFileName: View {
-    let path: VaultPath
-    let lineLimit: Int
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: DocumentKind(path: path).listSymbol(fileExtension: path.fileExtension))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
-                .accessibilityHidden(true)
-            Text(path.stem).lineLimit(lineLimit)
-        }
-    }
-}
-
-/// The row under the pointer tints, as Obsidian's and every Mac list's does; nothing changes under a finger.
-private struct BaseTableRowHover: ViewModifier {
-    @State private var isHovered = false
-
-    func body(content: Content) -> some View {
-        content
-            .background(isHovered ? AnyShapeStyle(Color.primary.opacity(0.05)) : AnyShapeStyle(Color.clear))
-            .onHover { isHovered in self.isHovered = isHovered }
-    }
-}
-
 extension View {
     /// Keeps a cell of the table's first column at the scroll view's leading edge while the
     /// table scrolls sideways, drawn above the cells that pass under it. The offset is a
@@ -456,7 +380,7 @@ extension View {
     ///   - rowBackground: What the cell's row draws behind its cells; the pinned cell draws
     ///     it over the page colour, so the cells under it do not show through.
     ///   - drawsBackground: False for content that has nothing beside it to cover.
-    fileprivate func pinnedToLeadingEdge(_ isPinned: Bool, rowBackground: AnyShapeStyle?, drawsBackground: Bool = true) -> some View {
+    func pinnedToLeadingEdge(_ isPinned: Bool, rowBackground: AnyShapeStyle?, drawsBackground: Bool = true) -> some View {
         modifier(PinnedToLeadingEdge(isPinned: isPinned, rowBackground: rowBackground, drawsBackground: drawsBackground))
     }
 }

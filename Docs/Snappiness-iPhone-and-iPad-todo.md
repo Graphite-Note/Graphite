@@ -354,6 +354,26 @@ Fifteen far jumps in the long lecture a run, two runs each way in turns in one b
 | Until it settled | 567 and 600; now 317 and 367 | 550 and 583; now 316 and 350 |
 | Main thread | 452 and 490; now 157 and 221 | 430 and 460; now 180 and 216 |
 
+## 12. Dragging through a large base: a row's cells hold only what they can use
+
+Issue: [#570](https://github.com/Graphite-Note/Graphite/issues/570)
+
+Dragging the scroll bar of a base's table brings a whole screen of rows with each step, 17 on the iPhone and 26 on the iPad, and each row made for every cell what only some can use: the first column's pinning and keyboard stop, a view for the line beside it, and a menu with the entry the row's menu has.
+
+- [x] The pinning and the keyboard stop only on the first column's cells, the lines between the columns one drawing behind the row, and a menu of its own only on a cell that can be edited. A long press or a right click on another cell opens the row's menu, which says the same (Open), and lifts the row.
+  Done 2026-12-25: `BaseTableRow` and `BaseColumnLines`. The table looks as before: no pixel differs on the iPhone and the iPad simulators, at the leading edge and scrolled sideways under the pinned column, from left to right and from right to left. Tests: `BaseColumnLinesTests`, `BaseRowMenusMacTests` (also a file's name), `BaseNotesFromTheKeyboardMacTests`, `BasesViewsTests`. Not timed on the Mac.
+
+The scroll bar dragged through a made-up base of 1,000 notes, 30 steps, three runs each way in turns against the code on `main`, six drags of each base a run (2026-12-25, load 5 to 63), the medians of the runs in milliseconds:
+
+| Dragging | iPhone | iPad |
+| --- | --- | --- |
+| Columns of the files, main thread per step | 45 to 57; now 33 to 48 | 59 to 77; now 43 |
+| Columns of the notes' properties, main thread per step | 65 to 85; now 54 to 72 | 78 to 91; now 63 to 64 |
+| Columns of the files, 95th percentile of the frames | 67 to 83; now 50 to 59 | 82 to 100; now 66 to 67 |
+| Columns of the notes' properties, 95th percentile of the frames | 83 to 116; now 67 to 100 | 100 to 124; now 83 |
+
+Each run was faster than the one it took turns with. The highest figures of both are from the first runs, at the highest load.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.

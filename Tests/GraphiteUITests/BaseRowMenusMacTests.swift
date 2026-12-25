@@ -6,8 +6,8 @@
  *              and on a column's header, in the base's own tab and in a note in Live Preview, whose block has a menu too.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -65,13 +65,15 @@ final class BaseRowMenusMacTests: XCTestCase {
 
     /// Where the table's parts are: its header and rows are as high as a row of the Mac's bases, its columns 240 and 170 wide.
     private enum Place {
-        static let header = CGPoint(x: 300, y: 15), value = CGPoint(x: 300, y: 45), emptyCell = CGPoint(x: 300, y: 75), besideTheColumns = CGPoint(x: 800, y: 75)
+        static let header = CGPoint(x: 300, y: 15), fileName = CGPoint(x: 200, y: 45), value = CGPoint(x: 300, y: 45), emptyCell = CGPoint(x: 300, y: 75)
+        static let besideTheColumns = CGPoint(x: 800, y: 75)
     }
 
     func testARightClickAnywhereOnARowOpensTheMenuOfTheCellThere() async throws {
         let view = show(NSHostingView(rootView: try table().frame(maxHeight: .infinity, alignment: .top)))
         try await waitUntil("the rows are laid out") { try self.menuTitles(at: Place.value, in: view) == ["Open", "Edit “status”…"] }
         XCTAssertEqual(try menuTitles(at: Place.emptyCell, in: view), ["Open", "Edit “status”…"], "A cell without a value yet")
+        XCTAssertEqual(try menuTitles(at: Place.fileName, in: view), ["Open"], "A name is not edited in its cell")
         XCTAssertEqual(try menuTitles(at: Place.besideTheColumns, in: view), ["Open"], "A click there opens the note too")
     }
 
