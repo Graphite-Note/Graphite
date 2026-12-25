@@ -278,8 +278,10 @@ final class LivePreviewRevealTests: XCTestCase {
         let (editor, session) = try await openNote(text, otherNotes: ["Lecture.md": "---\ntags: [eth/vlsi, exam]\n---\nText.\n"], viewMode: .source)
         try await startEditing(editor, at: NSMaxRange((text as NSString).range(of: "  - ")))
         typeAsKeyboard("eth", in: editor)
-        try await waitUntil { session.completion.isVisible }
-        XCTAssertEqual(session.completion.items.map(\.title), ["eth/vlsi"], "The vault's tag, without `#`; `exam` does not contain the letters typed.")
+        // On a slow device the list shows for the first letter, which `exam` contains too, before it is narrowed to the rest.
+        try await waitUntil("the vault's tag, without `#`; `exam` does not contain the letters typed") {
+            session.completion.isVisible && session.completion.items.map(\.title) == ["eth/vlsi"]
+        }
         attachScreenshot(named: "Tag suggestions under tags in the frontmatter")
         session.completion.accept()
         try await waitUntil { session.text == "---\ntags:\n  - eth/vlsi\n---\nBody\n" }
