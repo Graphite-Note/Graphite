@@ -4,6 +4,9 @@
 
 ### 2026-12-25 07:30
 
+- Changed [Mac]: Scrolling a note in Reading is smoother, most of all with many formulas or tables.
+- Changed [Mac]: Typing in the Files filter is quicker in large vaults.
+- Fixed: What you type in a note while it is being deleted is saved in the note when you undo the deletion.
 - Fixed: A note or canvas changed by another app right after Graphite saved it now shows the change.
 - Fixed: Graphite checks once more for another app's changes just before it saves over a file.
 - Fixed: A canvas no longer asks about two versions when its only edit was undone.
